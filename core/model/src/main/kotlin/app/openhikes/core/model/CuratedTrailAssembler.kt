@@ -127,11 +127,25 @@ object CuratedTrailAssembler {
 
     /**
      * Liang-Barsky segment-rectangle intersection in WGS-84 degree space.
+     *
+     * Antimeridian-crossing segments (`|lonB - lonA| > 180°`) are unwrapped along the shorter
+     * longitudinal span and clipped on both sides of `±180°` so split search boxes never drop
+     * trails that cross the date line.
      */
-    fun segmentIntersectsBox(a: GeoCoordinate, b: GeoCoordinate, box: CuratedTrailBoundingBox): Boolean = when {
-        kotlin.math.abs(b.longitude - a.longitude) > ANTIMERIDIAN_HALF_TURN -> false
-        pointInBox(a, box) || pointInBox(b, box) -> true
-        else -> clipSegmentToBox(a, b, box)
+    fun segmentIntersectsBox(a: GeoCoordinate, b: GeoCoordinate, box: CuratedTrailBoundingBox): Boolean {
+        val rawDx = b.longitude - a.longitude
+        return when {
+            pointInBox(a, box) || pointInBox(b, box) -> true
+            kotlin.math.abs(rawDx) <= ANTIMERIDIAN_HALF_TURN ->
+                clipSegmentToBox(a.longitude, a.latitude, b.longitude, b.latitude, box)
+            else -> {
+                val unwrappedDx = if (rawDx > 0.0) rawDx - FULL_TURN_DEGREES else rawDx + FULL_TURN_DEGREES
+                val x1 = a.longitude + unwrappedDx
+                val shift = if (x1 > ANTIMERIDIAN_HALF_TURN) -FULL_TURN_DEGREES else FULL_TURN_DEGREES
+                clipSegmentToBox(a.longitude, a.latitude, x1, b.latitude, box) ||
+                    clipSegmentToBox(a.longitude + shift, a.latitude, x1 + shift, b.latitude, box)
+            }
+        }
     }
 
     private fun selectMainWays(ways: List<RawTrailWay>): List<List<GeoCoordinate>> {
@@ -209,23 +223,25 @@ object CuratedTrailAssembler {
     }
 }
 
+private const val FULL_TURN_DEGREES = 360.0
+
 private fun pointInBox(point: GeoCoordinate, box: CuratedTrailBoundingBox): Boolean =
     point.latitude in box.south..box.north && point.longitude in box.west..box.east
 
-private fun clipSegmentToBox(a: GeoCoordinate, b: GeoCoordinate, box: CuratedTrailBoundingBox): Boolean {
-    val dx = b.longitude - a.longitude
-    val dy = b.latitude - a.latitude
+private fun clipSegmentToBox(ax: Double, ay: Double, bx: Double, by: Double, box: CuratedTrailBoundingBox): Boolean {
+    val dx = bx - ax
+    val dy = by - ay
     var t0 = 0.0
     var t1 = 1.0
     val clip = doubleArrayOf(
         -dx,
-        a.longitude - box.west,
+        ax - box.west,
         dx,
-        box.east - a.longitude,
+        box.east - ax,
         -dy,
-        a.latitude - box.south,
+        ay - box.south,
         dy,
-        box.north - a.latitude
+        box.north - ay
     )
     var intersects = true
     var i = 0

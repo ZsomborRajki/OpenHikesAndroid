@@ -70,4 +70,19 @@ class CuratedTrailAssemblerTest {
             )
         ).isFalse()
     }
+
+    @Test
+    fun segmentIntersectsBoxHandlesAntimeridianCrossingSegments() {
+        val eastSplitBox = CuratedTrailBoundingBox(south = -1.0, west = 179.995, north = 1.0, east = 180.0)
+        val westSplitBox = CuratedTrailBoundingBox(south = -1.0, west = -180.0, north = 1.0, east = -179.995)
+        val farBox = CuratedTrailBoundingBox(south = -1.0, west = 0.0, north = 1.0, east = 10.0)
+        val eastPoint = GeoCoordinate(0.0, 179.99)
+        val westPoint = GeoCoordinate(0.0, -179.99)
+
+        assertThat(CuratedTrailAssembler.segmentIntersectsBox(eastPoint, westPoint, eastSplitBox)).isTrue()
+        assertThat(CuratedTrailAssembler.segmentIntersectsBox(eastPoint, westPoint, westSplitBox)).isTrue()
+        assertThat(CuratedTrailAssembler.segmentIntersectsBox(westPoint, eastPoint, eastSplitBox)).isTrue()
+        assertThat(CuratedTrailAssembler.segmentIntersectsBox(westPoint, eastPoint, westSplitBox)).isTrue()
+        assertThat(CuratedTrailAssembler.segmentIntersectsBox(eastPoint, westPoint, farBox)).isFalse()
+    }
 }

@@ -126,7 +126,11 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
             val decoded = runCatching { TrailCellFile.decode(bytes) }.getOrNull()
             if (decoded != null) held[cell] = decoded
         }
-        val missing = cells.filter { it !in held }
+        val afterCountries = cells.filter { it !in held }
+        if (afterCountries.isNotEmpty()) {
+            held.putAll(trailCellDataSource.readCachedCells(afterCountries))
+        }
+        val missing = afterCountries.filter { it !in held }
         val outage = fetchRemainingCellsInBatches(missing, held)
         val assembled = if (held.isNotEmpty()) {
             withContext(defaultDispatcher) {

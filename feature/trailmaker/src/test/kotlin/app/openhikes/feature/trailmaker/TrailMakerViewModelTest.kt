@@ -611,6 +611,58 @@ class TrailMakerViewModelTest {
         assertThat(vm.uiState.value.showsColoringSection).isFalse()
     }
 
+    @Test
+    fun planATrailHerePreservesSavedDraftStopsAndSettings() = runTest(testDispatcher) {
+        val wp1 = TrailWaypoint.at(startCoord, name = "Thumsee", id = "a")
+        val wp2 = TrailWaypoint.at(midCoord, name = "Kaitl", id = "b")
+        val draftRepo = FakeTrailDraftRepository(
+            initialDraft = StoredTrailDraft(
+                waypoints = listOf(wp1, wp2),
+                travelMode = TrailTravelMode.CYCLING,
+                snapsToPaths = false
+            )
+        )
+        val overlayState = TrailDraftOverlayState().apply {
+            requestPlanDestination(coordinate = endCoord, name = "Overlook")
+        }
+        val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
+        advanceUntilIdle()
+
+        val saved = draftRepo.loadDraft()
+        assertThat(saved.waypoints.map { it.name }).containsExactly("Thumsee", "Kaitl", "Overlook").inOrder()
+        assertThat(saved.travelMode).isEqualTo(TrailTravelMode.CYCLING)
+        assertThat(saved.snapsToPaths).isFalse()
+        assertThat(vm.uiState.value.rows.map { it.name }).containsExactly("Thumsee", "Kaitl", "Overlook").inOrder()
+    }
+
+    @Test
+    fun planATrailHereFillsOpenEndOrStartsOpenOnEmptyDraft() = runTest(testDispatcher) {
+        val startOnlyRepo = FakeTrailDraftRepository(
+            initialDraft = StoredTrailDraft(
+                waypoints = listOf(TrailWaypoint.at(startCoord, name = "Thumsee", id = "a")),
+                startIsOpen = false
+            )
+        )
+        val startOnlyOverlay = TrailDraftOverlayState().apply {
+            requestPlanDestination(coordinate = endCoord, name = "Summit")
+        }
+        createViewModel(draftRepository = startOnlyRepo, overlayState = startOnlyOverlay)
+        advanceUntilIdle()
+        val filled = startOnlyRepo.loadDraft()
+        assertThat(filled.waypoints.map { it.name }).containsExactly("Thumsee", "Summit").inOrder()
+        assertThat(filled.startIsOpen).isFalse()
+
+        val emptyRepo = FakeTrailDraftRepository()
+        val emptyOverlay = TrailDraftOverlayState().apply {
+            requestPlanDestination(coordinate = endCoord, name = "Summit")
+        }
+        createViewModel(draftRepository = emptyRepo, overlayState = emptyOverlay)
+        advanceUntilIdle()
+        val fromEmpty = emptyRepo.loadDraft()
+        assertThat(fromEmpty.waypoints.map { it.name }).containsExactly("Summit")
+        assertThat(fromEmpty.startIsOpen).isTrue()
+    }
+
     private fun mountainHikingGraph(): TrailGraph = TrailGraph(
         nodes = listOf(
             TrailGraphNode(1L, startCoord.latitude, startCoord.longitude),
