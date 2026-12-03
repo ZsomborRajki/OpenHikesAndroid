@@ -87,6 +87,7 @@ fun HikeLibraryRoute(
     onOpenHike: (HikeId) -> Unit,
     onHikeDeleted: (HikeId) -> Unit,
     modifier: Modifier = Modifier,
+    showSearchHeader: Boolean = true,
     onOpenTotals: () -> Unit = {},
     onImportGpxClick: (() -> Unit)? = null,
     viewModel: HikeLibraryViewModel = hiltViewModel()
@@ -121,6 +122,7 @@ fun HikeLibraryRoute(
         onEnterReorderMode = viewModel::onEnterReorderMode,
         onExitReorderMode = viewModel::onExitReorderMode,
         onMoveHike = viewModel::onMoveHike,
+        showSearchHeader = showSearchHeader,
         modifier = modifier
     )
 }
@@ -143,6 +145,7 @@ fun HikeLibraryScreen(
     onConfirmDelete: () -> Unit,
     onCancelDelete: () -> Unit,
     modifier: Modifier = Modifier,
+    showSearchHeader: Boolean = true,
     onOpenTotals: () -> Unit = {},
     onDismissImportError: () -> Unit = {},
     onDismissActionError: () -> Unit = {},
@@ -172,14 +175,16 @@ fun HikeLibraryScreen(
             .fillMaxSize()
             .padding(horizontal = HorizontalPadding)
     ) {
-        SearchAndSettingsRow(
-            searchQuery = searchQuery,
-            onSearchQueryChange = onSearchQueryChange,
-            onClearSearch = onClearSearch,
-            onSearchFocusChanged = onSearchFocusChanged,
-            onOpenSettings = onOpenSettings
-        )
-        Spacer(modifier = Modifier.height(ContentSpacing))
+        if (showSearchHeader) {
+            SearchAndSettingsRow(
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                onClearSearch = onClearSearch,
+                onSearchFocusChanged = onSearchFocusChanged,
+                onOpenSettings = onOpenSettings
+            )
+            Spacer(modifier = Modifier.height(ContentSpacing))
+        }
         LibraryActionsHeader(
             totalCount = uiState.hikes.size,
             isImporting = uiState.isImporting,

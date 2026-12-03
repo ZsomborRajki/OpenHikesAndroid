@@ -18,16 +18,20 @@ import app.openhikes.core.data.BundledTrailGraphFixtureSource
 import app.openhikes.core.data.DefaultOfflineCountryRepository
 import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
+import app.openhikes.core.data.DownloadedTrailCells
 import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
+import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareRouteElevationSource
 import app.openhikes.core.data.MediaStorePhotoLibraryMirror
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineCountryDownloadScheduler
 import app.openhikes.core.data.OfflineCountryElevationSquares
 import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.OfflineCountryTrailCells
 import app.openhikes.core.data.OfflineFirstHikeRepository
 import app.openhikes.core.data.OfflineFirstTrailDraftRepository
 import app.openhikes.core.data.OfflineFirstUserSettingsRepository
@@ -41,6 +45,8 @@ import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphRouteStretchRouter
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WorkManagerOfflineCountryDownloadScheduler
+import app.openhikes.core.model.CommonsPhotoSource
+import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.RouteStretchRouter
 import app.openhikes.core.model.TrailGraphProvider
@@ -96,6 +102,18 @@ abstract class DataModule {
     internal abstract fun bindDownloadedElevationSquares(
         impl: OfflineCountryElevationSquares
     ): DownloadedElevationSquares
+
+    @Binds
+    @Singleton
+    internal abstract fun bindDownloadedTrailCells(impl: OfflineCountryTrailCells): DownloadedTrailCells
+
+    @Binds
+    @Singleton
+    internal abstract fun bindCuratedTrailSource(impl: LaunchAwareCuratedTrailSource): CuratedTrailSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindCommonsPhotoSource(impl: LaunchAwareCommonsPhotoSource): CommonsPhotoSource
 
     @Binds
     @Singleton

@@ -45,3 +45,15 @@ annotation class OverpassEndpointUrl
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ElevationSquaresDir
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class TrailCellsDir
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class OverpassCuratedTrailsDir
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class CommonsPhotoMetaDir

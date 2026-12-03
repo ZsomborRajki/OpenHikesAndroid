@@ -1,0 +1,512 @@
+package app.openhikes.feature.community
+
+import android.content.Context
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.data.CommunityStagingManager
+import app.openhikes.core.data.StopPlaceSearchSource
+import app.openhikes.core.map.CommunityMapInteractionHandler
+import app.openhikes.core.map.CommunityMapNavigationEvent
+import app.openhikes.core.map.CommunityOverlayState
+import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.map.MapCommonsPhotoPinItem
+import app.openhikes.core.map.MapCommunityOverlay
+import app.openhikes.core.map.MapCommunityPinItem
+import app.openhikes.core.map.MapCommunityRouteItem
+import app.openhikes.core.map.MapCommunitySearchPillState
+import app.openhikes.core.model.CommonsAreaPhotoGroup
+import app.openhikes.core.model.CommonsAreaPhotos
+import app.openhikes.core.model.CommonsPhotoSource
+import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.CommunityMapRegion
+import app.openhikes.core.model.CommunityQueryAction
+import app.openhikes.core.model.CommunityQueryPolicy
+import app.openhikes.core.model.CommunitySearchArea
+import app.openhikes.core.model.CuratedTrailNotice
+import app.openhikes.core.model.CuratedTrailOutage
+import app.openhikes.core.model.CuratedTrailOutcome
+import app.openhikes.core.model.CuratedTrailSource
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LibraryLineOutline
+import app.openhikes.core.model.RouteCoordinate
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Lifecycle phase of the Community browse area search.
+ */
+enum class CommunityBrowsePhase {
+    IDLE,
+    LOADING,
+    REFRESHING,
+    LOADED,
+    FAILED
+}
+
+/**
+ * Shared snapshot of the active Community tab session.
+ */
+data class CommunityBrowseSnapshot(
+    val isBrowsing: Boolean = false,
+    val phase: CommunityBrowsePhase = CommunityBrowsePhase.IDLE,
+    val listings: List<CommunityListing> = emptyList(),
+    val searchedArea: CommunitySearchArea? = null,
+    val areaName: String? = null,
+    val isZoomTooWide: Boolean = false,
+    val notice: CuratedTrailNotice? = null,
+    val failureOutage: CuratedTrailOutage? = null,
+    val areaPhotos: List<CommonsTrailPhoto> = emptyList(),
+    val areaPhotoGroups: List<CommonsAreaPhotoGroup> = emptyList()
+)
+
+/**
+ * Process-scoped Community browse & preview session store.
+ *
+ * Bridges the root *Community* tab, preview screens, photo viewers, and live map overlays so
+ * rotations, sheet/side-panel switches, and gallery pushes never lose loaded routes or photos.
+ */
+@Singleton
+@Suppress("LongParameterList", "TooManyFunctions")
+class CommunitySessionStore @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val curatedTrailSource: CuratedTrailSource,
+    private val commonsPhotoSource: CommonsPhotoSource,
+    private val stopPlaceSearchSource: StopPlaceSearchSource,
+    private val stagingManager: CommunityStagingManager,
+    private val mapCameraTracker: MapCameraTracker,
+    private val communityOverlayState: CommunityOverlayState,
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+) {
+    private val snapshotFlow = MutableStateFlow(CommunityBrowseSnapshot())
+    private val previewPhotosByOwnerFlow = MutableStateFlow<Map<String, List<CommonsTrailPhoto>>>(emptyMap())
+    private val activePreviewListingIdFlow = MutableStateFlow<String?>(null)
+    private val overlayRefreshFlow = MutableStateFlow(0L)
+
+    @Volatile
+    private var activePreviewRoute: List<RouteCoordinate> = emptyList()
+
+    @Volatile
+    private var importedHikesByListingId: Map<String, HikeId> = emptyMap()
+
+    @Volatile
+    private var areaStagingDir: File? = null
+
+    private var searchJob: Job? = null
+    private var areaPhotosJob: Job? = null
+    private var areaNameJob: Job? = null
+
+    val snapshot: StateFlow<CommunityBrowseSnapshot> = snapshotFlow.asStateFlow()
+    val previewPhotosByOwner: StateFlow<Map<String, List<CommonsTrailPhoto>>> = previewPhotosByOwnerFlow.asStateFlow()
+    val activePreviewListingId: StateFlow<String?> = activePreviewListingIdFlow.asStateFlow()
+
+    private val mapInteractionHandler = object : CommunityMapInteractionHandler {
+        override fun onTapCommunityPin(listingId: String) {
+            openListingFromMap(listingId)
+        }
+
+        override fun onTapCommunityRoute(listingId: String) {
+            openListingFromMap(listingId)
+        }
+
+        override fun onTapAreaPhotoPin(groupId: String) {
+            val group = snapshotFlow.value.areaPhotoGroups.firstOrNull { it.id == groupId } ?: return
+            if (group.count <= 1) {
+                communityOverlayState.emitNavigation { token ->
+                    CommunityMapNavigationEvent.OpenCommonsPhoto(token = token, photoId = group.cover.id)
+                }
+            } else {
+                communityOverlayState.emitNavigation { token ->
+                    CommunityMapNavigationEvent.OpenCommonsPhotoGroup(token = token, groupId = group.id)
+                }
+            }
+        }
+
+        override fun onTapSearchThisArea() {
+            searchCurrentRegion()
+        }
+
+        override fun onDismissNotice() {
+            dismissNotice()
+        }
+
+        override fun onStopBrowsing() {
+            stopBrowsing()
+        }
+    }
+
+    init {
+        applicationScope.launch {
+            mapCameraTracker.canSearchCommunityArea.collect {
+                updateZoomEligibility()
+            }
+        }
+        applicationScope.launch {
+            overlayRefreshFlow.collectLatest { version ->
+                if (version == 0L) return@collectLatest
+                val current = snapshotFlow.value
+                val activePreviewId = activePreviewListingIdFlow.value
+                val previewRoute = activePreviewRoute
+                val importedIds = importedHikesByListingId
+                if (!current.isBrowsing && activePreviewId == null) {
+                    communityOverlayState.clear()
+                } else {
+                    val overlay = withContext(defaultDispatcher) {
+                        buildOverlay(current, activePreviewId, previewRoute, importedIds)
+                    }
+                    if (snapshotFlow.value.isBrowsing || activePreviewListingIdFlow.value != null) {
+                        communityOverlayState.setOverlay(overlay, mapInteractionHandler)
+                    }
+                }
+            }
+        }
+    }
+
+    fun updateImportedHikes(imported: Map<String, HikeId>) {
+        if (importedHikesByListingId == imported) return
+        importedHikesByListingId = imported
+        if (snapshotFlow.value.isBrowsing) {
+            publishOverlay()
+        }
+    }
+
+    fun startBrowsing() {
+        val region = mapCameraTracker.currentCommunityRegion()
+        val current = snapshotFlow.value
+        val tooWide = CommunityQueryPolicy.searchArea(region) == null
+        snapshotFlow.update { it.copy(isBrowsing = true, isZoomTooWide = tooWide) }
+        publishOverlay()
+        when (val action = CommunityQueryPolicy.onBrowseOpened(region, current.searchedArea)) {
+            is CommunityQueryAction.Fetch -> fetchArea(action.area)
+            CommunityQueryAction.ZoomIn -> {
+                snapshotFlow.update { it.copy(isZoomTooWide = true) }
+                publishOverlay()
+            }
+            CommunityQueryAction.Stay -> Unit
+        }
+    }
+
+    fun stopBrowsing() {
+        searchJob?.cancel()
+        areaPhotosJob?.cancel()
+        areaNameJob?.cancel()
+        snapshotFlow.update { current ->
+            current.copy(
+                isBrowsing = false,
+                phase = if (current.listings.isNotEmpty()) CommunityBrowsePhase.LOADED else CommunityBrowsePhase.IDLE,
+                notice = current.notice?.takeIf { it is CuratedTrailNotice.Incomplete }
+                    ?.let { CuratedTrailNotice.Incomplete(CuratedTrailOutage.UNAVAILABLE) }
+            )
+        }
+        communityOverlayState.clear()
+    }
+
+    fun updateZoomEligibility(region: CommunityMapRegion = mapCameraTracker.currentCommunityRegion()) {
+        val current = snapshotFlow.value
+        if (!current.isBrowsing) return
+        val tooWide = CommunityQueryPolicy.searchArea(region) == null
+        if (current.isZoomTooWide != tooWide) {
+            snapshotFlow.update { it.copy(isZoomTooWide = tooWide) }
+            publishOverlay()
+        }
+    }
+
+    fun searchCurrentRegion() {
+        val region = mapCameraTracker.currentCommunityRegion()
+        when (val action = CommunityQueryPolicy.onSearchThisArea(region)) {
+            is CommunityQueryAction.Fetch -> fetchArea(action.area)
+            CommunityQueryAction.ZoomIn -> {
+                snapshotFlow.update { it.copy(isZoomTooWide = true) }
+                publishOverlay()
+            }
+            CommunityQueryAction.Stay -> Unit
+        }
+    }
+
+    fun retrySearch() {
+        val target = snapshotFlow.value.searchedArea
+        if (target != null) {
+            fetchArea(target)
+        } else {
+            searchCurrentRegion()
+        }
+    }
+
+    fun dismissNotice() {
+        snapshotFlow.update { it.copy(notice = null) }
+        publishOverlay()
+    }
+
+    fun listingById(listingId: String): CommunityListing? =
+        snapshotFlow.value.listings.firstOrNull { it.id == listingId }
+
+    fun areaPhotoById(photoId: String): CommonsTrailPhoto? =
+        snapshotFlow.value.areaPhotos.firstOrNull { it.id == photoId }
+
+    fun areaPhotoGroupById(groupId: String): CommonsAreaPhotoGroup? =
+        snapshotFlow.value.areaPhotoGroups.firstOrNull { it.id == groupId }
+
+    fun photosForOwner(ownerKey: String): List<CommonsTrailPhoto> = if (ownerKey == AREA_OWNER_KEY) {
+        snapshotFlow.value.areaPhotos
+    } else {
+        previewPhotosByOwnerFlow.value[ownerKey].orEmpty()
+    }
+
+    fun setPreviewActive(listingId: String, route: List<RouteCoordinate>) {
+        activePreviewListingIdFlow.value = listingId
+        activePreviewRoute = route
+        if (snapshotFlow.value.isBrowsing || route.isNotEmpty()) {
+            publishOverlay()
+        }
+    }
+
+    fun setPreviewPhotos(listingId: String, photos: List<CommonsTrailPhoto>) {
+        previewPhotosByOwnerFlow.update { it + (listingId to photos) }
+    }
+
+    fun clearPreviewIfActive(listingId: String) {
+        previewPhotosByOwnerFlow.update { it - listingId }
+        if (activePreviewListingIdFlow.value == listingId) {
+            activePreviewListingIdFlow.value = null
+            activePreviewRoute = emptyList()
+            if (snapshotFlow.value.isBrowsing) {
+                publishOverlay()
+            } else {
+                communityOverlayState.clear()
+            }
+        }
+    }
+
+    suspend fun ensureUsableAreaPhoto(photo: CommonsTrailPhoto): CommonsTrailPhoto? {
+        val path = photo.localFilePath
+        if (path != null && File(path).isFile) return photo
+        val dir = areaStagingDir ?: stagingManager.createVisitDirectory("area").also { areaStagingDir = it }
+        return commonsPhotoSource.downloadPhoto(photo, dir.absolutePath)
+    }
+
+    private fun openListingFromMap(listingId: String) {
+        val savedHikeId = importedHikesByListingId[listingId]
+        if (savedHikeId != null) {
+            communityOverlayState.emitNavigation { token ->
+                CommunityMapNavigationEvent.OpenSavedHike(token = token, hikeId = savedHikeId)
+            }
+        } else {
+            communityOverlayState.emitNavigation { token ->
+                CommunityMapNavigationEvent.OpenPreview(token = token, listingId = listingId)
+            }
+        }
+    }
+
+    private fun fetchArea(area: CommunitySearchArea) {
+        searchJob?.cancel()
+        areaPhotosJob?.cancel()
+        areaNameJob?.cancel()
+        val hasExisting = snapshotFlow.value.listings.isNotEmpty()
+        snapshotFlow.update {
+            it.copy(
+                phase = if (hasExisting) CommunityBrowsePhase.REFRESHING else CommunityBrowsePhase.LOADING,
+                isZoomTooWide = false,
+                notice = null,
+                failureOutage = null
+            )
+        }
+        publishOverlay()
+        val limit = CommunityQueryPolicy.resultLimit(area)
+        searchJob = applicationScope.launch {
+            val outcome = curatedTrailSource.trails(area, limit)
+            applyTrailOutcome(area, outcome)
+        }
+        areaNameJob = applicationScope.launch {
+            val resolvedName = runCatching { stopPlaceSearchSource.reverseName(area.center) }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+            snapshotFlow.update { current ->
+                if (current.searchedArea == area || current.searchedArea == null) {
+                    current.copy(areaName = resolvedName)
+                } else {
+                    current
+                }
+            }
+        }
+        fetchAreaCommonsPhotos(area)
+    }
+
+    private fun fetchAreaCommonsPhotos(area: CommunitySearchArea) {
+        areaPhotosJob = applicationScope.launch {
+            val previousDir = areaStagingDir
+            val nextDir = stagingManager.createVisitDirectory("area")
+            val photos = runCatching {
+                commonsPhotoSource.photosInArea(area, nextDir.absolutePath)
+            }.getOrDefault(emptyList())
+            val sorted = photos.sortedWith(
+                compareByDescending<CommonsTrailPhoto> { it.capturedAtEpochMillis }.thenBy { it.pageId }
+            )
+            val groups = CommonsAreaPhotos.groupNearby(sorted)
+            areaStagingDir = nextDir
+            snapshotFlow.update { current ->
+                current.copy(areaPhotos = sorted, areaPhotoGroups = groups)
+            }
+            if (snapshotFlow.value.isBrowsing) publishOverlay()
+            if (previousDir != null && previousDir.absolutePath != nextDir.absolutePath) {
+                stagingManager.deleteDirectory(previousDir)
+            }
+        }
+    }
+
+    private fun applyTrailOutcome(area: CommunitySearchArea, outcome: CuratedTrailOutcome) {
+        when (outcome) {
+            is CuratedTrailOutcome.Trails -> {
+                val listings = outcome.trails.map { it.toListing() }
+                val partialOutage = outcome.outage
+                val notice = when {
+                    !outcome.isComplete && partialOutage != null ->
+                        CuratedTrailNotice.fromOutage(partialOutage, partial = true)
+                    listings.isEmpty() -> CuratedTrailNotice.NoTrails
+                    else -> null
+                }
+                snapshotFlow.update { current ->
+                    current.copy(
+                        phase = CommunityBrowsePhase.LOADED,
+                        listings = listings,
+                        searchedArea = area,
+                        notice = notice,
+                        failureOutage = null
+                    )
+                }
+            }
+            is CuratedTrailOutcome.Failed -> {
+                val notice = CuratedTrailNotice.fromOutage(outcome.outage, partial = false)
+                snapshotFlow.update { current ->
+                    current.copy(
+                        phase = CommunityBrowsePhase.FAILED,
+                        searchedArea = current.searchedArea ?: area,
+                        notice = notice,
+                        failureOutage = outcome.outage
+                    )
+                }
+            }
+        }
+        if (snapshotFlow.value.isBrowsing) {
+            publishOverlay()
+        }
+    }
+
+    private fun publishOverlay() {
+        overlayRefreshFlow.update { it + 1L }
+    }
+
+    private fun buildOverlay(
+        current: CommunityBrowseSnapshot,
+        activePreviewId: String?,
+        previewRoute: List<RouteCoordinate>,
+        importedIds: Map<String, HikeId>
+    ): MapCommunityOverlay {
+        val routes = buildOverlayRoutes(current.listings, activePreviewId, previewRoute)
+        val pins = current.listings.map { listing ->
+            MapCommunityPinItem(
+                listingId = listing.id,
+                title = listing.title,
+                coordinate = listing.trailhead,
+                tintHex = listing.tintHex,
+                isImported = listing.id in importedIds,
+                spokenLabel = listing.title
+            )
+        }
+        val photoPins = buildOverlayAreaPhotoPins(current, activePreviewId)
+        val isSearching = current.phase == CommunityBrowsePhase.LOADING ||
+            current.phase == CommunityBrowsePhase.REFRESHING
+        val pill = if (current.isBrowsing) {
+            MapCommunitySearchPillState(
+                isVisible = true,
+                isSearching = isSearching,
+                isEnabled = !isSearching && !current.isZoomTooWide,
+                notice = current.notice
+            )
+        } else {
+            null
+        }
+        return MapCommunityOverlay(
+            routes = routes,
+            pins = pins,
+            areaPhotoGroups = photoPins,
+            searchPill = pill
+        )
+    }
+
+    private fun buildOverlayRoutes(
+        listings: List<CommunityListing>,
+        activePreviewId: String?,
+        previewRoute: List<RouteCoordinate>
+    ): List<MapCommunityRouteItem> {
+        val routes = ArrayList<MapCommunityRouteItem>(listings.size + 1)
+        for (listing in listings) {
+            val isPreviewed = listing.id == activePreviewId
+            val coords = if (isPreviewed && previewRoute.size >= 2) {
+                previewRoute.map { it.coordinate }
+            } else {
+                LibraryLineOutline.runs(listing.route).firstOrNull().orEmpty()
+            }
+            if (coords.size >= 2) {
+                routes.add(
+                    MapCommunityRouteItem(
+                        listingId = listing.id,
+                        coordinates = coords,
+                        tintHex = listing.tintHex,
+                        isPreviewed = isPreviewed
+                    )
+                )
+            }
+        }
+        if (activePreviewId != null && previewRoute.size >= 2 && routes.none { it.listingId == activePreviewId }) {
+            val previewListing = listings.firstOrNull { it.id == activePreviewId }
+            routes.add(
+                MapCommunityRouteItem(
+                    listingId = activePreviewId,
+                    coordinates = previewRoute.map { it.coordinate },
+                    tintHex = previewListing?.tintHex
+                        ?: app.openhikes.core.model.RouteTint.stableForKey(activePreviewId),
+                    isPreviewed = true
+                )
+            )
+        }
+        return routes
+    }
+
+    private fun buildOverlayAreaPhotoPins(
+        current: CommunityBrowseSnapshot,
+        activePreviewId: String?
+    ): List<MapCommonsPhotoPinItem> = if (activePreviewId != null) {
+        emptyList()
+    } else {
+        current.areaPhotoGroups.map { group ->
+            val spoken = if (group.count > 1) {
+                context.resources.getQuantityString(R.plurals.commons_photo_group_count, group.count, group.count)
+            } else {
+                CommunityFormatters.formatCreditLine(context, group.cover.credit)
+            }
+            MapCommonsPhotoPinItem(
+                groupId = group.id,
+                coordinate = group.coordinate,
+                coverFilePath = group.cover.localFilePath,
+                count = group.count,
+                spokenLabel = spoken
+            )
+        }
+    }
+
+    companion object {
+        const val AREA_OWNER_KEY = "area"
+    }
+}

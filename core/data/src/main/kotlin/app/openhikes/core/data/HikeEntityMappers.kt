@@ -44,7 +44,8 @@ internal fun HikeEntity.toSummary(localState: HikeLocalStateEntity?, walkCount: 
     climbMeters = localState?.climbMeters,
     descentMeters = localState?.descentMeters,
     listOrder = localState?.listOrder,
-    walkCount = walkCount
+    walkCount = walkCount,
+    importedFromListingId = importedFromListingId
 )
 
 internal fun HikeEntity.toDomain(
@@ -73,7 +74,8 @@ internal fun HikeEntity.toDomain(
     places = trailPoints.map { it.toDomain() },
     photos = photos.map { it.toDomain() },
     surfaceMetersByCategory = decodeBreakdownMeters(surfaceMetersJson),
-    difficultyMetersByGrade = decodeBreakdownMeters(difficultyMetersJson)
+    difficultyMetersByGrade = decodeBreakdownMeters(difficultyMetersJson),
+    importedFromListingId = importedFromListingId
 )
 
 internal fun decodeBreakdownMeters(raw: String?): Map<String, Double> = raw

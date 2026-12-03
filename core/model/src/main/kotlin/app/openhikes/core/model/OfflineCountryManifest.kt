@@ -237,7 +237,10 @@ enum class OfflineFileRole(val wireName: String) {
     DETAIL_EXTRAS("detail-extras"),
 
     @SerialName("elevation")
-    ELEVATION("elevation");
+    ELEVATION("elevation"),
+
+    @SerialName("trails")
+    TRAILS("trails");
 
     val isDetail: Boolean
         get() = this == DETAIL || this == DETAIL_EXTRAS

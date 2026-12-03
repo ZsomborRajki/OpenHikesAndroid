@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import kotlinx.serialization.Serializable
+
 /**
  * Wikipedia REST summary metadata shown on a place card.
  * Never persisted to hike storage; displayed with attribution and CC BY-SA 4.0 license link.
@@ -9,6 +11,7 @@ data class WikipediaArticle(val title: String, val extract: String, val url: Str
 /**
  * License metadata for a Wikimedia Commons photograph.
  */
+@Serializable
 data class CommonsPhotoLicense(
     val name: String,
     val url: String? = null,
@@ -19,6 +22,7 @@ data class CommonsPhotoLicense(
 /**
  * Attribution credit for a Wikimedia Commons photograph.
  */
+@Serializable
 data class CommonsPhotoCredit(val author: String? = null, val license: CommonsPhotoLicense)
 
 /**

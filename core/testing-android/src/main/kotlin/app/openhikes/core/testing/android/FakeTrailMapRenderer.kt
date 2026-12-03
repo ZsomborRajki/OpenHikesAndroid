@@ -21,8 +21,10 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapCommunityOverlay
 import app.openhikes.core.map.MapInteractionEvents
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapRouteEditOverlay
@@ -65,6 +67,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val trailDraftOverlayFlow = MutableStateFlow<MapTrailDraftOverlay?>(null)
     private val trailPlacesOverlayFlow = MutableStateFlow<MapTrailPlacesOverlay?>(null)
     private val trailPhotosOverlayFlow = MutableStateFlow<MapTrailPhotosOverlay?>(null)
+    private val communityOverlayFlow = MutableStateFlow<MapCommunityOverlay?>(null)
     private val viewportPaddingFlow = MutableStateFlow<PaddingValues?>(null)
     private val handledCommandsFlow = MutableStateFlow<List<MapCameraCommand>>(emptyList())
 
@@ -77,6 +80,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     val lastTrailDraftOverlay: StateFlow<MapTrailDraftOverlay?> = trailDraftOverlayFlow.asStateFlow()
     val lastTrailPlacesOverlay: StateFlow<MapTrailPlacesOverlay?> = trailPlacesOverlayFlow.asStateFlow()
     val lastTrailPhotosOverlay: StateFlow<MapTrailPhotosOverlay?> = trailPhotosOverlayFlow.asStateFlow()
+    val lastCommunityOverlay: StateFlow<MapCommunityOverlay?> = communityOverlayFlow.asStateFlow()
     val lastViewportPadding: StateFlow<PaddingValues?> = viewportPaddingFlow.asStateFlow()
     val handledCommands: StateFlow<List<MapCameraCommand>> = handledCommandsFlow.asStateFlow()
 
@@ -97,6 +101,21 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     @Volatile
     private var latestTrailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null }
+
+    @Volatile
+    private var latestCommunityHandlerProvider: () -> CommunityMapInteractionHandler? = { null }
+
+    fun simulateCommunityPinTap(listingId: String) {
+        latestCommunityHandlerProvider()?.onTapCommunityPin(listingId)
+    }
+
+    fun simulateCommunityRouteTap(listingId: String) {
+        latestCommunityHandlerProvider()?.onTapCommunityRoute(listingId)
+    }
+
+    fun simulateAreaPhotoPinTap(groupId: String) {
+        latestCommunityHandlerProvider()?.onTapAreaPhotoPin(groupId)
+    }
 
     fun simulatePhotoPinTap(pinId: String) {
         latestTrailPhotosHandlerProvider()?.onTapPhotoPin(pinId)
@@ -187,7 +206,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?>,
         trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler?,
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
-        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?
+        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
+        communityOverlayState: StateFlow<MapCommunityOverlay?>,
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?
     ) {
         latestOnMapTap = interactions.onMapTap
         latestOnCameraChanged = interactions.onCameraChanged
@@ -195,6 +216,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestTrailDraftHandlerProvider = trailDraftHandlerProvider
         latestTrailPlacesHandlerProvider = trailPlacesHandlerProvider
         latestTrailPhotosHandlerProvider = trailPhotosHandlerProvider
+        latestCommunityHandlerProvider = communityHandlerProvider
 
         ObserveOverlayFlows(
             cameraState = cameraState,
@@ -209,13 +231,44 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             routeEditOverlayState = routeEditOverlayState,
             trailDraftOverlayState = trailDraftOverlayState,
             trailPlacesOverlayState = trailPlacesOverlayState,
-            trailPhotosOverlayState = trailPhotosOverlayState
+            trailPhotosOverlayState = trailPhotosOverlayState,
+            communityOverlayState = communityOverlayState
         )
 
+        FakeOverlaySurface(
+            routeEditOverlayState = routeEditOverlayState,
+            routeEditHandlerProvider = routeEditHandlerProvider,
+            trailDraftOverlayState = trailDraftOverlayState,
+            trailDraftHandlerProvider = trailDraftHandlerProvider,
+            trailPlacesOverlayState = trailPlacesOverlayState,
+            trailPlacesHandlerProvider = trailPlacesHandlerProvider,
+            trailPhotosOverlayState = trailPhotosOverlayState,
+            trailPhotosHandlerProvider = trailPhotosHandlerProvider,
+            communityOverlayState = communityOverlayState,
+            communityHandlerProvider = communityHandlerProvider,
+            modifier = modifier
+        )
+    }
+
+    @Composable
+    private fun FakeOverlaySurface(
+        routeEditOverlayState: StateFlow<MapRouteEditOverlay?>,
+        routeEditHandlerProvider: () -> RouteEditMapInteractionHandler?,
+        trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
+        trailDraftHandlerProvider: () -> TrailDraftMapInteractionHandler?,
+        trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?>,
+        trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler?,
+        trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
+        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
+        communityOverlayState: StateFlow<MapCommunityOverlay?>,
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?,
+        modifier: Modifier = Modifier
+    ) {
         val editOverlay by routeEditOverlayState.collectAsStateWithLifecycle()
         val draftOverlay by trailDraftOverlayState.collectAsStateWithLifecycle()
         val placesOverlay by trailPlacesOverlayState.collectAsStateWithLifecycle()
         val photosOverlay by trailPhotosOverlayState.collectAsStateWithLifecycle()
+        val communityOverlay by communityOverlayState.collectAsStateWithLifecycle()
         Box(
             modifier = modifier
                 .fillMaxSize()
@@ -247,6 +300,12 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                     handlerProvider = trailPhotosHandlerProvider
                 )
             }
+            communityOverlay?.takeIf { it.hasVisibleContent }?.let { currentCommunity ->
+                FakeCommunityOverlayControls(
+                    overlay = currentCommunity,
+                    handlerProvider = communityHandlerProvider
+                )
+            }
         }
     }
 
@@ -265,7 +324,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         routeEditOverlayState: StateFlow<MapRouteEditOverlay?>,
         trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
         trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?>,
-        trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>
+        trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
+        communityOverlayState: StateFlow<MapCommunityOverlay?>
     ) {
         LaunchedEffect(cameraState) { cameraStateFlow.value = cameraState }
         LaunchedEffect(highlightState) { highlightState.collect { highlightStateFlow.value = it } }
@@ -283,6 +343,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         LaunchedEffect(trailPhotosOverlayState) {
             trailPhotosOverlayState.collect { trailPhotosOverlayFlow.value = it }
         }
+        LaunchedEffect(communityOverlayState) {
+            communityOverlayState.collect { communityOverlayFlow.value = it }
+        }
         LaunchedEffect(overlayState, viewportPadding) {
             overlayStateFlow.value = overlayState
             viewportPaddingFlow.value = viewportPadding
@@ -295,6 +358,38 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             handledCommandsFlow.value = handledCommandsFlow.value + command
             interactions.onCameraChanged(nextCamera)
             onCameraCommandHandled(command.id)
+        }
+    }
+
+    @Composable
+    private fun FakeCommunityOverlayControls(
+        overlay: MapCommunityOverlay,
+        handlerProvider: () -> CommunityMapInteractionHandler?
+    ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            overlay.areaPhotoGroups.forEach { group ->
+                val tag = if (group.isGroup) {
+                    OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_GROUP
+                } else {
+                    OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_PIN
+                }
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable { handlerProvider()?.onTapAreaPhotoPin(group.groupId) }
+                        .semantics { contentDescription = group.spokenLabel }
+                        .testTag(tag)
+                )
+            }
+            overlay.pins.forEach { pin ->
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable { handlerProvider()?.onTapCommunityPin(pin.listingId) }
+                        .semantics { contentDescription = pin.spokenLabel }
+                        .testTag(OpenHikesTestTags.COMMUNITY_HIKE_PIN)
+                )
+            }
         }
     }
 

@@ -31,6 +31,7 @@ object LaunchConfigReader {
     const val EXTRA_SEED_HIKES = "ui_test_seed_hikes"
     const val EXTRA_SEED_NEARBY_TRAILS = "ui_test_seed_nearby_trails"
     const val EXTRA_ELEVATION = "ui_test_elevation"
+    const val EXTRA_COMMUNITY = "ui_test_community"
 
     fun fromIntent(intent: Intent?): LaunchConfig {
         val extras = intent?.extras ?: return LaunchConfig.Production
@@ -69,7 +70,8 @@ object LaunchConfigReader {
             stubPhotoLibraryAccess = sanitizeFixtureName(arguments[EXTRA_STUB_PHOTO_LIBRARY_ACCESS]),
             seedHikeCount = parseNonNegativeInt(arguments[EXTRA_SEED_HIKES]) ?: 0,
             seedNearbyTrails = arguments.boolFlag(EXTRA_SEED_NEARBY_TRAILS),
-            elevationScenarioName = sanitizeFixtureName(arguments[EXTRA_ELEVATION])
+            elevationScenarioName = sanitizeFixtureName(arguments[EXTRA_ELEVATION]),
+            communityScenarioName = sanitizeFixtureName(arguments[EXTRA_COMMUNITY])
         )
     }
 
@@ -105,7 +107,8 @@ object LaunchConfigReader {
         stubPhotoLibraryCount = override.stubPhotoLibraryCount ?: base.stubPhotoLibraryCount,
         stubPhotoLibraryAccess = override.stubPhotoLibraryAccess ?: base.stubPhotoLibraryAccess,
         seedHikeCount = override.seedHikeCount.takeIf { it > 0 } ?: base.seedHikeCount,
-        elevationScenarioName = override.elevationScenarioName ?: base.elevationScenarioName
+        elevationScenarioName = override.elevationScenarioName ?: base.elevationScenarioName,
+        communityScenarioName = override.communityScenarioName ?: base.communityScenarioName
     )
 
     private fun parseNonNegativeInt(raw: String?): Int? = raw?.trim()?.toIntOrNull()?.takeIf { it >= 0 }

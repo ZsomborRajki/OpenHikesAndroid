@@ -1,0 +1,218 @@
+package app.openhikes.core.testing
+
+import app.openhikes.core.model.CommonsPhotoCredit
+import app.openhikes.core.model.CommonsPhotoLicense
+import app.openhikes.core.model.CommonsPhotoSource
+import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunitySearchArea
+import app.openhikes.core.model.CuratedTrail
+import app.openhikes.core.model.CuratedTrailBoundingBox
+import app.openhikes.core.model.CuratedTrailFacts
+import app.openhikes.core.model.CuratedTrailOutcome
+import app.openhikes.core.model.CuratedTrailSource
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.TrailShape
+import app.openhikes.core.model.TrailWaymark
+import app.openhikes.core.model.WaymarkColor
+
+/**
+ * Deterministic in-memory [CuratedTrailSource] for unit and ViewModel tests.
+ */
+class FakeCuratedTrailSource(
+    var trailsOutcome: CuratedTrailOutcome = CuratedTrailOutcome.Trails(emptyList()),
+    var byRelationId: Map<Long, CuratedTrail> = emptyMap(),
+    var matchingTrails: List<CuratedTrail> = emptyList()
+) : CuratedTrailSource {
+    val requestedAreas = mutableListOf<CommunitySearchArea>()
+    val requestedLimits = mutableListOf<Int>()
+    val requestedRelationIds = mutableListOf<Long>()
+    val requestedQueries = mutableListOf<String>()
+
+    var trailsProvider: ((CommunitySearchArea, Int) -> CuratedTrailOutcome)? = null
+
+    override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
+        requestedAreas.add(area)
+        requestedLimits.add(limit)
+        return trailsProvider?.invoke(area, limit) ?: trailsOutcome
+    }
+
+    override suspend fun trail(relationId: Long): CuratedTrail? {
+        requestedRelationIds.add(relationId)
+        return byRelationId[relationId]
+            ?: (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails?.firstOrNull { it.relationId == relationId }
+    }
+
+    override suspend fun trailsMatching(query: String, limit: Int): List<CuratedTrail> {
+        requestedQueries.add(query)
+        val trimmed = query.trim().lowercase()
+        if (trimmed.isEmpty()) return emptyList()
+        val pool = matchingTrails.ifEmpty {
+            (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails.orEmpty()
+        }
+        return pool.filter { it.title.lowercase().contains(trimmed) }.take(limit)
+    }
+}
+
+/**
+ * Deterministic in-memory [CommonsPhotoSource] for unit and ViewModel tests.
+ */
+class FakeCommonsPhotoSource(
+    var trailPhotos: List<CommonsTrailPhoto> = emptyList(),
+    var areaPhotos: List<CommonsTrailPhoto> = emptyList()
+) : CommonsPhotoSource {
+    val trailRequests = mutableListOf<List<RouteCoordinate>>()
+    val areaRequests = mutableListOf<CommunitySearchArea>()
+
+    override suspend fun photosAlongRoute(
+        route: List<RouteCoordinate>,
+        stagingDirectoryPath: String
+    ): List<CommonsTrailPhoto> {
+        trailRequests.add(route)
+        return trailPhotos
+    }
+
+    override suspend fun photosInArea(
+        area: CommunitySearchArea,
+        stagingDirectoryPath: String
+    ): List<CommonsTrailPhoto> {
+        areaRequests.add(area)
+        return areaPhotos
+    }
+}
+
+/**
+ * Deterministic Berchtesgaden/Thumsee curated trail fixtures shared across JVM and Android tests.
+ */
+object CommunityTestFixtures {
+    const val ALMBACHKLAMM_RELATION_ID = 10_411L
+    const val GRUENSTEIN_RELATION_ID = 10_446L
+    private const val SAMPLE_CAPTURED_AT_MILLIS = 1_720_000_000_000L
+    private const val SAMPLE_PHOTO_ONE_PAGE_ID = 9001
+    private const val SAMPLE_PHOTO_TWO_PAGE_ID = 9002
+    private const val SAMPLE_PHOTO_ONE_LAT = 47.6740
+    private const val SAMPLE_PHOTO_ONE_LON = 13.0190
+    private const val SAMPLE_PHOTO_TWO_LAT = 47.6810
+    private const val SAMPLE_PHOTO_TWO_LON = 13.0120
+    private const val SAMPLE_PHOTO_STEP_MILLIS = 60_000L
+    private const val SAMPLE_PHOTO_ONE_DISTANCE_METERS = 800.0
+    private const val SAMPLE_PHOTO_TWO_DISTANCE_METERS = 1800.0
+
+    /** Valid 1x1 JPEG bytes for image-magic checks and thumbnail fixtures. */
+    val TINY_JPEG_BYTES: ByteArray = byteArrayOf(
+        0xFF.toByte(),
+        0xD8.toByte(),
+        0xFF.toByte(),
+        0xE0.toByte(),
+        0x00,
+        0x10,
+        'J'.code.toByte(),
+        'F'.code.toByte(),
+        'I'.code.toByte(),
+        'F'.code.toByte(),
+        0x00,
+        0x01,
+        0x01,
+        0x00,
+        0x00,
+        0x01,
+        0x00,
+        0x01,
+        0x00,
+        0x00,
+        0xFF.toByte(),
+        0xD9.toByte()
+    )
+
+    fun almbachklammTrail(): CuratedTrail {
+        val points = listOf(
+            RouteCoordinate(latitude = 47.6680, longitude = 13.0250),
+            RouteCoordinate(latitude = 47.6740, longitude = 13.0190),
+            RouteCoordinate(latitude = 47.6810, longitude = 13.0120),
+            RouteCoordinate(latitude = 47.6750, longitude = 13.0240),
+            RouteCoordinate(latitude = 47.6682, longitude = 13.0249)
+        )
+        val coords = points.map { it.coordinate }
+        return CuratedTrail(
+            relationId = ALMBACHKLAMM_RELATION_ID,
+            title = "Almbachklamm Trail",
+            route = points,
+            distanceMeters = RouteGeometry.routeLengthMeters(points),
+            trailhead = coords.first(),
+            bounds = requireNotNull(CuratedTrailBoundingBox.from(coords)),
+            facts = CuratedTrailFacts(
+                waymark = TrailWaymark(color = WaymarkColor.RED, ref = "411"),
+                shape = TrailShape.LOOP,
+                from = "Kugelmühle",
+                to = "Theresienklause",
+                via = "Sulzer Waterfall",
+                operatorName = "DAV Berchtesgaden",
+                websiteUrl = "https://example.org/almbachklamm"
+            ),
+            notes = "Gorge boardwalk trail with wooden bridges and waterfall overlooks."
+        )
+    }
+
+    fun gruensteinTrail(): CuratedTrail {
+        val points = listOf(
+            RouteCoordinate(latitude = 47.6100, longitude = 12.9780),
+            RouteCoordinate(latitude = 47.6150, longitude = 12.9680),
+            RouteCoordinate(latitude = 47.6210, longitude = 12.9600)
+        )
+        val coords = points.map { it.coordinate }
+        return CuratedTrail(
+            relationId = GRUENSTEIN_RELATION_ID,
+            title = "Grünstein Ridge",
+            route = points,
+            distanceMeters = RouteGeometry.routeLengthMeters(points),
+            trailhead = coords.first(),
+            bounds = requireNotNull(CuratedTrailBoundingBox.from(coords)),
+            facts = CuratedTrailFacts(
+                waymark = TrailWaymark(color = WaymarkColor.BLUE, ref = "446"),
+                shape = TrailShape.POINT_TO_POINT,
+                from = "Hammerstiel",
+                to = "Grünsteinhütte"
+            )
+        )
+    }
+
+    fun sampleCommonsPhotos(localFilePath: String? = null): List<CommonsTrailPhoto> = listOf(
+        CommonsTrailPhoto(
+            id = CommonsTrailPhoto.idForPage(SAMPLE_PHOTO_ONE_PAGE_ID),
+            pageId = SAMPLE_PHOTO_ONE_PAGE_ID,
+            coordinate = GeoCoordinate(latitude = SAMPLE_PHOTO_ONE_LAT, longitude = SAMPLE_PHOTO_ONE_LON),
+            capturedAtEpochMillis = SAMPLE_CAPTURED_AT_MILLIS,
+            thumbnailUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Gorge.jpg/960px-Gorge.jpg",
+            credit = CommonsPhotoCredit(
+                author = "Clara Berg",
+                license = CommonsPhotoLicense(
+                    name = "CC BY-SA 4.0",
+                    url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                    sourceUrl = "https://commons.wikimedia.org/wiki/File:Gorge.jpg",
+                    fileSha1 = "abc123"
+                )
+            ),
+            localFilePath = localFilePath,
+            distanceAlongRouteMeters = SAMPLE_PHOTO_ONE_DISTANCE_METERS
+        ),
+        CommonsTrailPhoto(
+            id = CommonsTrailPhoto.idForPage(SAMPLE_PHOTO_TWO_PAGE_ID),
+            pageId = SAMPLE_PHOTO_TWO_PAGE_ID,
+            coordinate = GeoCoordinate(latitude = SAMPLE_PHOTO_TWO_LAT, longitude = SAMPLE_PHOTO_TWO_LON),
+            capturedAtEpochMillis = SAMPLE_CAPTURED_AT_MILLIS + SAMPLE_PHOTO_STEP_MILLIS,
+            thumbnailUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Falls.jpg/960px-Falls.jpg",
+            credit = CommonsPhotoCredit(
+                author = "Lukas Weber",
+                license = CommonsPhotoLicense(
+                    name = "CC BY 4.0",
+                    url = "https://creativecommons.org/licenses/by/4.0/",
+                    sourceUrl = "https://commons.wikimedia.org/wiki/File:Falls.jpg",
+                    fileSha1 = "def456"
+                )
+            ),
+            localFilePath = localFilePath,
+            distanceAlongRouteMeters = SAMPLE_PHOTO_TWO_DISTANCE_METERS
+        )
+    )
+}

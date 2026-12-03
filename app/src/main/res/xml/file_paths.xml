@@ -6,4 +6,7 @@
     <cache-path
         name="shared_photos"
         path="shared_photos/" />
+    <cache-path
+        name="community_staging"
+        path="community_staging/" />
 </paths>

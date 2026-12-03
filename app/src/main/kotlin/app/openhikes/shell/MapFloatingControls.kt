@@ -97,7 +97,8 @@ fun MapFloatingControls(
     onOpenTrailMaker: () -> Unit = {},
     walkChrome: MapWalkChromeState = MapWalkChromeState(),
     placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
-    photosChrome: MapPhotosChromeState = MapPhotosChromeState()
+    photosChrome: MapPhotosChromeState = MapPhotosChromeState(),
+    communityChrome: MapCommunityChromeState = MapCommunityChromeState()
 ) {
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
@@ -108,20 +109,19 @@ fun MapFloatingControls(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
+        val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding
         WalkChromeStack(
             walkChrome = walkChrome,
             topStartPadding = topStartPadding,
-            topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding,
+            topPadding = topPadding,
             modifier = Modifier.align(Alignment.TopStart)
         )
-
-        placesChrome.searchAreaPill?.takeIf { it.isVisible }?.let { pill ->
-            SearchAreaPillOverlay(
-                pill = pill,
-                topStartPadding = topStartPadding,
-                topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding
-            )
-        }
+        MapTopSearchPillHost(
+            placesChrome = placesChrome,
+            communityChrome = communityChrome,
+            topStartPadding = topStartPadding,
+            topPadding = topPadding
+        )
 
         MapActionToolbar(
             isMapModesOpen = isMapModesOpen,
@@ -160,6 +160,29 @@ fun MapFloatingControls(
             attribution = overlayState.attribution,
             onDismiss = onDismissAttributionDialog,
             onOpenUrl = onOpenUrl
+        )
+    }
+}
+
+@Composable
+private fun MapTopSearchPillHost(
+    placesChrome: MapPlacesChromeState,
+    communityChrome: MapCommunityChromeState,
+    topStartPadding: Dp,
+    topPadding: Dp
+) {
+    val placesPill = placesChrome.searchAreaPill?.takeIf { it.isVisible }
+    if (placesPill != null) {
+        SearchAreaPillOverlay(
+            pill = placesPill,
+            topStartPadding = topStartPadding,
+            topPadding = topPadding
+        )
+    } else if (communityChrome.searchPill?.isVisible == true) {
+        CommunitySearchPillOverlay(
+            chrome = communityChrome,
+            topStartPadding = topStartPadding,
+            topPadding = topPadding
         )
     }
 }

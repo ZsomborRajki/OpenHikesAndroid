@@ -14,7 +14,8 @@ data class VectorTileArchiveManifest(
     val extras: List<ExtrasArchive> = emptyList(),
     val routing: List<SquareArchive> = emptyList(),
     val places: List<SquareArchive> = emptyList(),
-    val elevation: List<SquareArchive> = emptyList()
+    val elevation: List<SquareArchive> = emptyList(),
+    val trails: List<SquareArchive> = emptyList()
 ) {
     /**
      * Resolves the newest compatible basemap and optional extras source on [serverBaseUrl],
@@ -28,6 +29,7 @@ data class VectorTileArchiveManifest(
             val activeRouting = routing.firstOrNull { it.isReadableRouting }
             val activePlaces = places.firstOrNull { it.isReadablePlaces }
             val activeElevation = elevation.firstOrNull { it.isReadableElevation }
+            val activeTrails = trails.firstOrNull { it.isReadableTrails }
             VectorTileSource(
                 basemapArchiveName = chosen.name,
                 basemapUrl = "$normalizedBase/${chosen.name}",
@@ -55,6 +57,13 @@ data class VectorTileArchiveManifest(
                 },
                 elevation = activeElevation?.let { item ->
                     ElevationArchiveSource(
+                        archiveName = item.name,
+                        archiveUrl = "$normalizedBase/${item.name}",
+                        zoom = item.zoom
+                    )
+                },
+                trails = activeTrails?.let { item ->
+                    TrailsArchiveSource(
                         archiveName = item.name,
                         archiveUrl = "$normalizedBase/${item.name}",
                         zoom = item.zoom
@@ -99,6 +108,12 @@ data class VectorTileArchiveManifest(
                 zoom == ElevationSquareGrid.ARCHIVE_ZOOM &&
                 isArchiveName(name) &&
                 name.startsWith(ELEVATION_ARCHIVE_PREFIX)
+
+        val isReadableTrails: Boolean
+            get() = generation == TrailCellGrid.GENERATION &&
+                zoom == TrailCellGrid.ARCHIVE_ZOOM &&
+                isArchiveName(name) &&
+                name.startsWith(TRAILS_ARCHIVE_PREFIX)
     }
 
     companion object {
@@ -108,6 +123,7 @@ data class VectorTileArchiveManifest(
         private const val ROUTING_ARCHIVE_PREFIX = "routing-"
         private const val PLACES_ARCHIVE_PREFIX = "places-"
         private const val ELEVATION_ARCHIVE_PREFIX = "elevation-"
+        private const val TRAILS_ARCHIVE_PREFIX = "trails-"
         private const val MAX_ARCHIVE_NAME_LENGTH = 64
         private val VALID_ZOOM_RANGE = 0..30
 
@@ -136,7 +152,8 @@ data class VectorTileSource(
     val extras: ExtrasTileSource? = null,
     val routing: RoutingArchiveSource? = null,
     val places: PlacesArchiveSource? = null,
-    val elevation: ElevationArchiveSource? = null
+    val elevation: ElevationArchiveSource? = null,
+    val trails: TrailsArchiveSource? = null
 ) {
     /**
      * Returns the source tile coordinate clamped to [maximumZoom] so deeper map zooms overzoom cleanly.
@@ -187,4 +204,12 @@ data class PlacesArchiveSource(val archiveName: String, val archiveUrl: String, 
 @Serializable
 data class ElevationArchiveSource(val archiveName: String, val archiveUrl: String, val zoom: Int) {
     fun squareTileUrl(square: ElevationSquare): String = "$archiveUrl/$zoom/${square.column}/${square.row}.bin"
+}
+
+/**
+ * Resolved pre-built curated OSM hiking trails archive endpoint paired with a [VectorTileSource].
+ */
+@Serializable
+data class TrailsArchiveSource(val archiveName: String, val archiveUrl: String, val zoom: Int) {
+    fun squareTileUrl(cell: TrailCell): String = "$archiveUrl/$zoom/${cell.column}/${cell.row}.bin"
 }

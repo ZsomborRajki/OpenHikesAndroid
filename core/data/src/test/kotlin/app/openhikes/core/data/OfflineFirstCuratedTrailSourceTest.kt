@@ -1,0 +1,165 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.common.community.TrailCellFile
+import app.openhikes.core.model.CommunitySearchArea
+import app.openhikes.core.model.CuratedTrail
+import app.openhikes.core.model.CuratedTrailOutage
+import app.openhikes.core.model.CuratedTrailOutcome
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.RawTrailRelation
+import app.openhikes.core.model.RawTrailWay
+import app.openhikes.core.model.TrailCell
+import app.openhikes.core.model.TrailCellGrid
+import app.openhikes.core.network.OverpassCuratedTrailDataSource
+import app.openhikes.core.network.TrailCellDataSource
+import app.openhikes.core.network.TrailCellsBatchAnswer
+import app.openhikes.core.testing.CommunityTestFixtures
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class OfflineFirstCuratedTrailSourceTest {
+    @Test
+    fun servesDownloadedOfflineCountryCellsWithoutCallingRemoteOrOverpass() = runTest {
+        val center = GeoCoordinate(47.674, 13.019)
+        val area = CommunitySearchArea(center = center, radiusMeters = 5_000.0)
+        val neededCells = TrailCellGrid.cellsReaching(
+            app.openhikes.core.model.CuratedTrailBoundingBox(47.60, 12.90, 47.75, 13.15)
+        )
+        val sampleBytes = sampleCellBytes()
+        val downloaded = FakeDownloadedTrailCells(
+            cells = neededCells.associateWith { sampleBytes }
+        )
+        val remoteCells = FakeTrailCellDataSource(
+            nextAnswer = TrailCellsBatchAnswer.Unreachable(CuratedTrailOutage.OFFLINE)
+        )
+        val overpass = FakeOverpassCuratedTrailDataSource(
+            nextOutcome = CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE)
+        )
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = downloaded,
+            trailCellDataSource = remoteCells,
+            overpassSource = overpass,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val outcome = source.trails(area, limit = 10)
+        assertThat(outcome).isInstanceOf(CuratedTrailOutcome.Trails::class.java)
+        val loaded = outcome as CuratedTrailOutcome.Trails
+        assertThat(loaded.isComplete).isTrue()
+        assertThat(loaded.trails.map { it.relationId }).containsExactly(10_411L)
+        assertThat(remoteCells.readCellsCalls).isEqualTo(0)
+        assertThat(overpass.queryCalls).isEqualTo(0)
+    }
+
+    @Test
+    fun fallsBackToOverpassOnlyWithin40KmWhenTrailCellsUncoveredAndRefusesAbove40Km() = runTest {
+        val sampleTrail = CommunityTestFixtures.almbachklammTrail()
+        val remoteCells = FakeTrailCellDataSource(nextAnswer = TrailCellsBatchAnswer.Uncovered)
+        val overpass = FakeOverpassCuratedTrailDataSource(
+            nextOutcome = CuratedTrailOutcome.Trails(listOf(sampleTrail), isComplete = true)
+        )
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = FakeDownloadedTrailCells(emptyMap()),
+            trailCellDataSource = remoteCells,
+            overpassSource = overpass,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val narrow = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 15_000.0)
+        val narrowOutcome = source.trails(narrow, limit = 10)
+        assertThat(narrowOutcome).isInstanceOf(CuratedTrailOutcome.Trails::class.java)
+        assertThat(overpass.queryCalls).isEqualTo(1)
+
+        val wide = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 55_000.0)
+        val wideOutcome = source.trails(wide, limit = 10)
+        assertThat(wideOutcome).isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE))
+        assertThat(overpass.queryCalls).isEqualTo(1)
+    }
+
+    @Test
+    fun returnsPartialCoverageWithOutageNoticeWhenSomeCellsAreDownloadedAndNetworkIsOffline() = runTest {
+        val center = GeoCoordinate(47.674, 13.019)
+        val centerCell = TrailCellGrid.cellContaining(center)
+        val area = CommunitySearchArea(center = center, radiusMeters = 30_000.0)
+        val downloaded = FakeDownloadedTrailCells(mapOf(centerCell to sampleCellBytes()))
+        val remoteCells = FakeTrailCellDataSource(
+            nextAnswer = TrailCellsBatchAnswer.Unreachable(CuratedTrailOutage.OFFLINE)
+        )
+        val overpass = FakeOverpassCuratedTrailDataSource(
+            nextOutcome = CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE)
+        )
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = downloaded,
+            trailCellDataSource = remoteCells,
+            overpassSource = overpass,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val outcome = source.trails(area, limit = 10)
+        assertThat(outcome).isInstanceOf(CuratedTrailOutcome.Trails::class.java)
+        val partial = outcome as CuratedTrailOutcome.Trails
+        assertThat(partial.isComplete).isFalse()
+        assertThat(partial.outage).isEqualTo(CuratedTrailOutage.OFFLINE)
+        assertThat(partial.trails).hasSize(1)
+    }
+
+    private fun sampleCellBytes(): ByteArray = TrailCellFile.fromRaw(
+        listOf(
+            RawTrailRelation(
+                relationId = 10_411L,
+                tags = mapOf("type" to "route", "route" to "hiking", "name" to "Almbachklamm Trail"),
+                ways = listOf(
+                    RawTrailWay(
+                        role = "",
+                        coordinates = listOf(
+                            GeoCoordinate(47.6680, 13.0250),
+                            GeoCoordinate(47.6740, 13.0190),
+                            GeoCoordinate(47.6810, 13.0120)
+                        )
+                    )
+                )
+            )
+        )
+    ).encode()
+
+    private class FakeDownloadedTrailCells(private val cells: Map<TrailCell, ByteArray>) : DownloadedTrailCells {
+        override suspend fun trailCells(cells: List<TrailCell>): Map<TrailCell, ByteArray> =
+            cells.mapNotNull { cell -> this.cells[cell]?.let { cell to it } }.toMap()
+    }
+
+    private class FakeTrailCellDataSource(private val nextAnswer: TrailCellsBatchAnswer) : TrailCellDataSource {
+        var readCellsCalls = 0
+
+        override suspend fun readCachedCells(cells: List<TrailCell>): Map<TrailCell, TrailCellFile> = emptyMap()
+
+        override suspend fun readCells(cells: List<TrailCell>): TrailCellsBatchAnswer {
+            readCellsCalls += 1
+            return nextAnswer
+        }
+    }
+
+    private class FakeOverpassCuratedTrailDataSource(private val nextOutcome: CuratedTrailOutcome) :
+        OverpassCuratedTrailDataSource {
+        var queryCalls = 0
+        val cached = mutableListOf<CuratedTrail>()
+
+        override suspend fun queryTrails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
+            queryCalls += 1
+            return nextOutcome
+        }
+
+        override suspend fun fetchTrail(relationId: Long): CuratedTrail? = null
+
+        override suspend fun readCachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> =
+            cached.take(limit)
+
+        override suspend fun cacheTrails(trails: List<CuratedTrail>) {
+            cached.clear()
+            cached.addAll(trails)
+        }
+    }
+}

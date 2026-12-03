@@ -17,26 +17,33 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 14 complete (Offline Maps Elevation Data Toggle &
-> Per-Country Add/Remove Offers: pure-JVM `OfflineCountryExtra`,
-> `OfflineCountryOffer`, backward-compatible strict
-> `InstalledCountryRecordSerializer` inferring `hasElevation` on pre-switch
-> indexes, `OfflineFileRole.isElevation`/`isOptional`, switch-aware
-> `OfflineCountry.files`/`byteCount`, `OfflineCountriesState.includesElevation`,
-> `recovering`, `isSettled`, `wants`, `addition`, `removal`, `filesToRetry`, and
-> `UserSettings.offlineCountriesElevationData` across `:core:model`; Proto
-> DataStore `offline_countries_elevation_data` in `:core:datastore`; seeded
-> `"downloaded"` UI scenario in `:core:network` and `:core:data`;
-> non-destructive *Extra Detail* / *Elevation Data* switches, one-tap
-> `extendCountry` / `trimCountry`, recovering-country offer suppression,
-> smaller-retry staged cleanup, and already-installed pending pruning in
-> `DefaultOfflineCountryRepository` / `OfflineCountryReconciler`; Material 3
-> Expressive *Elevation Data* toggle card, downloaded elevation status lines,
-> and whole-sentence per-country Add/Remove offer buttons in
-> `:feature:offlinemaps`; elevation-aware Hike Detail offline dialog sizes in
-> `:feature:hikes`; plus Tier 1/2/3, Robolectric journey, and Compose screenshot
-> tests).
-> Phases 0–14 are complete.
+> **Repository status:** Phase 15 complete (Community — Curated OSM Trails &
+> Wikimedia Commons Photos: pure-JVM `CommunityIdentity`, `CommunityOrigin`,
+> `CommunityListing`, `CuratedTrail`, `CuratedTrailFacts`, `TrailWaymark`,
+> `CuratedTrailNotice`/`Outage`/`Outcome`, `TrailCellGrid`, `CuratedTrailQuery`,
+> `CuratedTrailAssembler`, `CommunityQueryPolicy`, `CommonsTrailPhoto`,
+> `CommonsTrailPhotos`, `CommonsAreaPhotos`, `CommonsAreaPhotoGroup`,
+> `PhotoCreditPlacement`, `OHTC` v1 `TrailCellFile` decoder,
+> `CuratedTrailOverpassDecoder`, `CuratedTrailTags`, `CommonsDate`, and
+> `CommonsPhotoQuery` across `:core:model` & `:core:common`; Room v7
+> `imported_from_listing_id` + index in `:core:database`; shared
+> `OverpassRetryDeadline`, offline-country `-trails-<build>.pmtiles` + R2
+> `trails-<build>/11/<col>/<row>.bin` `HttpTrailCellDataSource` + ≤40 km
+> `HttpOverpassCuratedTrailDataSource`, and single-flight `CommonsRequestGate` +
+> `HttpCommonsPhotoSource` in `:core:network`; offline-first
+> `OfflineFirstCuratedTrailSource`, `LaunchAwareCuratedTrailSource` /
+> `LaunchAwareCommonsPhotoSource`, `CommunityStagingManager`, and transactional
+> `CommunityImportStore` with partial-photo retry in `:core:data`; MapLibre
+> Community trail lines, head pins, area Commons photo pins/clusters, and
+> `PendingTrailPlanDestination` handoff to Trail Maker across `:core:map` &
+> `:feature:trailmaker`; `:feature:community` browse list, trail preview (with
+> Copernicus DEM enrichment, trail analysis, Commons photo strip, and one-tap
+> import), dark full-screen Commons photo viewer, area photo detail (*Plan a
+> Trail Here*) and cluster grid, plus Material 3 Expressive *My Hikes* /
+> *Community* segmented home shell and *Search This Area* / dismissible notice
+> overlay in `:app`; verified with Tier 1/2, Robolectric journey, and Compose
+> screenshot tests).
+> Phases 0–15 are complete.
 
 ---
 

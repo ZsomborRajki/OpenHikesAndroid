@@ -6,13 +6,17 @@ import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.model.WikidataPlaceSource
 import app.openhikes.core.network.AndroidTileNetworkPolicy
+import app.openhikes.core.network.CommonsPhotoMetaDir
 import app.openhikes.core.network.DownloadOkHttpClient
 import app.openhikes.core.network.ElevationSquareDataSource
 import app.openhikes.core.network.ElevationSquaresDir
+import app.openhikes.core.network.HttpCommonsPhotoSource
 import app.openhikes.core.network.HttpElevationSquareDataSource
+import app.openhikes.core.network.HttpOverpassCuratedTrailDataSource
 import app.openhikes.core.network.HttpOverpassPlaceDataSource
 import app.openhikes.core.network.HttpPlaceSquareDataSource
 import app.openhikes.core.network.HttpRoutingGraphSquareDataSource
+import app.openhikes.core.network.HttpTrailCellDataSource
 import app.openhikes.core.network.HttpVectorTileManifestDataSource
 import app.openhikes.core.network.LaunchAwareOfflineCountryServer
 import app.openhikes.core.network.LaunchAwareTrailPointSource
@@ -20,6 +24,8 @@ import app.openhikes.core.network.LaunchAwareWikidataPlaceSource
 import app.openhikes.core.network.ManifestOkHttpClient
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OpenHikesUserAgent
+import app.openhikes.core.network.OverpassCuratedTrailDataSource
+import app.openhikes.core.network.OverpassCuratedTrailsDir
 import app.openhikes.core.network.OverpassEndpointUrl
 import app.openhikes.core.network.OverpassPlaceDataSource
 import app.openhikes.core.network.OverpassPlacesDir
@@ -31,6 +37,8 @@ import app.openhikes.core.network.RoutingSquaresDir
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.TileOkHttpClient
 import app.openhikes.core.network.TileServerBaseUrl
+import app.openhikes.core.network.TrailCellDataSource
+import app.openhikes.core.network.TrailCellsDir
 import app.openhikes.core.network.VectorArchivesFile
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
@@ -80,6 +88,16 @@ abstract class NetworkBindingsModule {
     @Binds
     @Singleton
     internal abstract fun bindElevationSquareDataSource(impl: HttpElevationSquareDataSource): ElevationSquareDataSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindTrailCellDataSource(impl: HttpTrailCellDataSource): TrailCellDataSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindOverpassCuratedTrailDataSource(
+        impl: HttpOverpassCuratedTrailDataSource
+    ): OverpassCuratedTrailDataSource
 
     @Binds
     @Singleton
@@ -134,6 +152,24 @@ object NetworkProvidesModule {
     @ElevationSquaresDir
     fun provideElevationSquaresDir(@ApplicationContext context: Context): File =
         File(context.noBackupFilesDir, HttpElevationSquareDataSource.CACHE_DIR_NAME)
+
+    @Provides
+    @Singleton
+    @TrailCellsDir
+    fun provideTrailCellsDir(@ApplicationContext context: Context): File =
+        File(context.noBackupFilesDir, HttpTrailCellDataSource.CACHE_DIR_NAME)
+
+    @Provides
+    @Singleton
+    @OverpassCuratedTrailsDir
+    fun provideOverpassCuratedTrailsDir(@ApplicationContext context: Context): File =
+        File(context.noBackupFilesDir, HttpOverpassCuratedTrailDataSource.CACHE_DIR_NAME)
+
+    @Provides
+    @Singleton
+    @CommonsPhotoMetaDir
+    fun provideCommonsPhotoMetaDir(@ApplicationContext context: Context): File =
+        File(context.noBackupFilesDir, HttpCommonsPhotoSource.META_CACHE_DIR_NAME)
 
     @Provides
     @Singleton

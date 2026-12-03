@@ -30,7 +30,9 @@ fun TrailMapHost(
     trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?> = remember { MutableStateFlow(null) },
     trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler? = { null },
     trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?> = remember { MutableStateFlow(null) },
-    trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null }
+    trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null },
+    communityOverlayState: StateFlow<MapCommunityOverlay?> = remember { MutableStateFlow(null) },
+    communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null }
 ) {
     renderer.Render(
         cameraState = cameraState,
@@ -50,6 +52,8 @@ fun TrailMapHost(
         trailPlacesOverlayState = trailPlacesOverlayState,
         trailPlacesHandlerProvider = trailPlacesHandlerProvider,
         trailPhotosOverlayState = trailPhotosOverlayState,
-        trailPhotosHandlerProvider = trailPhotosHandlerProvider
+        trailPhotosHandlerProvider = trailPhotosHandlerProvider,
+        communityOverlayState = communityOverlayState,
+        communityHandlerProvider = communityHandlerProvider
     )
 }

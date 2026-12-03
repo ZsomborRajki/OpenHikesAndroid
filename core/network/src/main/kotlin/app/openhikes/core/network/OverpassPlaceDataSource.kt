@@ -19,7 +19,6 @@ import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailPointSearchResult
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,12 +44,12 @@ interface OverpassPlaceDataSource {
 internal class HttpOverpassPlaceDataSource @Inject constructor(
     @ManifestOkHttpClient private val httpClient: OkHttpClient,
     private val tileNetworkPolicy: TileNetworkPolicy,
+    private val retryDeadline: OverpassRetryDeadline,
     private val clock: OpenHikesClock,
     @OverpassEndpointUrl private val endpointUrl: String,
     @OverpassPlacesDir private val cacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : OverpassPlaceDataSource {
-    private val rateLimitedUntilEpochMillis = AtomicLong(0L)
     private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun queryPlaces(
@@ -62,7 +61,7 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         when {
             !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
                 TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE)
-            clock.nowEpochMillis() < rateLimitedUntilEpochMillis.get() ->
+            retryDeadline.isCoolingDown() ->
                 TrailPointSearchResult.Failed(PlaceSearchOutage.RATE_LIMITED)
             else -> executeQuery(query, symbols)
         }
@@ -118,14 +117,7 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
     }
 
     private fun applyRateLimitCooldown(retryAfterHeader: String?) {
-        val now = clock.nowEpochMillis()
-        val parsed = RetryAfterParser.parseDelayMillis(
-            statusCode = RetryAfterParser.HTTP_TOO_MANY_REQUESTS,
-            headerValue = retryAfterHeader,
-            nowEpochMillis = now
-        )
-        val deadline = now + (parsed ?: DEFAULT_COOLDOWN_MILLIS)
-        rateLimitedUntilEpochMillis.accumulateAndGet(deadline, ::maxOf)
+        retryDeadline.recordRateLimit(retryAfterHeader = retryAfterHeader)
     }
 
     private fun saveToCache(places: List<TrailPoint>) {
@@ -189,7 +181,6 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         private const val CACHE_EXT = ".json"
         private const val MAX_CACHED_PLACES = 500
         private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
-        private const val DEFAULT_COOLDOWN_MILLIS = 60_000L
         private const val RETRY_AFTER_HEADER = "Retry-After"
         private const val HTTP_OK = 200
         private const val HTTP_GATEWAY_TIMEOUT = 504

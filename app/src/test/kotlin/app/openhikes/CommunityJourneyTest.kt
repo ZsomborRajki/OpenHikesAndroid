@@ -1,0 +1,235 @@
+package app.openhikes
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToKeyAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.CommunityScenarios
+import app.openhikes.core.data.ElevationScenarios
+import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.CommunityIdentity
+import app.openhikes.core.model.ElevationCredit
+import app.openhikes.core.testing.android.FakeTrailMapRenderer
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.community.CommunitySessionStore
+import app.openhikes.launch.LaunchConfigReader
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import javax.inject.Inject
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+
+@OptIn(ExperimentalTestApi::class)
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+class CommunityJourneyTest {
+    @get:Rule(order = 0)
+    val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val composeRule = createEmptyComposeRule()
+
+    @Inject
+    lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var communitySessionStore: CommunitySessionStore
+
+    @Before
+    fun setUp() {
+        hiltRule.inject()
+    }
+
+    @After
+    fun tearDown() {
+        communitySessionStore.stopBrowsing()
+    }
+
+    @Test
+    fun hidesCommunityPickerInUnrelatedUiTests() {
+        ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = null)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.APP_ROOT))
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_PICKER).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun curatedBrowsePreviewImportSavedBadgeAndPinSwitchWorkEndToEnd() {
+        ActivityScenario.launch<MainActivity>(
+            baseIntent(
+                communityScenario = CommunityScenarios.CURATED,
+                elevationScenario = ElevationScenarios.SEEDED
+            )
+        ).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            val loopId = CommunityIdentity.curated(4_811_001L)
+            val ridgeId = CommunityIdentity.curated(4_811_002L)
+            openCommunityTab()
+            verifyCuratedBrowseLoaded(renderer, loopId)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN), 5_000L)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_ELEVATION_ATTRIBUTION), 5_000L)
+            composeRule.onNodeWithText("Elevation from ${ElevationCredit.SOURCE_NAME}.").assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_TRAIL_FACTS).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_ATTRIBUTION).performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).assertIsDisplayed()
+
+            renderer.simulateCommunityPinTap(ridgeId)
+            composeRule.waitUntilAtLeastOneExists(hasText("Schwarzbach Steig"), timeoutMillis = 5_000L)
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)), 5_000L)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON), 5_000L)
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasText("Saved"), timeoutMillis = 5_000L)
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
+        }
+    }
+
+    private fun verifyCuratedBrowseLoaded(renderer: FakeTrailMapRenderer, loopId: String) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)), 5_000L)
+        composeRule.onNodeWithText("Lattenberg Rundweg").assertIsDisplayed()
+        composeRule.onNodeWithText("by ", substring = true).assertDoesNotExist()
+        composeRule.onNode(hasScrollToKeyAction()).performScrollToKey("community-osm-credit")
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_CREDIT).assertIsDisplayed()
+        composeRule.onNode(hasScrollToKeyAction()).performScrollToKey(loopId)
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_SEARCH_THIS_AREA).assertIsDisplayed()
+        waitUntilCondition { renderer.lastCommunityOverlay.value?.pins?.size == 2 }
+    }
+
+    @Test
+    fun partialScenarioShowsAndDismissesNotice() {
+        ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = CommunityScenarios.PARTIAL)).use { _ ->
+            openCommunityTab()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE),
+                timeoutMillis = 5_000L
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE_DISMISS).performClick()
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE),
+                timeoutMillis = 5_000L
+            )
+        }
+    }
+
+    @Test
+    fun offlineScenarioShowsFailureStateAndRetryWithoutOsmCredit() {
+        ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = CommunityScenarios.OFFLINE)).use { _ ->
+            openCommunityTab()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.COMMUNITY_NEARBY_EMPTY),
+                timeoutMillis = 5_000L
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_CREDIT).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun commonsScenarioShowsTrailPhotoViewerAreaPhotoPlanTrailAndClusterGrid() {
+        ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = CommunityScenarios.COMMONS)).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            val loopId = CommunityIdentity.curated(4_811_001L)
+            openCommunityTab()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)), 5_000L)
+            waitUntilCondition { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
+
+            verifyTrailPhotoViewerFlow(renderer, loopId)
+            verifyClusterAndSingleAreaPhotoFlows(renderer)
+        }
+    }
+
+    private fun verifyTrailPhotoViewerFlow(renderer: FakeTrailMapRenderer, loopId: String) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityPhotoTile(0)), 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_COMMONS_ATTRIBUTION).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityPhotoTile(0)).performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER), 5_000L)
+        composeRule.onNodeWithText("1 of 3 · by Clara Berg").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_LICENSE_CREDIT).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.NEXT_PHOTO_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("2 of 3 · by Lukas Weber"), timeoutMillis = 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
+        waitUntilCondition { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
+    }
+
+    private fun verifyClusterAndSingleAreaPhotoFlows(renderer: FakeTrailMapRenderer) {
+        val groups = requireNotNull(renderer.lastCommunityOverlay.value).areaPhotoGroups
+        val clusterGroup = groups.first { it.count > 1 }
+        val singleGroup = groups.first { it.count == 1 }
+        renderer.simulateAreaPhotoPinTap(clusterGroup.groupId)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMONS_PHOTO_GROUP_SCREEN), 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMONS_PHOTO_GROUP_ATTRIBUTION).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.commonsPhotoGroupTile(0)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMONS_PHOTO_SCREEN), 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMONS_PHOTO_BACK).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMONS_PHOTO_GROUP_SCREEN), 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMONS_PHOTO_GROUP_BACK).performClick()
+
+        renderer.simulateAreaPhotoPinTap(singleGroup.groupId)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMONS_PHOTO_SCREEN), 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMONS_PHOTO_PLAN_TRAIL).performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN), 5_000L)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START), 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(1)).assertIsDisplayed()
+        assertThat(renderer.lastTrailDraftOverlay.value?.pins).hasSize(1)
+    }
+
+    private fun waitUntilCondition(condition: () -> Boolean) {
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            ShadowLooper.idleMainLooper()
+            condition()
+        }
+    }
+
+    private fun openCommunityTab() {
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY),
+            timeoutMillis = 5_000L
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
+    }
+
+    private fun baseIntent(communityScenario: String?, elevationScenario: String? = null): Intent =
+        Intent(ApplicationProvider.getApplicationContext<Context>(), MainActivity::class.java).apply {
+            putExtra(LaunchConfigReader.EXTRA_UI_TESTING, true)
+            putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, true)
+            putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, true)
+            putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, true)
+            putExtra(LaunchConfigReader.EXTRA_MAP_START, "47.7215,12.8250")
+            if (communityScenario != null) {
+                putExtra(LaunchConfigReader.EXTRA_COMMUNITY, communityScenario)
+            }
+            if (elevationScenario != null) {
+                putExtra(LaunchConfigReader.EXTRA_ELEVATION, elevationScenario)
+            }
+        }
+}

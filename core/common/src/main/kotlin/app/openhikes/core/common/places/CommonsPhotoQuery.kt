@@ -2,17 +2,28 @@ package app.openhikes.core.common.places
 
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
+import app.openhikes.core.model.CommonsPhotoCandidate
 import app.openhikes.core.model.CommonsPhotoCredit
+import app.openhikes.core.model.CommonsPhotoFile
 import app.openhikes.core.model.CommonsPhotoLicense
+import app.openhikes.core.model.GeoCoordinate
 import java.net.URI
 import java.net.URLEncoder
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 
@@ -20,6 +31,79 @@ import kotlinx.serialization.json.jsonObject
  * Approved Wikimedia Commons photograph metadata returned by `prop=imageinfo`.
  */
 data class CommonsFileInfo(val pageId: Int, val thumbnailUrl: String, val credit: CommonsPhotoCredit)
+
+/**
+ * Batched `prop=imageinfo` response preserving every answered page ID (including rejected pages)
+ * so callers can negatively cache unusable Commons files without re-fetching them.
+ */
+data class CommonsImageInfoResult(val files: List<CommonsPhotoFile>, val answeredPageIds: Set<Int>)
+
+/**
+ * Parses Wikimedia Commons `DateTimeOriginal` metadata values (EXIF colons, ISO-8601, `<time>`
+ * tags, date-only strings) with upload `timestamp` fallback.
+ */
+object CommonsDate {
+    private const val EARLIEST_PHOTOGRAPH_YEAR = 1826
+    private const val MAX_YEAR = 9999
+    private const val MAX_MONTH = 12
+    private const val MAX_HOUR = 23
+    private const val MAX_MINUTE = 59
+    private const val MAX_SECOND = 59
+    private val TIME_TAG_DATETIME = Regex("""datetime\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)
+    private val DATE_TIME_PATTERN = Regex(
+        """(\d{4})[-:](\d{2})[-:](\d{2})(?:[T\s]+(\d{2}):(\d{2})(?::(\d{2}))?)?"""
+    )
+
+    fun parseEpochMillis(dateTimeOriginal: String?, uploadTimestamp: String?): Long =
+        parseOriginal(dateTimeOriginal) ?: parseIsoInstant(uploadTimestamp) ?: 0L
+
+    fun parseOriginal(raw: String?): Long? {
+        if (raw.isNullOrBlank()) return null
+        val attrMatch = TIME_TAG_DATETIME.find(raw)?.groupValues?.getOrNull(1)
+        val candidates = listOfNotNull(attrMatch, CommonsText.plain(raw))
+        return candidates.firstNotNullOfOrNull { candidate ->
+            parseIsoInstant(candidate) ?: parseDateTimeMatch(candidate)
+        }
+    }
+
+    private fun parseIsoInstant(raw: String?): Long? {
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() }
+        val instant = trimmed?.let {
+            runCatching { Instant.parse(it) }.getOrNull()
+                ?: runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull()
+        }
+        val year = instant?.atZone(ZoneOffset.UTC)?.year
+        return if (instant != null && year != null && year in EARLIEST_PHOTOGRAPH_YEAR..MAX_YEAR) {
+            instant.toEpochMilli()
+        } else {
+            null
+        }
+    }
+
+    private fun parseDateTimeMatch(raw: String): Long? {
+        val match = DATE_TIME_PATTERN.find(raw)
+        val year = match?.groupValues?.get(1)?.toIntOrNull()
+        val month = match?.groupValues?.get(2)?.toIntOrNull()
+        val day = match?.groupValues?.get(3)?.toIntOrNull()
+        val hour = match?.groupValues?.get(4)?.toIntOrNull() ?: 0
+        val minute = match?.groupValues?.get(5)?.toIntOrNull() ?: 0
+        val second = match?.groupValues?.get(6)?.toIntOrNull() ?: 0
+        val valid = year != null &&
+            month != null &&
+            day != null &&
+            year in EARLIEST_PHOTOGRAPH_YEAR..MAX_YEAR &&
+            month in 1..MAX_MONTH &&
+            hour in 0..MAX_HOUR &&
+            minute in 0..MAX_MINUTE &&
+            second in 0..MAX_SECOND
+        val date = if (valid) runCatching { LocalDate.of(year, month, day) }.getOrNull() else null
+        return date?.let {
+            LocalDateTime.of(it, LocalTime.of(hour, minute, second))
+                .toInstant(ZoneOffset.UTC)
+                .toEpochMilli()
+        }
+    }
+}
 
 /**
  * Failure decoding or querying Wikimedia Commons.
@@ -106,12 +190,33 @@ object CommonsPhotoQuery {
     const val THUMBNAIL_WIDTH = 960
     const val MINIMUM_WIDTH = 640
     const val PHOTOGRAPH_MIME = "image/jpeg"
+    const val GEOSEARCH_LIMIT = 500
+    const val IMAGEINFO_BATCH_LIMIT = 50
+    const val MINIMUM_GEOSEARCH_RADIUS_METERS = 10
+    const val MAXIMUM_GEOSEARCH_RADIUS_METERS = 10_000
 
     val IMAGE_HOSTS: Set<String> = setOf("thumb.wikimedia.org", "upload.wikimedia.org")
 
     private val busyCodes: Set<String> = setOf("cirrussearch-too-busy-error", "maxlag", "ratelimited")
     private val json = Json { ignoreUnknownKeys = true }
     private const val EXTMETADATA_FILTER = "Artist|DateTimeOriginal|LicenseShortName|LicenseUrl|Restrictions"
+    private const val MAX_LATITUDE = 90.0
+    private const val MAX_LONGITUDE = 180.0
+
+    fun geosearchUrl(center: GeoCoordinate, radiusMeters: Double): String {
+        val radius = radiusMeters.roundToInt().coerceIn(
+            MINIMUM_GEOSEARCH_RADIUS_METERS,
+            MAXIMUM_GEOSEARCH_RADIUS_METERS
+        )
+        val coord = String.format(Locale.US, "%.6f%%7C%.6f", center.latitude, center.longitude)
+        return "$ENDPOINT?action=query&format=json&formatversion=2" +
+            "&list=geosearch" +
+            "&gscoord=$coord" +
+            "&gsradius=$radius" +
+            "&gsnamespace=6" +
+            "&gsprimary=primary" +
+            "&gslimit=$GEOSEARCH_LIMIT"
+    }
 
     fun imageInfoUrl(fileTitle: String): String {
         val prefixed = "File:$fileTitle"
@@ -125,12 +230,51 @@ object CommonsPhotoQuery {
             "&iiextmetadatafilter=${URLEncoder.encode(EXTMETADATA_FILTER, Charsets.UTF_8.name())}"
     }
 
-    fun decodeFiles(bytes: ByteArray): List<CommonsFileInfo> {
-        val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
-        val errorCode = (root["error"] as? JsonObject)?.get("code")?.asStringOrNull()
-        if (errorCode != null) {
-            throw CommonsApiException(code = errorCode, isBusy = errorCode in busyCodes)
+    fun imageInfoUrl(pageIds: List<Int>): String? {
+        val valid = pageIds.filter { it > 0 }.distinct().take(IMAGEINFO_BATCH_LIMIT)
+        if (valid.isEmpty()) return null
+        val joined = valid.joinToString(separator = "%7C")
+        return "$ENDPOINT?action=query&format=json&formatversion=2" +
+            "&pageids=$joined" +
+            "&prop=imageinfo" +
+            "&iiprop=url%7Cmime%7Csize%7Ctimestamp%7Csha1%7Cextmetadata" +
+            "&iiurlwidth=$THUMBNAIL_WIDTH" +
+            "&iiextmetadatafilter=${URLEncoder.encode(EXTMETADATA_FILTER, Charsets.UTF_8.name())}"
+    }
+
+    fun decodeGeosearchCandidates(bytes: ByteArray): List<CommonsPhotoCandidate> {
+        val root = parseCheckedRoot(bytes)
+        val query = root["query"] as? JsonObject
+        val results = query?.get("geosearch") as? JsonArray ?: return emptyList()
+        return results.mapNotNull(::parseGeosearchCandidate)
+    }
+
+    fun decodeImageInfo(bytes: ByteArray): CommonsImageInfoResult {
+        val root = parseCheckedRoot(bytes)
+        val query = root["query"] as? JsonObject
+        val pages = query?.get("pages") as? JsonArray ?: return CommonsImageInfoResult(emptyList(), emptySet())
+        val answered = HashSet<Int>(pages.size)
+        val files = ArrayList<CommonsPhotoFile>()
+        for (element in pages) {
+            val page = element as? JsonObject
+            val pageId = page?.get("pageid")?.asIntOrNull()
+            if (pageId != null) {
+                val isMissing = (page["missing"] as? JsonPrimitive)?.contentOrNull == "true"
+                val imageInfo = (page["imageinfo"] as? JsonArray)?.firstOrNull() as? JsonObject
+                val hasThumbError = imageInfo?.get("thumberror")?.asStringOrNull() != null
+                if (isMissing || (imageInfo != null && !hasThumbError)) {
+                    answered.add(pageId)
+                }
+                if (imageInfo != null && !hasThumbError) {
+                    parsePhotoFile(pageId, imageInfo)?.let(files::add)
+                }
+            }
         }
+        return CommonsImageInfoResult(files = files, answeredPageIds = answered)
+    }
+
+    fun decodeFiles(bytes: ByteArray): List<CommonsFileInfo> {
+        val root = parseCheckedRoot(bytes)
         val query = root["query"] as? JsonObject
         val pages = query?.get("pages") as? JsonArray
         return pages?.mapNotNull(::parsePage).orEmpty()
@@ -149,14 +293,52 @@ object CommonsPhotoQuery {
         return isJpeg || isPng
     }
 
+    private fun parseCheckedRoot(bytes: ByteArray): JsonObject {
+        val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
+        val errorCode = (root["error"] as? JsonObject)?.get("code")?.asStringOrNull()
+        if (errorCode != null) {
+            throw CommonsApiException(code = errorCode, isBusy = errorCode in busyCodes)
+        }
+        return root
+    }
+
+    private fun parseGeosearchCandidate(element: JsonElement): CommonsPhotoCandidate? {
+        val obj = element as? JsonObject
+        val pageId = obj?.get("pageid")?.asIntOrNull()?.takeIf { it > 0 }
+        val lat = obj?.get("lat")?.asDoubleOrNull()
+        val lon = obj?.get("lon")?.asDoubleOrNull()
+        val valid = pageId != null &&
+            lat != null &&
+            lon != null &&
+            lat.isFinite() &&
+            lon.isFinite() &&
+            lat in -MAX_LATITUDE..MAX_LATITUDE &&
+            lon in -MAX_LONGITUDE..MAX_LONGITUDE
+        return if (valid) {
+            CommonsPhotoCandidate(
+                pageId = pageId,
+                coordinate = GeoCoordinate(latitude = lat, longitude = lon),
+                title = obj["title"]?.asStringOrNull()
+            )
+        } else {
+            null
+        }
+    }
+
     private fun parsePage(element: JsonElement): CommonsFileInfo? {
         val page = element as? JsonObject
         val pageId = page?.get("pageid")?.asIntOrNull()
         val imageInfo = (page?.get("imageinfo") as? JsonArray)?.firstOrNull() as? JsonObject
-        return if (pageId != null && imageInfo != null) parseImageInfo(pageId, imageInfo) else null
+        return if (pageId != null && imageInfo != null) {
+            parsePhotoFile(pageId, imageInfo)?.let { file ->
+                CommonsFileInfo(pageId = file.pageId, thumbnailUrl = file.thumbnailUrl, credit = file.credit)
+            }
+        } else {
+            null
+        }
     }
 
-    private fun parseImageInfo(pageId: Int, info: JsonObject): CommonsFileInfo? {
+    private fun parsePhotoFile(pageId: Int, info: JsonObject): CommonsPhotoFile? {
         val mime = info["mime"]?.asStringOrNull()
         val width = info["width"]?.asIntOrNull() ?: 0
         val ext = info["extmetadata"] as? JsonObject
@@ -171,9 +353,14 @@ object CommonsPhotoQuery {
             sourceUrl != null &&
             licenseName != null
         return if (valid) {
-            CommonsFileInfo(
+            val capturedAt = CommonsDate.parseEpochMillis(
+                dateTimeOriginal = ext.metadataValue("DateTimeOriginal"),
+                uploadTimestamp = info["timestamp"]?.asStringOrNull()
+            )
+            CommonsPhotoFile(
                 pageId = pageId,
                 thumbnailUrl = thumbUrl,
+                capturedAtEpochMillis = capturedAt,
                 credit = CommonsPhotoCredit(
                     author = CommonsText.author(ext.metadataValue("Artist")),
                     license = CommonsPhotoLicense(
@@ -189,25 +376,6 @@ object CommonsPhotoQuery {
         }
     }
 
-    private fun JsonObject?.metadataValue(key: String): String? =
-        (this?.get(key) as? JsonObject)?.get("value")?.asStringOrNull()
-
-    private fun isAllowedThumbnailUrl(raw: String): Boolean {
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-        val scheme = uri.scheme?.lowercase(Locale.ROOT)
-        val host = uri.host?.lowercase(Locale.ROOT)
-        return scheme == "https" && host != null && host in IMAGE_HOSTS
-    }
-
-    private fun isHttpsUrl(raw: String): Boolean {
-        val uri = runCatching { URI(raw) }.getOrNull() ?: return false
-        return uri.scheme?.lowercase(Locale.ROOT) == "https" && !uri.host.isNullOrEmpty()
-    }
-
-    private fun JsonElement.asStringOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
-
-    private fun JsonElement.asIntOrNull(): Int? = (this as? JsonPrimitive)?.intOrNull
-
     private const val JPEG_MIN_BYTES = 3
     private const val JPEG_MAGIC_0 = 0xFF.toByte()
     private const val JPEG_MAGIC_1 = 0xD8.toByte()
@@ -218,3 +386,24 @@ object CommonsPhotoQuery {
     private const val PNG_MAGIC_2 = 0x4E.toByte()
     private const val PNG_MAGIC_3 = 0x47.toByte()
 }
+
+private fun JsonObject?.metadataValue(key: String): String? =
+    (this?.get(key) as? JsonObject)?.get("value")?.asStringOrNull()
+
+private fun isAllowedThumbnailUrl(raw: String): Boolean {
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+    val scheme = uri.scheme?.lowercase(Locale.ROOT)
+    val host = uri.host?.lowercase(Locale.ROOT)
+    return scheme == "https" && host != null && host in CommonsPhotoQuery.IMAGE_HOSTS
+}
+
+private fun isHttpsUrl(raw: String): Boolean {
+    val uri = runCatching { URI(raw) }.getOrNull() ?: return false
+    return uri.scheme?.lowercase(Locale.ROOT) == "https" && !uri.host.isNullOrEmpty()
+}
+
+private fun JsonElement.asStringOrNull(): String? = (this as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+
+private fun JsonElement.asIntOrNull(): Int? = (this as? JsonPrimitive)?.intOrNull
+
+private fun JsonElement.asDoubleOrNull(): Double? = (this as? JsonPrimitive)?.doubleOrNull

@@ -33,9 +33,11 @@ import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegRouter
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailTravelMode
+import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -391,12 +393,33 @@ class TrailMakerViewModel @Inject constructor(
     private fun restoreInitialDraft() {
         viewModelScope.launch {
             draftWriteCoordinator.awaitPendingWrites()
-            val stored = trailDraftRepository.loadDraft()
-            if (!stored.isEmpty) {
-                engine.replace(stored)
-                if (!hasFramedDrawing && engine.coordinates.isNotEmpty()) {
-                    hasFramedDrawing = true
-                    frameCoordinates(engine.coordinates)
+            val pendingDestination = trailDraftOverlayState.consumePendingPlanDestination()
+            if (pendingDestination != null) {
+                val planned = StoredTrailDraft(
+                    waypoints = listOf(
+                        TrailWaypoint(
+                            id = UUID.randomUUID().toString(),
+                            latitude = pendingDestination.coordinate.latitude,
+                            longitude = pendingDestination.coordinate.longitude,
+                            name = pendingDestination.name
+                        )
+                    ),
+                    snapsToPaths = true,
+                    travelMode = TrailTravelMode.HIKING,
+                    startIsOpen = true
+                )
+                engine.replace(planned)
+                persistDraft()
+                hasFramedDrawing = true
+                frameCoordinates(engine.coordinates)
+            } else {
+                val stored = trailDraftRepository.loadDraft()
+                if (!stored.isEmpty) {
+                    engine.replace(stored)
+                    if (!hasFramedDrawing && engine.coordinates.isNotEmpty()) {
+                        hasFramedDrawing = true
+                        frameCoordinates(engine.coordinates)
+                    }
                 }
             }
             isRestoring = false

@@ -1,5 +1,9 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityImportOutcome
+import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.ExportedHikeArchive
@@ -136,6 +140,19 @@ interface HikeRepository {
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long
     ): Result<Hike>
+
+    suspend fun importCommunityTrail(
+        listing: CommunityListing,
+        route: List<RouteCoordinate>,
+        commonsPhotos: List<CommonsTrailPhoto> = emptyList()
+    ): Result<CommunityImportOutcome>
+
+    suspend fun retryCommunityPhotoImport(
+        hikeId: HikeId,
+        listingId: String,
+        commonsPhotos: List<CommonsTrailPhoto>,
+        failedIndices: List<Int>
+    ): Result<CommunityPhotoCopyResult>
 
     suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean>
 

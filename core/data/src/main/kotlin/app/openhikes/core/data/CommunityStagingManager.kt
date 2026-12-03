@@ -1,0 +1,55 @@
+package app.openhikes.core.data
+
+import android.content.Context
+import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.OpenHikesClock
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
+
+/**
+ * Owns ephemeral per-visit staging directories for downloaded Wikimedia Commons preview and area
+ * thumbnails under `cacheDir/community_staging`, sweeping orphaned directories safely off-main.
+ */
+@Singleton
+class CommunityStagingManager @Inject constructor(
+    @ApplicationContext context: Context,
+    private val clock: OpenHikesClock,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+) {
+    private val rootDir: File = File(context.cacheDir, STAGING_DIR_NAME)
+
+    fun createVisitDirectory(prefix: String = "visit"): File {
+        val safePrefix = prefix.filter { it.isLetterOrDigit() || it == '-' || it == '_' }.ifEmpty { "visit" }
+        val dir = File(rootDir, "${safePrefix}_${UUID.randomUUID()}")
+        dir.mkdirs()
+        return dir
+    }
+
+    suspend fun deleteDirectory(directory: File) = withContext(ioDispatcher) {
+        runCatching { directory.deleteRecursively() }
+    }
+
+    suspend fun sweepStale(keepPaths: Set<String> = emptySet(), maxAgeMillis: Long = STALE_AGE_MILLIS) =
+        withContext(ioDispatcher) {
+            if (!rootDir.isDirectory) return@withContext
+            val now = clock.nowEpochMillis()
+            val entries = rootDir.listFiles() ?: return@withContext
+            for (entry in entries) {
+                if (entry.absolutePath in keepPaths) continue
+                val age = now - entry.lastModified()
+                if (age > maxAgeMillis) {
+                    runCatching { entry.deleteRecursively() }
+                }
+            }
+        }
+
+    companion object {
+        const val STAGING_DIR_NAME = "community_staging"
+        private const val STALE_AGE_MILLIS = 2L * 60L * 60L * 1000L
+    }
+}

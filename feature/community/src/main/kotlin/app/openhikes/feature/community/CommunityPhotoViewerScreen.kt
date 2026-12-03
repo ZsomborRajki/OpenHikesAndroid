@@ -1,0 +1,786 @@
+package app.openhikes.feature.community
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.FileProvider
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.map.MapCameraCommand
+import app.openhikes.core.map.MapClaim
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.CommonsPhotoCredit
+import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.PhotoCreditPlacement
+import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+private val ViewerTouchTarget = 48.dp
+private val BesideCreditMaxWidth = 140.dp
+private val BrokenPhotoIconSize = 48.dp
+private const val DISPLAY_MAX_EDGE_PX = 2688
+private const val TOP_BAR_SCRIM_ALPHA = 0.55f
+private const val CONTROL_SCRIM_ALPHA = 0.72f
+private const val DISABLED_ICON_ALPHA = 0.35f
+
+/**
+ * Immutable UI state for [CommunityPhotoViewerScreen].
+ */
+data class CommunityPhotoViewerUiState(
+    val photos: List<CommonsTrailPhoto> = emptyList(),
+    val currentIndex: Int = 0,
+    val isMapRevealed: Boolean = false,
+    val pendingRevealMapToken: Long = 0L,
+    val pendingExpandFullHeightToken: Long = 0L
+) {
+    val currentPhoto: CommonsTrailPhoto?
+        get() = photos.getOrNull(currentIndex)
+
+    val canStepPrevious: Boolean
+        get() = currentIndex > 0
+
+    val canStepNext: Boolean
+        get() = currentIndex in 0 until (photos.size - 1)
+}
+
+/**
+ * Scoped ViewModel for [CommunityPhotoViewerRoute].
+ */
+@HiltViewModel(assistedFactory = CommunityPhotoViewerViewModel.Factory::class)
+class CommunityPhotoViewerViewModel @AssistedInject constructor(
+    @Assisted("ownerKey") private val ownerKey: String,
+    @Assisted("startPhotoId") startPhotoId: String,
+    private val sessionStore: CommunitySessionStore,
+    private val mapClaimCoordinator: MapClaimCoordinator
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(
+            @Assisted("ownerKey") ownerKey: String,
+            @Assisted("startPhotoId") startPhotoId: String
+        ): CommunityPhotoViewerViewModel
+    }
+
+    private val routeKey = CommunityPhotoViewerRoute(ownerKey = ownerKey, startPhotoId = startPhotoId)
+    private val tokenGenerator = AtomicLong(0L)
+    private val selectedPhotoIdState = MutableStateFlow(startPhotoId)
+    private val revealState = MutableStateFlow(RevealChromeState())
+
+    private val photosFlow = combine(
+        sessionStore.snapshot,
+        sessionStore.previewPhotosByOwner
+    ) { snapshot, byOwner ->
+        if (ownerKey == CommunitySessionStore.AREA_OWNER_KEY) {
+            snapshot.areaPhotos
+        } else {
+            byOwner[ownerKey].orEmpty()
+        }
+    }.distinctUntilChanged()
+
+    val uiState: StateFlow<CommunityPhotoViewerUiState> = combine(
+        photosFlow,
+        selectedPhotoIdState,
+        revealState
+    ) { photos, selectedId, reveal ->
+        val index = photos.indexOfFirst { it.id == selectedId }.takeIf { it >= 0 } ?: 0
+        CommunityPhotoViewerUiState(
+            photos = photos,
+            currentIndex = index,
+            isMapRevealed = reveal.isMapRevealed,
+            pendingRevealMapToken = reveal.revealToken,
+            pendingExpandFullHeightToken = reveal.expandToken
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = initialUiState(startPhotoId)
+    )
+
+    init {
+        mapClaimCoordinator.registerClaim(
+            MapClaim(
+                routeKey = routeKey,
+                depth = INITIAL_CLAIM_DEPTH,
+                selectedHikeId = null
+            )
+        )
+    }
+
+    fun onSelectIndex(index: Int) {
+        val target = uiState.value.photos.getOrNull(index) ?: return
+        selectedPhotoIdState.value = target.id
+    }
+
+    fun onStepPrevious() {
+        val current = uiState.value
+        if (current.canStepPrevious) {
+            onSelectIndex(current.currentIndex - 1)
+        }
+    }
+
+    fun onStepNext() {
+        val current = uiState.value
+        if (current.canStepNext) {
+            onSelectIndex(current.currentIndex + 1)
+        }
+    }
+
+    fun onShowOnMap() {
+        val photo = uiState.value.currentPhoto ?: return
+        val bounds = TrailPhotosOverlayState.photoSpotBounds(photo.coordinate)
+        mapClaimCoordinator.requestCameraCommand(
+            routeKey = routeKey,
+            command = MapCameraCommand.FitBounds(
+                id = mapClaimCoordinator.nextCommandId(),
+                bounds = bounds
+            )
+        )
+        revealState.update {
+            it.copy(isMapRevealed = true, revealToken = tokenGenerator.incrementAndGet())
+        }
+    }
+
+    fun onTapSurface() {
+        if (revealState.value.isMapRevealed) {
+            revealState.update {
+                it.copy(isMapRevealed = false, expandToken = tokenGenerator.incrementAndGet())
+            }
+        }
+    }
+
+    fun onConsumeRevealMap() {
+        revealState.update { it.copy(revealToken = 0L) }
+    }
+
+    fun onConsumeExpandFullHeight() {
+        revealState.update { it.copy(expandToken = 0L) }
+    }
+
+    fun ensurePhotoDownloaded(photo: CommonsTrailPhoto, onReady: (CommonsTrailPhoto) -> Unit) {
+        viewModelScope.launch {
+            val resolved = sessionStore.ensureUsableAreaPhoto(photo) ?: photo
+            onReady(resolved)
+        }
+    }
+
+    override fun onCleared() {
+        mapClaimCoordinator.releaseClaim(routeKey)
+    }
+
+    private fun initialUiState(startPhotoId: String): CommunityPhotoViewerUiState {
+        val photos = sessionStore.photosForOwner(ownerKey)
+        val index = photos.indexOfFirst { it.id == startPhotoId }.takeIf { it >= 0 } ?: 0
+        return CommunityPhotoViewerUiState(photos = photos, currentIndex = index)
+    }
+
+    private data class RevealChromeState(
+        val isMapRevealed: Boolean = false,
+        val revealToken: Long = 0L,
+        val expandToken: Long = 0L
+    )
+
+    companion object {
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
+        private const val INITIAL_CLAIM_DEPTH = 3
+    }
+}
+
+/**
+ * Stateful Navigation 3 entry composable for [CommunityPhotoViewerRoute].
+ */
+@Composable
+fun CommunityPhotoViewerRoute(
+    ownerKey: String,
+    startPhotoId: String,
+    onBack: () -> Unit,
+    onRevealMap: () -> Unit,
+    onExpandFullHeight: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: CommunityPhotoViewerViewModel =
+        hiltViewModel<CommunityPhotoViewerViewModel, CommunityPhotoViewerViewModel.Factory>(
+            key = "community-photo-viewer-$ownerKey-$startPhotoId"
+        ) { factory -> factory.create(ownerKey, startPhotoId) }
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+
+    LaunchedEffect(uiState.pendingRevealMapToken) {
+        if (uiState.pendingRevealMapToken > 0L) {
+            onRevealMap()
+            viewModel.onConsumeRevealMap()
+        }
+    }
+    LaunchedEffect(uiState.pendingExpandFullHeightToken) {
+        if (uiState.pendingExpandFullHeightToken > 0L) {
+            onExpandFullHeight()
+            viewModel.onConsumeExpandFullHeight()
+        }
+    }
+
+    CommunityPhotoViewerScreen(
+        uiState = uiState,
+        onSelectIndex = viewModel::onSelectIndex,
+        onStepPrevious = viewModel::onStepPrevious,
+        onStepNext = viewModel::onStepNext,
+        onShowOnMap = viewModel::onShowOnMap,
+        onShare = { photo ->
+            viewModel.ensurePhotoDownloaded(photo) { resolved ->
+                shareCommonsPhoto(context, resolved)
+            }
+        },
+        onTapSurface = viewModel::onTapSurface,
+        onBack = onBack,
+        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        modifier = modifier
+    )
+}
+
+/**
+ * Stateless full-screen dark Wikimedia Commons photograph viewer used by the app and screenshot tests.
+ */
+@Composable
+fun CommunityPhotoViewerScreen(
+    uiState: CommunityPhotoViewerUiState,
+    onSelectIndex: (Int) -> Unit,
+    onStepPrevious: () -> Unit,
+    onStepNext: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onShare: (CommonsTrailPhoto) -> Unit,
+    onTapSurface: () -> Unit,
+    onBack: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var licenseDialogCredit by remember { mutableStateOf<CommonsPhotoCredit?>(null) }
+
+    Surface(
+        color = Color.Black,
+        contentColor = Color.White,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER)
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val creditPlacement = PhotoCreditPlacement.resolve(
+                viewportWidth = maxWidth.value,
+                viewportHeight = maxHeight.value
+            )
+
+            CommunityPhotoPager(
+                uiState = uiState,
+                onSelectIndex = onSelectIndex,
+                onTapSurface = onTapSurface
+            )
+
+            CommunityPhotoViewerTopBar(
+                uiState = uiState,
+                onBack = onBack,
+                onShowOnMap = onShowOnMap,
+                onShare = onShare,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+            )
+
+            CommunityPhotoViewerOverlayChrome(
+                uiState = uiState,
+                creditPlacement = creditPlacement,
+                onStepPrevious = onStepPrevious,
+                onStepNext = onStepNext,
+                onOpenLicense = { credit -> licenseDialogCredit = credit },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+            )
+        }
+    }
+
+    licenseDialogCredit?.let { credit ->
+        CommonsLicenseDialog(
+            credit = credit,
+            onOpenUrl = onOpenUrl,
+            onDismiss = { licenseDialogCredit = null }
+        )
+    }
+}
+
+@Composable
+private fun CommunityPhotoPager(
+    uiState: CommunityPhotoViewerUiState,
+    onSelectIndex: (Int) -> Unit,
+    onTapSurface: () -> Unit
+) {
+    val photos = uiState.photos
+    if (photos.isEmpty()) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) { detectTapGestures { onTapSurface() } }
+        ) {
+            Text(
+                text = stringResource(R.string.community_photo_unavailable),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.8f),
+                textAlign = TextAlign.Center
+            )
+        }
+        return
+    }
+    val initialPage = uiState.currentIndex.coerceIn(0, photos.lastIndex)
+    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { photos.size })
+    var lastReportedPage by remember { mutableIntStateOf(initialPage) }
+
+    LaunchedEffect(uiState.currentIndex, photos.size) {
+        val target = uiState.currentIndex.coerceIn(0, photos.lastIndex)
+        if (pagerState.currentPage != target) {
+            lastReportedPage = target
+            pagerState.animateScrollToPage(target)
+        }
+    }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.currentPage }
+            .distinctUntilChanged()
+            .collect { page ->
+                if (page != lastReportedPage) {
+                    lastReportedPage = page
+                    onSelectIndex(page)
+                }
+            }
+    }
+
+    HorizontalPager(
+        state = pagerState,
+        key = { index -> photos[index].id },
+        modifier = Modifier.fillMaxSize()
+    ) { page ->
+        CommunityPhotoPagerPage(photo = photos[page], onTapSurface = onTapSurface)
+    }
+}
+
+@Composable
+private fun CommunityPhotoPagerPage(photo: CommonsTrailPhoto, onTapSurface: () -> Unit) {
+    val bitmap = rememberDecodedFileBitmap(photo.localFilePath, DISPLAY_MAX_EDGE_PX)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures { onTapSurface() } }
+    ) {
+        if (bitmap != null) {
+            Image(
+                bitmap = bitmap,
+                contentDescription = CommunityFormatters.formatCreditLine(LocalContext.current, photo.credit),
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.Photo),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.6f),
+                    modifier = Modifier.size(BrokenPhotoIconSize)
+                )
+                Text(
+                    text = stringResource(R.string.community_photo_unavailable),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.8f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunityPhotoViewerTopBar(
+    uiState: CommunityPhotoViewerUiState,
+    onBack: () -> Unit,
+    onShowOnMap: () -> Unit,
+    onShare: (CommonsTrailPhoto) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val current = uiState.currentPhoto
+    val titleText = viewerTopBarTitle(uiState)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = TOP_BAR_SCRIM_ALPHA))
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
+                .testTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.ArrowBack),
+                contentDescription = stringResource(R.string.community_preview_back),
+                tint = Color.White
+            )
+        }
+        Text(
+            text = titleText,
+            style = MaterialTheme.typography.titleMedium,
+            color = Color.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (current != null) {
+            IconButton(
+                onClick = onShowOnMap,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
+                    .testTag(OpenHikesTestTags.COMMUNITY_PHOTO_SHOW_ON_MAP)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.Map),
+                    contentDescription = stringResource(R.string.community_photo_show_on_map),
+                    tint = Color.White
+                )
+            }
+            IconButton(
+                onClick = { onShare(current) },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
+                    .testTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.Share),
+                    contentDescription = stringResource(R.string.community_photo_share),
+                    tint = Color.White
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun viewerTopBarTitle(uiState: CommunityPhotoViewerUiState): String {
+    val current = uiState.currentPhoto
+    return if (current != null && uiState.photos.isNotEmpty()) {
+        val author = current.credit.author?.trim()?.takeIf(String::isNotEmpty)
+        if (author != null) {
+            stringResource(
+                R.string.community_photo_viewer_title_with_author,
+                uiState.currentIndex + 1,
+                uiState.photos.size,
+                author
+            )
+        } else {
+            stringResource(
+                R.string.community_photo_viewer_title_plain,
+                uiState.currentIndex + 1,
+                uiState.photos.size
+            )
+        }
+    } else {
+        stringResource(R.string.commons_photo_title)
+    }
+}
+
+@Composable
+private fun CommunityPhotoViewerOverlayChrome(
+    uiState: CommunityPhotoViewerUiState,
+    creditPlacement: PhotoCreditPlacement,
+    onStepPrevious: () -> Unit,
+    onStepNext: () -> Unit,
+    onOpenLicense: (CommonsPhotoCredit) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val current = uiState.currentPhoto
+    val hasMultiple = uiState.photos.size > 1
+    if (creditPlacement == PhotoCreditPlacement.BESIDE) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 16.dp)
+        ) {
+            if (current != null) {
+                CommonsLicenseCreditPill(
+                    credit = current.credit,
+                    maxLines = 2,
+                    onClick = { onOpenLicense(current.credit) },
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .widthIn(max = BesideCreditMaxWidth)
+                )
+            }
+            ViewerStepControls(
+                visible = hasMultiple,
+                canStepPrevious = uiState.canStepPrevious,
+                canStepNext = uiState.canStepNext,
+                onStepPrevious = onStepPrevious,
+                onStepNext = onStepNext,
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+    } else {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 16.dp)
+        ) {
+            if (current != null) {
+                CommonsLicenseCreditPill(
+                    credit = current.credit,
+                    maxLines = 1,
+                    onClick = { onOpenLicense(current.credit) }
+                )
+            }
+            ViewerStepControls(
+                visible = hasMultiple,
+                canStepPrevious = uiState.canStepPrevious,
+                canStepNext = uiState.canStepNext,
+                onStepPrevious = onStepPrevious,
+                onStepNext = onStepNext
+            )
+        }
+    }
+}
+
+@Composable
+private fun ViewerStepControls(
+    visible: Boolean,
+    canStepPrevious: Boolean,
+    canStepNext: Boolean,
+    onStepPrevious: () -> Unit,
+    onStepNext: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val rowModifier = if (visible) {
+        modifier
+    } else {
+        modifier
+            .alpha(0f)
+            .clearAndSetSemantics {}
+    }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = rowModifier
+    ) {
+        ViewerStepButton(
+            iconRes = OpenHikesIcons.ChevronLeft,
+            contentDescription = stringResource(R.string.community_photo_previous),
+            enabled = visible && canStepPrevious,
+            testTag = OpenHikesTestTags.PREVIOUS_PHOTO_BUTTON,
+            onClick = onStepPrevious
+        )
+        ViewerStepButton(
+            iconRes = OpenHikesIcons.ChevronRight,
+            contentDescription = stringResource(R.string.community_photo_next),
+            enabled = visible && canStepNext,
+            testTag = OpenHikesTestTags.NEXT_PHOTO_BUTTON,
+            onClick = onStepNext
+        )
+    }
+}
+
+@Composable
+private fun ViewerStepButton(
+    iconRes: Int,
+    contentDescription: String,
+    enabled: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = Color.Black.copy(alpha = CONTROL_SCRIM_ALPHA),
+            contentColor = Color.White,
+            disabledContainerColor = Color.Black.copy(alpha = DISABLED_ICON_ALPHA),
+            disabledContentColor = Color.White.copy(alpha = DISABLED_ICON_ALPHA)
+        ),
+        modifier = Modifier
+            .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
+            .testTag(testTag)
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = contentDescription
+        )
+    }
+}
+
+@Composable
+internal fun CommonsLicenseCreditPill(
+    credit: CommonsPhotoCredit,
+    maxLines: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = CommunityFormatters.formatCreditLine(LocalContext.current, credit)
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = CONTROL_SCRIM_ALPHA),
+        contentColor = Color.White,
+        modifier = modifier
+            .defaultMinSize(minHeight = ViewerTouchTarget)
+            .testTag(OpenHikesTestTags.PHOTO_LICENSE_CREDIT)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = maxLines,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CommonsLicenseDialog(credit: CommonsPhotoCredit, onOpenUrl: (String) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.community_photo_license_dialog_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                credit.author?.takeIf(String::isNotBlank)?.let { author ->
+                    Text(
+                        text = stringResource(R.string.community_photo_license_author, author),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.community_photo_license_name, credit.license.name),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                TextButton(
+                    onClick = { onOpenUrl(credit.license.sourceUrl) },
+                    modifier = Modifier.defaultMinSize(minHeight = ViewerTouchTarget)
+                ) {
+                    Text(text = stringResource(R.string.community_photo_view_on_commons))
+                }
+                credit.license.url?.takeIf(String::isNotBlank)?.let { licenseUrl ->
+                    TextButton(
+                        onClick = { onOpenUrl(licenseUrl) },
+                        modifier = Modifier.defaultMinSize(minHeight = ViewerTouchTarget)
+                    ) {
+                        Text(text = stringResource(R.string.community_photo_view_license, credit.license.name))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = ViewerTouchTarget)
+            ) {
+                Text(text = stringResource(R.string.community_photo_close))
+            }
+        }
+    )
+}
+
+internal fun shareCommonsPhoto(context: Context, photo: CommonsTrailPhoto) {
+    runCatching {
+        val file = photo.localFilePath?.let(::File)?.takeIf(File::isFile)
+        val intent = if (file != null) {
+            val authority = "${context.packageName}.fileprovider"
+            val uri = FileProvider.getUriForFile(context, authority, file)
+            val mime = when (file.extension.lowercase()) {
+                "png" -> "image/png"
+                "webp" -> "image/webp"
+                else -> "image/jpeg"
+            }
+            Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_TEXT, photo.credit.license.sourceUrl)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } else {
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, photo.credit.license.sourceUrl)
+            }
+        }
+        val chooser = Intent.createChooser(intent, context.getString(R.string.community_photo_share))
+        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(chooser)
+    }
+}

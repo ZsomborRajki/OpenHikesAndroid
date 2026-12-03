@@ -94,18 +94,38 @@ interface TrailDraftMapInteractionHandler {
 }
 
 /**
+ * One-shot destination handoff used by *Plan a Trail Here* (for example from an area Wikimedia
+ * Commons photograph) to open Trail Maker with the destination stop placed and start left open.
+ */
+data class PendingTrailPlanDestination(val coordinate: GeoCoordinate, val name: String = "")
+
+/**
  * Isolated state holder for active Trail Maker map geometry and drags so drag-rate updates
  * only redraw map overlays without recomposing root shell chrome.
  */
 @Singleton
 class TrailDraftOverlayState @Inject constructor() {
     private val overlayFlow = MutableStateFlow<MapTrailDraftOverlay?>(null)
+    private val pendingDestinationLock = Any()
+
+    @Volatile
+    private var pendingPlanDestination: PendingTrailPlanDestination? = null
 
     @Volatile
     var interactionHandler: TrailDraftMapInteractionHandler? = null
         private set
 
     val overlay: StateFlow<MapTrailDraftOverlay?> = overlayFlow.asStateFlow()
+
+    fun requestPlanDestination(coordinate: GeoCoordinate, name: String = "") {
+        synchronized(pendingDestinationLock) {
+            pendingPlanDestination = PendingTrailPlanDestination(coordinate = coordinate, name = name)
+        }
+    }
+
+    fun consumePendingPlanDestination(): PendingTrailPlanDestination? = synchronized(pendingDestinationLock) {
+        pendingPlanDestination.also { pendingPlanDestination = null }
+    }
 
     fun show(overlay: MapTrailDraftOverlay) {
         overlayFlow.value = overlay

@@ -278,7 +278,7 @@ internal class LibraryMetricsStore(
             movingSeconds = stats.movingDurationSeconds ?: stats.durationSeconds,
             clockStartEpochMillis = clockStart,
             clockEndEpochMillis = clockEnd,
-            isFromCommunity = false,
+            isFromCommunity = entity.importedFromListingId != null,
             footprint = if (hasClock) LibraryFootprint.clockedPartOf(route) else null
         )
     }

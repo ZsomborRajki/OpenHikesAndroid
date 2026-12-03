@@ -141,6 +141,7 @@ class OpenHikesLiveResizeTest {
         mapCameraTracker = MapCameraTracker(),
         trailPlacesOverlayState = TrailPlacesOverlayState(),
         trailPhotosOverlayState = TrailPhotosOverlayState(),
+        communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
         photoCaptureController = PhotoCaptureController(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         mapProviderKeys = MapProviderKeys.Empty,

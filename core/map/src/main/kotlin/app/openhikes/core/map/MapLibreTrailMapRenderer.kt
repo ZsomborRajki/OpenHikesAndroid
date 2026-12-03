@@ -139,7 +139,9 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?>,
         trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler?,
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
-        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?
+        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
+        communityOverlayState: StateFlow<MapCommunityOverlay?>,
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
@@ -171,6 +173,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             walkCoverageOverlayState = walkCoverageOverlayState,
             routeEditOverlayState = routeEditOverlayState,
             trailDraftOverlayState = trailDraftOverlayState,
+            communityOverlayState = communityOverlayState,
             initialCameraState = cameraState
         )
 
@@ -197,6 +200,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             trailPlacesHandlerProvider = trailPlacesHandlerProvider,
             trailPhotosOverlayState = trailPhotosOverlayState,
             trailPhotosHandlerProvider = trailPhotosHandlerProvider,
+            communityOverlayState = communityOverlayState,
+            communityHandlerProvider = communityHandlerProvider,
             onPanLockChanged = { locked -> isPanLocked = locked },
             modifier = modifier
         )
@@ -217,6 +222,8 @@ private fun TrailMapCanvas(
     trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler?,
     trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
     trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
+    communityOverlayState: StateFlow<MapCommunityOverlay?>,
+    communityHandlerProvider: () -> CommunityMapInteractionHandler?,
     onPanLockChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -230,6 +237,10 @@ private fun TrailMapCanvas(
         viewportInsets = viewportPadding,
         interactions = createMapInteractions(isPanEnabled = !isPanLocked, onMapTap = onMapTap),
         overlay = {
+            CommunityInteractiveOverlay(
+                communityOverlayState = communityOverlayState,
+                interactionHandlerProvider = communityHandlerProvider
+            )
             RouteEditInteractiveOverlay(
                 mapState = mapState,
                 routeEditOverlayState = routeEditOverlayState,
@@ -311,6 +322,7 @@ private fun rememberTrailMapState(
     walkCoverageOverlayState: StateFlow<MapWalkCoverageOverlay?>,
     routeEditOverlayState: StateFlow<MapRouteEditOverlay?>,
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
+    communityOverlayState: StateFlow<MapCommunityOverlay?>,
     initialCameraState: MapCameraState
 ) = rememberMapState(
     baseStyle = stylePlan.baseStyle,
@@ -353,7 +365,9 @@ private fun rememberTrailMapState(
         )
     }
     CountryOutlineLayers(outlines = countryOutlines)
+    CommunityFadedRouteLayers(communityOverlayState = communityOverlayState)
     LibraryLineOverlayLayers(libraryLines = libraryLines)
+    CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState)
     RouteOverlayLayers(routes = routes)
     RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState)
     TrailDraftOverlayLayers(trailDraftOverlayState = trailDraftOverlayState)
