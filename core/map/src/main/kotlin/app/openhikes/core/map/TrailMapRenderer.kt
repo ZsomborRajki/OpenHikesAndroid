@@ -31,6 +31,8 @@ interface TrailMapRenderer {
         trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?> = remember { MutableStateFlow(null) },
         trailPlacesHandlerProvider: () -> TrailPlacesMapInteractionHandler? = { null },
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?> = remember { MutableStateFlow(null) },
-        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null }
+        trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null },
+        communityOverlayState: StateFlow<MapCommunityOverlay?> = remember { MutableStateFlow(null) },
+        communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null }
     )
 }

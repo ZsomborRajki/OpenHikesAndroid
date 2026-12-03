@@ -18,6 +18,10 @@ import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
+import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityImportOutcome
+import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.CommunityPhotoCopyResult
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.ExportedHikeArchive
@@ -158,6 +162,19 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
         },
         ioDispatcher = ioDispatcher
+    )
+    private val communityImportStore = CommunityImportStore(
+        database = database,
+        hikeDao = hikeDao,
+        hikePhotoDao = hikePhotoDao,
+        localStateRepairer = localStateRepairer,
+        photoStore = photoStore,
+        clock = clock,
+        shouldFailFirstSave = {
+            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
+        },
+        ioDispatcher = ioDispatcher,
+        defaultDispatcher = defaultDispatcher
     )
     private val hikePhotoImportStore = HikePhotoImportStore(
         context = context,
@@ -646,6 +663,20 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> =
         libraryMetricsStore.saveCustomHikeOrder(orderedIds)
+
+    override suspend fun importCommunityTrail(
+        listing: CommunityListing,
+        route: List<RouteCoordinate>,
+        commonsPhotos: List<CommonsTrailPhoto>
+    ): Result<CommunityImportOutcome> = communityImportStore.importTrail(listing, route, commonsPhotos)
+
+    override suspend fun retryCommunityPhotoImport(
+        hikeId: HikeId,
+        listingId: String,
+        commonsPhotos: List<CommonsTrailPhoto>,
+        failedIndices: List<Int>
+    ): Result<CommunityPhotoCopyResult> =
+        communityImportStore.retryPhotoImport(hikeId, listingId, commonsPhotos, failedIndices)
 
     override suspend fun clearCustomHikeOrder(): Result<Unit> = libraryMetricsStore.clearCustomHikeOrder()
 

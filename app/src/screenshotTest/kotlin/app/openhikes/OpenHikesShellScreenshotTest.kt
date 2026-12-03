@@ -83,7 +83,9 @@ private fun ShellPreviewHost(widthDp: Float, heightDp: Float, darkTheme: Boolean
                 trailPlacesOverlayState: StateFlow<app.openhikes.core.map.MapTrailPlacesOverlay?>,
                 trailPlacesHandlerProvider: () -> app.openhikes.core.map.TrailPlacesMapInteractionHandler?,
                 trailPhotosOverlayState: StateFlow<app.openhikes.core.map.MapTrailPhotosOverlay?>,
-                trailPhotosHandlerProvider: () -> app.openhikes.core.map.TrailPhotosMapInteractionHandler?
+                trailPhotosHandlerProvider: () -> app.openhikes.core.map.TrailPhotosMapInteractionHandler?,
+                communityOverlayState: StateFlow<app.openhikes.core.map.MapCommunityOverlay?>,
+                communityHandlerProvider: () -> app.openhikes.core.map.CommunityMapInteractionHandler?
             ) {
                 Box(
                     modifier = modifier

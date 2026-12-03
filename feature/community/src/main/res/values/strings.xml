@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_tab_my_hikes">My Hikes</string>
+    <string name="community_tab_community">Community</string>
+    <string name="community_section_default_title">Community Hikes</string>
+    <string name="community_section_near_area">Near %1$s</string>
+    <string name="community_loading_hikes">Looking for community hikes…</string>
+    <string name="community_empty_title">No community hikes here</string>
+    <string name="community_empty_body">Move the map and tap Search This Area to look somewhere else.</string>
+    <string name="community_zoom_in_title">Zoom in to look here</string>
+    <string name="community_zoom_in_body">This is wider than a search reaches.</string>
+    <string name="community_zoom_in_footer">Zoom in to search somewhere else.</string>
+    <string name="community_refresh_failed_body">These are the hikes from the last search that worked.</string>
+    <string name="community_try_again">Try Again</string>
+    <string name="community_osm_list_credit">Trail routes from OpenStreetMap contributors.</string>
+    <string name="community_saved_badge">Saved</string>
+    <string name="community_active_hike_section">In Progress</string>
+    <string name="community_active_recording_badge">Recording</string>
+    <string name="community_active_walking_badge">Walking</string>
+
+    <string name="community_outage_offline_title">You’re offline</string>
+    <string name="community_outage_offline_suggestion">Connect to the internet or download this country in Offline Maps.</string>
+    <string name="community_outage_rate_limited_title">OpenStreetMap is busy right now</string>
+    <string name="community_outage_rate_limited_suggestion">Wait a moment and try searching this area again.</string>
+    <string name="community_outage_unavailable_title">Couldn’t load community hikes</string>
+    <string name="community_outage_unavailable_suggestion">Check your connection and try again.</string>
+
+    <string name="community_notice_no_trails">No OpenStreetMap trails here — try another area</string>
+    <string name="community_notice_offline">OpenStreetMap trails unavailable offline</string>
+    <string name="community_notice_rate_limited">OpenStreetMap trails rate-limited · try again shortly</string>
+    <string name="community_notice_unavailable">OpenStreetMap trails unavailable</string>
+    <string name="community_notice_incomplete">Some OpenStreetMap trails unavailable</string>
+
+    <string name="community_shape_loop">Loop</string>
+    <string name="community_shape_point_to_point">Point to point</string>
+    <string name="community_waymark_color_black">Black</string>
+    <string name="community_waymark_color_blue">Blue</string>
+    <string name="community_waymark_color_brown">Brown</string>
+    <string name="community_waymark_color_gray">Gray</string>
+    <string name="community_waymark_color_green">Green</string>
+    <string name="community_waymark_color_orange">Orange</string>
+    <string name="community_waymark_color_purple">Purple</string>
+    <string name="community_waymark_color_red">Red</string>
+    <string name="community_waymark_color_white">White</string>
+    <string name="community_waymark_color_yellow">Yellow</string>
+    <string name="community_waymark_color_and_ref">%1$s waymark %2$s</string>
+    <string name="community_waymark_color_only">%1$s waymark</string>
+    <string name="community_waymark_ref_only">Waymark %1$s</string>
+    <string name="community_between_both">%1$s to %2$s</string>
+    <string name="community_between_from">From %1$s</string>
+    <string name="community_between_to">To %1$s</string>
+
+    <string name="community_preview_back">Back</string>
+    <string name="community_preview_credit">From OpenStreetMap contributors</string>
+    <string name="community_preview_loading">Loading route…</string>
+    <string name="community_preview_failure_title">Couldn’t load this trail</string>
+    <string name="community_preview_failure_body">Check your connection and try again.</string>
+    <string name="community_preview_elevation_credit">Elevation from %1$s.</string>
+    <string name="community_preview_stats_distance">Distance</string>
+    <string name="community_preview_stats_gain">Elevation gain</string>
+    <string name="community_preview_stats_loss">Elevation loss</string>
+    <string name="community_preview_stats_high">Highest</string>
+    <string name="community_preview_stats_low">Lowest</string>
+    <string name="community_preview_photos_heading">Photos</string>
+    <string name="community_preview_photos_loading">Loading</string>
+    <string name="community_preview_commons_searching">Looking for photos along the trail…</string>
+    <string name="community_preview_commons_attribution">Photos from Wikimedia Commons, each under its own license. Open one to see who took it.</string>
+    <string name="community_preview_photo_tile_cd">Photo %1$d of %2$d</string>
+    <string name="community_preview_facts_heading">On the Trail</string>
+    <string name="community_preview_fact_waymark">Waymark</string>
+    <string name="community_preview_fact_route">Route</string>
+    <string name="community_preview_fact_between">Between</string>
+    <string name="community_preview_fact_via">Via</string>
+    <string name="community_preview_fact_operator">Maintained by</string>
+    <string name="community_preview_fact_website">More about this route</string>
+    <string name="community_preview_details_heading">Details</string>
+    <string name="community_preview_description_label">Description</string>
+    <string name="community_preview_add_to_my_hikes">Add to My Hikes</string>
+    <string name="community_preview_adding">Adding…</string>
+    <string name="community_preview_open_in_my_hikes">Open in My Hikes</string>
+    <string name="community_preview_already_in_list">This hike is already in your list.</string>
+    <string name="community_preview_import_failed">Couldn’t save this hike to your library.</string>
+    <string name="community_preview_osm_attribution">This route is mapped by OpenStreetMap contributors.</string>
+    <string name="community_preview_osm_link">View or correct it on OpenStreetMap</string>
+
+    <plurals name="community_preview_photos_failed">
+        <item quantity="one">%1$d photo couldn’t be saved to this hike.</item>
+        <item quantity="other">%1$d photos couldn’t be saved to this hike.</item>
+    </plurals>
+
+    <plurals name="commons_photo_group_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+
+    <string name="community_photo_viewer_title_with_author">%1$d of %2$d · by %3$s</string>
+    <string name="community_photo_viewer_title_plain">%1$d of %2$d</string>
+    <string name="community_photo_previous">Previous photo</string>
+    <string name="community_photo_next">Next photo</string>
+    <string name="community_photo_show_on_map">Show on Map</string>
+    <string name="community_photo_share">Share</string>
+    <string name="community_photo_unavailable">Couldn’t display this photo.</string>
+    <string name="community_photo_credit_with_author">Photo by %1$s · %2$s</string>
+    <string name="community_photo_credit_no_author">Photo · %1$s</string>
+    <string name="community_photo_license_dialog_title">Photo license &amp; credit</string>
+    <string name="community_photo_license_author">Author: %1$s</string>
+    <string name="community_photo_license_name">License: %1$s</string>
+    <string name="community_photo_view_on_commons">View on Wikimedia Commons</string>
+    <string name="community_photo_view_license">View License (%1$s)</string>
+    <string name="community_photo_close">Close</string>
+
+    <string name="commons_photo_title">Photo</string>
+    <string name="commons_photo_group_title">Photos</string>
+    <string name="commons_photo_source_name">Wikimedia Commons</string>
+    <string name="commons_photo_taken_on">Taken %1$s · Wikimedia Commons</string>
+    <string name="commons_photo_plan_trail">Plan a Trail Here</string>
+    <string name="commons_photo_location_heading">Location</string>
+    <string name="commons_photo_coordinates_label">Coordinates</string>
+    <string name="commons_photo_address_label">Place</string>
+    <string name="commons_photo_missing">This photo is no longer available.</string>
+    <string name="commons_photo_pin_label_with_author">Photo by %1$s · %2$s</string>
+    <string name="commons_photo_pin_label_plain">Photo · %1$s</string>
+    <string name="commons_photo_group_tile_cd">%1$s, taken %2$s</string>
+    <string name="commons_photo_group_attribution">Photos from Wikimedia Commons, each under its own license. Open one to see who took it.</string>
+</resources>

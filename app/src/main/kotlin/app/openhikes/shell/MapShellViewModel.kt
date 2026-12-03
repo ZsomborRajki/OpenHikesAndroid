@@ -13,10 +13,15 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.map.CommunityMapInteractionHandler
+import app.openhikes.core.map.CommunityMapNavigationEvent
+import app.openhikes.core.map.CommunityOverlayState
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapCommunityOverlay
+import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.map.MapLibraryLineOverlay
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapRouteEditOverlay
@@ -64,8 +69,13 @@ import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.toTrailRuns
+import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
+import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
+import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
+import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.LibraryTotalsRoute
+import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -123,6 +133,7 @@ class MapShellViewModel @Inject constructor(
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
+    private val communityOverlayState: CommunityOverlayState,
     private val photoCaptureController: PhotoCaptureController,
     private val trailGraphProvider: TrailGraphProvider,
     private val mapProviderKeys: MapProviderKeys,
@@ -196,6 +207,28 @@ class MapShellViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = null
     )
+    val communityOverlay: StateFlow<MapCommunityOverlay?> = combine(
+        communityOverlayState.overlay,
+        mapClaimCoordinator.activeClaim
+    ) { overlay, activeClaim ->
+        overlay?.takeIf { isCommunityOverlayVisibleFor(activeClaim?.routeKey) }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = null
+    )
+    val communitySearchPill: StateFlow<MapCommunitySearchPillState?> = combine(
+        communityOverlay,
+        mapClaimCoordinator.activeClaim
+    ) { overlay, activeClaim ->
+        val onRootBrowse = activeClaim?.routeKey == null || activeClaim.routeKey == MapHomeRoute
+        if (onRootBrowse) overlay?.searchPill else null
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = null
+    )
+    val communityMapNavigationEvent: StateFlow<CommunityMapNavigationEvent?> = communityOverlayState.navigationEvent
     val showPhotoButtons: StateFlow<Boolean> = photoCaptureController.showFloatingButtons
     val isPhotoBusy: StateFlow<Boolean> = photoCaptureController.isBusy
     val pendingPhotoRequest: StateFlow<PhotoCaptureRequest?> = photoCaptureController.pendingRequest
@@ -486,6 +519,27 @@ class MapShellViewModel @Inject constructor(
     fun trailPhotosHandler(): TrailPhotosMapInteractionHandler? =
         trailPhotosOverlayState.claimFor(mapClaimCoordinator.activeClaim.value?.routeKey)?.handler
 
+    fun communityHandler(): CommunityMapInteractionHandler? = if (communityOverlay.value != null) {
+        communityOverlayState.interactionHandler
+    } else {
+        null
+    }
+
+    fun onConsumeCommunityMapNavigationEvent(token: Long) {
+        communityOverlayState.consumeNavigation(token)
+    }
+
+    fun onStopCommunityBrowsing() {
+        communityOverlayState.interactionHandler?.onStopBrowsing()
+    }
+
+    internal fun createCommunityChrome(pill: MapCommunitySearchPillState?): MapCommunityChromeState =
+        MapCommunityChromeState(
+            searchPill = pill,
+            onSearchThisArea = { communityOverlayState.interactionHandler?.onTapSearchThisArea() },
+            onDismissNotice = { communityOverlayState.interactionHandler?.onDismissNotice() }
+        )
+
     fun defaultAddPlaceCoordinate(hikeId: HikeId): GeoCoordinate {
         val highlight = routeHighlight.value
         return when {
@@ -508,7 +562,9 @@ class MapShellViewModel @Inject constructor(
             trailPlacesOverlayState = trailPlacesOverlay,
             trailPlacesHandlerProvider = ::trailPlacesHandler,
             trailPhotosOverlayState = trailPhotosOverlay,
-            trailPhotosHandlerProvider = ::trailPhotosHandler
+            trailPhotosHandlerProvider = ::trailPhotosHandler,
+            communityOverlayState = communityOverlay,
+            communityHandlerProvider = ::communityHandler
         )
     }
 
@@ -710,9 +766,48 @@ class MapShellViewModel @Inject constructor(
 
     fun onMapTap(coordinate: GeoCoordinate) {
         mapClaimCoordinator.dispatchMapTap(coordinate)
+        hitCommunityRouteOnTap(coordinate)?.let { listingId ->
+            communityHandler()?.onTapCommunityRoute(listingId)
+            return
+        }
         val hitHikeId = hitLibraryLineOnTap(coordinate) ?: return
         val nextCount = (openHikeFromMapRequestState.value?.first ?: 0) + 1
         openHikeFromMapRequestState.value = nextCount to hitHikeId
+    }
+
+    private fun hitCommunityRouteOnTap(coordinate: GeoCoordinate): String? {
+        val overlay = communityOverlay.value
+        val canHit = !recordingController.state.value.isActive &&
+            trailPhotosOverlay.value?.selectedPin == null &&
+            overlay != null &&
+            overlay.routes.isNotEmpty()
+        return if (!canHit) {
+            null
+        } else {
+            val zoom = cameraStateFlow.value.zoom
+            val previewedLines = overlay.routes.filter { it.isPreviewed }.map { route ->
+                LibraryLine(hikeId = HikeId(route.listingId), tintHex = route.tintHex, runs = listOf(route.coordinates))
+            }
+            val otherLines = overlay.routes.filterNot { it.isPreviewed }.map { route ->
+                LibraryLine(hikeId = HikeId(route.listingId), tintHex = route.tintHex, runs = listOf(route.coordinates))
+            }
+            if (LibraryLineHitTest.nearestHikeId(coordinate, zoom, previewedLines) != null) {
+                null
+            } else {
+                LibraryLineHitTest.nearestHikeId(coordinate, zoom, otherLines)?.value
+            }
+        }
+    }
+
+    private fun isCommunityOverlayVisibleFor(routeKey: Any?): Boolean = when (routeKey) {
+        null,
+        MapHomeRoute,
+        MapModesRoute,
+        is CommunityTrailPreviewRoute,
+        is CommunityPhotoViewerRoute,
+        is CommonsPhotoDetailRoute,
+        is CommonsPhotoGroupRoute -> true
+        else -> false
     }
 
     fun onConsumeOpenHikeFromMapRequest(requestToken: Int) {

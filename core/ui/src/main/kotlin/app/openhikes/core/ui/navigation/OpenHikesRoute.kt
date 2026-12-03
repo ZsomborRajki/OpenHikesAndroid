@@ -141,6 +141,31 @@ data object MapModesRoute : OpenHikesRoute
 data class OfflineMapsRoute(val overMap: Boolean = true) : OpenHikesRoute
 
 /**
+ * Curated community trail preview destination pushed from the Community tab or a map pin.
+ */
+@Serializable
+data class CommunityTrailPreviewRoute(val listingId: String) : OpenHikesRoute
+
+/**
+ * Full-screen dark swipeable viewer for Wikimedia Commons photographs from a curated trail
+ * preview (`ownerKey = listingId`) or an area photo search (`ownerKey = "area"`).
+ */
+@Serializable
+data class CommunityPhotoViewerRoute(val ownerKey: String, val startPhotoId: String) : OpenHikesRoute
+
+/**
+ * Detail card for a single area Wikimedia Commons photograph tapped on the Community map.
+ */
+@Serializable
+data class CommonsPhotoDetailRoute(val photoId: String) : OpenHikesRoute
+
+/**
+ * Adaptive photo grid for a cluster of area Wikimedia Commons photographs standing at one spot.
+ */
+@Serializable
+data class CommonsPhotoGroupRoute(val groupId: String) : OpenHikesRoute
+
+/**
  * Multibound installer registering a feature module's destinations on the shared [EntryProviderScope].
  */
 typealias EntryProviderInstaller = EntryProviderScope<NavKey>.(OpenHikesNavigator) -> Unit

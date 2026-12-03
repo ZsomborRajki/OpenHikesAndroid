@@ -1,0 +1,156 @@
+package app.openhikes.feature.community
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.CommunityStagingManager
+import app.openhikes.core.data.StopPlaceSearchSource
+import app.openhikes.core.map.CommunityOverlayState
+import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.CuratedTrailOutcome
+import app.openhikes.core.model.GeoBoundingBox
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.FakeCommonsPhotoSource
+import app.openhikes.core.testing.FakeCuratedTrailSource
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class CommunityTrailPreviewViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun loadsTrailEnrichesElevationPublishesCommonsPinsScrubsAndImports() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+
+        val loaded = harness.viewModel.uiState.value
+        assertThat(loaded.phase).isEqualTo(CommunityPreviewPhase.LOADED)
+        assertThat(loaded.hasElevationChart).isTrue()
+        assertThat(loaded.hasFilledElevation).isTrue()
+        assertThat(loaded.photos).hasSize(2)
+        assertThat(harness.sessionStore.photosForOwner(harness.trail.listingId)).hasSize(2)
+        assertThat(
+            harness.photosOverlayState.claimFor(CommunityTrailPreviewRoute(harness.trail.listingId))?.overlay?.pins
+        ).hasSize(2)
+
+        harness.viewModel.onScrubDistance(500.0)
+        assertThat(harness.viewModel.scrubDistanceMeters.value).isWithin(0.1).of(500.0)
+        assertThat(harness.highlightState.highlight.value).isNotNull()
+
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+
+        val importedId = harness.viewModel.uiState.value.pendingOpenHikeId
+        assertThat(importedId).isNotNull()
+        assertThat(harness.hikeRepo.hikes.first().single().importedFromListingId).isEqualTo(harness.trail.listingId)
+        assertThat(harness.viewModel.uiState.value.isSaved).isTrue()
+        collector.cancel()
+    }
+
+    private fun createHarness(): PreviewTestHarness {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val curatedSource = FakeCuratedTrailSource(
+            trailsOutcome = CuratedTrailOutcome.Trails(listOf(trail)),
+            byRelationId = mapOf(trail.relationId to trail)
+        )
+        val stagedPhoto = java.io.File.createTempFile("commons-preview-test-", ".jpg").apply {
+            writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
+            deleteOnExit()
+        }
+        val commonsSource = FakeCommonsPhotoSource(
+            trailPhotos = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
+        )
+        val hikeRepo = FakeHikeRepository()
+        val highlightState = RouteHighlightState()
+        val photosOverlayState = TrailPhotosOverlayState()
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val sessionStore = CommunitySessionStore(
+            context = context,
+            curatedTrailSource = curatedSource,
+            commonsPhotoSource = commonsSource,
+            stopPlaceSearchSource = object : StopPlaceSearchSource {
+                override suspend fun search(
+                    query: String,
+                    biasBounds: GeoBoundingBox?
+                ): Result<List<TrailStopSearchResult>> = Result.success(emptyList())
+
+                override suspend fun reverseName(coordinate: GeoCoordinate): String? = null
+                override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = null
+            },
+            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            mapCameraTracker = MapCameraTracker().apply {
+                update(MapCameraState(center = trail.trailhead, zoom = 12.5))
+            },
+            communityOverlayState = CommunityOverlayState(),
+            applicationScope = sessionScope.backgroundScope,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+        val viewModel = CommunityTrailPreviewViewModel(
+            listingId = trail.listingId,
+            context = context,
+            sessionStore = sessionStore,
+            curatedTrailSource = curatedSource,
+            commonsPhotoSource = commonsSource,
+            stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+            hikeRepository = hikeRepo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            routeElevationSource = FakeRouteElevationSource(cannedHeights = listOf(560.0, 620.0, 710.0, 640.0, 565.0)),
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = highlightState,
+            trailPhotosOverlayState = photosOverlayState,
+            applicationScope = sessionScope.backgroundScope,
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            ioDispatcher = mainDispatcherRule.testDispatcher
+        )
+        return PreviewTestHarness(
+            trail,
+            hikeRepo,
+            highlightState,
+            photosOverlayState,
+            sessionScope,
+            sessionStore,
+            viewModel
+        )
+    }
+
+    private data class PreviewTestHarness(
+        val trail: app.openhikes.core.model.CuratedTrail,
+        val hikeRepo: FakeHikeRepository,
+        val highlightState: RouteHighlightState,
+        val photosOverlayState: TrailPhotosOverlayState,
+        val sessionScope: TestScope,
+        val sessionStore: CommunitySessionStore,
+        val viewModel: CommunityTrailPreviewViewModel
+    )
+}

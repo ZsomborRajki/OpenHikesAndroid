@@ -30,6 +30,16 @@ interface HikeDao {
     @Query("SELECT * FROM hikes WHERE id = :hikeId LIMIT 1")
     suspend fun getHikeById(hikeId: String): HikeEntity?
 
+    @Query(
+        """
+        SELECT * FROM hikes
+        WHERE imported_from_listing_id = :listingId AND is_recording = 0
+        ORDER BY date_epoch_millis DESC, id ASC
+        LIMIT 1
+        """
+    )
+    suspend fun getHikeByImportedListingId(listingId: String): HikeEntity?
+
     @Query("SELECT COUNT(*) FROM hikes")
     suspend fun getHikeCount(): Int
 

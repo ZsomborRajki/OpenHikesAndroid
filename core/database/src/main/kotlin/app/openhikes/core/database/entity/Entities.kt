@@ -10,7 +10,8 @@ import androidx.room.PrimaryKey
     tableName = "hikes",
     indices = [
         Index(value = ["date_epoch_millis"]),
-        Index(value = ["is_recording"])
+        Index(value = ["is_recording"]),
+        Index(value = ["imported_from_listing_id"])
     ]
 )
 data class HikeEntity(
@@ -32,7 +33,8 @@ data class HikeEntity(
     @ColumnInfo(name = "route_point_count") val routePointCount: Int,
     @ColumnInfo(name = "route_edit_json") val routeEditJson: String? = null,
     @ColumnInfo(name = "surface_meters_json") val surfaceMetersJson: String? = null,
-    @ColumnInfo(name = "difficulty_meters_json") val difficultyMetersJson: String? = null
+    @ColumnInfo(name = "difficulty_meters_json") val difficultyMetersJson: String? = null,
+    @ColumnInfo(name = "imported_from_listing_id") val importedFromListingId: String? = null
 )
 
 @Entity(

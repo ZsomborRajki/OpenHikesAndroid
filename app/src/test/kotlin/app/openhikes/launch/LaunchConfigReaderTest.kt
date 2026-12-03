@@ -118,6 +118,25 @@ class LaunchConfigReaderTest {
 
         assertThat(config.seedHikeCount).isEqualTo(4)
         assertThat(config.seedNearbyTrails).isTrue()
+    }
+
+    @Test
+    fun parsesCommunityScenarioOverrideAndRejectsPathTraversal() {
+        val valid = LaunchConfigReader.fromArguments(
+            mapOf(
+                LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                LaunchConfigReader.EXTRA_COMMUNITY to "commons"
+            )
+        )
+        assertThat(valid.communityScenarioName).isEqualTo("commons")
+
+        val invalid = LaunchConfigReader.fromArguments(
+            mapOf(
+                LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                LaunchConfigReader.EXTRA_COMMUNITY to "../bad"
+            )
+        )
+        assertThat(invalid.communityScenarioName).isNull()
 
         val negative = LaunchConfigReader.fromArguments(
             mapOf(

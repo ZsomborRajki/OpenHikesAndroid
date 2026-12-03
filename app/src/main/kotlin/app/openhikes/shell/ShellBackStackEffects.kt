@@ -2,7 +2,12 @@ package app.openhikes.shell
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
+import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
+import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
+import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
@@ -16,7 +21,9 @@ internal fun HandleExternalNavigationRequests(
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
+    communityMapNavigationEvent: CommunityMapNavigationEvent?,
     onConsumeLibraryLineHikeRequest: (Int) -> Unit,
+    onConsumeCommunityMapNavigationEvent: (Long) -> Unit,
     onExitSearch: () -> Unit
 ) {
     LaunchedEffect(openRecordingRequestCount) {
@@ -36,6 +43,45 @@ internal fun HandleExternalNavigationRequests(
         val (requestToken, targetHikeId) = openLibraryLineHikeRequest ?: return@LaunchedEffect
         openHikeFromExternalRequest(controllers, targetHikeId, onExitSearch)
         onConsumeLibraryLineHikeRequest(requestToken)
+    }
+    LaunchedEffect(communityMapNavigationEvent) {
+        val event = communityMapNavigationEvent ?: return@LaunchedEffect
+        handleCommunityNavigationEvent(controllers, event, onExitSearch)
+        onConsumeCommunityMapNavigationEvent(event.token)
+    }
+}
+
+private fun handleCommunityNavigationEvent(
+    controllers: ShellNavControllers,
+    event: CommunityMapNavigationEvent,
+    onExitSearch: () -> Unit
+) {
+    if (controllers.isSearchActive) onExitSearch()
+    if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
+    when (event) {
+        is CommunityMapNavigationEvent.OpenPreview -> {
+            val target = CommunityTrailPreviewRoute(event.listingId)
+            val top = controllers.backStack.lastOrNull()
+            if (top is CommunityTrailPreviewRoute) {
+                if (top != target) controllers.navigator.replaceTop(target)
+            } else {
+                controllers.navigator.navigate(target)
+            }
+        }
+        is CommunityMapNavigationEvent.OpenSavedHike -> {
+            val target = HikeDetailRoute(event.hikeId)
+            if (controllers.backStack.lastOrNull() is CommunityTrailPreviewRoute) {
+                controllers.navigator.replaceTop(target)
+            } else {
+                controllers.navigator.navigate(target)
+            }
+        }
+        is CommunityMapNavigationEvent.OpenCommonsPhoto -> {
+            controllers.navigator.navigate(CommonsPhotoDetailRoute(event.photoId))
+        }
+        is CommunityMapNavigationEvent.OpenCommonsPhotoGroup -> {
+            controllers.navigator.navigate(CommonsPhotoGroupRoute(event.groupId))
+        }
     }
 }
 
@@ -79,7 +125,7 @@ private fun reconcileMapModesDetent(controllers: ShellNavControllers, currentSta
 }
 
 private fun reconcilePhotoViewerDetent(controllers: ShellNavControllers, top: Any?) {
-    if (top is HikePhotoViewerRoute) {
+    if (top is HikePhotoViewerRoute || top is CommunityPhotoViewerRoute) {
         if (controllers.detentBeforePhotoViewer == null) {
             controllers.detentBeforePhotoViewer = controllers.sheetDetent
             controllers.sheetDetent = SheetDetent.EXPANDED

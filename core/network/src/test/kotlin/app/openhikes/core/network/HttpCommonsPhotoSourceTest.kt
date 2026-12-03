@@ -1,0 +1,233 @@
+package app.openhikes.core.network
+
+import app.openhikes.core.model.CommonsRouteProgress
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TileNetworkConditions
+import app.openhikes.core.model.TileNetworkDecision
+import app.openhikes.core.model.TileNetworkPolicyEvaluator
+import app.openhikes.core.model.TileNetworkPurpose
+import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import okhttp3.OkHttpClient
+import okio.Buffer
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HttpCommonsPhotoSourceTest {
+    private lateinit var server: MockWebServer
+    private lateinit var tempDir: File
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        tempDir = Files.createTempDirectory("commons-photos-test").toFile()
+    }
+
+    @After
+    fun tearDown() {
+        server.close()
+        tempDir.deleteRecursively()
+    }
+
+    @Test
+    fun fetchesRoutePhotosReportsProgressSkipsThumbErrorWithoutNegativeCaching() = runTest {
+        val imageInfoCalls = AtomicInteger(0)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val target = request.target
+                return when {
+                    target.contains("list=geosearch") ->
+                        MockResponse.Builder().code(200).body(GEOSEARCH_JSON).build()
+                    target.contains("prop=imageinfo") -> {
+                        val call = imageInfoCalls.incrementAndGet()
+                        val body = if (call == 1) IMAGEINFO_WITH_THUMBERROR_JSON else IMAGEINFO_BOTH_VALID_JSON
+                        MockResponse.Builder().code(200).body(body).build()
+                    }
+                    target.contains("/thumb/") ->
+                        MockResponse.Builder()
+                            .code(200)
+                            .addHeader("Content-Type", "image/jpeg")
+                            .body(Buffer().write(CommunityTestFixtures.TINY_JPEG_BYTES))
+                            .build()
+                    else -> MockResponse.Builder().code(404).build()
+                }
+            }
+        }
+
+        val source = createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val stagingDir = File(tempDir, "staging").apply { mkdirs() }
+        val progressEvents = mutableListOf<CommonsRouteProgress>()
+        val route = listOf(
+            RouteCoordinate(47.6680, 13.0250),
+            RouteCoordinate(47.6740, 13.0190),
+            RouteCoordinate(47.6810, 13.0120)
+        )
+
+        val first = source.photosAlongRoute(route, stagingDir.absolutePath) { progressEvents.add(it) }
+        assertThat(first).hasSize(1)
+        assertThat(first.single().pageId).isEqualTo(9001)
+        assertThat(first.single().credit.author).isEqualTo("Clara Berg")
+        assertThat(File(first.single().localFilePath!!).isFile).isTrue()
+        assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Picked>().single().count).isEqualTo(1)
+        assertThat(progressEvents.filterIsInstance<CommonsRouteProgress.Landed>()).hasSize(1)
+
+        // Second query re-asks imageinfo for page 9002 (because thumberror was NOT negative-cached) and now gets both!
+        val second = source.photosAlongRoute(route, stagingDir.absolutePath)
+        assertThat(second.map { it.pageId }).containsExactly(9001, 9002).inOrder()
+        assertThat(imageInfoCalls.get()).isEqualTo(2)
+    }
+
+    @Test
+    fun refusesRequestsWhenDataSaverOrOfflineBlocksInteractivePolicy() = runTest {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse.Builder().code(200).body(GEOSEARCH_JSON).build()
+        }
+        val source = createSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val stagingDir = File(tempDir, "staging_offline").apply { mkdirs() }
+        val route = listOf(
+            RouteCoordinate(47.6680, 13.0250),
+            RouteCoordinate(47.6740, 13.0190)
+        )
+
+        val result = source.photosAlongRoute(route, stagingDir.absolutePath)
+        assertThat(result).isEmpty()
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    private fun createSource(
+        allowsNetwork: Boolean,
+        ioDispatcher: kotlinx.coroutines.CoroutineDispatcher
+    ): HttpCommonsPhotoSource {
+        val mockHost = server.hostName
+        val mockPort = server.port
+        val redirectingClient = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val original = chain.request()
+                val redirectedUrl = original.url.newBuilder()
+                    .scheme("http")
+                    .host(mockHost)
+                    .port(mockPort)
+                    .build()
+                chain.proceed(original.newBuilder().url(redirectedUrl).build())
+            }
+            .build()
+        val conditions = TileNetworkConditions(isOnline = allowsNetwork)
+        val policy = object : TileNetworkPolicy {
+            override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(conditions)
+            override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(allowsNetwork)
+            override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
+                TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
+        }
+        val clock = TestClock(1_780_000_000_000L)
+        return HttpCommonsPhotoSource(
+            httpClient = redirectingClient,
+            tileNetworkPolicy = policy,
+            gate = CommonsRequestGate(clock),
+            clock = clock,
+            metaCacheDir = File(tempDir, "commons_meta"),
+            ioDispatcher = ioDispatcher
+        )
+    }
+
+    private companion object {
+        val GEOSEARCH_JSON = """
+            {
+              "query": {
+                "geosearch": [
+                  { "pageid": 9001, "title": "File:Gorge.jpg", "lat": 47.6740, "lon": 13.0190 },
+                  { "pageid": 9002, "title": "File:Falls.jpg", "lat": 47.6805, "lon": 13.0125 }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val IMAGEINFO_WITH_THUMBERROR_JSON = """
+            {
+              "query": {
+                "pages": [
+                  {
+                    "pageid": 9001,
+                    "title": "File:Gorge.jpg",
+                    "imageinfo": [
+                      {
+                        "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Gorge.jpg/960px-Gorge.jpg",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Gorge.jpg",
+                        "mime": "image/jpeg",
+                        "width": 1600,
+                        "height": 1200,
+                        "sha1": "abc123",
+                        "timestamp": "2024-06-15T10:00:00Z",
+                        "extmetadata": {
+                          "Artist": { "value": "Clara Berg" },
+                          "LicenseShortName": { "value": "CC BY-SA 4.0" },
+                          "LicenseUrl": { "value": "https://creativecommons.org/licenses/by-sa/4.0/" },
+                          "DateTimeOriginal": { "value": "2024-06-15 10:00:00" }
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "pageid": 9002,
+                    "title": "File:Falls.jpg",
+                    "imageinfo": [
+                      {
+                        "thumberror": "Error creating thumbnail: temporary failure",
+                        "mime": "image/jpeg",
+                        "width": 1600,
+                        "height": 1200
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val IMAGEINFO_BOTH_VALID_JSON = """
+            {
+              "query": {
+                "pages": [
+                  {
+                    "pageid": 9002,
+                    "title": "File:Falls.jpg",
+                    "imageinfo": [
+                      {
+                        "thumburl": "https://upload.wikimedia.org/wikipedia/commons/thumb/b/b2/Falls.jpg/960px-Falls.jpg",
+                        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Falls.jpg",
+                        "mime": "image/jpeg",
+                        "width": 1600,
+                        "height": 1200,
+                        "sha1": "def456",
+                        "timestamp": "2024-06-15T10:15:00Z",
+                        "extmetadata": {
+                          "Artist": { "value": "Lukas Weber" },
+                          "LicenseShortName": { "value": "CC BY 4.0" },
+                          "LicenseUrl": { "value": "https://creativecommons.org/licenses/by/4.0/" },
+                          "DateTimeOriginal": { "value": "2024-06-15 10:15:00" }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+    }
+}

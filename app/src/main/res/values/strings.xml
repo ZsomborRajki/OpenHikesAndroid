@@ -36,4 +36,10 @@
     <string name="walk_off_trail_body">You’ve moved away from %1$s. Keep following this trail or switch to recording your own track?</string>
     <string name="walk_off_trail_keep">Keep Following</string>
     <string name="walk_off_trail_record">Record Instead</string>
+    <string name="home_search_placeholder">Search hikes</string>
+    <string name="home_search_clear_description">Clear search</string>
+    <string name="home_settings_description">Settings</string>
+    <string name="home_tab_my_hikes">My Hikes</string>
+    <string name="home_tab_community">Community</string>
+    <string name="community_notice_dismiss_description">Dismiss notice</string>
 </resources>

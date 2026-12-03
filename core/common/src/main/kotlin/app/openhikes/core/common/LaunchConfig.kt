@@ -31,7 +31,8 @@ data class LaunchConfig(
     val stubPhotoLibraryAccess: String? = null,
     val seedHikeCount: Int = 0,
     val seedNearbyTrails: Boolean = false,
-    val elevationScenarioName: String? = null
+    val elevationScenarioName: String? = null,
+    val communityScenarioName: String? = null
 ) {
     companion object {
         val Production = LaunchConfig()

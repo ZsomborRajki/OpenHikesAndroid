@@ -22,9 +22,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
+import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
+import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
@@ -63,6 +66,7 @@ private data class ShellNavActions(
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit,
     val onOpenHike: (HikeId) -> Unit,
+    val onOpenCommunityPreview: (String) -> Unit,
     val onOpenRecording: () -> Unit,
     val onOpenTrailMaker: () -> Unit,
     val onAddPlace: () -> Unit,
@@ -189,6 +193,8 @@ internal fun rememberShellNavigationHost(
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
+    communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
+    onConsumeCommunityMapNavigationEvent: (Long) -> Unit = {},
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
     val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet)
@@ -212,7 +218,9 @@ internal fun rememberShellNavigationHost(
         openRecordingRequestCount = openRecordingRequestCount,
         openWalkHikeRequest = openWalkHikeRequest,
         openLibraryLineHikeRequest = openLibraryLineHikeRequest,
+        communityMapNavigationEvent = communityMapNavigationEvent,
         onConsumeLibraryLineHikeRequest = onConsumeLibraryLineHikeRequest,
+        onConsumeCommunityMapNavigationEvent = onConsumeCommunityMapNavigationEvent,
         onSyncBackStack = onSyncBackStack,
         onDismissAttributionDialog = onDismissAttributionDialog,
         onExitSearch = actions.exitSearch
@@ -227,6 +235,15 @@ internal fun rememberShellNavigationHost(
         actions = actions,
         homeContent = homeContent
     )
+    return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, navigationContent)
+}
+
+private fun buildShellNavigationHostState(
+    controllers: ShellNavControllers,
+    activeRecordingHikeId: HikeId?,
+    actions: ShellNavActions,
+    navigationContent: @Composable () -> Unit
+): ShellNavigationHostState {
     val topRoute = controllers.backStack.lastOrNull()
     val showAddPlaceButton = topRoute is HikeDetailRoute ||
         (topRoute == RecordingRoute && activeRecordingHikeId != null)
@@ -234,7 +251,9 @@ internal fun rememberShellNavigationHost(
         sheetDetent = controllers.sheetDetent,
         isMapModesOpen = topRoute == MapModesRoute,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
-        isPhotoViewerCoveringMap = topRoute is HikePhotoViewerRoute && controllers.isPhotoViewerExpanded,
+        isPhotoViewerCoveringMap =
+        (topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute) &&
+            controllers.isPhotoViewerExpanded,
         showTrailMakerButton = controllers.backStack.size <= 1,
         showAddPlaceButton = showAddPlaceButton,
         onDetentChange = { next ->
@@ -265,6 +284,7 @@ private fun rememberShellNavActions(
     onClearSearch: () -> Unit
 ): ShellNavActions {
     val focusManager = LocalFocusManager.current
+    val clearFocus = { focusManager.clearFocus(force = true) }
     val currentSearchQuery by rememberUpdatedState(searchQuery)
     val currentIsRecordingActive by rememberUpdatedState(isRecordingActive)
     val currentActiveRecordingHikeId by rememberUpdatedState(activeRecordingHikeId)
@@ -272,13 +292,13 @@ private fun rememberShellNavActions(
     val exitSearch = {
         onClearSearch()
         controllers.isSearchActive = false
-        focusManager.clearFocus(force = true)
+        clearFocus()
     }
     val proceedToRecording = {
         controllers.proceedToRecordingRoute(
             isRecordingActive = currentIsRecordingActive,
             exitSearch = exitSearch,
-            clearFocus = { focusManager.clearFocus(force = true) },
+            clearFocus = clearFocus,
             onRequestAutoStartRecording = onRequestAutoStartRecording
         )
     }
@@ -286,10 +306,14 @@ private fun rememberShellNavActions(
         exitSearch = exitSearch,
         onSearchFocusChanged = { focused -> controllers.updateSearchFocus(focused, currentSearchQuery) },
         onOpenSettings = { controllers.openSettings(exitSearch) },
-        onOpenTotals = { controllers.openTotals(exitSearch) { focusManager.clearFocus(force = true) } },
+        onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
         onOpenHike = { hikeId ->
-            focusManager.clearFocus(force = true)
+            clearFocus()
             controllers.navigateHalfSheetIfPeek(HikeDetailRoute(hikeId))
+        },
+        onOpenCommunityPreview = { listingId ->
+            clearFocus()
+            controllers.navigateHalfSheetIfPeek(CommunityTrailPreviewRoute(listingId))
         },
         onOpenRecording = {
             if (!currentIsRecordingActive &&
@@ -302,11 +326,11 @@ private fun rememberShellNavActions(
         },
         onOpenTrailMaker = {
             if (controllers.isSearchActive) exitSearch()
-            focusManager.clearFocus(force = true)
+            clearFocus()
             controllers.navigateHalfSheetIfPeek(TrailMakerRoute)
         },
         onAddPlace = {
-            focusManager.clearFocus(force = true)
+            clearFocus()
             controllers.openAddPlace(
                 activeRecordingHikeId = currentActiveRecordingHikeId,
                 defaultAddPlaceCoordinateProvider = defaultAddPlaceCoordinateProvider,
@@ -314,12 +338,7 @@ private fun rememberShellNavActions(
             )
         },
         onProceedToRecording = proceedToRecording,
-        onOpenMapModes = {
-            controllers.toggleMapModesRoute(
-                exitSearch = exitSearch,
-                clearFocus = { focusManager.clearFocus(force = true) }
-            )
-        },
+        onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch = exitSearch, clearFocus = clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
     )
 }
@@ -417,7 +436,9 @@ private fun CoordinateShellNavigation(
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
+    communityMapNavigationEvent: CommunityMapNavigationEvent?,
     onConsumeLibraryLineHikeRequest: (Int) -> Unit,
+    onConsumeCommunityMapNavigationEvent: (Long) -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
     onDismissAttributionDialog: () -> Unit,
     onExitSearch: () -> Unit
@@ -428,7 +449,9 @@ private fun CoordinateShellNavigation(
         openRecordingRequestCount = openRecordingRequestCount,
         openWalkHikeRequest = openWalkHikeRequest,
         openLibraryLineHikeRequest = openLibraryLineHikeRequest,
+        communityMapNavigationEvent = communityMapNavigationEvent,
         onConsumeLibraryLineHikeRequest = onConsumeLibraryLineHikeRequest,
+        onConsumeCommunityMapNavigationEvent = onConsumeCommunityMapNavigationEvent,
         onExitSearch = onExitSearch
     )
     SyncShellBackStackEffect(controllers = controllers, onSyncBackStack = onSyncBackStack)
@@ -482,6 +505,8 @@ private fun rememberNavigationContent(
                                 onOpenSettings = navActions.onOpenSettings,
                                 onOpenTotals = navActions.onOpenTotals,
                                 onOpenHike = navActions.onOpenHike,
+                                onOpenCommunityPreview = navActions.onOpenCommunityPreview,
+                                onOpenRecording = navActions.onOpenRecording,
                                 onHikeDeleted = navActions.onHikeDeleted
                             )
                         )

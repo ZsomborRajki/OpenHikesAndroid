@@ -389,3 +389,42 @@ GitHub issues once created.)*
       in `:feature:offlinemaps` (plus elevation-aware Hike Detail offline
       dialog sizing in `:feature:hikes`), verified with Tier 1/2/3, Robolectric
       journey, and Compose screenshot tests.
+16. **Phase 15 — Community: Curated OSM Trails & Wikimedia Commons Photos (Slice 15):**
+    - Pure-JVM curated-trail and Wikimedia Commons domain (`CommunityIdentity`,
+      `CommunityOrigin`, `CommunityListing`, `CuratedTrail`, `CuratedTrailFacts`,
+      `TrailWaymark`, `CuratedTrailNotice` / `Outage` / `Outcome`,
+      `TrailCellGrid`, `CuratedTrailQuery`, `CuratedTrailAssembler`,
+      `CommunityQueryPolicy`, `CommonsTrailPhoto`, `CommonsTrailPhotos`,
+      `CommonsAreaPhotos`, `CommonsAreaPhotoGroup`, `PhotoCreditPlacement`,
+      `OHTC` v1 `TrailCellFile`, `CuratedTrailOverpassDecoder`,
+      `CuratedTrailTags`, `CommonsDate`, and `CommonsPhotoQuery`) across
+      `:core:model` & `:core:common`, plus `FakeCuratedTrailSource` /
+      `FakeCommonsPhotoSource` in `:core:testing`.
+    - Room v7 `imported_from_listing_id` + index on `hikes` in `:core:database`;
+      shared `OverpassRetryDeadline`, offline-country `-trails-<build>.pmtiles`
+      (`DownloadedTrailCells`), R2 `trails-<build>/11/<col>/<row>.bin`
+      `HttpTrailCellDataSource`, ≤40 km `HttpOverpassCuratedTrailDataSource`,
+      and single-flight `CommonsRequestGate` + `HttpCommonsPhotoSource` in
+      `:core:network`; offline-first `OfflineFirstCuratedTrailSource`,
+      `LaunchAwareCuratedTrailSource` / `LaunchAwareCommonsPhotoSource`
+      (`ui_test_community=curated|commons|empty|offline|rate_limited|unavailable|partial`),
+      `CommunityStagingManager`, and transactional `CommunityImportStore` with
+      partial-photo retry & library totals exclusion in `:core:data`.
+    - `CommunityOverlayState`, `MapLibreCommunityLayers` (thinned trail lines,
+      active preview route, head pins with saved badge, and area Commons photo
+      thumbnail pins/clusters), `MapCameraTracker` zoom-eligibility tracking,
+      and `PendingTrailPlanDestination` handoff to Trail Maker across
+      `:core:map`, `:core:testing-android`, and `:feature:trailmaker`.
+    - New `:feature:community` module with `CommunitySessionStore`,
+      `CommunityBrowseScreen` (live area name, OSM attribution, Saved badge,
+      outage/empty states), `CommunityTrailPreviewScreen` (Copernicus DEM
+      elevation enrichment & scrubbing, OSM trail analysis, progressive Commons
+      photo strip, waymark/trail facts, direct toolbar `+` and full-width import
+      with partial-photo retry), dark full-screen `CommunityPhotoViewerScreen`
+      (portrait/landscape credit placement, license dialog, `FileProvider` share),
+      `CommonsPhotoDetailScreen` (*Plan a Trail Here*, *Show on Map*, Share),
+      and `CommonsPhotoGroupScreen` cluster grid — wired into `:app`'s Material
+      3 Expressive *My Hikes* / *Community* segmented home sheet, *Search This
+      Area* pill & dismissible notice overlay, and Nav3 routes, verified with
+      Tier 1/2, Robolectric journey (`CommunityJourneyTest`), and Compose
+      screenshot tests (`CommunityScreensScreenshotTest`).

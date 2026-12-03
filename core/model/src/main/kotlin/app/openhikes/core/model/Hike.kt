@@ -80,7 +80,8 @@ data class HikeSummary(
     val climbMeters: Double? = null,
     val descentMeters: Double? = null,
     val listOrder: Int? = null,
-    val walkCount: Int = 0
+    val walkCount: Int = 0,
+    val importedFromListingId: String? = null
 ) {
     val displayTitle: String
         get() = customName?.takeIf { it.isNotEmpty() } ?: title
@@ -120,7 +121,8 @@ data class Hike(
     val places: List<TrailPoint> = emptyList(),
     val photos: List<HikePhoto> = emptyList(),
     val surfaceMetersByCategory: Map<String, Double> = emptyMap(),
-    val difficultyMetersByGrade: Map<String, Double> = emptyMap()
+    val difficultyMetersByGrade: Map<String, Double> = emptyMap(),
+    val importedFromListingId: String? = null
 ) {
     val displayTitle: String
         get() = customName?.takeIf { it.isNotEmpty() } ?: title
@@ -177,7 +179,8 @@ data class Hike(
         climbMeters = climbMeters,
         descentMeters = descentMeters,
         listOrder = listOrder,
-        walkCount = walkCount
+        walkCount = walkCount,
+        importedFromListingId = importedFromListingId
     )
 }
 
