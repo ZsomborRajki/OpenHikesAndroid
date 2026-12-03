@@ -32,11 +32,14 @@ import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.RouteCoordinate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -95,6 +98,7 @@ class CommunitySessionStore @Inject constructor(
     private val previewPhotosByOwnerFlow = MutableStateFlow<Map<String, List<CommonsTrailPhoto>>>(emptyMap())
     private val activePreviewListingIdFlow = MutableStateFlow<String?>(null)
     private val overlayRefreshFlow = MutableStateFlow(0L)
+    private val searchGeneration = AtomicLong(0L)
 
     @Volatile
     private var activePreviewRoute: List<RouteCoordinate> = emptyList()
@@ -104,6 +108,9 @@ class CommunitySessionStore @Inject constructor(
 
     @Volatile
     private var areaStagingDir: File? = null
+
+    @Volatile
+    private var lastAttemptedArea: CommunitySearchArea? = null
 
     private var searchJob: Job? = null
     private var areaPhotosJob: Job? = null
@@ -200,6 +207,7 @@ class CommunitySessionStore @Inject constructor(
     }
 
     fun stopBrowsing() {
+        searchGeneration.incrementAndGet()
         searchJob?.cancel()
         areaPhotosJob?.cancel()
         areaNameJob?.cancel()
@@ -237,7 +245,7 @@ class CommunitySessionStore @Inject constructor(
     }
 
     fun retrySearch() {
-        val target = snapshotFlow.value.searchedArea
+        val target = lastAttemptedArea ?: snapshotFlow.value.searchedArea
         if (target != null) {
             fetchArea(target)
         } else {
@@ -311,6 +319,8 @@ class CommunitySessionStore @Inject constructor(
     }
 
     private fun fetchArea(area: CommunitySearchArea) {
+        val generation = searchGeneration.incrementAndGet()
+        lastAttemptedArea = area
         searchJob?.cancel()
         areaPhotosJob?.cancel()
         areaNameJob?.cancel()
@@ -327,40 +337,55 @@ class CommunitySessionStore @Inject constructor(
         val limit = CommunityQueryPolicy.resultLimit(area)
         searchJob = applicationScope.launch {
             val outcome = curatedTrailSource.trails(area, limit)
-            applyTrailOutcome(area, outcome)
+            if (searchGeneration.get() == generation) {
+                applyTrailOutcome(area, outcome)
+            }
         }
         areaNameJob = applicationScope.launch {
-            val resolvedName = runCatching { stopPlaceSearchSource.reverseName(area.center) }.getOrNull()
+            val resolvedName = runCatching { stopPlaceSearchSource.reverseName(area.center) }
+                .onFailure { error -> if (error is CancellationException) throw error }
+                .getOrNull()
                 ?.takeIf { it.isNotBlank() }
-            snapshotFlow.update { current ->
-                if (current.searchedArea == area || current.searchedArea == null) {
-                    current.copy(areaName = resolvedName)
-                } else {
-                    current
+            if (searchGeneration.get() == generation) {
+                snapshotFlow.update { current ->
+                    if (current.searchedArea == area || current.searchedArea == null) {
+                        current.copy(areaName = resolvedName)
+                    } else {
+                        current
+                    }
                 }
             }
         }
-        fetchAreaCommonsPhotos(area)
+        fetchAreaCommonsPhotos(area, generation)
     }
 
-    private fun fetchAreaCommonsPhotos(area: CommunitySearchArea) {
+    private fun fetchAreaCommonsPhotos(area: CommunitySearchArea, generation: Long) {
         areaPhotosJob = applicationScope.launch {
             val previousDir = areaStagingDir
             val nextDir = stagingManager.createVisitDirectory("area")
             val photos = runCatching {
                 commonsPhotoSource.photosInArea(area, nextDir.absolutePath)
+            }.onFailure { error ->
+                if (error is CancellationException) {
+                    withContext(NonCancellable) { stagingManager.deleteDirectory(nextDir) }
+                    throw error
+                }
             }.getOrDefault(emptyList())
-            val sorted = photos.sortedWith(
-                compareByDescending<CommonsTrailPhoto> { it.capturedAtEpochMillis }.thenBy { it.pageId }
-            )
-            val groups = CommonsAreaPhotos.groupNearby(sorted)
-            areaStagingDir = nextDir
-            snapshotFlow.update { current ->
-                current.copy(areaPhotos = sorted, areaPhotoGroups = groups)
-            }
-            if (snapshotFlow.value.isBrowsing) publishOverlay()
-            if (previousDir != null && previousDir.absolutePath != nextDir.absolutePath) {
-                stagingManager.deleteDirectory(previousDir)
+            if (searchGeneration.get() != generation) {
+                stagingManager.deleteDirectory(nextDir)
+            } else {
+                val sorted = photos.sortedWith(
+                    compareByDescending<CommonsTrailPhoto> { it.capturedAtEpochMillis }.thenBy { it.pageId }
+                )
+                val groups = CommonsAreaPhotos.groupNearby(sorted)
+                areaStagingDir = nextDir
+                snapshotFlow.update { current ->
+                    current.copy(areaPhotos = sorted, areaPhotoGroups = groups)
+                }
+                if (snapshotFlow.value.isBrowsing) publishOverlay()
+                if (previousDir != null && previousDir.absolutePath != nextDir.absolutePath) {
+                    stagingManager.deleteDirectory(previousDir)
+                }
             }
         }
     }

@@ -54,4 +54,20 @@ class CuratedTrailQueryTest {
         val geom = CuratedTrailQuery.geometryQuery(listOf(42L, 99L, 42L))
         assertThat(geom).contains("rel(id:42,99);")
     }
+
+    @Test
+    fun usesVisibleSpanForSearchBoxesAndSingleOverpassRequestShape() {
+        val viewport = CommunitySearchArea(
+            center = GeoCoordinate(47.65, 13.0),
+            radiusMeters = CommunityQueryPolicy.MINIMUM_RADIUS_METERS,
+            visibleSpan = CommunityVisibleSpan(latitudeDelta = 0.02, longitudeDelta = 0.04)
+        )
+        val request = CuratedTrailQuery.areaRequest(viewport) as CuratedTrailQuery.AreaRequest.Boxes
+        assertThat(request.boxes).hasSize(1)
+        val box = request.boxes.single()
+        assertThat(box.north - box.south).isWithin(1e-6).of(0.02)
+        assertThat(box.east - box.west).isWithin(1e-6).of(0.04)
+        assertThat(request.singleRequest).isTrue()
+        assertThat(request.allowsOverpass).isTrue()
+    }
 }

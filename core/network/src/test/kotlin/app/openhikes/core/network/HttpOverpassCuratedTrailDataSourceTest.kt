@@ -108,6 +108,44 @@ class HttpOverpassCuratedTrailDataSourceTest {
         assertThat(server.requestCount).isEqualTo(3)
     }
 
+    @Test
+    fun timedOutHttp200WithPartialElementsIsNotMarkedComplete() = runTest {
+        val timedOutBody = """
+            {
+              "elements": [
+                {
+                  "type": "relation",
+                  "id": 10411,
+                  "tags": { "type": "route", "route": "hiking", "name": "Almbachklamm Trail" },
+                  "members": [
+                    {
+                      "type": "way",
+                      "role": "",
+                      "geometry": [
+                        { "lat": 47.6680, "lon": 13.0250 },
+                        { "lat": 47.6740, "lon": 13.0190 }
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "remark": "runtime error: Query timed out in \"query\" at line 1 after 25 seconds."
+            }
+        """.trimIndent()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                MockResponse.Builder().code(200).body(timedOutBody).build()
+        }
+        val dataSource = createDataSource(
+            allowsNetwork = true,
+            clock = TestClock(1_780_000_000_000L),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val area = CommunitySearchArea(center = GeoCoordinate(47.674, 13.019), radiusMeters = 5_000.0)
+        val outcome = dataSource.queryTrails(area, limit = 10)
+        assertThat(outcome).isEqualTo(CuratedTrailOutcome.Failed(CuratedTrailOutage.RATE_LIMITED))
+    }
+
     private fun createDataSource(
         allowsNetwork: Boolean,
         clock: TestClock,

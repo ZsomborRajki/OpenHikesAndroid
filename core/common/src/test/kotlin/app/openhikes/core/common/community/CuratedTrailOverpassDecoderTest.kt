@@ -73,4 +73,35 @@ class CuratedTrailOverpassDecoderTest {
         }
         assertThat(error.isBusy).isTrue()
     }
+
+    @Test
+    fun throwsOverpassRemarkExceptionEvenWhenPartialElementsArePresent() {
+        val partialTimeoutJson = """
+            {
+              "elements": [
+                {
+                  "type": "relation",
+                  "id": 411,
+                  "tags": {"type": "route", "route": "hiking", "name": "Almbachklamm"},
+                  "members": [
+                    {
+                      "type": "way",
+                      "role": "",
+                      "geometry": [
+                        {"lat": 47.6680, "lon": 13.0250},
+                        {"lat": 47.6740, "lon": 13.0190}
+                      ]
+                    }
+                  ]
+                }
+              ],
+              "remark": "runtime error: Query timed out in \"query\" at line 1 after 25 seconds."
+            }
+        """.trimIndent().encodeToByteArray()
+
+        val error = assertThrows(OverpassRemarkException::class.java) {
+            CuratedTrailOverpassDecoder.fromListingWithLines(partialTimeoutJson)
+        }
+        assertThat(error.isBusy).isTrue()
+    }
 }

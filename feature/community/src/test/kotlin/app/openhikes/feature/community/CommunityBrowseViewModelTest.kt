@@ -27,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -151,6 +152,135 @@ class CommunityBrowseViewModelTest {
         assertThat(viewModel.uiState.value.listings).hasSize(1)
         collector.cancel()
     }
+
+    @Test
+    fun retryAfterFailedRefreshRetriesAttemptedAreaInsteadOfPreviousLoadedArea() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val areaACenter = GeoCoordinate(47.674, 13.019)
+        val areaBCenter = GeoCoordinate(47.900, 13.400)
+        val curatedSource = FakeCuratedTrailSource(
+            trailsOutcome = CuratedTrailOutcome.Trails(listOf(CommunityTestFixtures.almbachklammTrail()))
+        )
+        val cameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = areaACenter, zoom = 12.5))
+        }
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val sessionStore =
+            createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
+        val viewModel = createViewModel(sessionStore, curatedSource, cameraTracker)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.onStartBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+
+        cameraTracker.update(MapCameraState(center = areaBCenter, zoom = 12.5))
+        curatedSource.trailsOutcome = CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE)
+        sessionStore.searchCurrentRegion()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.phase).isEqualTo(CommunityBrowsePhase.FAILED)
+
+        curatedSource.trailsOutcome = CuratedTrailOutcome.Trails(listOf(CommunityTestFixtures.gruensteinTrail()))
+        viewModel.onRetry()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+
+        assertThat(curatedSource.requestedAreas.map { it.center })
+            .containsExactly(areaACenter, areaBCenter, areaBCenter)
+            .inOrder()
+        assertThat(viewModel.uiState.value.phase).isEqualTo(CommunityBrowsePhase.LOADED)
+        collector.cancel()
+    }
+
+    @Test
+    fun cancellingPhotoRefreshOnStopBrowsingPreservesPreviousAreaPhotoPins() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val areaACenter = GeoCoordinate(47.674, 13.019)
+        val areaBCenter = GeoCoordinate(47.900, 13.400)
+        val trailA = CommunityTestFixtures.almbachklammTrail()
+        val curatedSource = FakeCuratedTrailSource(trailsOutcome = CuratedTrailOutcome.Trails(listOf(trailA)))
+        val photosA = CommunityTestFixtures.sampleCommonsPhotos()
+        val gateB = kotlinx.coroutines.CompletableDeferred<List<app.openhikes.core.model.CommonsTrailPhoto>>()
+        val commonsSource = object : app.openhikes.core.model.CommonsPhotoSource {
+            var areaCalls = 0
+            override suspend fun photosAlongRoute(
+                route: List<app.openhikes.core.model.RouteCoordinate>,
+                stagingDirectoryPath: String
+            ): List<app.openhikes.core.model.CommonsTrailPhoto> = emptyList()
+
+            override suspend fun photosInArea(
+                area: app.openhikes.core.model.CommunitySearchArea,
+                stagingDirectoryPath: String
+            ): List<app.openhikes.core.model.CommonsTrailPhoto> {
+                areaCalls += 1
+                return if (areaCalls == 1) photosA else gateB.await()
+            }
+        }
+        val cameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = areaACenter, zoom = 12.5))
+        }
+        val overlayState = CommunityOverlayState()
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val sessionStore =
+            createSessionStore(context, curatedSource, commonsSource, cameraTracker, sessionScope, overlayState)
+        val viewModel = createViewModel(sessionStore, curatedSource, cameraTracker)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        viewModel.onStartBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+        assertThat(overlayState.overlay.value?.areaPhotoGroups).hasSize(2)
+
+        curatedSource.trailsOutcome = CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE)
+        cameraTracker.update(MapCameraState(center = areaBCenter, zoom = 12.5))
+        sessionStore.searchCurrentRegion()
+        sessionScope.runCurrent()
+        sessionStore.stopBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+
+        viewModel.onStartBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+        assertThat(viewModel.uiState.value.listings.map { it.title }).containsExactly(trailA.title)
+        assertThat(sessionStore.snapshot.value.areaPhotos).hasSize(photosA.size)
+        assertThat(overlayState.overlay.value?.areaPhotoGroups).hasSize(2)
+        collector.cancel()
+    }
+
+    private fun createSessionStore(
+        context: Context,
+        curatedSource: FakeCuratedTrailSource,
+        commonsSource: app.openhikes.core.model.CommonsPhotoSource,
+        cameraTracker: MapCameraTracker,
+        sessionScope: TestScope,
+        overlayState: CommunityOverlayState = CommunityOverlayState()
+    ): CommunitySessionStore = CommunitySessionStore(
+        context = context,
+        curatedTrailSource = curatedSource,
+        commonsPhotoSource = commonsSource,
+        stopPlaceSearchSource = stubStopPlaceSearchSource("Berchtesgaden"),
+        stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
+        mapCameraTracker = cameraTracker,
+        communityOverlayState = overlayState,
+        applicationScope = sessionScope.backgroundScope,
+        defaultDispatcher = mainDispatcherRule.testDispatcher
+    )
+
+    private fun createViewModel(
+        sessionStore: CommunitySessionStore,
+        curatedSource: FakeCuratedTrailSource,
+        cameraTracker: MapCameraTracker
+    ): CommunityBrowseViewModel = CommunityBrowseViewModel(
+        sessionStore = sessionStore,
+        curatedTrailSource = curatedSource,
+        hikeRepository = FakeHikeRepository(),
+        userSettingsRepository = FakeUserSettingsRepository(),
+        recordingController = FakeRecordingController(),
+        trailWalkController = FakeTrailWalkController(),
+        mapCameraTracker = cameraTracker
+    )
 
     private fun stubStopPlaceSearchSource(areaName: String?): StopPlaceSearchSource = object : StopPlaceSearchSource {
         override suspend fun search(query: String, biasBounds: GeoBoundingBox?): Result<List<TrailStopSearchResult>> =

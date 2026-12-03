@@ -107,6 +107,39 @@ class OfflineFirstCuratedTrailSourceTest {
         assertThat(partial.trails).hasSize(1)
     }
 
+    @Test
+    fun readsDiskCachedCellsAcrossWideAreaBeforeBreakingOnOfflineNetworkBatch() = runTest {
+        val center = GeoCoordinate(47.674, 13.019)
+        val centerCell = TrailCellGrid.cellContaining(center)
+        val wideArea = CommunitySearchArea(center = center, radiusMeters = 90_000.0)
+        val allCells = app.openhikes.core.model.CuratedTrailQuery.searchBoxes(wideArea)
+            .flatMap(TrailCellGrid::cellsReaching)
+            .distinct()
+        assertThat(allCells.indexOf(centerCell)).isAtLeast(OfflineFirstCuratedTrailSource.MAX_CELLS_PER_REQUEST)
+
+        val cachedFile = TrailCellFile.decode(sampleCellBytes())
+        val remoteCells = FakeTrailCellDataSource(
+            nextAnswer = TrailCellsBatchAnswer.Unreachable(CuratedTrailOutage.OFFLINE),
+            cachedCells = mapOf(centerCell to cachedFile)
+        )
+        val overpass = FakeOverpassCuratedTrailDataSource(
+            nextOutcome = CuratedTrailOutcome.Failed(CuratedTrailOutage.OFFLINE)
+        )
+        val source = OfflineFirstCuratedTrailSource(
+            downloadedTrailCells = FakeDownloadedTrailCells(emptyMap()),
+            trailCellDataSource = remoteCells,
+            overpassSource = overpass,
+            defaultDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val outcome = source.trails(wideArea, limit = 25)
+        assertThat(outcome).isInstanceOf(CuratedTrailOutcome.Trails::class.java)
+        val partial = outcome as CuratedTrailOutcome.Trails
+        assertThat(partial.isComplete).isFalse()
+        assertThat(partial.outage).isEqualTo(CuratedTrailOutage.OFFLINE)
+        assertThat(partial.trails.map { it.relationId }).containsExactly(10_411L)
+    }
+
     private fun sampleCellBytes(): ByteArray = TrailCellFile.fromRaw(
         listOf(
             RawTrailRelation(
@@ -131,10 +164,14 @@ class OfflineFirstCuratedTrailSourceTest {
             cells.mapNotNull { cell -> this.cells[cell]?.let { cell to it } }.toMap()
     }
 
-    private class FakeTrailCellDataSource(private val nextAnswer: TrailCellsBatchAnswer) : TrailCellDataSource {
+    private class FakeTrailCellDataSource(
+        private val nextAnswer: TrailCellsBatchAnswer,
+        private val cachedCells: Map<TrailCell, TrailCellFile> = emptyMap()
+    ) : TrailCellDataSource {
         var readCellsCalls = 0
 
-        override suspend fun readCachedCells(cells: List<TrailCell>): Map<TrailCell, TrailCellFile> = emptyMap()
+        override suspend fun readCachedCells(cells: List<TrailCell>): Map<TrailCell, TrailCellFile> =
+            cells.mapNotNull { cell -> cachedCells[cell]?.let { cell to it } }.toMap()
 
         override suspend fun readCells(cells: List<TrailCell>): TrailCellsBatchAnswer {
             readCellsCalls += 1

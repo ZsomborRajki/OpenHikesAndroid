@@ -59,9 +59,8 @@ object CuratedTrailOverpassDecoder {
 
     private fun parseElements(bytes: ByteArray): JsonArray {
         val root = json.parseToJsonElement(bytes.decodeToString()).jsonObject
-        val remark = root["remark"]?.asStringOrNull()
-        val elements = root["elements"] as? JsonArray
-        if (remark != null && elements.isNullOrEmpty()) {
+        val remark = root["remark"]?.asStringOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+        if (remark != null) {
             val lower = remark.lowercase()
             val busy = lower.contains("too many") ||
                 lower.contains("rate") ||
@@ -70,7 +69,7 @@ object CuratedTrailOverpassDecoder {
                 lower.contains("timed out")
             throw OverpassRemarkException(remark = remark, isBusy = busy)
         }
-        return elements ?: JsonArray(emptyList())
+        return (root["elements"] as? JsonArray) ?: JsonArray(emptyList())
     }
 
     private fun parseListingElement(element: JsonElement): CuratedListing? {
