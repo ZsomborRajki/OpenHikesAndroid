@@ -22,6 +22,7 @@ import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.LibraryTotals
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteHeightSamples
@@ -104,6 +105,12 @@ interface HikeRepository {
     ): RouteEditOutcome
 
     suspend fun revertRouteEdit(hikeId: HikeId, expectedCurrentRoute: List<RouteCoordinate>): RouteEditOutcome
+
+    suspend fun markRouteChecksLooked(
+        hikeId: HikeId,
+        expectedCurrentRoute: List<RouteCoordinate>,
+        expectedEdit: RouteEdit
+    ): RouteEditOutcome
 
     suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit>
 

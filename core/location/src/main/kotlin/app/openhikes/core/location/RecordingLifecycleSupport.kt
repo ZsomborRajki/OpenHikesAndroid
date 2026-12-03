@@ -4,7 +4,6 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.model.AltitudePolicy
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
@@ -24,7 +23,9 @@ import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.TrackJournalSession
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 /**
  * Encapsulates recording lifecycle transitions: session activation, fix ingestion, pause/resume,
@@ -34,13 +35,16 @@ import kotlinx.coroutines.flow.first
 internal class RecordingLifecycleSupport(
     private val runtime: RecordingSessionRuntime,
     private val autoPauseSupport: RecordingAutoPauseSupport,
+    private val liveTrailMatcher: RecordingLiveTrailMatcher,
     private val clock: OpenHikesClock,
     private val hikeRepository: HikeRepository,
     private val locationFeed: LocationFeed,
     private val motionFeed: MotionFeed,
+    private val barometerFeed: BarometerFeed,
     private val journal: TrackJournal,
     private val journalQueue: SerialTaskQueue,
-    private val serviceBridge: RecordingServiceBridge
+    private val serviceBridge: RecordingServiceBridge,
+    private val defaultDispatcher: CoroutineDispatcher
 ) {
     suspend fun activateSessionIfPossible() {
         val current = runtime.stateFlow.value
@@ -98,12 +102,9 @@ internal class RecordingLifecycleSupport(
             motionState = runtime.latestMotionState,
             nowEpochMillis = receivedAtMillis
         )
-        val trustedElevation = if (isKept) {
-            AltitudePolicy.trustedAltitude(fix.elevationMeters, fix.verticalAccuracyMeters)
-        } else {
-            null
-        }
-        val pausedNow = isCurrent && autoPauseSupport.observeWhileRecording(fix, trustedElevation)
+        val fusedElevation = if (isKept) runtime.elevationFilter.elevation(fix) else null
+        val barometricElevation = fusedElevation.takeIf { runtime.elevationFilter.isBarometric }
+        val pausedNow = isCurrent && autoPauseSupport.observeWhileRecording(fix, barometricElevation)
         if (!pausedNow) {
             if (!isKept) {
                 runtime.publishSnapshots()
@@ -124,7 +125,7 @@ internal class RecordingLifecycleSupport(
                         longitude = fix.longitude,
                         timestampEpochMillis = fix.timestampEpochMillis,
                         horizontalAccuracyMeters = fix.horizontalAccuracyMeters,
-                        elevationMeters = trustedElevation,
+                        elevationMeters = fusedElevation,
                         courseDegrees = LocationFixPolicy.course(fix),
                         speedMps = fix.speedMps?.takeIf { it.isFinite() && it >= 0.0 },
                         flags = flags
@@ -142,8 +143,11 @@ internal class RecordingLifecycleSupport(
         val current = runtime.stateFlow.value
         if (!current.isCapturingFixes) return
         autoPauseSupport.reset()
+        liveTrailMatcher.cancelLiveMatching(clearWindow = false)
+        liveTrailMatcher.cancelPrefetches()
         locationFeed.stopUpdates()
         motionFeed.stop()
+        barometerFeed.stop()
         val pausedAtMillis = clock.now().toEpochMilli()
         runtime.stateFlow.value = current.copy(phase = RecordingPhase.PAUSED, isAutoPaused = false)
         runtime.applyEnergyProfile(isAutoPaused = false)
@@ -191,7 +195,9 @@ internal class RecordingLifecycleSupport(
             failure = null
         )
         if (!startForegroundServiceOrFail(pauseJournalOnFailure = true)) return
+        runtime.elevationFilter.restart(elevationMeters = runtime.lastAcceptedPoint?.elevationMeters)
         motionFeed.start()
+        barometerFeed.start()
         locationFeed.startUpdates(runtime.applyEnergyProfile(isAutoPaused = false))
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
     }
@@ -248,10 +254,13 @@ internal class RecordingLifecycleSupport(
         runtime.lastOfferedTitle = offeredTitle
         runtime.stateFlow.value = current.copy(phase = RecordingPhase.SAVING, isAutoPaused = false)
         autoPauseSupport.reset()
+        liveTrailMatcher.cancelLiveMatching(clearWindow = false)
+        liveTrailMatcher.cancelPrefetches()
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
         journalQueue.drain()
         locationFeed.stopUpdates()
         motionFeed.stop()
+        barometerFeed.stop()
 
         val endedAtMillis = clock.now().toEpochMilli()
         val resolvedTitle = offeredTitle?.takeIf(String::isNotBlank) ?: current.draftTitle
@@ -286,8 +295,11 @@ internal class RecordingLifecycleSupport(
         runtime.startRequested = false
         val sessionId = runtime.stateFlow.value.sessionId
         autoPauseSupport.reset()
+        liveTrailMatcher.cancelLiveMatching(clearWindow = true)
+        liveTrailMatcher.cancelPrefetches()
         locationFeed.stopUpdates()
         motionFeed.stop()
+        barometerFeed.stop()
         journalQueue.drain()
         runCatching { journal.discard() }
         if (sessionId != null) {
@@ -297,17 +309,36 @@ internal class RecordingLifecycleSupport(
     }
 
     suspend fun finishPreparedSession(session: TrackJournalSession, customName: String?): Result<Hike> {
-        val prepResult = RecordingPreparation.prepare(session.points, session.metadata.startedAtEpochMillis)
+        val startedAt = session.metadata.startedAtEpochMillis
+        val normalized = RecordingPreparation.normalizedPoints(session.points)
+        val graph = liveTrailMatcher.loadGraphForSave(normalized)
+        val gapDistances = if (graph != null) liveTrailMatcher.collectGapDistances(normalized) else emptyMap()
+        val prepResult = withContext(defaultDispatcher) {
+            RecordingPreparation.prepareForSave(
+                points = normalized,
+                startedAtEpochMillis = startedAt,
+                graph = graph,
+                gapDistances = gapDistances
+            )
+        }
         if (prepResult !is RecordingPreparationResult.Success) {
             runtime.fail(RecordingFailure.TooShort, endLocationUpdates = false)
             return Result.failure(IllegalStateException("Recording has fewer than two points."))
         }
-        val title = runtime.lastOfferedTitle
-            ?: session.metadata.title
-            ?: RecordingTitle.defaultTitle(session.metadata.startedAtEpochMillis)
+        val prepared = prepResult.prepared
+        runtime.dominantTrailName = prepared.matchedTrailName ?: runtime.dominantTrailName
+        val defaultFallback = RecordingTitle.defaultTitle(startedAt)
+        val offered = runtime.lastOfferedTitle?.takeIf(String::isNotBlank)
+        val title = when {
+            offered != null && offered != defaultFallback -> offered
+            else -> liveTrailMatcher.suggestedTitleForSave(prepared)
+                ?: offered
+                ?: session.metadata.title
+                ?: defaultFallback
+        }
         val pending = PendingPreparedSave(
             session = session,
-            prepared = prepResult.prepared,
+            prepared = prepared,
             title = title,
             customName = customName
         )
@@ -388,6 +419,8 @@ internal class RecordingLifecycleSupport(
 
     private suspend fun initializeActiveSession(sessionId: String, startedAtMillis: Long, draftTitle: String) {
         autoPauseSupport.reset()
+        liveTrailMatcher.reset()
+        runtime.elevationFilter.restart(elevationMeters = null)
         runtime.pendingPreparedSave = null
         runtime.lastOfferedTitle = null
         runtime.pendingResumeFlag = false
@@ -406,6 +439,7 @@ internal class RecordingLifecycleSupport(
         )
         if (!startForegroundServiceOrFail(pauseJournalOnFailure = true)) return
         motionFeed.start()
+        barometerFeed.start()
         locationFeed.startUpdates(runtime.applyEnergyProfile(isAutoPaused = false))
         runtime.publishSnapshots()
     }
@@ -422,8 +456,11 @@ internal class RecordingLifecycleSupport(
     }
 
     private suspend fun handleForegroundServiceStartFailure(error: RuntimeException, pauseJournalOnFailure: Boolean) {
+        liveTrailMatcher.cancelLiveMatching(clearWindow = false)
+        liveTrailMatcher.cancelPrefetches()
         locationFeed.stopUpdates()
         motionFeed.stop()
+        barometerFeed.stop()
         if (pauseJournalOnFailure) {
             try {
                 journal.pause(clock.now().toEpochMilli())
@@ -440,7 +477,9 @@ internal class RecordingLifecycleSupport(
     }
 
     private fun keepAcceptedPoint(point: RecordingPoint) {
+        val previousDistance = runtime.accumulator.distanceMeters
         runtime.accumulator.append(point)
+        val distanceDelta = (runtime.accumulator.distanceMeters - previousDistance).coerceAtLeast(0.0)
         runtime.lastAcceptedPoint = point
         runtime.recordRecentPoint(point)
         runtime.latestHorizontalAccuracyMeters = point.horizontalAccuracyMeters
@@ -449,6 +488,7 @@ internal class RecordingLifecycleSupport(
         if (currentState.phase != RecordingPhase.RECORDING) {
             runtime.stateFlow.value = currentState.copy(phase = RecordingPhase.RECORDING)
         }
+        liveTrailMatcher.onAcceptedPoint(point, distanceDelta)
         runtime.applyEnergyProfile(isAutoPaused = false)
         runtime.publishSnapshots()
         journalQueue.enqueue {

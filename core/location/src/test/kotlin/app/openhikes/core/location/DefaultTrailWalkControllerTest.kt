@@ -609,6 +609,11 @@ class DefaultTrailWalkControllerTest {
             hikeId: HikeId,
             expectedCurrentRoute: List<app.openhikes.core.model.RouteCoordinate>
         ) = error("Unused")
+        override suspend fun markRouteChecksLooked(
+            hikeId: HikeId,
+            expectedCurrentRoute: List<app.openhikes.core.model.RouteCoordinate>,
+            expectedEdit: app.openhikes.core.model.RouteEdit
+        ) = error("Unused")
         override suspend fun addPlace(hikeId: HikeId, place: app.openhikes.core.model.TrailPoint) = Result.success(true)
         override suspend fun editPlace(
             hikeId: HikeId,

@@ -198,7 +198,10 @@ data class RecordingStatsSnapshot(
     val isStationary: Boolean = false,
     val horizontalAccuracyMeters: Double? = null,
     val pointCount: Int = 0,
-    val segments: List<RouteSegment> = emptyList()
+    val segments: List<RouteSegment> = emptyList(),
+    val currentTrail: RecordingTrailContext? = null,
+    val isCurrentTrailStale: Boolean = false,
+    val dominantTrailName: String? = null
 )
 
 /**

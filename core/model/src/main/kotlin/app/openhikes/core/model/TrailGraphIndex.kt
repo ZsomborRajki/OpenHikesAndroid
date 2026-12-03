@@ -96,6 +96,38 @@ class TrailGraphIndex(graph: TrailGraph, network: Network = Network.WALKING) {
 
     fun costOfEdge(edgeIndex: Int): Double = edges[edgeIndex].lengthMeters * edgeWeights[edgeIndex]
 
+    /**
+     * Calls [action] with [coordinate]'s projection onto every graph edge within [radiusMeters].
+     */
+    fun forEachProjection(coordinate: GeoCoordinate, radiusMeters: Double, action: (TrailMatcherCandidate) -> Unit) {
+        grid.forEachEdge(near = coordinate, radiusMeters = radiusMeters) { edgeIndex ->
+            val ends = edgeEndpoints[edgeIndex]
+            val projection = RouteGeometry.project(coordinate, ends.start, ends.end)
+            if (projection.offRouteMeters <= radiusMeters) {
+                action(
+                    TrailMatcherCandidate(
+                        edgeIndex = edgeIndex,
+                        projectedCoordinate = RouteGeometry.interpolate(ends.start, ends.end, projection.fraction),
+                        offsetMeters = edges[edgeIndex].lengthMeters * projection.fraction,
+                        offRouteMeters = projection.offRouteMeters
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * The two nodes reachable from [offsetMeters] along [edgeIndex], from-node first, and their costs.
+     */
+    fun endpoints(edgeIndex: Int, offsetMeters: Double, weighted: Boolean = false): List<Endpoint> {
+        val edge = edges[edgeIndex]
+        val weight = if (weighted) edgeWeights[edgeIndex] else 1.0
+        return listOf(
+            Endpoint(edge.fromNodeId, max(0.0, offsetMeters) * weight),
+            Endpoint(edge.toNodeId, max(0.0, edge.lengthMeters - offsetMeters) * weight)
+        )
+    }
+
     fun shortestPath(
         from: Long,
         to: Long,

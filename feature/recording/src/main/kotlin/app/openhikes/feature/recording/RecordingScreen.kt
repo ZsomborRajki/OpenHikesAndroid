@@ -216,7 +216,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
     onAction: (RecordingAction) -> Unit
 ) {
     item(key = "header") {
-        RecordingHeaderBar(session = uiState.session, statsFlow = statsFlow, onBack = onBack)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            RecordingHeaderBar(session = uiState.session, statsFlow = statsFlow, onBack = onBack)
+            RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
+        }
     }
     item(key = "recovery") {
         RecordingRecoveryNotice(

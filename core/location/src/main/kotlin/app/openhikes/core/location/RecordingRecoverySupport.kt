@@ -21,10 +21,12 @@ import kotlinx.coroutines.CancellationException
 @Suppress("LongParameterList")
 internal class RecordingRecoverySupport(
     private val runtime: RecordingSessionRuntime,
+    private val liveTrailMatcher: RecordingLiveTrailMatcher,
     private val clock: OpenHikesClock,
     private val hikeRepository: HikeRepository,
     private val locationFeed: LocationFeed,
     private val motionFeed: MotionFeed,
+    private val barometerFeed: BarometerFeed,
     private val journal: TrackJournal,
     private val serviceBridge: RecordingServiceBridge,
     private val finalizeSession: suspend (TrackJournalSession, String?) -> Result<Hike>
@@ -46,6 +48,7 @@ internal class RecordingRecoverySupport(
                 runtime.resetSession()
             } else if (prepareRecoveredRuntime(loadedSession)) {
                 val normalized = RecordingPreparation.normalizedPoints(loadedSession.points)
+                liveTrailMatcher.rebuildFromNormalized(normalized)
                 runtime.rebuildLiveState(normalized)
                 if (loadedSession.metadata.endedAtEpochMillis != null) {
                     runtime.lastOfferedTitle = loadedSession.metadata.title
@@ -144,12 +147,15 @@ internal class RecordingRecoverySupport(
             false
         }
         if (serviceStarted) {
+            runtime.elevationFilter.restart(elevationMeters = normalized.lastOrNull()?.elevationMeters)
             motionFeed.start()
+            barometerFeed.start()
             locationFeed.startUpdates(profile)
             runtime.publishSnapshots()
         } else {
             locationFeed.stopUpdates()
             motionFeed.stop()
+            barometerFeed.stop()
             try {
                 journal.pause(recoveredAtMillis)
             } catch (cancelled: CancellationException) {

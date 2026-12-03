@@ -28,14 +28,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -49,6 +53,8 @@ import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.ui.components.TrailPlaceRowContent
+import app.openhikes.core.ui.components.trailDifficultyPresentation
+import app.openhikes.core.ui.components.trailSurfacePresentation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +62,7 @@ import kotlinx.coroutines.flow.StateFlow
 private val TouchTargetMin = 48.dp
 private val NoticeCornerRadius = 18.dp
 private val IconSize = 18.dp
+private const val STALE_TRAIL_ALPHA = 0.6f
 
 @Composable
 internal fun RecordingHeaderBar(
@@ -114,6 +121,83 @@ private fun RecordingPointBadge(statsFlow: StateFlow<RecordingStatsSnapshot>) {
                 .padding(horizontal = 12.dp, vertical = 6.dp)
                 .testTag(OpenHikesTestTags.RECORDING_POINT_COUNT)
         )
+    }
+}
+
+@Composable
+internal fun RecordingTrailLine(phase: RecordingPhase, statsFlow: StateFlow<RecordingStatsSnapshot>) {
+    if (phase == RecordingPhase.IDLE) return
+    val stats by statsFlow.collectAsStateWithLifecycle()
+    val trail = stats.currentTrail?.takeUnless { it.isEmpty }
+    val dominant = stats.dominantTrailName?.takeIf { it.isNotBlank() }
+    if (trail != null) {
+        val primary = trail.name ?: stringResource(R.string.recording_on_mapped_trail)
+        val descriptors = buildList {
+            if (trail.difficulty.isSurveyed) add(trailDifficultyPresentation(trail.difficulty).displayName)
+            if (trail.surface.isSurveyed) add(trailSurfacePresentation(trail.surface).displayName)
+        }
+        val visibleText = (listOf(primary) + descriptors).joinToString(" · ")
+        val spokenLead = if (trail.name != null) {
+            stringResource(R.string.recording_current_trail_spoken_named, primary)
+        } else {
+            primary
+        }
+        val spoken = if (descriptors.isNotEmpty()) {
+            stringResource(
+                R.string.recording_current_trail_spoken_with_details,
+                spokenLead,
+                descriptors.joinToString(", ")
+            )
+        } else {
+            spokenLead
+        }
+        RecordingTrailBanner(
+            text = visibleText,
+            spokenLabel = spoken,
+            alpha = if (stats.isCurrentTrailStale) STALE_TRAIL_ALPHA else 1f
+        )
+    } else if (dominant != null) {
+        val label = stringResource(R.string.recording_followed_trail, dominant)
+        RecordingTrailBanner(
+            text = label,
+            spokenLabel = label,
+            alpha = 1f
+        )
+    }
+}
+
+@Composable
+private fun RecordingTrailBanner(text: String, spokenLabel: String, alpha: Float) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(NoticeCornerRadius),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .alpha(alpha)
+            .testTag(OpenHikesTestTags.RECORDING_CURRENT_TRAIL)
+            .clearAndSetSemantics { contentDescription = spokenLabel }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                painter = androidx.compose.ui.res.painterResource(OpenHikesIcons.Route),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(IconSize)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 

@@ -9,6 +9,7 @@ import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
+import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
 import app.openhikes.core.model.EditedLine
@@ -65,9 +66,9 @@ internal class RouteEditStore(
             decodedEdit == null -> RouteEditSources(current = current, saved = current, edit = null)
             !withContext(defaultDispatcher) { decodedEdit.describes(current) } ->
                 RouteEditSources(current = current, saved = current, edit = decodedEdit.rebased)
-            decodedEdit.original == null ->
+            decodedEdit.original == null && decodedEdit.assembly == null ->
                 RouteEditSources(current = current, saved = current, edit = decodedEdit)
-            else -> loadOriginalSources(hikeId.value, current, decodedEdit)
+            else -> loadStoredSources(hikeId.value, current, decodedEdit)
         }
     }
 
@@ -114,7 +115,7 @@ internal class RouteEditStore(
     ): RouteEditOutcome {
         val hike = hikeDao.getHikeById(hikeId)
         val currentChunks = if (hike != null) hikeDao.getRouteChunks(hikeId) else emptyList()
-        val currentRoute = if (hike != null) decodeSortedChunks(currentChunks) else emptyList()
+        val currentRoute = if (hike != null) RouteEditEntityMapper.decodeRouteChunks(currentChunks) else emptyList()
         if (hike == null || currentRoute != expectedCurrentRoute) {
             return RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
         }
@@ -195,28 +196,38 @@ internal class RouteEditStore(
         expectedCurrentRoute: List<RouteCoordinate>
     ): Pair<RouteEditOutcome, HikeRouteStatistics?> {
         val hike = hikeDao.getHikeById(hikeId)
-        val currentRoute = if (hike != null) decodeSortedChunks(hikeDao.getRouteChunks(hikeId)) else emptyList()
+        val currentRoute = if (hike != null) {
+            RouteEditEntityMapper.decodeRouteChunks(hikeDao.getRouteChunks(hikeId))
+        } else {
+            emptyList()
+        }
         if (hike == null || currentRoute != expectedCurrentRoute) {
             return RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED) to null
         }
         val edit = decodeRouteEditOrNull(hike.routeEditJson)
         val original = edit?.original?.takeIf { edit.describes(currentRoute) }
         val originalChunks = if (original != null) hikeDao.getOriginalRouteChunks(hikeId) else emptyList()
-        val originalRoute = if (original != null) decodeOriginalChunks(originalChunks) else emptyList()
+        val originalRoute = if (original != null) {
+            RouteEditEntityMapper.decodeOriginalChunks(originalChunks)
+        } else {
+            emptyList()
+        }
         return if (original == null || originalRoute.size <= 1) {
             RouteEditOutcome.Refused(RouteEditRefusal.NO_ORIGINAL) to null
         } else {
-            writeRevertedHikeInTransaction(hike, original, originalRoute, originalChunks)
+            writeRevertedHikeInTransaction(hike, edit, original, originalRoute, originalChunks)
         }
     }
 
     private suspend fun writeRevertedHikeInTransaction(
         hike: HikeEntity,
+        previousEdit: RouteEdit,
         original: RouteEdit.Original,
         originalRoute: List<RouteCoordinate>,
         originalChunks: List<HikeOriginalRouteChunkEntity>
     ): Pair<RouteEditOutcome, HikeRouteStatistics?> {
         val restoredEdit = RouteEdit(
+            assembly = previousEdit.assembly?.asSaved,
             notOnFoot = original.notOnFoot?.copy(isChecked = true),
             lineRevision = TrailWalkRecord.routeRevision(originalRoute)
         )
@@ -250,27 +261,57 @@ internal class RouteEditStore(
         }
     }
 
-    private fun decodeSortedChunks(chunks: List<HikeRouteChunkEntity>): List<RouteCoordinate> =
-        RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
+    suspend fun markRouteChecksLooked(
+        hikeId: HikeId,
+        expectedCurrentRoute: List<RouteCoordinate>,
+        expectedEdit: RouteEdit
+    ): RouteEditOutcome = withContext(ioDispatcher) {
+        if (shouldFailFirstSave()) return@withContext RouteEditOutcome.Refused(RouteEditRefusal.NOT_SAVED)
+        runOutcomeCatching {
+            database.withTransaction {
+                val hike = hikeDao.getHikeById(hikeId.value)
+                val currentRoute = if (hike != null) {
+                    RouteEditEntityMapper.decodeRouteChunks(hikeDao.getRouteChunks(hikeId.value))
+                } else {
+                    emptyList()
+                }
+                val decoded = decodeRouteEditOrNull(hike?.routeEditJson)
+                val matches = hike != null && currentRoute == expectedCurrentRoute && decoded == expectedEdit
+                when {
+                    !matches -> RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
+                    !decoded.isOwedALook -> RouteEditOutcome.Saved(currentRoute)
+                    else -> {
+                        val updated = hike.copy(routeEditJson = encodeRouteEdit(decoded.looked))
+                        if (hikeDao.updateHike(updated) > 0) {
+                            RouteEditOutcome.Saved(currentRoute)
+                        } else {
+                            RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
+                        }
+                    }
+                }
+            }
+        }
+    }
 
-    private fun decodeOriginalChunks(chunks: List<HikeOriginalRouteChunkEntity>): List<RouteCoordinate> =
-        RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
-
-    private suspend fun loadOriginalSources(
+    private suspend fun loadStoredSources(
         hikeId: String,
         current: List<RouteCoordinate>,
         edit: RouteEdit
     ): RouteEditSources {
-        val originalChunks = hikeDao.getOriginalRouteChunks(hikeId)
-        val original = withContext(defaultDispatcher) {
-            RouteBlobCodec.decodeChunksOrEmpty(originalChunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
+        val isEdited = edit.original != null
+        val originalChunks = if (isEdited) hikeDao.getOriginalRouteChunks(hikeId) else emptyList()
+        val rawChunks = if (edit.assembly != null) hikeDao.getRawRouteChunks(hikeId) else emptyList()
+        val (original, raw) = withContext(defaultDispatcher) {
+            RouteEditEntityMapper.decodeOriginalChunks(originalChunks) to
+                RouteEditEntityMapper.decodeRawChunks(rawChunks)
         }
         val hasOriginal = original.size > 1
         return RouteEditSources(
             current = current,
-            saved = if (hasOriginal) original else current,
+            saved = if (isEdited && hasOriginal) original else current,
+            raw = raw,
             edit = edit,
-            isMissingOriginal = !hasOriginal
+            isMissingOriginal = isEdited && !hasOriginal
         )
     }
 
@@ -325,6 +366,7 @@ private object RouteEditEntityMapper {
     ): HikeEntity {
         val updatedEdit = baseEdit.copy(
             original = original,
+            assembly = edited.assembly ?: baseEdit.assembly,
             trimStartMeters = edited.cuts.range?.start,
             trimEndMeters = edited.cuts.range?.endInclusive,
             trimEndPauses = if (edited.cuts.range == null || edited.cuts.takingOff.isEmpty) {
@@ -354,6 +396,15 @@ private object RouteEditEntityMapper {
         chunks.map { chunk ->
             HikeOriginalRouteChunkEntity(hikeId = hikeId, chunkIndex = chunk.chunkIndex, chunkBlob = chunk.chunkBlob)
         }
+
+    fun decodeRouteChunks(chunks: List<HikeRouteChunkEntity>): List<RouteCoordinate> =
+        RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
+
+    fun decodeOriginalChunks(chunks: List<HikeOriginalRouteChunkEntity>): List<RouteCoordinate> =
+        RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
+
+    fun decodeRawChunks(chunks: List<HikeRawRouteChunkEntity>): List<RouteCoordinate> =
+        RouteBlobCodec.decodeChunksOrEmpty(chunks.sortedBy { it.chunkIndex }.map { it.chunkBlob })
 
     fun updateRecordedWalk(
         walk: HikeWalkEntity,

@@ -79,7 +79,7 @@ fun TrailSurfaceSection(breakdown: TrailSurfaceBreakdown, distanceUnit: Distance
         source = stringResource(R.string.trail_surface_source),
         barTestTag = OpenHikesTestTags.SURFACE_BAR,
         distanceUnit = distanceUnit,
-        presentationOf = { surface -> surfacePresentation(surface) },
+        presentationOf = { surface -> trailSurfacePresentation(surface) },
         modifier = modifier
     )
 }
@@ -101,7 +101,7 @@ fun TrailDifficultySection(
         source = stringResource(R.string.trail_difficulty_source),
         barTestTag = OpenHikesTestTags.DIFFICULTY_BAR,
         distanceUnit = distanceUnit,
-        presentationOf = { difficulty -> difficultyPresentation(difficulty) },
+        presentationOf = { difficulty -> trailDifficultyPresentation(difficulty) },
         modifier = modifier
     )
 }
@@ -285,7 +285,7 @@ private fun <C : TrailCategory> TrailBreakdownLegendRow(
 fun routeShadeColor(shade: RouteShade): Color = parseHexColorOrDefault(shade.hexColor, NeutralUnknownColor)
 
 @Composable
-private fun surfacePresentation(surface: TrailSurface): TrailCategoryPresentation = when (surface) {
+fun trailSurfacePresentation(surface: TrailSurface): TrailCategoryPresentation = when (surface) {
     TrailSurface.PAVED -> TrailCategoryPresentation(
         displayName = stringResource(R.string.trail_surface_paved),
         summary = stringResource(R.string.trail_surface_paved_summary),
@@ -319,7 +319,7 @@ private fun surfacePresentation(surface: TrailSurface): TrailCategoryPresentatio
 }
 
 @Composable
-private fun difficultyPresentation(difficulty: TrailDifficulty): TrailCategoryPresentation {
+fun trailDifficultyPresentation(difficulty: TrailDifficulty): TrailCategoryPresentation {
     val color = difficulty.shade?.let { routeShadeColor(it) } ?: if (difficulty == TrailDifficulty.UNMAPPED) {
         NeutralUnknownColor.copy(alpha = UNMAPPED_ALPHA)
     } else {

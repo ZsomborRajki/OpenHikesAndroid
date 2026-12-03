@@ -438,6 +438,16 @@ private fun LazyListScope.addWalkStatusItem(uiState: HikeDetailUiState, callback
 
 private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callbacks: DetailListCallbacks) {
     val hike = uiState.hike ?: return
+    val routeEdit = hike.routeEdit
+    if (routeEdit != null && routeEdit.isOwedALook && hike.route.size > 1) {
+        item(key = "route_check_notice") {
+            HikeRouteCheckNoticeCard(
+                routeEdit = routeEdit,
+                distanceUnit = uiState.distanceUnit,
+                onClick = callbacks.onOpenRouteEdit
+            )
+        }
+    }
     addElevationItem(uiState = uiState, callbacks = callbacks)
     item(key = "actions") {
         HikeDetailActionsRow(

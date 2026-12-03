@@ -8,6 +8,7 @@ import androidx.room.Transaction
 import androidx.room.Update
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
+import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -165,6 +166,23 @@ interface HikeDao {
         deleteOriginalRouteChunks(hikeId)
         if (chunks.isNotEmpty()) {
             insertOriginalRouteChunks(chunks)
+        }
+    }
+
+    @Query("SELECT * FROM hike_raw_route_chunks WHERE hike_id = :hikeId ORDER BY chunk_index ASC")
+    suspend fun getRawRouteChunks(hikeId: String): List<HikeRawRouteChunkEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertRawRouteChunks(chunks: List<HikeRawRouteChunkEntity>)
+
+    @Query("DELETE FROM hike_raw_route_chunks WHERE hike_id = :hikeId")
+    suspend fun deleteRawRouteChunks(hikeId: String): Int
+
+    @Transaction
+    suspend fun replaceRawRouteChunks(hikeId: String, chunks: List<HikeRawRouteChunkEntity>) {
+        deleteRawRouteChunks(hikeId)
+        if (chunks.isNotEmpty()) {
+            insertRawRouteChunks(chunks)
         }
     }
 

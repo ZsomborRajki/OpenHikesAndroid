@@ -9,6 +9,7 @@ import app.openhikes.core.model.LiveUpdateRunState
 import app.openhikes.core.model.PhotoTrailAnchor
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingDistanceAccumulator
+import app.openhikes.core.model.RecordingElevationFilter
 import app.openhikes.core.model.RecordingEnergyPolicy
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFailure
@@ -18,6 +19,7 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingTraceSnapshot
+import app.openhikes.core.model.RecordingTrailContext
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrackJournalSession
@@ -80,10 +82,12 @@ internal class SerialTaskQueue(private val scope: CoroutineScope) {
  * published through immutable [RecordingSessionState], [RecordingStatsSnapshot], and
  * [RecordingTraceSnapshot] flows.
  */
+@Suppress("LongParameterList")
 internal class RecordingSessionRuntime(
     val clock: OpenHikesClock,
     private val locationFeed: LocationFeed,
     private val motionFeed: MotionFeed,
+    private val barometerFeed: BarometerFeed,
     private val notificationController: LiveUpdateNotificationController,
     private val serviceBridge: RecordingServiceBridge
 ) {
@@ -102,10 +106,16 @@ internal class RecordingSessionRuntime(
     var latestHorizontalAccuracyMeters: Double? = null
     var lastPowerState: DevicePowerState = DevicePowerState()
     var accumulator: RecordingDistanceAccumulator = RecordingDistanceAccumulator()
+    val elevationFilter: RecordingElevationFilter = RecordingElevationFilter()
     val tracePoints: MutableList<RouteCoordinate> = ArrayList()
     val recentAcceptedPoints: ArrayDeque<RecordingPoint> = ArrayDeque()
     var pendingPreparedSave: PendingPreparedSave? = null
     var lastOfferedTitle: String? = null
+    var currentTrail: RecordingTrailContext? = null
+    var isCurrentTrailStale: Boolean = false
+    var dominantTrailName: String? = null
+    var displayedRouteProvider: (() -> List<RouteCoordinate>)? = null
+    var onReset: (() -> Unit)? = null
 
     fun recordRecentPoint(point: RecordingPoint) {
         synchronized(recentAcceptedPoints) {
@@ -174,11 +184,15 @@ internal class RecordingSessionRuntime(
         val statsSnapshot = accumulator.snapshot(
             pointCount = tracePoints.size,
             horizontalAccuracyMeters = latestHorizontalAccuracyMeters
+        ).copy(
+            currentTrail = currentTrail,
+            isCurrentTrailStale = isCurrentTrailStale,
+            dominantTrailName = dominantTrailName
         )
         statsFlow.value = statsSnapshot
         traceFlow.value = RecordingTraceSnapshot(
             hikeId = currentState.sessionId?.let(::HikeId),
-            points = tracePoints.toList(),
+            points = displayedRouteProvider?.invoke() ?: tracePoints.toList(),
             tintHex = RouteTint.DEFAULT_HEX
         )
         publishLiveUpdate(currentState, statsSnapshot)
@@ -218,6 +232,7 @@ internal class RecordingSessionRuntime(
         if (endLocationUpdates) {
             locationFeed.stopUpdates()
             motionFeed.stop()
+            barometerFeed.stop()
         }
         startRequested = false
         val previous = stateFlow.value
@@ -234,6 +249,9 @@ internal class RecordingSessionRuntime(
     fun resetSession(preserveCompletedSave: Boolean = false) {
         locationFeed.stopUpdates()
         motionFeed.stop()
+        barometerFeed.stop()
+        elevationFilter.reset()
+        onReset?.invoke()
         startRequested = false
         activeActivationId = null
         sessionMonotonicBaseMillis = null
@@ -247,6 +265,9 @@ internal class RecordingSessionRuntime(
         synchronized(recentAcceptedPoints) { recentAcceptedPoints.clear() }
         pendingPreparedSave = null
         lastOfferedTitle = null
+        currentTrail = null
+        isCurrentTrailStale = false
+        dominantTrailName = null
         if (!preserveCompletedSave) {
             completedSaveFlow.value = null
         }

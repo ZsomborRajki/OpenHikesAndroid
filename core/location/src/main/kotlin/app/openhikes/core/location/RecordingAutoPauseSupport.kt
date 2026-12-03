@@ -10,6 +10,7 @@ import app.openhikes.core.model.LocationFixPolicy
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingFixWindow
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPreparation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +36,8 @@ internal class RecordingAutoPauseSupport(
     private val userSettingsRepository: UserSettingsRepository,
     private val launchConfigHolder: LaunchConfigHolder,
     private val scope: CoroutineScope,
-    private val onReplayFix: suspend (LocationFix, Long) -> Unit
+    private val onReplayFix: suspend (LocationFix, Long) -> Unit,
+    private val onLiveRebuilt: (List<RecordingPoint>) -> Unit = {}
 ) {
     private data class HeldFix(val fix: LocationFix, val receivedAtMillis: Long)
 
@@ -215,6 +217,7 @@ internal class RecordingAutoPauseSupport(
                     runtime.stateFlow.value.phase != RecordingPhase.FAILED
                 if (needsLiveRebuild && canRebuild) {
                     needsLiveRebuild = false
+                    onLiveRebuilt(normalized)
                     runtime.rebuildLiveState(normalized)
                 }
             }
@@ -231,7 +234,9 @@ internal class RecordingAutoPauseSupport(
             journalQueue.drain()
             val loaded = runCatching { journal.loadSession() }.getOrNull()
             if (loaded != null) {
-                runtime.rebuildLiveState(RecordingPreparation.normalizedPoints(loaded.points))
+                val normalized = RecordingPreparation.normalizedPoints(loaded.points)
+                onLiveRebuilt(normalized)
+                runtime.rebuildLiveState(normalized)
             }
         }
         runtime.pendingResumeFlag = true

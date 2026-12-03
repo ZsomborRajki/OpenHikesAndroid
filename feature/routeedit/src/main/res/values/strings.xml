@@ -55,4 +55,28 @@
     <string name="route_edit_refusal_no_mapped_way_message">Move the handles onto mapped trails, or straighten the stretch instead.</string>
     <string name="route_edit_refusal_too_much_title">This stretch is too long to redraw.</string>
     <string name="route_edit_refusal_too_much_message">Pick a shorter stretch, or undo an earlier change first.</string>
+
+    <string name="route_edit_checks_section">Sections to Check</string>
+    <string name="route_edit_checks_looks_good">Looks Good</string>
+    <string name="route_edit_checks_show_on_map">Show section on map</string>
+    <string name="route_edit_checks_locked_footnote">To choose differently for a section, undo the changes to the route first.</string>
+    <string name="route_edit_check_prompt_snapped">The highlighted section was moved onto a mapped trail.</string>
+    <string name="route_edit_check_prompt_ambiguous">The highlighted section has more than one plausible route.</string>
+    <string name="route_edit_check_prompt_gap_bridged">The highlighted line follows a mapped trail across the gap.</string>
+    <string name="route_edit_check_prompt_gap_straight">No mapped route fits the gap, so the line is drawn straight across it.</string>
+    <string name="route_edit_check_gap_lead">No position was recorded for %1$s. %2$s</string>
+    <string name="route_edit_check_choice_use_named">Use %1$s</string>
+    <string name="route_edit_check_choice_use_trail">Use the mapped trail</string>
+    <string name="route_edit_check_choice_use_gps">Use GPS only</string>
+    <string name="route_edit_check_choice_draw_straight">Draw a straight line</string>
+    <string name="route_edit_check_choice_option">Option %1$s</string>
+    <string name="route_edit_check_subtitle_snapped">Snapped to the trail · %1$s</string>
+    <string name="route_edit_check_subtitle_gps">Keep the recorded line · %1$s</string>
+    <string name="route_edit_check_subtitle_straight">Straight across the gap · %1$s</string>
+    <string name="route_edit_check_subtitle_alternative">%1$s · %2$s</string>
+    <string name="route_edit_check_spoken_snapped">Snapped to the trail, %1$s</string>
+    <string name="route_edit_check_spoken_gps">Keep the recorded line, %1$s</string>
+    <string name="route_edit_check_spoken_straight">Straight across the gap, %1$s</string>
+    <string name="route_edit_check_spoken_alternative">%1$s, %2$s</string>
+    <string name="route_edit_check_unnamed_trail">Unnamed trail</string>
 </resources>

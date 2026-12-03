@@ -74,4 +74,8 @@
     <string name="recording_discard_cancel">Keep recording</string>
     <string name="recording_places_section_title">Places</string>
     <string name="recording_photos_section_title">Photos</string>
+    <string name="recording_on_mapped_trail">On a mapped trail</string>
+    <string name="recording_followed_trail">Followed: %1$s</string>
+    <string name="recording_current_trail_spoken_named">On %1$s</string>
+    <string name="recording_current_trail_spoken_with_details">%1$s. %2$s</string>
 </resources>

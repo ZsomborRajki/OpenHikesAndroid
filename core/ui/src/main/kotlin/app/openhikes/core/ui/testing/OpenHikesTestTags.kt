@@ -92,6 +92,12 @@ object OpenHikesTestTags {
     const val SURFACE_BAR = "surface-bar"
     const val DIFFICULTY_BAR = "difficulty-bar"
     const val HIKE_EDIT_ROUTE = "hike-edit-route"
+    const val HIKE_ROUTE_CHECK = "hike-route-check"
+    const val ROUTE_CHECKS_CARD = "route-checks-card"
+    const val ROUTE_CHECKS_CONFIRM = "route-checks-confirm"
+    const val ROUTE_CHECK_SHOW = "route-check-show"
+    const val REVIEW_CHOICE_TRAIL = "review-choice-trail"
+    const val REVIEW_CHOICE_GPS = "review-choice-gps"
     const val ROUTE_EDIT_SCREEN = "route-edit-screen"
     const val ROUTE_EDIT_BACK = "route-edit-back"
     const val ROUTE_TRIM_SAVE = "route-trim-save"
@@ -121,6 +127,7 @@ object OpenHikesTestTags {
     const val RECORDING_SCREEN = "recording-screen"
     const val RECORDING_BACK = "recording-back"
     const val RECORDING_PHASE = "recording-phase"
+    const val RECORDING_CURRENT_TRAIL = "recording-current-trail"
     const val RECORDING_POINT_COUNT = "recording-point-count"
     const val RECORDING_START_BUTTON = "recording-start-button"
     const val RECORDING_PAUSE_BUTTON = "recording-pause-button"
@@ -433,6 +440,10 @@ object OpenHikesTestTags {
     fun routeColoringOption(rawValue: String): String = "route-coloring-$rawValue"
 
     fun routeColorSwatch(hex: String): String = "route-color-${hex.trimStart('#').lowercase()}"
+
+    fun reviewChoiceAlternative(id: Int): String = "review-choice-alternative-$id"
+
+    fun routeCheckItem(id: Int): String = "route-check-$id"
 
     fun routeBorderSwatch(hex: String): String = if (hex.isBlank()) {
         "route-border-default"

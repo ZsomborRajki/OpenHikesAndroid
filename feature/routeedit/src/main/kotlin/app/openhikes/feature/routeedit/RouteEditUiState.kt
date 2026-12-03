@@ -3,9 +3,21 @@ package app.openhikes.feature.routeedit
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTint
+
+/**
+ * UI projection of one [RouteCheck] section with its drawable choices and per-choice lengths.
+ */
+@Immutable
+data class RouteCheckDisplayItem(
+    val check: RouteCheck,
+    val availableChoices: List<RouteCheck.Choice>,
+    val choiceMeters: Map<RouteCheck.Choice, Double>,
+    val isFocused: Boolean
+)
 
 /**
  * Coarse UI state for Edit Route controls, cards, menus, and dialogs.
@@ -36,6 +48,9 @@ data class RouteEditUiState(
     val hasChanges: Boolean = false,
     val leadingCarriedOfferMeters: Double? = null,
     val trailingCarriedOfferMeters: Double? = null,
+    val checks: List<RouteCheckDisplayItem> = emptyList(),
+    val isOwedALook: Boolean = false,
+    val sourcesRevision: Int = 0,
     val showRevertDialog: Boolean = false,
     val refusal: RouteEditRefusal? = null
 ) {
@@ -91,6 +106,10 @@ sealed interface RouteEditAction {
     data object RequestRevert : RouteEditAction
 
     data object DismissRevert : RouteEditAction
+
+    data class FocusCheck(val checkId: Int) : RouteEditAction
+
+    data class ChooseCheck(val checkId: Int, val choice: RouteCheck.Choice) : RouteEditAction
 
     data object DismissRefusal : RouteEditAction
 }

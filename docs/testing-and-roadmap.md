@@ -428,3 +428,33 @@ GitHub issues once created.)*
       Area* pill & dismissible notice overlay, and Nav3 routes, verified with
       Tier 1/2, Robolectric journey (`CommunityJourneyTest`), and Compose
       screenshot tests (`CommunityScreensScreenshotTest`).
+17. **Phase 16 — Recording Trail Matching, Barometric Elevation & Route Review (Slice 16):**
+    - Pure-JVM HMM Viterbi trail matcher (`TrailMatcher`, `TrailMatcherRouting`
+      with Yen’s k-shortest simple paths, `TrailMatcherLegs`,
+      `TrailMatcherModels`, `TrailGraphCorridor.gapBridgingCoordinates`),
+      `RecordingElevationFilter` (barometric deltas + 0.02 slow GPS anchoring),
+      `RecordingTrailContext`, `RecordingTrailNames`, `RouteReviewSection`,
+      reversible `RouteAssembly` / `RouteCheck`, piece-aware
+      `RouteTrimLine.metersMatching`, `RecordingPreparation.prepareForSave`, and
+      trail/city/loop-aware grapheme-safe `RecordingTitle` across `:core:model`
+      & `:core:common`.
+    - Room v8 `hike_raw_route_chunks` table & DAO in `:core:database`; atomic
+      raw-trace & `RouteEdit(assembly, notOnFoot)` persistence in
+      `RecordingDraftStore`, `RouteEditStore.markRouteChecksLooked`, and
+      `ArchiveTrailGraphProvider.prefetchAround` in `:core:data`.
+    - `AndroidBarometerFeed` (`Sensor.TYPE_PRESSURE`),
+      `RecordingDistanceEvidenceSource`, sliding-window
+      `RecordingLiveTrailMatcher` (background z12 square prefetch, snapped live
+      polyline while keeping `pointCount` equal to accepted GPS fixes, live
+      `currentTrail` + stale dimming, and Stop-time gap-corridor matching with
+      optional distance corroboration), and barometric auto-pause elevation
+      gating in `:core:location` plus fakes in `:core:testing-android`.
+    - Material 3 Expressive live trail context banner (`RecordingTrailLine`) in
+      `:feature:recording`, Hike Detail *Check Route* notice card
+      (`HikeRouteCheckNoticeCard`) in `:feature:hikes`, dashed orange focused
+      check highlight (`focusedCheckSegments`) in `:core:map`, and Edit Route
+      *Sections to Check* (`RouteChecksCard`) + *Looks Good*
+      (`RouteLooksGoodButton`) reversible Trail / GPS / Alternative review with
+      map bounds focusing and handle anchor preservation in `:feature:routeedit`,
+      verified with Tier 1/2, Robolectric journey
+      (`RecordingTrailMatchingJourneyTest`), and Compose screenshot tests.
