@@ -113,7 +113,12 @@ internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEdi
             cap = LineCap.Butt
         )
     }
+    RouteEditHighlightLayers(current)
+}
 
+@Composable
+@MaplibreComposable
+private fun RouteEditHighlightLayers(current: MapRouteEditOverlay) {
     if (current.pickedStretchSegments.isNotEmpty()) {
         RouteEditLineLayer(
             id = "route-edit-picked-stretch",
@@ -130,6 +135,16 @@ internal fun RouteEditOverlayLayers(routeEditOverlayState: StateFlow<MapRouteEdi
             segments = listOf(current.pullBandCoordinates),
             color = StretchAccentColor,
             widthDp = PULL_BAND_WIDTH_DP,
+            dashed = true
+        )
+    }
+
+    if (current.focusedCheckSegments.isNotEmpty()) {
+        RouteEditLineLayer(
+            id = "route-edit-focused-check",
+            segments = current.focusedCheckSegments,
+            color = StretchAccentColor,
+            widthDp = STRETCH_LINE_WIDTH_DP,
             dashed = true
         )
     }

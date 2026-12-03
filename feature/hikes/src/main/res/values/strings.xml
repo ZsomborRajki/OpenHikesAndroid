@@ -125,6 +125,15 @@
     <string name="hike_detail_places_around_trail">Places Around Trail</string>
     <string name="hike_detail_route_style">Route Style</string>
     <string name="hike_detail_edit_route">Edit Route</string>
+    <string name="hike_route_check_title">Check Route</string>
+    <plurals name="hike_route_check_sections">
+        <item quantity="one">%1$d section to check</item>
+        <item quantity="other">%1$d sections to check</item>
+    </plurals>
+    <string name="hike_route_check_not_on_foot">%1$s not on foot</string>
+    <string name="hike_route_check_summary_both">%1$s · %2$s</string>
+    <string name="hike_route_check_spoken_both">%1$s, %2$s</string>
+    <string name="hike_route_check_spoken_full">%1$s. %2$s</string>
     <string name="hike_detail_rename_hike">Rename Hike</string>
     <string name="hike_detail_rename_label">Hike Title</string>
     <string name="hike_detail_rename_save">Save</string>

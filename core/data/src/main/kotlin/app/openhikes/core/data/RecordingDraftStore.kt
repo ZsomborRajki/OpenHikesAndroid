@@ -12,6 +12,7 @@ import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeLocalStateEntity
+import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
 import app.openhikes.core.model.Hike
@@ -19,6 +20,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteBorder
+import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
@@ -113,33 +115,14 @@ internal class RecordingDraftStore(
 
             val finalizedEntity =
                 buildFinalizedEntity(hikeId, title, customName, startedAtEpochMillis, prepared, existing)
-            val chunks = withContext(defaultDispatcher) {
-                RouteBlobCodec.encodeChunked(prepared.route).mapIndexed { index, blob ->
-                    HikeRouteChunkEntity(hikeId = hikeId.value, chunkIndex = index, chunkBlob = blob)
-                }
+            val (chunks, rawChunks) = withContext(defaultDispatcher) {
+                encodeFinalizedChunks(hikeId.value, prepared)
             }
-            val routeRevision = TrailWalkRecord.routeRevision(prepared.route)
-            val coveredIntervals = if (prepared.distanceMeters > 0.0) {
-                Json.encodeToString(listOf(0.0, prepared.distanceMeters))
-            } else {
-                "[]"
-            }
-            val walk = HikeWalkEntity(
-                id = UUID.randomUUID().toString(),
-                hikeId = hikeId.value,
-                startedAtEpochMillis = startedAtEpochMillis,
-                endedAtEpochMillis = maxOf(startedAtEpochMillis, endedAtEpochMillis),
-                distanceMeters = prepared.distanceMeters,
-                durationSeconds = prepared.recordedSeconds,
-                coveredIntervalsJson = coveredIntervals,
-                furthestDistanceMeters = prepared.distanceMeters,
-                routeDistanceMeters = prepared.distanceMeters,
-                endReasonId = TrailWalkEndReason.RECORDED.storedId,
-                routeRevision = routeRevision
-            )
+            val walk = buildRecordedWalkEntity(hikeId.value, startedAtEpochMillis, endedAtEpochMillis, prepared)
 
             database.withTransaction {
                 hikeDao.replaceHikeWithRoute(finalizedEntity, chunks)
+                hikeDao.replaceRawRouteChunks(hikeId.value, rawChunks)
                 hikeWalkDao.insert(walk)
             }
             upsertFinalizedLocalState(hikeId.value, prepared)
@@ -147,6 +130,55 @@ internal class RecordingDraftStore(
             val photos = hikePhotoDao.getByHikeId(hikeId.value)
             Result.success(finalizedEntity.toDomain(chunks, points, photos))
         }
+    }
+
+    private fun encodeFinalizedChunks(
+        hikeId: String,
+        prepared: PreparedRecording
+    ): Pair<List<HikeRouteChunkEntity>, List<HikeRawRouteChunkEntity>> {
+        val encodedRoute = RouteBlobCodec.encodeChunked(prepared.route).mapIndexed { index, blob ->
+            HikeRouteChunkEntity(hikeId = hikeId, chunkIndex = index, chunkBlob = blob)
+        }
+        val encodedRaw = if (prepared.rawRoute.isNotEmpty()) {
+            RouteBlobCodec.encodeChunked(prepared.rawRoute).mapIndexed { index, blob ->
+                HikeRawRouteChunkEntity(hikeId = hikeId, chunkIndex = index, chunkBlob = blob)
+            }
+        } else {
+            emptyList()
+        }
+        return encodedRoute to encodedRaw
+    }
+
+    private fun buildRecordedWalkEntity(
+        hikeId: String,
+        startedAtEpochMillis: Long,
+        endedAtEpochMillis: Long,
+        prepared: PreparedRecording
+    ): HikeWalkEntity {
+        val routeRevision = TrailWalkRecord.routeRevision(prepared.route)
+        val walkAxisMeters = if (prepared.routeLengthMeters > 0.0) {
+            prepared.routeLengthMeters
+        } else {
+            prepared.distanceMeters
+        }
+        val coveredIntervals = if (walkAxisMeters > 0.0) {
+            Json.encodeToString(listOf(0.0, walkAxisMeters))
+        } else {
+            "[]"
+        }
+        return HikeWalkEntity(
+            id = UUID.randomUUID().toString(),
+            hikeId = hikeId,
+            startedAtEpochMillis = startedAtEpochMillis,
+            endedAtEpochMillis = maxOf(startedAtEpochMillis, endedAtEpochMillis),
+            distanceMeters = prepared.distanceMeters,
+            durationSeconds = prepared.recordedSeconds,
+            coveredIntervalsJson = coveredIntervals,
+            furthestDistanceMeters = walkAxisMeters,
+            routeDistanceMeters = walkAxisMeters,
+            endReasonId = TrailWalkEndReason.RECORDED.storedId,
+            routeRevision = routeRevision
+        )
     }
 
     private suspend fun buildFinalizedEntity(
@@ -160,6 +192,10 @@ internal class RecordingDraftStore(
         val boundedTitle = HikeTitle.bounded(title).orEmpty().ifBlank { DEFAULT_DRAFT_TITLE }
         val boundedCustomName = HikeTitle.bounded(customName)
         val tintHex = existing?.tintHex ?: RouteTint.forIndex(hikeDao.getHikeCount())
+        val initialEdit = RouteEdit(
+            assembly = prepared.assembly,
+            notOnFoot = prepared.notOnFoot
+        )
         return HikeEntity(
             id = hikeId.value,
             title = boundedTitle,
@@ -176,7 +212,8 @@ internal class RecordingDraftStore(
             trackDescription = existing?.trackDescription,
             author = existing?.author,
             keywords = existing?.keywords,
-            routePointCount = prepared.route.size
+            routePointCount = prepared.route.size,
+            routeEditJson = encodeRouteEdit(initialEdit)
         )
     }
 

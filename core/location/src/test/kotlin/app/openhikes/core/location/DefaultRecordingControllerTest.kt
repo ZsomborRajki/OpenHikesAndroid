@@ -16,6 +16,8 @@ import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.ThermalSeverity
+import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -563,7 +565,8 @@ class DefaultRecordingControllerTest {
         dispatcher: CoroutineDispatcher,
         launchConfig: LaunchConfig = LaunchConfig.Production,
         journalDir: File = tempFolder.newFolder(),
-        exceptionHandler: CoroutineExceptionHandler? = null
+        exceptionHandler: CoroutineExceptionHandler? = null,
+        trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false)
     ): Harness {
         val clock = TestClock()
         val baseContext: CoroutineContext = if (exceptionHandler != null) {
@@ -575,6 +578,8 @@ class DefaultRecordingControllerTest {
         val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
         val locationFeed = LocalFakeLocationFeed()
         val motionFeed = LocalFakeMotionFeed()
+        val barometerFeed = LocalFakeBarometerFeed()
+        val distanceEvidenceSource = LocalFakeDistanceEvidenceSource()
         val powerMonitor = LocalFakeDevicePowerMonitor()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
         val hikeRepository = LocalFakeHikeRepository()
@@ -589,6 +594,9 @@ class DefaultRecordingControllerTest {
             clock = clock,
             locationFeed = locationFeed,
             motionFeed = motionFeed,
+            barometerFeed = barometerFeed,
+            distanceEvidenceSource = distanceEvidenceSource,
+            trailGraphProvider = trailGraphProvider,
             powerMonitor = powerMonitor,
             userSettingsRepository = userSettingsRepository,
             hikeRepository = hikeRepository,
@@ -596,12 +604,14 @@ class DefaultRecordingControllerTest {
             notificationController = notificationController,
             serviceBridge = serviceBridge,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
+            defaultDispatcher = dispatcher,
             applicationScope = scope
         )
         return Harness(
             clock = clock,
             journal = journal,
             locationFeed = locationFeed,
+            barometerFeed = barometerFeed,
             powerMonitor = powerMonitor,
             hikeRepository = hikeRepository,
             serviceBridge = serviceBridge,
@@ -638,6 +648,7 @@ class DefaultRecordingControllerTest {
         val clock: TestClock,
         val journal: TrackJournal,
         val locationFeed: LocalFakeLocationFeed,
+        val barometerFeed: LocalFakeBarometerFeed,
         val powerMonitor: LocalFakeDevicePowerMonitor,
         val hikeRepository: LocalFakeHikeRepository,
         val serviceBridge: LocalFakeServiceBridge,

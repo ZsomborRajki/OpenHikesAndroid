@@ -87,6 +87,40 @@ internal class LocalFakeMotionFeed @Inject constructor() : MotionFeed {
 }
 
 @Singleton
+internal class LocalFakeBarometerFeed @Inject constructor() : BarometerFeed {
+    private val relativeFlow = MutableStateFlow<Double?>(null)
+    override val relativeAltitudeMeters: StateFlow<Double?> = relativeFlow.asStateFlow()
+    override var isAvailable: Boolean = true
+
+    var startCount: Int = 0
+        private set
+    var stopCount: Int = 0
+        private set
+
+    fun emitRelativeMeters(value: Double) {
+        relativeFlow.value = value
+    }
+
+    override fun start() {
+        startCount += 1
+        relativeFlow.value = null
+    }
+
+    override fun stop() {
+        stopCount += 1
+        relativeFlow.value = null
+    }
+}
+
+@Singleton
+internal class LocalFakeDistanceEvidenceSource @Inject constructor() : RecordingDistanceEvidenceSource {
+    var provider: (Long, Long) -> Double? = { _, _ -> null }
+
+    override suspend fun distanceMeters(fromEpochMillis: Long, toEpochMillis: Long): Double? =
+        provider(fromEpochMillis, toEpochMillis)
+}
+
+@Singleton
 internal class LocalFakeDevicePowerMonitor @Inject constructor() : DevicePowerMonitor {
     private val state = MutableStateFlow(DevicePowerState())
     override val powerState: Flow<DevicePowerState> = state.asStateFlow()
@@ -174,6 +208,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
     private val localStateMap = MutableStateFlow<Map<HikeId, HikeLocalState>>(emptyMap())
     var nextFinalizeFailure: Throwable? = null
     var finalizeGate: CompletableDeferred<Unit>? = null
+    var lastFinalizedPrepared: PreparedRecording? = null
 
     override val hikes: Flow<List<HikeSummary>> = hikesState.map { list ->
         list.filterNot { it.isRecording }.map { it.toSummary() }
@@ -247,6 +282,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override suspend fun revertRouteEdit(
         hikeId: HikeId,
         expectedCurrentRoute: List<app.openhikes.core.model.RouteCoordinate>
+    ) = error("Unused")
+    override suspend fun markRouteChecksLooked(
+        hikeId: HikeId,
+        expectedCurrentRoute: List<app.openhikes.core.model.RouteCoordinate>,
+        expectedEdit: app.openhikes.core.model.RouteEdit
     ) = error("Unused")
     override suspend fun addPlace(hikeId: HikeId, place: app.openhikes.core.model.TrailPoint) = Result.success(true)
     override suspend fun editPlace(
@@ -347,7 +387,12 @@ internal class LocalFakeHikeRepository : HikeRepository {
         prepared: PreparedRecording
     ): Result<Hike> {
         finalizeGate?.await()
+        var lastPrepared: PreparedRecording? = null
         val failure = nextFinalizeFailure?.also { nextFinalizeFailure = null }
+        val initialEdit = app.openhikes.core.model.RouteEdit(
+            assembly = prepared.assembly,
+            notOnFoot = prepared.notOnFoot
+        ).takeUnless { it.isEmpty }
         val finalized = Hike(
             id = hikeId,
             title = title,
@@ -359,11 +404,14 @@ internal class LocalFakeHikeRepository : HikeRepository {
             routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
             linePattern = RouteLinePattern.Default,
             routeBorderHex = RouteBorder.NONE_HEX,
-            route = prepared.route
+            route = prepared.route,
+            routeEdit = initialEdit
         )
         return if (failure != null) {
             Result.failure(failure)
         } else {
+            lastPrepared = prepared
+            lastFinalizedPrepared = lastPrepared
             hikesState.update { it.filterNot { h -> h.id == hikeId } + finalized }
             localStateMap.update { it + (hikeId to HikeLocalState(hikeId = hikeId, ownsRecordingDraft = false)) }
             Result.success(finalized)

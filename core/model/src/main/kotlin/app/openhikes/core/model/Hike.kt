@@ -122,7 +122,8 @@ data class Hike(
     val photos: List<HikePhoto> = emptyList(),
     val surfaceMetersByCategory: Map<String, Double> = emptyMap(),
     val difficultyMetersByGrade: Map<String, Double> = emptyMap(),
-    val importedFromListingId: String? = null
+    val importedFromListingId: String? = null,
+    val routeEdit: RouteEdit? = null
 ) {
     val displayTitle: String
         get() = customName?.takeIf { it.isNotEmpty() } ?: title

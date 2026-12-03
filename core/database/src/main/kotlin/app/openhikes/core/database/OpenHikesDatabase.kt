@@ -9,6 +9,7 @@ import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
 import app.openhikes.core.database.entity.HikePhotoEntity
+import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
 import app.openhikes.core.database.entity.TrailPointEntity
@@ -22,11 +23,12 @@ import app.openhikes.core.database.entity.TrailPointEntity
         HikeEntity::class,
         HikeRouteChunkEntity::class,
         HikeOriginalRouteChunkEntity::class,
+        HikeRawRouteChunkEntity::class,
         TrailPointEntity::class,
         HikeWalkEntity::class,
         HikePhotoEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class OpenHikesDatabase : RoomDatabase() {

@@ -18,6 +18,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.PhotoMatchEvidence
+import app.openhikes.core.model.RouteEdit
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
@@ -75,8 +76,21 @@ internal fun HikeEntity.toDomain(
     photos = photos.map { it.toDomain() },
     surfaceMetersByCategory = decodeBreakdownMeters(surfaceMetersJson),
     difficultyMetersByGrade = decodeBreakdownMeters(difficultyMetersJson),
-    importedFromListingId = importedFromListingId
+    importedFromListingId = importedFromListingId,
+    routeEdit = decodeRouteEdit(routeEditJson)
 )
+
+internal val RouteEditJsonFormat: Json = Json {
+    ignoreUnknownKeys = true
+    allowSpecialFloatingPointValues = true
+}
+
+internal fun decodeRouteEdit(raw: String?): RouteEdit? = raw
+    ?.takeIf { it.isNotBlank() }
+    ?.let { text -> runCatching { RouteEditJsonFormat.decodeFromString<RouteEdit>(text) }.getOrNull() }
+
+internal fun encodeRouteEdit(edit: RouteEdit?): String? =
+    edit?.takeUnless { it.isEmpty }?.let { RouteEditJsonFormat.encodeToString(it) }
 
 internal fun decodeBreakdownMeters(raw: String?): Map<String, Double> = raw
     ?.takeIf { it.isNotBlank() }

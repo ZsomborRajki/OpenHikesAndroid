@@ -1,0 +1,217 @@
+package app.openhikes.core.model
+
+/**
+ * What OpenStreetMap knows about the trail underfoot right now during live recording.
+ *
+ * The name comes from the last confidently matched leg (the trail as a whole), while surface and
+ * SAC difficulty come from the single edge under the final fix so ground tags are never averaged
+ * across multiple ways.
+ */
+data class RecordingTrailContext(
+    val name: String? = null,
+    val surface: TrailSurface = TrailSurface.UNKNOWN,
+    val difficulty: TrailDifficulty = TrailDifficulty.UNKNOWN
+) {
+    /**
+     * `true` when there is neither a trail name nor any surveyed surface/difficulty tag to display.
+     */
+    val isEmpty: Boolean
+        get() = name == null && !difficulty.isSurveyed && !surface.isSurveyed
+
+    companion object {
+        fun fromEdge(name: String?, edge: TrailGraphEdge): RecordingTrailContext = RecordingTrailContext(
+            name = name,
+            surface = TrailSurface.fromEdge(edge),
+            difficulty = TrailDifficulty.fromEdge(edge)
+        )
+    }
+}
+
+/**
+ * Meter-weighted running tally of named OSM trails followed during a recording, determining
+ * whether one dominant trail has covered enough of the walk to suggest its title.
+ */
+class RecordingTrailNames {
+    private val mutableMetersByName = LinkedHashMap<String, Double>()
+
+    val metersByName: Map<String, Double>
+        get() = mutableMetersByName
+
+    fun add(meters: Double, trailName: String?) {
+        if (trailName.isNullOrBlank() || !meters.isFinite() || meters <= 0.0) return
+        mutableMetersByName[trailName] = (mutableMetersByName[trailName] ?: 0.0) + meters
+    }
+
+    /**
+     * Returns the trail covering at least [floor] of [totalMeters], breaking exact meter ties
+     * alphabetically (matching [TrailMatcher.match]'s dominant trail tie-break).
+     */
+    fun dominantName(totalMeters: Double, floor: Double = COVERAGE_FLOOR): String? {
+        val validTotal = totalMeters.isFinite() && totalMeters > 0.0
+        val leader = if (validTotal) {
+            mutableMetersByName.entries.maxWithOrNull(
+                compareBy<Map.Entry<String, Double>> { it.value }
+                    .thenByDescending { it.key }
+            )
+        } else {
+            null
+        }
+        return leader?.takeIf { it.value / totalMeters >= floor }?.key
+    }
+
+    fun clear() {
+        mutableMetersByName.clear()
+    }
+
+    companion object {
+        const val COVERAGE_FLOOR = 0.5
+    }
+}
+
+/**
+ * Projection of a GPS fix onto one OSM [TrailGraphEdge].
+ */
+data class TrailMatcherCandidate(
+    val edgeIndex: Int,
+    val projectedCoordinate: GeoCoordinate,
+    val offsetMeters: Double,
+    val offRouteMeters: Double
+) : Comparable<TrailMatcherCandidate> {
+    override fun compareTo(other: TrailMatcherCandidate): Int = when {
+        offRouteMeters != other.offRouteMeters -> offRouteMeters.compareTo(other.offRouteMeters)
+        else -> edgeIndex.compareTo(other.edgeIndex)
+    }
+}
+
+/**
+ * Ranked alternative graph path between two candidate projections on a sparse or declined leg.
+ */
+data class TrailMatcherTransitionAlternative(
+    val distanceMeters: Double,
+    val coordinates: List<GeoCoordinate>,
+    val trailNames: List<String>
+)
+
+/**
+ * Best graph transition between two consecutive candidate projections plus its likelihood margin
+ * and any ranked alternatives.
+ */
+data class TrailMatcherTransition(
+    val distanceMeters: Double,
+    val coordinates: List<GeoCoordinate>,
+    val likelihoodMargin: Double,
+    val trailNames: List<String>,
+    val alternatives: List<TrailMatcherTransitionAlternative>
+)
+
+/**
+ * Parameters governing routing search ceiling and transition likelihood scoring for one leg.
+ */
+data class TrailMatcherTransitionParameters(
+    val expectedDistance: Double,
+    val maximumDistance: Double,
+    val beta: Double,
+    val isSparse: Boolean,
+    val hasDistanceEvidence: Boolean,
+    val startEndpointTolerance: Double,
+    val endEndpointTolerance: Double
+)
+
+/**
+ * One reviewable alternative geometry across an ambiguous leg.
+ */
+data class TrailMatchAlternative(
+    val id: Int,
+    val points: List<RecordingPoint>,
+    val distanceMeters: Double,
+    val trailNames: List<String>
+)
+
+/**
+ * Ambiguous leg offering one or more plausible mapped trails alongside the default geometry.
+ */
+data class TrailMatchAmbiguity(
+    val id: Int,
+    val defaultPoints: List<RecordingPoint>,
+    val alternatives: List<TrailMatchAlternative>
+)
+
+/**
+ * How a matched leg of a recorded route is drawn.
+ */
+sealed interface TrailRouteChoice {
+    data object Matched : TrailRouteChoice
+
+    data object Gps : TrailRouteChoice
+
+    data class Alternative(val id: Int) : TrailRouteChoice
+}
+
+/**
+ * Complete reviewable record of one leg between consecutive recorded fixes.
+ */
+data class TrailMatchLeg(
+    val index: Int,
+    val defaultPoints: List<RecordingPoint>,
+    val rawPoints: List<RecordingPoint>,
+    val alternatives: List<TrailMatchAlternative>,
+    val trailNames: List<String>,
+    val isInferred: Boolean = false,
+    val unobservedDurationSeconds: Double? = null,
+    val isBridged: Boolean = false
+) {
+    fun points(choice: TrailRouteChoice): List<RecordingPoint> = when (choice) {
+        TrailRouteChoice.Matched -> defaultPoints
+        TrailRouteChoice.Gps -> rawPoints.ifEmpty { defaultPoints }
+        is TrailRouteChoice.Alternative ->
+            alternatives.firstOrNull { it.id == choice.id }?.points ?: defaultPoints
+    }
+}
+
+/**
+ * Output of running HMM map matching ([TrailMatcher.match]) over a sequence of recorded fixes.
+ */
+data class TrailMatchResult(
+    val points: List<RecordingPoint>,
+    val matchedLegCount: Int,
+    val ambiguousLegCount: Int,
+    val matchedTrailName: String?,
+    val currentTrail: RecordingTrailContext?,
+    val didMoveRoute: Boolean,
+    val ambiguities: List<TrailMatchAmbiguity>,
+    val legs: List<TrailMatchLeg>
+) {
+    /**
+     * Rebuilds the matched point sequence applying per-leg choices; unspecified legs retain
+     * [TrailRouteChoice.Matched].
+     */
+    fun points(resolving: Map<Int, TrailRouteChoice>): List<RecordingPoint> {
+        if (legs.isEmpty()) return points
+        val output = ArrayList<RecordingPoint>(points.size)
+        for (leg in legs) {
+            output.appendJoiningRoute(leg.points(resolving[leg.index] ?: TrailRouteChoice.Matched))
+        }
+        return output
+    }
+
+    companion object {
+        const val MERGE_THRESHOLD_METERS = 0.05
+    }
+}
+
+/**
+ * Appends [segment] to this mutable route, omitting its leading point when it duplicates the
+ * current tail within [TrailMatchResult.MERGE_THRESHOLD_METERS].
+ */
+fun MutableList<RecordingPoint>.appendJoiningRoute(segment: List<RecordingPoint>) {
+    if (segment.isEmpty()) return
+    val previous = lastOrNull()
+    val first = segment.first()
+    val joins = previous != null &&
+        RouteGeometry.distanceMeters(previous.coordinate, first.coordinate) <= TrailMatchResult.MERGE_THRESHOLD_METERS
+    if (joins) {
+        for (i in 1 until segment.size) add(segment[i])
+    } else {
+        addAll(segment)
+    }
+}

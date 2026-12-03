@@ -13,8 +13,10 @@ import app.openhikes.core.map.RouteEditMapInteractionHandler
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.EditedLine
+import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RoutePath
@@ -143,6 +145,8 @@ class RouteEditViewModel @AssistedInject constructor(
             is RouteEditAction.AdjustHandle -> adjustTrimHandle(action.isStart, action.direction)
             RouteEditAction.RemoveCarriedStart -> applyCarriedOffer(RouteTrimHandle.START)
             RouteEditAction.RemoveCarriedEnd -> applyCarriedOffer(RouteTrimHandle.END)
+            is RouteEditAction.FocusCheck -> focusCheck(action.checkId)
+            is RouteEditAction.ChooseCheck -> chooseCheck(action.checkId, action.choice)
             RouteEditAction.RequestRevert -> updateDialogState(showRevert = true)
             RouteEditAction.DismissRevert -> updateDialogState(showRevert = false)
             RouteEditAction.DismissRefusal -> updateDialogState(clearRefusal = true)
@@ -196,15 +200,42 @@ class RouteEditViewModel @AssistedInject constructor(
             try {
                 val loaded = session.sources ?: return@launch
                 val edited = withContext(defaultDispatcher) { session.buildEditedLine() } ?: return@launch
-                val outcome = if (
-                    edited.route == loaded.saved &&
+                val matchesOriginal = edited.route == loaded.saved &&
                     edited.steps.isEmpty() &&
-                    loaded.edit?.original != null
-                ) {
+                    edited.assembly?.isAsSaved != false
+                val outcome = if (matchesOriginal && loaded.edit?.original != null) {
                     hikeRepository.revertRouteEdit(hikeId, expectedCurrentRoute = loaded.current)
                 } else {
                     hikeRepository.applyRouteEdit(hikeId, expectedCurrentRoute = loaded.current, edited = edited)
                 }
+                handleSaveOutcome(outcome, onDone)
+            } finally {
+                session.isSaving = false
+                publishCoarseState()
+            }
+        }
+    }
+
+    fun onConfirmChecks(shownRevision: Int, onDone: () -> Unit) {
+        val loaded = session.sources
+        val edit = loaded?.edit
+        val canConfirm = loaded != null &&
+            edit != null &&
+            edit.isOwedALook &&
+            !session.hasChanges &&
+            !session.isSaving &&
+            session.canMakeSteps &&
+            session.sourcesRevision == shownRevision
+        if (!canConfirm) return
+        viewModelScope.launch {
+            session.isSaving = true
+            publishCoarseState()
+            try {
+                val outcome = hikeRepository.markRouteChecksLooked(
+                    hikeId = hikeId,
+                    expectedCurrentRoute = loaded.current,
+                    expectedEdit = edit
+                )
                 handleSaveOutcome(outcome, onDone)
             } finally {
                 session.isSaving = false
@@ -253,27 +284,29 @@ class RouteEditViewModel @AssistedInject constructor(
                 publishCoarseState()
                 return@launch
             }
-            if (sources.isMissingOriginal || sources.isUnreadable) {
+            if (sources.isMissingOriginal || sources.isMissingTrace || sources.isUnreadable) {
                 session.refusal = RouteEditRefusal.NOT_HERE_YET
                 publishCoarseState()
                 return@launch
             }
-            val (measured, junctions) = withContext(defaultDispatcher) {
-                val line = RouteTrimLine.measure(sources, steps = sources.edit?.steps.orEmpty())
-                line to RouteEditSession.detectJunctionDistances(line)
+            val (measured, junctions, choiceMeters) = withContext(defaultDispatcher) {
+                val line = RouteTrimLine.measure(
+                    sources = sources,
+                    assembly = sources.edit?.assembly,
+                    steps = sources.edit?.steps.orEmpty()
+                )
+                Triple(
+                    line,
+                    RouteEditSession.detectJunctionDistances(line),
+                    RouteEditSession.computeChoiceMeters(sources)
+                )
             }
-            session.applyLoaded(hike, sources, measured, junctions)
+            session.applyLoaded(hike, sources, measured, junctions, choiceMeters)
             publishAll()
             if (!hasAutoFitted) {
                 measured.profile.boundingBox?.let { bounds ->
                     hasAutoFitted = true
-                    mapClaimCoordinator.requestCameraCommand(
-                        routeKey = routeKey,
-                        command = MapCameraCommand.FitBounds(
-                            id = mapClaimCoordinator.nextCommandId(),
-                            bounds = bounds
-                        )
-                    )
+                    requestFitBounds(bounds)
                 }
             }
         }
@@ -284,6 +317,52 @@ class RouteEditViewModel @AssistedInject constructor(
             publishRangeAndOverlay()
             publishCoarseState()
         }
+    }
+
+    private fun focusCheck(checkId: Int) {
+        val bounds = session.focusCheck(checkId)
+        publishCoarseState()
+        publishOverlay()
+        if (bounds != null) requestFitBounds(bounds)
+    }
+
+    private fun chooseCheck(checkId: Int, choice: RouteCheck.Choice) {
+        val current = session.checks.firstOrNull { it.id == checkId }
+        val canEdit = current != null && session.steps.isEmpty() && !session.isSelectingStretch && session.canMakeSteps
+        if (!canEdit) return
+        if (current.choice == choice) {
+            focusCheck(checkId)
+        } else {
+            val loaded = session.sources
+            val updatedChecks = session.checks.map { if (it.id == checkId) it.copy(choice = choice) else it }
+            val updatedAssembly = session.assembly?.copy(checks = updatedChecks)
+            if (loaded != null && updatedAssembly != null) {
+                holdingSteps {
+                    val (measured, junctions) = withContext(defaultDispatcher) {
+                        val line = RouteTrimLine.measure(loaded, assembly = updatedAssembly, steps = session.steps)
+                        line to RouteEditSession.detectJunctionDistances(line)
+                    }
+                    val bounds = session.applyChecksChanged(
+                        nextChecks = updatedChecks,
+                        measured = measured,
+                        junctions = junctions,
+                        focusedId = checkId
+                    )
+                    publishAll()
+                    if (bounds != null) requestFitBounds(bounds)
+                }
+            }
+        }
+    }
+
+    private fun requestFitBounds(bounds: GeoBoundingBox) {
+        mapClaimCoordinator.requestCameraCommand(
+            routeKey = routeKey,
+            command = MapCameraCommand.FitBounds(
+                id = mapClaimCoordinator.nextCommandId(),
+                bounds = bounds
+            )
+        )
     }
 
     private fun beginStretch() {
@@ -463,7 +542,7 @@ class RouteEditViewModel @AssistedInject constructor(
         val before = session.line
         if (loaded == null || before == null) return false
         val (after, junctions) = withContext(defaultDispatcher) {
-            val measured = RouteTrimLine.measure(loaded, steps = nextSteps)
+            val measured = RouteTrimLine.measure(loaded, assembly = session.assembly, steps = nextSteps)
             measured to RouteEditSession.detectJunctionDistances(measured)
         }
         val noOpNewStep = isNewStep && !after.lastStepChangedLine

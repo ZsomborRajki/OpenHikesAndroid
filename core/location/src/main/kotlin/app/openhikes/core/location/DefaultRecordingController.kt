@@ -1,9 +1,9 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.GeoCoordinate
@@ -15,8 +15,10 @@ import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
+import app.openhikes.core.model.TrailGraphProvider
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -37,6 +39,9 @@ internal class DefaultRecordingController @Inject constructor(
     private val clock: OpenHikesClock,
     private val locationFeed: LocationFeed,
     motionFeed: MotionFeed,
+    barometerFeed: BarometerFeed,
+    distanceEvidenceSource: RecordingDistanceEvidenceSource,
+    trailGraphProvider: TrailGraphProvider,
     powerMonitor: DevicePowerMonitor,
     userSettingsRepository: UserSettingsRepository,
     hikeRepository: HikeRepository,
@@ -44,6 +49,7 @@ internal class DefaultRecordingController @Inject constructor(
     notificationController: LiveUpdateNotificationController,
     serviceBridge: RecordingServiceBridge,
     launchConfigHolder: LaunchConfigHolder,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : RecordingController {
     private val engineMutex = Mutex()
@@ -53,8 +59,17 @@ internal class DefaultRecordingController @Inject constructor(
         clock = clock,
         locationFeed = locationFeed,
         motionFeed = motionFeed,
+        barometerFeed = barometerFeed,
         notificationController = notificationController,
         serviceBridge = serviceBridge
+    )
+    private val liveTrailMatcher = RecordingLiveTrailMatcher(
+        runtime = runtime,
+        engineMutex = engineMutex,
+        trailGraphProvider = trailGraphProvider,
+        distanceEvidenceSource = distanceEvidenceSource,
+        scope = applicationScope,
+        defaultDispatcher = defaultDispatcher
     )
     private val autoPauseSupport: RecordingAutoPauseSupport = RecordingAutoPauseSupport(
         runtime = runtime,
@@ -66,25 +81,31 @@ internal class DefaultRecordingController @Inject constructor(
         userSettingsRepository = userSettingsRepository,
         launchConfigHolder = launchConfigHolder,
         scope = applicationScope,
-        onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) }
+        onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) },
+        onLiveRebuilt = { points -> liveTrailMatcher.rebuildFromNormalized(points) }
     )
     private val lifecycleSupport: RecordingLifecycleSupport = RecordingLifecycleSupport(
         runtime = runtime,
         autoPauseSupport = autoPauseSupport,
+        liveTrailMatcher = liveTrailMatcher,
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
         motionFeed = motionFeed,
+        barometerFeed = barometerFeed,
         journal = journal,
         journalQueue = journalQueue,
-        serviceBridge = serviceBridge
+        serviceBridge = serviceBridge,
+        defaultDispatcher = defaultDispatcher
     )
     private val recoverySupport: RecordingRecoverySupport = RecordingRecoverySupport(
         runtime = runtime,
+        liveTrailMatcher = liveTrailMatcher,
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
         motionFeed = motionFeed,
+        barometerFeed = barometerFeed,
         journal = journal,
         serviceBridge = serviceBridge,
         finalizeSession = { session, customName -> lifecycleSupport.finishPreparedSession(session, customName) }
@@ -96,6 +117,8 @@ internal class DefaultRecordingController @Inject constructor(
     override val completedSave: StateFlow<CompletedRecordingSave?> = runtime.completedSaveFlow.asStateFlow()
 
     init {
+        runtime.displayedRouteProvider = { liveTrailMatcher.displayedRoute(runtime.tracePoints) }
+        runtime.onReset = { liveTrailMatcher.reset() }
         applicationScope.launch {
             locationFeed.fixes.collect { fix ->
                 engineMutex.withLock {
@@ -107,6 +130,15 @@ internal class DefaultRecordingController @Inject constructor(
             motionFeed.motionState.collect { motion ->
                 engineMutex.withLock {
                     runtime.latestMotionState = motion
+                }
+            }
+        }
+        applicationScope.launch {
+            barometerFeed.relativeAltitudeMeters.collect { relativeMeters ->
+                if (relativeMeters != null) {
+                    engineMutex.withLock {
+                        runtime.elevationFilter.update(relativeMeters)
+                    }
                 }
             }
         }
@@ -219,8 +251,10 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override fun suggestedTitle(): String = RecordingTitle.defaultTitle(
-        runtime.stateFlow.value.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli()
+    override fun suggestedTitle(): String = liveTrailMatcher.suggestedTitle(
+        startedAtEpochMillis = runtime.stateFlow.value.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli(),
+        distanceMeters = runtime.accumulator.distanceMeters,
+        route = runtime.tracePoints
     )
 
     override suspend fun stop(customName: String?, offeredTitle: String?): Result<Hike> = applicationScope.async {

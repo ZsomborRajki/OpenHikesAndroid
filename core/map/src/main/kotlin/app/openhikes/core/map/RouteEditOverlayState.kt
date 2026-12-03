@@ -28,6 +28,7 @@ data class MapRouteEditOverlay(
     val cutLeadingSegments: List<List<GeoCoordinate>> = emptyList(),
     val cutTrailingSegments: List<List<GeoCoordinate>> = emptyList(),
     val pickedStretchSegments: List<List<GeoCoordinate>> = emptyList(),
+    val focusedCheckSegments: List<List<GeoCoordinate>> = emptyList(),
     val pullCoverSegments: List<List<GeoCoordinate>> = emptyList(),
     val pullBandCoordinates: List<GeoCoordinate> = emptyList(),
     val startHandle: GeoCoordinate,

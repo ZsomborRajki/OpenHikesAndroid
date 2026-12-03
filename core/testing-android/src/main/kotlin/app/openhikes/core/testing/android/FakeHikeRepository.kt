@@ -83,7 +83,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     private val totalsRevisionCounter = java.util.concurrent.atomic.AtomicLong(0L)
     private val uriPayloads = HashMap<String, Pair<String?, ByteArray>>()
     private val originalRoutesByHike = HashMap<HikeId, List<RouteCoordinate>>()
-    private val routeEditsByHike = HashMap<HikeId, RouteEdit>()
+    private val rawRoutesByHike = HashMap<HikeId, List<RouteCoordinate>>()
+    private val routeEditsByHike = HashMap<HikeId, RouteEdit>().apply {
+        initialHikes.forEach { hike -> hike.routeEdit?.let { put(hike.id, it) } }
+    }
     private val photoBytesById = HashMap<String, ByteArray>()
     private val pickedPhotoUriPayloads = HashMap<String, Pair<String?, ByteArray>>()
 
@@ -430,19 +433,31 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     private fun canApplyElevationFill(hike: Hike, hikeId: HikeId, samples: RouteHeightSamples): Boolean =
         hike.id == hikeId && HikeElevationFill.canFill(hike) && samples.describes(hike.route)
 
+    fun seedRawRouteForTest(hikeId: HikeId, rawRoute: List<RouteCoordinate>) {
+        rawRoutesByHike[hikeId] = rawRoute
+    }
+
+    fun seedRouteEditForTest(hikeId: HikeId, edit: RouteEdit, rawRoute: List<RouteCoordinate> = emptyList()) {
+        routeEditsByHike[hikeId] = edit
+        if (rawRoute.isNotEmpty()) rawRoutesByHike[hikeId] = rawRoute
+        hikesState.update { list -> list.map { if (it.id == hikeId) it.copy(routeEdit = edit) else it } }
+    }
+
     override suspend fun loadRouteEditSources(hikeId: HikeId): RouteEditSources? {
         val hike = hikesState.value.firstOrNull { it.id == hikeId } ?: return null
-        val edit = routeEditsByHike[hikeId]
+        val edit = routeEditsByHike[hikeId] ?: hike.routeEdit
         val current = hike.route
+        val raw = rawRoutesByHike[hikeId].orEmpty()
         return when {
             edit == null -> RouteEditSources(current = current, saved = current, edit = null)
             !edit.describes(current) -> RouteEditSources(current = current, saved = current, edit = edit.rebased)
-            edit.original == null -> RouteEditSources(current = current, saved = current, edit = edit)
+            edit.original == null -> RouteEditSources(current = current, saved = current, raw = raw, edit = edit)
             else -> {
                 val original = originalRoutesByHike[hikeId].orEmpty()
                 RouteEditSources(
                     current = current,
                     saved = if (original.size > 1) original else current,
+                    raw = raw,
                     edit = edit,
                     isMissingOriginal = original.size <= 1
                 )
@@ -482,8 +497,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             recordedWalk = recordedWalk?.let { RouteEdit.RecordedWalk.from(it) },
             notOnFoot = baseEdit.notOnFoot
         ).also { originalRoutesByHike[hikeId] = hike.route }
-        routeEditsByHike[hikeId] = buildNextRouteEdit(baseEdit, original, edited)
-        applyEditedHikeState(hikeId, hike, original, edited)
+        val nextEdit = buildNextRouteEdit(baseEdit, original, edited)
+        routeEditsByHike[hikeId] = nextEdit
+        applyEditedHikeState(hikeId, hike, original, edited, nextEdit)
         if (recordedWalk != null) {
             applyEditedRecordedWalk(recordedWalk, original, edited)
         }
@@ -493,6 +509,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     private fun buildNextRouteEdit(baseEdit: RouteEdit, original: RouteEdit.Original, edited: EditedLine): RouteEdit =
         baseEdit.copy(
             original = original,
+            assembly = edited.assembly ?: baseEdit.assembly,
             trimStartMeters = edited.cuts.range?.start,
             trimEndMeters = edited.cuts.range?.endInclusive,
             trimEndPauses = if (edited.cuts.range == null || edited.cuts.takingOff.isEmpty) {
@@ -505,7 +522,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             lineRevision = edited.revision
         )
 
-    private fun applyEditedHikeState(hikeId: HikeId, hike: Hike, original: RouteEdit.Original, edited: EditedLine) {
+    private fun applyEditedHikeState(
+        hikeId: HikeId,
+        hike: Hike,
+        original: RouteEdit.Original,
+        edited: EditedLine,
+        nextEdit: RouteEdit
+    ) {
         val newDistance = max(0.0, min(edited.lengthMeters, hike.distanceMeters - edited.removedMeters))
         val newStats = HikeRouteStatistics.from(newDistance, edited.route)
         val updatedDuration = newStats.durationSeconds
@@ -524,7 +547,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                         dateEpochMillis = newDate,
                         route = edited.route,
                         surfaceMetersByCategory = emptyMap(),
-                        difficultyMetersByGrade = emptyMap()
+                        difficultyMetersByGrade = emptyMap(),
+                        routeEdit = nextEdit.takeUnless { it.isEmpty }
                     )
                 } else {
                     item
@@ -581,13 +605,37 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             original == null || originalRoute == null -> RouteEditOutcome.Refused(RouteEditRefusal.NO_ORIGINAL)
             else -> {
                 originalRoutesByHike.remove(hikeId)
+                val previousEdit = routeEditsByHike[hikeId]
                 val restoredEdit = RouteEdit(
+                    assembly = previousEdit?.assembly?.asSaved,
                     notOnFoot = original.notOnFoot?.copy(isChecked = true),
                     lineRevision = TrailWalkRecord.routeRevision(originalRoute)
                 )
-                if (restoredEdit.isEmpty) routeEditsByHike.remove(hikeId) else routeEditsByHike[hikeId] = restoredEdit
-                restoreRevertedHikeAndWalk(hikeId, original, originalRoute)
+                val persistedEdit = restoredEdit.takeUnless { it.isEmpty }
+                if (persistedEdit == null) routeEditsByHike.remove(hikeId) else routeEditsByHike[hikeId] = persistedEdit
+                restoreRevertedHikeAndWalk(hikeId, original, originalRoute, persistedEdit)
                 RouteEditOutcome.Saved(originalRoute)
+            }
+        }
+    }
+
+    override suspend fun markRouteChecksLooked(
+        hikeId: HikeId,
+        expectedCurrentRoute: List<RouteCoordinate>,
+        expectedEdit: RouteEdit
+    ): RouteEditOutcome {
+        val forcedRefusal = nextRouteEditRefusal?.also { nextRouteEditRefusal = null }
+        val hike = hikesState.value.firstOrNull { it.id == hikeId }
+        val stored = routeEditsByHike[hikeId] ?: hike?.routeEdit
+        return when {
+            forcedRefusal != null -> RouteEditOutcome.Refused(forcedRefusal)
+            hike == null || hike.route != expectedCurrentRoute || stored != expectedEdit ->
+                RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED)
+            else -> {
+                val looked = stored.looked
+                routeEditsByHike[hikeId] = looked
+                hikesState.update { list -> list.map { if (it.id == hikeId) it.copy(routeEdit = looked) else it } }
+                RouteEditOutcome.Saved(hike.route)
             }
         }
     }
@@ -595,7 +643,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     private fun restoreRevertedHikeAndWalk(
         hikeId: HikeId,
         original: RouteEdit.Original,
-        originalRoute: List<RouteCoordinate>
+        originalRoute: List<RouteCoordinate>,
+        restoredEdit: RouteEdit?
     ) {
         val stats = HikeRouteStatistics.from(original.distanceMeters, originalRoute)
         hikesState.update { list ->
@@ -607,7 +656,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                         dateEpochMillis = original.dateEpochMillis,
                         route = originalRoute,
                         surfaceMetersByCategory = emptyMap(),
-                        difficultyMetersByGrade = emptyMap()
+                        difficultyMetersByGrade = emptyMap(),
+                        routeEdit = restoredEdit
                     )
                 } else {
                     item
@@ -774,6 +824,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         prepared: PreparedRecording,
         existing: Hike?
     ): Hike {
+        val initialEdit = RouteEdit(assembly = prepared.assembly, notOnFoot = prepared.notOnFoot)
+            .takeUnless { it.isEmpty }
+        if (initialEdit != null) routeEditsByHike[hikeId] = initialEdit else routeEditsByHike.remove(hikeId)
+        if (prepared.rawRoute.isNotEmpty()) {
+            rawRoutesByHike[hikeId] = prepared.rawRoute
+        } else {
+            rawRoutesByHike.remove(hikeId)
+        }
         val finalized = Hike(
             id = hikeId,
             title = HikeTitle.bounded(title).orEmpty().ifBlank { "Hike" },
@@ -788,7 +846,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             isRecording = false,
             route = prepared.route,
             places = existing?.places.orEmpty(),
-            photos = existing?.photos.orEmpty()
+            photos = existing?.photos.orEmpty(),
+            routeEdit = initialEdit
         )
         hikesState.update { list -> list.filterNot { it.id == hikeId } + finalized }
         localStateMap.update { map ->

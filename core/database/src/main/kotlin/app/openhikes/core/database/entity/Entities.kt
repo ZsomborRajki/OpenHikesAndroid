@@ -72,6 +72,40 @@ data class HikeOriginalRouteChunkEntity(
 }
 
 @Entity(
+    tableName = "hike_raw_route_chunks",
+    primaryKeys = ["hike_id", "chunk_index"],
+    foreignKeys = [
+        ForeignKey(
+            entity = HikeEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["hike_id"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["hike_id"])]
+)
+data class HikeRawRouteChunkEntity(
+    @ColumnInfo(name = "hike_id") val hikeId: String,
+    @ColumnInfo(name = "chunk_index") val chunkIndex: Int,
+    @ColumnInfo(name = "chunk_blob", typeAffinity = ColumnInfo.BLOB) val chunkBlob: ByteArray
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is HikeRawRouteChunkEntity) return false
+        return hikeId == other.hikeId &&
+            chunkIndex == other.chunkIndex &&
+            chunkBlob.contentEquals(other.chunkBlob)
+    }
+
+    override fun hashCode(): Int {
+        var result = hikeId.hashCode()
+        result = 31 * result + chunkIndex
+        result = 31 * result + chunkBlob.contentHashCode()
+        return result
+    }
+}
+
+@Entity(
     tableName = "hike_route_chunks",
     primaryKeys = ["hike_id", "chunk_index"],
     foreignKeys = [

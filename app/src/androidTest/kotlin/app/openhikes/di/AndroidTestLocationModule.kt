@@ -1,19 +1,23 @@
 package app.openhikes.di
 
 import android.content.Context
+import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DevicePowerMonitor
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NotificationPoster
+import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
 import app.openhikes.core.location.di.LocationHardwareModule
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.testing.android.FakeBarometerFeed
 import app.openhikes.core.testing.android.FakeDevicePowerMonitor
 import app.openhikes.core.testing.android.FakeJunctionVoice
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMotionFeed
 import app.openhikes.core.testing.android.FakeNotificationPoster
+import app.openhikes.core.testing.android.FakeRecordingDistanceEvidenceSource
 import app.openhikes.core.testing.android.FakeRecordingServiceBridge
 import dagger.Binds
 import dagger.Module
@@ -40,6 +44,14 @@ interface AndroidTestLocationModule {
     @Binds
     @Singleton
     fun bindMotionFeed(impl: FakeMotionFeed): MotionFeed
+
+    @Binds
+    @Singleton
+    fun bindBarometerFeed(impl: FakeBarometerFeed): BarometerFeed
+
+    @Binds
+    @Singleton
+    fun bindDistanceEvidenceSource(impl: FakeRecordingDistanceEvidenceSource): RecordingDistanceEvidenceSource
 
     @Binds
     @Singleton

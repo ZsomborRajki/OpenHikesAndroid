@@ -23,6 +23,7 @@ enum class RouteTrimHandle {
 @Serializable
 data class RouteEdit(
     val original: Original? = null,
+    val assembly: RouteAssembly? = null,
     val trimStartMeters: Double? = null,
     val trimEndMeters: Double? = null,
     val trimEndPauses: Int? = null,
@@ -103,7 +104,29 @@ data class RouteEdit(
         get() = RouteTrim.EndPauses(trimEndPauses ?: 0)
 
     val isEmpty: Boolean
-        get() = original == null && trimRange == null && notOnFoot == null && steps.isEmpty()
+        get() = original == null && assembly == null && trimRange == null && notOnFoot == null && steps.isEmpty()
+
+    val uncheckedCount: Int
+        get() = assembly?.uncheckedCount ?: 0
+
+    val uncheckedNotOnFoot: NotOnFoot?
+        get() = notOnFoot?.takeIf { !it.isChecked }
+
+    /**
+     * Whether Hike Detail should show the *Check Route* notice for unreviewed matcher sections
+     * or non-walked route ends.
+     */
+    val isOwedALook: Boolean
+        get() = uncheckedCount > 0 || uncheckedNotOnFoot != null
+
+    /**
+     * Marks every matcher section and non-walked end as looked at without altering the route.
+     */
+    val looked: RouteEdit
+        get() = copy(
+            assembly = assembly?.looked,
+            notOnFoot = notOnFoot?.copy(isChecked = true)
+        )
 
     /**
      * Whether this edit record still describes [line] rather than an older version replaced externally.
@@ -124,10 +147,20 @@ data class RouteEdit(
 data class RouteEditSources(
     val current: List<RouteCoordinate>,
     val saved: List<RouteCoordinate> = current,
+    val raw: List<RouteCoordinate> = emptyList(),
     val edit: RouteEdit? = null,
     val isMissingOriginal: Boolean = false,
     val isUnreadable: Boolean = false
-)
+) {
+    val isMissingTrace: Boolean
+        get() = edit?.assembly?.let { !it.isDrawable(raw) } ?: false
+
+    fun whole(assembly: RouteAssembly? = edit?.assembly): RouteAssembly.Line =
+        assembly?.line(saved = saved, raw = raw) ?: RouteAssembly.Line(route = saved)
+
+    fun choices(check: RouteCheck): List<RouteCheck.Choice> =
+        check.availableChoices.filter { RouteAssembly.canDraw(choice = it, check = check, raw = raw) }
+}
 
 /**
  * Why a route edit operation could not complete.
@@ -163,6 +196,7 @@ data class EditedLine(
     val end: ClockEnd,
     val cuts: Cuts,
     val steps: List<RouteStep>,
+    val assembly: RouteAssembly? = null,
     val notOnFoot: RouteEdit.NotOnFoot?
 ) {
     data class Cuts(
@@ -204,6 +238,7 @@ data class EditedLine(
             cuts: Cuts,
             replacing: List<RouteCoordinate>,
             cutBefore: Set<RouteTrimHandle> = emptySet(),
+            assembly: RouteAssembly? = null,
             steps: Steps = Steps(),
             recordedBefore: Double? = null
         ): EditedLine? {
@@ -245,6 +280,7 @@ data class EditedLine(
                 ),
                 cuts = cuts,
                 steps = steps.made,
+                assembly = assembly,
                 notOnFoot = RouteEdit.NotOnFoot.from(
                     ends = RouteCarriedEnds.found(kept),
                     isChecked = true

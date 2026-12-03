@@ -48,6 +48,7 @@ fun RouteEditRoute(
         onBack = onBack,
         onSave = { viewModel.onSave(onDone) },
         onConfirmRevert = { viewModel.onConfirmRevert(onDone) },
+        onConfirmChecks = { shownRevision -> viewModel.onConfirmChecks(shownRevision, onDone) },
         onAction = viewModel::onAction,
         modifier = modifier
     )
@@ -56,6 +57,7 @@ fun RouteEditRoute(
 /**
  * Stateless Edit Route screen used by runtime, previews, screenshot tests, and unit UI tests.
  */
+@Suppress("LongParameterList")
 @Composable
 fun RouteEditScreen(
     uiState: RouteEditUiState,
@@ -64,6 +66,7 @@ fun RouteEditScreen(
     onConfirmRevert: () -> Unit,
     onAction: (RouteEditAction) -> Unit,
     modifier: Modifier = Modifier,
+    onConfirmChecks: (Int) -> Unit = {},
     rangeStateFlow: StateFlow<RouteTrimRangeState> = EmptyRangeFlow
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -71,6 +74,7 @@ fun RouteEditScreen(
         RouteEditBodyList(
             uiState = uiState,
             rangeStateFlow = rangeStateFlow,
+            onConfirmChecks = onConfirmChecks,
             onAction = onAction,
             modifier = Modifier
                 .weight(1f)
@@ -95,6 +99,7 @@ fun RouteEditScreen(
 private fun RouteEditBodyList(
     uiState: RouteEditUiState,
     rangeStateFlow: StateFlow<RouteTrimRangeState>,
+    onConfirmChecks: (Int) -> Unit,
     onAction: (RouteEditAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -120,29 +125,12 @@ private fun RouteEditBodyList(
             )
         }
         if (uiState.profile != null) {
-            item(key = "figures") {
-                RouteTrimFiguresStrip(rangeStateFlow, uiState.distanceUnit, uiState.isSelectingStretch)
-            }
-            if (uiState.leadingCarriedOfferMeters != null || uiState.trailingCarriedOfferMeters != null) {
-                item(key = "not_on_foot") {
-                    NotOnFootOffersCard(
-                        leadingMeters = uiState.leadingCarriedOfferMeters,
-                        trailingMeters = uiState.trailingCarriedOfferMeters,
-                        distanceUnit = uiState.distanceUnit,
-                        onRemoveStart = { onAction(RouteEditAction.RemoveCarriedStart) },
-                        onRemoveEnd = { onAction(RouteEditAction.RemoveCarriedEnd) }
-                    )
-                }
-            }
-            item(key = "steps") { RouteStepsCard(uiState = uiState, onAction = onAction) }
-            if (uiState.hasOriginal) {
-                item(key = "revert") {
-                    RevertToOriginalCard(
-                        enabled = !uiState.isSaving,
-                        onRequestRevert = { onAction(RouteEditAction.RequestRevert) }
-                    )
-                }
-            }
+            addRouteEditLoadedItems(
+                uiState = uiState,
+                rangeStateFlow = rangeStateFlow,
+                onConfirmChecks = onConfirmChecks,
+                onAction = onAction
+            )
         }
         item(key = "footnote") {
             Text(
@@ -150,6 +138,57 @@ private fun RouteEditBodyList(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+    }
+}
+
+private fun androidx.compose.foundation.lazy.LazyListScope.addRouteEditLoadedItems(
+    uiState: RouteEditUiState,
+    rangeStateFlow: StateFlow<RouteTrimRangeState>,
+    onConfirmChecks: (Int) -> Unit,
+    onAction: (RouteEditAction) -> Unit
+) {
+    item(key = "figures") {
+        RouteTrimFiguresStrip(rangeStateFlow, uiState.distanceUnit, uiState.isSelectingStretch)
+    }
+    if (uiState.leadingCarriedOfferMeters != null || uiState.trailingCarriedOfferMeters != null) {
+        item(key = "not_on_foot") {
+            NotOnFootOffersCard(
+                leadingMeters = uiState.leadingCarriedOfferMeters,
+                trailingMeters = uiState.trailingCarriedOfferMeters,
+                distanceUnit = uiState.distanceUnit,
+                onRemoveStart = { onAction(RouteEditAction.RemoveCarriedStart) },
+                onRemoveEnd = { onAction(RouteEditAction.RemoveCarriedEnd) }
+            )
+        }
+    }
+    item(key = "steps") { RouteStepsCard(uiState = uiState, onAction = onAction) }
+    if (uiState.checks.isNotEmpty() && !uiState.isSelectingStretch) {
+        item(key = "checks") {
+            RouteChecksCard(
+                checks = uiState.checks,
+                distanceUnit = uiState.distanceUnit,
+                enabled = uiState.canMakeSteps,
+                lockedBySteps = uiState.hasSteps,
+                onFocusCheck = { id -> onAction(RouteEditAction.FocusCheck(id)) },
+                onChooseCheck = { id, choice -> onAction(RouteEditAction.ChooseCheck(id, choice)) }
+            )
+        }
+    }
+    if (uiState.isOwedALook && !uiState.hasChanges && !uiState.isSelectingStretch) {
+        item(key = "looks_good") {
+            RouteLooksGoodButton(
+                enabled = !uiState.isSaving && uiState.canMakeSteps,
+                onClick = { onConfirmChecks(uiState.sourcesRevision) }
+            )
+        }
+    }
+    if (uiState.hasOriginal) {
+        item(key = "revert") {
+            RevertToOriginalCard(
+                enabled = !uiState.isSaving,
+                onRequestRevert = { onAction(RouteEditAction.RequestRevert) }
             )
         }
     }

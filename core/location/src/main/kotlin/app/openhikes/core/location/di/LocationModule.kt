@@ -4,13 +4,16 @@ import android.content.Context
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
 import app.openhikes.core.location.AndroidJunctionVoice
 import app.openhikes.core.location.AndroidLocationFeed
 import app.openhikes.core.location.AndroidNotificationPoster
 import app.openhikes.core.location.AndroidRecordingServiceBridge
+import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DefaultMotionFeed
 import app.openhikes.core.location.DefaultRecordingController
+import app.openhikes.core.location.DefaultRecordingDistanceEvidenceSource
 import app.openhikes.core.location.DefaultTrailJunctionProvider
 import app.openhikes.core.location.DefaultTrailWalkController
 import app.openhikes.core.location.DevicePowerMonitor
@@ -19,6 +22,7 @@ import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.MotionFeed
 import app.openhikes.core.location.NotificationPoster
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.TrailJunctionProvider
@@ -87,6 +91,16 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindMotionFeed(impl: DefaultMotionFeed): MotionFeed
+
+    @Binds
+    @Singleton
+    internal abstract fun bindBarometerFeed(impl: AndroidBarometerFeed): BarometerFeed
+
+    @Binds
+    @Singleton
+    internal abstract fun bindDistanceEvidenceSource(
+        impl: DefaultRecordingDistanceEvidenceSource
+    ): RecordingDistanceEvidenceSource
 
     @Binds
     @Singleton

@@ -13,6 +13,7 @@ import app.openhikes.core.model.TrailGraphCorridor
 import app.openhikes.core.model.TrailGraphIndex
 import app.openhikes.core.model.TrailGraphLegRouter
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailLegAnswerCache
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegGap
@@ -107,6 +108,15 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
             fixtureName != null -> loadFixture(fixtureName)
             config.isUiTesting -> null
             else -> assembleCachedOnly(runs, marginMeters)
+        }
+    }
+
+    override suspend fun prefetchAround(coordinate: GeoCoordinate) {
+        val config = launchConfigHolder.current.value
+        if (config.isUiTesting || config.trailGraphFixtureName != null) return
+        val region = TrailGraphSquareGrid.regionContaining(coordinate)
+        if (routingSquareDataSource.readCachedRegion(region) == null) {
+            routingSquareDataSource.readRegion(region)
         }
     }
 

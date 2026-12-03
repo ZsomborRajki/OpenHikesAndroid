@@ -17,33 +17,27 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 15 complete (Community — Curated OSM Trails &
-> Wikimedia Commons Photos: pure-JVM `CommunityIdentity`, `CommunityOrigin`,
-> `CommunityListing`, `CuratedTrail`, `CuratedTrailFacts`, `TrailWaymark`,
-> `CuratedTrailNotice`/`Outage`/`Outcome`, `TrailCellGrid`, `CuratedTrailQuery`,
-> `CuratedTrailAssembler`, `CommunityQueryPolicy`, `CommonsTrailPhoto`,
-> `CommonsTrailPhotos`, `CommonsAreaPhotos`, `CommonsAreaPhotoGroup`,
-> `PhotoCreditPlacement`, `OHTC` v1 `TrailCellFile` decoder,
-> `CuratedTrailOverpassDecoder`, `CuratedTrailTags`, `CommonsDate`, and
-> `CommonsPhotoQuery` across `:core:model` & `:core:common`; Room v7
-> `imported_from_listing_id` + index in `:core:database`; shared
-> `OverpassRetryDeadline`, offline-country `-trails-<build>.pmtiles` + R2
-> `trails-<build>/11/<col>/<row>.bin` `HttpTrailCellDataSource` + ≤40 km
-> `HttpOverpassCuratedTrailDataSource`, and single-flight `CommonsRequestGate` +
-> `HttpCommonsPhotoSource` in `:core:network`; offline-first
-> `OfflineFirstCuratedTrailSource`, `LaunchAwareCuratedTrailSource` /
-> `LaunchAwareCommonsPhotoSource`, `CommunityStagingManager`, and transactional
-> `CommunityImportStore` with partial-photo retry in `:core:data`; MapLibre
-> Community trail lines, head pins, area Commons photo pins/clusters, and
-> `PendingTrailPlanDestination` handoff to Trail Maker across `:core:map` &
-> `:feature:trailmaker`; `:feature:community` browse list, trail preview (with
-> Copernicus DEM enrichment, trail analysis, Commons photo strip, and one-tap
-> import), dark full-screen Commons photo viewer, area photo detail (*Plan a
-> Trail Here*) and cluster grid, plus Material 3 Expressive *My Hikes* /
-> *Community* segmented home shell and *Search This Area* / dismissible notice
-> overlay in `:app`; verified with Tier 1/2, Robolectric journey, and Compose
+> **Repository status:** Phase 16 complete (Recording Trail Matching, Barometric
+> Elevation & Route Review: pure-JVM HMM Viterbi `TrailMatcher`,
+> `TrailMatcherRouting` with Yen’s k-shortest paths, `TrailMatcherLegs`,
+> `RecordingElevationFilter` slow GPS-anchored barometric fusion,
+> `RecordingTrailContext`, `RecordingTrailNames`, `RouteReviewSection`,
+> reversible `RouteAssembly` / `RouteCheck`, `RouteTrimLine` piece-aware handle
+> anchor mapping, `RecordingPreparation.prepareForSave`, and trail/loop-aware
+> grapheme-safe `RecordingTitle` across `:core:model` & `:core:common`; Room v8
+> `hike_raw_route_chunks` table & DAO in `:core:database`; atomic raw-route &
+> `RouteEdit(assembly, notOnFoot)` persistence, `ArchiveTrailGraphProvider.prefetchAround`,
+> and `HikeRepository.markRouteChecksLooked` in `:core:data`; `AndroidBarometerFeed`
+> (`Sensor.TYPE_PRESSURE`), `RecordingDistanceEvidenceSource`, sliding-window
+> `RecordingLiveTrailMatcher`, barometric auto-pause gating, and non-blocking
+> Stop-time gap-corridor assembly in `:core:location`; live trail context banner
+> (`RecordingTrailLine`) in `:feature:recording`; *Check Route* notice card
+> (`HikeRouteCheckNoticeCard`) in `:feature:hikes`; focused check dashed stretch
+> overlay in `:core:map`; and *Sections to Check* (`RouteChecksCard`) + *Looks
+> Good* (`RouteLooksGoodButton`) reversible Trail / GPS / Alternative review in
+> `:feature:routeedit`, verified with Tier 1/2, Robolectric journey, and Compose
 > screenshot tests).
-> Phases 0–15 are complete.
+> Phases 0–16 are complete.
 
 ---
 

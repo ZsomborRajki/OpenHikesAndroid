@@ -201,6 +201,28 @@ object TrailGraphSquareGrid {
             else -> 0.0
         }
     }
+
+    /**
+     * Center coordinates of the up-to-eight slippy-map regions surrounding the one containing
+     * [coordinate], clamping latitude rows and wrapping longitude columns across the antimeridian.
+     */
+    fun neighboringRegionCenters(coordinate: GeoCoordinate, zoom: Int = REGION_ZOOM): List<GeoCoordinate> {
+        val region = regionContaining(coordinate, zoom)
+        val count = tilesPerSide(zoom)
+        val neighbors = ArrayList<GeoCoordinate>(NEIGHBOR_COUNT)
+        for (deltaY in -1..1) {
+            val row = region.y + deltaY
+            if (row !in 0 until count) continue
+            for (deltaX in -1..1) {
+                if (deltaX == 0 && deltaY == 0) continue
+                val wrappedX = Math.floorMod(region.x + deltaX, count)
+                neighbors.add(TrailGraphRegion(zoom = zoom, x = wrappedX, y = row).toTileAddress().centerCoordinate())
+            }
+        }
+        return neighbors
+    }
+
+    private const val NEIGHBOR_COUNT = 8
 }
 
 /**
@@ -210,7 +232,25 @@ object TrailGraphSquareGrid {
 object TrailGraphCorridor {
     const val SAMPLING_INTERVAL_METERS = 2_000.0
     const val MAXIMUM_SAMPLES_PER_GAP = 32
+    const val MAXIMUM_GAP_REGIONS = 8
     const val MAXIMUM_REGIONS = 12
+
+    /**
+     * Interior sample coordinates along stretches where [points] lost GPS fixes ([TrailMatcher.isGap]),
+     * empty for continuous walks so normal Stops trigger zero extra graph downloads.
+     */
+    fun gapBridgingCoordinates(points: List<RecordingPoint>): List<GeoCoordinate> {
+        if (points.size < 2) return emptyList()
+        val result = ArrayList<GeoCoordinate>()
+        for (index in 1 until points.size) {
+            val previous = points[index - 1]
+            val current = points[index]
+            if (TrailMatcher.isGap(previous, current)) {
+                result.addAll(samples(previous.coordinate, current.coordinate))
+            }
+        }
+        return result
+    }
 
     fun samples(from: GeoCoordinate, to: GeoCoordinate): List<GeoCoordinate> {
         val distance = RouteGeometry.distanceMeters(from, to)
@@ -503,4 +543,10 @@ interface TrailGraphProvider {
      */
     suspend fun cachedGraphOnlyForRuns(runs: List<List<GeoCoordinate>>, marginMeters: Double = 0.0): TrailGraph? =
         cachedGraphOnly(runs.flatten())
+
+    /**
+     * Best-effort prefetch of the routing region containing [coordinate] onto disk cache so live
+     * trail matching and gap bridging have graphs ready before signal drops.
+     */
+    suspend fun prefetchAround(coordinate: GeoCoordinate) = Unit
 }
