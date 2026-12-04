@@ -36,10 +36,14 @@ internal fun openHikesMapRequestHeaders(url: String, userAgent: String): Map<Str
 
 /**
  * Configures MapLibre Compose's process-default runtime once before the first map instance is
- * created so live raster/style requests carry the OpenHikes `User-Agent`.
+ * created so live raster/style requests carry the OpenHikes `User-Agent` and `openhikes-relief://`
+ * terrain tiles resolve in-process via [reliefResourceProvider].
  */
 @Singleton
-class MapRuntimeConfigurator @Inject constructor(private val buildInfo: AppBuildInfo) {
+class MapRuntimeConfigurator @Inject internal constructor(
+    private val buildInfo: AppBuildInfo,
+    private val reliefResourceProvider: OpenHikesReliefResourceProvider
+) {
     private val configured = AtomicBoolean(false)
 
     fun ensureConfigured() {
@@ -50,6 +54,7 @@ class MapRuntimeConfigurator @Inject constructor(private val buildInfo: AppBuild
                 requestInterceptor = MapRequestInterceptor(
                     headers = { request -> openHikesMapRequestHeaders(request.url, userAgent) }
                 )
+                resourceProvider = reliefResourceProvider
             }
         }
     }

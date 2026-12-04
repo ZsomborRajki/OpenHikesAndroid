@@ -31,6 +31,7 @@ import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapRouteOverlay
 import app.openhikes.core.map.MapWalkCoverageOverlay
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.MapChromeUiState
@@ -57,11 +58,33 @@ fun ShellLandscapePhonePreview() {
 @Preview(name = "Shell Expanded Tablet Dark", showBackground = true, widthDp = 1024, heightDp = 768)
 @Composable
 fun ShellExpandedTabletDarkPreview() {
-    ShellPreviewHost(widthDp = 1024f, heightDp = 768f, darkTheme = true)
+    ShellPreviewHost(
+        widthDp = 1024f,
+        heightDp = 768f,
+        darkTheme = true,
+        mapStyleId = MapStyleId.OPENHIKES_DARK
+    )
+}
+
+@PreviewTest
+@Preview(name = "Shell Light Phone Dark Terrain Map", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun ShellLightPhoneTerrainDarkPreview() {
+    ShellPreviewHost(
+        widthDp = 411f,
+        heightDp = 891f,
+        darkTheme = false,
+        mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK
+    )
 }
 
 @Composable
-private fun ShellPreviewHost(widthDp: Float, heightDp: Float, darkTheme: Boolean) {
+private fun ShellPreviewHost(
+    widthDp: Float,
+    heightDp: Float,
+    darkTheme: Boolean,
+    mapStyleId: String = MapStyleId.OPENHIKES
+) {
     val previewRenderer = remember {
         object : TrailMapRenderer {
             @Composable
@@ -127,7 +150,7 @@ private fun ShellPreviewHost(widthDp: Float, heightDp: Float, darkTheme: Boolean
                     simulatesOffline = true
                 ),
                 windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(widthDp, heightDp),
-                chromeUiState = MapChromeUiState(),
+                chromeUiState = MapChromeUiState(overlayState = MapOverlayState(mapStyleId = mapStyleId)),
                 searchQueryState = searchQueryState,
                 initialCameraState = MapCameraState(),
                 pendingCameraCommand = null,

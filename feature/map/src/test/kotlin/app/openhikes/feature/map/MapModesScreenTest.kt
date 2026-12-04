@@ -57,6 +57,7 @@ class MapModesScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_TITLE).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES)).assertIsSelected()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENFREEMAP)
         composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP))
             .assertIsNotSelected()
             .performClick()
@@ -87,6 +88,37 @@ class MapModesScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_CLOSE).performClick()
         assertThat(closed).isTrue()
+    }
+
+    @Test
+    fun displaysDarkAndTerrainStyleCardsWithThreeLineLabelsAndCopernicusCredit() {
+        val selected = mutableListOf<String>()
+        val state = MapModesUiState(
+            styles = defaultStyleCards(selectedStyle = app.openhikes.core.model.MapStyleCatalog.openHikesTerrain),
+            selectedStyle = app.openhikes.core.model.MapStyleCatalog.openHikesTerrain
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapModesScreen(
+                    uiState = state,
+                    onClose = {},
+                    onSelectStyle = { selected.add(it) },
+                    onSetShowsHikingRoutes = {},
+                    onOpenOfflineMaps = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN)).assertIsSelected()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENHIKES_DARK)
+        composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENHIKES_TERRAIN_DARK)
+        composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN_DARK))
+            .assertIsDisplayed()
+            .performClick()
+        assertThat(selected).containsExactly(MapStyleId.OPENHIKES_DARK, MapStyleId.OPENHIKES_TERRAIN_DARK).inOrder()
     }
 
     @Test

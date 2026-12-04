@@ -1,8 +1,10 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.OpenHikesVectorPaletteId
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 import org.maplibre.compose.style.BaseStyle
@@ -16,6 +18,8 @@ class MapStylePlanTest {
             hasLoadedRemoteStyle = false
         )
         assertThat(offlinePlan.usesOpenHikesVector).isTrue()
+        assertThat(offlinePlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.CARTO_LIGHT)
+        assertThat(offlinePlan.reliefStyle).isNull()
         assertThat(offlinePlan.baseStyle).isEqualTo(BaseStyle.Empty)
         assertThat(offlinePlan.baseRasterTileUrl).isNull()
         assertThat(offlinePlan.hikingRoutesTileUrl).isNull()
@@ -27,6 +31,36 @@ class MapStylePlanTest {
         )
         assertThat(onlinePlan.usesOpenHikesVector).isTrue()
         assertThat(onlinePlan.hikingRoutesTileUrl).isEqualTo(WAYMARKED_HIKING_TILES_URL)
+    }
+
+    @Test
+    fun openHikesDarkTerrainAndTerrainDarkResolvePalettesAndReliefStyles() {
+        val darkPlan = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_DARK, showsHikingRoutes = false),
+            allowRemoteRequests = false,
+            hasLoadedRemoteStyle = false
+        )
+        assertThat(darkPlan.usesOpenHikesVector).isTrue()
+        assertThat(darkPlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.DARK)
+        assertThat(darkPlan.reliefStyle).isNull()
+
+        val terrainPlan = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN, showsHikingRoutes = true),
+            allowRemoteRequests = false,
+            hasLoadedRemoteStyle = false
+        )
+        assertThat(terrainPlan.usesOpenHikesVector).isTrue()
+        assertThat(terrainPlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.TERRAIN_LIGHT)
+        assertThat(terrainPlan.reliefStyle).isEqualTo(MapReliefStyle.LIGHT)
+
+        val terrainDarkPlan = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK, showsHikingRoutes = false),
+            allowRemoteRequests = true,
+            hasLoadedRemoteStyle = false
+        )
+        assertThat(terrainDarkPlan.usesOpenHikesVector).isTrue()
+        assertThat(terrainDarkPlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.DARK)
+        assertThat(terrainDarkPlan.reliefStyle).isEqualTo(MapReliefStyle.DARK)
     }
 
     @Test

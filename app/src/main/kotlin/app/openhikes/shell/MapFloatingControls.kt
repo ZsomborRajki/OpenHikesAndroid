@@ -1,6 +1,7 @@
 package app.openhikes.shell
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,10 +50,12 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapAttributionCredit
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 
@@ -107,7 +110,73 @@ fun MapFloatingControls(
     } else {
         safePadding.calculateStartPadding(layoutDirection) + ControlsEdgePadding
     }
+    val chromeDarkTheme = MapStyleCatalog.style(overlayState.mapStyleId)
+        .chrome
+        .resolveDarkTheme(isSystemInDarkTheme())
 
+    OpenHikesMapChromeTheme(darkTheme = chromeDarkTheme) {
+        MapFloatingChromeBox(
+            shellLayout = shellLayout,
+            sheetDetent = sheetDetent,
+            sheetTopOffsetProvider = sheetTopOffsetProvider,
+            sidePanelEdge = sidePanelEdge,
+            topStartPadding = topStartPadding,
+            safePadding = safePadding,
+            layoutDirection = layoutDirection,
+            overlayState = overlayState,
+            isMapModesOpen = isMapModesOpen,
+            isRecordingActive = isRecordingActive,
+            showTrailMakerButton = showTrailMakerButton,
+            walkChrome = walkChrome,
+            placesChrome = placesChrome,
+            photosChrome = photosChrome,
+            communityChrome = communityChrome,
+            onOpenRecording = onOpenRecording,
+            onOpenTrailMaker = onOpenTrailMaker,
+            onOpenMapModes = onOpenMapModes,
+            onZoomIn = onZoomIn,
+            onZoomOut = onZoomOut,
+            onResetNorth = onResetNorth,
+            onOpenAttributionDialog = onOpenAttributionDialog,
+            modifier = modifier
+        )
+    }
+
+    if (showAttributionDialog) {
+        MapAttributionDialog(
+            attribution = overlayState.attribution,
+            onDismiss = onDismissAttributionDialog,
+            onOpenUrl = onOpenUrl
+        )
+    }
+}
+
+@Composable
+private fun MapFloatingChromeBox(
+    shellLayout: ShellLayout,
+    sheetDetent: SheetDetent,
+    sheetTopOffsetProvider: () -> Float,
+    sidePanelEdge: Dp,
+    topStartPadding: Dp,
+    safePadding: androidx.compose.foundation.layout.PaddingValues,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    overlayState: MapOverlayState,
+    isMapModesOpen: Boolean,
+    isRecordingActive: Boolean,
+    showTrailMakerButton: Boolean,
+    walkChrome: MapWalkChromeState,
+    placesChrome: MapPlacesChromeState,
+    photosChrome: MapPhotosChromeState,
+    communityChrome: MapCommunityChromeState,
+    onOpenRecording: () -> Unit,
+    onOpenTrailMaker: () -> Unit,
+    onOpenMapModes: () -> Unit,
+    onZoomIn: () -> Unit,
+    onZoomOut: () -> Unit,
+    onResetNorth: () -> Unit,
+    onOpenAttributionDialog: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Box(modifier = modifier.fillMaxSize()) {
         val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding
         WalkChromeStack(
@@ -122,7 +191,6 @@ fun MapFloatingControls(
             topStartPadding = topStartPadding,
             topPadding = topPadding
         )
-
         MapActionToolbar(
             isMapModesOpen = isMapModesOpen,
             isRecordingActive = isRecordingActive,
@@ -142,7 +210,6 @@ fun MapFloatingControls(
                 .padding(safePadding)
                 .padding(ControlsEdgePadding)
         )
-
         MapFloatingAttribution(
             shellLayout = shellLayout,
             sheetDetent = sheetDetent,
@@ -152,14 +219,6 @@ fun MapFloatingControls(
             safeBottom = safePadding.calculateBottomPadding(),
             overlayState = overlayState,
             onOpenAttributionDialog = onOpenAttributionDialog
-        )
-    }
-
-    if (showAttributionDialog) {
-        MapAttributionDialog(
-            attribution = overlayState.attribution,
-            onDismiss = onDismissAttributionDialog,
-            onOpenUrl = onOpenUrl
         )
     }
 }
@@ -247,36 +306,31 @@ private fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding:
             .fillMaxWidth()
             .padding(start = topStartPadding, top = topPadding, end = WalkStackEndClearance)
     ) {
-        SearchAreaFloatingPill(pill = pill)
-    }
-}
-
-@Composable
-private fun SearchAreaFloatingPill(pill: MapSearchAreaPillState) {
-    FilledTonalButton(
-        onClick = pill.onSearchArea,
-        enabled = pill.isEnabled && !pill.isSearching,
-        shape = CircleShape,
-        modifier = Modifier
-            .defaultMinSize(minHeight = TouchTargetMinSize)
-            .testTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON)
-    ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.Search),
-            contentDescription = null,
+        FilledTonalButton(
+            onClick = pill.onSearchArea,
+            enabled = pill.isEnabled && !pill.isSearching,
+            shape = CircleShape,
             modifier = Modifier
-                .padding(end = 6.dp)
-                .size(DialogIconSize)
-        )
-        Text(
-            text = if (pill.isSearching) {
-                stringResource(R.string.map_search_area_searching)
-            } else {
-                stringResource(R.string.map_search_area_label)
-            },
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+                .defaultMinSize(minHeight = TouchTargetMinSize)
+                .testTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Search),
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .size(DialogIconSize)
+            )
+            Text(
+                text = if (pill.isSearching) {
+                    stringResource(R.string.map_search_area_searching)
+                } else {
+                    stringResource(R.string.map_search_area_label)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

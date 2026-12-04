@@ -446,6 +446,32 @@ class MapShellViewModelTest {
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 
+    @Test
+    fun chromeUiStatePropagatesTerrainAttributionAndDistanceUnit() = runTest {
+        val settingsRepo = FakeUserSettingsRepository(
+            initialSettings = app.openhikes.core.model.UserSettings(
+                mapStyleId = app.openhikes.core.model.MapStyleId.OPENHIKES_TERRAIN_DARK,
+                distanceUnit = app.openhikes.core.model.DistanceUnit.IMPERIAL,
+                showsHikingRoutes = false
+            )
+        )
+        val shellVm = createShellViewModel(
+            hikes = emptyList(),
+            claimCoordinator = MapClaimCoordinator(),
+            editOverlayState = RouteEditOverlayState(),
+            userSettingsRepository = settingsRepo
+        )
+        val job = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            shellVm.chromeUiState.collect {}
+        }
+        advanceUntilIdle()
+        val overlay = shellVm.chromeUiState.value.overlayState
+        assertThat(overlay.mapStyleId).isEqualTo(app.openhikes.core.model.MapStyleId.OPENHIKES_TERRAIN_DARK)
+        assertThat(overlay.distanceUnit).isEqualTo(app.openhikes.core.model.DistanceUnit.IMPERIAL)
+        assertThat(overlay.attribution.compactText).isEqualTo("© OpenStreetMap, ESA WorldCover, Copernicus")
+        job.cancel()
+    }
+
     private fun noOpTrailDraftHandler(): TrailDraftMapInteractionHandler = object : TrailDraftMapInteractionHandler {
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) = Unit
         override fun onTapStopPin(waypointId: String) = Unit

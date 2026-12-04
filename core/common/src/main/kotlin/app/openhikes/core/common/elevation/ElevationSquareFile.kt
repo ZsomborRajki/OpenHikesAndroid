@@ -5,6 +5,7 @@ import app.openhikes.core.common.routing.PackedFileException
 import app.openhikes.core.common.routing.PackedReader
 import app.openhikes.core.common.routing.PackedVarint
 import app.openhikes.core.model.ElevationSquareGrid
+import app.openhikes.core.model.ElevationSquarePosts
 import java.io.ByteArrayOutputStream
 
 /**
@@ -14,7 +15,8 @@ import java.io.ByteArrayOutputStream
  * residual from the plane through its west, north, and north-west neighbors, zigzag-encoded and
  * split into two byte planes (all low bytes followed by all high bytes) inside a [PackedEnvelope].
  */
-class ElevationSquareFile(val rows: Int, val columns: Int, val heights: ShortArray) {
+class ElevationSquareFile(override val rows: Int, override val columns: Int, override val heights: ShortArray) :
+    ElevationSquarePosts {
     init {
         require(rows > 0 && columns > 0 && heights.size == rows * columns) {
             "ElevationSquareFile must hold rows * columns posts"

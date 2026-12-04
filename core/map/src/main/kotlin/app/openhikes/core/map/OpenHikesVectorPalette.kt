@@ -1,0 +1,154 @@
+package app.openhikes.core.map
+
+import androidx.compose.ui.graphics.Color
+import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.ReliefContours
+
+/**
+ * Full cartographic color palette for OpenHikes's native MapLibre Compose vector styles.
+ *
+ * Mirrors iOS `VectorTilePalette.carto`, `VectorTileTerrainPalette`, and `VectorTileDarkPalette`
+ * so OpenHikes, OpenHikes Dark, OpenHikes Terrain, and OpenHikes Terrain Dark each render with
+ * deterministic colors independent of the device's system dark mode.
+ */
+internal data class OpenHikesVectorPalette(
+    val water: Color,
+    val earth: Color,
+    val forest: Color,
+    val meadow: Color,
+    val scrub: Color,
+    val bareRock: Color,
+    val glacier: Color,
+    val farmland: Color,
+    val landuse: Color,
+    val residential: Color,
+    val parks: Color,
+    val parksBorder: Color,
+    val buildings: Color,
+    val roadCasing: Color,
+    val roadSurface: Color,
+    val motorway: Color,
+    val trunkRoad: Color,
+    val primaryRoad: Color,
+    val secondaryRoad: Color,
+    val boundaries: Color,
+    val footpath: Color,
+    val track: Color,
+    val cycleway: Color,
+    val terrainLines: Color,
+    val contourLine: Color,
+    val contourPlainAlpha: Float,
+    val contourIndexAlpha: Float,
+    val poiHalo: Color,
+    val poiWater: Color,
+    val poiToilets: Color,
+    val poiBench: Color,
+    val poiShelter: Color,
+    val poiViewpoint: Color,
+    val poiParking: Color
+)
+
+/**
+ * Classic light OpenHikes cartography inspired by OpenStreetMap Carto.
+ */
+internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
+    water = Color(0xFFAAD3DF),
+    earth = Color(0xFFF2EFE9),
+    forest = Color(0xFFADD19E),
+    meadow = Color(0xFFCDEBB0),
+    scrub = Color(0xFFC8D7AB),
+    bareRock = Color(0xFFEEE5DC),
+    glacier = Color(0xFFDDECEC),
+    farmland = Color(0xFFEEF0D5),
+    landuse = Color(0xFFE7E2D3),
+    residential = Color(0xFFE0DFDF),
+    parks = Color(0xFFC8FACC),
+    parksBorder = Color(0xFF3E9448),
+    buildings = Color(0xFFD9D0C9),
+    roadCasing = Color(0xFFBBBBBB),
+    roadSurface = Color(0xFFFFFFFF),
+    motorway = Color(0xFFE892A2),
+    trunkRoad = Color(0xFFF9B29C),
+    primaryRoad = Color(0xFFFCD6A4),
+    secondaryRoad = Color(0xFFF7FABF),
+    boundaries = Color(0xFF8D618B),
+    footpath = Color(0xFFD96B5C),
+    track = Color(0xFF996600),
+    cycleway = Color(0xFF3355CC),
+    terrainLines = Color(0xFF8B8175),
+    contourLine = Color(0xFF8C6A4A),
+    contourPlainAlpha = ReliefContours.Look.LIGHT.plainAlpha,
+    contourIndexAlpha = ReliefContours.Look.LIGHT.indexAlpha,
+    poiHalo = Color(0xF0FFFFFF),
+    poiWater = Color(0xFF0565BF),
+    poiToilets = Color(0xFF5D4B7A),
+    poiBench = Color(0xFF734A08),
+    poiShelter = Color(0xFF8C4A27),
+    poiViewpoint = Color(0xFF0C8416),
+    poiParking = Color(0xFF0092DA)
+)
+
+/**
+ * Pale-ground terrain cartography matching iOS `VectorTileTerrainPalette` so hillshading and brown
+ * contour lines carry the visual weight while woods remain green in shadow and rock stays bare.
+ */
+internal val OpenHikesTerrainLightPalette = OpenHikesCartoLightPalette.copy(
+    earth = Color(0xFFF4F3EC),
+    forest = Color(0xFFCFE4C3),
+    meadow = Color(0xFFE3F0D2),
+    scrub = Color(0xFFDCE6C8),
+    bareRock = Color(0xFFEEE9E3),
+    glacier = Color(0xFFE6F1F1),
+    farmland = Color(0xFFF1F2E2),
+    landuse = Color(0xFFECEBE2),
+    residential = Color(0xFFE9E8E6),
+    parks = Color(0xFFDBF5DC)
+)
+
+/**
+ * Night-tuned dark cartography matching iOS `VectorTileDarkPalette` (shared by OpenHikes Dark and
+ * OpenHikes Terrain Dark): dark near-neutral ground, water lighter than land so streams remain
+ * legible across wooded slopes, cased dark roads, and pale warm-brown contours.
+ */
+internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
+    water = Color(0xFF215275),
+    earth = Color(0xFF1C1E20),
+    forest = Color(0xFF1B3423),
+    meadow = Color(0xFF2C4328),
+    scrub = Color(0xFF2A3823),
+    bareRock = Color(0xFF2C2927),
+    glacier = Color(0xFF35444A),
+    farmland = Color(0xFF24261D),
+    landuse = Color(0xFF262A27),
+    residential = Color(0xFF27282A),
+    parks = Color(0xFF1F3B2C),
+    parksBorder = Color(0xFF42A650),
+    buildings = Color(0xFF383532),
+    roadCasing = Color(0xFF0E0F11),
+    roadSurface = Color(0xFF4D5157),
+    motorway = Color(0xFF93405A),
+    trunkRoad = Color(0xFF9B5338),
+    primaryRoad = Color(0xFF86662B),
+    secondaryRoad = Color(0xFF70733A),
+    boundaries = Color(0xFFB383B1),
+    footpath = Color(0xFFF28470),
+    track = Color(0xFFC99E4C),
+    cycleway = Color(0xFF7089FF),
+    terrainLines = Color(0xFF7B7E82),
+    contourLine = Color(0xFFB89B7C),
+    contourPlainAlpha = ReliefContours.Look.DARK.plainAlpha,
+    contourIndexAlpha = ReliefContours.Look.DARK.indexAlpha,
+    poiHalo = Color(0xF00F1113),
+    poiWater = Color(0xFF6DB0F2),
+    poiToilets = Color(0xFFB49AE8),
+    poiBench = Color(0xFFD4A76A),
+    poiShelter = Color(0xFFE0A46E),
+    poiViewpoint = Color(0xFF57C063),
+    poiParking = Color(0xFF4DB5F0)
+)
+
+internal fun openHikesVectorPaletteFor(paletteId: OpenHikesVectorPaletteId): OpenHikesVectorPalette = when (paletteId) {
+    OpenHikesVectorPaletteId.CARTO_LIGHT -> OpenHikesCartoLightPalette
+    OpenHikesVectorPaletteId.DARK -> OpenHikesDarkPalette
+    OpenHikesVectorPaletteId.TERRAIN_LIGHT -> OpenHikesTerrainLightPalette
+}

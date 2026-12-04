@@ -58,7 +58,21 @@ class MapModesViewModelTest {
             advanceUntilIdle()
             assertThat(settingsRepo.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
 
-            // Selecting OpenFreeMap updates repository and UI state.
+            // Selecting OpenHikes Dark, Terrain, Terrain Dark, and OpenFreeMap updates repository and UI state.
+            viewModel.onSelectStyle(MapStyleId.OPENHIKES_DARK)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedStyle).isEqualTo(MapStyleCatalog.openHikesDark)
+
+            viewModel.onSelectStyle(MapStyleId.OPENHIKES_TERRAIN)
+            advanceUntilIdle()
+            val terrainState = expectMostRecentItem()
+            assertThat(terrainState.selectedStyle).isEqualTo(MapStyleCatalog.openHikesTerrain)
+            assertThat(terrainState.attribution.credits.map { it.compactTitle }).contains("Copernicus")
+
+            viewModel.onSelectStyle(MapStyleId.OPENHIKES_TERRAIN_DARK)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().selectedStyle).isEqualTo(MapStyleCatalog.openHikesTerrainDark)
+
             viewModel.onSelectStyle(MapStyleId.OPENFREEMAP)
             advanceUntilIdle()
             assertThat(expectMostRecentItem().selectedStyle).isEqualTo(MapStyleCatalog.openFreeMap)

@@ -295,6 +295,47 @@ class HttpElevationSquareDataSourceTest {
         }
     }
 
+    @Test
+    fun readCachedSquaresAndFetchAvailableSquaresSurvivePartialFailureAndOfflineMode() = runTest {
+        val squareA = ElevationSquare(row = 338, column = 1543)
+        val squareB = ElevationSquare(row = 338, column = 1544)
+        val bytesA = buildValidSquareBytes(squareA, 740)
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.endsWith("/12/${squareA.column}/${squareA.row}.bin") ->
+                    MockResponse.Builder().code(200).body(Buffer().write(bytesA)).build()
+                else -> MockResponse.Builder().code(500).build()
+            }
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val online = createDataSource(
+            allowsNetwork = true,
+            ioDispatcher = dispatcher,
+            cacheSubdir = "partial_cache"
+        )
+        try {
+            val available = online.dataSource.fetchAvailableSquares(listOf(squareA, squareB))
+            assertThat(available.keys).containsExactly(squareA)
+            assertThat(available[squareA]?.heightAt(0)).isEqualTo(740.0)
+        } finally {
+            online.scope.cancel()
+        }
+
+        val offline = createDataSource(
+            allowsNetwork = false,
+            ioDispatcher = dispatcher,
+            cacheSubdir = "partial_cache"
+        )
+        offline.clock.advanceBy(Duration.ofSeconds(65L))
+        try {
+            val cached = offline.dataSource.readCachedSquares(listOf(squareA, squareB))
+            assertThat(cached.keys).containsExactly(squareA)
+            assertThat(cached[squareA]?.heightAt(0)).isEqualTo(740.0)
+        } finally {
+            offline.scope.cancel()
+        }
+    }
+
     private fun buildValidSquareBytes(square: ElevationSquare, constantHeight: Short): ByteArray {
         val rows = ElevationSquareGrid.ROWS_PER_SQUARE
         val cols = ElevationSquareGrid.columnsPerSquare(square.row)

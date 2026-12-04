@@ -44,7 +44,6 @@ import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.LiveTrailAnchor
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
-import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.model.OfflineRouteCoverage
@@ -987,7 +986,7 @@ private fun buildOfflineCoverageState(
     mapProviderKeys: MapProviderKeys,
     showDialog: Boolean
 ): HikeOfflineCoverageState {
-    val isOpenHikes = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).id == MapStyleId.OPENHIKES
+    val isOpenHikes = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).supportsOfflineCountries
     val drawnIds = repoState.installed.keys.filter { repoState.isDrawn(it) }.toSet()
     val saving = OfflineRouteCoverageCalculator.evaluateSaving(coverage, drawnIds)
     val crossedIds = coverage.crossed.map { it.id }

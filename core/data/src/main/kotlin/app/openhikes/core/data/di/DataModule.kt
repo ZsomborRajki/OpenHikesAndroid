@@ -16,6 +16,7 @@ import app.openhikes.core.data.AssetBundledTrailGraphFixtureSource
 import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
 import app.openhikes.core.data.DefaultOfflineCountryRepository
+import app.openhikes.core.data.DefaultReliefSquaresSource
 import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
@@ -40,6 +41,7 @@ import app.openhikes.core.data.OsmTrailLegRouter
 import app.openhikes.core.data.PhotoFileIo
 import app.openhikes.core.data.PhotoLibraryMirror
 import app.openhikes.core.data.PhotoLibrarySource
+import app.openhikes.core.data.ReliefSquaresSource
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphRouteStretchRouter
@@ -118,6 +120,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindRouteElevationSource(impl: LaunchAwareRouteElevationSource): RouteElevationSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindReliefSquaresSource(impl: DefaultReliefSquaresSource): ReliefSquaresSource
 
     @Binds
     @Singleton

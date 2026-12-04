@@ -20,10 +20,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleKind
+import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
@@ -56,7 +59,9 @@ internal data class MapStylePlan(
     val baseRasterTileUrl: String? = null,
     val baseRasterMaxZoom: Int = DEFAULT_RASTER_MAX_ZOOM,
     val hikingRoutesTileUrl: String? = null,
-    val usesOpenHikesVector: Boolean = false
+    val usesOpenHikesVector: Boolean = false,
+    val openHikesVectorPalette: OpenHikesVectorPaletteId? = null,
+    val reliefStyle: MapReliefStyle? = null
 )
 
 internal fun resolveMapStylePlan(
@@ -76,7 +81,9 @@ internal fun resolveMapStylePlan(
         MapStyleKind.OPENHIKES_VECTOR -> MapStylePlan(
             baseStyle = BaseStyle.Empty,
             hikingRoutesTileUrl = hikingTileUrl,
-            usesOpenHikesVector = true
+            usesOpenHikesVector = true,
+            openHikesVectorPalette = style.vectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
+            reliefStyle = style.reliefStyle
         )
 
         MapStyleKind.REMOTE_VECTOR_STYLE -> {
@@ -111,6 +118,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val mapNetworkPolicy: MapNetworkPolicy,
     private val basemapTileProvider: OpenHikesBasemapTileProvider,
     private val extrasTileProvider: OpenHikesExtrasTileProvider,
+    private val contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     private val offlineTileArchives: OfflineTileArchiveSource,
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val mapProviderKeys: MapProviderKeys,
@@ -153,17 +161,13 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             offlineTileArchives = offlineTileArchives,
             vectorTileArchivesManager = vectorTileArchivesManager
         )
-
-        val stylePlan = resolveMapStylePlan(
-            overlayState = overlayState,
-            allowRemoteRequests = allowRemoteRequests,
-            hasLoadedRemoteStyle = hasLoadedRemoteStyle,
-            mapProviderKeys = mapProviderKeys
-        )
+        val stylePlan = resolveMapStylePlan(overlayState, allowRemoteRequests, hasLoadedRemoteStyle, mapProviderKeys)
         val mapState = rememberTrailMapState(
             stylePlan = stylePlan,
+            distanceUnit = overlayState.distanceUnit,
             basemapProvider = basemapTileProvider,
             extrasProvider = extrasTileProvider,
+            contourTileProviderFactory = contourTileProviderFactory,
             sourceSpec = sourceSpec,
             countryOutlines = overlayState.countryOutlines,
             libraryLines = overlayState.libraryLines,
@@ -311,8 +315,10 @@ private fun rememberOpenHikesVectorSourceSpec(
 @Composable
 private fun rememberTrailMapState(
     stylePlan: MapStylePlan,
+    distanceUnit: DistanceUnit,
     basemapProvider: OpenHikesBasemapTileProvider,
     extrasProvider: OpenHikesExtrasTileProvider,
+    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
     countryOutlines: List<MapCountryOutline>,
     libraryLines: List<MapLibraryLineOverlay>,
@@ -330,8 +336,12 @@ private fun rememberTrailMapState(
 ) {
     if (stylePlan.usesOpenHikesVector) {
         OpenHikesVectorBaseLayers(
+            paletteId = stylePlan.openHikesVectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
+            reliefStyle = stylePlan.reliefStyle,
+            distanceUnit = distanceUnit,
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
+            contourTileProviderFactory = contourTileProviderFactory,
             sourceSpec = sourceSpec
         )
     }

@@ -17,22 +17,29 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 17 complete (Shareable Walk Photo Card: pure-JVM
-> `WalkShareRouteShape` antimeridian/pause-safe unit-square projection,
-> walk-specific `WalkShareFigures`, `WalkShareOfferedPhotos` excluding
-> place-only & Wikimedia Commons licensed copies, `WalkShareLayout` clamping/
-> center-snapping/TalkBack stepping/JSON persistence, `WalkSharePhotoFrame`
-> aspect-fill framing, and grapheme/byte-safe `GpxExporter.shareCardFileName`
-> across `:core:model` & `:core:common`; Proto DataStore `walk_share_layout_json`
-> persistence in `:core:datastore` & `:core:data`; `WalkShareRoute` full-window
-> adaptive hosting preserving photo & framing across portrait/landscape
-> rotations in `:core:ui` & `:app`; and *Choose a Photo*, full-bleed
-> interactive drag/pinch card editor with floating Material 3 Expressive box
-> controls, TalkBack positioning actions, `WalkShareCardRenderer` `1080 px`
-> JPEG export via `FileProvider`, and Walk Summary *Share* action in
-> `:feature:walks`, verified with Tier 1/2, Robolectric journey, and Compose
-> screenshot tests).
-> Phases 0–17 are complete.
+> **Repository status:** Phase 18 complete (OpenHikes Terrain & Dark Map
+> Styles: pure-JVM `MapStyleId` / `MapStyleCatalog` / `MapChrome` /
+> `MapAttribution` Copernicus WorldDEM-30 attribution, `ElevationMosaic`
+> antimeridian-wrapping bilinear DEM mosaic, `ReliefSmoothing`
+> latitude-adaptive Gaussian & 3-pass broad running-mean smoothing,
+> `ReliefHeights` seam-free z11–z14+ shared grids, `ReliefShading` NW hillshade
+> with Light / Dark / GPU Dark-Overlay looks, `ReliefContours` marching-squares
+> vector contours in metric & imperial intervals, and deterministic
+> `ReliefContourFigures` chessboard placement across `:core:model` &
+> `:core:common`; offline-first `ElevationSquareDiskCache` &
+> `DefaultReliefSquaresSource` with per-square coalescing, 32-square & 24-tile
+> caches, and archive-revision invalidation across `:core:network` &
+> `:core:data`; MapLibre Compose `OpenHikesVectorPalette` (Carto Light /
+> Terrain Light / Dark), `OpenHikesReliefTileRenderer`, `MapResourceProvider`
+> (`openhikes-relief://shade` & `labels`), `CustomGeometrySource` vector
+> contours, and strictly ordered `OpenHikesVectorStyleLayers` in `:core:map`;
+> and Map Modes stylized swatches & summaries, offline-country parity across
+> all four OpenHikes styles, and map-matched `OpenHikesMapChromeTheme` floating
+> controls across `:core:designsystem`, `:core:ui`, `:feature:map`,
+> `:feature:offlinemaps`, `:feature:hikes`, and `:app`, verified with Tier 1/2,
+> native-graphics tile renderer, Robolectric journey, and Compose screenshot
+> tests).
+> Phases 0–18 are complete.
 
 ---
 

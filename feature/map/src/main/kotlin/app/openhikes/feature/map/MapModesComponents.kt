@@ -69,7 +69,7 @@ private val SectionInnerSpacing = 10.dp
 private const val HAIRLINE_ALPHA = 0.14f
 private const val DISABLED_CARD_ALPHA = 0.55f
 private const val MAX_FONT_SCALE_FOR_THUMBNAIL = 1.45f
-private const val LABEL_MAX_LINES = 2
+private const val LABEL_MAX_LINES = 3
 private const val SUMMARY_MIN_LINES = 2
 
 @Composable
@@ -398,6 +398,9 @@ private fun thumbnailFrameOuterWidth(side: Dp): Dp = side + (RingStrokeWidth + R
 @ReadOnlyComposable
 private fun mapStyleSummaryText(styleId: String): String = when (styleId) {
     MapStyleId.OPENHIKES -> stringResource(R.string.map_modes_style_openhikes_summary)
+    MapStyleId.OPENHIKES_DARK -> stringResource(R.string.map_modes_style_openhikes_dark_summary)
+    MapStyleId.OPENHIKES_TERRAIN -> stringResource(R.string.map_modes_style_openhikes_terrain_summary)
+    MapStyleId.OPENHIKES_TERRAIN_DARK -> stringResource(R.string.map_modes_style_openhikes_terrain_dark_summary)
     MapStyleId.OPENFREEMAP -> stringResource(R.string.map_modes_style_openfreemap_summary)
     MapStyleId.OSM_RASTER -> stringResource(R.string.map_modes_style_osm_raster_summary)
     MapStyleId.STADIA_OUTDOORS -> stringResource(R.string.map_modes_style_stadia_outdoors_summary)

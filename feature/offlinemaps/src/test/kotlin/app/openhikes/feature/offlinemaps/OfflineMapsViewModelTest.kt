@@ -107,6 +107,37 @@ class OfflineMapsViewModelTest {
     }
 
     @Test
+    fun darkAndTerrainOpenHikesStylesHideUseOpenHikesBanner() = runTest {
+        val repo = FakeOfflineCountryRepository(
+            OfflineCountriesState(isPrepared = true, offered = seededCountries)
+        )
+        val settingsRepo = FakeUserSettingsRepository()
+        val viewModel = OfflineMapsViewModel(
+            overMap = true,
+            offlineCountryRepository = repo,
+            userSettingsRepository = settingsRepo,
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapProviderKeys = MapProviderKeys.Empty,
+            locationFeed = FakeLocationFeed(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+        viewModel.uiState.test {
+            for (styleId in listOf(
+                MapStyleId.OPENHIKES_DARK,
+                MapStyleId.OPENHIKES_TERRAIN,
+                MapStyleId.OPENHIKES_TERRAIN_DARK
+            )) {
+                settingsRepo.setMapStyleId(styleId)
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().showUseOpenHikesBanner).isFalse()
+            }
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun elevationAndDetailSwitchesSurfaceOffersAndApplyOnlyOnExtendOrTrim() = runTest {
         val slovenia = sloveniaWithElevation()
         val repo = FakeOfflineCountryRepository(

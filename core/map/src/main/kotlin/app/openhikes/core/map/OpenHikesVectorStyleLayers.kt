@@ -1,45 +1,63 @@
 package app.openhikes.core.map
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.key
-import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.MapReliefStyle
+import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.ReliefContourFigures
+import app.openhikes.core.model.ReliefHeights
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.feature
 import org.maplibre.compose.expressions.dsl.image
+import org.maplibre.compose.expressions.dsl.interpolate
+import org.maplibre.compose.expressions.dsl.linear
 import org.maplibre.compose.expressions.dsl.switch
+import org.maplibre.compose.expressions.dsl.zoom
 import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.layers.BackgroundLayer
 import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
+import org.maplibre.compose.layers.RasterLayer
 import org.maplibre.compose.layers.SymbolLayer
+import org.maplibre.compose.sources.CustomGeometrySourceOptions
 import org.maplibre.compose.sources.CustomVectorTileSourceOptions
 import org.maplibre.compose.sources.VectorSource
 import org.maplibre.compose.sources.VectorTileProvider
+import org.maplibre.compose.sources.rememberCustomGeometrySource
 import org.maplibre.compose.sources.rememberCustomVectorTileSource
+import org.maplibre.compose.sources.rememberRasterTileSource
 import org.maplibre.compose.util.MaplibreComposable
 
 private const val OPENHIKES_MIN_ZOOM = 0
 private const val OPENHIKES_ONLINE_DEFAULT_MAX_ZOOM = 15
 private const val OPENHIKES_OFFLINE_DEFAULT_MAX_ZOOM = 14
 private const val OPENHIKES_EXTRAS_MIN_ZOOM = 4
+private const val RELIEF_MAX_ZOOM = 15
+private const val CONTOURS_MIN_ZOOM = 12
+private const val CONTOURS_MAX_ZOOM = 15
+private const val CONTOUR_LABELS_MAX_ZOOM = 16
+private const val CONTOUR_BUFFER = 64
+private const val CONTOUR_TOLERANCE = 0.25f
 private const val BUILDINGS_MIN_ZOOM = 13f
 private const val PATHS_MIN_ZOOM = 11f
 private const val NATURAL_LINES_MIN_ZOOM = 12f
 private const val PRIMARY_POIS_MIN_ZOOM = 14f
 private const val MICRO_POIS_MIN_ZOOM = 15f
 private const val PARKS_OPACITY = 0.28f
-private const val LANDCOVER_OPACITY = 0.65f
-private const val LANDUSE_OPACITY = 0.45f
-private const val BUILDINGS_OPACITY = 0.72f
-private const val ROAD_WIDTH_DP = 1.4f
+private const val LANDCOVER_OPACITY = 0.85f
+private const val LANDUSE_OPACITY = 0.60f
+private const val BUILDINGS_OPACITY = 0.78f
+private const val ROAD_CASING_WIDTH_DP = 2.4f
+private const val ROAD_WIDTH_DP = 1.5f
 private const val PATH_WIDTH_DP = 1.2f
 private const val BOUNDARY_WIDTH_DP = 1.1f
 private const val NATURAL_LINE_WIDTH_DP = 1.0f
@@ -50,6 +68,16 @@ private const val BOUNDARY_DASH = 3.0
 private const val BOUNDARY_GAP = 2.0
 private const val PATH_DASH = 2.2
 private const val PATH_GAP = 1.6
+private const val CONTOUR_PLAIN_WIDTH_Z12 = 0.35f
+private const val CONTOUR_PLAIN_WIDTH_Z14 = 0.45f
+private const val CONTOUR_PLAIN_WIDTH_Z17 = 0.65f
+private const val CONTOUR_INDEX_WIDTH_Z12 = 0.60f
+private const val CONTOUR_INDEX_WIDTH_Z14 = 0.75f
+private const val CONTOUR_INDEX_WIDTH_Z17 = 1.05f
+private const val CONTOUR_ZOOM_12 = 12
+private const val CONTOUR_ZOOM_14 = 14
+private const val CONTOUR_ZOOM_17 = 17
+private const val RELIEF_TILE_SIZE = 256
 
 /**
  * Identity key for OpenHikes custom vector tile sources so MapLibre cleanly reloads tiles on
@@ -63,7 +91,10 @@ internal data class OpenHikesVectorSourceSpec(
     val activeExtrasArchive: String?,
     val basemapMaxZoom: Int,
     val extrasMaxZoom: Int
-)
+) {
+    val reliefRevision: String
+        get() = "r${archiveRevision}_g$onlineRecoveryGeneration"
+}
 
 /**
  * Computes canonical `(basemapMaxZoom, extrasMaxZoom)` for OpenHikes custom vector sources so
@@ -99,79 +130,44 @@ internal object OpenHikesPoiStyle {
     val MICRO_KINDS: List<String> = BENCH_KINDS
 }
 
-private data class OpenHikesVectorPalette(
-    val water: Color,
-    val earth: Color,
-    val landcover: Color,
-    val landuse: Color,
-    val parks: Color,
-    val buildings: Color,
-    val roads: Color,
-    val boundaries: Color,
-    val paths: Color,
-    val terrainLines: Color,
-    val poiHalo: Color,
-    val poiWater: Color,
-    val poiToilets: Color,
-    val poiBench: Color,
-    val poiShelter: Color,
-    val poiViewpoint: Color,
-    val poiParking: Color
-)
+private object OpenHikesGroundKinds {
+    val FOREST_KINDS: List<String> = listOf("forest", "wood", "trees")
+    val MEADOW_KINDS: List<String> = listOf("grass", "meadow", "grassland", "pasture")
+    val SCRUB_KINDS: List<String> = listOf("scrub", "shrub", "heath")
+    val ROCK_KINDS: List<String> = listOf("barren", "bare_rock", "scree", "rock", "sand")
+    val GLACIER_KINDS: List<String> = listOf("glacier", "ice", "snow")
+    val FARMLAND_KINDS: List<String> = listOf("farmland", "crop", "orchard", "vineyard")
+    val PARK_KINDS: List<String> = listOf("park", "nature_reserve", "national_park", "garden", "recreation_ground")
+    val RESIDENTIAL_KINDS: List<String> = listOf("residential", "urban_area", "commercial", "industrial", "retail")
+}
 
-private val LightVectorPalette = OpenHikesVectorPalette(
-    water = Color(0xFFB7D7EB),
-    earth = Color(0xFFF3EFE6),
-    landcover = Color(0xFFD5E6C9),
-    landuse = Color(0xFFE7E2D3),
-    parks = Color(0xFF9AC58A),
-    buildings = Color(0xFFD8D0C5),
-    roads = Color(0xFFFFFFFF),
-    boundaries = Color(0xFF8C7B96),
-    paths = Color(0xFF7D5A3C),
-    terrainLines = Color(0xFF8B8175),
-    poiHalo = Color(0xF0FFFFFF),
-    poiWater = Color(0xFF0B6DA8),
-    poiToilets = Color(0xFF5D4B7A),
-    poiBench = Color(0xFF6B4F35),
-    poiShelter = Color(0xFF8C4A27),
-    poiViewpoint = Color(0xFF2E6B3E),
-    poiParking = Color(0xFF2B5B84)
-)
-
-private val DarkVectorPalette = OpenHikesVectorPalette(
-    water = Color(0xFF1A3347),
-    earth = Color(0xFF1E221F),
-    landcover = Color(0xFF243326),
-    landuse = Color(0xFF282D29),
-    parks = Color(0xFF2F4A33),
-    buildings = Color(0xFF343936),
-    roads = Color(0xFF4F5753),
-    boundaries = Color(0xFF7C6D85),
-    paths = Color(0xFFC29B74),
-    terrainLines = Color(0xFF8F877D),
-    poiHalo = Color(0xE6141815),
-    poiWater = Color(0xFF66C2FF),
-    poiToilets = Color(0xFFC7B2F0),
-    poiBench = Color(0xFFD4B28C),
-    poiShelter = Color(0xFFF0A678),
-    poiViewpoint = Color(0xFF8CD99B),
-    poiParking = Color(0xFF8ABAF0)
-)
+private object OpenHikesWayKinds {
+    val MOTORWAY_KINDS: List<String> = listOf("highway", "motorway", "motorway_link")
+    val TRUNK_KINDS: List<String> = listOf("trunk", "trunk_link")
+    val PRIMARY_KINDS: List<String> = listOf("primary", "primary_link", "major_road")
+    val SECONDARY_KINDS: List<String> = listOf("secondary", "secondary_link")
+    val TRACK_KINDS: List<String> = listOf("track", "bridleway")
+    val CYCLEWAY_KINDS: List<String> = listOf("cycleway")
+}
 
 /**
  * Native MapLibre Compose vector style rendering OpenHikes's Protomaps schema 4 basemap,
- * generation 2 hiking extras, and offline-capable POI symbols (`water`, `toilets`, `benches`,
- * huts/shelters, peaks/viewpoints, and parking) directly from local `.pmtiles` or `tiles.openhikes.app`.
+ * generation 2 hiking extras, optional on-device Copernicus DEM shaded relief & contour lines
+ * (placed strictly above ground fills and beneath water, roads, buildings, paths, and POIs), and
+ * offline-capable POI symbols directly from local `.pmtiles` or `tiles.openhikes.app`.
  */
 @Composable
 @MaplibreComposable
 internal fun OpenHikesVectorBaseLayers(
+    paletteId: OpenHikesVectorPaletteId,
+    reliefStyle: MapReliefStyle?,
+    distanceUnit: DistanceUnit,
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
+    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec
 ) {
-    val palette = if (isSystemInDarkTheme()) DarkVectorPalette else LightVectorPalette
+    val palette = openHikesVectorPaletteFor(paletteId)
 
     BackgroundLayer(
         id = "openhikes-bg-water",
@@ -193,8 +189,22 @@ internal fun OpenHikesVectorBaseLayers(
             },
             provider = extrasProvider
         )
-        OpenHikesBasemapLayers(source = basemapSource, palette = palette)
-        OpenHikesExtrasLayers(source = extrasSource, palette = palette)
+        OpenHikesGroundLayers(
+            basemapSource = basemapSource,
+            extrasSource = extrasSource,
+            palette = palette
+        )
+        if (reliefStyle != null) {
+            OpenHikesReliefLayers(
+                reliefStyle = reliefStyle,
+                distanceUnit = distanceUnit,
+                palette = palette,
+                sourceSpec = sourceSpec,
+                contourTileProviderFactory = contourTileProviderFactory
+            )
+        }
+        OpenHikesWaterAndRoadLayers(source = basemapSource, palette = palette)
+        OpenHikesExtrasWayLayers(source = extrasSource, palette = palette)
         OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
         OpenHikesPoiLayers(source = extrasSource, idPrefix = "openhikes-extras-pois", palette = palette)
     }
@@ -202,27 +212,198 @@ internal fun OpenHikesVectorBaseLayers(
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesBasemapLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
+private fun OpenHikesGroundLayers(
+    basemapSource: VectorSource,
+    extrasSource: VectorSource,
+    palette: OpenHikesVectorPalette
+) {
     FillLayer(
         id = "openhikes-earth",
-        source = source,
+        source = basemapSource,
         sourceLayer = "earth",
         color = const(palette.earth)
     )
     FillLayer(
         id = "openhikes-landcover",
-        source = source,
+        source = basemapSource,
         sourceLayer = "landcover",
-        color = const(palette.landcover),
+        color = switch(
+            input = feature["kind"],
+            case(label = OpenHikesGroundKinds.FOREST_KINDS, output = const(palette.forest)),
+            case(label = OpenHikesGroundKinds.MEADOW_KINDS, output = const(palette.meadow)),
+            case(label = OpenHikesGroundKinds.SCRUB_KINDS, output = const(palette.scrub)),
+            case(label = OpenHikesGroundKinds.ROCK_KINDS, output = const(palette.bareRock)),
+            case(label = OpenHikesGroundKinds.GLACIER_KINDS, output = const(palette.glacier)),
+            case(label = OpenHikesGroundKinds.FARMLAND_KINDS, output = const(palette.farmland)),
+            fallback = const(palette.meadow)
+        ),
         opacity = const(LANDCOVER_OPACITY)
     )
     FillLayer(
         id = "openhikes-landuse",
-        source = source,
+        source = basemapSource,
         sourceLayer = "landuse",
-        color = const(palette.landuse),
+        color = switch(
+            input = feature["kind"],
+            case(label = OpenHikesGroundKinds.PARK_KINDS, output = const(palette.parks)),
+            case(label = OpenHikesGroundKinds.RESIDENTIAL_KINDS, output = const(palette.residential)),
+            case(label = OpenHikesGroundKinds.FOREST_KINDS, output = const(palette.forest)),
+            case(label = OpenHikesGroundKinds.FARMLAND_KINDS, output = const(palette.farmland)),
+            fallback = const(palette.landuse)
+        ),
         opacity = const(LANDUSE_OPACITY)
     )
+    FillLayer(
+        id = "openhikes-extras-parks",
+        source = extrasSource,
+        sourceLayer = "parks",
+        color = const(palette.parks),
+        opacity = const(PARKS_OPACITY)
+    )
+    FillLayer(
+        id = "openhikes-extras-protected",
+        source = extrasSource,
+        sourceLayer = "protected_areas",
+        color = const(palette.parks),
+        opacity = const(PARKS_OPACITY)
+    )
+}
+
+@Composable
+@MaplibreComposable
+private fun OpenHikesReliefLayers(
+    reliefStyle: MapReliefStyle,
+    distanceUnit: DistanceUnit,
+    palette: OpenHikesVectorPalette,
+    sourceSpec: OpenHikesVectorSourceSpec,
+    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory
+) {
+    OpenHikesReliefShadingLayer(reliefStyle = reliefStyle, revision = sourceSpec.reliefRevision)
+    OpenHikesReliefContourLayers(
+        distanceUnit = distanceUnit,
+        palette = palette,
+        revision = sourceSpec.reliefRevision,
+        contourTileProviderFactory = contourTileProviderFactory
+    )
+    OpenHikesReliefContourLabelsLayer(
+        reliefStyle = reliefStyle,
+        distanceUnit = distanceUnit,
+        revision = sourceSpec.reliefRevision
+    )
+}
+
+@Composable
+@MaplibreComposable
+private fun OpenHikesReliefShadingLayer(reliefStyle: MapReliefStyle, revision: String) {
+    val shadingUrl = OpenHikesReliefResourceProvider.shadingUrlTemplate(style = reliefStyle, revision = revision)
+    key(shadingUrl) {
+        val shadingSource = rememberRasterTileSource(tiles = listOf(shadingUrl), tileSize = RELIEF_TILE_SIZE) {
+            minZoom = ReliefHeights.MINIMUM_ZOOM
+            maxZoom = RELIEF_MAX_ZOOM
+        }
+        RasterLayer(
+            id = "openhikes-relief-shading",
+            source = shadingSource,
+            minZoom = ReliefHeights.MINIMUM_ZOOM.toFloat()
+        )
+    }
+}
+
+@Composable
+@MaplibreComposable
+private fun OpenHikesReliefContourLayers(
+    distanceUnit: DistanceUnit,
+    palette: OpenHikesVectorPalette,
+    revision: String,
+    contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory
+) {
+    key(revision, distanceUnit) {
+        val contourProvider = remember(distanceUnit, contourTileProviderFactory) {
+            contourTileProviderFactory.create(distanceUnit)
+        }
+        val contourSource = rememberCustomGeometrySource(
+            options = CustomGeometrySourceOptions {
+                minZoom = CONTOURS_MIN_ZOOM
+                maxZoom = CONTOURS_MAX_ZOOM
+                buffer = CONTOUR_BUFFER
+                tolerance = CONTOUR_TOLERANCE
+                clip = true
+            },
+            provider = contourProvider
+        )
+        LineLayer(
+            id = "openhikes-relief-contours-plain",
+            source = contourSource,
+            minZoom = CONTOURS_MIN_ZOOM.toFloat(),
+            filter = switch(
+                input = feature[OpenHikesReliefContourTileProvider.CONTOUR_KIND_PROPERTY],
+                case(label = OpenHikesReliefContourTileProvider.KIND_PLAIN, output = const(true)),
+                fallback = const(false)
+            ),
+            color = const(palette.contourLine),
+            opacity = const(palette.contourPlainAlpha),
+            width = interpolate(
+                type = linear(),
+                input = zoom(),
+                CONTOUR_ZOOM_12 to const(CONTOUR_PLAIN_WIDTH_Z12.dp),
+                CONTOUR_ZOOM_14 to const(CONTOUR_PLAIN_WIDTH_Z14.dp),
+                CONTOUR_ZOOM_17 to const(CONTOUR_PLAIN_WIDTH_Z17.dp)
+            ),
+            cap = const(LineCap.Round),
+            join = const(LineJoin.Round)
+        )
+        LineLayer(
+            id = "openhikes-relief-contours-index",
+            source = contourSource,
+            minZoom = CONTOURS_MIN_ZOOM.toFloat(),
+            filter = switch(
+                input = feature[OpenHikesReliefContourTileProvider.CONTOUR_KIND_PROPERTY],
+                case(label = OpenHikesReliefContourTileProvider.KIND_INDEX, output = const(true)),
+                fallback = const(false)
+            ),
+            color = const(palette.contourLine),
+            opacity = const(palette.contourIndexAlpha),
+            width = interpolate(
+                type = linear(),
+                input = zoom(),
+                CONTOUR_ZOOM_12 to const(CONTOUR_INDEX_WIDTH_Z12.dp),
+                CONTOUR_ZOOM_14 to const(CONTOUR_INDEX_WIDTH_Z14.dp),
+                CONTOUR_ZOOM_17 to const(CONTOUR_INDEX_WIDTH_Z17.dp)
+            ),
+            cap = const(LineCap.Round),
+            join = const(LineJoin.Round)
+        )
+    }
+}
+
+@Composable
+@MaplibreComposable
+private fun OpenHikesReliefContourLabelsLayer(
+    reliefStyle: MapReliefStyle,
+    distanceUnit: DistanceUnit,
+    revision: String
+) {
+    val labelsUrl = OpenHikesReliefResourceProvider.contourLabelsUrlTemplate(
+        style = reliefStyle,
+        distanceUnit = distanceUnit,
+        revision = revision
+    )
+    key(labelsUrl) {
+        val labelsSource = rememberRasterTileSource(tiles = listOf(labelsUrl), tileSize = RELIEF_TILE_SIZE) {
+            minZoom = ReliefContourFigures.INDEX_ZOOM
+            maxZoom = CONTOUR_LABELS_MAX_ZOOM
+        }
+        RasterLayer(
+            id = "openhikes-relief-contour-labels",
+            source = labelsSource,
+            minZoom = ReliefContourFigures.INDEX_ZOOM.toFloat()
+        )
+    }
+}
+
+@Composable
+@MaplibreComposable
+private fun OpenHikesWaterAndRoadLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
     FillLayer(
         id = "openhikes-water",
         source = source,
@@ -238,10 +419,26 @@ private fun OpenHikesBasemapLayers(source: VectorSource, palette: OpenHikesVecto
         opacity = const(BUILDINGS_OPACITY)
     )
     LineLayer(
+        id = "openhikes-roads-casing",
+        source = source,
+        sourceLayer = "roads",
+        color = const(palette.roadCasing),
+        width = const(ROAD_CASING_WIDTH_DP.dp),
+        cap = const(LineCap.Round),
+        join = const(LineJoin.Round)
+    )
+    LineLayer(
         id = "openhikes-roads",
         source = source,
         sourceLayer = "roads",
-        color = const(palette.roads),
+        color = switch(
+            input = feature["kind"],
+            case(label = OpenHikesWayKinds.MOTORWAY_KINDS, output = const(palette.motorway)),
+            case(label = OpenHikesWayKinds.TRUNK_KINDS, output = const(palette.trunkRoad)),
+            case(label = OpenHikesWayKinds.PRIMARY_KINDS, output = const(palette.primaryRoad)),
+            case(label = OpenHikesWayKinds.SECONDARY_KINDS, output = const(palette.secondaryRoad)),
+            fallback = const(palette.roadSurface)
+        ),
         width = const(ROAD_WIDTH_DP.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
@@ -258,27 +455,18 @@ private fun OpenHikesBasemapLayers(source: VectorSource, palette: OpenHikesVecto
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesExtrasLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
-    FillLayer(
-        id = "openhikes-extras-parks",
-        source = source,
-        sourceLayer = "parks",
-        color = const(palette.parks),
-        opacity = const(PARKS_OPACITY)
-    )
-    FillLayer(
-        id = "openhikes-extras-protected",
-        source = source,
-        sourceLayer = "protected_areas",
-        color = const(palette.parks),
-        opacity = const(PARKS_OPACITY)
-    )
+private fun OpenHikesExtrasWayLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
     LineLayer(
         id = "openhikes-extras-paths",
         source = source,
         sourceLayer = "paths",
         minZoom = PATHS_MIN_ZOOM,
-        color = const(palette.paths),
+        color = switch(
+            input = feature["kind"],
+            case(label = OpenHikesWayKinds.TRACK_KINDS, output = const(palette.track)),
+            case(label = OpenHikesWayKinds.CYCLEWAY_KINDS, output = const(palette.cycleway)),
+            fallback = const(palette.footpath)
+        ),
         width = const(PATH_WIDTH_DP.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),

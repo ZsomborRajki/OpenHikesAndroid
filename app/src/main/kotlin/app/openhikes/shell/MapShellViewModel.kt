@@ -481,6 +481,7 @@ class MapShellViewModel @Inject constructor(
         val defaultOverlay = MapOverlayState(
             mapStyleId = resolvedStyleId,
             showsHikingRoutes = settings.showsHikingRoutes,
+            distanceUnit = settings.distanceUnit,
             attribution = MapAttribution.forStyle(resolvedStyleId, settings.showsHikingRoutes),
             routes = routeLayers.selectedRoutes,
             libraryLines = routeLayers.libraryLines,
