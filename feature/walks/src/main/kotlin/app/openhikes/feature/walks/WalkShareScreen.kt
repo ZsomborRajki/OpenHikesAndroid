@@ -46,7 +46,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +80,6 @@ import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private val ShareTouchTargetMin = 48.dp
@@ -93,7 +91,6 @@ private const val WORDMARK_BAND_HALF = WalkShareLayout.WORDMARK_BAND / 2.0
 /**
  * Stateful full-window route hosting the Walk Share photo picker and interactive card editor.
  */
-@Suppress("InjectDispatcher")
 @Composable
 fun WalkShareRoute(
     hikeId: HikeId,
@@ -109,21 +106,12 @@ fun WalkShareRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val view = LocalView.current
-    val coroutineScope = rememberCoroutineScope()
 
     val libraryPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        coroutineScope.launch {
-            val bytes = withContext(Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-            }
-            if (bytes != null && bytes.isNotEmpty()) {
-                viewModel.onAction(WalkShareAction.SelectLibraryBytes(bytes))
-            } else {
-                viewModel.onAction(WalkShareAction.PhotoPickFailed)
-            }
+        if (uri != null) {
+            viewModel.onAction(WalkShareAction.SelectLibraryPhoto(uri.toString()))
         }
     }
 

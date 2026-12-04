@@ -7,8 +7,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -56,6 +56,7 @@ private val ControlsSelectedChipColor = Color(0xFFE6EEE7)
 private val ControlsSelectedTextColor = Color(0xFF141B16)
 private val ControlsTouchTargetMin = 48.dp
 private val ControlsCornerRadius = 28.dp
+private val ControlsTrackCornerRadius = 27.dp
 private val ControlsMinBottomClearance = 44.dp
 private val ControlsWordmarkGap = 8.dp
 private val ControlsIconSize = 18.dp
@@ -94,9 +95,10 @@ internal fun WalkShareBoxControls(
             shadowElevation = 8.dp,
             modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_CONTROLS)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
             ) {
                 StyleSegmentedToggle(
@@ -168,12 +170,13 @@ private fun LineColorSegmentedToggle(currentColor: WalkShareLineColor, onSelectC
 private fun SegmentedPillTrack(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Surface(
         color = ControlsGroupTrackColor,
-        shape = CircleShape,
+        shape = RoundedCornerShape(ControlsTrackCornerRadius),
         modifier = modifier
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(3.dp)
         ) {
             content()

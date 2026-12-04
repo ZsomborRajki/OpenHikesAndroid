@@ -6,9 +6,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -92,7 +92,12 @@ internal fun WalkShareEditablePhoto(
     val currentOnAction by rememberUpdatedState(onAction)
 
     val liveFrame = remember(photoFrame, liveTranslationDp, liveMagnification, photoSize, canvasSize) {
-        photoFrame.moved(liveTranslationDp, liveMagnification, photoSize, canvasSize)
+        val base = photoFrame.clamped(image = photoSize, canvas = canvasSize)
+        if (liveTranslationDp == WalkShareSize.Zero && liveMagnification == 1.0) {
+            base
+        } else {
+            base.moved(liveTranslationDp, liveMagnification, photoSize, canvasSize)
+        }
     }
     val photoLabel = stringResource(R.string.walk_share_photo_label)
     val photoHint = stringResource(R.string.walk_share_photo_options_hint)
@@ -113,7 +118,8 @@ internal fun WalkShareEditablePhoto(
                         if (wasTap) {
                             currentOnAction(WalkShareAction.SelectWidget(null))
                         } else {
-                            val next = currentFrame.moved(
+                            val base = currentFrame.clamped(image = currentPhotoSize, canvas = currentCanvasSize)
+                            val next = base.moved(
                                 panPx.toWalkShareSize(density.density),
                                 zoom.toDouble(),
                                 currentPhotoSize,
@@ -165,7 +171,13 @@ internal fun WalkShareEditableBox(
 
     val placement = layout.placement(widget)
     val unitDp = WalkShareLayout.unit(canvasSize).toFloat()
-    val metricDp = unitDp * WalkShareWidgetPlacement.clampedScale(placement.scale * liveMagnification).toFloat()
+    val requestedMetricDp = unitDp * WalkShareWidgetPlacement.clampedScale(placement.scale * liveMagnification)
+        .toFloat()
+    val metricDp = rememberFittedWidgetMetricDp(
+        spec = WidgetMetricFitSpec(widget, figures, layout, distanceUnit, canvasSize, zoneId),
+        requestedMetricDp = requestedMetricDp
+    )
+    val effectiveScale = if (unitDp > 0f) (metricDp / unitDp).toDouble() else placement.scale
     val liveTarget = WalkShareLayout.target(placement.center, liveTranslationDp, boxSizeHolder.sizeDp, canvasSize)
     val liveAtRest = WalkShareLayout.target(placement.center, WalkShareSize.Zero, boxSizeHolder.sizeDp, canvasSize)
     val accessibility = rememberBoxAccessibility(
@@ -175,6 +187,7 @@ internal fun WalkShareEditableBox(
         distanceUnit,
         zoneId,
         { boxSizeHolder.sizeDp },
+        { effectiveScale },
         onAction
     )
 
@@ -186,6 +199,7 @@ internal fun WalkShareEditableBox(
             WalkShareInteractiveBoxSurface(
                 widget = widget,
                 placement = placement,
+                effectiveScale = effectiveScale,
                 isSelected = isSelected,
                 canvasSize = canvasSize,
                 boxSizeHolder = boxSizeHolder,
@@ -212,7 +226,7 @@ private fun WalkShareCenterGuide(canvasWidthDp: Double) {
         modifier = Modifier
             .fillMaxHeight()
             .width(CenterGuideWidth)
-            .offset {
+            .absoluteOffset {
                 IntOffset(
                     x = with(density) { (canvasWidthDp / HALF_FACTOR).dp.toPx() }.roundToInt(),
                     y = 0
@@ -226,6 +240,7 @@ private fun WalkShareCenterGuide(canvasWidthDp: Double) {
 private fun WalkShareInteractiveBoxSurface(
     widget: WalkShareWidget,
     placement: WalkShareWidgetPlacement,
+    effectiveScale: Double,
     isSelected: Boolean,
     canvasSize: WalkShareSize,
     boxSizeHolder: BoxSizeHolder,
@@ -239,6 +254,7 @@ private fun WalkShareInteractiveBoxSurface(
 ) {
     val density = LocalDensity.current
     val currentPlacement by rememberUpdatedState(placement)
+    val currentEffectiveScale by rememberUpdatedState(effectiveScale)
     val currentCanvasSize by rememberUpdatedState(canvasSize)
     val currentSelected by rememberUpdatedState(isSelected)
     val currentOnAction by rememberUpdatedState(onAction)
@@ -251,6 +267,7 @@ private fun WalkShareInteractiveBoxSurface(
                         onLiveTransform(panPx.toWalkShareSize(density.density), zoom.toDouble())
                     },
                     onEnd = { panPx, zoom, wasTap ->
+                        val baseScale = currentEffectiveScale
                         onLiveTransform(WalkShareSize.Zero, 1.0)
                         commitBoxGesture(
                             BoxGestureCommit(
@@ -259,6 +276,7 @@ private fun WalkShareInteractiveBoxSurface(
                                 panDp = panPx.toWalkShareSize(density.density),
                                 zoom = zoom.toDouble(),
                                 placement = currentPlacement,
+                                displayedScale = baseScale,
                                 boxSize = boxSizeHolder.sizeDp,
                                 canvasSize = currentCanvasSize,
                                 isSelected = currentSelected
@@ -329,6 +347,7 @@ private data class BoxGestureCommit(
     val panDp: WalkShareSize,
     val zoom: Double,
     val placement: WalkShareWidgetPlacement,
+    val displayedScale: Double,
     val boxSize: WalkShareSize,
     val canvasSize: WalkShareSize,
     val isSelected: Boolean
@@ -366,7 +385,7 @@ private fun WalkShareClampedBoxLayout(
         val leftPx = (clamped.x * density - placeable.width / HALF_FACTOR).roundToInt()
         val topPx = (clamped.y * density - placeable.height / HALF_FACTOR).roundToInt()
         layout(constraints.maxWidth, constraints.maxHeight) {
-            placeable.placeRelative(leftPx, topPx)
+            placeable.place(leftPx, topPx)
         }
     }
 }
@@ -387,7 +406,14 @@ private fun commitBoxGesture(commit: BoxGestureCommit, onAction: (WalkShareActio
         onAction(WalkShareAction.PlaceWidget(commit.widget, moved.center))
     }
     if (abs(commit.zoom - 1.0) > ZOOM_TOLERANCE) {
-        onAction(WalkShareAction.ResizeWidget(commit.widget, commit.placement.scale * commit.zoom, commit.boxSize))
+        val requested = WalkShareWidgetPlacement.clampedScale(commit.placement.scale * commit.zoom)
+        val scaleBase = commit.displayedScale.takeIf { it > 0.0 } ?: commit.placement.scale
+        val ratio = requested / scaleBase
+        val expectedBox = WalkShareSize(width = commit.boxSize.width * ratio, height = commit.boxSize.height * ratio)
+        val fit = WalkShareLayout.fitFactor(expectedBox, commit.canvasSize)
+        val fittedScale = WalkShareWidgetPlacement.clampedScale(requested * fit)
+        val fittedBox = WalkShareSize(width = expectedBox.width * fit, height = expectedBox.height * fit)
+        onAction(WalkShareAction.ResizeWidget(commit.widget, fittedScale, fittedBox))
     }
 }
 
@@ -467,6 +493,7 @@ private fun rememberBoxAccessibility(
     distanceUnit: DistanceUnit,
     zoneId: ZoneId,
     boxSizeProvider: () -> WalkShareSize,
+    scaleProvider: () -> Double,
     onAction: (WalkShareAction) -> Unit
 ): BoxAccessibilityData {
     val resources = LocalResources.current
@@ -510,11 +537,11 @@ private fun rememberBoxAccessibility(
             true
         },
         CustomAccessibilityAction(stringResource(R.string.walk_share_action_larger)) {
-            onAction(WalkShareAction.RescaleWidget(widget, larger = true, boxSizeProvider()))
+            onAction(WalkShareAction.RescaleWidget(widget, larger = true, boxSizeProvider(), scaleProvider()))
             true
         },
         CustomAccessibilityAction(stringResource(R.string.walk_share_action_smaller)) {
-            onAction(WalkShareAction.RescaleWidget(widget, larger = false, boxSizeProvider()))
+            onAction(WalkShareAction.RescaleWidget(widget, larger = false, boxSizeProvider(), scaleProvider()))
             true
         }
     )

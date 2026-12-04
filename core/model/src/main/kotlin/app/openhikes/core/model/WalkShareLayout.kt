@@ -206,6 +206,21 @@ data class WalkShareLayout(
 
         fun unit(canvas: WalkShareSize): Double = min(canvas.width, canvas.height) / REFERENCE_WIDTH
 
+        /**
+         * Scale multiplier (`<= 1.0`) needed so a box of [measuredBoxSize] fits wholly inside
+         * [canvas]'s usable area (full width and height above the bottom wordmark band).
+         */
+        fun fitFactor(measuredBoxSize: WalkShareSize, canvas: WalkShareSize): Double {
+            val usableHeight = canvas.height * (1.0 - WORDMARK_BAND)
+            val validBox = measuredBoxSize.width > 0.0 && measuredBoxSize.height > 0.0
+            val validCanvas = canvas.width > 0.0 && usableHeight > 0.0
+            return if (validBox && validCanvas) {
+                min(1.0, min(canvas.width / measuredBoxSize.width, usableHeight / measuredBoxSize.height))
+            } else {
+                1.0
+            }
+        }
+
         fun decodeJsonOrStandard(raw: String?): WalkShareLayout {
             if (raw.isNullOrBlank()) return Standard
             return runCatching { json.decodeFromString<WalkShareLayout>(raw).sanitized() }

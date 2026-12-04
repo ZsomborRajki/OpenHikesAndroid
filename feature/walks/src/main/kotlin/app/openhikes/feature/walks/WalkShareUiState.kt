@@ -86,6 +86,8 @@ data class WalkShareAnnouncement(
 sealed interface WalkShareAction {
     data class SelectHikePhoto(val photo: HikePhoto) : WalkShareAction
 
+    data class SelectLibraryPhoto(val uriString: String) : WalkShareAction
+
     data class SelectLibraryBytes(val bytes: ByteArray) : WalkShareAction {
         override fun equals(other: Any?): Boolean = this === other ||
             (other is SelectLibraryBytes && bytes.contentEquals(other.bytes))
@@ -121,8 +123,12 @@ sealed interface WalkShareAction {
 
     data class CenterWidget(val widget: WalkShareWidget, val boxSize: WalkShareSize) : WalkShareAction
 
-    data class RescaleWidget(val widget: WalkShareWidget, val larger: Boolean, val boxSize: WalkShareSize) :
-        WalkShareAction
+    data class RescaleWidget(
+        val widget: WalkShareWidget,
+        val larger: Boolean,
+        val boxSize: WalkShareSize,
+        val currentScale: Double? = null
+    ) : WalkShareAction
 
     data class StepPhoto(val step: WalkShareStep) : WalkShareAction
 

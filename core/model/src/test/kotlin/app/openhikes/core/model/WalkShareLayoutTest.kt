@@ -148,4 +148,17 @@ class WalkShareLayoutTest {
         assertThat(WalkShareLayout.region(WalkSharePoint(500.0, 900.0), canvas))
             .isEqualTo(WalkShareRegion.BOTTOM_RIGHT)
     }
+
+    @Test
+    fun fitFactorScalesDownBoxesExceedingWidthOrUsableHeight() {
+        assertThat(WalkShareLayout.fitFactor(WalkShareSize(width = 200.0, height = 100.0), canvas))
+            .isEqualTo(1.0)
+        assertThat(WalkShareLayout.fitFactor(WalkShareSize(width = 500.0, height = 100.0), canvas))
+            .isWithin(1e-9).of(0.8)
+
+        val landscape = WalkShareSize(width = 800.0, height = 400.0)
+        val usableHeight = landscape.height * (1.0 - WalkShareLayout.WORDMARK_BAND)
+        assertThat(WalkShareLayout.fitFactor(WalkShareSize(width = 400.0, height = 400.0), landscape))
+            .isWithin(1e-9).of(usableHeight / 400.0)
+    }
 }

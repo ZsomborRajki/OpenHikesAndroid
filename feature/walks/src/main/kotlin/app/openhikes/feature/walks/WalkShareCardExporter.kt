@@ -19,7 +19,10 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,7 +52,7 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : WalkShareCardExporter {
-    override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> = runCatching {
+    override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> = try {
         val captions = WalkShareFormatting.captionMap(context)
         val wordmark = context.getString(R.string.walk_share_wordmark)
         val icon = ContextCompat.getDrawable(context, OpenHikesIcons.Hiking)
@@ -71,7 +74,8 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
             )
         } ?: throw IOException("Unable to render walk share card")
 
-        withContext(ioDispatcher) {
+        currentCoroutineContext().ensureActive()
+        val prepared = withContext(ioDispatcher) {
             val shareDir = File(context.cacheDir, SHARE_CACHE_DIR).apply { mkdirs() }
             val displayName = GpxExporter.shareCardFileName(
                 hikeTitle = request.figures.title,
@@ -81,6 +85,15 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
             target.writeBytes(jpegBytes)
             PreparedSharePhoto(file = target, displayName = displayName)
         }
+        Result.success(prepared)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: IOException) {
+        Result.failure(error)
+    } catch (error: IllegalArgumentException) {
+        Result.failure(error)
+    } catch (error: IllegalStateException) {
+        Result.failure(error)
     }
 
     private companion object {
