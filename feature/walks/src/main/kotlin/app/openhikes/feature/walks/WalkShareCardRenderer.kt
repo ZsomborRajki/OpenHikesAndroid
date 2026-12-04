@@ -175,8 +175,15 @@ object WalkShareCardRenderer {
 
     private fun drawRouteWidget(canvas: Canvas, input: WalkShareRenderInput, exportSize: WalkShareSize, unit: Float) {
         val placement = input.layout.placement(WalkShareWidget.ROUTE)
-        val metric = unit * placement.scale.toFloat()
         val style = input.layout.routeStyle
+        val requestedMetric = unit * placement.scale.toFloat()
+        val requestedTotal = WalkShareCardMetrics.NATURAL_ROUTE_SIDE * requestedMetric +
+            boxPadding(style, requestedMetric) * HALF_FACTOR
+        val fit = WalkShareLayout.fitFactor(
+            WalkShareSize(width = requestedTotal.toDouble(), height = requestedTotal.toDouble()),
+            exportSize
+        )
+        val metric = requestedMetric * fit.toFloat()
         val padding = boxPadding(style, metric)
         val side = WalkShareCardMetrics.NATURAL_ROUTE_SIDE * metric
         val totalSide = side + padding * HALF_FACTOR

@@ -31,8 +31,11 @@ import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
+import java.util.Collections
+import java.util.IdentityHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +62,7 @@ class WalkShareViewModel @AssistedInject constructor(
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
     private val cardExporter: WalkShareCardExporter,
+    private val photoReader: WalkSharePhotoReader,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     @AssistedFactory
@@ -72,8 +76,12 @@ class WalkShareViewModel @AssistedInject constructor(
     val hikeId: HikeId = HikeId(rawHikeId)
 
     private val sessionState = MutableStateFlow(WalkShareSessionData())
+    private val bitmapGuard = BitmapLifetimeGuard()
     private var editorBitmap: Bitmap? = null
     private var loadGeneration: Long = 0L
+    private var loadJob: Job? = null
+    private var exportGeneration: Long = 0L
+    private var exportJob: Job? = null
     private var announcementToken: Long = 0L
 
     private val settingsFlow = userSettingsRepository.userSettings.catch { exception ->
@@ -171,7 +179,12 @@ class WalkShareViewModel @AssistedInject constructor(
 
     override fun onCleared() {
         loadGeneration += 1L
-        editorBitmap?.recycle()
+        loadJob?.cancel()
+        loadJob = null
+        exportGeneration += 1L
+        exportJob?.cancel()
+        exportJob = null
+        bitmapGuard.retire(editorBitmap)
         editorBitmap = null
     }
 
@@ -180,6 +193,7 @@ class WalkShareViewModel @AssistedInject constructor(
     fun onAction(action: WalkShareAction) {
         when (action) {
             is WalkShareAction.SelectHikePhoto -> loadHikePhoto(action.photo)
+            is WalkShareAction.SelectLibraryPhoto -> loadLibraryPhoto(action.uriString)
             is WalkShareAction.SelectLibraryBytes -> decodeAndOpenEditor(action.bytes)
             WalkShareAction.PhotoPickFailed -> sessionState.update { it.copy(photoLoadFailed = true) }
             WalkShareAction.DismissPhotoLoadError -> sessionState.update { it.copy(photoLoadFailed = false) }
@@ -215,23 +229,30 @@ class WalkShareViewModel @AssistedInject constructor(
     }
 
     private fun loadHikePhoto(photo: HikePhoto) {
+        startPhotoLoad { hikeRepository.readPhotoBytes(photo) }
+    }
+
+    private fun loadLibraryPhoto(uriString: String) {
+        startPhotoLoad { photoReader.readBytes(uriString) }
+    }
+
+    private fun decodeAndOpenEditor(bytes: ByteArray) {
+        startPhotoLoad { bytes }
+    }
+
+    private fun startPhotoLoad(readBytes: suspend () -> ByteArray?) {
         val generation = ++loadGeneration
+        loadJob?.cancel()
         sessionState.update { it.copy(isLoadingPhoto = true, photoLoadFailed = false) }
-        viewModelScope.launch {
-            val bytes = hikeRepository.readPhotoBytes(photo)
+        loadJob = viewModelScope.launch {
+            val bytes = readBytes()
             if (generation != loadGeneration) return@launch
-            if (bytes == null) {
+            if (bytes == null || bytes.isEmpty()) {
                 sessionState.update { it.copy(isLoadingPhoto = false, photoLoadFailed = true) }
                 return@launch
             }
             decodeForGeneration(bytes, generation)
         }
-    }
-
-    private fun decodeAndOpenEditor(bytes: ByteArray) {
-        val generation = ++loadGeneration
-        sessionState.update { it.copy(isLoadingPhoto = true, photoLoadFailed = false) }
-        viewModelScope.launch { decodeForGeneration(bytes, generation) }
     }
 
     private suspend fun decodeForGeneration(bytes: ByteArray, generation: Long) {
@@ -246,27 +267,37 @@ class WalkShareViewModel @AssistedInject constructor(
             sessionState.update { it.copy(isLoadingPhoto = false, photoLoadFailed = true) }
             return
         }
+        exportGeneration += 1L
+        exportJob?.cancel()
+        exportJob = null
         val previous = editorBitmap
         editorBitmap = decoded
         val photoSize = WalkShareSize(width = decoded.width.toDouble(), height = decoded.height.toDouble())
         val imageBitmap = decoded.asImageBitmap()
         sessionState.update { current ->
-            val clampedFrame = WalkSharePhotoFrame().clamped(image = photoSize, canvas = current.canvasSize)
             current.copy(
                 stage = WalkShareStage.EDITOR,
                 editorPhoto = imageBitmap,
                 editorPhotoSize = photoSize,
-                photoFrame = clampedFrame,
+                photoFrame = WalkSharePhotoFrame(),
                 selectedWidget = null,
                 isLoadingPhoto = false,
-                photoLoadFailed = false
+                photoLoadFailed = false,
+                isExporting = false,
+                exportFailed = false,
+                pendingSharePhoto = null
             )
         }
-        previous?.takeIf { it !== decoded }?.recycle()
+        bitmapGuard.retire(previous?.takeIf { it !== decoded })
     }
 
     private fun returnToPicker() {
         loadGeneration += 1L
+        loadJob?.cancel()
+        loadJob = null
+        exportGeneration += 1L
+        exportJob?.cancel()
+        exportJob = null
         val previous = editorBitmap
         editorBitmap = null
         sessionState.update { current ->
@@ -277,10 +308,12 @@ class WalkShareViewModel @AssistedInject constructor(
                 photoFrame = WalkSharePhotoFrame(),
                 selectedWidget = null,
                 isLoadingPhoto = false,
-                isExporting = false
+                isExporting = false,
+                exportFailed = false,
+                pendingSharePhoto = null
             )
         }
-        previous?.recycle()
+        bitmapGuard.retire(previous)
     }
 
     private fun exportCard() {
@@ -300,14 +333,53 @@ class WalkShareViewModel @AssistedInject constructor(
             canvasSize = snapshot.canvasSize,
             distanceUnit = snapshot.distanceUnit
         )
+        val generation = ++exportGeneration
+        exportJob?.cancel()
+        bitmapGuard.retainForExport(bitmap)
         sessionState.update { it.copy(isExporting = true, exportFailed = false) }
-        viewModelScope.launch {
+        val job = viewModelScope.launch {
             val result = cardExporter.export(request)
+            if (generation != exportGeneration) return@launch
             sessionState.update { current ->
                 result.fold(
                     onSuccess = { prepared -> current.copy(isExporting = false, pendingSharePhoto = prepared) },
                     onFailure = { current.copy(isExporting = false, exportFailed = true) }
                 )
+            }
+        }
+        job.invokeOnCompletion { bitmapGuard.releaseFromExport(bitmap) }
+        exportJob = job
+    }
+
+    private class BitmapLifetimeGuard {
+        private val inFlightCounts = IdentityHashMap<Bitmap, Int>()
+        private val retired = Collections.newSetFromMap(IdentityHashMap<Bitmap, Boolean>())
+
+        @Synchronized
+        fun retainForExport(bitmap: Bitmap) {
+            inFlightCounts[bitmap] = (inFlightCounts[bitmap] ?: 0) + 1
+        }
+
+        @Synchronized
+        fun releaseFromExport(bitmap: Bitmap) {
+            val remaining = (inFlightCounts[bitmap] ?: 0) - 1
+            if (remaining > 0) {
+                inFlightCounts[bitmap] = remaining
+            } else {
+                inFlightCounts.remove(bitmap)
+                if (retired.remove(bitmap) && !bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
+            }
+        }
+
+        @Synchronized
+        fun retire(bitmap: Bitmap?) {
+            if (bitmap == null || bitmap.isRecycled) return
+            if ((inFlightCounts[bitmap] ?: 0) > 0) {
+                retired.add(bitmap)
+            } else {
+                bitmap.recycle()
             }
         }
     }

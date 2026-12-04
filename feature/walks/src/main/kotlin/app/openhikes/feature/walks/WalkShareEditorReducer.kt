@@ -65,12 +65,16 @@ internal object WalkShareEditorReducer {
         is WalkShareAction.RescaleWidget -> rescaleWidget(session, currentLayout, action, nextToken)
         is WalkShareAction.StepPhoto -> WalkShareMutation(
             session.copy(
-                photoFrame = session.photoFrame.stepped(action.step, session.editorPhotoSize, session.canvasSize)
+                photoFrame = session.photoFrame
+                    .clamped(session.editorPhotoSize, session.canvasSize)
+                    .stepped(action.step, session.editorPhotoSize, session.canvasSize)
             )
         )
         is WalkShareAction.ZoomPhoto -> WalkShareMutation(
             session.copy(
-                photoFrame = session.photoFrame.zoomed(action.zoomIn, session.editorPhotoSize, session.canvasSize)
+                photoFrame = session.photoFrame
+                    .clamped(session.editorPhotoSize, session.canvasSize)
+                    .zoomed(action.zoomIn, session.editorPhotoSize, session.canvasSize)
             )
         )
         else -> WalkShareMutation(session)
@@ -80,12 +84,7 @@ internal object WalkShareEditorReducer {
         if (size.width <= 0.0 || size.height <= 0.0 || session.canvasSize == size) {
             return WalkShareMutation(session)
         }
-        return WalkShareMutation(
-            session.copy(
-                canvasSize = size,
-                photoFrame = session.photoFrame.clamped(image = session.editorPhotoSize, canvas = size)
-            )
-        )
+        return WalkShareMutation(session.copy(canvasSize = size))
     }
 
     private fun place(
@@ -172,12 +171,15 @@ internal object WalkShareEditorReducer {
         action: WalkShareAction.RescaleWidget,
         nextToken: () -> Long
     ): WalkShareMutation {
-        val before = layout.placement(action.widget).scale
+        val before = action.currentScale?.takeIf { it > 0.0 } ?: layout.placement(action.widget).scale
         val proposed = if (action.larger) before * WalkShareLayout.SCALE_STEP else before / WalkShareLayout.SCALE_STEP
         val clampedScale = WalkShareWidgetPlacement.clampedScale(proposed)
         val ratio = clampedScale / before
         val grownBox = WalkShareSize(width = action.boxSize.width * ratio, height = action.boxSize.height * ratio)
-        val resized = resizeAndClamp(session, layout, action.widget, clampedScale, grownBox)
+        val fit = WalkShareLayout.fitFactor(grownBox, session.canvasSize)
+        val fittedScale = WalkShareWidgetPlacement.clampedScale(clampedScale * fit)
+        val fittedBox = WalkShareSize(width = grownBox.width * fit, height = grownBox.height * fit)
+        val resized = resizeAndClamp(session, layout, action.widget, fittedScale, fittedBox)
         return withSelectionAndAnnouncement(resized, layout, action.widget, nextToken)
     }
 

@@ -32,9 +32,12 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -204,6 +207,114 @@ class WalkShareViewModelTest {
         }
     }
 
+    @Test
+    fun leavingEditorCancelsExportKeepsBitmapValidAndDropsLateShare() = runTest {
+        val hikeId = HikeId("h5")
+        val repo = seedRepository(hikeId = hikeId, walkId = "w5")
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var bitmapWasRecycledMidExport: Boolean? = null
+        var exportedBitmap: Bitmap? = null
+        val gatedExporter = object : WalkShareCardExporter {
+            override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> {
+                exportedBitmap = request.photo
+                started.complete(Unit)
+                withContext(NonCancellable) { release.await() }
+                bitmapWasRecycledMidExport = request.photo.isRecycled
+                return Result.success(PreparedSharePhoto(File("/tmp/late.jpeg"), "Late.jpeg"))
+            }
+        }
+        val viewModel = createViewModel(hikeId, "w5", repo, FakeUserSettingsRepository(), gatedExporter)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
+            viewModel.onAction(WalkShareAction.SetCanvasSize(canvasSize))
+            advanceUntilIdle()
+
+            viewModel.onAction(WalkShareAction.ShareCard)
+            started.await()
+            viewModel.onAction(WalkShareAction.BackToPicker)
+            assertThat(exportedBitmap?.isRecycled).isFalse()
+
+            release.complete(Unit)
+            advanceUntilIdle()
+            val afterBack = expectMostRecentItem()
+            assertThat(bitmapWasRecycledMidExport).isFalse()
+            assertThat(exportedBitmap?.isRecycled).isTrue()
+            assertThat(afterBack.stage).isEqualTo(WalkShareStage.PICKER)
+            assertThat(afterBack.pendingSharePhoto).isNull()
+            assertThat(afterBack.isExporting).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun libraryPhotoUriLoadSurvivesCollectorRecreationAndOpensEditor() = runTest {
+        val hikeId = HikeId("h6")
+        val repo = seedRepository(hikeId = hikeId, walkId = "w6")
+        val deferredBytes = CompletableDeferred<ByteArray?>()
+        val reader = WalkSharePhotoReader { deferredBytes.await() }
+        val viewModel =
+            createViewModel(hikeId, "w6", repo, FakeUserSettingsRepository(), FakeWalkShareExporter(), reader)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SelectLibraryPhoto("content://media/picker/42"))
+            advanceUntilIdle()
+            val loading = expectMostRecentItem()
+            assertThat(loading.stage).isEqualTo(WalkShareStage.PICKER)
+            assertThat(loading.isLoadingPhoto).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        // Complete the delayed stream while the UI composition is detached (simulating rotation).
+        deferredBytes.complete(sampleJpegBytes())
+        advanceUntilIdle()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val opened = expectMostRecentItem()
+            assertThat(opened.stage).isEqualTo(WalkShareStage.EDITOR)
+            assertThat(opened.isLoadingPhoto).isFalse()
+            assertThat(opened.editorPhoto).isNotNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun resizingCanvasToLandscapeAndBackPreservesHorizontalPhotoCrop() = runTest {
+        val hikeId = HikeId("h7")
+        val repo = seedRepository(hikeId = hikeId, walkId = "w7")
+        val viewModel = createViewModel(hikeId, "w7", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
+            viewModel.onAction(WalkShareAction.SetCanvasSize(WalkShareSize(width = 400.0, height = 800.0)))
+            advanceUntilIdle()
+
+            viewModel.onAction(
+                WalkShareAction.SetPhotoFrame(
+                    WalkSharePhotoFrame(zoom = 1.0, offset = WalkShareVector(dx = 0.25, dy = 0.0))
+                )
+            )
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().photoFrame.offset.dx).isWithin(1e-6).of(0.25)
+
+            // Landscape 800x400 has zero horizontal slack for a 400x300 photo at 1x, but must not erase dx.
+            viewModel.onAction(WalkShareAction.SetCanvasSize(WalkShareSize(width = 800.0, height = 400.0)))
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SetCanvasSize(WalkShareSize(width = 400.0, height = 800.0)))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().photoFrame.offset.dx).isWithin(1e-6).of(0.25)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun applyCustomLayoutEdits(viewModel: WalkShareViewModel) {
         viewModel.onAction(WalkShareAction.PlaceWidget(WalkShareWidget.ROUTE, WalkSharePoint(350.0, 400.0)))
         viewModel.onAction(WalkShareAction.RescaleWidget(WalkShareWidget.ROUTE, larger = true, boxSize = boxSize))
@@ -257,13 +368,15 @@ class WalkShareViewModelTest {
         walkId: String,
         repo: FakeHikeRepository,
         settingsRepo: FakeUserSettingsRepository,
-        exporter: WalkShareCardExporter
+        exporter: WalkShareCardExporter,
+        photoReader: WalkSharePhotoReader = WalkSharePhotoReader { null }
     ): WalkShareViewModel = WalkShareViewModel(
         rawHikeId = hikeId.value,
         walkId = walkId,
         hikeRepository = repo,
         userSettingsRepository = settingsRepo,
         cardExporter = exporter,
+        photoReader = photoReader,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 

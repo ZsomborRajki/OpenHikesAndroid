@@ -46,4 +46,8 @@ internal interface WalksBindingsModule {
     @Binds
     @Singleton
     fun bindWalkShareCardExporter(impl: DefaultWalkShareCardExporter): WalkShareCardExporter
+
+    @Binds
+    @Singleton
+    fun bindWalkSharePhotoReader(impl: ContentResolverWalkSharePhotoReader): WalkSharePhotoReader
 }

@@ -126,6 +126,40 @@ class WalkShareCardRendererTest {
     }
 
     @Test
+    fun enlargedStatsWithDateFitsInsideNarrowPortraitCardWithoutTouchingEdges() {
+        val photo = solidTealPhoto()
+        val photoPixel = Color.rgb(48, 176, 199)
+        val narrowPortrait = WalkShareSize(width = 320.0, height = 640.0)
+        val enlargedBare = WalkShareLayout.Standard.copy(
+            stats = WalkShareLayout.Standard.stats.copy(scale = 2.2),
+            statsStyle = WalkShareBoxStyle.BARE,
+            shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.TIME, WalkShareStat.SPEED, WalkShareStat.DATE)
+        )
+
+        val bitmap = WalkShareCardRenderer.renderBitmap(
+            renderInput(photo = photo, layout = enlargedBare, canvasSize = narrowPortrait)
+        )
+        photo.recycle()
+        val rendered = requireNotNull(bitmap)
+
+        // Leftmost and rightmost pixel columns across the upper card must remain untouched background photo.
+        val scanEndY = (rendered.height * 0.55).roundToInt()
+        var foundWhiteTextInside = false
+        for (y in 0 until scanEndY step 4) {
+            assertThat(rendered.getPixel(0, y)).isEqualTo(photoPixel)
+            assertThat(rendered.getPixel(rendered.width - 1, y)).isEqualTo(photoPixel)
+            for (x in 40 until rendered.width - 40 step 12) {
+                val px = rendered.getPixel(x, y)
+                if (Color.red(px) > 220 && Color.green(px) > 220 && Color.blue(px) > 220) {
+                    foundWhiteTextInside = true
+                }
+            }
+        }
+        rendered.recycle()
+        assertThat(foundWhiteTextInside).isTrue()
+    }
+
+    @Test
     fun zeroSizedCanvasProducesNull() {
         val photo = solidTealPhoto()
         val bytes = WalkShareCardRenderer.renderJpeg(renderInput(photo = photo, canvasSize = WalkShareSize.Zero))

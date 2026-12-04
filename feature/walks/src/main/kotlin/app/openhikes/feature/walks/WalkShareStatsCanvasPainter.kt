@@ -24,18 +24,12 @@ internal object WalkShareStatsCanvasPainter {
     private const val HALF_FACTOR = 2f
     private const val MAX_ALPHA_CHANNEL = 255
     private const val STATS_COLUMNS = 2
+    private const val MAX_FIT_REFINEMENT_PASSES = 3
 
     fun drawStatsWidget(canvas: Canvas, input: WalkShareRenderInput, exportSize: WalkShareSize, unit: Float) {
         val placement = input.layout.placement(WalkShareWidget.STATS)
-        val metric = unit * placement.scale.toFloat()
         val style = input.layout.statsStyle
         val applyShadow = style == WalkShareBoxStyle.BARE
-        val padding = if (style == WalkShareBoxStyle.CARD) {
-            WalkShareCardMetrics.CARD_PADDING * metric
-        } else {
-            WalkShareCardMetrics.BARE_PADDING * metric
-        }
-
         val rows = WalkShareFormatting.printedRows(
             figures = input.figures,
             shown = input.layout.shownStats,
@@ -43,28 +37,86 @@ internal object WalkShareStatsCanvasPainter {
             locale = input.locale,
             zoneId = input.zoneId
         )
-        val paints = buildPaints(metric, applyShadow)
-        val measured = measureStats(input, rows, paints, metric)
-        val boxSize = WalkShareSize(
-            width = (measured.contentWidth + padding * HALF_FACTOR).toDouble(),
-            height = (measured.contentHeight + padding * HALF_FACTOR).toDouble()
+        val fitted = fitStatsBox(
+            input = input,
+            rows = rows,
+            style = style,
+            requestedMetric = unit * placement.scale.toFloat(),
+            exportSize = exportSize,
+            applyShadow = applyShadow
         )
         val center = WalkShareLayout.clampedCenter(
             proposed = WalkSharePoint(
                 x = placement.center.x * exportSize.width,
                 y = placement.center.y * exportSize.height
             ),
-            boxSize = boxSize,
+            boxSize = fitted.boxSize,
             canvas = exportSize
         )
-        val left = (center.x - boxSize.width / HALF_FACTOR).toFloat()
-        val top = (center.y - boxSize.height / HALF_FACTOR).toFloat()
-        val outerRect = RectF(left, top, left + boxSize.width.toFloat(), top + boxSize.height.toFloat())
+        val left = (center.x - fitted.boxSize.width / HALF_FACTOR).toFloat()
+        val top = (center.y - fitted.boxSize.height / HALF_FACTOR).toFloat()
+        val outerRect = RectF(
+            left,
+            top,
+            left + fitted.boxSize.width.toFloat(),
+            top + fitted.boxSize.height.toFloat()
+        )
 
         if (style == WalkShareBoxStyle.CARD) {
-            drawBacking(canvas, outerRect, metric)
+            drawBacking(canvas, outerRect, fitted.metric)
         }
-        paintStats(canvas, measured, paints, startX = left + padding, startY = top + padding, metric = metric)
+        paintStats(
+            canvas = canvas,
+            measured = fitted.measured,
+            paints = fitted.paints,
+            startX = left + fitted.padding,
+            startY = top + fitted.padding,
+            metric = fitted.metric
+        )
+    }
+
+    private fun fitStatsBox(
+        input: WalkShareRenderInput,
+        rows: List<Pair<WalkShareStat, String>>,
+        style: WalkShareBoxStyle,
+        requestedMetric: Float,
+        exportSize: WalkShareSize,
+        applyShadow: Boolean
+    ): FittedStatsBox {
+        var current = measureFittedCandidate(input, rows, style, requestedMetric, applyShadow)
+        repeat(MAX_FIT_REFINEMENT_PASSES) {
+            val fit = WalkShareLayout.fitFactor(current.boxSize, exportSize)
+            if (fit >= 1.0) return current
+            current = measureFittedCandidate(input, rows, style, current.metric * fit.toFloat(), applyShadow)
+        }
+        return current
+    }
+
+    private fun measureFittedCandidate(
+        input: WalkShareRenderInput,
+        rows: List<Pair<WalkShareStat, String>>,
+        style: WalkShareBoxStyle,
+        metric: Float,
+        applyShadow: Boolean
+    ): FittedStatsBox {
+        val padding = if (style == WalkShareBoxStyle.CARD) {
+            WalkShareCardMetrics.CARD_PADDING * metric
+        } else {
+            WalkShareCardMetrics.BARE_PADDING * metric
+        }
+        val paints = buildPaints(metric, applyShadow)
+        val measured = measureStats(input, rows, paints, metric)
+        val boxSize = WalkShareSize(
+            width = (measured.contentWidth + padding * HALF_FACTOR).toDouble(),
+            height = (measured.contentHeight + padding * HALF_FACTOR).toDouble()
+        )
+        return FittedStatsBox(
+            metric = metric,
+            padding = padding,
+            paints = paints,
+            measured = measured,
+            boxSize = boxSize
+        )
     }
 
     private fun buildPaints(metric: Float, applyShadow: Boolean): StatsPaints {
@@ -198,6 +250,14 @@ internal object WalkShareStatsCanvasPainter {
                 )
             }
         }
+
+    private data class FittedStatsBox(
+        val metric: Float,
+        val padding: Float,
+        val paints: StatsPaints,
+        val measured: MeasuredStatsBox,
+        val boxSize: WalkShareSize
+    )
 
     private data class StatsPaints(val title: TextPaint, val label: TextPaint, val value: TextPaint)
 
