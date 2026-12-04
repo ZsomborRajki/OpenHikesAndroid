@@ -5,6 +5,9 @@ package app.openhikes.core.model
  */
 object MapStyleId {
     const val OPENHIKES = "openhikes"
+    const val OPENHIKES_DARK = "openhikes_dark"
+    const val OPENHIKES_TERRAIN = "openhikes_terrain"
+    const val OPENHIKES_TERRAIN_DARK = "openhikes_terrain_dark"
     const val OPENFREEMAP = "openfreemap"
     const val OSM_RASTER = "osm_raster"
     const val STADIA_OUTDOORS = "stadia_outdoors"

@@ -71,6 +71,13 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             compactTitle = "ESA WorldCover"
         )
 
+        internal val copernicusDem = MapAttributionCredit(
+            title = ElevationCredit.SOURCE_NAME,
+            prefix = "©",
+            url = ElevationCredit.PRODUCT_PAGE_URL,
+            compactTitle = "Copernicus"
+        )
+
         internal val waymarkedTrails = MapAttributionCredit(
             title = "Waymarked Trails",
             prefix = "Hiking routes ©",
@@ -109,6 +116,11 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             showsHikingRoutes = showsHikingRoutes
         )
 
+        fun forOpenHikesTerrain(showsHikingRoutes: Boolean): MapAttribution = withOptionalHikingRoutes(
+            base = listOf(openStreetMap, esaWorldCover, copernicusDem),
+            showsHikingRoutes = showsHikingRoutes
+        )
+
         fun forOpenStreetMapRaster(showsHikingRoutes: Boolean): MapAttribution = withOptionalHikingRoutes(
             base = listOf(openStreetMap),
             showsHikingRoutes = showsHikingRoutes
@@ -130,6 +142,8 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
         )
 
         fun forStyle(mapStyleId: String, showsHikingRoutes: Boolean): MapAttribution = when (mapStyleId) {
+            MapStyleId.OPENHIKES_TERRAIN,
+            MapStyleId.OPENHIKES_TERRAIN_DARK -> forOpenHikesTerrain(showsHikingRoutes)
             MapStyleId.OPENFREEMAP -> forOpenFreeMap(showsHikingRoutes)
             MapStyleId.OSM_RASTER -> forOpenStreetMapRaster(showsHikingRoutes)
             MapStyleId.STADIA_OUTDOORS -> forStadiaOutdoors(showsHikingRoutes)

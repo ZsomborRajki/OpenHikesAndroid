@@ -22,6 +22,22 @@ data class ElevationPost(val row: Int, val column: Int)
 data class ElevationPostPlace(val square: ElevationSquare, val index: Int)
 
 /**
+ * Decoded grid of whole-meter Copernicus DEM posts for one eighth-degree [ElevationSquare].
+ *
+ * Implemented by `:core:common`'s `ElevationSquareFile` so pure `:core:model` relief algorithms
+ * sample decoded squares directly without depending on binary envelope decoding.
+ */
+interface ElevationSquarePosts {
+    val rows: Int
+    val columns: Int
+    val heights: ShortArray
+
+    companion object {
+        const val UNKNOWN: Short = Short.MIN_VALUE
+    }
+}
+
+/**
  * Required Copernicus WorldDEM-30 attribution strings under the COP-DEM-GLO-30-F license.
  *
  * Licensor wording in [NOTICE] and [LIABILITY] is kept verbatim in English and must not be translated.

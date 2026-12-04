@@ -43,6 +43,57 @@ enum class MapStyleKind {
 }
 
 /**
+ * Appearance polarity of controls drawn over a map surface, following the rendered map rather
+ * than the device's system appearance so floating controls remain high-contrast over both dark
+ * and light cartography at every hour.
+ */
+enum class MapChrome {
+    LIGHT,
+    DARK,
+    SYSTEM;
+
+    fun resolveDarkTheme(systemDarkTheme: Boolean): Boolean = when (this) {
+        LIGHT -> false
+        DARK -> true
+        SYSTEM -> systemDarkTheme
+    }
+}
+
+/**
+ * Vector color palette selected for an OpenHikes vector style.
+ */
+enum class OpenHikesVectorPaletteId {
+    /** Classic light OpenHikes cartography. */
+    CARTO_LIGHT,
+
+    /** Night-tuned dark OpenHikes cartography (shared by OpenHikes Dark & Terrain Dark). */
+    DARK,
+
+    /** Light pale-ground cartography tuned so shaded relief and contours read cleanly. */
+    TERRAIN_LIGHT
+}
+
+/**
+ * On-device Copernicus DEM shaded relief & contour styling for an OpenHikes vector map.
+ */
+enum class MapReliefStyle {
+    LIGHT,
+    DARK;
+
+    val shadingLook: ReliefShading.Look
+        get() = when (this) {
+            LIGHT -> ReliefShading.Look.LIGHT
+            DARK -> ReliefShading.Look.DARK
+        }
+
+    val contoursLook: ReliefContours.Look
+        get() = when (this) {
+            LIGHT -> ReliefContours.Look.LIGHT
+            DARK -> ReliefContours.Look.DARK
+        }
+}
+
+/**
  * Selectable base map definition shown in Map Modes and resolved by `:core:map`.
  *
  * Provider terms such as [supportsBulkDownload] and [attribution] live directly on catalog entries
@@ -56,7 +107,10 @@ data class MapStyle(
     val attribution: MapAttribution,
     val supportsOfflineCountries: Boolean,
     val supportsBulkDownload: Boolean,
-    val apiKeySlot: MapApiKeySlot?
+    val apiKeySlot: MapApiKeySlot?,
+    val chrome: MapChrome = MapChrome.LIGHT,
+    val vectorPalette: OpenHikesVectorPaletteId? = null,
+    val reliefStyle: MapReliefStyle? = null
 ) {
     val requiresApiKey: Boolean
         get() = apiKeySlot != null
@@ -112,7 +166,52 @@ object MapStyleCatalog {
         attribution = MapAttribution.forOpenHikes(showsHikingRoutes = false),
         supportsOfflineCountries = true,
         supportsBulkDownload = false,
-        apiKeySlot = null
+        apiKeySlot = null,
+        chrome = MapChrome.LIGHT,
+        vectorPalette = OpenHikesVectorPaletteId.CARTO_LIGHT,
+        reliefStyle = null
+    )
+
+    val openHikesDark = MapStyle(
+        id = MapStyleId.OPENHIKES_DARK,
+        kind = MapStyleKind.OPENHIKES_VECTOR,
+        urlTemplate = null,
+        maximumZoom = OPENHIKES_MAX_ZOOM,
+        attribution = MapAttribution.forOpenHikes(showsHikingRoutes = false),
+        supportsOfflineCountries = true,
+        supportsBulkDownload = false,
+        apiKeySlot = null,
+        chrome = MapChrome.DARK,
+        vectorPalette = OpenHikesVectorPaletteId.DARK,
+        reliefStyle = null
+    )
+
+    val openHikesTerrain = MapStyle(
+        id = MapStyleId.OPENHIKES_TERRAIN,
+        kind = MapStyleKind.OPENHIKES_VECTOR,
+        urlTemplate = null,
+        maximumZoom = OPENHIKES_MAX_ZOOM,
+        attribution = MapAttribution.forOpenHikesTerrain(showsHikingRoutes = false),
+        supportsOfflineCountries = true,
+        supportsBulkDownload = false,
+        apiKeySlot = null,
+        chrome = MapChrome.LIGHT,
+        vectorPalette = OpenHikesVectorPaletteId.TERRAIN_LIGHT,
+        reliefStyle = MapReliefStyle.LIGHT
+    )
+
+    val openHikesTerrainDark = MapStyle(
+        id = MapStyleId.OPENHIKES_TERRAIN_DARK,
+        kind = MapStyleKind.OPENHIKES_VECTOR,
+        urlTemplate = null,
+        maximumZoom = OPENHIKES_MAX_ZOOM,
+        attribution = MapAttribution.forOpenHikesTerrain(showsHikingRoutes = false),
+        supportsOfflineCountries = true,
+        supportsBulkDownload = false,
+        apiKeySlot = null,
+        chrome = MapChrome.DARK,
+        vectorPalette = OpenHikesVectorPaletteId.DARK,
+        reliefStyle = MapReliefStyle.DARK
     )
 
     val openFreeMap = MapStyle(
@@ -172,6 +271,9 @@ object MapStyleCatalog {
 
     val all: List<MapStyle> = listOf(
         openHikes,
+        openHikesDark,
+        openHikesTerrain,
+        openHikesTerrainDark,
         openFreeMap,
         openStreetMapRaster,
         stadiaOutdoors,

@@ -492,3 +492,43 @@ GitHub issues once created.)*
       native-graphics pixel renderer tests, Robolectric E2E journey
       (`WalkShareJourneyTest`), and Compose screenshot tests
       (`WalkShareScreenScreenshotTest`).
+19. **Phase 18 — OpenHikes Terrain & Dark Map Styles (Slice 18):**
+    - Pure-JVM map style catalog and on-device relief pipeline across
+      `:core:model` & `:core:common`: `OpenHikes Dark`, `OpenHikes Terrain`,
+      and `OpenHikes Terrain Dark` (`MapStyleId`, `MapStyleCatalog`,
+      `MapChrome`, `OpenHikesVectorPaletteId`, `MapReliefStyle`), Copernicus
+      WorldDEM-30 `MapAttribution.forOpenHikesTerrain`, `Mercator` inverse
+      helpers, `ElevationSquarePosts` / `ElevationMosaic` antimeridian-wrapping
+      bilinear DEM sampling with partial coverage survival, `ReliefSmoothing`
+      per-row latitude-adaptive Gaussian & 3-pass broad running-mean smoothing,
+      `ReliefHeights` seam-free z11–z14+ shared tile grids, `ReliefShading` NW
+      315°/45° fine + broad hillshade (`LIGHT`, `DARK`, `DARK_OVERLAY`),
+      `ReliefContours` marching-squares saddle-disambiguated contours with
+      metric (100/50/20/10 m) & imperial (400/200/80/40 ft) steps, and
+      deterministic `ReliefContourFigures` chessboard placement.
+    - Offline-first relief squares engine across `:core:network` & `:core:data`:
+      disk-cached `ElevationSquareDiskCache`, partial-tolerant
+      `ElevationSquareDataSource.readCachedSquares` / `fetchAvailableSquares`
+      with HTTP 410 retirement refresh, and `DefaultReliefSquaresSource`
+      (country archives → disk cache → remote, 32-square & 24-tile LRU caches
+      invalidated on `archiveRevision`, per-square in-flight coalescing, and
+      UI-test offline guard).
+    - Native MapLibre Compose terrain, contours & palettes in `:core:map`:
+      explicit `OpenHikesCartoLightPalette`, `OpenHikesTerrainLightPalette`,
+      and `OpenHikesDarkPalette`; `OpenHikesReliefTileRenderer` (256×256
+      bilinear-cropped relief shading PNGs + 512×512 curved `drawTextOnPath`
+      haloed contour figure PNGs); `OpenHikesReliefResourceProvider`
+      (`openhikes-relief://shade` & `labels` with provisional revalidation for
+      partial tiles); `OpenHikesReliefContourTileProvider` (`CustomGeometrySource`
+      GeoJSON contours); and strictly ordered `OpenHikesVectorStyleLayers`
+      (ground fills → shading → contours → contour figures → water/buildings/
+      roads/boundaries/paths/ridges/cliffs/POIs).
+    - Material 3 Expressive Map Modes swatches & summaries, offline-country
+      eligibility across all four OpenHikes styles (`supportsOfflineCountries`),
+      unit-aware `MapOverlayState.distanceUnit`, and zero-overhead map-matched
+      `OpenHikesMapChromeTheme` floating map controls (preserving system theme
+      on dialogs and pinned palettes in previews) across `:core:designsystem`,
+      `:core:ui`, `:feature:map`, `:feature:offlinemaps`, `:feature:hikes`, and
+      `:app` — verified with Tier 1/2 (373 JVM + 492 Android/Robolectric tests),
+      native-graphics tile renderer tests, Robolectric E2E journey
+      (`MapModesJourneyTest`), and Compose screenshot tests (88 goldens).

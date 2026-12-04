@@ -312,7 +312,8 @@ private fun buildOfflineMapsUiState(
     } else {
         emptyList()
     }
-    val activeStyleId = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).id
+    val activeStyle = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys)
+    val activeStyleId = activeStyle.id
     val additions = buildMap {
         for (countryId in repoState.installed.keys) {
             repoState.addition(countryId)?.let { put(countryId, it) }
@@ -332,7 +333,7 @@ private fun buildOfflineMapsUiState(
         searchQuery = controls.searchQuery,
         includesDetail = repoState.includesDetail,
         includesElevation = repoState.includesElevation,
-        showUseOpenHikesBanner = activeStyleId != MapStyleId.OPENHIKES,
+        showUseOpenHikesBanner = !activeStyle.supportsOfflineCountries,
         activeMapStyleId = activeStyleId,
         selectedCountryId = controls.selectedCountryId,
         expandedGroups = controls.expandedGroups,

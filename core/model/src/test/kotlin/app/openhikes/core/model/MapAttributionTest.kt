@@ -79,6 +79,25 @@ class MapAttributionTest {
     }
 
     @Test
+    fun openHikesTerrainAndDarkTerrainCreditCopernicusDem() {
+        val lightTerrain = MapAttribution.forStyle(MapStyleId.OPENHIKES_TERRAIN, showsHikingRoutes = false)
+        assertThat(lightTerrain.credits.map { it.compactTitle }).containsExactly(
+            "OpenStreetMap",
+            "ESA WorldCover",
+            "Copernicus"
+        ).inOrder()
+        assertThat(lightTerrain.compactText).isEqualTo("© OpenStreetMap, ESA WorldCover, Copernicus")
+        assertThat(lightTerrain.credits.last().title).isEqualTo(ElevationCredit.SOURCE_NAME)
+        assertThat(lightTerrain.credits.last().url).isEqualTo(ElevationCredit.PRODUCT_PAGE_URL)
+
+        val darkTerrain = MapAttribution.forStyle(MapStyleId.OPENHIKES_TERRAIN_DARK, showsHikingRoutes = true)
+        assertThat(darkTerrain.compactText).isEqualTo("© OpenStreetMap, ESA WorldCover, Copernicus, Waymarked Trails")
+
+        val darkPlain = MapAttribution.forStyle(MapStyleId.OPENHIKES_DARK, showsHikingRoutes = false)
+        assertThat(darkPlain.compactText).isEqualTo("© OpenStreetMap, ESA WorldCover")
+    }
+
+    @Test
     fun mapModesAttributionMergesSelectedUsableCardsAndSampleRouteCreditsWithoutDuplicates() {
         val usable = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
         val attribution = MapAttribution.forMapModes(
@@ -90,6 +109,7 @@ class MapAttributionTest {
         assertThat(attribution.credits.map { it.compactTitle }).containsExactly(
             "OpenStreetMap",
             "ESA WorldCover",
+            "Copernicus",
             "OpenFreeMap",
             "OpenMapTiles",
             "Waymarked Trails"

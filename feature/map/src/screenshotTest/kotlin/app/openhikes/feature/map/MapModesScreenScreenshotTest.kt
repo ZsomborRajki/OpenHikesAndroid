@@ -52,6 +52,27 @@ fun MapModesSidePanelPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Map Modes Terrain Selected", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun MapModesTerrainSelectedPreview() {
+    MapModesPreviewHost(
+        darkTheme = false,
+        uiState = MapModesUiState(
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openHikesTerrain),
+            selectedStyle = MapStyleCatalog.openHikesTerrain,
+            showsHikingRoutes = true,
+            installedCountryNames = listOf("Austria"),
+            installedByteCount = 1_470_000_000L,
+            attribution = MapAttribution.forMapModes(
+                selected = MapStyleCatalog.openHikesTerrain,
+                showsHikingRoutes = true,
+                picturedStyles = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
+            )
+        )
+    )
+}
+
+@PreviewTest
 @Preview(
     name = "Map Modes Large Font 200%",
     showBackground = true,

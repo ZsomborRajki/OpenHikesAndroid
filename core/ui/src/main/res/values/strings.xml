@@ -18,6 +18,9 @@
     <string name="hike_row_move_down_description">Move %1$s down</string>
     <string name="hike_row_reorder_action">Reorder Hikes</string>
     <string name="map_style_openhikes_name">OpenHikes</string>
+    <string name="map_style_openhikes_dark_name">OpenHikes Dark</string>
+    <string name="map_style_openhikes_terrain_name">OpenHikes Terrain</string>
+    <string name="map_style_openhikes_terrain_dark_name">OpenHikes Terrain Dark</string>
     <string name="map_style_openfreemap_name">OpenFreeMap</string>
     <string name="map_style_osm_raster_name">OpenStreetMap</string>
     <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>

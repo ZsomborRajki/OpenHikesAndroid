@@ -1,7 +1,6 @@
 package app.openhikes.feature.map
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,30 +17,59 @@ private data class SwatchPalette(
     val ground: Color,
     val forest: Color,
     val water: Color,
-    val contour: Color,
+    val contour: Color?,
+    val indexContour: Color? = null,
+    val reliefLight: Color? = null,
+    val reliefShadow: Color? = null,
     val road: Color,
     val roadCasing: Color,
     val trail: Color
 )
 
 private val OpenHikesLightSwatch = SwatchPalette(
-    ground = Color(0xFFF3EFE6),
-    forest = Color(0xFFBED8AE),
-    water = Color(0xFFA9D0E8),
-    contour = Color(0xFFCBBBA4),
+    ground = Color(0xFFF2EFE9),
+    forest = Color(0xFFADD19E),
+    water = Color(0xFFAAD3DF),
+    contour = null,
     road = Color(0xFFFFFFFF),
-    roadCasing = Color(0xFFD5C8B5),
-    trail = Color(0xFF7D5A3C)
+    roadCasing = Color(0xFFBBBBBB),
+    trail = Color(0xFFD96B5C)
 )
 
 private val OpenHikesDarkSwatch = SwatchPalette(
-    ground = Color(0xFF1F2421),
-    forest = Color(0xFF2D4331),
-    water = Color(0xFF1E3C54),
-    contour = Color(0xFF3E4640),
-    road = Color(0xFF5A655F),
-    roadCasing = Color(0xFF2D332F),
-    trail = Color(0xFFD1A477)
+    ground = Color(0xFF1C1E20),
+    forest = Color(0xFF1B3423),
+    water = Color(0xFF215275),
+    contour = null,
+    road = Color(0xFF4D5157),
+    roadCasing = Color(0xFF0E0F11),
+    trail = Color(0xFFF28470)
+)
+
+private val OpenHikesTerrainLightSwatch = SwatchPalette(
+    ground = Color(0xFFF4F3EC),
+    forest = Color(0xFFCFE4C3),
+    water = Color(0xFFAAD3DF),
+    contour = Color(0x528C6A4A),
+    indexContour = Color(0x888C6A4A),
+    reliefLight = Color(0x66FFFDF0),
+    reliefShadow = Color(0x4D292E36),
+    road = Color(0xFFFFFFFF),
+    roadCasing = Color(0xFFBBBBBB),
+    trail = Color(0xFFD96B5C)
+)
+
+private val OpenHikesTerrainDarkSwatch = SwatchPalette(
+    ground = Color(0xFF1C1E20),
+    forest = Color(0xFF1B3423),
+    water = Color(0xFF215275),
+    contour = Color(0x4DB89B7C),
+    indexContour = Color(0x80B89B7C),
+    reliefLight = Color(0x28FFF5D6),
+    reliefShadow = Color(0x6605080A),
+    road = Color(0xFF4D5157),
+    roadCasing = Color(0xFF0E0F11),
+    trail = Color(0xFFF28470)
 )
 
 private val OpenFreeMapSwatch = SwatchPalette(
@@ -79,6 +107,8 @@ private val StamenTerrainSwatch = SwatchPalette(
     forest = Color(0xFFAEC79E),
     water = Color(0xFF9AC0D9),
     contour = Color(0xFFB5B09B),
+    reliefLight = Color(0x4DFFFDF0),
+    reliefShadow = Color(0x40292E36),
     road = Color(0xFFF7F1DC),
     roadCasing = Color(0xFFC9BE9E),
     trail = Color(0xFF6B7857)
@@ -94,7 +124,8 @@ private val ThunderforestOutdoorsSwatch = SwatchPalette(
     trail = Color(0xFFC94435)
 )
 
-private const val CONTOUR_STROKE_FRACTION = 0.016f
+private const val CONTOUR_STROKE_FRACTION = 0.015f
+private const val INDEX_CONTOUR_STROKE_FRACTION = 0.024f
 private const val ROAD_CASING_FRACTION = 0.068f
 private const val ROAD_FILL_FRACTION = 0.042f
 private const val TRAIL_STROKE_FRACTION = 0.028f
@@ -120,6 +151,15 @@ private object SwatchGeometry {
     const val EAST_FOREST_EDGE_Y = 0.44f
     const val EAST_FOREST_BOTTOM_X = 0.52f
 
+    const val RIDGE_PEAK_X = 0.38f
+    const val RIDGE_PEAK_Y = 0.22f
+    const val RIDGE_SW_X = 0.0f
+    const val RIDGE_SW_Y = 0.66f
+    const val RIDGE_SE_X = 0.72f
+    const val RIDGE_SE_Y = 0.54f
+    const val RIDGE_EAST_X = 0.54f
+    const val RIDGE_EAST_Y = 0.0f
+
     const val LAKE_START_X = 0.64f
     const val LAKE_EDGE_Y = 0.34f
     const val LAKE_C1_X = 0.84f
@@ -127,17 +167,23 @@ private object SwatchGeometry {
     const val LAKE_C2_X = 0.68f
     const val LAKE_C2_Y = 0.26f
 
-    const val CONTOUR_UPPER_Y = 0.26f
-    const val CONTOUR_UPPER_CTRL_X = 0.28f
-    const val CONTOUR_UPPER_CTRL_Y = 0.14f
-    const val CONTOUR_UPPER_END_X = 0.54f
-    const val CONTOUR_UPPER_END_Y = 0.30f
+    const val CONTOUR_TOP_Y = 0.16f
+    const val CONTOUR_TOP_CTRL_X = 0.26f
+    const val CONTOUR_TOP_CTRL_Y = 0.06f
+    const val CONTOUR_TOP_END_X = 0.48f
+    const val CONTOUR_TOP_END_Y = 0.20f
 
-    const val CONTOUR_LOWER_Y = 0.42f
+    const val CONTOUR_UPPER_Y = 0.28f
+    const val CONTOUR_UPPER_CTRL_X = 0.28f
+    const val CONTOUR_UPPER_CTRL_Y = 0.16f
+    const val CONTOUR_UPPER_END_X = 0.56f
+    const val CONTOUR_UPPER_END_Y = 0.33f
+
+    const val CONTOUR_LOWER_Y = 0.44f
     const val CONTOUR_LOWER_CTRL_X = 0.32f
-    const val CONTOUR_LOWER_CTRL_Y = 0.30f
-    const val CONTOUR_LOWER_END_X = 0.60f
-    const val CONTOUR_LOWER_END_Y = 0.48f
+    const val CONTOUR_LOWER_CTRL_Y = 0.32f
+    const val CONTOUR_LOWER_END_X = 0.62f
+    const val CONTOUR_LOWER_END_Y = 0.50f
 
     const val ROAD_START_Y = 0.78f
     const val ROAD_C1_X = 0.34f
@@ -161,26 +207,33 @@ private object SwatchGeometry {
  */
 @Composable
 internal fun MapStyleSwatch(styleId: String, modifier: Modifier = Modifier) {
-    val darkTheme = isSystemInDarkTheme()
-    val palette = swatchPaletteFor(styleId = styleId, darkTheme = darkTheme)
+    val palette = swatchPaletteFor(styleId)
     Canvas(modifier = modifier.fillMaxSize()) {
         drawRect(color = palette.ground)
         drawForestPatch(palette.forest)
+        if (palette.reliefLight != null && palette.reliefShadow != null) {
+            drawShadedRelief(light = palette.reliefLight, shadow = palette.reliefShadow)
+        }
+        palette.contour?.let { contourColor ->
+            drawContourLines(plain = contourColor, index = palette.indexContour ?: contourColor)
+        }
         drawWaterBody(palette.water)
-        drawContourLines(palette.contour)
         drawRoad(casing = palette.roadCasing, fill = palette.road)
         drawTrail(palette.trail)
     }
 }
 
-private fun swatchPaletteFor(styleId: String, darkTheme: Boolean): SwatchPalette = when (styleId) {
-    MapStyleId.OPENHIKES -> if (darkTheme) OpenHikesDarkSwatch else OpenHikesLightSwatch
+private fun swatchPaletteFor(styleId: String): SwatchPalette = when (styleId) {
+    MapStyleId.OPENHIKES -> OpenHikesLightSwatch
+    MapStyleId.OPENHIKES_DARK -> OpenHikesDarkSwatch
+    MapStyleId.OPENHIKES_TERRAIN -> OpenHikesTerrainLightSwatch
+    MapStyleId.OPENHIKES_TERRAIN_DARK -> OpenHikesTerrainDarkSwatch
     MapStyleId.OPENFREEMAP -> OpenFreeMapSwatch
     MapStyleId.OSM_RASTER -> OsmRasterSwatch
     MapStyleId.STADIA_OUTDOORS -> StadiaOutdoorsSwatch
     MapStyleId.STAMEN_TERRAIN -> StamenTerrainSwatch
     MapStyleId.THUNDERFOREST_OUTDOORS -> ThunderforestOutdoorsSwatch
-    else -> if (darkTheme) OpenHikesDarkSwatch else OpenHikesLightSwatch
+    else -> OpenHikesLightSwatch
 }
 
 private fun DrawScope.drawForestPatch(color: Color) {
@@ -219,6 +272,27 @@ private fun DrawScope.drawForestPatch(color: Color) {
     drawPath(path = eastWood, color = color)
 }
 
+private fun DrawScope.drawShadedRelief(light: Color, shadow: Color) {
+    val w = size.width
+    val h = size.height
+    val litSlope = Path().apply {
+        moveTo(0f, 0f)
+        lineTo(w * SwatchGeometry.RIDGE_EAST_X, h * SwatchGeometry.RIDGE_EAST_Y)
+        lineTo(w * SwatchGeometry.RIDGE_PEAK_X, h * SwatchGeometry.RIDGE_PEAK_Y)
+        lineTo(w * SwatchGeometry.RIDGE_SW_X, h * SwatchGeometry.RIDGE_SW_Y)
+        close()
+    }
+    val shadedSlope = Path().apply {
+        moveTo(w * SwatchGeometry.RIDGE_EAST_X, h * SwatchGeometry.RIDGE_EAST_Y)
+        lineTo(w * SwatchGeometry.RIDGE_SE_X, h * SwatchGeometry.RIDGE_SE_Y)
+        lineTo(w * SwatchGeometry.RIDGE_SW_X, h * SwatchGeometry.RIDGE_SW_Y)
+        lineTo(w * SwatchGeometry.RIDGE_PEAK_X, h * SwatchGeometry.RIDGE_PEAK_Y)
+        close()
+    }
+    drawPath(path = litSlope, color = light)
+    drawPath(path = shadedSlope, color = shadow)
+}
+
 private fun DrawScope.drawWaterBody(color: Color) {
     val w = size.width
     val h = size.height
@@ -239,10 +313,20 @@ private fun DrawScope.drawWaterBody(color: Color) {
     drawPath(path = lake, color = color)
 }
 
-private fun DrawScope.drawContourLines(color: Color) {
+private fun DrawScope.drawContourLines(plain: Color, index: Color) {
     val w = size.width
     val h = size.height
-    val stroke = Stroke(width = w * CONTOUR_STROKE_FRACTION, cap = StrokeCap.Round)
+    val plainStroke = Stroke(width = w * CONTOUR_STROKE_FRACTION, cap = StrokeCap.Round)
+    val indexStroke = Stroke(width = w * INDEX_CONTOUR_STROKE_FRACTION, cap = StrokeCap.Round)
+    val topContour = Path().apply {
+        moveTo(0f, h * SwatchGeometry.CONTOUR_TOP_Y)
+        quadraticTo(
+            w * SwatchGeometry.CONTOUR_TOP_CTRL_X,
+            h * SwatchGeometry.CONTOUR_TOP_CTRL_Y,
+            w * SwatchGeometry.CONTOUR_TOP_END_X,
+            h * SwatchGeometry.CONTOUR_TOP_END_Y
+        )
+    }
     val upperContour = Path().apply {
         moveTo(0f, h * SwatchGeometry.CONTOUR_UPPER_Y)
         quadraticTo(
@@ -261,8 +345,9 @@ private fun DrawScope.drawContourLines(color: Color) {
             h * SwatchGeometry.CONTOUR_LOWER_END_Y
         )
     }
-    drawPath(path = upperContour, color = color, style = stroke)
-    drawPath(path = lowerContour, color = color, style = stroke)
+    drawPath(path = topContour, color = plain, style = plainStroke)
+    drawPath(path = upperContour, color = index, style = indexStroke)
+    drawPath(path = lowerContour, color = plain, style = plainStroke)
 }
 
 private fun DrawScope.drawRoad(casing: Color, fill: Color) {

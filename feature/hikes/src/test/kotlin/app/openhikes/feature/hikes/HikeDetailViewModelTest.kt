@@ -255,6 +255,24 @@ class HikeDetailViewModelTest {
             assertThat(expectMostRecentItem().offlineCoverage.isOpenHikesMap).isFalse()
             cancelAndIgnoreRemainingEvents()
         }
+
+        for (styleId in listOf(
+            MapStyleId.OPENHIKES_DARK,
+            MapStyleId.OPENHIKES_TERRAIN,
+            MapStyleId.OPENHIKES_TERRAIN_DARK
+        )) {
+            val variantViewModel = createViewModel(
+                hike = hike,
+                userSettingsRepository = FakeUserSettingsRepository(
+                    initialSettings = UserSettings(mapStyleId = styleId)
+                )
+            )
+            variantViewModel.uiState.test {
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().offlineCoverage.isOpenHikesMap).isTrue()
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
     }
 
     @Test

@@ -85,6 +85,7 @@ class MapModesJourneyTest {
 
             // Switch to OpenFreeMap and OpenStreetMap raster styles.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("map-styles")
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENFREEMAP)
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)) and isSelected(),
@@ -93,6 +94,7 @@ class MapModesJourneyTest {
             assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
             composeRule.onNodeWithText("© OpenFreeMap, OpenMapTiles, OpenStreetMap").assertIsDisplayed()
 
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OSM_RASTER)
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OSM_RASTER)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OSM_RASTER)) and isSelected(),
@@ -119,6 +121,54 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("hiking-routes")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKING_ROUTES_OFF).assertIsSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKING_ROUTES_ON).assertIsNotSelected()
+        }
+    }
+
+    @Test
+    fun choosingOpenHikesDarkAndTerrainUpdatesLiveMapAndCopernicusAttribution() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)) and isSelected(),
+                timeoutMillis = 5_000L
+            )
+            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
+            composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Waymarked Trails").assertIsDisplayed()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN)).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN)) and isSelected(),
+                timeoutMillis = 5_000L
+            )
+            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_TERRAIN)
+            composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Copernicus, Waymarked Trails")
+                .assertIsDisplayed()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW)
+                .performScrollToKey(MapStyleId.OPENHIKES_TERRAIN_DARK)
+            composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN_DARK)).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN_DARK)) and isSelected(),
+                timeoutMillis = 5_000L
+            )
+            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_TERRAIN_DARK)
+            composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Copernicus, Waymarked Trails")
+                .assertIsDisplayed()
+
+            // Closing and reopening preserves OpenHikes Terrain Dark.
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_CLOSE).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH))
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW)
+                .performScrollToKey(MapStyleId.OPENHIKES_TERRAIN_DARK)
+            composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN_DARK))
+                .assertIsSelected()
         }
     }
 

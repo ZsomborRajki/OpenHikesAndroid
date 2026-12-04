@@ -3,6 +3,9 @@
     <string name="map_modes_title">Map Modes</string>
     <string name="map_modes_close_description">Close Map Modes</string>
     <string name="map_modes_style_openhikes_summary">OpenStreetMap’s data, drawn by OpenHikes. Countries can be downloaded for offline use.</string>
+    <string name="map_modes_style_openhikes_dark_summary">The OpenHikes map in dark colors. Countries you download are drawn on it too.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">The OpenHikes map with shaded hills and contour lines. Countries you download are drawn on it too.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">The OpenHikes map in dark colors, with shaded hills and contour lines. Countries you download are drawn on it too.</string>
     <string name="map_modes_style_openfreemap_summary">Vector street and outdoor map powered by OpenFreeMap. Needs a connection and can’t be saved for offline use.</string>
     <string name="map_modes_style_osm_raster_summary">The standard map as openstreetmap.org draws it. Needs a connection to load tiles.</string>
     <string name="map_modes_style_stadia_outdoors_summary">Topographic hiking map with contour lines and trails.</string>

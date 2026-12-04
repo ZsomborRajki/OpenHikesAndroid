@@ -54,6 +54,23 @@ sealed interface ElevationSquaresBatchAnswer {
  */
 interface ElevationSquareDataSource {
     suspend fun readSquares(squares: List<ElevationSquare>): ElevationSquaresBatchAnswer
+
+    /**
+     * Reads only locally cached squares from disk without issuing any network requests.
+     */
+    suspend fun readCachedSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> =
+        emptyMap()
+
+    /**
+     * Best-effort fetch returning every square in [squares] that resolves from disk cache or
+     * network (`null` value denotes sea level), omitting only squares that fail transiently.
+     */
+    suspend fun fetchAvailableSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> =
+        when (val batch = readSquares(squares)) {
+            is ElevationSquaresBatchAnswer.Loaded -> batch.squares
+            ElevationSquaresBatchAnswer.Uncovered,
+            ElevationSquaresBatchAnswer.Unreachable -> emptyMap()
+        }
 }
 
 @Singleton
@@ -63,18 +80,42 @@ internal class HttpElevationSquareDataSource @Inject constructor(
     private val archivesManager: VectorTileArchivesManager,
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
-    @ElevationSquaresDir private val cacheDir: File,
+    @ElevationSquaresDir cacheDir: File,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : ElevationSquareDataSource {
     private val inFlight = ConcurrentHashMap<SquareFetchKey, Deferred<SquareHttpAnswer>>()
     private val rateLimitedUntilEpochMillis = AtomicLong(0L)
     private val requestGate = Semaphore(CONCURRENT_REQUESTS)
+    private val diskCache = ElevationSquareDiskCache(cacheDir = cacheDir, clock = clock)
+
+    override suspend fun readCachedSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
+        val unique = squares.distinct()
+        if (unique.isEmpty()) return emptyMap()
+        return withContext(ioDispatcher) { diskCache.readSquares(unique) }
+    }
+
+    override suspend fun fetchAvailableSquares(
+        squares: List<ElevationSquare>
+    ): Map<ElevationSquare, ElevationSquareFile?> {
+        val unique = squares.distinct()
+        if (unique.isEmpty()) return emptyMap()
+        val cached = withContext(ioDispatcher) { diskCache.readSquares(unique) }
+        val missing = unique.filter { it !in cached }
+        val currentSource = archivesManager.activeSource.value
+        val archive = currentSource?.elevation
+        return if (missing.isEmpty() || archive == null || !canIssueNetworkRequest()) {
+            cached
+        } else {
+            val answers = fetchAvailableWithRetirementRetry(missing, currentSource, archive)
+            mergeAndCacheAvailable(cached, missing, answers)
+        }
+    }
 
     override suspend fun readSquares(squares: List<ElevationSquare>): ElevationSquaresBatchAnswer {
         val unique = squares.distinct()
         if (unique.isEmpty()) return ElevationSquaresBatchAnswer.Loaded(emptyMap())
-        val cached = withContext(ioDispatcher) { readCachedSquares(unique) }
+        val cached = withContext(ioDispatcher) { diskCache.readSquares(unique) }
         val missing = unique.filter { it !in cached }
         val currentSource = archivesManager.activeSource.value
         val archive = currentSource?.elevation
@@ -89,6 +130,56 @@ internal class HttpElevationSquareDataSource @Inject constructor(
                 archive = archive
             )
         }
+    }
+
+    private suspend fun fetchAvailableWithRetirementRetry(
+        missing: List<ElevationSquare>,
+        currentSource: VectorTileSource,
+        archive: ElevationArchiveSource
+    ): Map<ElevationSquare, SquareHttpAnswer> {
+        val firstRound = fetchMissingFromArchive(missing, archive)
+        val retiredSquares = firstRound.filterValues { it is SquareHttpAnswer.Retired }.keys.toList()
+        if (retiredSquares.isEmpty()) return firstRound
+        val moved = archivesManager.movedFrom(retiredSource = currentSource)
+        val refreshed = if (moved) archivesManager.activeSource.value?.elevation else null
+        return if (refreshed == null || !canIssueNetworkRequest()) {
+            firstRound
+        } else {
+            val secondRound = fetchMissingFromArchive(retiredSquares, refreshed)
+            firstRound + secondRound
+        }
+    }
+
+    private suspend fun mergeAndCacheAvailable(
+        cached: Map<ElevationSquare, ElevationSquareFile?>,
+        missing: List<ElevationSquare>,
+        answers: Map<ElevationSquare, SquareHttpAnswer>
+    ): Map<ElevationSquare, ElevationSquareFile?> {
+        val result = LinkedHashMap<ElevationSquare, ElevationSquareFile?>(cached.size + missing.size)
+        result.putAll(cached)
+        val toCache = ArrayList<Pair<String, ByteArray>>(missing.size)
+        for (square in missing) {
+            val name = ElevationSquareGrid.recordName(square)
+            when (val answer = answers[square]) {
+                is SquareHttpAnswer.Bytes -> decodeValidated(answer.payload, square)?.let { decoded ->
+                    result[square] = decoded
+                    toCache.add(name to answer.payload)
+                }
+                SquareHttpAnswer.Sea -> {
+                    result[square] = null
+                    toCache.add(name to ByteArray(0))
+                }
+                SquareHttpAnswer.Retired,
+                SquareHttpAnswer.Error,
+                null -> Unit
+            }
+        }
+        if (toCache.isNotEmpty()) {
+            withContext(ioDispatcher) {
+                diskCache.writeAndTrim(toCache)
+            }
+        }
+        return result
     }
 
     private suspend fun fetchBatchWithRetirementRetry(
@@ -187,8 +278,7 @@ internal class HttpElevationSquareDataSource @Inject constructor(
         if (failed) return ElevationSquaresBatchAnswer.Unreachable
         if (toCache.isNotEmpty()) {
             withContext(ioDispatcher) {
-                toCache.forEach { (name, bytes) -> writeCachedFile(name, bytes) }
-                trimCache()
+                diskCache.writeAndTrim(toCache)
             }
         }
         return ElevationSquaresBatchAnswer.Loaded(result)
@@ -215,87 +305,9 @@ internal class HttpElevationSquareDataSource @Inject constructor(
         SquareHttpAnswer.Error
     }
 
-    private fun readCachedSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
-        val found = LinkedHashMap<ElevationSquare, ElevationSquareFile?>()
-        for (square in squares) {
-            when (val entry = readCachedSquare(square)) {
-                is CachedSquareEntry.Land -> found[square] = entry.file
-                CachedSquareEntry.Sea -> found[square] = null
-                CachedSquareEntry.Miss -> Unit
-            }
-        }
-        return found
-    }
-
-    private fun readCachedSquare(square: ElevationSquare): CachedSquareEntry {
-        val name = ElevationSquareGrid.recordName(square)
-        val file = safeSquareFile(name)?.takeIf { it.isFile }
-        val age = file?.let { clock.nowEpochMillis() - it.lastModified() }
-        val bytes = if (file != null && age != null && age in 0L..CACHE_LIFETIME_MILLIS) {
-            runCatching { file.readBytes() }.getOrNull()
-        } else {
-            null
-        }
-        return when {
-            bytes == null -> CachedSquareEntry.Miss
-            bytes.isEmpty() -> CachedSquareEntry.Sea
-            else -> decodeValidated(bytes, square)?.let(CachedSquareEntry::Land) ?: CachedSquareEntry.Miss
-        }
-    }
-
-    private sealed interface CachedSquareEntry {
-        data class Land(val file: ElevationSquareFile) : CachedSquareEntry
-
-        data object Sea : CachedSquareEntry
-
-        data object Miss : CachedSquareEntry
-    }
-
-    private fun writeCachedFile(squareName: String, bytes: ByteArray) {
-        val target = safeSquareFile(squareName) ?: return
-        var tempFile: File? = null
-        runCatching {
-            if (!cacheDir.exists()) cacheDir.mkdirs()
-            val uniqueTmp = Files.createTempFile(cacheDir.toPath(), "${target.name}.", ".tmp").toFile()
-            tempFile = uniqueTmp
-            FileOutputStream(uniqueTmp).use { out ->
-                out.write(bytes)
-                out.flush()
-            }
-            uniqueTmp.setLastModified(clock.nowEpochMillis())
-            try {
-                Files.move(
-                    uniqueTmp.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(uniqueTmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            tempFile = null
-        }.onFailure {
-            tempFile?.delete()
-        }
-    }
-
-    private fun trimCache() {
-        val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(FILE_EXTENSION) } ?: return
-        if (files.size <= MAX_CACHED_FILES) return
-        files.sortedBy { it.lastModified() }
-            .take(files.size - MAX_CACHED_FILES)
-            .forEach { it.delete() }
-    }
-
-    private fun safeSquareFile(squareName: String): File? {
-        if (ElevationSquareGrid.squareNamed(squareName) == null) return null
-        return File(cacheDir, "$squareName$FILE_EXTENSION")
-    }
-
     private fun canIssueNetworkRequest(): Boolean =
-        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed && !isRateLimited()
-
-    private fun isRateLimited(): Boolean = clock.nowEpochMillis() < rateLimitedUntilEpochMillis.get()
+        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed &&
+            clock.nowEpochMillis() >= rateLimitedUntilEpochMillis.get()
 
     private fun applyRateLimitCooldown(retryAfterHeader: String?) {
         val now = clock.nowEpochMillis()
@@ -324,8 +336,6 @@ internal class HttpElevationSquareDataSource @Inject constructor(
         const val CACHE_DIR_NAME = "elevation_squares"
         const val MAX_CACHED_FILES = 256
         private const val CONCURRENT_REQUESTS = 8
-        private const val FILE_EXTENSION = ".ohel"
-        private const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
         private const val DEFAULT_RATE_LIMIT_COOLDOWN_MILLIS = 60_000L
         private const val RETRY_AFTER_HEADER = "Retry-After"
         private const val HTTP_OK = 200
@@ -337,5 +347,96 @@ internal class HttpElevationSquareDataSource @Inject constructor(
             val expectedCols = ElevationSquareGrid.columnsPerSquare(square.row)
             return file.takeIf { it.rows == ElevationSquareGrid.ROWS_PER_SQUARE && it.columns == expectedCols }
         }
+    }
+}
+
+private class ElevationSquareDiskCache(private val cacheDir: File, private val clock: OpenHikesClock) {
+    fun readSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquareFile?> {
+        val found = LinkedHashMap<ElevationSquare, ElevationSquareFile?>()
+        for (square in squares) {
+            when (val entry = readSquare(square)) {
+                is CachedSquareEntry.Land -> found[square] = entry.file
+                CachedSquareEntry.Sea -> found[square] = null
+                CachedSquareEntry.Miss -> Unit
+            }
+        }
+        return found
+    }
+
+    fun writeAndTrim(entries: List<Pair<String, ByteArray>>) {
+        entries.forEach { (name, bytes) -> writeFile(name, bytes) }
+        trim()
+    }
+
+    private fun readSquare(square: ElevationSquare): CachedSquareEntry {
+        val name = ElevationSquareGrid.recordName(square)
+        val file = safeSquareFile(name)?.takeIf { it.isFile }
+        val age = file?.let { clock.nowEpochMillis() - it.lastModified() }
+        val bytes = if (file != null && age != null && age in 0L..CACHE_LIFETIME_MILLIS) {
+            runCatching { file.readBytes() }.getOrNull()
+        } else {
+            null
+        }
+        return when {
+            bytes == null -> CachedSquareEntry.Miss
+            bytes.isEmpty() -> CachedSquareEntry.Sea
+            else -> HttpElevationSquareDataSource.decodeValidated(bytes, square)
+                ?.let(CachedSquareEntry::Land)
+                ?: CachedSquareEntry.Miss
+        }
+    }
+
+    private fun writeFile(squareName: String, bytes: ByteArray) {
+        val target = safeSquareFile(squareName) ?: return
+        var tempFile: File? = null
+        runCatching {
+            if (!cacheDir.exists()) cacheDir.mkdirs()
+            val uniqueTmp = Files.createTempFile(cacheDir.toPath(), "${target.name}.", ".tmp").toFile()
+            tempFile = uniqueTmp
+            FileOutputStream(uniqueTmp).use { out ->
+                out.write(bytes)
+                out.flush()
+            }
+            uniqueTmp.setLastModified(clock.nowEpochMillis())
+            try {
+                Files.move(
+                    uniqueTmp.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(uniqueTmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            tempFile = null
+        }.onFailure {
+            tempFile?.delete()
+        }
+    }
+
+    private fun trim() {
+        val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(FILE_EXTENSION) } ?: return
+        if (files.size <= HttpElevationSquareDataSource.MAX_CACHED_FILES) return
+        files.sortedBy { it.lastModified() }
+            .take(files.size - HttpElevationSquareDataSource.MAX_CACHED_FILES)
+            .forEach { it.delete() }
+    }
+
+    private fun safeSquareFile(squareName: String): File? {
+        if (ElevationSquareGrid.squareNamed(squareName) == null) return null
+        return File(cacheDir, "$squareName$FILE_EXTENSION")
+    }
+
+    private sealed interface CachedSquareEntry {
+        data class Land(val file: ElevationSquareFile) : CachedSquareEntry
+
+        data object Sea : CachedSquareEntry
+
+        data object Miss : CachedSquareEntry
+    }
+
+    private companion object {
+        const val FILE_EXTENSION = ".ohel"
+        const val CACHE_LIFETIME_MILLIS = 30L * 24L * 60L * 60L * 1000L
     }
 }
