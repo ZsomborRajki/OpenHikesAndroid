@@ -22,7 +22,8 @@ data class UserSettings(
     val showsPlacePins: Boolean = DEFAULT_SHOWS_PLACE_PINS,
     val hiddenPlaceSymbols: Set<TrailPlaceSymbol> = emptySet(),
     val hikeListSort: HikeListSort = HikeListSort.Default,
-    val routeColoring: RouteColoring = RouteColoring.Default
+    val routeColoring: RouteColoring = RouteColoring.Default,
+    val walkShareLayout: WalkShareLayout = WalkShareLayout.Standard
 ) {
     val shownSearchPlaceSymbols: Set<TrailPlaceSymbol>
         get() = TrailPointQuery.searchableSymbols.toSet() - hiddenPlaceSymbols

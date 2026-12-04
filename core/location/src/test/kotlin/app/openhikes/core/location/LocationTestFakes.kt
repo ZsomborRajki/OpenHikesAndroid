@@ -200,6 +200,10 @@ internal class LocalFakeUserSettingsRepository : UserSettingsRepository {
     override suspend fun setRouteColoring(coloring: app.openhikes.core.model.RouteColoring) {
         state.update { it.copy(routeColoring = coloring) }
     }
+
+    override suspend fun setWalkShareLayout(layout: app.openhikes.core.model.WalkShareLayout) {
+        state.update { it.copy(walkShareLayout = layout) }
+    }
 }
 
 @Suppress("TooManyFunctions")

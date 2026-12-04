@@ -1,0 +1,111 @@
+package app.openhikes.feature.walks
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkSharePoint
+import app.openhikes.core.model.WalkShareSize
+import app.openhikes.core.model.WalkShareStat
+import app.openhikes.core.ui.format.HikeMetricsFormatter
+import com.google.common.truth.Truth.assertThat
+import java.time.ZoneId
+import java.util.Locale
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class WalkShareFormattingTest {
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    private fun sampleFigures(
+        walkedMeters: Double = 5_000.0,
+        activeSeconds: Double = 3_600.0,
+        ascentMeters: Double? = 420.0,
+        descentMeters: Double? = 400.0,
+        completion: Double = 0.5
+    ): WalkShareFigures = WalkShareFigures(
+        title = "Ridge Loop",
+        walkedMeters = walkedMeters,
+        activeSeconds = activeSeconds,
+        ascentMeters = ascentMeters,
+        descentMeters = descentMeters,
+        completion = completion,
+        startedAtEpochMillis = 1_750_000_000_000L
+    )
+
+    @Test
+    fun formatsMetricsAndOmitsUnavailableFigures() {
+        val us = Locale.US
+        val full = sampleFigures()
+        assertThat(WalkShareFormatting.formatValue(full, WalkShareStat.DISTANCE, DistanceUnit.METRIC, us))
+            .isEqualTo("5.0 km")
+        assertThat(WalkShareFormatting.formatValue(full, WalkShareStat.ASCENT, DistanceUnit.METRIC, us))
+            .isEqualTo("420 m")
+        assertThat(WalkShareFormatting.formatValue(full, WalkShareStat.SPEED, DistanceUnit.METRIC, us))
+            .isEqualTo("5.0 km/h")
+        assertThat(WalkShareFormatting.formatValue(full, WalkShareStat.TIME, DistanceUnit.METRIC, us))
+            .isEqualTo("1h")
+
+        val noClimb = sampleFigures(ascentMeters = null, descentMeters = null, activeSeconds = 0.0)
+        assertThat(WalkShareFormatting.formatValue(noClimb, WalkShareStat.ASCENT, DistanceUnit.METRIC, us)).isNull()
+        assertThat(WalkShareFormatting.formatValue(noClimb, WalkShareStat.DESCENT, DistanceUnit.METRIC, us)).isNull()
+        assertThat(WalkShareFormatting.formatValue(noClimb, WalkShareStat.TIME, DistanceUnit.METRIC, us)).isNull()
+        assertThat(WalkShareFormatting.formatValue(noClimb, WalkShareStat.SPEED, DistanceUnit.METRIC, us)).isNull()
+    }
+
+    @Test
+    fun completionRoundsIdenticallyToWalkSummary() {
+        val figures = sampleFigures(completion = 0.625)
+        val cardValue = WalkShareFormatting.formatValue(
+            figures = figures,
+            stat = WalkShareStat.COMPLETION,
+            unit = DistanceUnit.METRIC,
+            locale = Locale.US
+        )
+        assertThat(cardValue).isEqualTo("63%")
+        assertThat(cardValue).isEqualTo(HikeMetricsFormatter.formatPercent(0.625, Locale.US))
+    }
+
+    @Test
+    fun speedIsCaptionedShortAndNamedInFullWhileOthersMatch() {
+        assertThat(context.getString(WalkShareFormatting.captionRes(WalkShareStat.SPEED))).isEqualTo("Avg Speed")
+        assertThat(context.getString(WalkShareFormatting.fullNameRes(WalkShareStat.SPEED))).isEqualTo("Average Speed")
+        for (stat in WalkShareStat.menuOrder) {
+            if (stat != WalkShareStat.SPEED) {
+                assertThat(context.getString(WalkShareFormatting.fullNameRes(stat)))
+                    .isEqualTo(context.getString(WalkShareFormatting.captionRes(stat)))
+            }
+        }
+    }
+
+    @Test
+    fun spokenSummaryReadsPrintedFiguresByFullNameAndOmitsMissingOnes() {
+        val figures = sampleFigures(ascentMeters = null)
+        val spoken = WalkShareFormatting.spokenSummary(
+            figures = figures,
+            shown = listOf(WalkShareStat.DISTANCE, WalkShareStat.ASCENT, WalkShareStat.SPEED),
+            unit = DistanceUnit.METRIC,
+            fullNameFor = { stat -> context.getString(WalkShareFormatting.fullNameRes(stat)) },
+            locale = Locale.US,
+            zoneId = ZoneId.of("UTC")
+        )
+
+        assertThat(spoken).isEqualTo("Distance 5.0 km, Average Speed 5.0 km/h")
+    }
+
+    @Test
+    fun spokenPlacementNamesUsableNinthAndPercentScale() {
+        val spoken = WalkShareFormatting.spokenPlacement(
+            centerFraction = WalkSharePoint(x = 60.0 / 400.0, y = 40.0 / 800.0),
+            scale = 1.5,
+            canvas = WalkShareSize(width = 400.0, height = 800.0),
+            context = context
+        )
+
+        assertThat(spoken).startsWith("Top left")
+        assertThat(spoken).contains("150%")
+    }
+}

@@ -114,6 +114,7 @@ class WalkSummaryViewModel @AssistedInject constructor(
     ) { hike: Hike?, walk: HikeWalk?, prepared: PreparedWalkRoute?, settings: UserSettings ->
         val routeChanged = walk != null && prepared != null && !walk.isAlong(prepared.revision)
         val canShow = walk != null && prepared != null && !routeChanged && walk.coverage.ranges.isNotEmpty()
+        val canShare = walk != null && prepared != null
         WalkSummaryUiState(
             hikeId = hikeId,
             walkId = walkId,
@@ -124,6 +125,7 @@ class WalkSummaryViewModel @AssistedInject constructor(
             distanceUnit = settings.distanceUnit,
             isRouteChanged = routeChanged,
             canShowOnMap = canShow,
+            canShare = canShare,
             isLoaded = true
         )
     }.stateIn(

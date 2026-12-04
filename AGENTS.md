@@ -17,27 +17,22 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 16 complete (Recording Trail Matching, Barometric
-> Elevation & Route Review: pure-JVM HMM Viterbi `TrailMatcher`,
-> `TrailMatcherRouting` with Yen’s k-shortest paths, `TrailMatcherLegs`,
-> `RecordingElevationFilter` slow GPS-anchored barometric fusion,
-> `RecordingTrailContext`, `RecordingTrailNames`, `RouteReviewSection`,
-> reversible `RouteAssembly` / `RouteCheck`, `RouteTrimLine` piece-aware handle
-> anchor mapping, `RecordingPreparation.prepareForSave`, and trail/loop-aware
-> grapheme-safe `RecordingTitle` across `:core:model` & `:core:common`; Room v8
-> `hike_raw_route_chunks` table & DAO in `:core:database`; atomic raw-route &
-> `RouteEdit(assembly, notOnFoot)` persistence, `ArchiveTrailGraphProvider.prefetchAround`,
-> and `HikeRepository.markRouteChecksLooked` in `:core:data`; `AndroidBarometerFeed`
-> (`Sensor.TYPE_PRESSURE`), `RecordingDistanceEvidenceSource`, sliding-window
-> `RecordingLiveTrailMatcher`, barometric auto-pause gating, and non-blocking
-> Stop-time gap-corridor assembly in `:core:location`; live trail context banner
-> (`RecordingTrailLine`) in `:feature:recording`; *Check Route* notice card
-> (`HikeRouteCheckNoticeCard`) in `:feature:hikes`; focused check dashed stretch
-> overlay in `:core:map`; and *Sections to Check* (`RouteChecksCard`) + *Looks
-> Good* (`RouteLooksGoodButton`) reversible Trail / GPS / Alternative review in
-> `:feature:routeedit`, verified with Tier 1/2, Robolectric journey, and Compose
+> **Repository status:** Phase 17 complete (Shareable Walk Photo Card: pure-JVM
+> `WalkShareRouteShape` antimeridian/pause-safe unit-square projection,
+> walk-specific `WalkShareFigures`, `WalkShareOfferedPhotos` excluding
+> place-only & Wikimedia Commons licensed copies, `WalkShareLayout` clamping/
+> center-snapping/TalkBack stepping/JSON persistence, `WalkSharePhotoFrame`
+> aspect-fill framing, and grapheme/byte-safe `GpxExporter.shareCardFileName`
+> across `:core:model` & `:core:common`; Proto DataStore `walk_share_layout_json`
+> persistence in `:core:datastore` & `:core:data`; `WalkShareRoute` full-window
+> adaptive hosting preserving photo & framing across portrait/landscape
+> rotations in `:core:ui` & `:app`; and *Choose a Photo*, full-bleed
+> interactive drag/pinch card editor with floating Material 3 Expressive box
+> controls, TalkBack positioning actions, `WalkShareCardRenderer` `1080 px`
+> JPEG export via `FileProvider`, and Walk Summary *Share* action in
+> `:feature:walks`, verified with Tier 1/2, Robolectric journey, and Compose
 > screenshot tests).
-> Phases 0–16 are complete.
+> Phases 0–17 are complete.
 
 ---
 

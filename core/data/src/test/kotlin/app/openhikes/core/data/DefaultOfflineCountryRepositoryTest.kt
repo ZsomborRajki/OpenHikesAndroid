@@ -572,5 +572,8 @@ class DefaultOfflineCountryRepositoryTest {
 
         override suspend fun setHikeListSort(sort: app.openhikes.core.model.HikeListSort) =
             state.update { it.copy(hikeListSort = sort) }
+
+        override suspend fun setWalkShareLayout(layout: app.openhikes.core.model.WalkShareLayout) =
+            state.update { it.copy(walkShareLayout = layout) }
     }
 }

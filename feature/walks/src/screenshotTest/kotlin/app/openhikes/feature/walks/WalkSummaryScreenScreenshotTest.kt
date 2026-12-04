@@ -86,6 +86,7 @@ private fun sampleHalfWalkState(): WalkSummaryUiState {
         trailAscentMeters = 142.0,
         distanceUnit = DistanceUnit.METRIC,
         canShowOnMap = true,
+        canShare = true,
         isLoaded = true
     )
 }
@@ -111,6 +112,7 @@ private fun sampleCompletedWalkState(): WalkSummaryUiState {
         trailAscentMeters = 142.0,
         distanceUnit = DistanceUnit.METRIC,
         canShowOnMap = true,
+        canShare = true,
         isLoaded = true
     )
 }

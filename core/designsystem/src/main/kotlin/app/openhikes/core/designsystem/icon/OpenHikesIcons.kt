@@ -162,4 +162,10 @@ object OpenHikesIcons {
     @DrawableRes val CalendarToday: Int = R.drawable.ic_calendar_today_24
 
     @DrawableRes val SortByAlpha: Int = R.drawable.ic_sort_by_alpha_24
+
+    @DrawableRes val TrendingDown: Int = R.drawable.ic_trending_down_24
+
+    @DrawableRes val Speed: Int = R.drawable.ic_speed_24
+
+    @DrawableRes val FormatListBulleted: Int = R.drawable.ic_format_list_bulleted_24
 }

@@ -7,6 +7,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkShareLayout
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
@@ -84,5 +85,9 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
 
     override suspend fun setRouteColoring(coloring: RouteColoring) = withContext(ioDispatcher) {
         preferencesDataSource.setRouteColoring(coloring)
+    }
+
+    override suspend fun setWalkShareLayout(layout: WalkShareLayout) = withContext(ioDispatcher) {
+        preferencesDataSource.setWalkShareLayout(layout)
     }
 }

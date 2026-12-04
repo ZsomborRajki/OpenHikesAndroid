@@ -5,6 +5,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkShareLayout
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -45,4 +46,6 @@ interface UserSettingsRepository {
     suspend fun setHikeListSort(sort: HikeListSort)
 
     suspend fun setRouteColoring(coloring: RouteColoring)
+
+    suspend fun setWalkShareLayout(layout: WalkShareLayout)
 }

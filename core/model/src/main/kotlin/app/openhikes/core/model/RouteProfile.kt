@@ -58,11 +58,12 @@ class RouteProfile private constructor(
     val distances: List<Double>,
     private val elevationSeries: ElevationSampleSeries,
     val pauseDistances: List<Double>,
-    val pausedSegments: Set<Int>,
+    val trailRuns: TrailRuns,
     val elevation: RouteElevationSummary,
     val segments: List<RouteSegmentSummary>,
     val boundingBox: GeoBoundingBox?
 ) {
+    val pausedSegments: Set<Int> = trailRuns.pausedLegs.toSet()
     val samples: List<ElevationSample>
         get() = elevationSeries.plotted
 
@@ -356,7 +357,7 @@ class RouteProfile private constructor(
                     raw = rawSamples
                 ),
                 pauseDistances = pauseDistances,
-                pausedSegments = pausedSegments,
+                trailRuns = runs,
                 elevation = elevation,
                 segments = buildSegmentSummaries(route, runs),
                 boundingBox = GeoBoundingBox.from(coordinates)

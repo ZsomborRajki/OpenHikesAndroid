@@ -55,6 +55,13 @@ data class RouteEditRoute(override val hikeId: HikeId) : HikeScopedRoute
 data class WalkSummaryRoute(override val hikeId: HikeId, val walkId: String) : HikeScopedRoute
 
 /**
+ * Full-window shareable walk photo card flow (photo chooser and interactive card editor) pushed
+ * from [WalkSummaryRoute].
+ */
+@Serializable
+data class WalkShareRoute(override val hikeId: HikeId, val walkId: String) : HikeScopedRoute
+
+/**
  * Saved or recording hike place detail destination pushed from a hike's Places list or map pin.
  */
 @Serializable
