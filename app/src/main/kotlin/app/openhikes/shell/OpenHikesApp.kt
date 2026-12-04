@@ -389,6 +389,7 @@ private fun OpenHikesShellStage(
     modifier: Modifier = Modifier
 ) {
     var sheetTopOffsetProvider by remember { mutableStateOf<() -> Float>({ 0f }) }
+    SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
     BoxWithConstraints(
         modifier = modifier
