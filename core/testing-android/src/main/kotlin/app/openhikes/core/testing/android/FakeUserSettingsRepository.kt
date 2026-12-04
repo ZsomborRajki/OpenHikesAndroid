@@ -6,6 +6,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkShareLayout
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,5 +124,10 @@ class FakeUserSettingsRepository(
     override suspend fun setRouteColoring(coloring: RouteColoring) {
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(routeColoring = coloring) }
+    }
+
+    override suspend fun setWalkShareLayout(layout: WalkShareLayout) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(walkShareLayout = layout.sanitized()) }
     }
 }

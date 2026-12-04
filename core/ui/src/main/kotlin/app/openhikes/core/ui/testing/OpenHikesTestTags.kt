@@ -187,6 +187,19 @@ object OpenHikesTestTags {
     const val WALK_COMPLETION = "walk-completion"
     const val WALK_SHOW_ON_MAP = "walk-show-on-map"
     const val WALK_TRAIL_CHANGED = "walk-trail-changed"
+    const val WALK_SHARE = "walk-share"
+    const val WALK_SHARE_PICKER_SCREEN = "walk-share-picker-screen"
+    const val WALK_SHARE_CLOSE = "walk-share-close"
+    const val WALK_SHARE_LIBRARY = "walk-share-library"
+    const val WALK_SHARE_EDITOR_SCREEN = "walk-share-editor-screen"
+    const val WALK_SHARE_EDITOR_BACK = "walk-share-editor-back"
+    const val WALK_SHARE_SEND = "walk-share-send"
+    const val WALK_SHARE_CONTROLS = "walk-share-controls"
+    const val WALK_SHARE_STYLE = "walk-share-style"
+    const val WALK_SHARE_LINE_COLOR = "walk-share-line-color"
+    const val WALK_SHARE_FIGURES = "walk-share-figures"
+    const val WALK_SHARE_PHOTO_LAYER = "walk-share-photo-layer"
+    const val WALK_SHARE_LOAD_ERROR_DIALOG = "walk-share-load-error-dialog"
     const val WALK_END_DIALOG = "walk-end-dialog"
     const val WALK_END_CONFIRM_BUTTON = "walk-end-confirm-button"
     const val WALK_END_REFUSED_DIALOG = "walk-end-refused-dialog"
@@ -406,6 +419,16 @@ object OpenHikesTestTags {
     fun trailDraftPin(number: Int): String = "trail-draft-pin-$number"
 
     fun walkRow(walkId: String): String = "$WALK_ROW-$walkId"
+
+    fun walkSharePhoto(index: Int): String = "walk-share-photo-$index"
+
+    fun walkShareBox(widgetRawValue: String): String = "walk-share-box-$widgetRawValue"
+
+    fun walkShareStyleOption(styleRawValue: String): String = "walk-share-style-$styleRawValue"
+
+    fun walkShareLineColorOption(colorRawValue: String): String = "walk-share-line-color-$colorRawValue"
+
+    fun walkShareFigureOption(statRawValue: String): String = "walk-share-figure-$statRawValue"
 
     fun mapStyleCard(styleId: String): String = "provider-row-$styleId"
 

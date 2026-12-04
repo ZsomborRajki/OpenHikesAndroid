@@ -488,5 +488,8 @@ class OfflineCountryMutationSafetyTest {
         override suspend fun setHikeListSort(sort: HikeListSort) = state.update { it.copy(hikeListSort = sort) }
         override suspend fun setRouteColoring(coloring: RouteColoring) =
             state.update { it.copy(routeColoring = coloring) }
+
+        override suspend fun setWalkShareLayout(layout: app.openhikes.core.model.WalkShareLayout) =
+            state.update { it.copy(walkShareLayout = layout) }
     }
 }

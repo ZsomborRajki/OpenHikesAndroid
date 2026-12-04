@@ -458,3 +458,37 @@ GitHub issues once created.)*
       map bounds focusing and handle anchor preservation in `:feature:routeedit`,
       verified with Tier 1/2, Robolectric journey
       (`RecordingTrailMatchingJourneyTest`), and Compose screenshot tests.
+18. **Phase 17 — Shareable Walk Photo Card (Slice 17):**
+    - Pure-JVM walk share geometry, metrics, and layout domain
+      (`WalkShareRouteShape` antimeridian-safe & pause-splitting unit-square
+      projection, walk-scoped `WalkShareFigures` with directed climb and
+      route-changed omission, `WalkShareOfferedPhotos` ordering walk photos
+      first while excluding place-only and Wikimedia Commons licensed copies,
+      `WalkShareLayout` edge/wordmark clamping, horizontal center snapping,
+      1–4 figure menu ordering, TalkBack step/center/region rules, JSON
+      round-trip sanitization, and `WalkSharePhotoFrame` aspect-fill zoom/pan
+      clamping) plus grapheme/byte-safe `GpxExporter.shareCardFileName` across
+      `:core:model` & `:core:common`.
+    - Proto DataStore `walk_share_layout_json` persistence and
+      `UserSettingsRepository.setWalkShareLayout` across `:core:datastore`,
+      `:core:data`, and `:core:testing-android`.
+    - `WalkShareRoute` (`HikeScopedRoute`) and shared `OpenHikesTestTags` in
+      `:core:ui`, Material Symbols (`TrendingDown`, `Speed`,
+      `FormatListBulleted`) in `:core:designsystem`, and full-window adaptive
+      hosting in `:app` (`OpenHikesApp` / `ShellNavigationHostState`) preserving
+      the chosen photograph, framing, and editor state across portrait ↔
+      landscape rotations while hiding map chrome underneath.
+    - Walk Summary *Share* top-bar action and full Walk Share flow in
+      `:feature:walks`: Material 3 Expressive *Choose a Photo* picker (device
+      Photo Picker + eligible hike photos grid), single-pass unconstrained
+      clamped layout editor (`WalkShareEditablePhoto`, `WalkShareEditableBox`,
+      `WalkShareCanvasComponents`) isolating active drag/pinch gestures to leaf
+      composables with yellow center-snap guide, dashed selection outline,
+      floating dark tonal `WalkShareBoxControls` pill (*Card*/*Text*/*Line*,
+      *White*/*Trail*, and 1–4 *Figures* menu), full TalkBack positioning &
+      zoom actions with spoken ninth announcements, and off-main
+      `WalkShareCardRenderer` / `DefaultWalkShareCardExporter` rendering
+      `1080 px`-wide JPEGs shared via `FileProvider` — verified with Tier 1/2,
+      native-graphics pixel renderer tests, Robolectric E2E journey
+      (`WalkShareJourneyTest`), and Compose screenshot tests
+      (`WalkShareScreenScreenshotTest`).

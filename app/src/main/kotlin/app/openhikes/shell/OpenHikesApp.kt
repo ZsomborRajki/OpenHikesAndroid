@@ -1,5 +1,6 @@
 package app.openhikes.shell
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -409,33 +410,36 @@ private fun OpenHikesShellStage(
             routeHighlightState = routeHighlightState,
             mapOverlays = mapOverlays
         )
-        MapFloatingControls(
-            shellLayout = shellLayout,
-            sheetDetent = navHostState.sheetDetent,
-            sheetTopOffsetProvider = sheetTopOffsetProvider,
-            sidePanelEdge = metrics.sidePanelEdge,
-            overlayState = chromeUiState.overlayState,
-            showAttributionDialog = chromeUiState.showAttributionDialog,
-            isMapModesOpen = navHostState.isMapModesOpen,
-            isRecordingActive = isRecordingActive,
-            showTrailMakerButton = navHostState.showTrailMakerButton,
-            walkChrome = walkChrome,
-            placesChrome = shellPlacesChrome(navHostState, searchAreaPill),
-            photosChrome = photosChrome,
-            communityChrome = communityChrome,
-            onOpenRecording = navHostState.onOpenRecording,
-            onOpenTrailMaker = navHostState.onOpenTrailMaker,
-            onOpenMapModes = navHostState.onOpenMapModes,
-            onZoomIn = onZoomIn,
-            onZoomOut = onZoomOut,
-            onResetNorth = onResetNorth,
-            onOpenAttributionDialog = onOpenAttributionDialog,
-            onDismissAttributionDialog = onDismissAttributionDialog,
-            onOpenUrl = onOpenUrl
-        )
+        if (!navHostState.fillsEntireWindow) {
+            MapFloatingControls(
+                shellLayout = shellLayout,
+                sheetDetent = navHostState.sheetDetent,
+                sheetTopOffsetProvider = sheetTopOffsetProvider,
+                sidePanelEdge = metrics.sidePanelEdge,
+                overlayState = chromeUiState.overlayState,
+                showAttributionDialog = chromeUiState.showAttributionDialog,
+                isMapModesOpen = navHostState.isMapModesOpen,
+                isRecordingActive = isRecordingActive,
+                showTrailMakerButton = navHostState.showTrailMakerButton,
+                walkChrome = walkChrome,
+                placesChrome = shellPlacesChrome(navHostState, searchAreaPill),
+                photosChrome = photosChrome,
+                communityChrome = communityChrome,
+                onOpenRecording = navHostState.onOpenRecording,
+                onOpenTrailMaker = navHostState.onOpenTrailMaker,
+                onOpenMapModes = navHostState.onOpenMapModes,
+                onZoomIn = onZoomIn,
+                onZoomOut = onZoomOut,
+                onResetNorth = onResetNorth,
+                onOpenAttributionDialog = onOpenAttributionDialog,
+                onDismissAttributionDialog = onDismissAttributionDialog,
+                onOpenUrl = onOpenUrl
+            )
+        }
         AdaptiveChromeHost(
             shellLayout = shellLayout,
             sheetDetent = navHostState.sheetDetent,
+            fillsEntireWindow = navHostState.fillsEntireWindow,
             fillsWindowInSidePanel = navHostState.isPhotoViewerCoveringMap,
             onDetentChange = navHostState.onDetentChange,
             onSheetTopOffsetChange = { sheetTopOffsetProvider = it },
@@ -527,21 +531,22 @@ private fun rememberViewportChromeMetrics(
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
     sheetDetent: SheetDetent,
+    fillsEntireWindow: Boolean,
     fillsWindowInSidePanel: Boolean,
     onDetentChange: (SheetDetent) -> Unit,
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     onPanelEdgeChanged: (Dp) -> Unit,
     navigationContent: @Composable () -> Unit
 ) {
-    if (shellLayout == ShellLayout.SIDE_PANEL) {
-        MapSidePanel(
+    when {
+        fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { navigationContent() }
+        shellLayout == ShellLayout.SIDE_PANEL -> MapSidePanel(
             fillsWindow = fillsWindowInSidePanel,
             onPanelEdgeChanged = onPanelEdgeChanged
         ) {
             navigationContent()
         }
-    } else {
-        MapBottomSheet(
+        else -> MapBottomSheet(
             detent = sheetDetent,
             onDetentChange = onDetentChange,
             onSheetTopOffsetChange = onSheetTopOffsetChange

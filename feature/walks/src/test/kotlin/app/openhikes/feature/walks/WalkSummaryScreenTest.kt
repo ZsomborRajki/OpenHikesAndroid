@@ -27,6 +27,7 @@ class WalkSummaryScreenTest {
     @Test
     fun displaysCompletionSemanticsAndShowOnMapAction() {
         var showedOnMap = false
+        var shared = false
         val walk = HikeWalk(
             id = "w1",
             hikeId = HikeId("h1"),
@@ -50,10 +51,12 @@ class WalkSummaryScreenTest {
                         walk = walk,
                         trailAscentMeters = 180.0,
                         canShowOnMap = true,
+                        canShare = true,
                         isLoaded = true
                     ),
                     onBack = {},
                     onShowOnMap = { showedOnMap = true },
+                    onShare = { shared = true },
                     zoneId = ZoneId.of("UTC")
                 )
             }
@@ -66,6 +69,10 @@ class WalkSummaryScreenTest {
             .assertIsEnabled()
             .performClick()
         assertThat(showedOnMap).isTrue()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE)
+            .assertIsEnabled()
+            .performClick()
+        assertThat(shared).isTrue()
     }
 
     @Test
@@ -93,6 +100,7 @@ class WalkSummaryScreenTest {
                         walk = walk,
                         isRouteChanged = true,
                         canShowOnMap = false,
+                        canShare = true,
                         isLoaded = true
                     ),
                     onBack = {},
@@ -103,6 +111,7 @@ class WalkSummaryScreenTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHOW_ON_MAP).assertIsNotEnabled()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE).assertIsEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TRAIL_CHANGED).assertIsDisplayed()
     }
 }

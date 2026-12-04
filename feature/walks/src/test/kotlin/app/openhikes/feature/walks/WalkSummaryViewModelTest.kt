@@ -75,6 +75,7 @@ class WalkSummaryViewModelTest {
             assertThat(loaded.walk?.id).isEqualTo("w1")
             assertThat(loaded.isRouteChanged).isFalse()
             assertThat(loaded.canShowOnMap).isTrue()
+            assertThat(loaded.canShare).isTrue()
             assertThat(loaded.trailAscentMeters).isWithin(1e-6).of(80.0)
 
             viewModel.onShowOnMap { collapsed = true }
@@ -133,6 +134,7 @@ class WalkSummaryViewModelTest {
             val loaded = expectMostRecentItem()
             assertThat(loaded.isRouteChanged).isTrue()
             assertThat(loaded.canShowOnMap).isFalse()
+            assertThat(loaded.canShare).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }

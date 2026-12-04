@@ -73,6 +73,7 @@ fun WalkSummaryRoute(
     walkId: String,
     onBack: () -> Unit,
     onCollapseSheet: () -> Unit,
+    onShare: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: WalkSummaryViewModel = hiltViewModel<WalkSummaryViewModel, WalkSummaryViewModel.Factory>(
         key = "${hikeId.value}-$walkId"
@@ -86,6 +87,7 @@ fun WalkSummaryRoute(
         uiState = uiState,
         onBack = onBack,
         onShowOnMap = { viewModel.onShowOnMap(onCollapseSheet) },
+        onShare = onShare,
         modifier = modifier
     )
 }
@@ -99,12 +101,17 @@ fun WalkSummaryScreen(
     onBack: () -> Unit,
     onShowOnMap: () -> Unit,
     modifier: Modifier = Modifier,
+    onShare: () -> Unit = {},
     zoneId: ZoneId = ZoneId.systemDefault()
 ) {
     val walk = uiState.walk
 
     Column(modifier = modifier.fillMaxSize()) {
-        WalkSummaryTopBar(onBack = onBack)
+        WalkSummaryTopBar(
+            canShare = uiState.canShare,
+            onBack = onBack,
+            onShare = onShare
+        )
         if (walk == null && uiState.isLoaded) {
             MissingWalkState(modifier = Modifier.weight(1f))
         } else if (walk != null) {
@@ -120,7 +127,7 @@ fun WalkSummaryScreen(
 }
 
 @Composable
-private fun WalkSummaryTopBar(onBack: () -> Unit) {
+private fun WalkSummaryTopBar(canShare: Boolean, onBack: () -> Unit, onShare: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -149,6 +156,18 @@ private fun WalkSummaryTopBar(onBack: () -> Unit) {
                 .weight(1f)
                 .semantics { heading() }
         )
+        IconButton(
+            onClick = onShare,
+            enabled = canShare,
+            modifier = Modifier
+                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
+                .testTag(OpenHikesTestTags.WALK_SHARE)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Share),
+                contentDescription = stringResource(R.string.walk_summary_share_description)
+            )
+        }
     }
 }
 

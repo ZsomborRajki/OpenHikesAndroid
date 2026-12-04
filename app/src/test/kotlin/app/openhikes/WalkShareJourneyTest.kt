@@ -1,0 +1,178 @@
+package app.openhikes
+
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.launch.LaunchConfigReader
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import kotlin.math.abs
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@OptIn(ExperimentalTestApi::class)
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+class WalkShareJourneyTest {
+    @get:Rule(order = 0)
+    val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val composeRule = createEmptyComposeRule()
+
+    @Before
+    fun setUp() {
+        hiltRule.inject()
+    }
+
+    @Test
+    fun shareWalkFlowDragsStatsBoxTogglesControlsAndKeepsCardReadyToSend() {
+        ActivityScenario.launch<MainActivity>(buildWalkShareIntent()).use { _ ->
+            openWalkSharePicker()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LIBRARY).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).performClick()
+
+            val statsTag = OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)
+            val routeTag = OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(statsTag), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(routeTag).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+
+            // Drag stats box down and left, away from center snap and card edges.
+            val before = composeRule.onNodeWithTag(statsTag).getUnclippedBoundsInRoot()
+            val beforeMidX = (before.left.value + before.right.value) / 2f
+            val beforeMidY = (before.top.value + before.bottom.value) / 2f
+            composeRule.onNodeWithTag(statsTag).performTouchInput {
+                val start = center
+                val end = Offset(x = start.x - 60.dp.toPx(), y = start.y + 180.dp.toPx())
+                swipe(start = start, end = end, durationMillis = 250L)
+            }
+            composeRule.waitForIdle()
+            val after = composeRule.onNodeWithTag(statsTag).getUnclippedBoundsInRoot()
+            val afterMidX = (after.left.value + after.right.value) / 2f
+            val afterMidY = (after.top.value + after.bottom.value) / 2f
+            assertThat(abs(afterMidX - (beforeMidX - 60f))).isLessThan(12f)
+            assertThat(abs(afterMidY - (beforeMidY + 180f))).isLessThan(12f)
+
+            // Dragging selects the box and shows its floating controls pill.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_SHARE_CONTROLS),
+                WAIT_TIMEOUT_MILLIS
+            )
+
+            // Switch stats style to bare text, then tap stats box to hide controls and again to restore.
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkShareStyleOption(WalkShareBoxStyle.BARE.rawValue))
+                .performClick()
+            composeRule.onNodeWithTag(statsTag).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.WALK_SHARE_CONTROLS), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(statsTag).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_SHARE_CONTROLS),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+        }
+    }
+
+    @Test
+    fun walkShareEditorSurvivesPortraitLandscapeRotationWithoutLosingPhoto() {
+        ActivityScenario.launch<MainActivity>(buildWalkShareIntent()).use { scenario ->
+            openWalkSharePicker()
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE_SEND), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+
+            // Rotate to landscape phone (891dp x 411dp): editor stays open full-window on its photo.
+            RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE_SEND), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_EDITOR_SCREEN).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+
+            // Rotate back to portrait phone: editor remains open on the chosen photo.
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE_SEND), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_EDITOR_SCREEN).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+        }
+    }
+
+    private fun openWalkSharePicker() {
+        composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), WAIT_TIMEOUT_MILLIS)
+        composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("segment_tabs")
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY).performClick()
+        composeRule.waitUntilAtLeastOneExists(hasTestTagPrefix(OpenHikesTestTags.WALK_ROW), WAIT_TIMEOUT_MILLIS)
+        composeRule.onAllNodes(hasTestTagPrefix(OpenHikesTestTags.WALK_ROW))[0].performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE), WAIT_TIMEOUT_MILLIS)
+        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            runCatching {
+                composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE).assertIsEnabled()
+                true
+            }.getOrDefault(false)
+        }
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.walkSharePhoto(0)), WAIT_TIMEOUT_MILLIS)
+    }
+
+    private fun hasTestTagPrefix(prefix: String) = SemanticsMatcher("testTag starts with $prefix") {
+        val tag = it.config.getOrNull(SemanticsProperties.TestTag)
+        tag != null && tag.startsWith(prefix)
+    }
+
+    private fun buildWalkShareIntent(): Intent {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return Intent(context, MainActivity::class.java).apply {
+            putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
+            putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, "true")
+            putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
+            putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
+            putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
+            putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
+            putExtra(LaunchConfigReader.EXTRA_SEED_WALKS, "HalfLoop")
+            putExtra(LaunchConfigReader.EXTRA_SEED_PHOTO_COUNT, "2")
+        }
+    }
+
+    private companion object {
+        const val WAIT_TIMEOUT_MILLIS = 5_000L
+    }
+}

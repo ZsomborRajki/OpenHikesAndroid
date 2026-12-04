@@ -7,6 +7,7 @@ import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkShareLayout
 import java.io.IOException
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -140,6 +141,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
             prefs.copy { routeColoring = coloring.rawValue }
         }
     }
+
+    suspend fun setWalkShareLayout(layout: WalkShareLayout) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { walkShareLayoutJson = layout.sanitized().encodeJson() }
+        }
+    }
 }
 
 private fun UserPreferences.toUserSettings(): UserSettings {
@@ -196,6 +203,7 @@ private fun UserPreferences.toUserSettings(): UserSettings {
             .mapNotNull(TrailPlaceSymbol::fromStoredId)
             .toSet(),
         hikeListSort = HikeListSort.fromStoredId(hikeListSort),
-        routeColoring = RouteColoring.fromStoredId(routeColoring)
+        routeColoring = RouteColoring.fromStoredId(routeColoring),
+        walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson)
     )
 }

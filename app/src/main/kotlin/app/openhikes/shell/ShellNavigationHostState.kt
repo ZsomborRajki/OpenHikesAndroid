@@ -40,6 +40,7 @@ import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.WalkShareRoute
 
 @Immutable
 internal data class ShellNavigationHostState(
@@ -47,6 +48,7 @@ internal data class ShellNavigationHostState(
     val isMapModesOpen: Boolean,
     val isCenterPlacementActive: Boolean,
     val isPhotoViewerCoveringMap: Boolean,
+    val fillsEntireWindow: Boolean,
     val showTrailMakerButton: Boolean,
     val showAddPlaceButton: Boolean,
     val onDetentChange: (SheetDetent) -> Unit,
@@ -254,6 +256,7 @@ private fun buildShellNavigationHostState(
         isPhotoViewerCoveringMap =
         (topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute) &&
             controllers.isPhotoViewerExpanded,
+        fillsEntireWindow = topRoute is WalkShareRoute,
         showTrailMakerButton = controllers.backStack.size <= 1,
         showAddPlaceButton = showAddPlaceButton,
         onDetentChange = { next ->

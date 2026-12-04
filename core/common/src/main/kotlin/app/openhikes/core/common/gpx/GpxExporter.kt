@@ -26,12 +26,6 @@ object GpxExporter {
     private const val FALLBACK_FILE_STEM = "Hike"
     private const val MAX_FILE_STEM_CHARS = 64
     private const val MAX_FILENAME_UTF8_BYTES = 255
-    private const val FIRST_PRINTABLE_SCALAR = 0x20
-    private const val MAX_BMP_BEFORE_SURROGATES = 0xD7FF
-    private const val MIN_BMP_AFTER_SURROGATES = 0xE000
-    private const val MAX_VALID_BMP_SCALAR = 0xFFFD
-    private const val MIN_SUPPLEMENTARY_SCALAR = 0x10000
-    private const val MAX_UNICODE_SCALAR = 0x10FFFF
     private const val CHARS_PER_POINT_ESTIMATE = 96
     private const val PREAMBLE_BYTES_ESTIMATE = 512
     private const val RESERVED_FILENAME_CHARS = "/\\:?%*|\"<>"
@@ -64,6 +58,22 @@ object GpxExporter {
         val suffix = "-$dateText.gpx"
         val availableBytes = MAX_FILENAME_UTF8_BYTES - suffix.toByteArray(Charsets.UTF_8).size
         return fileStem(hike.displayTitle, availableBytes) + suffix
+    }
+
+    /**
+     * Sanitized, grapheme- and byte-bounded filename for a walk's exported JPEG share card
+     * (e.g. `Thumsee Loop-2026-06-12.jpeg`).
+     */
+    fun shareCardFileName(
+        hikeTitle: String,
+        walkedAtEpochMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): String {
+        val dateText = Instant.ofEpochMilli(walkedAtEpochMillis).atZone(zoneId).toLocalDate()
+            .format(FILE_DATE_FORMATTER)
+        val suffix = "-$dateText.jpeg"
+        val availableBytes = MAX_FILENAME_UTF8_BYTES - suffix.toByteArray(Charsets.UTF_8).size
+        return fileStem(hikeTitle, availableBytes) + suffix
     }
 
     internal fun escaped(text: String): String {
@@ -233,11 +243,18 @@ object GpxExporter {
         val bounded = trimmed.substring(0, cutEnd).trim { it.isWhitespace() || it == '.' }
         return bounded.ifEmpty { FALLBACK_FILE_STEM }
     }
-
-    private fun isValidXmlScalar(codePoint: Int): Boolean = codePoint == '\t'.code ||
-        codePoint == '\n'.code ||
-        codePoint == '\r'.code ||
-        codePoint in FIRST_PRINTABLE_SCALAR..MAX_BMP_BEFORE_SURROGATES ||
-        codePoint in MIN_BMP_AFTER_SURROGATES..MAX_VALID_BMP_SCALAR ||
-        codePoint in MIN_SUPPLEMENTARY_SCALAR..MAX_UNICODE_SCALAR
 }
+
+private const val FIRST_PRINTABLE_XML_SCALAR = 0x20
+private const val MAX_BMP_XML_SCALAR = 0xD7FF
+private const val MIN_BMP_AFTER_SURROGATES_SCALAR = 0xE000
+private const val MAX_VALID_BMP_XML_SCALAR = 0xFFFD
+private const val MIN_SUPPLEMENTARY_XML_SCALAR = 0x10000
+private const val MAX_UNICODE_XML_SCALAR = 0x10FFFF
+
+private fun isValidXmlScalar(codePoint: Int): Boolean = codePoint == '\t'.code ||
+    codePoint == '\n'.code ||
+    codePoint == '\r'.code ||
+    codePoint in FIRST_PRINTABLE_XML_SCALAR..MAX_BMP_XML_SCALAR ||
+    codePoint in MIN_BMP_AFTER_SURROGATES_SCALAR..MAX_VALID_BMP_XML_SCALAR ||
+    codePoint in MIN_SUPPLEMENTARY_XML_SCALAR..MAX_UNICODE_XML_SCALAR

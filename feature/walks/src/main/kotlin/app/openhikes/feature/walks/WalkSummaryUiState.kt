@@ -20,5 +20,6 @@ data class WalkSummaryUiState(
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val isRouteChanged: Boolean = false,
     val canShowOnMap: Boolean = false,
+    val canShare: Boolean = false,
     val isLoaded: Boolean = false
 )

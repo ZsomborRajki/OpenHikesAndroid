@@ -8,6 +8,12 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareLayout
+import app.openhikes.core.model.WalkShareLineColor
+import app.openhikes.core.model.WalkSharePoint
+import app.openhikes.core.model.WalkShareStat
+import app.openhikes.core.model.WalkShareWidgetPlacement
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -48,6 +54,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.routeColoring).isEqualTo(RouteColoring.ELEVATION)
         assertThat(settings.offlineCountriesExtraDetail).isTrue()
         assertThat(settings.offlineCountriesElevationData).isTrue()
+        assertThat(settings.walkShareLayout).isEqualTo(WalkShareLayout.Standard)
     }
 
     @Test
@@ -70,6 +77,13 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setRouteColoring(RouteColoring.DIFFICULTY)
         firstSource.setOfflineCountriesExtraDetail(false)
         firstSource.setOfflineCountriesElevationData(false)
+        val customLayout = WalkShareLayout.Standard.copy(
+            stats = WalkShareWidgetPlacement(center = WalkSharePoint(0.25, 0.75), scale = 1.3),
+            routeStyle = WalkShareBoxStyle.CARD,
+            lineColor = WalkShareLineColor.TRAIL,
+            shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.DATE)
+        )
+        firstSource.setWalkShareLayout(customLayout)
         writerScope.cancel()
 
         val readerStore = createDataStore(backgroundScope, file)
@@ -89,6 +103,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.routeColoring).isEqualTo(RouteColoring.DIFFICULTY)
         assertThat(reloaded.offlineCountriesExtraDetail).isFalse()
         assertThat(reloaded.offlineCountriesElevationData).isFalse()
+        assertThat(reloaded.walkShareLayout).isEqualTo(customLayout)
     }
 
     @Test(expected = CorruptionException::class)

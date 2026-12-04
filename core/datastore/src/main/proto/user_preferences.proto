@@ -26,4 +26,5 @@ message UserPreferences {
     string hike_list_sort = 14;
     string route_coloring = 15;
     optional bool offline_countries_elevation_data = 16;
+    string walk_share_layout_json = 17;
 }

@@ -1,0 +1,552 @@
+package app.openhikes.feature.walks
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareLayout
+import app.openhikes.core.model.WalkShareLineColor
+import app.openhikes.core.model.WalkSharePhotoFrame
+import app.openhikes.core.model.WalkSharePoint
+import app.openhikes.core.model.WalkShareRouteShape
+import app.openhikes.core.model.WalkShareSize
+import app.openhikes.core.model.WalkShareStep
+import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.model.WalkShareWidgetPlacement
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import java.time.ZoneId
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+private const val HALF_FACTOR = 2.0
+private const val ZOOM_TOLERANCE = 0.005f
+private val CenterGuideWidth = 1.dp
+
+/**
+ * Interactive background photograph supporting pan/zoom in local gesture state and TalkBack
+ * step/zoom actions; tapping clears box selection.
+ */
+@Composable
+internal fun WalkShareEditablePhoto(
+    photo: ImageBitmap,
+    photoSize: WalkShareSize,
+    photoFrame: WalkSharePhotoFrame,
+    canvasSize: WalkShareSize,
+    onAction: (WalkShareAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    var liveTranslationDp by remember { mutableStateOf(WalkShareSize.Zero) }
+    var liveMagnification by remember { mutableDoubleStateOf(1.0) }
+    val currentFrame by rememberUpdatedState(photoFrame)
+    val currentPhotoSize by rememberUpdatedState(photoSize)
+    val currentCanvasSize by rememberUpdatedState(canvasSize)
+    val currentOnAction by rememberUpdatedState(onAction)
+
+    val liveFrame = remember(photoFrame, liveTranslationDp, liveMagnification, photoSize, canvasSize) {
+        photoFrame.moved(liveTranslationDp, liveMagnification, photoSize, canvasSize)
+    }
+    val photoLabel = stringResource(R.string.walk_share_photo_label)
+    val photoHint = stringResource(R.string.walk_share_photo_options_hint)
+    val photoActions = rememberPhotoAccessibilityActions(onAction)
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(density) {
+                detectTransformOrTap(
+                    onUpdate = { panPx, zoom ->
+                        liveTranslationDp = panPx.toWalkShareSize(density.density)
+                        liveMagnification = zoom.toDouble()
+                    },
+                    onEnd = { panPx, zoom, wasTap ->
+                        liveTranslationDp = WalkShareSize.Zero
+                        liveMagnification = 1.0
+                        if (wasTap) {
+                            currentOnAction(WalkShareAction.SelectWidget(null))
+                        } else {
+                            val next = currentFrame.moved(
+                                panPx.toWalkShareSize(density.density),
+                                zoom.toDouble(),
+                                currentPhotoSize,
+                                currentCanvasSize
+                            )
+                            currentOnAction(WalkShareAction.SetPhotoFrame(next))
+                        }
+                    }
+                )
+            }
+            .semantics {
+                contentDescription = photoLabel
+                role = Role.Button
+                onClick(label = photoHint) {
+                    currentOnAction(WalkShareAction.SelectWidget(null))
+                    true
+                }
+                customActions = photoActions
+            }
+            .testTag(OpenHikesTestTags.WALK_SHARE_PHOTO_LAYER)
+    ) {
+        WalkSharePhotoLayer(photo, photoSize, liveFrame, canvasSize)
+    }
+}
+
+/**
+ * Interactive stats or route box supporting local-state drag/pinch (preventing parent recomposition
+ * during gestures and avoiding self-chasing coordinates), horizontal center snapping, selection
+ * outline, and TalkBack step/center/rescale actions.
+ */
+@Composable
+internal fun WalkShareEditableBox(
+    widget: WalkShareWidget,
+    figures: WalkShareFigures,
+    shape: WalkShareRouteShape,
+    trailTint: Color,
+    layout: WalkShareLayout,
+    distanceUnit: DistanceUnit,
+    isSelected: Boolean,
+    canvasSize: WalkShareSize,
+    zoneId: ZoneId,
+    onAction: (WalkShareAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    var liveTranslationDp by remember(widget) { mutableStateOf(WalkShareSize.Zero) }
+    var liveMagnification by remember(widget) { mutableDoubleStateOf(1.0) }
+    val boxSizeHolder = remember(widget) { BoxSizeHolder() }
+
+    val placement = layout.placement(widget)
+    val unitDp = WalkShareLayout.unit(canvasSize).toFloat()
+    val metricDp = unitDp * WalkShareWidgetPlacement.clampedScale(placement.scale * liveMagnification).toFloat()
+    val liveTarget = WalkShareLayout.target(placement.center, liveTranslationDp, boxSizeHolder.sizeDp, canvasSize)
+    val liveAtRest = WalkShareLayout.target(placement.center, WalkShareSize.Zero, boxSizeHolder.sizeDp, canvasSize)
+    val accessibility = rememberBoxAccessibility(
+        widget,
+        figures,
+        layout,
+        distanceUnit,
+        zoneId,
+        { boxSizeHolder.sizeDp },
+        onAction
+    )
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (liveTranslationDp != WalkShareSize.Zero && liveTarget.isSnapped) {
+            WalkShareCenterGuide(canvasWidthDp = canvasSize.width)
+        }
+        WalkShareClampedBoxLayout(placement.center, canvasSize, { boxSizeHolder.sizeDp = it }) {
+            WalkShareInteractiveBoxSurface(
+                widget = widget,
+                placement = placement,
+                isSelected = isSelected,
+                canvasSize = canvasSize,
+                boxSizeHolder = boxSizeHolder,
+                liveDeltaXPx = with(density) { (liveTarget.center.x - liveAtRest.center.x).dp.toPx() },
+                liveDeltaYPx = with(density) { (liveTarget.center.y - liveAtRest.center.y).dp.toPx() },
+                metricDp = metricDp,
+                accessibility = accessibility,
+                onLiveTransform = { panDp, zoom ->
+                    liveTranslationDp = panDp
+                    liveMagnification = zoom
+                },
+                onAction = onAction
+            ) {
+                WalkShareWidgetContent(widget, figures, shape, trailTint, layout, distanceUnit, metricDp, zoneId)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WalkShareCenterGuide(canvasWidthDp: Double) {
+    val density = LocalDensity.current
+    Box(
+        modifier = Modifier
+            .fillMaxHeight()
+            .width(CenterGuideWidth)
+            .offset {
+                IntOffset(
+                    x = with(density) { (canvasWidthDp / HALF_FACTOR).dp.toPx() }.roundToInt(),
+                    y = 0
+                )
+            }
+            .background(Color.Yellow)
+    )
+}
+
+@Composable
+private fun WalkShareInteractiveBoxSurface(
+    widget: WalkShareWidget,
+    placement: WalkShareWidgetPlacement,
+    isSelected: Boolean,
+    canvasSize: WalkShareSize,
+    boxSizeHolder: BoxSizeHolder,
+    liveDeltaXPx: Float,
+    liveDeltaYPx: Float,
+    metricDp: Float,
+    accessibility: BoxAccessibilityData,
+    onLiveTransform: (WalkShareSize, Double) -> Unit,
+    onAction: (WalkShareAction) -> Unit,
+    content: @Composable () -> Unit
+) {
+    val density = LocalDensity.current
+    val currentPlacement by rememberUpdatedState(placement)
+    val currentCanvasSize by rememberUpdatedState(canvasSize)
+    val currentSelected by rememberUpdatedState(isSelected)
+    val currentOnAction by rememberUpdatedState(onAction)
+
+    Box(
+        modifier = Modifier
+            .pointerInput(widget, density) {
+                detectTransformOrTap(
+                    onUpdate = { panPx, zoom ->
+                        onLiveTransform(panPx.toWalkShareSize(density.density), zoom.toDouble())
+                    },
+                    onEnd = { panPx, zoom, wasTap ->
+                        onLiveTransform(WalkShareSize.Zero, 1.0)
+                        commitBoxGesture(
+                            BoxGestureCommit(
+                                widget = widget,
+                                wasTap = wasTap,
+                                panDp = panPx.toWalkShareSize(density.density),
+                                zoom = zoom.toDouble(),
+                                placement = currentPlacement,
+                                boxSize = boxSizeHolder.sizeDp,
+                                canvasSize = currentCanvasSize,
+                                isSelected = currentSelected
+                            ),
+                            currentOnAction
+                        )
+                    }
+                )
+            }
+            .graphicsLayer {
+                translationX = liveDeltaXPx
+                translationY = liveDeltaYPx
+            }
+            .selectionDashedOutline(isSelected = isSelected, metricDp = metricDp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = accessibility.label
+                accessibility.value?.let { stateDescription = it }
+                role = Role.Button
+                selected = isSelected
+                onClick(label = accessibility.hint) {
+                    currentOnAction(WalkShareAction.SelectWidget(if (currentSelected) null else widget))
+                    true
+                }
+                customActions = accessibility.actions
+            }
+            .testTag(OpenHikesTestTags.walkShareBox(widget.rawValue))
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun WalkShareWidgetContent(
+    widget: WalkShareWidget,
+    figures: WalkShareFigures,
+    shape: WalkShareRouteShape,
+    trailTint: Color,
+    layout: WalkShareLayout,
+    distanceUnit: DistanceUnit,
+    metricDp: Float,
+    zoneId: ZoneId
+) {
+    when (widget) {
+        WalkShareWidget.STATS -> WalkShareStatsBox(
+            figures = figures,
+            shown = layout.shownStats,
+            style = layout.statsStyle,
+            distanceUnit = distanceUnit,
+            metricDp = metricDp,
+            zoneId = zoneId
+        )
+        WalkShareWidget.ROUTE -> WalkShareRouteBox(
+            shape = shape,
+            style = layout.routeStyle,
+            color = if (layout.lineColor == WalkShareLineColor.TRAIL) trailTint else Color.White,
+            metricDp = metricDp
+        )
+    }
+}
+
+private class BoxSizeHolder {
+    var sizeDp: WalkShareSize = WalkShareSize.Zero
+}
+
+private data class BoxGestureCommit(
+    val widget: WalkShareWidget,
+    val wasTap: Boolean,
+    val panDp: WalkShareSize,
+    val zoom: Double,
+    val placement: WalkShareWidgetPlacement,
+    val boxSize: WalkShareSize,
+    val canvasSize: WalkShareSize,
+    val isSelected: Boolean
+)
+
+/**
+ * Single-pass unconstrained layout measuring a share box at its natural size and clamping its
+ * center wholly inside [canvasSize] above the wordmark band on the very first pass.
+ */
+@Composable
+private fun WalkShareClampedBoxLayout(
+    centerFraction: WalkSharePoint,
+    canvasSize: WalkShareSize,
+    onMeasuredBoxSize: (WalkShareSize) -> Unit,
+    content: @Composable () -> Unit
+) {
+    Layout(
+        content = content,
+        modifier = Modifier.fillMaxSize()
+    ) { measurables, constraints ->
+        val placeable = measurables.first().measure(Constraints())
+        val measuredDp = WalkShareSize(
+            width = (placeable.width / density).toDouble(),
+            height = (placeable.height / density).toDouble()
+        )
+        onMeasuredBoxSize(measuredDp)
+        val clamped = WalkShareLayout.clampedCenter(
+            proposed = WalkSharePoint(
+                x = centerFraction.x * canvasSize.width,
+                y = centerFraction.y * canvasSize.height
+            ),
+            boxSize = measuredDp,
+            canvas = canvasSize
+        )
+        val leftPx = (clamped.x * density - placeable.width / HALF_FACTOR).roundToInt()
+        val topPx = (clamped.y * density - placeable.height / HALF_FACTOR).roundToInt()
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            placeable.placeRelative(leftPx, topPx)
+        }
+    }
+}
+
+private fun commitBoxGesture(commit: BoxGestureCommit, onAction: (WalkShareAction) -> Unit) {
+    if (commit.wasTap) {
+        onAction(WalkShareAction.SelectWidget(if (commit.isSelected) null else commit.widget))
+        return
+    }
+    onAction(WalkShareAction.SelectWidget(commit.widget))
+    val moved = WalkShareLayout.target(
+        center = commit.placement.center,
+        translation = commit.panDp,
+        boxSize = commit.boxSize,
+        canvas = commit.canvasSize
+    )
+    if (commit.panDp.width != 0.0 || commit.panDp.height != 0.0) {
+        onAction(WalkShareAction.PlaceWidget(commit.widget, moved.center))
+    }
+    if (abs(commit.zoom - 1.0) > ZOOM_TOLERANCE) {
+        onAction(WalkShareAction.ResizeWidget(commit.widget, commit.placement.scale * commit.zoom, commit.boxSize))
+    }
+}
+
+private fun Offset.toWalkShareSize(density: Float): WalkShareSize = WalkShareSize(
+    width = (x / density).toDouble(),
+    height = (y / density).toDouble()
+)
+
+private fun Modifier.selectionDashedOutline(isSelected: Boolean, metricDp: Float): Modifier {
+    if (!isSelected) return this
+    return drawBehind {
+        val outsetPx = WalkShareCardMetrics.SELECTION_OUTLINE_OUTSET.dp.toPx()
+        val strokePx = WalkShareCardMetrics.SELECTION_OUTLINE_WIDTH.dp.toPx()
+        val radiusPx = (WalkShareCardMetrics.SELECTION_OUTLINE_RADIUS * metricDp).dp.toPx()
+        val dashPx = WalkShareCardMetrics.SELECTION_OUTLINE_DASH.dp.toPx()
+        val gapPx = WalkShareCardMetrics.SELECTION_OUTLINE_GAP.dp.toPx()
+        drawRoundRect(
+            color = Color.White,
+            topLeft = Offset(-outsetPx, -outsetPx),
+            size = Size(size.width + outsetPx * 2f, size.height + outsetPx * 2f),
+            cornerRadius = CornerRadius(radiusPx, radiusPx),
+            style = Stroke(
+                width = strokePx,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f)
+            )
+        )
+    }
+}
+
+private suspend fun PointerInputScope.detectTransformOrTap(
+    onUpdate: (panPx: Offset, zoom: Float) -> Unit,
+    onEnd: (panPx: Offset, zoom: Float, wasTap: Boolean) -> Unit
+) {
+    val touchSlop = viewConfiguration.touchSlop
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false)
+        var totalPan = Offset.Zero
+        var totalZoom = 1f
+        var pastTouchSlop = false
+        var multiTouchSeen = false
+
+        do {
+            val event = awaitPointerEvent()
+            if (event.changes.count { it.pressed } > 1) multiTouchSeen = true
+            totalPan += event.calculatePan()
+            totalZoom *= event.calculateZoom()
+
+            if (!pastTouchSlop) {
+                val movedDistance = hypot(totalPan.x.toDouble(), totalPan.y.toDouble())
+                if (movedDistance > touchSlop || abs(totalZoom - 1f) > ZOOM_TOLERANCE || multiTouchSeen) {
+                    pastTouchSlop = true
+                }
+            }
+            if (pastTouchSlop) {
+                event.changes.forEach { change -> if (change.positionChanged()) change.consume() }
+                onUpdate(totalPan, totalZoom)
+            }
+        } while (event.changes.any { it.pressed })
+
+        onEnd(totalPan, totalZoom, !pastTouchSlop && !multiTouchSeen)
+    }
+}
+
+private data class BoxAccessibilityData(
+    val label: String,
+    val value: String?,
+    val hint: String,
+    val actions: List<CustomAccessibilityAction>
+)
+
+@Composable
+@ReadOnlyComposable
+private fun rememberBoxAccessibility(
+    widget: WalkShareWidget,
+    figures: WalkShareFigures,
+    layout: WalkShareLayout,
+    distanceUnit: DistanceUnit,
+    zoneId: ZoneId,
+    boxSizeProvider: () -> WalkShareSize,
+    onAction: (WalkShareAction) -> Unit
+): BoxAccessibilityData {
+    val resources = LocalResources.current
+    val locale = LocalLocale.current.platformLocale
+    val label = when (widget) {
+        WalkShareWidget.STATS -> stringResource(R.string.walk_share_box_stats_label)
+        WalkShareWidget.ROUTE -> stringResource(R.string.walk_share_box_route_label)
+    }
+    val value = if (widget == WalkShareWidget.STATS) {
+        WalkShareFormatting.spokenSummary(
+            figures = figures,
+            shown = layout.shownStats,
+            unit = distanceUnit,
+            fullNameFor = { stat -> resources.getString(WalkShareFormatting.fullNameRes(stat)) },
+            locale = locale,
+            zoneId = zoneId
+        )
+    } else {
+        null
+    }
+    val hint = stringResource(R.string.walk_share_box_options_hint)
+    val actions = listOf(
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_up)) {
+            onAction(WalkShareAction.StepWidget(widget, WalkShareStep.UP, boxSizeProvider()))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_down)) {
+            onAction(WalkShareAction.StepWidget(widget, WalkShareStep.DOWN, boxSizeProvider()))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_left)) {
+            onAction(WalkShareAction.StepWidget(widget, WalkShareStep.LEFT, boxSizeProvider()))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_right)) {
+            onAction(WalkShareAction.StepWidget(widget, WalkShareStep.RIGHT, boxSizeProvider()))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_center)) {
+            onAction(WalkShareAction.CenterWidget(widget, boxSizeProvider()))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_larger)) {
+            onAction(WalkShareAction.RescaleWidget(widget, larger = true, boxSizeProvider()))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_smaller)) {
+            onAction(WalkShareAction.RescaleWidget(widget, larger = false, boxSizeProvider()))
+            true
+        }
+    )
+    return BoxAccessibilityData(label = label, value = value, hint = hint, actions = actions)
+}
+
+@Composable
+@ReadOnlyComposable
+private fun rememberPhotoAccessibilityActions(onAction: (WalkShareAction) -> Unit): List<CustomAccessibilityAction> =
+    listOf(
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_zoom_in)) {
+            onAction(WalkShareAction.ZoomPhoto(zoomIn = true))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_zoom_out)) {
+            onAction(WalkShareAction.ZoomPhoto(zoomIn = false))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_up)) {
+            onAction(WalkShareAction.StepPhoto(WalkShareStep.UP))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_down)) {
+            onAction(WalkShareAction.StepPhoto(WalkShareStep.DOWN))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_left)) {
+            onAction(WalkShareAction.StepPhoto(WalkShareStep.LEFT))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_right)) {
+            onAction(WalkShareAction.StepPhoto(WalkShareStep.RIGHT))
+            true
+        }
+    )
