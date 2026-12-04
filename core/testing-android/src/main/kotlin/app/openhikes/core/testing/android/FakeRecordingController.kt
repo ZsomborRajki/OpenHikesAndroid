@@ -171,7 +171,7 @@ class FakeRecordingController(
         )
     }
 
-    override fun suggestedTitle(): String = RecordingTitle.defaultTitle(
+    override suspend fun suggestedTitle(): String = RecordingTitle.defaultTitle(
         stateFlow.value.sessionStartedAtEpochMillis ?: defaultStartEpochMillis
     )
 
@@ -317,7 +317,7 @@ class FakeRecordingController(
         simulatedElapsedSeconds += deltaSeconds
     }
 
-    private fun finishWithHike(customName: String?, offeredTitle: String?): Result<Hike> {
+    private suspend fun finishWithHike(customName: String?, offeredTitle: String?): Result<Hike> {
         val current = stateFlow.value
         val resolvedTitle = offeredTitle ?: current.draftTitle ?: suggestedTitle()
         val resolvedCustomName = customName?.let {

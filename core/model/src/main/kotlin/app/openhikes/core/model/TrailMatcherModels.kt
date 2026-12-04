@@ -200,15 +200,37 @@ data class TrailMatchResult(
 }
 
 /**
- * Appends [segment] to this mutable route, omitting its leading point when it duplicates the
- * current tail within [TrailMatchResult.MERGE_THRESHOLD_METERS].
+ * Returns true when [first] represents the same shared fix as [previous] across adjacent legs or
+ * assembly pieces — either by matching timestamp (including Trail ↔ GPS joins whose coordinates
+ * differ) or by matching coordinate with identical pause flag.
+ */
+fun sharesBoundaryFix(previous: RecordingPoint, first: RecordingPoint): Boolean {
+    val sameTimestamp = previous.timestampEpochMillis == first.timestampEpochMillis
+    val sameCoordinate = previous.hasFlag(RecordingPointFlags.RESUMED) == first.hasFlag(RecordingPointFlags.RESUMED) &&
+        RouteGeometry.distanceMeters(previous.coordinate, first.coordinate) <= TrailMatchResult.MERGE_THRESHOLD_METERS
+    return sameTimestamp || sameCoordinate
+}
+
+/**
+ * Returns true when [first] represents the same shared fix as [previous] across adjacent route
+ * stretches — either by matching non-null timestamp or by matching coordinate with identical pause flag.
+ */
+fun sharesBoundaryFix(previous: RouteCoordinate, first: RouteCoordinate): Boolean {
+    val sameTimestamp = previous.timestampEpochMillis != null &&
+        previous.timestampEpochMillis == first.timestampEpochMillis
+    val sameCoordinate = previous.isPauseBoundary == first.isPauseBoundary &&
+        RouteGeometry.distanceMeters(previous.coordinate, first.coordinate) <= TrailMatchResult.MERGE_THRESHOLD_METERS
+    return sameTimestamp || sameCoordinate
+}
+
+/**
+ * Appends [segment] to this mutable route, omitting its leading point when it represents the same
+ * shared fix as the current tail.
  */
 fun MutableList<RecordingPoint>.appendJoiningRoute(segment: List<RecordingPoint>) {
     if (segment.isEmpty()) return
     val previous = lastOrNull()
-    val first = segment.first()
-    val joins = previous != null &&
-        RouteGeometry.distanceMeters(previous.coordinate, first.coordinate) <= TrailMatchResult.MERGE_THRESHOLD_METERS
+    val joins = previous != null && sharesBoundaryFix(previous, segment.first())
     if (joins) {
         for (i in 1 until segment.size) add(segment[i])
     } else {

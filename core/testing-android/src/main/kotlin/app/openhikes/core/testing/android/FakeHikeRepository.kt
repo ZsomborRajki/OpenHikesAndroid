@@ -671,7 +671,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                         walk.copy(
                             startedAtEpochMillis = savedWalk.startedAtEpochMillis,
                             endedAtEpochMillis = savedWalk.endedAtEpochMillis,
-                            distanceMeters = savedWalk.routeDistanceMeters,
+                            distanceMeters = savedWalk.distanceMeters ?: savedWalk.routeDistanceMeters,
                             durationSeconds = savedWalk.durationSeconds,
                             coveredIntervals = savedWalk.coveredIntervals,
                             furthestDistanceMeters = savedWalk.furthestDistanceMeters,

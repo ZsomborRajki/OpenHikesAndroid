@@ -157,4 +157,69 @@ class RouteReviewSectionAndAssemblyTest {
         assertThat(looked.uncheckedCount).isEqualTo(0)
         assertThat(looked.uncheckedNotOnFoot).isNull()
     }
+
+    @Test
+    fun recordingPauseSplitsReviewSectionsAndKeepsPauseJumpOutsideChecks() {
+        val baseMillis = 1_780_000_000_000L
+        val recordedPoints = listOf(
+            RecordingPoint(47.71840, 12.83180, baseMillis, 5.0, 540.0),
+            RecordingPoint(47.71850, 12.83180, baseMillis + 10_000L, 5.0, 542.0),
+            RecordingPoint(
+                latitude = 47.71875,
+                longitude = 12.83180,
+                timestampEpochMillis = baseMillis + 120_000L,
+                horizontalAccuracyMeters = 5.0,
+                elevationMeters = 546.0,
+                flags = RecordingPointFlags.RESUMED
+            ),
+            RecordingPoint(47.71885, 12.83180, baseMillis + 130_000L, 5.0, 548.0)
+        )
+
+        val prepared = (
+            RecordingPreparation.prepareForSave(
+                points = recordedPoints,
+                startedAtEpochMillis = baseMillis,
+                graph = ridgeGraph
+            ) as RecordingPreparationResult.Success
+            ).prepared
+        val match = requireNotNull(prepared.matchResult)
+        val sections = RouteReviewSection.sections(match)
+
+        assertThat(sections).hasSize(2)
+        assertThat(sections[0].legIndices).containsExactly(0)
+        assertThat(sections[1].legIndices).containsExactly(2)
+
+        val assembly = requireNotNull(prepared.assembly)
+        assertThat(assembly.checks).hasSize(2)
+        assertThat(assembly.pieces).containsExactly(
+            RouteAssembly.Piece.Check(0),
+            RouteAssembly.Piece.Kept(RouteIndexRange(1, 2)),
+            RouteAssembly.Piece.Check(1)
+        ).inOrder()
+
+        val sources = RouteEditSources(
+            current = prepared.route,
+            saved = prepared.route,
+            raw = prepared.rawRoute,
+            edit = RouteEdit(assembly = assembly)
+        )
+        val trimLine = RouteTrimLine.measure(sources, assembly = assembly)
+        assertThat(trimLine.coordinatesOfCheck(0)).hasSize(2)
+        assertThat(trimLine.coordinatesOfCheck(1)).hasSize(2)
+
+        val firstGps = assembly.copy(
+            checks = assembly.checks.map { check ->
+                if (check.id == 0) check.copy(choice = RouteCheck.Choice.Gps) else check
+            }
+        )
+        val toggled = firstGps.line(saved = prepared.route, raw = prepared.rawRoute)
+        assertThat(toggled.route).hasSize(4)
+        assertThat(toggled.route[2].isPauseBoundary).isTrue()
+        assertThat(toggled.route.map { it.timestampEpochMillis }).containsExactly(
+            baseMillis,
+            baseMillis + 10_000L,
+            baseMillis + 120_000L,
+            baseMillis + 130_000L
+        ).inOrder()
+    }
 }

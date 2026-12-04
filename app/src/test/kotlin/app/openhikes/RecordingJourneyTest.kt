@@ -175,7 +175,7 @@ class RecordingJourneyTest {
             emitTwoWalkedFixes()
             composeRule.waitUntilAtLeastOneExists(hasText("Recording"), timeoutMillis = WAIT_TIMEOUT_MILLIS)
 
-            val expectedTitle = recordingController.suggestedTitle()
+            val expectedTitle = runBlocking { recordingController.suggestedTitle() }
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()

@@ -112,6 +112,29 @@ class HttpRoutingGraphSquareDataSourceTest {
     }
 
     @Test
+    fun speculativeReadBlockedOnMeteredWithoutPoisoningInteractiveAndServesCache() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
+        val harness = createDataSource(
+            conditions = TileNetworkConditions(isOnline = true, isMetered = true),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val blockedSpeculative = harness.dataSource.readRegion(region, TileNetworkPurpose.SPECULATIVE)
+        assertThat(blockedSpeculative).isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE))
+        assertThat(server.requestCount).isEqualTo(0)
+
+        val interactive = harness.dataSource.readRegion(region, TileNetworkPurpose.INTERACTIVE)
+        assertThat(interactive).isInstanceOf(RoutingSquareReadResult.Graph::class.java)
+        assertThat(server.requestCount).isEqualTo(1)
+
+        val cachedSpeculative = harness.dataSource.readRegion(region, TileNetworkPurpose.SPECULATIVE)
+        assertThat(cachedSpeculative).isEqualTo(interactive)
+        assertThat(server.requestCount).isEqualTo(1)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun handlesHttp204EmptyAndHttp429RateLimitBackoffWhileServingCachedSquares() = runTest {
         val cachedRegion = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
         val emptyRegion = TrailGraphRegion(zoom = 12, x = 100, y = 100)
@@ -203,14 +226,17 @@ class HttpRoutingGraphSquareDataSourceTest {
         val scope: CoroutineScope
     )
 
-    private fun createDataSource(allowsNetwork: Boolean, ioDispatcher: CoroutineDispatcher): Harness {
+    private fun createDataSource(
+        allowsNetwork: Boolean = true,
+        conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork),
+        ioDispatcher: CoroutineDispatcher
+    ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
-        val conditions = TileNetworkConditions(isOnline = allowsNetwork)
         val policy = object : TileNetworkPolicy {
             override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(conditions)
-            override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(allowsNetwork)
+            override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(conditions.isOnline)
             override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
-                TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !allowsNetwork)
+                TileNetworkPolicyEvaluator.evaluate(purpose, conditions, simulatesOffline = !conditions.isOnline)
         }
         val clock = TestClock(1_780_000_000_000L)
         val manifest = VectorTileArchiveManifest(

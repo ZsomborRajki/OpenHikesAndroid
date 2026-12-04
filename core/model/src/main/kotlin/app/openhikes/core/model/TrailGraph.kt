@@ -547,6 +547,12 @@ interface TrailGraphProvider {
     /**
      * Best-effort prefetch of the routing region containing [coordinate] onto disk cache so live
      * trail matching and gap bridging have graphs ready before signal drops.
+     *
+     * Pass [speculative] = `true` for background recording prefetches (which respect the
+     * speculative network policy) and `false` for user-triggered Stop-time corridor fetches.
+     *
+     * @return `true` if the square is now cached locally (or already present / served by a fixture),
+     * or `false` if fetching was skipped, blocked by network policy, or failed.
      */
-    suspend fun prefetchAround(coordinate: GeoCoordinate) = Unit
+    suspend fun prefetchAround(coordinate: GeoCoordinate, speculative: Boolean = true): Boolean = false
 }

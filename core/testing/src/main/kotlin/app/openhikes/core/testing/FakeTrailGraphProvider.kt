@@ -19,11 +19,15 @@ class FakeTrailGraphProvider(
     override val isAvailable: Boolean = true,
     private val assembledOverride: (suspend (List<GeoCoordinate>) -> AssembledTrailGraph)? = null
 ) : TrailGraphProvider {
+    var prefetchOverride: (suspend (GeoCoordinate, Boolean) -> Boolean)? = null
+
     var assembledGraphCalls: Int = 0
         private set
 
     var cachedGraphOnlyCalls: Int = 0
         private set
+
+    val prefetchCalls: MutableList<Pair<GeoCoordinate, Boolean>> = mutableListOf()
 
     override suspend fun assembledGraph(covering: List<GeoCoordinate>): AssembledTrailGraph {
         assembledGraphCalls += 1
@@ -37,6 +41,11 @@ class FakeTrailGraphProvider(
     override suspend fun cachedGraphOnly(covering: List<GeoCoordinate>): TrailGraph? {
         cachedGraphOnlyCalls += 1
         return cachedGraph
+    }
+
+    override suspend fun prefetchAround(coordinate: GeoCoordinate, speculative: Boolean): Boolean {
+        prefetchCalls.add(coordinate to speculative)
+        return prefetchOverride?.invoke(coordinate, speculative) ?: (isAvailable && outage == null)
     }
 
     companion object {
