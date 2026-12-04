@@ -20,6 +20,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -48,6 +52,10 @@ sealed interface ReliefHeightsAnswer {
  * in bounded LRU caches shared by relief shading, contour lines, and contour elevation figures.
  */
 interface ReliefSquaresSource {
+    /** Emits elevation squares as remote fetches succeed so incomplete contour tiles can invalidate immediately. */
+    val availableSquares: Flow<Set<ElevationSquare>>
+        get() = emptyFlow()
+
     suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer
 
     suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer
@@ -91,40 +99,43 @@ internal class DefaultReliefSquaresSource @Inject constructor(
             eldest: MutableMap.MutableEntry<TileAddress, ReliefHeightsAnswer.Heights>?
         ): Boolean = size > ReliefSquaresSource.KEPT_TILE_HEIGHTS
     }
-    private val inFlightSquares = ConcurrentHashMap<ElevationSquare, Deferred<SquareFetchResult>>()
+    private val inFlightSquares = ConcurrentHashMap<InFlightSquareKey, Deferred<SquareFetchResult>>()
+    private val _availableSquares = MutableSharedFlow<Set<ElevationSquare>>(
+        extraBufferCapacity = AVAILABLE_SQUARES_BUFFER
+    )
+    override val availableSquares: Flow<Set<ElevationSquare>> = _availableSquares.asSharedFlow()
 
-    override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer {
-        val result = if (!ReliefSquaresSource.shades(tile)) {
+    override suspend fun heights(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer =
+        if (!ReliefSquaresSource.shades(tile)) {
             ReliefHeightsAnswer.Unshaded
         } else {
-            syncArchiveRevision()
-            cachedWholeTile(tile) ?: loadHeightsUncached(tile, allowNetwork)
+            val revision = syncArchiveRevision()
+            cachedWholeTile(tile, revision) ?: loadHeightsUncached(tile, allowNetwork, revision)
         }
-        return result
+
+    override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer = if (!ReliefSquaresSource.shades(tile)) {
+        ReliefHeightsAnswer.Unshaded
+    } else {
+        val revision = syncArchiveRevision()
+        cachedWholeTile(tile, revision) ?: run {
+            val needed = ReliefHeights.squaresUnder(tile)
+            sampleAndCache(tile, needed, readHeldSquares(needed, revision), revision)
+        }
     }
 
-    override suspend fun heldHeights(tile: TileAddress): ReliefHeightsAnswer {
-        val result = if (!ReliefSquaresSource.shades(tile)) {
-            ReliefHeightsAnswer.Unshaded
-        } else {
-            syncArchiveRevision()
-            cachedWholeTile(tile) ?: run {
-                val needed = ReliefHeights.squaresUnder(tile)
-                sampleAndCache(tile, needed, readHeldSquares(needed))
-            }
-        }
-        return result
-    }
-
-    private suspend fun loadHeightsUncached(tile: TileAddress, allowNetwork: Boolean): ReliefHeightsAnswer {
+    private suspend fun loadHeightsUncached(
+        tile: TileAddress,
+        allowNetwork: Boolean,
+        revision: Long
+    ): ReliefHeightsAnswer {
         val needed = ReliefHeights.squaresUnder(tile)
         val read = LinkedHashMap<ElevationSquare, ElevationSquarePosts?>(needed.size)
-        read.putAll(readHeldSquares(needed))
+        read.putAll(readHeldSquares(needed, revision))
         val missing = needed.filter { it !in read }
         val networkPermitted = allowNetwork && !launchConfigHolder.current.value.isUiTesting
         if (missing.isNotEmpty() && networkPermitted) {
             val fetched = coroutineScope {
-                missing.map { square -> async { square to fetchSquareCoalesced(square) } }.awaitAll()
+                missing.map { square -> async { square to fetchSquareCoalesced(square, revision) } }.awaitAll()
             }
             for ((square, outcome) in fetched) {
                 if (outcome is SquareFetchResult.Available) {
@@ -132,21 +143,26 @@ internal class DefaultReliefSquaresSource @Inject constructor(
                 }
             }
         }
-        return sampleAndCache(tile, needed, read)
+        return sampleAndCache(tile, needed, read, revision)
     }
 
     override suspend fun holdsSquares(tile: TileAddress): Boolean {
         if (!ReliefSquaresSource.shades(tile)) return false
-        syncArchiveRevision()
+        val revision = syncArchiveRevision()
         val needed = ReliefHeights.squaresUnder(tile)
-        return readHeldSquares(needed).size == needed.size
+        return readHeldSquares(needed, revision).size == needed.size
     }
 
-    private suspend fun readHeldSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ElevationSquarePosts?> {
+    private suspend fun readHeldSquares(
+        squares: List<ElevationSquare>,
+        revision: Long
+    ): Map<ElevationSquare, ElevationSquarePosts?> {
         val found = LinkedHashMap<ElevationSquare, ElevationSquarePosts?>(squares.size)
         synchronized(cacheLock) {
-            for (square in squares) {
-                keptSquares[square]?.let { entry -> found[square] = entry.file }
+            if (isCurrentRevisionLocked(revision)) {
+                for (square in squares) {
+                    keptSquares[square]?.let { entry -> found[square] = entry.file }
+                }
             }
         }
         val missingAfterMemory = squares.filter { it !in found }
@@ -170,16 +186,19 @@ internal class DefaultReliefSquaresSource @Inject constructor(
         }
         if (newlyLoaded.isNotEmpty()) {
             synchronized(cacheLock) {
-                for ((square, file) in newlyLoaded) {
-                    keptSquares[square] = SquareEntry(file)
+                if (isCurrentRevisionLocked(revision)) {
+                    for ((square, file) in newlyLoaded) {
+                        keptSquares[square] = SquareEntry(file)
+                    }
                 }
             }
         }
         return found
     }
 
-    private suspend fun fetchSquareCoalesced(square: ElevationSquare): SquareFetchResult {
-        val existing = inFlightSquares[square]
+    private suspend fun fetchSquareCoalesced(square: ElevationSquare, revision: Long): SquareFetchResult {
+        val key = InFlightSquareKey(square = square, revision = revision)
+        val existing = inFlightSquares[key]
         val active = if (existing != null) {
             existing
         } else {
@@ -187,20 +206,28 @@ internal class DefaultReliefSquaresSource @Inject constructor(
                 val loaded = remoteDataSource.fetchAvailableSquares(listOf(square))
                 if (square in loaded) {
                     val file = loaded[square]
-                    synchronized(cacheLock) {
-                        keptSquares[square] = SquareEntry(file)
+                    val cached = synchronized(cacheLock) {
+                        if (isCurrentRevisionLocked(revision)) {
+                            keptSquares[square] = SquareEntry(file)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+                    if (cached) {
+                        _availableSquares.tryEmit(setOf(square))
                     }
                     SquareFetchResult.Available(file)
                 } else {
                     SquareFetchResult.Unavailable
                 }
             }
-            val winner = inFlightSquares.putIfAbsent(square, created)
+            val winner = inFlightSquares.putIfAbsent(key, created)
             if (winner != null) {
                 created.cancel()
                 winner
             } else {
-                created.invokeOnCompletion { inFlightSquares.remove(square, created) }
+                created.invokeOnCompletion { inFlightSquares.remove(key, created) }
                 created.start()
                 created
             }
@@ -211,13 +238,18 @@ internal class DefaultReliefSquaresSource @Inject constructor(
     private suspend fun sampleAndCache(
         tile: TileAddress,
         needed: List<ElevationSquare>,
-        read: Map<ElevationSquare, ElevationSquarePosts?>
+        read: Map<ElevationSquare, ElevationSquarePosts?>,
+        revision: Long
     ): ReliefHeightsAnswer = withContext(defaultDispatcher) {
         if (read.size == needed.size) {
             val whole = ReliefHeights.sample(tile = tile, squares = read, leavingMissingUnknown = false)
             if (whole != null) {
                 val answer = ReliefHeightsAnswer.Heights(whole)
-                synchronized(cacheLock) { keptTiles[tile] = answer }
+                synchronized(cacheLock) {
+                    if (isCurrentRevisionLocked(revision)) {
+                        keptTiles[tile] = answer
+                    }
+                }
                 answer
             } else {
                 ReliefHeightsAnswer.Unavailable(partial = null)
@@ -230,7 +262,7 @@ internal class DefaultReliefSquaresSource @Inject constructor(
         }
     }
 
-    private fun syncArchiveRevision() {
+    private fun syncArchiveRevision(): Long {
         val currentRevision = offlineTileArchives.archiveRevision.value
         synchronized(cacheLock) {
             if (cachedArchiveRevision != currentRevision) {
@@ -238,12 +270,19 @@ internal class DefaultReliefSquaresSource @Inject constructor(
                 keptSquares.clear()
                 keptTiles.clear()
             }
+            return cachedArchiveRevision
         }
     }
 
-    private fun cachedWholeTile(tile: TileAddress): ReliefHeightsAnswer.Heights? = synchronized(cacheLock) {
-        keptTiles[tile]
-    }
+    private fun cachedWholeTile(tile: TileAddress, revision: Long): ReliefHeightsAnswer.Heights? =
+        synchronized(cacheLock) {
+            if (isCurrentRevisionLocked(revision)) keptTiles[tile] else null
+        }
+
+    private fun isCurrentRevisionLocked(revision: Long): Boolean =
+        cachedArchiveRevision == revision && offlineTileArchives.archiveRevision.value == revision
+
+    private data class InFlightSquareKey(val square: ElevationSquare, val revision: Long)
 
     private data class SquareEntry(val file: ElevationSquareFile?)
 
@@ -255,5 +294,6 @@ internal class DefaultReliefSquaresSource @Inject constructor(
 
     private companion object {
         const val CACHE_LOAD_FACTOR = 0.75f
+        const val AVAILABLE_SQUARES_BUFFER = 64
     }
 }

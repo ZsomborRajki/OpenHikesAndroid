@@ -21,8 +21,8 @@ import javax.inject.Singleton
 /**
  * Off-main Android [Bitmap]/[Canvas] renderer converting sampled [ReliefHeights] into:
  * 1. Seam-free 256×256 RGBA PNG hillshading tiles scaled smoothly from the margin-padded grid.
- * 2. Crisp 512×512 transparent hi-DPI contour elevation figure tiles curved along index/plain
- *    contour lines with ground-tinted halos.
+ * 2. Crisp 1024×1024 transparent hi-DPI contour elevation figure tiles (2× for 512 dp MapLibre
+ *    tiles) curved along index/plain contour lines with ground-tinted halos.
  */
 @Singleton
 internal class OpenHikesReliefTileRenderer @Inject constructor() {
@@ -58,9 +58,11 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
     }
 
     /**
-     * Renders a 512×512 transparent PNG containing at most one curved contour elevation figure for
-     * [tile], or returns `null` when [tile] carries no figure (below zoom 13, unmarked chessboard
-     * tile, or no smooth in-bounds contour span near the tile's deterministic mark).
+     * Renders a 1024×1024 transparent PNG containing at most one curved contour elevation figure
+     * for [tile] (matching [OpenHikesReliefContourSpec.CONTOUR_TILE_SIZE] at 2× density), or
+     * returns `null` when [tile] carries no figure (outside the canonical contour zoom range,
+     * unmarked chessboard tile, or no smooth in-bounds contour span near the tile's deterministic
+     * mark).
      */
     fun renderContourLabelsPng(
         tile: TileAddress,
@@ -69,7 +71,7 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
         unit: ReliefContours.Unit
     ): ByteArray? {
         val textPaint = createLabelTextPaint(tile.z, style)
-        val placed = selectContourLabel(tile, heights, style, unit, textPaint)
+        val placed = selectContourLabel(tile, heights, unit, textPaint)
         return if (placed == null) {
             null
         } else {
@@ -80,17 +82,12 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
     private fun selectContourLabel(
         tile: TileAddress,
         heights: ReliefHeights,
-        style: MapReliefStyle,
         unit: ReliefContours.Unit,
         textPaint: Paint
     ): ReliefContourFigures.PlacedFigure? {
-        val interval = if (tile.z >= ReliefContourFigures.INDEX_ZOOM && ReliefContourFigures.isMarked(tile)) {
-            style.contoursLook.interval(zoom = tile.z, unit = unit)
-        } else {
-            null
-        }
-        val runs = if (interval != null) {
-            ReliefContours.lines(heights, interval.everyMeters, interval.indexEvery)
+        val inLabelRange = tile.z in OpenHikesReliefContourSpec.LABEL_ZOOM_RANGE
+        val runs = if (inLabelRange && ReliefContourFigures.isMarked(tile)) {
+            OpenHikesReliefContourSpec.traceContours(heights = heights, unit = unit)
         } else {
             emptyList()
         }
@@ -168,12 +165,12 @@ internal class OpenHikesReliefTileRenderer @Inject constructor() {
 
     companion object {
         const val SHADING_TILE_PX = 256
-        const val LABEL_TILE_PX = 512
+        const val LABEL_TILE_PX = 1024
 
         private const val LABEL_SCALE = 2f
         private const val SMALL_LABEL_BASE_PX = 8.5f
         private const val LARGE_LABEL_BASE_PX = 9.5f
-        private const val LARGE_LABEL_ZOOM = 17
+        private const val LARGE_LABEL_ZOOM = 16
         private const val HALO_STROKE_WIDTH_PX = 4.8f
         private const val LABEL_SPAN_PADDING_PX = 12f
         private const val VERTICAL_CENTER_DIVISOR = 2f

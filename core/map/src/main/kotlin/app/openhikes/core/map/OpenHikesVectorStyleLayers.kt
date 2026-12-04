@@ -2,8 +2,10 @@ package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -11,8 +13,8 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.OpenHikesVectorPaletteId
-import app.openhikes.core.model.ReliefContourFigures
 import app.openhikes.core.model.ReliefHeights
+import kotlin.time.Duration.Companion.milliseconds
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.feature
@@ -28,6 +30,8 @@ import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.layers.RasterLayer
 import org.maplibre.compose.layers.SymbolLayer
+import org.maplibre.compose.map.LocalMapState
+import org.maplibre.compose.sources.CustomGeometrySource
 import org.maplibre.compose.sources.CustomGeometrySourceOptions
 import org.maplibre.compose.sources.CustomVectorTileSourceOptions
 import org.maplibre.compose.sources.VectorSource
@@ -42,9 +46,6 @@ private const val OPENHIKES_ONLINE_DEFAULT_MAX_ZOOM = 15
 private const val OPENHIKES_OFFLINE_DEFAULT_MAX_ZOOM = 14
 private const val OPENHIKES_EXTRAS_MIN_ZOOM = 4
 private const val RELIEF_MAX_ZOOM = 15
-private const val CONTOURS_MIN_ZOOM = 12
-private const val CONTOURS_MAX_ZOOM = 15
-private const val CONTOUR_LABELS_MAX_ZOOM = 16
 private const val CONTOUR_BUFFER = 64
 private const val CONTOUR_TOLERANCE = 0.25f
 private const val BUILDINGS_MIN_ZOOM = 13f
@@ -323,55 +324,91 @@ private fun OpenHikesReliefContourLayers(
         }
         val contourSource = rememberCustomGeometrySource(
             options = CustomGeometrySourceOptions {
-                minZoom = CONTOURS_MIN_ZOOM
-                maxZoom = CONTOURS_MAX_ZOOM
+                minZoom = OpenHikesReliefContourSpec.CONTOURS_MIN_ZOOM
+                maxZoom = OpenHikesReliefContourSpec.CONTOURS_MAX_ZOOM
                 buffer = CONTOUR_BUFFER
                 tolerance = CONTOUR_TOLERANCE
                 clip = true
             },
             provider = contourProvider
         )
-        LineLayer(
+        ContourTileInvalidationEffect(
+            contourSource = contourSource,
+            contourProvider = contourProvider
+        )
+        ContourLineLayer(
             id = "openhikes-relief-contours-plain",
             source = contourSource,
-            minZoom = CONTOURS_MIN_ZOOM.toFloat(),
-            filter = switch(
-                input = feature[OpenHikesReliefContourTileProvider.CONTOUR_KIND_PROPERTY],
-                case(label = OpenHikesReliefContourTileProvider.KIND_PLAIN, output = const(true)),
-                fallback = const(false)
-            ),
-            color = const(palette.contourLine),
-            opacity = const(palette.contourPlainAlpha),
-            width = interpolate(
-                type = linear(),
-                input = zoom(),
-                CONTOUR_ZOOM_12 to const(CONTOUR_PLAIN_WIDTH_Z12.dp),
-                CONTOUR_ZOOM_14 to const(CONTOUR_PLAIN_WIDTH_Z14.dp),
-                CONTOUR_ZOOM_17 to const(CONTOUR_PLAIN_WIDTH_Z17.dp)
-            ),
-            cap = const(LineCap.Round),
-            join = const(LineJoin.Round)
+            kind = OpenHikesReliefContourTileProvider.KIND_PLAIN,
+            color = palette.contourLine,
+            opacity = palette.contourPlainAlpha,
+            widthsDp = Triple(CONTOUR_PLAIN_WIDTH_Z12, CONTOUR_PLAIN_WIDTH_Z14, CONTOUR_PLAIN_WIDTH_Z17)
         )
-        LineLayer(
+        ContourLineLayer(
             id = "openhikes-relief-contours-index",
             source = contourSource,
-            minZoom = CONTOURS_MIN_ZOOM.toFloat(),
-            filter = switch(
-                input = feature[OpenHikesReliefContourTileProvider.CONTOUR_KIND_PROPERTY],
-                case(label = OpenHikesReliefContourTileProvider.KIND_INDEX, output = const(true)),
-                fallback = const(false)
-            ),
-            color = const(palette.contourLine),
-            opacity = const(palette.contourIndexAlpha),
-            width = interpolate(
-                type = linear(),
-                input = zoom(),
-                CONTOUR_ZOOM_12 to const(CONTOUR_INDEX_WIDTH_Z12.dp),
-                CONTOUR_ZOOM_14 to const(CONTOUR_INDEX_WIDTH_Z14.dp),
-                CONTOUR_ZOOM_17 to const(CONTOUR_INDEX_WIDTH_Z17.dp)
-            ),
-            cap = const(LineCap.Round),
-            join = const(LineJoin.Round)
+            kind = OpenHikesReliefContourTileProvider.KIND_INDEX,
+            color = palette.contourLine,
+            opacity = palette.contourIndexAlpha,
+            widthsDp = Triple(CONTOUR_INDEX_WIDTH_Z12, CONTOUR_INDEX_WIDTH_Z14, CONTOUR_INDEX_WIDTH_Z17)
+        )
+    }
+}
+
+@Composable
+@MaplibreComposable
+private fun ContourLineLayer(
+    id: String,
+    source: CustomGeometrySource,
+    kind: String,
+    color: Color,
+    opacity: Float,
+    widthsDp: Triple<Float, Float, Float>
+) {
+    LineLayer(
+        id = id,
+        source = source,
+        minZoom = OpenHikesReliefContourSpec.CONTOURS_MIN_ZOOM.toFloat(),
+        filter = switch(
+            input = feature[OpenHikesReliefContourTileProvider.CONTOUR_KIND_PROPERTY],
+            case(label = kind, output = const(true)),
+            fallback = const(false)
+        ),
+        color = const(color),
+        opacity = const(opacity),
+        width = interpolate(
+            type = linear(),
+            input = zoom(),
+            CONTOUR_ZOOM_12 to const(widthsDp.first.dp),
+            CONTOUR_ZOOM_14 to const(widthsDp.second.dp),
+            CONTOUR_ZOOM_17 to const(widthsDp.third.dp)
+        ),
+        cap = const(LineCap.Round),
+        join = const(LineJoin.Round)
+    )
+}
+
+@Composable
+private fun ContourTileInvalidationEffect(
+    contourSource: CustomGeometrySource,
+    contourProvider: OpenHikesReliefContourTileProvider
+) {
+    val mapState = LocalMapState.current
+    LaunchedEffect(mapState, contourSource, contourProvider) {
+        val activeMap = mapState ?: return@LaunchedEffect
+        contourProvider.collectInvalidations(
+            isTileVisible = { tile ->
+                val viewport = activeMap.viewport
+                viewport == null ||
+                    OpenHikesReliefContourSpec.isTileVisibleInViewport(
+                        tile = tile,
+                        cameraZoom = viewport.cameraPosition.zoom,
+                        visibleBounds = viewport.visibleBounds
+                    )
+            },
+            onInvalidate = { tile ->
+                activeMap.style.sources[contourSource]?.invalidateTile(tile)
+            }
         )
     }
 }
@@ -388,16 +425,23 @@ private fun OpenHikesReliefContourLabelsLayer(
         distanceUnit = distanceUnit,
         revision = revision
     )
-    key(labelsUrl) {
-        val labelsSource = rememberRasterTileSource(tiles = listOf(labelsUrl), tileSize = RELIEF_TILE_SIZE) {
-            minZoom = ReliefContourFigures.INDEX_ZOOM
-            maxZoom = CONTOUR_LABELS_MAX_ZOOM
+    for (band in OpenHikesReliefContourSpec.labelZoomBands) {
+        key(labelsUrl, band.canonicalZoom) {
+            val labelsSource = rememberRasterTileSource(
+                tiles = listOf(labelsUrl),
+                tileSize = OpenHikesReliefContourSpec.CONTOUR_TILE_SIZE
+            ) {
+                minZoom = band.canonicalZoom
+                maxZoom = band.canonicalZoom
+            }
+            RasterLayer(
+                id = "openhikes-relief-contour-labels-z${band.canonicalZoom}",
+                source = labelsSource,
+                minZoom = band.layerMinZoom,
+                maxZoom = band.layerMaxZoom,
+                fadeDuration = const(0.milliseconds)
+            )
         }
-        RasterLayer(
-            id = "openhikes-relief-contour-labels",
-            source = labelsSource,
-            minZoom = ReliefContourFigures.INDEX_ZOOM.toFloat()
-        )
     }
 }
 

@@ -11,13 +11,18 @@ import app.openhikes.core.network.ElevationSquareDataSource
 import app.openhikes.core.network.ElevationSquaresBatchAnswer
 import com.google.common.truth.Truth.assertThat
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -165,6 +170,118 @@ class DefaultReliefSquaresSourceTest {
         assertThat(remote.fetchedSquares).isEmpty()
     }
 
+    @Test
+    fun delayedArchiveReadFromOldRevisionDoesNotOverwriteNewerRevisionCache() = runTest {
+        val needed = ReliefHeights.squaresUnder(alpsTile)
+        val oldBytes = needed.associateWith { square -> flatSquareFile(square, 1000).encode() }
+        val newBytes = needed.associateWith { square -> flatSquareFile(square, 1400).encode() }
+        val archives = FakeArchiveSource()
+        val oldReadEntered = CompletableDeferred<Unit>()
+        val allowOldReadFinish = CountDownLatch(1)
+        val downloaded = DownloadedElevationSquares { req ->
+            if (archives.revision.value == 1L) {
+                oldReadEntered.complete(Unit)
+                check(allowOldReadFinish.await(5, TimeUnit.SECONDS))
+                req.mapNotNull { sq -> oldBytes[sq]?.let { sq to it } }.toMap()
+            } else {
+                req.mapNotNull { sq -> newBytes[sq]?.let { sq to it } }.toMap()
+            }
+        }
+        val poolDispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        try {
+            val source = DefaultReliefSquaresSource(
+                downloadedSquares = downloaded,
+                remoteDataSource = StubElevationSquareDataSource(),
+                offlineTileArchives = archives,
+                launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+                ioDispatcher = poolDispatcher,
+                defaultDispatcher = poolDispatcher,
+                applicationScope = backgroundScope
+            )
+
+            val oldJob = async(poolDispatcher) { source.heights(alpsTile, allowNetwork = false) }
+            oldReadEntered.await()
+
+            archives.revision.value = 2L
+            val freshAnswer = source.heights(alpsTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
+            assertThat(centerHeightMeters(freshAnswer)).isWithin(1f).of(1400f)
+
+            allowOldReadFinish.countDown()
+            oldJob.await()
+
+            val subsequent = source.heights(alpsTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
+            assertThat(centerHeightMeters(subsequent)).isWithin(1f).of(1400f)
+            val childTile = TileAddress(z = alpsTile.z + 1, x = alpsTile.x * 2, y = alpsTile.y * 2)
+            val childSubsequent = source.heldHeights(childTile) as ReliefHeightsAnswer.Heights
+            assertThat(centerHeightMeters(childSubsequent)).isWithin(1f).of(1400f)
+        } finally {
+            poolDispatcher.close()
+        }
+    }
+
+    @Test
+    fun delayedRemoteFetchFromOldRevisionDoesNotOverwriteNewerRevisionArchiveCache() = runTest {
+        val needed = ReliefHeights.squaresUnder(alpsTile)
+        val newBytes = needed.associateWith { square -> flatSquareFile(square, 1400).encode() }
+        val archives = FakeArchiveSource()
+        val fetchStarted = CompletableDeferred<Unit>()
+        val allowFetchFinish = CompletableDeferred<Unit>()
+        val remote = StubElevationSquareDataSource(
+            remoteSquares = needed.associateWith<ElevationSquare, ElevationSquareFile?> { square ->
+                flatSquareFile(square, 1000)
+            }.toMutableMap(),
+            fetchGate = allowFetchFinish,
+            onFetchStart = { fetchStarted.complete(Unit) }
+        )
+        val downloaded = DownloadedElevationSquares { req ->
+            if (archives.revision.value >= 2L) {
+                req.mapNotNull { sq -> newBytes[sq]?.let { sq to it } }.toMap()
+            } else {
+                emptyMap()
+            }
+        }
+        val source = createSource(downloaded = downloaded, remote = remote, archives = archives)
+
+        val oldJob = async { source.heights(alpsTile, allowNetwork = true) }
+        fetchStarted.await()
+
+        archives.revision.value = 2L
+        val fresh = source.heights(alpsTile, allowNetwork = true) as ReliefHeightsAnswer.Heights
+        assertThat(centerHeightMeters(fresh)).isWithin(1f).of(1400f)
+
+        allowFetchFinish.complete(Unit)
+        oldJob.await()
+
+        val afterStaleFetch = source.heights(alpsTile, allowNetwork = false) as ReliefHeightsAnswer.Heights
+        assertThat(centerHeightMeters(afterStaleFetch)).isWithin(1f).of(1400f)
+        val childTile = TileAddress(z = alpsTile.z + 1, x = alpsTile.x * 2, y = alpsTile.y * 2)
+        val childAfterStaleFetch = source.heldHeights(childTile) as ReliefHeightsAnswer.Heights
+        assertThat(centerHeightMeters(childAfterStaleFetch)).isWithin(1f).of(1400f)
+    }
+
+    @Test
+    fun successfulRemoteFetchEmitsNewlyAvailableSquares() = runTest {
+        val needed = ReliefHeights.squaresUnder(alpsTile)
+        val remote = StubElevationSquareDataSource(
+            remoteSquares = needed.associateWith<ElevationSquare, ElevationSquareFile?> { square ->
+                flatSquareFile(square, 950)
+            }.toMutableMap()
+        )
+        val source = createSource(remote = remote)
+
+        val emitted = async { source.availableSquares.first() }
+        testScheduler.runCurrent()
+        val answer = source.heights(alpsTile, allowNetwork = true)
+
+        assertThat(answer).isInstanceOf(ReliefHeightsAnswer.Heights::class.java)
+        assertThat(needed).containsAtLeastElementsIn(emitted.await())
+    }
+
+    private fun centerHeightMeters(answer: ReliefHeightsAnswer.Heights): Float {
+        val center = answer.heights.width / 2
+        return answer.heights.heights[center * answer.heights.width + center]
+    }
+
     private fun TestScope.createSource(
         downloaded: DownloadedElevationSquares = DownloadedElevationSquares { emptyMap() },
         remote: ElevationSquareDataSource = StubElevationSquareDataSource(),
@@ -206,7 +323,8 @@ class DefaultReliefSquaresSourceTest {
     private class StubElevationSquareDataSource(
         val cachedSquares: MutableMap<ElevationSquare, ElevationSquareFile?> = HashMap(),
         val remoteSquares: MutableMap<ElevationSquare, ElevationSquareFile?> = HashMap(),
-        private val fetchGate: CompletableDeferred<Unit>? = null
+        private val fetchGate: CompletableDeferred<Unit>? = null,
+        private val onFetchStart: (() -> Unit)? = null
     ) : ElevationSquareDataSource {
         val fetchedSquares = CopyOnWriteArrayList<ElevationSquare>()
 
@@ -221,6 +339,7 @@ class DefaultReliefSquaresSourceTest {
         override suspend fun fetchAvailableSquares(
             squares: List<ElevationSquare>
         ): Map<ElevationSquare, ElevationSquareFile?> {
+            onFetchStart?.invoke()
             fetchGate?.await()
             val out = LinkedHashMap<ElevationSquare, ElevationSquareFile?>()
             for (square in squares) {
