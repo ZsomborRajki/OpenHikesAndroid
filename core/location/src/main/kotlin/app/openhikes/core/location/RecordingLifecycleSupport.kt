@@ -184,6 +184,8 @@ internal class RecordingLifecycleSupport(
     }
 
     private suspend fun activateResumedSession(resumedAtMillis: Long) {
+        val carriedElevation = runtime.lastAcceptedPoint?.elevationMeters
+            ?: runtime.tracePoints.lastOrNull { it.elevationMeters != null }?.elevationMeters
         runtime.pendingResumeFlag = true
         runtime.lastAcceptedPoint = null
         runtime.fixWindow?.reopen(resumedAtMillis) ?: run { runtime.fixWindow = RecordingFixWindow(resumedAtMillis) }
@@ -195,7 +197,7 @@ internal class RecordingLifecycleSupport(
             failure = null
         )
         if (!startForegroundServiceOrFail(pauseJournalOnFailure = true)) return
-        runtime.elevationFilter.restart(elevationMeters = runtime.lastAcceptedPoint?.elevationMeters)
+        runtime.elevationFilter.restart(elevationMeters = carriedElevation)
         motionFeed.start()
         barometerFeed.start()
         locationFeed.startUpdates(runtime.applyEnergyProfile(isAutoPaused = false))

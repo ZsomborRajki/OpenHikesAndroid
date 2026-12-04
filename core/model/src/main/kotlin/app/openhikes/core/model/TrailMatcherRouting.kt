@@ -12,6 +12,7 @@ object TrailMatcherRouting {
     private const val CANDIDATE_SEARCH_RADIUS_METERS = 50.0
     private const val CANDIDATE_SEARCH_ACCURACY_FACTOR = 3.0
     private const val SIMILARITY_THRESHOLD_FRACTION = 0.15
+    private const val COST_EPSILON_METERS = 1e-6
     private const val SPARSE_OPTION_LIMIT = 5
     private const val DENSE_OPTION_LIMIT = 1
     private const val SPARSE_ALTERNATIVE_LIMIT = 2
@@ -126,19 +127,17 @@ object TrailMatcherRouting {
                     limit = optionLimit
                 )
                 for (path in paths) {
-                    out.add(
-                        buildPathOption(
-                            index = index,
-                            start = start,
-                            end = end,
-                            startEdge = startEdge,
-                            endEdge = endEdge,
-                            startEndpoint = startEndpoint,
-                            endEndpoint = endEndpoint,
-                            path = path,
-                            parameters = parameters
-                        )
-                    )
+                    buildPathOption(
+                        index = index,
+                        start = start,
+                        end = end,
+                        startEdge = startEdge,
+                        endEdge = endEdge,
+                        startEndpoint = startEndpoint,
+                        endEndpoint = endEndpoint,
+                        path = path,
+                        parameters = parameters
+                    )?.let(out::add)
                 }
             }
         }
@@ -155,7 +154,19 @@ object TrailMatcherRouting {
         endEndpoint: TrailGraphIndex.Endpoint,
         path: TrailGraphIndex.NodePath,
         parameters: TrailMatcherTransitionParameters
-    ): PathOption {
+    ): PathOption? {
+        val rawTraversals = collectTraversals(
+            index = index,
+            start = start,
+            startEndpoint = startEndpoint,
+            path = path,
+            end = end,
+            endEndpoint = endEndpoint,
+            startTolerance = COST_EPSILON_METERS,
+            endTolerance = COST_EPSILON_METERS
+        )
+        if (hasImmediateReversal(rawTraversals)) return null
+
         val coordinates = ArrayList<GeoCoordinate>(path.nodes.size + 2)
         coordinates.add(start.projectedCoordinate)
         for (nodeId in path.nodes) {
@@ -173,23 +184,33 @@ object TrailMatcherRouting {
         return PathOption(
             distance = startEndpoint.cost + path.cost + endEndpoint.cost,
             coordinates = TrailMatcher.deduplicated(coordinates),
-            signature = pathSignature(index, start, startEndpoint, path, end, endEndpoint, parameters),
+            signature = collectTraversals(
+                index = index,
+                start = start,
+                startEndpoint = startEndpoint,
+                path = path,
+                end = end,
+                endEndpoint = endEndpoint,
+                startTolerance = parameters.startEndpointTolerance,
+                endTolerance = parameters.endEndpointTolerance
+            ),
             trailNames = names.toList()
         )
     }
 
     @Suppress("LongParameterList")
-    private fun pathSignature(
+    private fun collectTraversals(
         index: TrailGraphIndex,
         start: TrailMatcherCandidate,
         startEndpoint: TrailGraphIndex.Endpoint,
         path: TrailGraphIndex.NodePath,
         end: TrailMatcherCandidate,
         endEndpoint: TrailGraphIndex.Endpoint,
-        parameters: TrailMatcherTransitionParameters
+        startTolerance: Double,
+        endTolerance: Double
     ): List<Traversal> {
         val traversals = ArrayList<Traversal>(path.edgeIndices.size + 2)
-        if (startEndpoint.cost > parameters.startEndpointTolerance) {
+        if (startEndpoint.cost > startTolerance) {
             val edge = index.edges[start.edgeIndex]
             traversals.add(Traversal(start.edgeIndex, startEndpoint.nodeId == edge.toNodeId))
         }
@@ -198,11 +219,16 @@ object TrailMatcherRouting {
             val node = path.nodes[i]
             traversals.add(Traversal(edgeIndex, node == index.edges[edgeIndex].fromNodeId))
         }
-        if (endEndpoint.cost > parameters.endEndpointTolerance) {
+        if (endEndpoint.cost > endTolerance) {
             val edge = index.edges[end.edgeIndex]
             traversals.add(Traversal(end.edgeIndex, endEndpoint.nodeId == edge.fromNodeId))
         }
         return traversals
+    }
+
+    private fun hasImmediateReversal(traversals: List<Traversal>): Boolean = (1 until traversals.size).any { i ->
+        traversals[i - 1].edgeIndex == traversals[i].edgeIndex &&
+            traversals[i - 1].isForward != traversals[i].isForward
     }
 
     private fun computeLikelihoodMargin(

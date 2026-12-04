@@ -8,6 +8,7 @@ import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteStretchRouter
 import app.openhikes.core.model.RoutedStretchWay
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphCorridor
 import app.openhikes.core.model.TrailGraphIndex
@@ -111,12 +112,17 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         }
     }
 
-    override suspend fun prefetchAround(coordinate: GeoCoordinate) {
+    override suspend fun prefetchAround(coordinate: GeoCoordinate, speculative: Boolean): Boolean {
         val config = launchConfigHolder.current.value
-        if (config.isUiTesting || config.trailGraphFixtureName != null) return
-        val region = TrailGraphSquareGrid.regionContaining(coordinate)
-        if (routingSquareDataSource.readCachedRegion(region) == null) {
-            routingSquareDataSource.readRegion(region)
+        return when {
+            config.trailGraphFixtureName != null -> true
+            config.isUiTesting -> false
+            else -> {
+                val region = TrailGraphSquareGrid.regionContaining(coordinate)
+                val cached = routingSquareDataSource.readCachedRegion(region) != null
+                val purpose = if (speculative) TileNetworkPurpose.SPECULATIVE else TileNetworkPurpose.INTERACTIVE
+                cached || routingSquareDataSource.readRegion(region, purpose) is RoutingSquareReadResult.Graph
+            }
         }
     }
 

@@ -45,7 +45,10 @@ sealed interface RoutingSquareReadResult {
  * and caller-independent coalescing of in-flight reads.
  */
 interface RoutingGraphSquareDataSource {
-    suspend fun readRegion(region: TrailGraphRegion): RoutingSquareReadResult
+    suspend fun readRegion(
+        region: TrailGraphRegion,
+        purpose: TileNetworkPurpose = TileNetworkPurpose.INTERACTIVE
+    ): RoutingSquareReadResult
 
     /**
      * Reads [region] from the on-disk square cache only, returning `null` when absent or expired
@@ -68,16 +71,31 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     private val inFlight = ConcurrentHashMap<TrailGraphRegion, Deferred<RoutingSquareReadResult>>()
     private val rateLimitedUntilEpochMillis = AtomicLong(0L)
 
-    override suspend fun readRegion(region: TrailGraphRegion): RoutingSquareReadResult {
+    override suspend fun readRegion(region: TrailGraphRegion, purpose: TileNetworkPurpose): RoutingSquareReadResult {
         if (region.zoom != TrailGraphSquareGrid.REGION_ZOOM) {
             return RoutingSquareReadResult.Graph(TrailGraph.Empty)
         }
+        val cached = withContext(ioDispatcher) {
+            readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
+        }
+        return when {
+            cached != null -> RoutingSquareReadResult.Graph(cached)
+            !tileNetworkPolicy.decide(purpose).isAllowed ->
+                RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
+            else -> joinOrStartFetch(region, purpose).await()
+        }
+    }
+
+    private fun joinOrStartFetch(
+        region: TrailGraphRegion,
+        purpose: TileNetworkPurpose
+    ): Deferred<RoutingSquareReadResult> {
         val existing = inFlight[region]
-        val active = if (existing != null) {
+        return if (existing != null) {
             existing
         } else {
             val created = applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
-                loadOrFetch(region)
+                loadOrFetch(region, purpose)
             }
             val winner = inFlight.putIfAbsent(region, created)
             if (winner != null) {
@@ -89,7 +107,6 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
                 created
             }
         }
-        return active.await()
     }
 
     override suspend fun readCachedRegion(region: TrailGraphRegion): TrailGraph? = withContext(ioDispatcher) {
@@ -97,14 +114,14 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
     }
 
-    private suspend fun loadOrFetch(region: TrailGraphRegion): RoutingSquareReadResult {
+    private suspend fun loadOrFetch(region: TrailGraphRegion, purpose: TileNetworkPurpose): RoutingSquareReadResult {
         val squareName = TrailGraphSquareGrid.squareName(region)
         val cached = readCachedGraph(squareName, region)
         val currentSource = archivesManager.activeSource.value
         val routingArchive = currentSource?.routing
         return when {
             cached != null -> RoutingSquareReadResult.Graph(cached)
-            !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
+            !tileNetworkPolicy.decide(purpose).isAllowed ->
                 RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
             isRateLimited() -> RoutingSquareReadResult.Failed(TrailLegOutage.RATE_LIMITED)
             routingArchive == null -> RoutingSquareReadResult.Failed(TrailLegOutage.UNAVAILABLE)

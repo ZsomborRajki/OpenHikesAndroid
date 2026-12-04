@@ -8,15 +8,22 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.EditedLine
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteTrimLine
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.model.TrailGraphRegion
+import app.openhikes.core.model.TrailLegOutage
+import app.openhikes.core.network.RoutingGraphSquareDataSource
+import app.openhikes.core.network.RoutingSquareReadResult
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -135,6 +142,126 @@ class RecordingTrailMatchingPersistenceTest {
         val staleOutcome = repo.markRouteChecksLooked(hikeId, finalized.route, initialEdit)
         assertThat(staleOutcome).isEqualTo(RouteEditOutcome.Refused(RouteEditRefusal.LINE_CHANGED))
     }
+
+    @Test
+    fun revertRouteEditRestoresOriginalMeasuredWalkDistanceDistinctFromRouteLength() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = HikeId("matched-recording-revert-distance")
+        val baseMillis = 1_780_000_000_000L
+        val prepared = prepareStationaryDriftMatchedFixture(baseMillis)
+        assertThat(prepared.distanceMeters).isLessThan(prepared.routeLengthMeters - 5.0)
+
+        repo.createOrClaimRecordingDraft(hikeId, baseMillis, "Draft").getOrThrow()
+        repo.finalizeRecordingDraft(
+            hikeId = hikeId,
+            title = "Thumsee Ridge Path",
+            customName = null,
+            startedAtEpochMillis = baseMillis,
+            endedAtEpochMillis = baseMillis + 30_000L,
+            prepared = prepared
+        ).getOrThrow()
+
+        val initialWalk = repo.observeWalks(hikeId).first().single()
+        assertThat(initialWalk.distanceMeters).isWithin(1e-6).of(prepared.distanceMeters)
+        assertThat(initialWalk.routeDistanceMeters).isWithin(1e-6).of(prepared.routeLengthMeters)
+
+        val sources = repo.loadRouteEditSources(hikeId)!!
+        val gpsAssembly = sources.edit!!.assembly!!.let { assembly ->
+            assembly.copy(checks = assembly.checks.map { it.copy(choice = RouteCheck.Choice.Gps) })
+        }
+        val gpsLine = RouteTrimLine.measure(sources, assembly = gpsAssembly)
+        val edited = EditedLine.build(
+            whole = gpsLine.route,
+            distances = gpsLine.distances,
+            cuts = EditedLine.Cuts(),
+            replacing = sources.current,
+            assembly = gpsAssembly.looked
+        )!!
+        assertThat(repo.applyRouteEdit(hikeId, sources.current, edited)).isEqualTo(RouteEditOutcome.Saved(edited.route))
+
+        val afterRevert = repo.revertRouteEdit(hikeId, edited.route)
+        assertThat(afterRevert).isEqualTo(RouteEditOutcome.Saved(prepared.route))
+
+        val restoredWalk = repo.observeWalks(hikeId).first().single()
+        assertThat(restoredWalk.distanceMeters).isWithin(1e-6).of(prepared.distanceMeters)
+        assertThat(restoredWalk.routeDistanceMeters).isWithin(1e-6).of(prepared.routeLengthMeters)
+    }
+
+    @Test
+    fun archiveTrailGraphProviderPrefetchForwardsSpeculativePolicyAndReportsCacheOutcome() = runTest {
+        val observedPurposes = mutableListOf<TileNetworkPurpose>()
+        var cachedGraph: TrailGraph? = null
+        val squareSource = object : RoutingGraphSquareDataSource {
+            override suspend fun readRegion(
+                region: TrailGraphRegion,
+                purpose: TileNetworkPurpose
+            ): RoutingSquareReadResult {
+                observedPurposes.add(purpose)
+                return if (purpose == TileNetworkPurpose.SPECULATIVE) {
+                    RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
+                } else {
+                    cachedGraph = TrailGraph.Empty
+                    RoutingSquareReadResult.Graph(TrailGraph.Empty)
+                }
+            }
+
+            override suspend fun readCachedRegion(region: TrailGraphRegion): TrailGraph? = cachedGraph
+        }
+        val provider = ArchiveTrailGraphProvider(
+            routingSquareDataSource = squareSource,
+            bundledFixtureSource = object : BundledTrailGraphFixtureSource {
+                override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
+            },
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+        )
+        val coord = GeoCoordinate(47.7185, 12.8317)
+
+        assertThat(provider.prefetchAround(coord, speculative = true)).isFalse()
+        assertThat(provider.prefetchAround(coord, speculative = false)).isTrue()
+        assertThat(provider.prefetchAround(coord, speculative = true)).isTrue()
+        assertThat(observedPurposes).containsExactly(
+            TileNetworkPurpose.SPECULATIVE,
+            TileNetworkPurpose.INTERACTIVE
+        ).inOrder()
+    }
+
+    private fun prepareStationaryDriftMatchedFixture(baseMillis: Long) = (
+        RecordingPreparation.prepareForSave(
+            points = listOf(
+                RecordingPoint(
+                    latitude = 47.71840,
+                    longitude = 12.83180,
+                    timestampEpochMillis = baseMillis,
+                    horizontalAccuracyMeters = 5.0,
+                    elevationMeters = 540.0,
+                    flags = RecordingPointFlags.MOTION_STATIONARY
+                ),
+                RecordingPoint(
+                    latitude = 47.71850,
+                    longitude = 12.83180,
+                    timestampEpochMillis = baseMillis + 15_000L,
+                    horizontalAccuracyMeters = 5.0,
+                    elevationMeters = 540.0,
+                    flags = RecordingPointFlags.MOTION_STATIONARY
+                ),
+                RecordingPoint(
+                    latitude = 47.71842,
+                    longitude = 12.83180,
+                    timestampEpochMillis = baseMillis + 35_000L,
+                    horizontalAccuracyMeters = 5.0,
+                    elevationMeters = 540.0,
+                    flags = RecordingPointFlags.MOTION_STATIONARY
+                ),
+                RecordingPoint(47.71888, 12.83180, baseMillis + 50_000L, 5.0, 546.0)
+            ),
+            startedAtEpochMillis = baseMillis,
+            graph = fixtureJson.decodeFromString(
+                TrailGraph.serializer(),
+                TestFixtures.thumseeRidgePathGraphJson()
+            )
+        ) as RecordingPreparationResult.Success
+        ).prepared
 
     private fun prepareMatchedFixture(baseMillis: Long) = (
         RecordingPreparation.prepareForSave(

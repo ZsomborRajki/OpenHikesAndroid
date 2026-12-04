@@ -251,11 +251,17 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override fun suggestedTitle(): String = liveTrailMatcher.suggestedTitle(
-        startedAtEpochMillis = runtime.stateFlow.value.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli(),
-        distanceMeters = runtime.accumulator.distanceMeters,
-        route = runtime.tracePoints
-    )
+    override suspend fun suggestedTitle(): String = withContext(engineContext) {
+        val snapshot = engineMutex.withLock {
+            liveTrailMatcher.captureTitleSnapshot(
+                startedAtEpochMillis = runtime.stateFlow.value.sessionStartedAtEpochMillis
+                    ?: clock.now().toEpochMilli(),
+                distanceMeters = runtime.accumulator.distanceMeters,
+                route = runtime.tracePoints
+            )
+        }
+        snapshot.buildTitle()
+    }
 
     override suspend fun stop(customName: String?, offeredTitle: String?): Result<Hike> = applicationScope.async {
         engineMutex.withLock {

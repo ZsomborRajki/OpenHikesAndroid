@@ -151,6 +151,80 @@ class TrailMatcherTest {
         assertThat(disconnected.legs.single().isInferred).isTrue()
     }
 
+    @Test
+    fun noisyFixesNearEdgeEndpointDoNotCreateOutAndBackSpur() {
+        val baseMillis = 1_780_000_000_000L
+        val south = GeoCoordinate(47.71800, 12.83170)
+        val north = GeoCoordinate(47.71890, 12.83170)
+        val straightGraph = TrailGraph(
+            nodes = listOf(
+                TrailGraphNode(1, south.latitude, south.longitude),
+                TrailGraphNode(2, north.latitude, north.longitude)
+            ),
+            edges = listOf(
+                TrailGraphEdge(
+                    id = TrailGraphEdgeId(20, 0),
+                    fromNodeId = 1,
+                    toNodeId = 2,
+                    lengthMeters = RouteGeometry.distanceMeters(south, north),
+                    name = "Straight Ridge"
+                )
+            )
+        )
+        // Both fixes project ~8 m before Node 2, with ~18 m lateral GPS scatter across the edge.
+        val fixes = listOf(
+            RecordingPoint(47.71883, 12.83182, baseMillis, 5.0, 540.0),
+            RecordingPoint(47.71883, 12.83158, baseMillis + 10_000L, 5.0, 540.0)
+        )
+
+        val result = TrailMatcher.match(points = fixes, graph = straightGraph)
+
+        val lengthMeters = RouteGeometry.lengthMeters(result.points.map { it.coordinate })
+        assertThat(lengthMeters).isLessThan(1.0)
+        assertThat(result.points.none { RouteGeometry.distanceMeters(it.coordinate, north) < 1.0 }).isTrue()
+    }
+
+    @Test
+    fun trailToUnbridgedGapJoinKeepsSingleSharedFixWithoutZeroDurationConnector() {
+        val baseMillis = 1_780_000_000_000L
+        val fixes = listOf(
+            RecordingPoint(47.71840, 12.83180, baseMillis, 5.0, 540.0),
+            RecordingPoint(47.71860, 12.83180, baseMillis + 10_000L, 5.0, 542.0),
+            RecordingPoint(47.72350, 12.83180, baseMillis + 1_000_000L, 5.0, 580.0)
+        )
+
+        val prepared = (
+            RecordingPreparation.prepareForSave(
+                points = fixes,
+                startedAtEpochMillis = baseMillis,
+                graph = ridgeGraph
+            ) as RecordingPreparationResult.Success
+            ).prepared
+
+        assertThat(prepared.route).hasSize(3)
+        assertThat(prepared.route.map { it.timestampEpochMillis }).containsExactly(
+            baseMillis,
+            baseMillis + 10_000L,
+            baseMillis + 1_000_000L
+        ).inOrder()
+
+        val assembly = requireNotNull(prepared.assembly)
+        assertThat(assembly.checks).hasSize(2)
+        assertThat(assembly.line(saved = prepared.route, raw = prepared.rawRoute).route).isEqualTo(prepared.route)
+
+        val allGps = assembly.copy(
+            checks = assembly.checks.map { it.copy(choice = RouteCheck.Choice.Gps) }
+        )
+        val rebuiltGps = allGps.line(saved = prepared.route, raw = prepared.rawRoute)
+        assertThat(rebuiltGps.route).hasSize(3)
+        assertThat(rebuiltGps.route.map { it.timestampEpochMillis }).containsExactly(
+            baseMillis,
+            baseMillis + 10_000L,
+            baseMillis + 1_000_000L
+        ).inOrder()
+        assertThat(rebuiltGps.route.map { it.coordinate }).isEqualTo(prepared.rawRoute.map { it.coordinate })
+    }
+
     private fun buildConnectedGapGraph(): TrailGraph = TrailGraph(
         nodes = listOf(
             TrailGraphNode(1, 47.71800, 12.83170),

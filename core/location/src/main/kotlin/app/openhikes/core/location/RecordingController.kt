@@ -78,7 +78,7 @@ interface RecordingController {
 
     suspend fun settledStopStep(): RecordingStopStep?
 
-    fun suggestedTitle(): String
+    suspend fun suggestedTitle(): String
 
     suspend fun stop(customName: String? = null, offeredTitle: String? = null): Result<Hike>
 

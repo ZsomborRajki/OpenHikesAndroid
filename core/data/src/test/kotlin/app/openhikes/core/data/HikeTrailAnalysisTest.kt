@@ -11,6 +11,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteShadeBlend
 import app.openhikes.core.model.RouteShadeStretch
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailDifficulty
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
@@ -123,7 +124,10 @@ class HikeTrailAnalysisTest {
         var networkCalls = 0
         var cacheCalls = 0
         val squareSource = object : RoutingGraphSquareDataSource {
-            override suspend fun readRegion(region: TrailGraphRegion): RoutingSquareReadResult {
+            override suspend fun readRegion(
+                region: TrailGraphRegion,
+                purpose: TileNetworkPurpose
+            ): RoutingSquareReadResult {
                 networkCalls += 1
                 return RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
             }
@@ -299,7 +303,10 @@ class HikeTrailAnalysisTest {
         cacheRequested: MutableList<TrailGraphRegion>
     ): ArchiveTrailGraphProvider = ArchiveTrailGraphProvider(
         routingSquareDataSource = object : RoutingGraphSquareDataSource {
-            override suspend fun readRegion(region: TrailGraphRegion): RoutingSquareReadResult {
+            override suspend fun readRegion(
+                region: TrailGraphRegion,
+                purpose: TileNetworkPurpose
+            ): RoutingSquareReadResult {
                 networkRequested += region
                 return graphsByTile[region]?.let { RoutingSquareReadResult.Graph(it) }
                     ?: RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)

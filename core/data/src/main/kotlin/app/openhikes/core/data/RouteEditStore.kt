@@ -439,7 +439,7 @@ private object RouteEditEntityMapper {
         walk.copy(
             startedAtEpochMillis = original.startedAtEpochMillis,
             endedAtEpochMillis = original.endedAtEpochMillis,
-            distanceMeters = original.routeDistanceMeters,
+            distanceMeters = original.distanceMeters ?: original.routeDistanceMeters,
             durationSeconds = original.durationSeconds,
             coveredIntervalsJson = json.encodeToString(original.coveredIntervals),
             furthestDistanceMeters = original.furthestDistanceMeters,

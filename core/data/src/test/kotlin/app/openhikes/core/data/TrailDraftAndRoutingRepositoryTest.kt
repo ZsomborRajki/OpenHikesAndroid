@@ -9,6 +9,7 @@ import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
@@ -177,7 +178,10 @@ class TrailDraftAndRoutingRepositoryTest {
         )
         val requested = mutableListOf<TrailGraphRegion>()
         val squareSource = object : RoutingGraphSquareDataSource {
-            override suspend fun readRegion(region: TrailGraphRegion): RoutingSquareReadResult {
+            override suspend fun readRegion(
+                region: TrailGraphRegion,
+                purpose: TileNetworkPurpose
+            ): RoutingSquareReadResult {
                 requested.add(region)
                 return RoutingSquareReadResult.Graph(tileGraphs[region] ?: TrailGraph.Empty)
             }

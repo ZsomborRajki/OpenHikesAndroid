@@ -42,7 +42,8 @@ data class RouteEdit(
         val coveredIntervals: List<Double>,
         val furthestDistanceMeters: Double,
         val routeDistanceMeters: Double,
-        val routeRevision: String? = null
+        val routeRevision: String? = null,
+        val distanceMeters: Double? = null
     ) {
         companion object {
             fun from(walk: HikeWalk): RecordedWalk = RecordedWalk(
@@ -52,7 +53,8 @@ data class RouteEdit(
                 coveredIntervals = walk.coveredIntervals,
                 furthestDistanceMeters = walk.furthestDistanceMeters,
                 routeDistanceMeters = walk.routeDistanceMeters,
-                routeRevision = walk.routeRevision
+                routeRevision = walk.routeRevision,
+                distanceMeters = walk.distanceMeters
             )
         }
     }

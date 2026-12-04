@@ -107,6 +107,7 @@ data class RouteReviewSection(
 
             for (leg in result.legs) {
                 when {
+                    isPauseLeg(leg) -> flush()
                     leg.alternatives.isNotEmpty() -> {
                         flush()
                         sections.add(
@@ -170,6 +171,10 @@ data class RouteReviewSection(
             points.indices.any { i ->
                 RouteGeometry.distanceMeters(points[i].coordinate, from[i].coordinate) > MOVED_THRESHOLD_METERS
             }
+
+        private fun isPauseLeg(leg: TrailMatchLeg): Boolean =
+            leg.rawPoints.lastOrNull()?.hasFlag(RecordingPointFlags.RESUMED) == true ||
+                leg.defaultPoints.lastOrNull()?.hasFlag(RecordingPointFlags.RESUMED) == true
 
         private fun legDistance(leg: TrailMatchLeg): Double = distanceOf(leg.rawPoints)
 

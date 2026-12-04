@@ -147,7 +147,8 @@ internal class RecordingRecoverySupport(
             false
         }
         if (serviceStarted) {
-            runtime.elevationFilter.restart(elevationMeters = normalized.lastOrNull()?.elevationMeters)
+            val carriedElevation = normalized.lastOrNull { it.elevationMeters != null }?.elevationMeters
+            runtime.elevationFilter.restart(elevationMeters = carriedElevation)
             motionFeed.start()
             barometerFeed.start()
             locationFeed.startUpdates(profile)

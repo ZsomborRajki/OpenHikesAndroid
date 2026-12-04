@@ -168,9 +168,7 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
             val first = points.firstOrNull() ?: return
             val end = points.last()
             val prev = last
-            val joins = prev != null &&
-                RouteGeometry.distanceMeters(prev.coordinate, first.coordinate) <=
-                TrailMatchResult.MERGE_THRESHOLD_METERS
+            val joins = prev != null && sharesBoundaryFix(prev, first)
             val lower = if (joins) count - 1 else count
             count += points.size - if (joins) 1 else 0
             val range = RouteIndexRange(lower, count - 1)
@@ -359,7 +357,7 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
         private fun appendStretch(stretch: List<RouteCoordinate>, route: MutableList<RouteCoordinate>): Int? {
             val first = stretch.firstOrNull() ?: return null
             val last = route.lastOrNull()
-            val joins = last != null && RouteGeometry.distanceMeters(last.coordinate, first.coordinate) <= JOIN_METERS
+            val joins = last != null && sharesBoundaryFix(last, first)
             if (joins) {
                 for (i in 1 until stretch.size) route.add(stretch[i])
             } else {

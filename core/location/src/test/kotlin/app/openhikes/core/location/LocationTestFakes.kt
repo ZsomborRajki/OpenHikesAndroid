@@ -470,7 +470,7 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     }
 
     override suspend fun settledStopStep(): RecordingStopStep? = null
-    override fun suggestedTitle(): String = "Test Hike"
+    override suspend fun suggestedTitle(): String = "Test Hike"
     override suspend fun stop(customName: String?, offeredTitle: String?): Result<Hike> = error("Unused")
     override suspend fun retrySave(): Result<Hike> = error("Unused")
     override suspend fun discard() {
