@@ -29,6 +29,7 @@ class OpenMeteoResponseDecoderTest {
         assertThat(snapshot.conditions.visibilityMeters).isWithin(1e-6).of(14_000.0)
         assertThat(snapshot.conditions.uvIndex.value).isEqualTo(4)
         assertThat(snapshot.conditions.uvIndex.category).isEqualTo(WeatherUvCategory.MODERATE)
+        assertThat(snapshot.conditions.precipitationMmPerHour).isWithin(1e-6).of(1.0)
         assertThat(snapshot.conditions.wind.gustMetersPerSecond).isWithin(1e-6).of(6.2)
 
         assertThat(snapshot.hourly).hasSize(WeatherHourlyPolicy.HORIZON)
@@ -62,11 +63,12 @@ class OpenMeteoResponseDecoderTest {
               "utc_offset_seconds": 7200,
               "current": {
                 "time": $currentSec,
+                "interval": 900,
                 "temperature_2m": 12.4,
                 "relative_humidity_2m": 72.0,
                 "apparent_temperature": 10.5,
                 "is_day": 1,
-                "precipitation": 0.4,
+                "precipitation": 0.25,
                 "weather_code": 2,
                 "cloud_cover": 45.0,
                 "pressure_msl": 1013.2,
@@ -132,5 +134,128 @@ class OpenMeteoResponseDecoderTest {
         assertThat(snapshot.daylight).isNotNull()
         assertThat(snapshot.daylight!!.hasDaylightTimes).isFalse()
         assertThat(snapshot.daylight!!.civilDuskEpochMillis).isNull()
+    }
+
+    @Test
+    fun omitsDaylightWhenPolarNightReturnsMidnightSunriseAndSunsetPlaceholders() {
+        val midnightSec = 1_765_494_000L // 2025-12-12T00:00:00+01:00 (Tromsø polar night)
+        val noonSec = midnightSec + 43_200L
+        val payload = """
+            {
+              "latitude": 69.65,
+              "longitude": 18.96,
+              "timezone": "Europe/Oslo",
+              "utc_offset_seconds": 3600,
+              "current": {
+                "time": $noonSec,
+                "interval": 900,
+                "temperature_2m": -3.0,
+                "relative_humidity_2m": 80.0,
+                "is_day": 0,
+                "precipitation": 0.25,
+                "weather_code": 71,
+                "wind_speed_10m": 4.0,
+                "wind_direction_10m": 90.0
+              },
+              "daily": {
+                "time": [$midnightSec],
+                "weather_code": [71],
+                "temperature_2m_max": [-2.0],
+                "temperature_2m_min": [-5.0],
+                "sunrise": [$midnightSec],
+                "sunset": [$midnightSec],
+                "precipitation_probability_max": [40.0]
+              }
+            }
+        """.trimIndent()
+
+        val snapshot = OpenMeteoResponseDecoder.decode(payload)
+        assertThat(snapshot.conditions.precipitationMmPerHour).isWithin(1e-6).of(1.0)
+        assertThat(snapshot.daylight).isNotNull()
+        assertThat(snapshot.daylight!!.sunriseEpochMillis).isNull()
+        assertThat(snapshot.daylight!!.sunsetEpochMillis).isNull()
+        assertThat(snapshot.daylight!!.civilDuskEpochMillis).isNull()
+        assertThat(snapshot.daylight!!.hasDaylightTimes).isFalse()
+    }
+
+    @Test
+    fun normalizesDailyBoundariesAcrossAutumnAndSpringDstTransitions() {
+        val berlin = java.time.ZoneId.of("Europe/Berlin")
+        // Autumn fall-back: Sat Oct 24, Sun Oct 25 (DST ends at 03:00 -> 02:00), Mon Oct 26, 2026.
+        // Request happens on Sat Oct 24 in CEST (+02:00 = 7200s); Open-Meteo uses +02:00 for all daily.time entries.
+        val satStartSec = java.time.LocalDate.of(2026, 10, 24).atStartOfDay(berlin).toEpochSecond()
+        val autumnRawTimes = listOf(satStartSec, satStartSec + 86_400L, satStartSec + 2 * 86_400L)
+        val autumnSnapshot = OpenMeteoResponseDecoder.decode(
+            dstPayload(currentSec = satStartSec + 36_000L, utcOffsetSec = 7200, dailyTimes = autumnRawTimes)
+        )
+
+        val expectedMonAutumn = java.time.LocalDate.of(2026, 10, 26).atStartOfDay(berlin).toInstant().toEpochMilli()
+        assertThat(
+            autumnSnapshot.days.map {
+                java.time.Instant.ofEpochMilli(it.epochMillis).atZone(berlin).toLocalDate()
+            }
+        )
+            .containsExactly(
+                java.time.LocalDate.of(2026, 10, 24),
+                java.time.LocalDate.of(2026, 10, 25),
+                java.time.LocalDate.of(2026, 10, 26)
+            )
+            .inOrder()
+        assertThat(autumnSnapshot.days[2].epochMillis).isEqualTo(expectedMonAutumn)
+
+        // At Sunday 23:15 CET (after clock fall-back), WeatherToday must still select Sunday (index 1), not Monday.
+        val sunLateEveningMillis = java.time.ZonedDateTime.of(
+            2026,
+            10,
+            25,
+            23,
+            15,
+            0,
+            0,
+            berlin
+        ).toInstant().toEpochMilli()
+        val today = app.openhikes.core.model.WeatherToday.resolve(
+            week = autumnSnapshot.days,
+            asOfEpochMillis = sunLateEveningMillis,
+            readingTakenAtEpochMillis = autumnSnapshot.capturedAtEpochMillis,
+            zoneId = berlin
+        )
+        assertThat(today?.day?.epochMillis).isEqualTo(autumnSnapshot.days[1].epochMillis)
+
+        // Spring forward: Sat Mar 28, Sun Mar 29 (DST starts at 02:00 -> 03:00), Mon Mar 30, 2026 (CET +01:00 = 3600s).
+        val springStartSec = java.time.LocalDate.of(2026, 3, 28).atStartOfDay(berlin).toEpochSecond()
+        val springRawTimes = listOf(springStartSec, springStartSec + 86_400L, springStartSec + 2 * 86_400L)
+        val springSnapshot = OpenMeteoResponseDecoder.decode(
+            dstPayload(currentSec = springStartSec + 36_000L, utcOffsetSec = 3600, dailyTimes = springRawTimes)
+        )
+        val expectedMonSpring = java.time.LocalDate.of(2026, 3, 30).atStartOfDay(berlin).toInstant().toEpochMilli()
+        assertThat(springSnapshot.days[2].epochMillis).isEqualTo(expectedMonSpring)
+    }
+
+    private fun dstPayload(currentSec: Long, utcOffsetSec: Int, dailyTimes: List<Long>): String {
+        val ones = List(dailyTimes.size) { 1 }
+        val highs = List(dailyTimes.size) { 15.0 + it }
+        val lows = List(dailyTimes.size) { 6.0 + it }
+        val rises = dailyTimes.map { it + 25_200L }
+        val sets = dailyTimes.map { it + 61_200L }
+        val pops = List(dailyTimes.size) { 10.0 }
+        return """
+            {
+              "latitude": 52.52,
+              "longitude": 13.405,
+              "timezone": "Europe/Berlin",
+              "utc_offset_seconds": $utcOffsetSec,
+              "current": { "time": $currentSec, "interval": 900, "temperature_2m": 11.0, "is_day": 1, "weather_code": 1 },
+              "daily": {
+                "time": $dailyTimes,
+                "weather_code": $ones,
+                "temperature_2m_max": $highs,
+                "temperature_2m_min": $lows,
+                "sunrise": $rises,
+                "sunset": $sets,
+                "precipitation_probability_max": $pops
+              }
+            }
+        """.trimIndent()
     }
 }

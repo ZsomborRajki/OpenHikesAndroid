@@ -97,6 +97,7 @@ class DefaultWeatherRepository internal constructor(
 
     private val started = AtomicBoolean(false)
     private val commands = Channel<WeatherCommand>(Channel.UNLIMITED)
+    private val pendingSaves = Channel<StoredWeatherReading>(Channel.CONFLATED)
 
     private val badgeStateFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
     private val resolvedCityNameFlow = MutableStateFlow<String?>(null)
@@ -123,9 +124,22 @@ class DefaultWeatherRepository internal constructor(
     override fun start() {
         if (!started.compareAndSet(false, true)) return
         appScope.launch {
+            launch { drainPendingSaves() }
             restoreAndBootstrap(this)
             for (command in commands) {
                 handleCommand(command, this)
+            }
+        }
+    }
+
+    private suspend fun drainPendingSaves() {
+        for (reading in pendingSaves) {
+            try {
+                readingStore.save(reading)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+                // Keep the single-writer loop alive if a transient disk write fails.
             }
         }
     }
@@ -354,9 +368,7 @@ class DefaultWeatherRepository internal constructor(
             rememberReading(snapshot, subject, keepingInFront = inFront?.key)
             if (inFront?.key == key) {
                 publish(WeatherBadgeState.Reading(snapshot, inFront))
-                loopScope.launch {
-                    readingStore.save(StoredWeatherReading(snapshot = snapshot, subject = subject))
-                }
+                pendingSaves.trySend(StoredWeatherReading(snapshot = snapshot, subject = subject))
             }
         }.onFailure {
             requestState.recordFailure(key = key, nowEpochMillis = now, policy = policy, keepingInFront = inFront?.key)

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,7 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,6 +93,59 @@ fun WeatherBadge(
 ) {
     if (state is WeatherBadgeState.Idle) return
 
+    val isStale = rememberWeatherStaleness(
+        state = state,
+        policy = policy,
+        nowEpochMillisProvider = nowEpochMillisProvider
+    )
+    val isDimmed = when (state) {
+        WeatherBadgeState.Idle, is WeatherBadgeState.Loading -> false
+        is WeatherBadgeState.Reading -> isStale
+        is WeatherBadgeState.Unavailable -> true
+    }
+    val containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentColor = if (isDimmed) {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = STALE_CONTENT_ALPHA).compositeOver(containerColor)
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val accessibilityLabel = badgeAccessibilityLabel(state.subject)
+    val accessibilityValue = badgeSpokenValue(state, distanceUnit, isStale, nowEpochMillisProvider)
+    val clickHint = stringResource(R.string.weather_badge_click_label)
+
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        shadowElevation = BadgeElevation,
+        modifier = modifier
+            .defaultMinSize(minWidth = BadgeTouchTarget, minHeight = BadgeTouchTarget)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = accessibilityLabel
+                stateDescription = accessibilityValue
+                onClick(label = clickHint, action = null)
+            }
+            .testTag(OpenHikesTestTags.WEATHER_BADGE)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BadgeContentSpacing),
+            modifier = Modifier
+                .padding(horizontal = BadgeHorizontalPadding, vertical = BadgeVerticalPadding)
+        ) {
+            WeatherBadgeContent(state = state, distanceUnit = distanceUnit)
+        }
+    }
+}
+
+@Composable
+private fun rememberWeatherStaleness(
+    state: WeatherBadgeState,
+    policy: WeatherPollingPolicy,
+    nowEpochMillisProvider: () -> Long
+): Boolean {
     val capturedAt = state.snapshot?.capturedAtEpochMillis
     var isStale by remember(capturedAt, policy) {
         mutableStateOf(
@@ -114,52 +168,18 @@ fun WeatherBadge(
             isStale = true
         }
     }
-
-    val isDimmed = when (state) {
-        WeatherBadgeState.Idle, is WeatherBadgeState.Loading -> false
-        is WeatherBadgeState.Reading -> isStale
-        is WeatherBadgeState.Unavailable -> true
-    }
-    val accessibilityLabel = badgeAccessibilityLabel(state.subject)
-    val accessibilityValue = badgeSpokenValue(state, distanceUnit, isStale, nowEpochMillisProvider)
-    val clickHint = stringResource(R.string.weather_badge_click_label)
-
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = BadgeElevation,
-        modifier = modifier
-            .defaultMinSize(minWidth = BadgeTouchTarget, minHeight = BadgeTouchTarget)
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                contentDescription = accessibilityLabel
-                stateDescription = accessibilityValue
-                onClick(label = clickHint, action = null)
-            }
-            .testTag(OpenHikesTestTags.WEATHER_BADGE)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(BadgeContentSpacing),
-            modifier = Modifier
-                .alpha(if (isDimmed) STALE_CONTENT_ALPHA else 1f)
-                .padding(horizontal = BadgeHorizontalPadding, vertical = BadgeVerticalPadding)
-        ) {
-            WeatherBadgeContent(state = state, distanceUnit = distanceUnit)
-        }
-    }
+    return isStale
 }
 
 @Composable
 private fun WeatherBadgeContent(state: WeatherBadgeState, distanceUnit: DistanceUnit) {
+    val contentColor = LocalContentColor.current
     when (state) {
         WeatherBadgeState.Idle -> Unit
         is WeatherBadgeState.Loading -> {
             CircularProgressIndicator(
                 strokeWidth = BadgeProgressStroke,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = contentColor,
                 modifier = Modifier.size(BadgeProgressSize)
             )
         }
@@ -167,6 +187,7 @@ private fun WeatherBadgeContent(state: WeatherBadgeState, distanceUnit: Distance
             Icon(
                 painter = painterResource(WeatherPresentationMapper.iconRes(state.snapshot.icon)),
                 contentDescription = null,
+                tint = contentColor,
                 modifier = Modifier.size(BadgeIconSize)
             )
             Text(
@@ -176,6 +197,7 @@ private fun WeatherBadgeContent(state: WeatherBadgeState, distanceUnit: Distance
                 ),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
+                color = contentColor,
                 maxLines = 1
             )
         }
@@ -183,6 +205,7 @@ private fun WeatherBadgeContent(state: WeatherBadgeState, distanceUnit: Distance
             Icon(
                 painter = painterResource(OpenHikesIcons.CloudOff),
                 contentDescription = null,
+                tint = contentColor,
                 modifier = Modifier.size(BadgeIconSize)
             )
         }

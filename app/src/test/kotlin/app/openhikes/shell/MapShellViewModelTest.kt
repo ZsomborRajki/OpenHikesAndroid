@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
@@ -429,7 +430,9 @@ class MapShellViewModelTest {
         recordingController: FakeRecordingController = FakeRecordingController(),
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         hikeRepository: FakeHikeRepository = FakeHikeRepository(hikes),
-        trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false)
+        trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+        weatherRepository: FakeWeatherRepository = FakeWeatherRepository(),
+        locationFeed: FakeLocationFeed = FakeLocationFeed()
     ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
@@ -448,8 +451,8 @@ class MapShellViewModelTest {
         photoCaptureController = PhotoCaptureController(),
         trailGraphProvider = trailGraphProvider,
         mapProviderKeys = MapProviderKeys.Empty,
-        weatherRepository = FakeWeatherRepository(),
-        locationFeed = FakeLocationFeed(),
+        weatherRepository = weatherRepository,
+        locationFeed = locationFeed,
         clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher
@@ -479,6 +482,55 @@ class MapShellViewModelTest {
         assertThat(overlay.distanceUnit).isEqualTo(app.openhikes.core.model.DistanceUnit.IMPERIAL)
         assertThat(overlay.attribution.compactText).isEqualTo("© OpenStreetMap, ESA WorldCover, Copernicus")
         job.cancel()
+    }
+
+    @Test
+    fun acquiresInitialBrowsingWeatherFixWhenLocationCacheIsEmpty() = runTest {
+        val fetchedFix = GeoCoordinate(47.674, 13.019)
+        val weatherRepo = FakeWeatherRepository()
+        val locationFeed = FakeLocationFeed().apply {
+            lastKnownCoordinateOverride = null
+            currentCoordinateProvider = { fetchedFix }
+        }
+
+        createShellViewModel(
+            hikes = emptyList(),
+            claimCoordinator = MapClaimCoordinator(),
+            editOverlayState = RouteEditOverlayState(),
+            weatherRepository = weatherRepo,
+            locationFeed = locationFeed
+        )
+        advanceUntilIdle()
+
+        assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(1)
+        assertThat(weatherRepo.defaultHikerCoordinates).containsExactly(fetchedFix)
+    }
+
+    @Test
+    fun acquiresInitialBrowsingWeatherFixAfterLocationPermissionIsGranted() = runTest {
+        val fetchedFix = GeoCoordinate(47.674, 13.019)
+        val weatherRepo = FakeWeatherRepository()
+        val locationFeed = FakeLocationFeed().apply {
+            setPermission(LocationPermissionStatus.DENIED)
+            lastKnownCoordinateOverride = null
+            currentCoordinateProvider = { fetchedFix }
+        }
+
+        createShellViewModel(
+            hikes = emptyList(),
+            claimCoordinator = MapClaimCoordinator(),
+            editOverlayState = RouteEditOverlayState(),
+            weatherRepository = weatherRepo,
+            locationFeed = locationFeed
+        )
+        advanceUntilIdle()
+        assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(0)
+        assertThat(weatherRepo.defaultHikerCoordinates).isEmpty()
+
+        locationFeed.setPermission(LocationPermissionStatus.GRANTED_COARSE)
+        advanceUntilIdle()
+        assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(1)
+        assertThat(weatherRepo.defaultHikerCoordinates).containsExactly(fetchedFix)
     }
 
     private fun noOpTrailDraftHandler(): TrailDraftMapInteractionHandler = object : TrailDraftMapInteractionHandler {

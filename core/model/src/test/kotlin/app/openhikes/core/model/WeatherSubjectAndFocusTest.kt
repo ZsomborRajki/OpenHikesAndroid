@@ -83,4 +83,31 @@ class WeatherSubjectAndFocusTest {
         assertThat(WeatherSubject.Me(budapest).isAboutWalk(walkId, thumsee)).isFalse()
         assertThat(WeatherSubject.Place(nearby, "Bad Reichenhall").isAboutWalk(walkId, thumsee)).isFalse()
     }
+
+    @Test
+    fun hikerMovedIgnoresStationaryGpsJitterAndAcceptsMeaningfulDisplacementOrFirstFix() {
+        val anchored = WeatherFocusState(subject = WeatherSubject.Me(thumsee))
+        // ~11 cm north drift must not count as movement or shift the anchor.
+        val jitter = GeoCoordinate(thumsee.latitude + 0.000001, thumsee.longitude)
+        val (afterJitter, jitterChanged) = WeatherFocus.hikerMoved(anchored, jitter)
+        assertThat(jitterChanged).isFalse()
+        assertThat(afterJitter.subject).isEqualTo(WeatherSubject.Me(thumsee))
+
+        // ~111 m north (< 500 m threshold) still preserves the anchor.
+        val smallStep = GeoCoordinate(thumsee.latitude + 0.001, thumsee.longitude)
+        val (afterSmallStep, smallChanged) = WeatherFocus.hikerMoved(afterJitter, smallStep)
+        assertThat(smallChanged).isFalse()
+        assertThat(afterSmallStep.subject).isEqualTo(WeatherSubject.Me(thumsee))
+
+        // ~805 m move (>= 500 m threshold) updates the subject and signals movement.
+        val (afterWalk, walkChanged) = WeatherFocus.hikerMoved(afterSmallStep, nearby)
+        assertThat(walkChanged).isTrue()
+        assertThat(afterWalk.subject).isEqualTo(WeatherSubject.Me(nearby))
+
+        // First fix when pinned before any coordinate is always accepted.
+        val pinnedEmpty = WeatherFocus.pinToHiker(null)
+        val (firstFix, firstChanged) = WeatherFocus.hikerMoved(pinnedEmpty, thumsee)
+        assertThat(firstChanged).isTrue()
+        assertThat(firstFix.subject).isEqualTo(WeatherSubject.Me(thumsee))
+    }
 }

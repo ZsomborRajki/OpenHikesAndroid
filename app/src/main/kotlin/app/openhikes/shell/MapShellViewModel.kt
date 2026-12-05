@@ -12,6 +12,7 @@ import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.location.LocationFeed
+import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
@@ -97,6 +98,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -312,7 +315,19 @@ class MapShellViewModel @Inject constructor(
         if (config.isUiTesting && config.weatherScenarioName == null) return
         weatherRepository.start()
         if (!config.isUiTesting || config.enableSimulatedLocation) {
-            locationFeed.lastKnownCoordinate()?.let { weatherRepository.defaultToHiker(it) }
+            val cached = locationFeed.lastKnownCoordinate()
+            if (cached != null) {
+                weatherRepository.defaultToHiker(cached)
+            } else {
+                viewModelScope.launch {
+                    val coord = locationFeed.permissionStatus
+                        .filter { it != LocationPermissionStatus.DENIED }
+                        .map { locationFeed.requestCurrentCoordinate() }
+                        .filterNotNull()
+                        .first()
+                    weatherRepository.defaultToHiker(coord)
+                }
+            }
         }
         observeWeatherLocationAndRecording()
         observeWeatherTrailAndSession()

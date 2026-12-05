@@ -72,6 +72,7 @@ class HttpOpenMeteoWeatherDataSourceTest {
           "timezone": "Europe/Berlin",
           "current": {
             "time": 1750000000,
+            "interval": 900,
             "temperature_2m": 15.0,
             "relative_humidity_2m": 64.0,
             "apparent_temperature": 14.0,

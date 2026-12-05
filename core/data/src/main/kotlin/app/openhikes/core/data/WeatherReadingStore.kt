@@ -7,6 +7,8 @@ import app.openhikes.core.model.StoredWeatherReading
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -27,27 +29,33 @@ internal class FileWeatherReadingStore(
     private val launchConfigHolder: LaunchConfigHolder,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : WeatherReadingStore {
+    private val ioMutex = Mutex()
+
     override suspend fun load(): StoredWeatherReading? = withContext(ioDispatcher) {
         if (shouldSkipPersistence()) return@withContext null
-        if (!file.isFile) return@withContext null
-        val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return@withContext null
-        WeatherReadingCodec.decode(raw)
+        ioMutex.withLock {
+            if (!file.isFile) return@withLock null
+            val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return@withLock null
+            WeatherReadingCodec.decode(raw)
+        }
     }
 
     override suspend fun save(reading: StoredWeatherReading) {
         if (shouldSkipPersistence()) return
         withContext(ioDispatcher) {
-            runCatching {
-                file.parentFile?.mkdirs()
-                val encoded = WeatherReadingCodec.encode(reading)
-                val tempFile = File(file.parentFile, "${file.name}.tmp")
-                tempFile.writeText(encoded, Charsets.UTF_8)
-                if (!tempFile.renameTo(file)) {
-                    file.writeText(encoded, Charsets.UTF_8)
-                    tempFile.delete()
+            ioMutex.withLock {
+                runCatching {
+                    file.parentFile?.mkdirs()
+                    val encoded = WeatherReadingCodec.encode(reading)
+                    val tempFile = File(file.parentFile, "${file.name}.tmp")
+                    tempFile.writeText(encoded, Charsets.UTF_8)
+                    if (!tempFile.renameTo(file)) {
+                        file.writeText(encoded, Charsets.UTF_8)
+                        tempFile.delete()
+                    }
+                }.onFailure { error ->
+                    if (error !is IOException) throw error
                 }
-            }.onFailure { error ->
-                if (error !is IOException) throw error
             }
         }
     }
