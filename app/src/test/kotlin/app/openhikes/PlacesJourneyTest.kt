@@ -214,6 +214,10 @@ class PlacesJourneyTest {
                 hasTestTag(OpenHikesTestTags.PLACES_AROUND_ON_TRAIL),
                 timeoutMillis = 5_000L
             )
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.title == "Thumsee Kopf" } == true
+            }
+            composeRule.waitForIdle()
             composeRule.onNode(hasScrollToKeyAction()).performScrollToKey("nearby")
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_NEARBY).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON).assertIsDisplayed()
