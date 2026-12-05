@@ -37,11 +37,14 @@ import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
@@ -89,6 +92,9 @@ class MapShellViewModelTest {
             photoCaptureController = PhotoCaptureController(),
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             mapProviderKeys = MapProviderKeys.Empty,
+            weatherRepository = FakeWeatherRepository(),
+            locationFeed = FakeLocationFeed(),
+            clock = TestClock(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
@@ -442,6 +448,9 @@ class MapShellViewModelTest {
         photoCaptureController = PhotoCaptureController(),
         trailGraphProvider = trailGraphProvider,
         mapProviderKeys = MapProviderKeys.Empty,
+        weatherRepository = FakeWeatherRepository(),
+        locationFeed = FakeLocationFeed(),
+        clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )

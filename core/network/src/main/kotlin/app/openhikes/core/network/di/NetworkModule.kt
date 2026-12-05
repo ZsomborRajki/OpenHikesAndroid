@@ -12,6 +12,7 @@ import app.openhikes.core.network.ElevationSquareDataSource
 import app.openhikes.core.network.ElevationSquaresDir
 import app.openhikes.core.network.HttpCommonsPhotoSource
 import app.openhikes.core.network.HttpElevationSquareDataSource
+import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
 import app.openhikes.core.network.HttpOverpassCuratedTrailDataSource
 import app.openhikes.core.network.HttpOverpassPlaceDataSource
 import app.openhikes.core.network.HttpPlaceSquareDataSource
@@ -42,6 +43,7 @@ import app.openhikes.core.network.TrailCellsDir
 import app.openhikes.core.network.VectorArchivesFile
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
+import app.openhikes.core.network.WeatherEndpointUrl
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -181,6 +183,11 @@ object NetworkProvidesModule {
     @Singleton
     @OverpassEndpointUrl
     fun provideOverpassEndpointUrl(): String = HttpOverpassPlaceDataSource.DEFAULT_ENDPOINT
+
+    @Provides
+    @Singleton
+    @WeatherEndpointUrl
+    fun provideWeatherEndpointUrl(): String = HttpOpenMeteoWeatherDataSource.DEFAULT_ENDPOINT
 
     @Provides
     @Singleton

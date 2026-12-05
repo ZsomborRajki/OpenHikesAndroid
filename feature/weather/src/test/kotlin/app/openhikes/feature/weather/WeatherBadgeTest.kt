@@ -1,0 +1,122 @@
+package app.openhikes.feature.weather
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherSubject
+import app.openhikes.core.testing.WeatherTestFixtures
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class WeatherBadgeTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun idleStateRendersNoBadge() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherBadge(
+                    state = WeatherBadgeState.Idle,
+                    distanceUnit = DistanceUnit.METRIC,
+                    onClick = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).assertDoesNotExist()
+    }
+
+    @Test
+    fun freshReadingRendersTemperatureWithMatchedTalkBackSemanticsAndInvokesClick() {
+        var clicks = 0
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = 12.0)
+        val subject = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherBadge(
+                    state = WeatherBadgeState.Reading(snapshot, subject),
+                    distanceUnit = DistanceUnit.METRIC,
+                    onClick = { clicks += 1 },
+                    nowEpochMillisProvider = { now }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Weather in Budapest")
+            .assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "12 degrees Celsius, Partly Cloudy")
+            )
+            .performClick()
+        composeRule.onNodeWithText("12°").assertIsDisplayed()
+        assertThat(clicks).isEqualTo(1)
+    }
+
+    @Test
+    fun staleReadingAnnouncesAgeAndUnavailableAnnouncesNotAvailable() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val staleSnapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now,
+            capturedAtEpochMillis = now - 45L * 60L * 1_000L,
+            temperatureCelsius = 12.0
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherBadge(
+                    state = WeatherBadgeState.Reading(
+                        staleSnapshot,
+                        WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
+                    ),
+                    distanceUnit = DistanceUnit.METRIC,
+                    onClick = {},
+                    nowEpochMillisProvider = { now }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Current weather")
+            .assert(
+                SemanticsMatcher("state mentions last updated") { node ->
+                    node.config.getOrElse(SemanticsProperties.StateDescription) { "" }
+                        .contains("last updated 45 minutes ago")
+                }
+            )
+    }
+
+    @Test
+    fun unavailableBadgeDisplaysAndSpeaksNotAvailable() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherBadge(
+                    state = WeatherBadgeState.Unavailable(WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)),
+                    distanceUnit = DistanceUnit.METRIC,
+                    onClick = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not available"))
+    }
+}

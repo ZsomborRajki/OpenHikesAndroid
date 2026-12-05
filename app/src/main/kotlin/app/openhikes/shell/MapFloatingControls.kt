@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -56,8 +57,12 @@ import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapAttributionCredit
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.weather.WeatherBadgeSlot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private val ControlsEdgePadding = 12.dp
 private val TouchTargetMinSize = 48.dp
@@ -72,6 +77,18 @@ private val DialogSpacing = 8.dp
 private val PillElevation = 3.dp
 private val WalkStackSpacing = 8.dp
 private val WalkStackEndClearance = 76.dp
+private val TopSearchPillClearance = 56.dp
+private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
+
+/**
+ * Isolated floating weather badge state and tap action hosted inside [MapFloatingControls].
+ */
+@Immutable
+data class MapWeatherChromeState(
+    val badgeStateFlow: StateFlow<WeatherBadgeState> = EmptyWeatherBadgeFlow,
+    val onOpenWeather: () -> Unit = {},
+    val nowEpochMillisProvider: () -> Long = { System.currentTimeMillis() }
+)
 
 /**
  * Floating map controls (Material 3 Expressive [VerticalFloatingToolbar]) and clickable
@@ -101,7 +118,8 @@ fun MapFloatingControls(
     walkChrome: MapWalkChromeState = MapWalkChromeState(),
     placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
     photosChrome: MapPhotosChromeState = MapPhotosChromeState(),
-    communityChrome: MapCommunityChromeState = MapCommunityChromeState()
+    communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
+    weatherChrome: MapWeatherChromeState = MapWeatherChromeState()
 ) {
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
@@ -131,6 +149,7 @@ fun MapFloatingControls(
             placesChrome = placesChrome,
             photosChrome = photosChrome,
             communityChrome = communityChrome,
+            weatherChrome = weatherChrome,
             onOpenRecording = onOpenRecording,
             onOpenTrailMaker = onOpenTrailMaker,
             onOpenMapModes = onOpenMapModes,
@@ -168,6 +187,7 @@ private fun MapFloatingChromeBox(
     placesChrome: MapPlacesChromeState,
     photosChrome: MapPhotosChromeState,
     communityChrome: MapCommunityChromeState,
+    weatherChrome: MapWeatherChromeState,
     onOpenRecording: () -> Unit,
     onOpenTrailMaker: () -> Unit,
     onOpenMapModes: () -> Unit,
@@ -179,10 +199,15 @@ private fun MapFloatingChromeBox(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding
+        val hasTopSearchPill = placesChrome.searchAreaPill?.isVisible == true ||
+            communityChrome.searchPill?.isVisible == true
+        val topStartStackPadding = if (hasTopSearchPill) topPadding + TopSearchPillClearance else topPadding
         WalkChromeStack(
             walkChrome = walkChrome,
+            weatherChrome = weatherChrome,
+            distanceUnit = overlayState.distanceUnit,
             topStartPadding = topStartPadding,
-            topPadding = topPadding,
+            topPadding = topStartStackPadding,
             modifier = Modifier.align(Alignment.TopStart)
         )
         MapTopSearchPillHost(
@@ -275,6 +300,8 @@ private fun MapFloatingAttribution(
 @Composable
 private fun WalkChromeStack(
     walkChrome: MapWalkChromeState,
+    weatherChrome: MapWeatherChromeState,
+    distanceUnit: app.openhikes.core.model.DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp,
     modifier: Modifier = Modifier
@@ -287,6 +314,12 @@ private fun WalkChromeStack(
             end = WalkStackEndClearance
         )
     ) {
+        WeatherBadgeSlot(
+            badgeStateFlow = weatherChrome.badgeStateFlow,
+            distanceUnit = distanceUnit,
+            onClick = weatherChrome.onOpenWeather,
+            nowEpochMillisProvider = weatherChrome.nowEpochMillisProvider
+        )
         walkChrome.session.startNotice?.let { notice ->
             WalkStartedPill(
                 notice = notice,

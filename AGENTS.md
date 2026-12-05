@@ -17,29 +17,35 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 18 complete (OpenHikes Terrain & Dark Map
-> Styles: pure-JVM `MapStyleId` / `MapStyleCatalog` / `MapChrome` /
-> `MapAttribution` Copernicus WorldDEM-30 attribution, `ElevationMosaic`
-> antimeridian-wrapping bilinear DEM mosaic, `ReliefSmoothing`
-> latitude-adaptive Gaussian & 3-pass broad running-mean smoothing,
-> `ReliefHeights` seam-free z11–z14+ shared grids, `ReliefShading` NW hillshade
-> with Light / Dark / GPU Dark-Overlay looks, `ReliefContours` marching-squares
-> vector contours in metric & imperial intervals, and deterministic
-> `ReliefContourFigures` chessboard placement across `:core:model` &
-> `:core:common`; offline-first `ElevationSquareDiskCache` &
-> `DefaultReliefSquaresSource` with per-square coalescing, 32-square & 24-tile
-> caches, and archive-revision invalidation across `:core:network` &
-> `:core:data`; MapLibre Compose `OpenHikesVectorPalette` (Carto Light /
-> Terrain Light / Dark), `OpenHikesReliefTileRenderer`, `MapResourceProvider`
-> (`openhikes-relief://shade` & `labels`), `CustomGeometrySource` vector
-> contours, and strictly ordered `OpenHikesVectorStyleLayers` in `:core:map`;
-> and Map Modes stylized swatches & summaries, offline-country parity across
-> all four OpenHikes styles, and map-matched `OpenHikesMapChromeTheme` floating
-> controls across `:core:designsystem`, `:core:ui`, `:feature:map`,
-> `:feature:offlinemaps`, `:feature:hikes`, and `:app`, verified with Tier 1/2,
-> native-graphics tile renderer, Robolectric journey, and Compose screenshot
-> tests).
-> Phases 0–18 are complete.
+> **Repository status:** Phase 19 complete (Weather on Map & Forecast Sheet:
+> pure-JVM WMO `WeatherConditionCode` / `WeatherIcon`, `WeatherSnapshot` /
+> `WeatherConditions` / `WeatherWind` / `WeatherUvIndex` / `WeatherFeel` /
+> `WeatherDaylight` / `WeatherToday` / `WeatherForecastDay` / `WeatherAlerts` /
+> `WeatherCredit` (Open-Meteo CC BY 4.0), `WeatherSubject` & `WeatherFocus`
+> (recording pin precedence & 25 km trail radius), `WeatherRequestState` (8-entry
+> LRU, owed-movement floor, failure backoff ladder), `WeatherAlertWatch`
+> (pass-scoped retraction & 64-entry cap), `WeatherSky` (WCAG 4.5:1 verified
+> gradients), `WeatherTemperatureSpan` / `WeatherTemperatureColor`, and
+> `WeatherSunPath` / `SolarCivilDusk` across `:core:model`; strict SI
+> `WeatherReadingCodec`, `OpenMeteoResponseDecoder`, and `WeatherLaunchScenarios`
+> across `:core:common`; keyless `HttpOpenMeteoWeatherDataSource` honoring
+> `TileNetworkPolicy` in `:core:network`; atomic `noBackupFilesDir`
+> `FileWeatherReadingStore`, locality-only `AndroidWeatherPlaceNameSource`,
+> `LaunchAwareWeatherReadingSource`, `AndroidWeatherAlertNotifier`, and
+> serialized actor `DefaultWeatherRepository` in `:core:data`; 15 Material
+> Symbols weather icons, `WeatherDetailRoute`, shared `OpenHikesTestTags`, and
+> single-rounding `WeatherReadingFormatter` / `WeatherForecastClock` across
+> `:core:designsystem` & `:core:ui`; new `:feature:weather` with leaf-isolated
+> `WeatherBadgeSlot` / `WeatherBadge` and Material 3 Expressive
+> `WeatherDetailScreen` (top & footer Open-Meteo attribution, hero, 12-hour
+> hourly strip, 7-day thermal range bars, feels-like / UV / humidity /
+> visibility / pressure / cloud-cover tiles, Canvas wind compass rose, Canvas
+> daylight sun-arc card with civil dusk, alerts, honest status/age & retryable
+> unavailable view); and `:feature:settings` About Open-Meteo credit plus
+> `:app` adaptive bottom-sheet / landscape side-panel wiring & recording/walk/
+> trail focus coordination, verified with Tier 1/2, Robolectric journey
+> (`WeatherJourneyTest`), and Compose screenshot tests).
+> Phases 0–19 are complete.
 
 ---
 

@@ -84,6 +84,7 @@ dependencies {
     implementation(projects.feature.settings)
     implementation(projects.feature.trailmaker)
     implementation(projects.feature.walks)
+    implementation(projects.feature.weather)
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

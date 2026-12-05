@@ -1,0 +1,115 @@
+package app.openhikes.core.model
+
+import com.google.common.truth.Truth.assertThat
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import org.junit.Test
+
+class WeatherDaylightAndForecastTest {
+    @Test
+    fun forecastDayMatchesTokyoMidnightWhenReadFromBerlin() {
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val day0 = ZonedDateTime.of(2025, 6, 20, 0, 0, 0, 0, tokyo).toInstant().toEpochMilli()
+        val day1 = ZonedDateTime.of(2025, 6, 21, 0, 0, 0, 0, tokyo).toInstant().toEpochMilli()
+        val day2 = ZonedDateTime.of(2025, 6, 22, 0, 0, 0, 0, tokyo).toInstant().toEpochMilli()
+        val starts = listOf(day0, day1, day2)
+
+        // Friday 18:00 Berlin == Saturday 01:00 Tokyo -> falls in day1 (Saturday), not day0 (Friday).
+        val berlinFridayEvening = ZonedDateTime.of(2025, 6, 20, 18, 0, 0, 0, ZoneId.of("Europe/Berlin"))
+            .toInstant()
+            .toEpochMilli()
+
+        assertThat(WeatherForecastDay.indexContaining(berlinFridayEvening, starts, tokyo)).isEqualTo(1)
+    }
+
+    @Test
+    fun upcomingDaysAndHoursTrimElapsedEntriesAcrossMidnight() {
+        val berlin = ZoneId.of("Europe/Berlin")
+        val day0 = ZonedDateTime.of(2025, 6, 20, 0, 0, 0, 0, berlin).toInstant().toEpochMilli()
+        val day1 = ZonedDateTime.of(2025, 6, 21, 0, 0, 0, 0, berlin).toInstant().toEpochMilli()
+        val week = listOf(
+            WeatherDaySummary(
+                day0,
+                WeatherIcon.CLEAR_DAY,
+                20.0,
+                10.0,
+                0.0,
+                day0 + 21_600_000L,
+                day0 + 72_000_000L,
+                day0 + 74_100_000L
+            ),
+            WeatherDaySummary(
+                day1,
+                WeatherIcon.RAIN,
+                16.0,
+                9.0,
+                0.7,
+                day1 + 21_600_000L,
+                day1 + 72_000_000L,
+                day1 + 74_100_000L
+            )
+        )
+        val readingAt2350 = day1 - 10L * 60L * 1_000L
+        val viewedAt0010 = day1 + 10L * 60L * 1_000L
+
+        val upcoming = WeatherDaySummary.upcoming(week, asOfEpochMillis = viewedAt0010, zoneId = berlin)
+        assertThat(upcoming).hasSize(1)
+        assertThat(upcoming.first().epochMillis).isEqualTo(day1)
+
+        // Today is day1, while the reading was taken on yesterday (day0) -> holdsReading is false.
+        val today = WeatherToday.resolve(upcoming, viewedAt0010, readingAt2350, berlin)
+        assertThat(today).isNotNull()
+        assertThat(today!!.day.epochMillis).isEqualTo(day1)
+        assertThat(today.holdsReading).isFalse()
+        assertThat(today.daylight.sunsetEpochMillis).isEqualTo(day1 + 72_000_000L)
+
+        // Hourly strip drops elapsed hours and identifies the hour in progress.
+        val h0 = day1 - WeatherHourlyPolicy.HOUR_MILLIS
+        val h1 = day1
+        val h2 = day1 + WeatherHourlyPolicy.HOUR_MILLIS
+        val hours = listOf(
+            WeatherHourSummary(h0, WeatherIcon.CLEAR_NIGHT, 11.0, 0.0),
+            WeatherHourSummary(h1, WeatherIcon.CLEAR_NIGHT, 10.0, 0.0),
+            WeatherHourSummary(h2, WeatherIcon.CLEAR_NIGHT, 9.0, 0.2)
+        )
+        val upcomingHours = WeatherHourSummary.upcoming(hours, viewedAt0010)
+        assertThat(upcomingHours.map { it.epochMillis }).containsExactly(h1, h2).inOrder()
+        assertThat(upcomingHours[0].isInProgress(viewedAt0010)).isTrue()
+        assertThat(upcomingHours[1].isInProgress(viewedAt0010)).isFalse()
+    }
+
+    @Test
+    fun remainingLightReturnsNullAfterDuskAndArcticHasNoDaylightTimes() {
+        val daylight = WeatherDaylight(
+            sunriseEpochMillis = 100_000L,
+            sunsetEpochMillis = 500_000L,
+            civilDuskEpochMillis = 600_000L,
+            highTemperatureCelsius = 18.0,
+            lowTemperatureCelsius = 8.0
+        )
+        assertThat(daylight.hasDaylightTimes).isTrue()
+        assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 480_000L)).isEqualTo(120L)
+        assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 600_000L)).isNull()
+        assertThat(daylight.remainingLightSeconds(asOfEpochMillis = 650_000L)).isNull()
+
+        val arctic = WeatherDaylight(highTemperatureCelsius = 12.0, lowTemperatureCelsius = 5.0)
+        assertThat(arctic.hasDaylightTimes).isFalse()
+        assertThat(arctic.remainingLightSeconds(asOfEpochMillis = 100_000L)).isNull()
+    }
+
+    @Test
+    fun solarCivilDuskComputesRealisticOffsetInMidLatitudesAndReturnsNullInArcticSummer() {
+        val berlinSunset = ZonedDateTime.of(2025, 6, 15, 21, 30, 0, 0, ZoneId.of("Europe/Berlin"))
+            .toInstant()
+            .toEpochMilli()
+        val dusk = SolarCivilDusk.civilDuskEpochMillis(latitude = 47.674, sunsetEpochMillis = berlinSunset)
+        assertThat(dusk).isNotNull()
+        val offsetMinutes = (dusk!! - berlinSunset) / 60_000L
+        assertThat(offsetMinutes).isAtLeast(25L)
+        assertThat(offsetMinutes).isAtMost(50L)
+
+        // Tromsø at 69.65°N near summer solstice never dips 6° below horizon -> civil dusk is null.
+        val arcticDusk = SolarCivilDusk.civilDuskEpochMillis(latitude = 69.65, sunsetEpochMillis = berlinSunset)
+        assertThat(arcticDusk).isNull()
+    }
+}

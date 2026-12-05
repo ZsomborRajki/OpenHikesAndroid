@@ -1,0 +1,92 @@
+package app.openhikes.core.ui.format
+
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WeatherUvCategory
+import app.openhikes.core.model.WeatherUvIndex
+import app.openhikes.core.model.WeatherWind
+import com.google.common.truth.Truth.assertThat
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
+import org.junit.Test
+
+class WeatherReadingFormatterTest {
+    @Test
+    fun temperatureNarrowAndSpokenAlwaysAgreeOnSameRoundedIntegerInMetricAndImperial() {
+        // 12.4 °C -> 12° / "12 degrees Celsius"; 12.4 °C = 54.32 °F -> 54° / "54 degrees Fahrenheit"
+        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(12.4, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("12°")
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("12 degrees Celsius")
+        assertThat(WeatherReadingFormatter.formatTemperatureNarrow(12.4, DistanceUnit.IMPERIAL, Locale.US))
+            .isEqualTo("54°")
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, DistanceUnit.IMPERIAL, Locale.US))
+            .isEqualTo("54 degrees Fahrenheit")
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(1.0, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("1 degree Celsius")
+    }
+
+    @Test
+    fun windDirectionBearingAndSpokenSentenceHandleGustPresenceAndAbsence() {
+        assertThat(WeatherReadingFormatter.windDirection(0.0)).isEqualTo("N")
+        assertThat(WeatherReadingFormatter.windDirection(315.0)).isEqualTo("NW")
+        assertThat(WeatherReadingFormatter.windDirection(359.0)).isEqualTo("N")
+        assertThat(WeatherReadingFormatter.windDirection(Double.NaN)).isNull()
+        assertThat(WeatherReadingFormatter.windBearing(315.0, Locale.US)).isEqualTo("315° NW")
+
+        val gusting = WeatherWind(speedMetersPerSecond = 3.89, directionDegrees = 315.0, gustMetersPerSecond = 6.11)
+        assertThat(WeatherReadingFormatter.formatWindSpoken(gusting, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("14 km/h NW, gusting 22 km/h")
+
+        val calm = WeatherWind(speedMetersPerSecond = 2.0, directionDegrees = 90.0, gustMetersPerSecond = null)
+        assertThat(WeatherReadingFormatter.formatWindSpoken(calm, DistanceUnit.IMPERIAL, Locale.US))
+            .isEqualTo("4 mph E")
+    }
+
+    @Test
+    fun pressureVisibilityPrecipitationUvAndChanceFloorFormatByUnit() {
+        assertThat(WeatherReadingFormatter.formatPressure(1013.2, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("1,013 hPa")
+        assertThat(WeatherReadingFormatter.formatPressure(1013.2, DistanceUnit.IMPERIAL, Locale.US))
+            .isEqualTo("29.92 inHg")
+        assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("10 km")
+        assertThat(WeatherReadingFormatter.formatVisibility(10_000.0, DistanceUnit.IMPERIAL, Locale.US))
+            .isEqualTo("6.2 mi")
+        assertThat(WeatherReadingFormatter.formatPrecipitation(2.5, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("2.5 mm/h")
+        assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, DistanceUnit.IMPERIAL, Locale.US))
+            .isEqualTo("1 in/h")
+        assertThat(WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(3, WeatherUvCategory.MODERATE), Locale.US))
+            .isEqualTo("3 Moderate")
+        assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.04, Locale.US)).isNull()
+        assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.05, Locale.US)).isEqualTo("5%")
+    }
+
+    @Test
+    fun remainingLightFloorsDownToWholeMinutesAndAgeUsesAtMostTwoUnits() {
+        // 39 min 30 sec (2,370 s) must floor to "39 min", never round up to "40 min".
+        assertThat(WeatherReadingFormatter.formatRemainingLight(2_370L, Locale.US)).isEqualTo("39 min")
+        assertThat(WeatherReadingFormatter.formatRemainingLight(2L * 3_600L + 40L * 60L + 59L, Locale.US))
+            .isEqualTo("2 hr 40 min")
+        assertThat(WeatherReadingFormatter.formatRemainingLight(3_600L, Locale.US)).isEqualTo("1 hr")
+
+        assertThat(WeatherReadingFormatter.formatAge(42L, Locale.US)).isEqualTo("42 seconds")
+        assertThat(WeatherReadingFormatter.formatAge(900L, Locale.US)).isEqualTo("15 minutes")
+        assertThat(WeatherReadingFormatter.formatAge(2L * 3_600L + 10L * 60L + 30L, Locale.US))
+            .isEqualTo("2 hours, 10 minutes")
+    }
+
+    @Test
+    fun forecastClockUsesForecastTimeZoneRatherThanReaderTimeZone() {
+        val tokyo = ZoneId.of("Asia/Tokyo")
+        val berlin = ZoneId.of("Europe/Berlin")
+        // Friday 00:00 in Tokyo is Thursday 17:00 in Berlin.
+        val tokyoFridayStart = ZonedDateTime.of(2025, 6, 20, 0, 0, 0, 0, tokyo).toInstant().toEpochMilli()
+        val clock = WeatherForecastClock(forecastZoneId = tokyo, locale = Locale.US, readerZoneId = berlin)
+
+        assertThat(clock.formatWeekday(tokyoFridayStart, isToday = false)).isEqualTo("Fri")
+        assertThat(clock.formatSpokenWeekday(tokyoFridayStart, isToday = false)).isEqualTo("Friday")
+        assertThat(clock.formatWeekday(tokyoFridayStart, isToday = true)).isEqualTo("Today")
+    }
+}

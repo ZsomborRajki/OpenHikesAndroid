@@ -32,9 +32,21 @@ data class LaunchConfig(
     val seedHikeCount: Int = 0,
     val seedNearbyTrails: Boolean = false,
     val elevationScenarioName: String? = null,
-    val communityScenarioName: String? = null
+    val communityScenarioName: String? = null,
+    val weatherScenarioName: String? = null
 ) {
     companion object {
         val Production = LaunchConfig()
     }
+}
+
+/**
+ * Deterministic `ui_test_weather` launch scenarios shared between `:core:data` and `:app` tests.
+ */
+object WeatherLaunchScenarios {
+    const val SEEDED = "seeded"
+    const val ALERTS = "alerts"
+    const val STALE = "stale"
+    const val ARCTIC = "arctic"
+    const val UNAVAILABLE = "unavailable"
 }

@@ -168,4 +168,34 @@ object OpenHikesIcons {
     @DrawableRes val Speed: Int = R.drawable.ic_speed_24
 
     @DrawableRes val FormatListBulleted: Int = R.drawable.ic_format_list_bulleted_24
+
+    @DrawableRes val WbSunny: Int = R.drawable.ic_wb_sunny_24
+
+    @DrawableRes val ClearNight: Int = R.drawable.ic_clear_night_24
+
+    @DrawableRes val PartlyCloudyDay: Int = R.drawable.ic_partly_cloudy_day_24
+
+    @DrawableRes val PartlyCloudyNight: Int = R.drawable.ic_partly_cloudy_night_24
+
+    @DrawableRes val Cloud: Int = R.drawable.ic_cloud_24
+
+    @DrawableRes val Foggy: Int = R.drawable.ic_foggy_24
+
+    @DrawableRes val Rainy: Int = R.drawable.ic_rainy_24
+
+    @DrawableRes val Thunderstorm: Int = R.drawable.ic_thunderstorm_24
+
+    @DrawableRes val AcUnit: Int = R.drawable.ic_ac_unit_24
+
+    @DrawableRes val Air: Int = R.drawable.ic_air_24
+
+    @DrawableRes val WbTwilight: Int = R.drawable.ic_wb_twilight_24
+
+    @DrawableRes val Thermostat: Int = R.drawable.ic_thermostat_24
+
+    @DrawableRes val WaterDrop: Int = R.drawable.ic_water_drop_24
+
+    @DrawableRes val Visibility: Int = R.drawable.ic_visibility_24
+
+    @DrawableRes val Schedule: Int = R.drawable.ic_schedule_24
 }

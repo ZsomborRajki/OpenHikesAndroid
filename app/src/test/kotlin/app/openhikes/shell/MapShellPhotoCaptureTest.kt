@@ -19,11 +19,14 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWeatherRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.time.ZoneOffset
@@ -140,6 +143,9 @@ class MapShellPhotoCaptureTest {
         photoCaptureController = PhotoCaptureController(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         mapProviderKeys = MapProviderKeys.Empty,
+        weatherRepository = FakeWeatherRepository(),
+        locationFeed = FakeLocationFeed(),
+        clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )

@@ -1,0 +1,503 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.StoredWeatherReading
+import app.openhikes.core.model.WeatherAlertSession
+import app.openhikes.core.model.WeatherAlertWatch
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherDaylight
+import app.openhikes.core.model.WeatherFocus
+import app.openhikes.core.model.WeatherFocusState
+import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherPlaceNameSource
+import app.openhikes.core.model.WeatherPollingPolicy
+import app.openhikes.core.model.WeatherReadingSource
+import app.openhikes.core.model.WeatherRequestReason
+import app.openhikes.core.model.WeatherRequestState
+import app.openhikes.core.model.WeatherSnapshot
+import app.openhikes.core.model.WeatherSubject
+import app.openhikes.core.model.touchWeatherRecency
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Event-driven, offline-resilient [WeatherRepository] managing per-subject forecast caching,
+ * non-blocking concurrent refreshes, single-deadline re-arming, and severe-weather alert watches.
+ */
+@Singleton
+@Suppress("TooManyFunctions", "LongParameterList")
+class DefaultWeatherRepository internal constructor(
+    private val readingSource: WeatherReadingSource,
+    private val placeNameSource: WeatherPlaceNameSource,
+    private val readingStore: WeatherReadingStore,
+    private val alertNotifier: WeatherAlertNotifier,
+    private val launchConfigHolder: LaunchConfigHolder,
+    private val clock: OpenHikesClock,
+    private val appScope: CoroutineScope,
+    private val policy: WeatherPollingPolicy
+) : WeatherRepository {
+    @Inject
+    constructor(
+        readingSource: WeatherReadingSource,
+        placeNameSource: WeatherPlaceNameSource,
+        readingStore: WeatherReadingStore,
+        alertNotifier: WeatherAlertNotifier,
+        launchConfigHolder: LaunchConfigHolder,
+        clock: OpenHikesClock,
+        @ApplicationScope appScope: CoroutineScope
+    ) : this(
+        readingSource = readingSource,
+        placeNameSource = placeNameSource,
+        readingStore = readingStore,
+        alertNotifier = alertNotifier,
+        launchConfigHolder = launchConfigHolder,
+        clock = clock,
+        appScope = appScope,
+        policy = WeatherPollingPolicy.Standard
+    )
+
+    private data class KnownPlace(val source: WeatherSubject, val description: WeatherPlaceDescription)
+
+    private sealed interface WeatherCommand {
+        data class PinToHiker(val coordinate: GeoCoordinate?) : WeatherCommand
+        data object UnpinFromHiker : WeatherCommand
+        data class Focus(val subject: WeatherSubject) : WeatherCommand
+        data class DefaultToHiker(val coordinate: GeoCoordinate) : WeatherCommand
+        data class HikerMoved(val coordinate: GeoCoordinate) : WeatherCommand
+        data class FocusOnHiker(val coordinate: GeoCoordinate) : WeatherCommand
+        data class UpdateSession(val session: WeatherAlertSession) : WeatherCommand
+        data object RefreshNow : WeatherCommand
+        data object ExpiryDue : WeatherCommand
+        data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
+        data class ResolvePlace(val completion: CompletableDeferred<Unit>) : WeatherCommand
+        data class PlaceResolved(
+            val key: String,
+            val source: WeatherSubject,
+            val description: WeatherPlaceDescription?,
+            val completion: CompletableDeferred<Unit>
+        ) : WeatherCommand
+        data class RetractAlertPass(val key: String, val passId: String) : WeatherCommand
+    }
+
+    private val started = AtomicBoolean(false)
+    private val commands = Channel<WeatherCommand>(Channel.UNLIMITED)
+
+    private val badgeStateFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
+    private val resolvedCityNameFlow = MutableStateFlow<String?>(null)
+    private val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
+
+    private var focusState = WeatherFocusState()
+    private val requestState = WeatherRequestState()
+    private val cache = LinkedHashMap<String, StoredWeatherReading>()
+    private val places = LinkedHashMap<String, KnownPlace>()
+    private val alertWatches = LinkedHashMap<String, WeatherAlertWatch>()
+    private val askingKeys = HashSet<String>()
+    private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
+    private var resolvedPlace: KnownPlace? = null
+    private var dueJob: Job? = null
+    private var hasRestored = false
+
+    @Volatile
+    private var cacheSnapshot: List<StoredWeatherReading> = emptyList()
+
+    override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
+    override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
+    override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
+
+    override fun start() {
+        if (!started.compareAndSet(false, true)) return
+        appScope.launch {
+            restoreAndBootstrap(this)
+            for (command in commands) {
+                handleCommand(command, this)
+            }
+        }
+    }
+
+    override fun pinToHiker(coordinate: GeoCoordinate?) {
+        start()
+        commands.trySend(WeatherCommand.PinToHiker(coordinate))
+    }
+
+    override fun unpinFromHiker() {
+        start()
+        commands.trySend(WeatherCommand.UnpinFromHiker)
+    }
+
+    override fun focusOnTrail(hikeId: HikeId, name: String, coordinates: List<GeoCoordinate>) {
+        val subject = WeatherSubject.trail(hikeId, name, coordinates) ?: return
+        start()
+        commands.trySend(WeatherCommand.Focus(subject))
+    }
+
+    override fun focusOnPlace(coordinate: GeoCoordinate, name: String) {
+        start()
+        commands.trySend(WeatherCommand.Focus(WeatherSubject.Place(coordinate, name)))
+    }
+
+    override fun defaultToHiker(coordinate: GeoCoordinate) {
+        start()
+        commands.trySend(WeatherCommand.DefaultToHiker(coordinate))
+    }
+
+    override fun hikerMoved(coordinate: GeoCoordinate) {
+        start()
+        commands.trySend(WeatherCommand.HikerMoved(coordinate))
+    }
+
+    override fun focusOnHiker(coordinate: GeoCoordinate) {
+        start()
+        commands.trySend(WeatherCommand.FocusOnHiker(coordinate))
+    }
+
+    override fun updateAlertSession(session: WeatherAlertSession) {
+        start()
+        commands.trySend(WeatherCommand.UpdateSession(session))
+    }
+
+    override fun refreshNow() {
+        start()
+        commands.trySend(WeatherCommand.RefreshNow)
+    }
+
+    override suspend fun resolvePlaceForCurrentSubject() {
+        start()
+        val done = CompletableDeferred<Unit>()
+        commands.send(WeatherCommand.ResolvePlace(done))
+        done.await()
+    }
+
+    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WeatherDaylight? = cacheSnapshot
+        .filter { it.snapshot.daylight != null && it.subject.isAboutWalk(hikeId, coordinate) }
+        .maxByOrNull { it.snapshot.capturedAtEpochMillis }
+        ?.snapshot
+        ?.daylight
+
+    private fun handleCommand(command: WeatherCommand, loopScope: CoroutineScope) {
+        when (command) {
+            is WeatherCommand.PinToHiker,
+            WeatherCommand.UnpinFromHiker,
+            is WeatherCommand.Focus,
+            is WeatherCommand.DefaultToHiker,
+            is WeatherCommand.HikerMoved,
+            is WeatherCommand.FocusOnHiker -> handleFocusCommand(command, loopScope)
+            else -> handleSystemCommand(command, loopScope)
+        }
+    }
+
+    private fun handleFocusCommand(command: WeatherCommand, loopScope: CoroutineScope) {
+        when (command) {
+            is WeatherCommand.PinToHiker -> {
+                focusState = WeatherFocus.pinToHiker(command.coordinate)
+                evaluateCurrentSubject(WeatherRequestReason.FOCUS, loopScope)
+            }
+            WeatherCommand.UnpinFromHiker -> {
+                focusState = WeatherFocus.unpinFromHiker(focusState)
+            }
+            is WeatherCommand.Focus -> {
+                val next = WeatherFocus.focus(focusState, command.subject)
+                if (next != focusState) {
+                    focusState = next
+                    evaluateCurrentSubject(WeatherRequestReason.FOCUS, loopScope)
+                }
+            }
+            is WeatherCommand.DefaultToHiker -> {
+                val next = WeatherFocus.defaultToHiker(focusState, command.coordinate)
+                if (next != focusState) {
+                    focusState = next
+                    evaluateCurrentSubject(WeatherRequestReason.MOVEMENT, loopScope)
+                }
+            }
+            is WeatherCommand.HikerMoved -> {
+                val (next, changed) = WeatherFocus.hikerMoved(focusState, command.coordinate)
+                if (changed) {
+                    focusState = next
+                    evaluateCurrentSubject(WeatherRequestReason.MOVEMENT, loopScope)
+                }
+            }
+            is WeatherCommand.FocusOnHiker -> {
+                val (next, askedKey) = WeatherFocus.focusOnHiker(focusState, command.coordinate)
+                focusState = next
+                if (focusState.subject?.key == askedKey) {
+                    evaluateCurrentSubject(WeatherRequestReason.ASKED, loopScope)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun handleSystemCommand(command: WeatherCommand, loopScope: CoroutineScope) {
+        when (command) {
+            is WeatherCommand.UpdateSession -> {
+                if (alertSession != command.session) {
+                    alertSession = command.session
+                    announceStandingAlerts(loopScope)
+                }
+            }
+            WeatherCommand.RefreshNow -> handleRefreshNow(loopScope)
+            WeatherCommand.ExpiryDue -> evaluateCurrentSubject(WeatherRequestReason.EXPIRY, loopScope)
+            is WeatherCommand.Answered -> handleAnswered(command.subject, command.result, loopScope)
+            is WeatherCommand.ResolvePlace -> handleResolvePlace(command.completion, loopScope)
+            is WeatherCommand.PlaceResolved -> handlePlaceResolved(command)
+            is WeatherCommand.RetractAlertPass -> alertWatches[command.key]?.retract(command.passId)
+            else -> Unit
+        }
+    }
+
+    private suspend fun restoreAndBootstrap(loopScope: CoroutineScope) {
+        if (!hasRestored) {
+            hasRestored = true
+            val stored = readingStore.load()
+            if (stored != null) {
+                val existing = cache[stored.subject.key]
+                val restored = existing ?: stored
+                rememberReading(restored.snapshot, restored.subject, keepingInFront = focusState.subject?.key)
+                if (badgeStateFlow.value == WeatherBadgeState.Idle) {
+                    publish(WeatherBadgeState.Reading(restored.snapshot, restored.subject))
+                }
+            }
+        }
+        val config = launchConfigHolder.current.value
+        if (config.weatherScenarioName != null && focusState.subject == null) {
+            val anchor = config.mapStart ?: DEFAULT_UI_TEST_COORDINATE
+            focusState = WeatherFocus.defaultToHiker(focusState, anchor)
+            evaluateCurrentSubject(WeatherRequestReason.FOCUS, loopScope)
+        }
+    }
+
+    private fun handleRefreshNow(loopScope: CoroutineScope) {
+        val subject = focusState.subject ?: badgeStateFlow.value.subject ?: return
+        if (focusState.subject == null) {
+            focusState = WeatherFocus.focus(focusState, subject)
+        }
+        requestState.clearBackoff(subject.key)
+        evaluateCurrentSubject(WeatherRequestReason.ASKED, loopScope)
+    }
+
+    private fun evaluateCurrentSubject(reason: WeatherRequestReason, loopScope: CoroutineScope) {
+        val subject = focusState.subject
+        if (subject == null) {
+            if (focusState.isPinnedToHiker) {
+                publish(WeatherBadgeState.Idle)
+            }
+            dueJob?.cancel()
+            dueJob = null
+            return
+        }
+        val key = subject.key
+        val isAsking = key in askingKeys
+        val willRequest = requestState.shouldRequest(
+            key = key,
+            reason = reason,
+            nowEpochMillis = clock.nowEpochMillis(),
+            policy = policy,
+            isAsking = isAsking
+        )
+        publishForFocus(subject, willRequest = willRequest || isAsking)
+        if (willRequest) {
+            launchFetch(subject, loopScope)
+        }
+        announceStandingAlerts(loopScope)
+        rearmDueTimer(loopScope)
+    }
+
+    private fun publishForFocus(subject: WeatherSubject, willRequest: Boolean) {
+        val cached = cache[subject.key]
+        when {
+            cached != null -> {
+                rememberReading(cached.snapshot, cached.subject, keepingInFront = subject.key)
+                publish(WeatherBadgeState.Reading(cached.snapshot, subject))
+            }
+            willRequest -> publish(WeatherBadgeState.Loading(subject))
+            else -> publish(WeatherBadgeState.Unavailable(subject))
+        }
+    }
+
+    private fun launchFetch(subject: WeatherSubject, loopScope: CoroutineScope) {
+        askingKeys.add(subject.key)
+        loopScope.launch {
+            val result = try {
+                Result.success(readingSource.fetchReading(subject.coordinate))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
+                Result.failure(error)
+            }
+            commands.trySend(WeatherCommand.Answered(subject, result))
+        }
+    }
+
+    private fun handleAnswered(subject: WeatherSubject, result: Result<WeatherSnapshot>, loopScope: CoroutineScope) {
+        val key = subject.key
+        askingKeys.remove(key)
+        val now = clock.nowEpochMillis()
+        val inFront = focusState.subject
+
+        result.onSuccess { snapshot ->
+            requestState.recordSuccess(key = key, nowEpochMillis = now, keepingInFront = inFront?.key)
+            rememberReading(snapshot, subject, keepingInFront = inFront?.key)
+            if (inFront?.key == key) {
+                publish(WeatherBadgeState.Reading(snapshot, inFront))
+                loopScope.launch {
+                    readingStore.save(StoredWeatherReading(snapshot = snapshot, subject = subject))
+                }
+            }
+        }.onFailure {
+            requestState.recordFailure(key = key, nowEpochMillis = now, policy = policy, keepingInFront = inFront?.key)
+            if (inFront?.key == key) {
+                val cached = cache[key]
+                if (cached != null) {
+                    publish(WeatherBadgeState.Reading(cached.snapshot, inFront))
+                } else {
+                    publish(WeatherBadgeState.Unavailable(inFront))
+                }
+            }
+        }
+        announceStandingAlerts(loopScope)
+        rearmDueTimer(loopScope)
+    }
+
+    private fun handleResolvePlace(completion: CompletableDeferred<Unit>, loopScope: CoroutineScope) {
+        val subject = badgeStateFlow.value.subject
+        if (subject == null || subject is WeatherSubject.Me) {
+            completion.complete(Unit)
+            return
+        }
+        val source = readingSourceOf(subject)
+        val cachedPlace = places[subject.key]?.takeIf { it.source == source }
+        if (cachedPlace != null) {
+            resolvedPlace = cachedPlace
+            syncPlaceFlows()
+            completion.complete(Unit)
+            return
+        }
+        loopScope.launch {
+            val description = try {
+                placeNameSource.resolvePlace(source.coordinate)
+            } catch (cancelled: CancellationException) {
+                completion.complete(Unit)
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+                null
+            }
+            val normalized = if (subject is WeatherSubject.Place) {
+                description?.copy(cityName = null)
+            } else {
+                description
+            }
+            commands.trySend(WeatherCommand.PlaceResolved(subject.key, source, normalized, completion))
+        }
+    }
+
+    private fun handlePlaceResolved(command: WeatherCommand.PlaceResolved) {
+        val description = command.description
+        if (description != null) {
+            val known = KnownPlace(source = command.source, description = description)
+            places[command.key] = known
+            places.touchWeatherRecency(
+                key = command.key,
+                keepingInFront = null,
+                limit = WeatherRequestState.TRACKED_SUBJECT_LIMIT
+            )
+            resolvedPlace = known
+            syncPlaceFlows()
+        }
+        command.completion.complete(Unit)
+    }
+
+    private fun announceStandingAlerts(loopScope: CoroutineScope) {
+        val current = badgeStateFlow.value as? WeatherBadgeState.Reading
+        val alerts = current?.snapshot?.alerts
+        val eligible = current != null &&
+            alerts != null &&
+            alertSession.covers(current.subject) &&
+            !current.snapshot.isStale(clock.nowEpochMillis(), policy)
+        if (!eligible) return
+
+        val key = current.subject.key
+        val watch = alertWatches.getOrPut(key) { WeatherAlertWatch() }
+        alertWatches.touchWeatherRecency(
+            key = key,
+            keepingInFront = null,
+            limit = WeatherRequestState.TRACKED_SUBJECT_LIMIT
+        )
+        val passId = UUID.randomUUID().toString()
+        val worst = watch.observed(alerts, passId = passId).firstOrNull() ?: return
+        val placeLabel = resolvedCityNameFlow.value ?: current.subject.placeName
+        loopScope.launch {
+            val posted = try {
+                alertNotifier.notifySevereAlert(worst, placeLabel)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+                false
+            }
+            if (!posted) {
+                commands.trySend(WeatherCommand.RetractAlertPass(key = key, passId = passId))
+            }
+        }
+    }
+
+    private fun rearmDueTimer(loopScope: CoroutineScope) {
+        dueJob?.cancel()
+        dueJob = null
+        val key = focusState.subject?.key?.takeIf { it !in askingKeys }
+        val dueAt = key?.let { requestState.nextEligibleEpochMillis(it, policy) } ?: return
+        val delayMillis = (dueAt - clock.nowEpochMillis()).coerceAtLeast(0L)
+        dueJob = loopScope.launch {
+            delay(delayMillis)
+            commands.trySend(WeatherCommand.ExpiryDue)
+        }
+    }
+
+    private fun rememberReading(snapshot: WeatherSnapshot, subject: WeatherSubject, keepingInFront: String?) {
+        cache[subject.key] = StoredWeatherReading(snapshot = snapshot, subject = subject)
+        cache.touchWeatherRecency(
+            key = subject.key,
+            keepingInFront = keepingInFront,
+            limit = WeatherRequestState.TRACKED_SUBJECT_LIMIT
+        )
+        cacheSnapshot = cache.values.toList()
+    }
+
+    private fun publish(next: WeatherBadgeState) {
+        badgeStateFlow.value = next
+        syncPlaceFlows()
+    }
+
+    private fun syncPlaceFlows() {
+        val subject = badgeStateFlow.value.subject
+        val activePlace = if (subject != null) {
+            val expectedSource = readingSourceOf(subject)
+            resolvedPlace?.takeIf { it.source == expectedSource }?.description
+                ?: places[subject.key]?.takeIf { it.source == expectedSource }?.description
+        } else {
+            null
+        }
+        resolvedCityNameFlow.value = activePlace?.cityName
+        forecastTimeZoneIdFlow.value = activePlace?.timeZoneId
+            ?: badgeStateFlow.value.snapshot?.forecastTimeZoneId
+    }
+
+    private fun readingSourceOf(subject: WeatherSubject): WeatherSubject = cache[subject.key]?.subject ?: subject
+
+    companion object {
+        private val DEFAULT_UI_TEST_COORDINATE = GeoCoordinate(latitude = 47.674, longitude = 13.019)
+    }
+}
