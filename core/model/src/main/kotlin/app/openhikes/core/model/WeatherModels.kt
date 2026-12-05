@@ -1,0 +1,350 @@
+package app.openhikes.core.model
+
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Provider credit and license metadata for Open-Meteo weather forecasts (CC BY 4.0).
+ */
+object WeatherCredit {
+    const val PROVIDER_NAME = "Open-Meteo"
+    const val WEBSITE_URL = "https://open-meteo.com"
+    const val LICENSE_NAME = "CC BY 4.0"
+    const val LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/"
+    const val ATTRIBUTION_NOTICE = "Weather data by Open-Meteo.com (CC BY 4.0)"
+}
+
+/**
+ * Wind speed, blowing-from bearing (0° = North, clockwise), and optional gust above sustained speed.
+ */
+data class WeatherWind(
+    val speedMetersPerSecond: Double,
+    val directionDegrees: Double,
+    val gustMetersPerSecond: Double? = null
+)
+
+/**
+ * World Health Organization ultraviolet exposure bands with stable serialized storage keys.
+ */
+enum class WeatherUvCategory(val storageKey: String) {
+    LOW("low"),
+    MODERATE("moderate"),
+    HIGH("high"),
+    VERY_HIGH("veryHigh"),
+    EXTREME("extreme");
+
+    companion object {
+        private const val MODERATE_MIN = 3
+        private const val HIGH_MIN = 6
+        private const val VERY_HIGH_MIN = 8
+        private const val EXTREME_MIN = 11
+
+        fun fromIndex(value: Int): WeatherUvCategory = when {
+            value >= EXTREME_MIN -> EXTREME
+            value >= VERY_HIGH_MIN -> VERY_HIGH
+            value >= HIGH_MIN -> HIGH
+            value >= MODERATE_MIN -> MODERATE
+            else -> LOW
+        }
+
+        fun fromStorageKey(key: String): WeatherUvCategory? = entries.firstOrNull { it.storageKey == key }
+    }
+}
+
+/**
+ * Ultraviolet index reading paired with its WHO band and normalized scale position.
+ */
+data class WeatherUvIndex(val value: Int, val category: WeatherUvCategory = WeatherUvCategory.fromIndex(value)) {
+    val scaleFraction: Double
+        get() = min(max(value, 0), SCALE_TOP).toDouble() / SCALE_TOP.toDouble()
+
+    companion object {
+        const val SCALE_TOP = 11
+    }
+}
+
+/**
+ * How apparent temperature compares to actual temperature within a 1 °C rounding band.
+ */
+enum class WeatherFeel {
+    COLDER,
+    SIMILAR,
+    WARMER;
+
+    companion object {
+        const val THRESHOLD_CELSIUS = 1.0
+
+        fun from(apparentCelsius: Double, actualCelsius: Double): WeatherFeel {
+            val delta = apparentCelsius - actualCelsius
+            return when {
+                delta <= -THRESHOLD_CELSIUS -> COLDER
+                delta >= THRESHOLD_CELSIUS -> WARMER
+                else -> SIMILAR
+            }
+        }
+    }
+}
+
+/**
+ * Full set of current meteorological measurements carried inside a [WeatherSnapshot].
+ *
+ * All quantities are stored in canonical SI/metric units and formatted to the user's preferred
+ * display units at presentation time so cached blobs remain unit-system agnostic.
+ */
+data class WeatherConditions(
+    val apparentTemperatureCelsius: Double,
+    val dewPointCelsius: Double,
+    val humidityFraction: Double,
+    val cloudCoverFraction: Double,
+    val pressureHpa: Double,
+    val uvIndex: WeatherUvIndex,
+    val visibilityMeters: Double,
+    val precipitationMmPerHour: Double,
+    val wind: WeatherWind
+)
+
+/**
+ * Sunrise, sunset, civil dusk, and daily temperature range.
+ *
+ * Every sun instant is nullable because Arctic/Antarctic summer and winter days legitimately have
+ * no sunrise, sunset, or civil twilight end.
+ */
+data class WeatherDaylight(
+    val sunriseEpochMillis: Long? = null,
+    val sunsetEpochMillis: Long? = null,
+    val civilDuskEpochMillis: Long? = null,
+    val highTemperatureCelsius: Double? = null,
+    val lowTemperatureCelsius: Double? = null
+) {
+    val hasDaylightTimes: Boolean
+        get() = sunriseEpochMillis != null || sunsetEpochMillis != null || civilDuskEpochMillis != null
+
+    /**
+     * Remaining walking light until civil dusk in whole seconds, or `null` when dusk is absent or
+     * has already passed.
+     */
+    fun remainingLightSeconds(asOfEpochMillis: Long): Long? {
+        val dusk = civilDuskEpochMillis ?: return null
+        val diffMillis = dusk - asOfEpochMillis
+        return if (diffMillis > 0L) diffMillis / MILLIS_PER_SECOND else null
+    }
+
+    companion object {
+        private const val MILLIS_PER_SECOND = 1_000L
+    }
+}
+
+/**
+ * Retention policy for hourly forecast entries.
+ */
+object WeatherHourlyPolicy {
+    const val HORIZON = 12
+    const val HOUR_MILLIS = 3_600_000L
+}
+
+/**
+ * Single hour in the upcoming forecast strip.
+ */
+data class WeatherHourSummary(
+    val epochMillis: Long,
+    val icon: WeatherIcon,
+    val temperatureCelsius: Double,
+    val precipitationChance: Double
+) {
+    fun isInProgress(asOfEpochMillis: Long): Boolean = epochMillis <= asOfEpochMillis
+
+    companion object {
+        fun upcoming(strip: List<WeatherHourSummary>, asOfEpochMillis: Long): List<WeatherHourSummary> =
+            strip.filter { it.epochMillis + WeatherHourlyPolicy.HOUR_MILLIS > asOfEpochMillis }
+    }
+}
+
+/**
+ * Retention policy for daily forecast entries.
+ */
+object WeatherDailyPolicy {
+    const val HORIZON = 7
+}
+
+/**
+ * Resolves forecast day spans from consecutive day starts so cross-timezone and DST transitions
+ * always match the forecast's local midnight rather than the reader's device timezone.
+ */
+object WeatherForecastDay {
+    fun endEpochMillis(index: Int, starts: List<Long>, zoneId: ZoneId): Long? {
+        if (index !in starts.indices) return null
+        val nextIndex = index + 1
+        return if (nextIndex < starts.size) {
+            starts[nextIndex]
+        } else {
+            Instant.ofEpochMilli(starts[index])
+                .atZone(zoneId)
+                .plusDays(1L)
+                .toInstant()
+                .toEpochMilli()
+        }
+    }
+
+    fun indexContaining(epochMillis: Long, starts: List<Long>, zoneId: ZoneId): Int? {
+        val index = starts.indexOfLast { it <= epochMillis }
+        val end = if (index >= 0) endEpochMillis(index, starts, zoneId) else null
+        return when {
+            index < 0 -> null
+            end == null || epochMillis < end -> index
+            else -> null
+        }
+    }
+}
+
+/**
+ * Single day in the 7-day forecast, carrying its own solar times so the Daylight card stays
+ * aligned with the day currently in progress even when a cached reading crosses midnight.
+ */
+data class WeatherDaySummary(
+    val epochMillis: Long,
+    val icon: WeatherIcon,
+    val highTemperatureCelsius: Double,
+    val lowTemperatureCelsius: Double,
+    val precipitationChance: Double,
+    val sunriseEpochMillis: Long? = null,
+    val sunsetEpochMillis: Long? = null,
+    val civilDuskEpochMillis: Long? = null
+) {
+    val daylight: WeatherDaylight
+        get() = WeatherDaylight(
+            sunriseEpochMillis = sunriseEpochMillis,
+            sunsetEpochMillis = sunsetEpochMillis,
+            civilDuskEpochMillis = civilDuskEpochMillis,
+            highTemperatureCelsius = highTemperatureCelsius,
+            lowTemperatureCelsius = lowTemperatureCelsius
+        )
+
+    fun isInProgress(asOfEpochMillis: Long): Boolean = epochMillis <= asOfEpochMillis
+
+    companion object {
+        fun upcoming(week: List<WeatherDaySummary>, asOfEpochMillis: Long, zoneId: ZoneId): List<WeatherDaySummary> {
+            val starts = week.map { it.epochMillis }
+            return week.indices
+                .filter { index ->
+                    val end = WeatherForecastDay.endEpochMillis(index, starts, zoneId)
+                    end == null || end > asOfEpochMillis
+                }
+                .map { week[it] }
+        }
+    }
+}
+
+/**
+ * The forecast day currently in progress and whether the current reading was captured during it.
+ */
+data class WeatherToday(val day: WeatherDaySummary, val holdsReading: Boolean) {
+    val daylight: WeatherDaylight
+        get() = day.daylight
+
+    companion object {
+        fun resolve(
+            week: List<WeatherDaySummary>,
+            asOfEpochMillis: Long,
+            readingTakenAtEpochMillis: Long,
+            zoneId: ZoneId
+        ): WeatherToday? {
+            val starts = week.map { it.epochMillis }
+            val index = WeatherForecastDay.indexContaining(asOfEpochMillis, starts, zoneId) ?: return null
+            val readingIndex = WeatherForecastDay.indexContaining(readingTakenAtEpochMillis, starts, zoneId)
+            return WeatherToday(
+                day = week[index],
+                holdsReading = readingIndex == index
+            )
+        }
+    }
+}
+
+/**
+ * Issuing authority severity grade ordered from least ([UNKNOWN]) to worst ([EXTREME]).
+ */
+enum class WeatherAlertSeverity(val storageKey: String) {
+    UNKNOWN("unknown"),
+    MINOR("minor"),
+    MODERATE("moderate"),
+    SEVERE("severe"),
+    EXTREME("extreme");
+
+    val rank: Int
+        get() = ordinal
+
+    companion object {
+        fun fromStorageKey(key: String): WeatherAlertSeverity? = entries.firstOrNull { it.storageKey == key }
+    }
+}
+
+/**
+ * Single meteorological warning carrying a mandatory authority link.
+ */
+data class WeatherAlertSummary(
+    val id: String,
+    val summary: String,
+    val severity: WeatherAlertSeverity,
+    val detailsUrl: String,
+    val source: String
+) {
+    companion object {
+        fun worstFirst(summaries: List<WeatherAlertSummary>): List<WeatherAlertSummary> =
+            summaries.sortedByDescending { it.severity.rank }
+    }
+}
+
+/**
+ * Three-way alert state distinguishing "watched with nothing standing" ([Clear]) from
+ * "no alerting authority reported for this area" ([Unavailable]).
+ */
+sealed interface WeatherAlerts {
+    data class Active(val alerts: List<WeatherAlertSummary>) : WeatherAlerts {
+        init {
+            require(alerts.isNotEmpty()) { "Active WeatherAlerts must contain at least one alert" }
+        }
+    }
+
+    data object Clear : WeatherAlerts
+
+    data object Unavailable : WeatherAlerts
+
+    val summaries: List<WeatherAlertSummary>
+        get() = when (this) {
+            is Active -> alerts
+            Clear, Unavailable -> emptyList()
+        }
+
+    val mostSevere: WeatherAlertSummary?
+        get() = summaries.maxByOrNull { it.severity.rank }
+}
+
+/**
+ * Complete provider-agnostic weather reading driving both the map badge and the forecast sheet.
+ */
+data class WeatherSnapshot(
+    val icon: WeatherIcon,
+    val temperatureCelsius: Double,
+    val conditionCode: WeatherConditionCode,
+    val isDaylight: Boolean,
+    val capturedAtEpochMillis: Long,
+    val conditions: WeatherConditions,
+    val hourly: List<WeatherHourSummary> = emptyList(),
+    val days: List<WeatherDaySummary> = emptyList(),
+    val daylight: WeatherDaylight? = null,
+    val alerts: WeatherAlerts? = null,
+    val forecastTimeZoneId: String? = null
+) {
+    fun ageSeconds(asOfEpochMillis: Long): Long = max(0L, asOfEpochMillis - capturedAtEpochMillis) / MILLIS_PER_SECOND
+
+    fun stalenessEpochMillis(policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long =
+        capturedAtEpochMillis + policy.stalenessMillis
+
+    fun isStale(asOfEpochMillis: Long, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Boolean =
+        max(0L, asOfEpochMillis - capturedAtEpochMillis) >= policy.stalenessMillis
+
+    companion object {
+        private const val MILLIS_PER_SECOND = 1_000L
+    }
+}

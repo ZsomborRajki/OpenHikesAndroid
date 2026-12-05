@@ -5,10 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
@@ -68,6 +71,8 @@ import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkTimeLeftMark
+import app.openhikes.core.model.WeatherAlertSession
+import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.toTrailRuns
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
@@ -137,7 +142,10 @@ class MapShellViewModel @Inject constructor(
     private val photoCaptureController: PhotoCaptureController,
     private val trailGraphProvider: TrailGraphProvider,
     private val mapProviderKeys: MapProviderKeys,
-    launchConfigHolder: LaunchConfigHolder,
+    private val weatherRepository: WeatherRepository,
+    private val locationFeed: LocationFeed,
+    private val clock: OpenHikesClock,
+    private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val showAttributionDialog = MutableStateFlow(false)
@@ -271,6 +279,7 @@ class MapShellViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = recordingController.state.value.isActive
         )
+    val weatherBadgeState: StateFlow<WeatherBadgeState> = weatherRepository.badgeState
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)
@@ -292,6 +301,107 @@ class MapShellViewModel @Inject constructor(
         }
         viewModelScope.launch {
             offlineCountryRepository.start()
+        }
+        startWeatherCoordination()
+    }
+
+    fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()
+
+    private fun startWeatherCoordination() {
+        val config = launchConfigHolder.current.value
+        if (config.isUiTesting && config.weatherScenarioName == null) return
+        weatherRepository.start()
+        if (!config.isUiTesting || config.enableSimulatedLocation) {
+            locationFeed.lastKnownCoordinate()?.let { weatherRepository.defaultToHiker(it) }
+        }
+        observeWeatherLocationAndRecording()
+        observeWeatherTrailAndSession()
+    }
+
+    private fun observeWeatherLocationAndRecording() {
+        viewModelScope.launch {
+            locationFeed.fixes.collect { fix ->
+                weatherRepository.defaultToHiker(fix.coordinate)
+                weatherRepository.hikerMoved(fix.coordinate)
+            }
+        }
+        viewModelScope.launch {
+            var wasRecording = false
+            recordingController.state
+                .map { it.isStoppable && it.sessionId != null }
+                .distinctUntilChanged()
+                .collect { active ->
+                    if (active) {
+                        wasRecording = true
+                        weatherRepository.pinToHiker(
+                            latestRecordingCoordinate() ?: locationFeed.lastKnownCoordinate()
+                        )
+                    } else if (wasRecording) {
+                        wasRecording = false
+                        weatherRepository.unpinFromHiker()
+                    }
+                }
+        }
+        viewModelScope.launch {
+            recordingController.trace
+                .map { it.points.lastOrNull()?.coordinate }
+                .distinctUntilChanged()
+                .collect { coord ->
+                    val session = recordingController.state.value
+                    if (coord != null && session.isStoppable && session.sessionId != null) {
+                        weatherRepository.hikerMoved(coord)
+                    }
+                }
+        }
+    }
+
+    private fun observeWeatherTrailAndSession() {
+        viewModelScope.launch {
+            combine(
+                recordingController.state.map { it.isStoppable && it.sessionId != null }.distinctUntilChanged(),
+                walkSession
+            ) { recording, walk ->
+                val walkedId = walk.walkedHikeId
+                when {
+                    recording -> WeatherAlertSession.Recording
+                    walk.isWalkActive && walkedId != null -> WeatherAlertSession.Walking(walkedId)
+                    else -> WeatherAlertSession.Browsing
+                }
+            }.distinctUntilChanged().collect { session ->
+                weatherRepository.updateAlertSession(session)
+            }
+        }
+        viewModelScope.launch {
+            mapClaimCoordinator.activeClaim
+                .map { it?.selectedHikeId }
+                .distinctUntilChanged()
+                .collect { hikeId ->
+                    if (hikeId != null) {
+                        val hike = hikeRepository.observeHike(hikeId).first()
+                        val coords = hike?.route?.map { it.coordinate }.orEmpty()
+                        if (hike != null && coords.isNotEmpty()) {
+                            weatherRepository.focusOnTrail(hike.id, hike.title, coords)
+                        }
+                    }
+                }
+        }
+        viewModelScope.launch {
+            communityOverlay
+                .map { overlay ->
+                    val route = overlay?.routes?.firstOrNull { it.isPreviewed }
+                    val title = route?.let { r -> overlay.pins.firstOrNull { it.listingId == r.listingId }?.title }
+                    if (route != null && route.coordinates.isNotEmpty() && !title.isNullOrBlank()) {
+                        route.coordinates[route.coordinates.size / 2] to title
+                    } else {
+                        null
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { previewTarget ->
+                    previewTarget?.let { (coord, title) ->
+                        weatherRepository.focusOnPlace(coord, title)
+                    }
+                }
         }
     }
 
@@ -540,6 +650,11 @@ class MapShellViewModel @Inject constructor(
             onSearchThisArea = { communityOverlayState.interactionHandler?.onTapSearchThisArea() },
             onDismissNotice = { communityOverlayState.interactionHandler?.onDismissNotice() }
         )
+
+    internal fun createWeatherChrome(): MapWeatherChromeState = MapWeatherChromeState(
+        badgeStateFlow = weatherBadgeState,
+        nowEpochMillisProvider = ::weatherNowEpochMillis
+    )
 
     fun defaultAddPlaceCoordinate(hikeId: HikeId): GeoCoordinate {
         val highlight = routeHighlight.value

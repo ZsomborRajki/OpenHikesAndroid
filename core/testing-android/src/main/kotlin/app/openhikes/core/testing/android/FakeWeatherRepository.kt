@@ -1,0 +1,118 @@
+package app.openhikes.core.testing.android
+
+import app.openhikes.core.data.WeatherAlertNotifier
+import app.openhikes.core.data.WeatherReadingStore
+import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.StoredWeatherReading
+import app.openhikes.core.model.WeatherAlertSession
+import app.openhikes.core.model.WeatherAlertSummary
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherDaylight
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * Deterministic [WeatherRepository] fake for ViewModel and shell tests.
+ */
+class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeState.Idle) : WeatherRepository {
+    val badgeStateFlow = MutableStateFlow(initialBadgeState)
+    val resolvedCityNameFlow = MutableStateFlow<String?>(null)
+    val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
+
+    var startCalls = 0
+    val pinnedCoordinates = mutableListOf<GeoCoordinate?>()
+    var unpinCalls = 0
+    val focusedTrails = mutableListOf<Triple<HikeId, String, List<GeoCoordinate>>>()
+    val focusedPlaces = mutableListOf<Pair<GeoCoordinate, String>>()
+    val defaultHikerCoordinates = mutableListOf<GeoCoordinate>()
+    val movedHikerCoordinates = mutableListOf<GeoCoordinate>()
+    val askedHikerCoordinates = mutableListOf<GeoCoordinate>()
+    val alertSessions = mutableListOf<WeatherAlertSession>()
+    var refreshCalls = 0
+    var resolvePlaceCalls = 0
+    var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WeatherDaylight? = { _, _ -> null }
+
+    override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
+    override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
+    override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
+
+    override fun start() {
+        startCalls += 1
+    }
+
+    override fun pinToHiker(coordinate: GeoCoordinate?) {
+        pinnedCoordinates.add(coordinate)
+    }
+
+    override fun unpinFromHiker() {
+        unpinCalls += 1
+    }
+
+    override fun focusOnTrail(hikeId: HikeId, name: String, coordinates: List<GeoCoordinate>) {
+        focusedTrails.add(Triple(hikeId, name, coordinates))
+    }
+
+    override fun focusOnPlace(coordinate: GeoCoordinate, name: String) {
+        focusedPlaces.add(coordinate to name)
+    }
+
+    override fun defaultToHiker(coordinate: GeoCoordinate) {
+        defaultHikerCoordinates.add(coordinate)
+    }
+
+    override fun hikerMoved(coordinate: GeoCoordinate) {
+        movedHikerCoordinates.add(coordinate)
+    }
+
+    override fun focusOnHiker(coordinate: GeoCoordinate) {
+        askedHikerCoordinates.add(coordinate)
+    }
+
+    override fun updateAlertSession(session: WeatherAlertSession) {
+        alertSessions.add(session)
+    }
+
+    override fun refreshNow() {
+        refreshCalls += 1
+    }
+
+    override suspend fun resolvePlaceForCurrentSubject() {
+        resolvePlaceCalls += 1
+    }
+
+    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WeatherDaylight? =
+        walkDaylightProvider(hikeId, coordinate)
+}
+
+/**
+ * In-memory [WeatherReadingStore] fake for repository tests.
+ */
+class FakeWeatherReadingStore(var stored: StoredWeatherReading? = null) : WeatherReadingStore {
+    var loadCalls = 0
+    var saveCalls = 0
+
+    override suspend fun load(): StoredWeatherReading? {
+        loadCalls += 1
+        return stored
+    }
+
+    override suspend fun save(reading: StoredWeatherReading) {
+        saveCalls += 1
+        stored = reading
+    }
+}
+
+/**
+ * Deterministic [WeatherAlertNotifier] fake capturing severe-weather notification attempts.
+ */
+class FakeWeatherAlertNotifier(var shouldSucceed: Boolean = true) : WeatherAlertNotifier {
+    val postedAlerts = mutableListOf<Pair<WeatherAlertSummary, String?>>()
+
+    override suspend fun notifySevereAlert(alert: WeatherAlertSummary, placeName: String?): Boolean {
+        postedAlerts.add(alert to placeName)
+        return shouldSucceed
+    }
+}

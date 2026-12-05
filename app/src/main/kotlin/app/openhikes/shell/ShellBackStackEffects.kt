@@ -3,17 +3,24 @@ package app.openhikes.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import app.openhikes.core.map.CommunityMapNavigationEvent
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
+import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
+import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
+import app.openhikes.core.ui.navigation.SettingsRoute
+import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.WeatherDetailRoute
 
 @Composable
 internal fun HandleExternalNavigationRequests(
@@ -105,6 +112,7 @@ internal fun SyncShellBackStackEffect(controllers: ShellNavControllers, onSyncBa
         onSyncBackStack(currentStack)
         val top = currentStack.lastOrNull()
         reconcileMapModesDetent(controllers, currentStack, top)
+        reconcileWeatherDetent(controllers, currentStack)
         reconcilePhotoViewerDetent(controllers, top)
         if (top == MapHomeRoute) {
             controllers.detentBeforeSettings?.let { previous ->
@@ -124,6 +132,13 @@ private fun reconcileMapModesDetent(controllers: ShellNavControllers, currentSta
     controllers.detentBeforeMapModes = null
 }
 
+private fun reconcileWeatherDetent(controllers: ShellNavControllers, currentStack: List<Any>) {
+    if (WeatherDetailRoute in currentStack) return
+    val previousDetent = controllers.detentBeforeWeather ?: return
+    controllers.sheetDetent = previousDetent
+    controllers.detentBeforeWeather = null
+}
+
 private fun reconcilePhotoViewerDetent(controllers: ShellNavControllers, top: Any?) {
     if (top is HikePhotoViewerRoute || top is CommunityPhotoViewerRoute) {
         if (controllers.detentBeforePhotoViewer == null) {
@@ -140,5 +155,82 @@ private fun reconcilePhotoViewerDetent(controllers: ShellNavControllers, top: An
             controllers.detentBeforePhotoViewer = null
         }
         controllers.isPhotoViewerExpanded = true
+    }
+}
+
+internal fun ShellNavControllers.openSettings(exitSearch: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    if (detentBeforeSettings == null) detentBeforeSettings = sheetDetent
+    sheetDetent = SheetDetent.EXPANDED
+    navigator.navigate(SettingsRoute)
+}
+
+internal fun ShellNavControllers.openTotals(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    navigateHalfSheetIfPeek(LibraryTotalsRoute)
+}
+
+internal fun ShellNavControllers.openTrailMaker(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    navigateHalfSheetIfPeek(TrailMakerRoute)
+}
+
+internal fun ShellNavControllers.toggleMapModesRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (backStack.lastOrNull() == MapModesRoute) {
+        navigator.pop()
+    } else {
+        if (isSearchActive) exitSearch()
+        clearFocus()
+        if (detentBeforeMapModes == null) detentBeforeMapModes = sheetDetent
+        sheetDetent = SheetDetent.HALF
+        navigator.removeRoutesMatching { it == MapModesRoute }
+        navigator.navigate(MapModesRoute)
+    }
+}
+
+internal fun ShellNavControllers.toggleWeatherDetailRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (backStack.lastOrNull() == WeatherDetailRoute) {
+        navigator.pop()
+    } else {
+        if (isSearchActive) exitSearch()
+        clearFocus()
+        if (detentBeforeWeather == null) detentBeforeWeather = sheetDetent
+        sheetDetent = SheetDetent.EXPANDED
+        navigator.removeRoutesMatching { it == WeatherDetailRoute }
+        navigator.navigate(WeatherDetailRoute)
+    }
+}
+
+internal fun ShellNavControllers.proceedToRecordingRoute(
+    isRecordingActive: Boolean,
+    exitSearch: () -> Unit,
+    clearFocus: () -> Unit,
+    onRequestAutoStartRecording: () -> Unit
+) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    if (!isRecordingActive) onRequestAutoStartRecording()
+    navigateHalfSheetIfPeek(RecordingRoute)
+}
+
+internal fun ShellNavControllers.openAddPlace(
+    activeRecordingHikeId: HikeId?,
+    defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
+    latestRecordingCoordinateProvider: () -> GeoCoordinate?
+) {
+    when (val top = backStack.lastOrNull()) {
+        is HikeDetailRoute -> {
+            val coord = defaultAddPlaceCoordinateProvider(top.hikeId)
+            navigateHalfSheetIfPeek(AddHikePlaceRoute(top.hikeId, coord.latitude, coord.longitude))
+        }
+        RecordingRoute -> if (activeRecordingHikeId != null) {
+            val coord = latestRecordingCoordinateProvider()
+            navigateHalfSheetIfPeek(
+                RecordingAddPlaceRoute(activeRecordingHikeId, coord?.latitude, coord?.longitude)
+            )
+        }
+        else -> Unit
     }
 }

@@ -33,12 +33,15 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.SettingsRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -145,6 +148,9 @@ class OpenHikesLiveResizeTest {
         photoCaptureController = PhotoCaptureController(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         mapProviderKeys = MapProviderKeys.Empty,
+        weatherRepository = FakeWeatherRepository(),
+        locationFeed = FakeLocationFeed(),
+        clock = TestClock(),
         launchConfigHolder = LaunchConfigHolder(launchConfig),
         defaultDispatcher = DefaultOpenHikesDispatchers().default
     )

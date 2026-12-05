@@ -31,21 +31,19 @@ import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
-import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
-import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
-import app.openhikes.core.ui.navigation.SettingsRoute
-import app.openhikes.core.ui.navigation.TrailMakerRoute
 import app.openhikes.core.ui.navigation.WalkShareRoute
+import app.openhikes.core.ui.navigation.WeatherDetailRoute
 
 @Immutable
 internal data class ShellNavigationHostState(
     val sheetDetent: SheetDetent,
     val isMapModesOpen: Boolean,
+    val isWeatherDetailOpen: Boolean,
     val isCenterPlacementActive: Boolean,
     val isPhotoViewerCoveringMap: Boolean,
     val fillsEntireWindow: Boolean,
@@ -58,6 +56,7 @@ internal data class ShellNavigationHostState(
     val onAddPlace: () -> Unit,
     val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
+    val onOpenWeather: () -> Unit,
     val navigationContent: @Composable () -> Unit
 )
 
@@ -74,15 +73,22 @@ private data class ShellNavActions(
     val onAddPlace: () -> Unit,
     val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
+    val onOpenWeather: () -> Unit,
     val onHikeDeleted: (HikeId) -> Unit
+)
+
+@Stable
+internal class SheetDetentMemory(
+    val beforeSettingsState: MutableState<SheetDetent?>,
+    val beforeMapModesState: MutableState<SheetDetent?>,
+    val beforeWeatherState: MutableState<SheetDetent?>,
+    val beforePhotoViewerState: MutableState<SheetDetent?>
 )
 
 @Stable
 internal class ShellNavControllers(
     val sheetDetentState: MutableState<SheetDetent>,
-    val detentBeforeSettingsState: MutableState<SheetDetent?>,
-    val detentBeforeMapModesState: MutableState<SheetDetent?>,
-    val detentBeforePhotoViewerState: MutableState<SheetDetent?>,
+    val detentMemory: SheetDetentMemory,
     val isPhotoViewerExpandedState: MutableState<Boolean>,
     val isSearchActiveState: MutableState<Boolean>,
     val backStack: NavBackStack<NavKey>,
@@ -95,21 +101,27 @@ internal class ShellNavControllers(
         }
 
     var detentBeforeSettings: SheetDetent?
-        get() = detentBeforeSettingsState.value
+        get() = detentMemory.beforeSettingsState.value
         set(value) {
-            detentBeforeSettingsState.value = value
+            detentMemory.beforeSettingsState.value = value
         }
 
     var detentBeforeMapModes: SheetDetent?
-        get() = detentBeforeMapModesState.value
+        get() = detentMemory.beforeMapModesState.value
         set(value) {
-            detentBeforeMapModesState.value = value
+            detentMemory.beforeMapModesState.value = value
+        }
+
+    var detentBeforeWeather: SheetDetent?
+        get() = detentMemory.beforeWeatherState.value
+        set(value) {
+            detentMemory.beforeWeatherState.value = value
         }
 
     var detentBeforePhotoViewer: SheetDetent?
-        get() = detentBeforePhotoViewerState.value
+        get() = detentMemory.beforePhotoViewerState.value
         set(value) {
-            detentBeforePhotoViewerState.value = value
+            detentMemory.beforePhotoViewerState.value = value
         }
 
     var isPhotoViewerExpanded: Boolean
@@ -132,6 +144,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     }
     val detentBeforeSettingsState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforeMapModesState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
+    val detentBeforeWeatherState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val detentBeforePhotoViewerState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val isPhotoViewerExpandedState = rememberSaveable { mutableStateOf(true) }
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
@@ -150,11 +163,22 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
             }
         )
     }
-    return remember(
-        sheetDetentState,
+    val detentMemory = remember(
         detentBeforeSettingsState,
         detentBeforeMapModesState,
-        detentBeforePhotoViewerState,
+        detentBeforeWeatherState,
+        detentBeforePhotoViewerState
+    ) {
+        SheetDetentMemory(
+            beforeSettingsState = detentBeforeSettingsState,
+            beforeMapModesState = detentBeforeMapModesState,
+            beforeWeatherState = detentBeforeWeatherState,
+            beforePhotoViewerState = detentBeforePhotoViewerState
+        )
+    }
+    return remember(
+        sheetDetentState,
+        detentMemory,
         isPhotoViewerExpandedState,
         isSearchActiveState,
         backStack,
@@ -162,9 +186,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     ) {
         ShellNavControllers(
             sheetDetentState = sheetDetentState,
-            detentBeforeSettingsState = detentBeforeSettingsState,
-            detentBeforeMapModesState = detentBeforeMapModesState,
-            detentBeforePhotoViewerState = detentBeforePhotoViewerState,
+            detentMemory = detentMemory,
             isPhotoViewerExpandedState = isPhotoViewerExpandedState,
             isSearchActiveState = isSearchActiveState,
             backStack = backStack,
@@ -172,6 +194,16 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
         )
     }
 }
+
+@Immutable
+internal data class ShellExternalNavRequests(
+    val openRecordingRequestCount: Int = 0,
+    val openWalkHikeRequest: Pair<Int, HikeId>? = null,
+    val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
+    val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
+    val onConsumeLibraryLineHikeRequest: (Int) -> Unit = {},
+    val onConsumeCommunityMapNavigationEvent: (Long) -> Unit = {}
+)
 
 @Composable
 internal fun rememberShellNavigationHost(
@@ -183,20 +215,15 @@ internal fun rememberShellNavigationHost(
     isRecordingActive: Boolean,
     activeRecordingHikeId: HikeId?,
     isWalkActive: Boolean,
-    openRecordingRequestCount: Int,
-    openWalkHikeRequest: Pair<Int, HikeId>?,
-    openLibraryLineHikeRequest: Pair<Int, HikeId>?,
+    externalRequests: ShellExternalNavRequests,
     defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
     latestRecordingCoordinateProvider: () -> GeoCoordinate?,
-    onConsumeLibraryLineHikeRequest: (Int) -> Unit,
     onRequestAutoStartRecording: () -> Unit,
     onRequestEndWalkForRecording: () -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
-    communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
-    onConsumeCommunityMapNavigationEvent: (Long) -> Unit = {},
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
     val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet)
@@ -217,12 +244,12 @@ internal fun rememberShellNavigationHost(
         showAttributionDialog = showAttributionDialog,
         searchQuery = searchQueryState.value,
         shellLayout = shellLayout,
-        openRecordingRequestCount = openRecordingRequestCount,
-        openWalkHikeRequest = openWalkHikeRequest,
-        openLibraryLineHikeRequest = openLibraryLineHikeRequest,
-        communityMapNavigationEvent = communityMapNavigationEvent,
-        onConsumeLibraryLineHikeRequest = onConsumeLibraryLineHikeRequest,
-        onConsumeCommunityMapNavigationEvent = onConsumeCommunityMapNavigationEvent,
+        openRecordingRequestCount = externalRequests.openRecordingRequestCount,
+        openWalkHikeRequest = externalRequests.openWalkHikeRequest,
+        openLibraryLineHikeRequest = externalRequests.openLibraryLineHikeRequest,
+        communityMapNavigationEvent = externalRequests.communityMapNavigationEvent,
+        onConsumeLibraryLineHikeRequest = externalRequests.onConsumeLibraryLineHikeRequest,
+        onConsumeCommunityMapNavigationEvent = externalRequests.onConsumeCommunityMapNavigationEvent,
         onSyncBackStack = onSyncBackStack,
         onDismissAttributionDialog = onDismissAttributionDialog,
         onExitSearch = actions.exitSearch
@@ -252,6 +279,7 @@ private fun buildShellNavigationHostState(
     return ShellNavigationHostState(
         sheetDetent = controllers.sheetDetent,
         isMapModesOpen = topRoute == MapModesRoute,
+        isWeatherDetailOpen = topRoute == WeatherDetailRoute,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
         isPhotoViewerCoveringMap =
         (topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute) &&
@@ -269,6 +297,7 @@ private fun buildShellNavigationHostState(
         onAddPlace = actions.onAddPlace,
         onProceedToRecording = actions.onProceedToRecording,
         onOpenMapModes = actions.onOpenMapModes,
+        onOpenWeather = actions.onOpenWeather,
         navigationContent = navigationContent
     )
 }
@@ -299,10 +328,10 @@ private fun rememberShellNavActions(
     }
     val proceedToRecording = {
         controllers.proceedToRecordingRoute(
-            isRecordingActive = currentIsRecordingActive,
-            exitSearch = exitSearch,
-            clearFocus = clearFocus,
-            onRequestAutoStartRecording = onRequestAutoStartRecording
+            currentIsRecordingActive,
+            exitSearch,
+            clearFocus,
+            onRequestAutoStartRecording
         )
     }
     return ShellNavActions(
@@ -327,26 +356,23 @@ private fun rememberShellNavActions(
                 proceedToRecording()
             }
         },
-        onOpenTrailMaker = {
-            if (controllers.isSearchActive) exitSearch()
-            clearFocus()
-            controllers.navigateHalfSheetIfPeek(TrailMakerRoute)
-        },
+        onOpenTrailMaker = { controllers.openTrailMaker(exitSearch, clearFocus) },
         onAddPlace = {
             clearFocus()
             controllers.openAddPlace(
-                activeRecordingHikeId = currentActiveRecordingHikeId,
-                defaultAddPlaceCoordinateProvider = defaultAddPlaceCoordinateProvider,
-                latestRecordingCoordinateProvider = latestRecordingCoordinateProvider
+                currentActiveRecordingHikeId,
+                defaultAddPlaceCoordinateProvider,
+                latestRecordingCoordinateProvider
             )
         },
         onProceedToRecording = proceedToRecording,
-        onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch = exitSearch, clearFocus = clearFocus) },
+        onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
+        onOpenWeather = { controllers.toggleWeatherDetailRoute(exitSearch, clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
     )
 }
 
-private fun ShellNavControllers.updateSearchFocus(focused: Boolean, currentSearchQuery: String) {
+internal fun ShellNavControllers.updateSearchFocus(focused: Boolean, currentSearchQuery: String) {
     if (focused) {
         isSearchActive = true
         sheetDetent = SheetDetent.EXPANDED
@@ -355,67 +381,7 @@ private fun ShellNavControllers.updateSearchFocus(focused: Boolean, currentSearc
     }
 }
 
-private fun ShellNavControllers.openSettings(exitSearch: () -> Unit) {
-    if (isSearchActive) exitSearch()
-    if (detentBeforeSettings == null) detentBeforeSettings = sheetDetent
-    sheetDetent = SheetDetent.EXPANDED
-    navigator.navigate(SettingsRoute)
-}
-
-private fun ShellNavControllers.openTotals(exitSearch: () -> Unit, clearFocus: () -> Unit) {
-    if (isSearchActive) exitSearch()
-    clearFocus()
-    navigateHalfSheetIfPeek(LibraryTotalsRoute)
-}
-
-private fun ShellNavControllers.toggleMapModesRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {
-    if (backStack.lastOrNull() == MapModesRoute) {
-        navigator.pop()
-    } else {
-        if (isSearchActive) exitSearch()
-        clearFocus()
-        if (detentBeforeMapModes == null) {
-            detentBeforeMapModes = sheetDetent
-        }
-        sheetDetent = SheetDetent.HALF
-        navigator.removeRoutesMatching { it == MapModesRoute }
-        navigator.navigate(MapModesRoute)
-    }
-}
-
-private fun ShellNavControllers.proceedToRecordingRoute(
-    isRecordingActive: Boolean,
-    exitSearch: () -> Unit,
-    clearFocus: () -> Unit,
-    onRequestAutoStartRecording: () -> Unit
-) {
-    if (isSearchActive) exitSearch()
-    clearFocus()
-    if (!isRecordingActive) onRequestAutoStartRecording()
-    navigateHalfSheetIfPeek(RecordingRoute)
-}
-
-private fun ShellNavControllers.openAddPlace(
-    activeRecordingHikeId: HikeId?,
-    defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
-    latestRecordingCoordinateProvider: () -> GeoCoordinate?
-) {
-    when (val top = backStack.lastOrNull()) {
-        is HikeDetailRoute -> {
-            val coord = defaultAddPlaceCoordinateProvider(top.hikeId)
-            navigateHalfSheetIfPeek(AddHikePlaceRoute(top.hikeId, coord.latitude, coord.longitude))
-        }
-        RecordingRoute -> if (activeRecordingHikeId != null) {
-            val coord = latestRecordingCoordinateProvider()
-            navigateHalfSheetIfPeek(
-                RecordingAddPlaceRoute(activeRecordingHikeId, coord?.latitude, coord?.longitude)
-            )
-        }
-        else -> Unit
-    }
-}
-
-private fun ShellNavControllers.navigateHalfSheetIfPeek(route: OpenHikesRoute) {
+internal fun ShellNavControllers.navigateHalfSheetIfPeek(route: OpenHikesRoute) {
     if (sheetDetent == SheetDetent.PEEK) sheetDetent = SheetDetent.HALF
     if (backStack.lastOrNull() != route) navigator.navigate(route)
 }

@@ -1,0 +1,362 @@
+package app.openhikes.feature.weather
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WeatherAlertSummary
+import app.openhikes.core.model.WeatherAlerts
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherDaySummary
+import app.openhikes.core.model.WeatherHourSummary
+import app.openhikes.core.model.WeatherSky
+import app.openhikes.core.model.WeatherSnapshot
+import app.openhikes.core.model.WeatherToday
+import app.openhikes.core.ui.format.WeatherForecastClock
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import java.time.ZoneId
+import java.util.Locale
+
+private val SheetBottomPadding = 28.dp
+private val TopBarHorizontalPadding = 12.dp
+private val TopBarVerticalPadding = 4.dp
+private val TitleFoldDp = 112.dp
+private val LoadingVerticalPadding = 48.dp
+
+/**
+ * Stateful Weather Detail destination collecting [WeatherDetailViewModel] state.
+ */
+@Composable
+fun WeatherDetailRoute(
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: WeatherDetailViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
+
+    WeatherDetailScreen(
+        uiState = uiState,
+        onClose = onClose,
+        onRetry = viewModel::onRetry,
+        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        modifier = modifier
+    )
+}
+
+/**
+ * Stateless full-detail weather forecast sheet used in runtime, previews, UI tests, and
+ * screenshot tests.
+ */
+@Composable
+fun WeatherDetailScreen(
+    uiState: WeatherDetailUiState,
+    onClose: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenUrl: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    locale: Locale = LocalLocale.current.platformLocale,
+    readerZoneId: ZoneId = ZoneId.systemDefault()
+) {
+    val palette = remember(uiState.snapshot, uiState.nowEpochMillis) {
+        (uiState.snapshot?.let { WeatherSky.fromSnapshot(it, uiState.nowEpochMillis) } ?: WeatherSky.Unknown)
+            .toPalette()
+    }
+    val scrollState = rememberScrollState()
+    val foldPx = with(LocalDensity.current) { TitleFoldDp.toPx() }
+    val showBarTitle by remember(scrollState, foldPx) {
+        derivedStateOf { scrollState.value > foldPx }
+    }
+    val forecastZone = remember(uiState.forecastTimeZoneId, readerZoneId) {
+        WeatherForecastClock.resolveZoneId(uiState.forecastTimeZoneId, fallback = readerZoneId)
+    }
+    val clock = remember(forecastZone, locale, readerZoneId) {
+        WeatherForecastClock(
+            forecastZoneId = forecastZone,
+            locale = locale,
+            readerZoneId = readerZoneId
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Brush.verticalGradient(listOf(palette.zenith, palette.horizon)))
+            .testTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)
+    ) {
+        WeatherDetailTopBar(
+            title = uiState.displayPlaceName ?: stringResource(R.string.weather_my_location),
+            showTitle = showBarTitle,
+            palette = palette,
+            onClose = onClose
+        )
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(scrollState)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(WeatherCardSpacing),
+                modifier = Modifier
+                    .widthIn(max = WeatherReadableMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = WeatherCardPadding)
+                    .padding(bottom = SheetBottomPadding)
+            ) {
+                WeatherAttributionBanner(palette = palette, onOpenUrl = onOpenUrl)
+                WeatherDetailBody(
+                    uiState = uiState,
+                    clock = clock,
+                    palette = palette,
+                    onRetry = onRetry,
+                    onOpenUrl = onOpenUrl
+                )
+                WeatherDataSource(palette = palette, onOpenUrl = onOpenUrl)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherDetailTopBar(title: String, showTitle: Boolean, palette: WeatherSkyPalette, onClose: () -> Unit) {
+    val titleAlpha by animateFloatAsState(
+        targetValue = if (showTitle) 1f else 0f,
+        label = "weatherBarTitleAlpha"
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = TopBarHorizontalPadding, vertical = TopBarVerticalPadding)
+    ) {
+        Spacer(modifier = Modifier.defaultMinSize(minWidth = WeatherTouchTarget))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = palette.primaryText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .alpha(titleAlpha)
+                    .then(
+                        if (showTitle) {
+                            Modifier.semantics { heading() }
+                        } else {
+                            Modifier.clearAndSetSemantics {}
+                        }
+                    )
+            )
+        }
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier
+                .defaultMinSize(minWidth = WeatherTouchTarget, minHeight = WeatherTouchTarget)
+                .testTag(OpenHikesTestTags.WEATHER_DETAIL_DONE)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Close),
+                contentDescription = stringResource(R.string.weather_done_description),
+                tint = palette.primaryText
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeatherDetailBody(
+    uiState: WeatherDetailUiState,
+    clock: WeatherForecastClock,
+    palette: WeatherSkyPalette,
+    onRetry: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    val snapshot = uiState.snapshot
+    when {
+        snapshot != null -> WeatherReadingPanels(
+            snapshot = snapshot,
+            uiState = uiState,
+            clock = clock,
+            palette = palette,
+            onOpenUrl = onOpenUrl
+        )
+        uiState.badgeState is WeatherBadgeState.Loading -> {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = LoadingVerticalPadding)
+            ) {
+                CircularProgressIndicator(color = palette.primaryText)
+            }
+        }
+        else -> WeatherUnavailableNotice(
+            placeName = uiState.displayPlaceName,
+            palette = palette,
+            onRetry = onRetry
+        )
+    }
+}
+
+@Composable
+private fun WeatherReadingPanels(
+    snapshot: WeatherSnapshot,
+    uiState: WeatherDetailUiState,
+    clock: WeatherForecastClock,
+    palette: WeatherSkyPalette,
+    onOpenUrl: (String) -> Unit
+) {
+    val nowEpochMillis = uiState.nowEpochMillis
+    val distanceUnit = uiState.distanceUnit
+    val upcomingDays = remember(snapshot.days, nowEpochMillis, clock.zoneId) {
+        WeatherDaySummary.upcoming(snapshot.days, nowEpochMillis, clock.zoneId)
+    }
+    val today = remember(upcomingDays, nowEpochMillis, snapshot.capturedAtEpochMillis, clock.zoneId) {
+        WeatherToday.resolve(upcomingDays, nowEpochMillis, snapshot.capturedAtEpochMillis, clock.zoneId)
+    }
+    val upcomingHours = remember(snapshot.hourly, nowEpochMillis) {
+        WeatherHourSummary.upcoming(snapshot.hourly, nowEpochMillis)
+    }
+
+    WeatherHero(
+        snapshot = snapshot,
+        placeName = uiState.displayPlaceName,
+        eyebrow = uiState.eyebrow,
+        today = today?.day,
+        distanceUnit = distanceUnit,
+        palette = palette
+    )
+    WeatherForecastPanels(
+        snapshot = snapshot,
+        upcomingHours = upcomingHours,
+        upcomingDays = upcomingDays,
+        today = today,
+        nowEpochMillis = nowEpochMillis,
+        clock = clock,
+        distanceUnit = distanceUnit,
+        palette = palette,
+        onOpenUrl = onOpenUrl
+    )
+    WeatherConditionsPanels(
+        snapshot = snapshot,
+        today = today,
+        nowEpochMillis = nowEpochMillis,
+        clock = clock,
+        distanceUnit = distanceUnit,
+        palette = palette
+    )
+}
+
+@Suppress("LongParameterList")
+@Composable
+private fun WeatherForecastPanels(
+    snapshot: WeatherSnapshot,
+    upcomingHours: List<WeatherHourSummary>,
+    upcomingDays: List<WeatherDaySummary>,
+    today: WeatherToday?,
+    nowEpochMillis: Long,
+    clock: WeatherForecastClock,
+    distanceUnit: DistanceUnit,
+    palette: WeatherSkyPalette,
+    onOpenUrl: (String) -> Unit
+) {
+    val activeAlerts = (snapshot.alerts as? WeatherAlerts.Active)?.alerts
+    if (!activeAlerts.isNullOrEmpty()) {
+        WeatherAlertsCard(
+            alerts = WeatherAlertSummary.worstFirst(activeAlerts),
+            palette = palette,
+            onOpenUrl = onOpenUrl
+        )
+    }
+    if (upcomingHours.isNotEmpty()) {
+        WeatherHourlyCard(
+            hours = upcomingHours,
+            nowEpochMillis = nowEpochMillis,
+            clock = clock,
+            distanceUnit = distanceUnit,
+            palette = palette
+        )
+    }
+    if (upcomingDays.isNotEmpty()) {
+        WeatherDailyCard(
+            days = upcomingDays,
+            today = today?.day,
+            currentTemperatureCelsius = if (today?.holdsReading == true) snapshot.temperatureCelsius else null,
+            clock = clock,
+            distanceUnit = distanceUnit,
+            palette = palette
+        )
+    }
+}
+
+@Composable
+private fun WeatherConditionsPanels(
+    snapshot: WeatherSnapshot,
+    today: WeatherToday?,
+    nowEpochMillis: Long,
+    clock: WeatherForecastClock,
+    distanceUnit: DistanceUnit,
+    palette: WeatherSkyPalette
+) {
+    WeatherExposureTiles(
+        temperatureCelsius = snapshot.temperatureCelsius,
+        conditions = snapshot.conditions,
+        distanceUnit = distanceUnit,
+        palette = palette
+    )
+    WeatherWindCard(wind = snapshot.conditions.wind, distanceUnit = distanceUnit, palette = palette)
+    val activeDaylight = if (snapshot.days.isNotEmpty()) today?.daylight else snapshot.daylight
+    if (activeDaylight != null && activeDaylight.hasDaylightTimes) {
+        WeatherDaylightCard(
+            daylight = activeDaylight,
+            nowEpochMillis = nowEpochMillis,
+            clock = clock,
+            palette = palette
+        )
+    }
+    WeatherContextTiles(conditions = snapshot.conditions, distanceUnit = distanceUnit, palette = palette)
+    WeatherStandingCard(snapshot = snapshot, nowEpochMillis = nowEpochMillis, clock = clock, palette = palette)
+}

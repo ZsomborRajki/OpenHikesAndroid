@@ -1,0 +1,206 @@
+package app.openhikes.core.model
+
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * Refresh freshness, movement throttling, staleness, and failure backoff durations.
+ */
+data class WeatherPollingPolicy(
+    val freshnessSeconds: Long,
+    val minimumRequestSeconds: Long,
+    val retryDelaySeconds: List<Long>
+) {
+    val freshnessMillis: Long
+        get() = freshnessSeconds * MILLIS_PER_SECOND
+
+    val minimumRequestMillis: Long
+        get() = minimumRequestSeconds * MILLIS_PER_SECOND
+
+    /**
+     * Two freshness intervals: one missed scheduled refresh plus the retry backoff ladder before
+     * the badge dims to indicate the reading is no longer current.
+     */
+    val stalenessSeconds: Long
+        get() = freshnessSeconds * STALENESS_MULTIPLIER
+
+    val stalenessMillis: Long
+        get() = stalenessSeconds * MILLIS_PER_SECOND
+
+    fun retryDelayMillis(afterFailureCount: Int): Long {
+        if (retryDelaySeconds.isEmpty()) return freshnessMillis
+        val idx = min(max(afterFailureCount - 1, 0), retryDelaySeconds.lastIndex)
+        return retryDelaySeconds[idx] * MILLIS_PER_SECOND
+    }
+
+    companion object {
+        private const val MILLIS_PER_SECOND = 1_000L
+        private const val STALENESS_MULTIPLIER = 2L
+        private const val STANDARD_FRESHNESS_SECONDS = 15L * 60L
+        private const val STANDARD_MIN_REQUEST_SECONDS = 60L
+        private const val RETRY_STEP_1_SECONDS = 5L
+        private const val RETRY_STEP_2_SECONDS = 30L
+        private const val RETRY_STEP_3_SECONDS = 2L * 60L
+        private const val RETRY_STEP_4_SECONDS = 15L * 60L
+
+        val Standard = WeatherPollingPolicy(
+            freshnessSeconds = STANDARD_FRESHNESS_SECONDS,
+            minimumRequestSeconds = STANDARD_MIN_REQUEST_SECONDS,
+            retryDelaySeconds = listOf(
+                RETRY_STEP_1_SECONDS,
+                RETRY_STEP_2_SECONDS,
+                RETRY_STEP_3_SECONDS,
+                RETRY_STEP_4_SECONDS
+            )
+        )
+    }
+}
+
+/**
+ * Why a weather fetch is being considered, determining which freshness floor applies.
+ */
+enum class WeatherRequestReason {
+    ASKED,
+    EXPIRY,
+    FOCUS,
+    MOVEMENT
+}
+
+/**
+ * Per-subject freshness, backoff, owed-movement, and bounded LRU memory governing when weather
+ * requests may be issued.
+ */
+class WeatherRequestState {
+    private data class Entry(
+        var lastSuccessEpochMillis: Long? = null,
+        var failureCount: Int = 0,
+        var nextAttemptEpochMillis: Long? = null,
+        var owesMovement: Boolean = false
+    )
+
+    private val entries = LinkedHashMap<String, Entry>()
+
+    /**
+     * Returns whether a request for [key] should go out at [nowEpochMillis], recording an owed
+     * movement when a [WeatherRequestReason.MOVEMENT] request is deferred by the floor or an
+     * in-flight request.
+     */
+    fun shouldRequest(
+        key: String,
+        reason: WeatherRequestReason,
+        nowEpochMillis: Long,
+        policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard,
+        isAsking: Boolean = false
+    ): Boolean {
+        val willRequest = isDue(entries[key], reason, nowEpochMillis, policy) && !isAsking
+        update(key) { entry ->
+            if (willRequest) {
+                entry.owesMovement = false
+            } else if (reason == WeatherRequestReason.MOVEMENT) {
+                entry.owesMovement = true
+            }
+        }
+        return willRequest
+    }
+
+    fun recordSuccess(key: String, nowEpochMillis: Long, keepingInFront: String? = null) {
+        update(key, keepingInFront = keepingInFront) { entry ->
+            entry.lastSuccessEpochMillis = nowEpochMillis
+            entry.failureCount = 0
+            entry.nextAttemptEpochMillis = null
+        }
+    }
+
+    fun recordFailure(
+        key: String,
+        nowEpochMillis: Long,
+        policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard,
+        keepingInFront: String? = null
+    ) {
+        update(key, keepingInFront = keepingInFront) { entry ->
+            entry.lastSuccessEpochMillis = null
+            entry.failureCount += 1
+            entry.nextAttemptEpochMillis = nowEpochMillis + policy.retryDelayMillis(entry.failureCount)
+        }
+    }
+
+    /**
+     * Clears backoff for [key] when a hiker explicitly taps Retry on an unavailable weather sheet.
+     */
+    fun clearBackoff(key: String) {
+        val entry = entries[key] ?: return
+        entry.failureCount = 0
+        entry.nextAttemptEpochMillis = null
+    }
+
+    /**
+     * Non-mutating query for when [key] next becomes eligible for refresh without touching LRU order.
+     */
+    fun nextEligibleEpochMillis(key: String, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long? {
+        val entry = entries[key]
+        val lastSuccess = entry?.lastSuccessEpochMillis
+        val interval = if (entry?.owesMovement == true) policy.minimumRequestMillis else policy.freshnessMillis
+        return when {
+            entry == null -> null
+            entry.nextAttemptEpochMillis != null -> entry.nextAttemptEpochMillis
+            lastSuccess != null -> lastSuccess + interval
+            else -> null
+        }
+    }
+
+    private fun isDue(
+        entry: Entry?,
+        reason: WeatherRequestReason,
+        nowEpochMillis: Long,
+        policy: WeatherPollingPolicy
+    ): Boolean {
+        val nextAttempt = entry?.nextAttemptEpochMillis
+        val lastSuccess = entry?.lastSuccessEpochMillis
+        return when {
+            entry == null -> true
+            nextAttempt != null -> nowEpochMillis >= nextAttempt
+            lastSuccess == null -> true
+            else -> nowEpochMillis - lastSuccess >= minimumIntervalMillis(reason, entry, policy)
+        }
+    }
+
+    private fun minimumIntervalMillis(reason: WeatherRequestReason, entry: Entry, policy: WeatherPollingPolicy): Long {
+        if (entry.owesMovement) return policy.minimumRequestMillis
+        return when (reason) {
+            WeatherRequestReason.FOCUS, WeatherRequestReason.EXPIRY -> policy.freshnessMillis
+            WeatherRequestReason.MOVEMENT, WeatherRequestReason.ASKED -> policy.minimumRequestMillis
+        }
+    }
+
+    private fun update(key: String, keepingInFront: String? = null, change: (Entry) -> Unit) {
+        val entry = entries.getOrPut(key) { Entry() }
+        change(entry)
+        entries.touchWeatherRecency(key, keepingInFront = keepingInFront, limit = TRACKED_SUBJECT_LIMIT)
+    }
+
+    companion object {
+        const val TRACKED_SUBJECT_LIMIT = 8
+    }
+}
+
+/**
+ * Moves [key] to the most-recently-used tail of a [LinkedHashMap] (or just behind [keepingInFront]
+ * when that is another active entry) and evicts the oldest entries above [limit].
+ */
+fun <V> LinkedHashMap<String, V>.touchWeatherRecency(key: String, keepingInFront: String?, limit: Int) {
+    val value = remove(key) ?: return
+    val preserveFront = keepingInFront != null && keepingInFront != key && containsKey(keepingInFront)
+    if (preserveFront) {
+        val frontValue = remove(keepingInFront)
+        put(key, value)
+        if (frontValue != null) {
+            put(keepingInFront, frontValue)
+        }
+    } else {
+        put(key, value)
+    }
+    while (size > limit) {
+        val oldestKey = keys.firstOrNull() ?: break
+        remove(oldestKey)
+    }
+}

@@ -10,6 +10,8 @@ import app.openhikes.core.data.AndroidGpxFileSource
 import app.openhikes.core.data.AndroidPhotoFileIo
 import app.openhikes.core.data.AndroidPhotoLibrarySource
 import app.openhikes.core.data.AndroidStopPlaceSearchSource
+import app.openhikes.core.data.AndroidWeatherAlertNotifier
+import app.openhikes.core.data.AndroidWeatherPlaceNameSource
 import app.openhikes.core.data.ArchiveTrailGraphProvider
 import app.openhikes.core.data.AssetBundledGpxFixtureSource
 import app.openhikes.core.data.AssetBundledTrailGraphFixtureSource
@@ -17,9 +19,11 @@ import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
 import app.openhikes.core.data.DefaultOfflineCountryRepository
 import app.openhikes.core.data.DefaultReliefSquaresSource
+import app.openhikes.core.data.DefaultWeatherRepository
 import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
+import app.openhikes.core.data.FileWeatherReadingStore
 import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
 import app.openhikes.core.data.HikePhotoStore
@@ -27,6 +31,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
 import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareRouteElevationSource
+import app.openhikes.core.data.LaunchAwareWeatherReadingSource
 import app.openhikes.core.data.MediaStorePhotoLibraryMirror
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineCountryDownloadScheduler
@@ -46,6 +51,9 @@ import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphRouteStretchRouter
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.data.WeatherAlertNotifier
+import app.openhikes.core.data.WeatherReadingStore
+import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.data.WorkManagerOfflineCountryDownloadScheduler
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CuratedTrailSource
@@ -53,6 +61,8 @@ import app.openhikes.core.model.RouteElevationSource
 import app.openhikes.core.model.RouteStretchRouter
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegRouter
+import app.openhikes.core.model.WeatherPlaceNameSource
+import app.openhikes.core.model.WeatherReadingSource
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -176,6 +186,26 @@ abstract class PhotoDataModule {
 
 @Module
 @InstallIn(SingletonComponent::class)
+abstract class WeatherDataModule {
+    @Binds
+    @Singleton
+    internal abstract fun bindWeatherReadingSource(impl: LaunchAwareWeatherReadingSource): WeatherReadingSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindWeatherPlaceNameSource(impl: AndroidWeatherPlaceNameSource): WeatherPlaceNameSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindWeatherAlertNotifier(impl: AndroidWeatherAlertNotifier): WeatherAlertNotifier
+
+    @Binds
+    @Singleton
+    internal abstract fun bindWeatherRepository(impl: DefaultWeatherRepository): WeatherRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
 object OfflineStoreProvidesModule {
     @Provides
     @Singleton
@@ -210,6 +240,26 @@ object OfflineStoreProvidesModule {
             rootDir = directory,
             ioDispatcher = ioDispatcher,
             defaultDispatcher = defaultDispatcher
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideWeatherReadingStore(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): WeatherReadingStore {
+        val config = launchConfigHolder.current.value
+        val file = if (config.isUiTesting && config.useIsolatedDataStore) {
+            File(context.cacheDir, "ui_test_weather_${UUID.randomUUID()}.json")
+        } else {
+            File(context.noBackupFilesDir, FileWeatherReadingStore.FILE_NAME)
+        }
+        return FileWeatherReadingStore(
+            file = file,
+            launchConfigHolder = launchConfigHolder,
+            ioDispatcher = ioDispatcher
         )
     }
 }

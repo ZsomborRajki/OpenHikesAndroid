@@ -173,6 +173,12 @@ data class CommonsPhotoDetailRoute(val photoId: String) : OpenHikesRoute
 data class CommonsPhotoGroupRoute(val groupId: String) : OpenHikesRoute
 
 /**
+ * Full-detail weather forecast sheet pushed over any screen when tapping the map's weather badge.
+ */
+@Serializable
+data object WeatherDetailRoute : OpenHikesRoute
+
+/**
  * Multibound installer registering a feature module's destinations on the shared [EntryProviderScope].
  */
 typealias EntryProviderInstaller = EntryProviderScope<NavKey>.(OpenHikesNavigator) -> Unit

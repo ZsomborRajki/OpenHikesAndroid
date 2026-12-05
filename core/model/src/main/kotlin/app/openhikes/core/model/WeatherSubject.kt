@@ -1,0 +1,180 @@
+package app.openhikes.core.model
+
+/**
+ * What the weather badge and forecast sheet are currently about.
+ */
+sealed interface WeatherSubject {
+    val coordinate: GeoCoordinate
+    val placeName: String?
+    val key: String
+
+    fun moved(to: GeoCoordinate): WeatherSubject
+
+    /**
+     * Whether a reading requested for this subject describes the sky over a walk on [hikeId].
+     */
+    fun isAboutWalk(hikeId: HikeId, walkCoordinate: GeoCoordinate?): Boolean = when (this) {
+        is Trail ->
+            this.hikeId == hikeId ||
+                (
+                    walkCoordinate != null &&
+                        RouteGeometry.distanceMeters(coordinate, walkCoordinate) <=
+                        WeatherFocus.TRAIL_FOLLOW_RADIUS_METERS
+                    )
+        is Me ->
+            walkCoordinate != null &&
+                RouteGeometry.distanceMeters(coordinate, walkCoordinate) <= WeatherFocus.TRAIL_FOLLOW_RADIUS_METERS
+        is Place -> false
+    }
+
+    /**
+     * Wherever the hiker currently stands. Owned by an active recording while pinned.
+     */
+    data class Me(override val coordinate: GeoCoordinate) : WeatherSubject {
+        override val placeName: String? = null
+        override val key: String = KEY
+
+        override fun moved(to: GeoCoordinate): WeatherSubject = Me(to)
+
+        companion object {
+            const val KEY = "me"
+        }
+    }
+
+    /**
+     * A fixed searched place or curated trailhead/preview location.
+     */
+    data class Place(override val coordinate: GeoCoordinate, val name: String) : WeatherSubject {
+        override val placeName: String = name
+        override val key: String = "place:${coordinate.latitude}:${coordinate.longitude}:$name"
+
+        override fun moved(to: GeoCoordinate): WeatherSubject = copy(coordinate = to)
+    }
+
+    /**
+     * A selected saved hike anchored at its route midpoint, following the hiker once they are
+     * within [WeatherFocus.TRAIL_FOLLOW_RADIUS_METERS].
+     */
+    data class Trail(override val coordinate: GeoCoordinate, val hikeId: HikeId, val name: String) : WeatherSubject {
+        override val placeName: String = name
+        override val key: String = "trail:${hikeId.value}"
+
+        override fun moved(to: GeoCoordinate): WeatherSubject = copy(coordinate = to)
+    }
+
+    companion object {
+        fun trail(hikeId: HikeId, name: String, coordinates: List<GeoCoordinate>): Trail? {
+            if (coordinates.isEmpty()) return null
+            return Trail(
+                coordinate = coordinates[coordinates.size / 2],
+                hikeId = hikeId,
+                name = name
+            )
+        }
+    }
+}
+
+/**
+ * Complete visual state of the floating weather badge over the map.
+ *
+ * [Idle] is the only state that draws no badge.
+ */
+sealed interface WeatherBadgeState {
+    val subject: WeatherSubject?
+    val snapshot: WeatherSnapshot?
+
+    data object Idle : WeatherBadgeState {
+        override val subject: WeatherSubject? = null
+        override val snapshot: WeatherSnapshot? = null
+    }
+
+    data class Loading(override val subject: WeatherSubject) : WeatherBadgeState {
+        override val snapshot: WeatherSnapshot? = null
+    }
+
+    data class Reading(override val snapshot: WeatherSnapshot, override val subject: WeatherSubject) : WeatherBadgeState
+
+    data class Unavailable(override val subject: WeatherSubject) : WeatherBadgeState {
+        override val snapshot: WeatherSnapshot? = null
+    }
+}
+
+/**
+ * Snapshot paired with the original subject it was fetched for so moving focus never relocates
+ * a cached forecast's coordinates.
+ */
+data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: WeatherSubject)
+
+/**
+ * Reverse-geocoded city and IANA time zone for the forecast detail sheet header and clock.
+ */
+data class WeatherPlaceDescription(val cityName: String? = null, val timeZoneId: String? = null)
+
+/**
+ * Pure focus precedence state machine deciding which [WeatherSubject] owns the badge.
+ *
+ * Active recordings hold a pin that ignores trail selection and place searches until ended;
+ * stopping releases the pin while keeping the last subject on screen.
+ */
+data class WeatherFocusState(val subject: WeatherSubject? = null, val isPinnedToHiker: Boolean = false)
+
+/**
+ * Transitions for [WeatherFocusState] enforcing recording precedence and the 25 km trail radius.
+ */
+object WeatherFocus {
+    const val TRAIL_FOLLOW_RADIUS_METERS = 25_000.0
+
+    fun pinToHiker(coordinate: GeoCoordinate?): WeatherFocusState = WeatherFocusState(
+        subject = coordinate?.let { WeatherSubject.Me(it) },
+        isPinnedToHiker = true
+    )
+
+    fun unpinFromHiker(current: WeatherFocusState): WeatherFocusState = current.copy(isPinnedToHiker = false)
+
+    fun focus(current: WeatherFocusState, subject: WeatherSubject): WeatherFocusState {
+        if (current.isPinnedToHiker) return current
+        return if (current.subject == subject) current else current.copy(subject = subject)
+    }
+
+    fun defaultToHiker(current: WeatherFocusState, coordinate: GeoCoordinate): WeatherFocusState {
+        if (current.subject != null) return current
+        return current.copy(subject = WeatherSubject.Me(coordinate))
+    }
+
+    /**
+     * Applies hiker movement when the active subject follows the hiker (`Me` always, `Trail`
+     * within [TRAIL_FOLLOW_RADIUS_METERS], `Place` never). Returns updated state and whether
+     * the subject actually changed.
+     */
+    fun hikerMoved(current: WeatherFocusState, coordinate: GeoCoordinate): Pair<WeatherFocusState, Boolean> {
+        val nextSubject = subjectFollowing(current, coordinate) ?: return current to false
+        return if (nextSubject == current.subject) {
+            current to false
+        } else {
+            current.copy(subject = nextSubject) to true
+        }
+    }
+
+    /**
+     * Explicit "focus on me" action: moves to the hiker or keeps a trail they are already on,
+     * returning both the updated state and the asked subject key.
+     */
+    fun focusOnHiker(current: WeatherFocusState, coordinate: GeoCoordinate): Pair<WeatherFocusState, String> {
+        val asked = subjectFollowing(current, coordinate) ?: WeatherSubject.Me(coordinate)
+        val next = if (current.subject == asked) current else current.copy(subject = asked)
+        return next to asked.key
+    }
+
+    private fun subjectFollowing(current: WeatherFocusState, coordinate: GeoCoordinate): WeatherSubject? {
+        val subject = current.subject
+        if (current.isPinnedToHiker || subject == null) return WeatherSubject.Me(coordinate)
+        return when (subject) {
+            is WeatherSubject.Me -> WeatherSubject.Me(coordinate)
+            is WeatherSubject.Trail -> {
+                val dist = RouteGeometry.distanceMeters(subject.coordinate, coordinate)
+                if (dist <= TRAIL_FOLLOW_RADIUS_METERS) subject.moved(coordinate) else null
+            }
+            is WeatherSubject.Place -> null
+        }
+    }
+}

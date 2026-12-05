@@ -147,4 +147,23 @@ class LaunchConfigReaderTest {
         assertThat(negative.seedHikeCount).isEqualTo(0)
         assertThat(negative.seedNearbyTrails).isFalse()
     }
+
+    @Test
+    fun parsesWeatherScenarioOverrideAndRejectsPathTraversal() {
+        val valid = LaunchConfigReader.fromArguments(
+            mapOf(
+                LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                LaunchConfigReader.EXTRA_WEATHER to "seeded"
+            )
+        )
+        assertThat(valid.weatherScenarioName).isEqualTo("seeded")
+
+        val invalid = LaunchConfigReader.fromArguments(
+            mapOf(
+                LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                LaunchConfigReader.EXTRA_WEATHER to "../escape"
+            )
+        )
+        assertThat(invalid.weatherScenarioName).isNull()
+    }
 }

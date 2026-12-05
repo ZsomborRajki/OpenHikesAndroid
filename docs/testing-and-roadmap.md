@@ -532,3 +532,42 @@ GitHub issues once created.)*
       `:app` — verified with Tier 1/2 (373 JVM + 492 Android/Robolectric tests),
       native-graphics tile renderer tests, Robolectric E2E journey
       (`MapModesJourneyTest`), and Compose screenshot tests (88 goldens).
+20. **Phase 19 — Weather on Map & Forecast Sheet (Slice 19):**
+    - Pure-JVM weather domain across `:core:model` & `:core:common`: WMO 4677
+      `WeatherConditionCode` / `WeatherIcon`, `WeatherCredit` (Open-Meteo
+      CC BY 4.0), `WeatherSnapshot`, `WeatherConditions`, `WeatherWind`,
+      `WeatherUvIndex`, `WeatherFeel`, `WeatherDaylight`, `WeatherToday` /
+      `WeatherForecastDay` cross-timezone & DST day boundaries,
+      `WeatherAlerts` (`Active` / `Clear` / `Unavailable`), `WeatherSubject` &
+      `WeatherFocus` (active recording pin precedence & 25 km trail radius),
+      `WeatherRequestState` (8-entry LRU, owed-movement throttling, 5 s → 30 s
+      → 2 m → 15 m backoff), `WeatherAlertWatch` (pass-scoped retraction &
+      64-entry cap), WCAG 4.5:1 verified `WeatherSky` palettes,
+      `WeatherTemperatureSpan` / `WeatherTemperatureColor`, `WeatherSunPath` &
+      pure-astronomy `SolarCivilDusk`, strict SI `WeatherReadingCodec`,
+      `OpenMeteoResponseDecoder`, and `WeatherLaunchScenarios`
+      (`seeded|alerts|stale|arctic|unavailable`), plus pure-JVM and Android
+      fakes in `:core:testing` and `:core:testing-android`.
+    - Keyless `HttpOpenMeteoWeatherDataSource` honoring `TileNetworkPolicy` in
+      `:core:network`; atomic `noBackupFilesDir` `FileWeatherReadingStore`,
+      locality-only `AndroidWeatherPlaceNameSource`,
+      `LaunchAwareWeatherReadingSource`, `AndroidWeatherAlertNotifier`, and
+      serialized actor `DefaultWeatherRepository` (cold-launch restore,
+      concurrent per-subject refreshes, single-deadline timer, and alert
+      deduplication) in `:core:data`.
+    - 15 Material Symbols weather drawables in `:core:designsystem`;
+      `WeatherDetailRoute`, kebab-case `WEATHER_*` tags, single-rounding
+      `WeatherReadingFormatter`, and `WeatherForecastClock` in `:core:ui`.
+    - New `:feature:weather` module with leaf-isolated `WeatherBadgeSlot` /
+      `WeatherBadge` (staleness deadline dimming + matched TalkBack copy) and
+      Material 3 Expressive `WeatherDetailScreen` (pinned sky backdrop,
+      no-scroll top & full footer Open-Meteo attribution, hero, 12-hour hourly
+      strip, 7-day thermal gradient range bars with 200% font-scale reflow,
+      Feels Like & UV spectrum paired tiles, Canvas wind compass rose, Canvas
+      daylight sun-arc card with remaining light & civil dusk, weather detail
+      context tiles, severe warnings, honest status/age card, and retryable
+      unavailable state); plus `:feature:settings` About *Weather Data* credit
+      and `:app` adaptive sheet / landscape side-panel wiring with recording /
+      walk / trail focus coordination — verified with Tier 1/2, Robolectric E2E
+      journey (`WeatherJourneyTest`), and Compose screenshot tests
+      (`WeatherScreensScreenshotTest`).

@@ -50,6 +50,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WeatherCredit
 import app.openhikes.core.ui.format.StorageSizeFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -455,6 +456,13 @@ private fun SettingsAboutSection(appVersion: String, onOpenUrl: (String) -> Unit
             summary = ElevationCredit.NOTICE,
             onClick = { onOpenUrl(ElevationCredit.PRODUCT_PAGE_URL) },
             testTag = OpenHikesTestTags.ELEVATION_CREDIT_LINK
+        )
+        SectionDivider()
+        SettingsLinkRow(
+            title = stringResource(R.string.settings_weather_data),
+            summary = WeatherCredit.ATTRIBUTION_NOTICE,
+            onClick = { onOpenUrl(WeatherCredit.WEBSITE_URL) },
+            testTag = OpenHikesTestTags.WEATHER_CREDIT_LINK
         )
         SectionDivider()
         SettingsLinkRow(
