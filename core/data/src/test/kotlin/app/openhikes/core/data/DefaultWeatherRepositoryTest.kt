@@ -273,4 +273,102 @@ class DefaultWeatherRepositoryTest {
             .isWithin(1e-6).of(17.0)
         assertThat(source.requestedCoordinates).hasSize(2)
     }
+
+    @Test
+    fun persistsDisplayedReadingsInPublicationOrderWithoutOverlappingWrites() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        val firstSaveStarted = CompletableDeferred<Unit>()
+        val releaseFirstSave = CompletableDeferred<Unit>()
+        var activeSaves = 0
+        var maxConcurrentSaves = 0
+        val savedPlaces = mutableListOf<String?>()
+        val gatedStore = object : WeatherReadingStore {
+            var lastStored: StoredWeatherReading? = null
+            override suspend fun load(): StoredWeatherReading? = lastStored
+            override suspend fun save(reading: StoredWeatherReading) {
+                activeSaves += 1
+                maxConcurrentSaves = maxOf(maxConcurrentSaves, activeSaves)
+                try {
+                    if (reading.subject.placeName == "Budapest") {
+                        firstSaveStarted.complete(Unit)
+                        releaseFirstSave.await()
+                    }
+                    lastStored = reading
+                    savedPlaces.add(reading.subject.placeName)
+                } finally {
+                    activeSaves -= 1
+                }
+            }
+        }
+        val source = FakeWeatherReadingSource { coord ->
+            val temp = if (coord == budapest) 24.0 else 15.0
+            WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis(), temperatureCelsius = temp)
+        }
+        val repo = DefaultWeatherRepository(
+            readingSource = source,
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = gatedStore,
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+
+        repo.focusOnPlace(budapest, "Budapest")
+        runCurrent()
+        assertThat(firstSaveStarted.isCompleted).isTrue()
+
+        // Vienna is displayed while Budapest's disk write is still in progress.
+        repo.focusOnPlace(vienna, "Vienna")
+        runCurrent()
+        assertThat((repo.badgeState.value as WeatherBadgeState.Reading).subject.placeName).isEqualTo("Vienna")
+        // Vienna must wait behind Budapest instead of overlapping on the shared temp file.
+        assertThat(maxConcurrentSaves).isEqualTo(1)
+        assertThat(savedPlaces).isEmpty()
+
+        releaseFirstSave.complete(Unit)
+        runCurrent()
+        assertThat(maxConcurrentSaves).isEqualTo(1)
+        assertThat(savedPlaces).containsExactly("Budapest", "Vienna").inOrder()
+        assertThat(gatedStore.lastStored?.subject?.placeName).isEqualTo("Vienna")
+    }
+
+    @Test
+    fun stationaryGpsJitterDoesNotArmSixtySecondMovementRefresh() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        val source = FakeWeatherReadingSource {
+            WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis(), temperatureCelsius = 12.0)
+        }
+        val repo = DefaultWeatherRepository(
+            readingSource = source,
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = InMemoryReadingStore(),
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+
+        repo.defaultToHiker(thumsee)
+        runCurrent()
+        assertThat(source.requestedCoordinates).hasSize(1)
+
+        // ~11 cm GPS jitter must NOT arm the 60-second movement refresh interval.
+        val jitter = app.openhikes.core.model.GeoCoordinate(thumsee.latitude + 0.000001, thumsee.longitude)
+        repo.hikerMoved(jitter)
+        runCurrent()
+
+        clock.advanceBy(Duration.ofSeconds(65))
+        advanceTimeBy(65_000L)
+        runCurrent()
+        assertThat(source.requestedCoordinates).hasSize(1)
+
+        // Walking ~805 m (>= 500 m threshold) triggers a movement refresh once past the 60-second floor.
+        val walked = app.openhikes.core.model.GeoCoordinate(thumsee.latitude + 0.006, thumsee.longitude + 0.006)
+        repo.hikerMoved(walked)
+        runCurrent()
+        assertThat(source.requestedCoordinates).hasSize(2)
+    }
 }

@@ -123,6 +123,7 @@ data class WeatherFocusState(val subject: WeatherSubject? = null, val isPinnedTo
  */
 object WeatherFocus {
     const val TRAIL_FOLLOW_RADIUS_METERS = 25_000.0
+    const val MOVEMENT_THRESHOLD_METERS = 500.0
 
     fun pinToHiker(coordinate: GeoCoordinate?): WeatherFocusState = WeatherFocusState(
         subject = coordinate?.let { WeatherSubject.Me(it) },
@@ -143,12 +144,20 @@ object WeatherFocus {
 
     /**
      * Applies hiker movement when the active subject follows the hiker (`Me` always, `Trail`
-     * within [TRAIL_FOLLOW_RADIUS_METERS], `Place` never). Returns updated state and whether
-     * the subject actually changed.
+     * within [TRAIL_FOLLOW_RADIUS_METERS], `Place` never) and displacement from the active
+     * weather anchor meets [minimumDisplacementMeters] (preventing stationary GPS jitter from
+     * arming 60-second refreshes). When no subject is anchored yet, any fix is accepted.
      */
-    fun hikerMoved(current: WeatherFocusState, coordinate: GeoCoordinate): Pair<WeatherFocusState, Boolean> {
-        val nextSubject = subjectFollowing(current, coordinate) ?: return current to false
-        return if (nextSubject == current.subject) {
+    fun hikerMoved(
+        current: WeatherFocusState,
+        coordinate: GeoCoordinate,
+        minimumDisplacementMeters: Double = MOVEMENT_THRESHOLD_METERS
+    ): Pair<WeatherFocusState, Boolean> {
+        val nextSubject = subjectFollowing(current, coordinate)
+        val previous = current.subject
+        val displacedEnough = previous == null ||
+            RouteGeometry.distanceMeters(previous.coordinate, coordinate) >= minimumDisplacementMeters
+        return if (nextSubject == null || nextSubject == previous || !displacedEnough) {
             current to false
         } else {
             current.copy(subject = nextSubject) to true

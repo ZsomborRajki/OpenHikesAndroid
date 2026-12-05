@@ -8,32 +8,48 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * Coordinates weather detail forecast presentation, lazy reverse-geocoded place naming, and
- * manual retry when the weather service was unreachable.
+ * Coordinates weather detail forecast presentation, lazy reverse-geocoded place naming,
+ * lifecycle-scoped clock advancement while offline, and manual retry when unreachable.
  */
 @HiltViewModel
 class WeatherDetailViewModel @Inject constructor(
     private val weatherRepository: WeatherRepository,
     userSettingsRepository: UserSettingsRepository,
-    clock: OpenHikesClock
+    private val clock: OpenHikesClock
 ) : ViewModel() {
+    private val manualClockRefresh = MutableStateFlow(clock.nowEpochMillis())
+
+    private val periodicClockTicks: Flow<Long> = flow {
+        emit(clock.nowEpochMillis())
+        while (true) {
+            delay(CLOCK_TICK_INTERVAL_MILLIS)
+            emit(clock.nowEpochMillis())
+        }
+    }
+
     val uiState: StateFlow<WeatherDetailUiState> = combine(
         weatherRepository.badgeState,
         weatherRepository.resolvedCityName,
         weatherRepository.forecastTimeZoneId,
         userSettingsRepository.userSettings
             .map { it.distanceUnit }
-            .catch { emit(DistanceUnit.METRIC) }
-    ) { badgeState, cityName, timeZoneId, distanceUnit ->
+            .catch { emit(DistanceUnit.METRIC) },
+        merge(periodicClockTicks, manualClockRefresh)
+    ) { badgeState, cityName, timeZoneId, distanceUnit, _ ->
         WeatherDetailUiState(
             badgeState = badgeState,
             resolvedCityName = cityName,
@@ -59,10 +75,12 @@ class WeatherDetailViewModel @Inject constructor(
     }
 
     fun onRetry() {
+        manualClockRefresh.value = clock.nowEpochMillis()
         weatherRepository.refreshNow()
     }
 
-    private companion object {
+    internal companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
+        const val CLOCK_TICK_INTERVAL_MILLIS = 30_000L
     }
 }
