@@ -13,7 +13,10 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherDaylight
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -39,6 +42,7 @@ class TrailWalkRemindersIntegrationTest {
     private lateinit var weatherRepository: LocalFakeWeatherRepository
     private lateinit var reminderNotifier: LocalFakeHikeReminderNotifier
     private lateinit var locationFeed: LocalFakeLocationFeed
+    private lateinit var serviceBridge: LocalFakeServiceBridge
     private lateinit var recordingController: LocalFakeRecordingController
     private lateinit var hike: Hike
     private lateinit var profile: RouteProfile
@@ -62,6 +66,7 @@ class TrailWalkRemindersIntegrationTest {
         weatherRepository = LocalFakeWeatherRepository()
         reminderNotifier = LocalFakeHikeReminderNotifier()
         locationFeed = LocalFakeLocationFeed()
+        serviceBridge = LocalFakeServiceBridge()
         recordingController = LocalFakeRecordingController()
     }
 
@@ -89,15 +94,73 @@ class TrailWalkRemindersIntegrationTest {
         reminderController.settle()
         assertThat(locationFeed.activeProfile.value).isNull()
         assertThat(reminderNotifier.withdrawn).contains(HikeReminderKind.RESUME_WALK)
+
+        // Turning Hike Reminders back ON mid-pause does NOT restart GPS while watch stays disarmed.
+        settingsRepository.setHikeRemindersEnabled(true)
+        controller.onAppForegrounded()
+        reminderController.settle()
+        assertThat(reminderController.isWatchingPausedWalk).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+
+        // Resuming and pausing again under denied notification permission also disarms PausedWatch.
+        assertThat(controller.resume()).isTrue()
+        reminderNotifier.isAuthorized = false
+        assertThat(controller.pause()).isTrue()
+        reminderController.settle()
+        assertThat(reminderController.isWatchingPausedWalk).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
+    }
+
+    @Test
+    fun restoringPausedWalkStartsForegroundServiceAndPausedWatchAndDisarmsOnRefusal() = runTest {
+        val pausedRecord = TrailWalkRecord(
+            hikeId = hike.id.value,
+            startedAtEpochMillis = START_TIME_MILLIS - 600_000L,
+            lastMatchedAtEpochMillis = START_TIME_MILLIS - 120_000L,
+            lastFollowedDistanceMeters = 100.0,
+            coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(100.0),
+            routeDistanceMeters = hike.distanceMeters,
+            routeRevision = TrailWalkRecord.routeRevision(hike.route)
+        ).pausedAt(START_TIME_MILLIS - 60_000L)
+        hikeRepository.seedOpenWalk(pausedRecord)
+        val (controller, reminderController) = createControllers()
+        var phaseAtStart: TrailWalkPhase? = null
+        serviceBridge.onEnsureStarted = { phaseAtStart = controller.sessionState.value.phase }
+
+        controller.restoreAtLaunch()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+        assertThat(phaseAtStart).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+
+        emitAtDistance(distanceMeters = 750.0, stepMillis = 600_000L, accuracy = 80.0)
+        reminderController.settle()
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_WALK)
+
+        // Refusing foreground service start disarms the paused walk watch without spinning GPS.
+        val refusedServiceBridge = LocalFakeServiceBridge().apply {
+            onEnsureStarted = { throw IllegalStateException("FGS blocked") }
+        }
+        serviceBridge = refusedServiceBridge
+        locationFeed = LocalFakeLocationFeed()
+        hikeRepository.seedOpenWalk(pausedRecord)
+        val (refusedController, refusedReminder) = createControllers()
+        refusedController.restoreAtLaunch()
+        assertThat(refusedReminder.isWatchingPausedWalk).isFalse()
+        assertThat(locationFeed.activeProfile.value).isNull()
     }
 
     @Test
     fun walkCrossingCivilDuskPostsAfterDarkOnceAndOffTrailSyncsBannerAndQuestion() = runTest {
         val (controller, reminderController) = createControllers()
         val duskMillis = START_TIME_MILLIS + 45L * 60_000L
-        weatherRepository.timeZoneFlow.value = "Europe/Berlin"
+        // Weather badge shows a searched place in California while the walked trail's cached snapshot is Bavaria.
+        weatherRepository.timeZoneFlow.value = "America/Los_Angeles"
         weatherRepository.walkDaylightProvider = { _, _ ->
-            WeatherDaylight(civilDuskEpochMillis = duskMillis)
+            WalkDaylight(
+                daylight = WeatherDaylight(civilDuskEpochMillis = duskMillis),
+                timeZoneId = "Europe/Berlin"
+            )
         }
 
         assertThat(controller.startByHand(hike.id)).isTrue()
@@ -155,7 +218,7 @@ class TrailWalkRemindersIntegrationTest {
             locationFeed = locationFeed,
             recordingController = recordingController,
             notificationController = notificationController,
-            serviceBridge = LocalFakeServiceBridge(),
+            serviceBridge = serviceBridge,
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
                 override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = emptyList()

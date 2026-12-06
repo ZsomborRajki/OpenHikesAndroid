@@ -31,9 +31,9 @@ import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
-import app.openhikes.core.model.WeatherDaylight
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -227,7 +227,7 @@ internal class LocalFakeWeatherRepository : WeatherRepository {
     val badgeFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
     val cityFlow = MutableStateFlow<String?>(null)
     val timeZoneFlow = MutableStateFlow<String?>(null)
-    var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WeatherDaylight? = { _, _ -> null }
+    var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WalkDaylight? = { _, _ -> null }
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeFlow.asStateFlow()
     override val resolvedCityName: StateFlow<String?> = cityFlow.asStateFlow()
@@ -244,9 +244,12 @@ internal class LocalFakeWeatherRepository : WeatherRepository {
     override fun updateAlertSession(session: WeatherAlertSession) = Unit
     override fun refreshNow() = Unit
     override suspend fun resolvePlaceForCurrentSubject() = Unit
-    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WeatherDaylight? =
+    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? =
         walkDaylightProvider(hikeId, coordinate)
 }
+
+internal class LocalGatedUserSettingsRepository(override val userSettings: Flow<UserSettings>) :
+    UserSettingsRepository by LocalFakeUserSettingsRepository()
 
 internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSettings()) : UserSettingsRepository {
     private val state = MutableStateFlow(initial)

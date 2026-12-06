@@ -69,13 +69,7 @@ internal class TrailWalkRecoverySupport(
 
     private suspend fun restoreLiveWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         when {
-            record.phase != TrailWalkPhase.FOLLOWING -> {
-                runtime.adoptWalk(record, hike, profile)
-                runtime.syncWalkPauseReminder(record, hike)
-                publishFlows(now)
-                runtime.publishLiveUpdate(now)
-                runtime.syncLocationFeed()
-            }
+            record.phase != TrailWalkPhase.FOLLOWING -> restorePausedWalkLocked(record, hike, profile, now)
             !runtime.verifyFineLocationPermission() -> pauseRestoredWalkLocked(record, hike, profile, now)
             else -> {
                 runtime.adoptWalk(record, hike, profile)
@@ -92,11 +86,24 @@ internal class TrailWalkRecoverySupport(
         }
     }
 
+    private fun restorePausedWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+        runtime.adoptWalk(record, hike, profile)
+        runtime.syncWalkPauseReminder(record, hike)
+        publishFlows(now)
+        runtime.publishLiveUpdate(now)
+        runtime.refreshLocationPermission()
+        if (runtime.needsPausedWatchLocation() && !runtime.tryEnsureServiceStarted()) {
+            runtime.disarmPausedWalkWatch()
+        }
+        runtime.syncLocationFeed()
+    }
+
     private suspend fun pauseRestoredWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         val paused = record.pausedAt(now)
         runtime.adoptWalk(paused, hike, profile)
         runtime.persistMilestone(paused, now)
         runtime.syncWalkPauseReminder(paused, hike)
+        runtime.disarmPausedWalkWatch()
         publishFlows(now)
         runtime.publishLiveUpdate(now)
         runtime.syncLocationFeed()

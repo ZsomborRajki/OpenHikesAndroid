@@ -79,6 +79,13 @@ internal class DefaultTrailWalkController @Inject constructor(
     override val progressState: StateFlow<TrailWalkProgressState> = progressStateFlow.asStateFlow()
 
     init {
+        hikeReminderController.onPausedWalkWatchEnded = {
+            applicationScope.launch {
+                mutex.withLock {
+                    runtime.syncLocationFeed()
+                }
+            }
+        }
         hikeReminderController.onOffTrailQuestionChanged = { isAsked ->
             if (!runtime.suppressAsyncOffTrailCallback) {
                 applicationScope.launch {
@@ -106,13 +113,8 @@ internal class DefaultTrailWalkController @Inject constructor(
             userSettingsRepository.userSettings.collect { settings ->
                 mutex.withLock {
                     runtime.distanceUnit = settings.distanceUnit
-                    val remindersChanged = runtime.hikeRemindersEnabled != settings.hikeRemindersEnabled
-                    runtime.hikeRemindersEnabled = settings.hikeRemindersEnabled
                     val changed = runtime.isJunctionWarningsEnabled != settings.junctionWarningsEnabled
                     runtime.isJunctionWarningsEnabled = settings.junctionWarningsEnabled
-                    if (remindersChanged) {
-                        runtime.syncLocationFeed()
-                    }
                     if (changed) {
                         syncJunctionGuideLocked()
                         publishFlowsLocked(clock.now().toEpochMilli())
@@ -261,7 +263,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         } else {
             runtime.activeRecord = current
             runtime.persistMilestone(current, now)
-            runtime.syncWalkPauseReminder(current, runtime.walkedHike)
+            runtime.disarmPausedWalkWatch()
             runtime.publishLiveUpdate(now)
             runtime.syncLocationFeed()
             publishFlowsLocked(now)

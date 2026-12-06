@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherAlertSession
@@ -238,7 +239,43 @@ class DefaultWeatherRepositoryTest {
         runCurrent()
         repo.resolvePlaceForCurrentSubject()
         assertThat(repo.resolvedCityName.value).isNull()
-        assertThat(repo.daylightForWalk(hikeId, thumsee)).isNotNull()
+        val walkDaylight = repo.daylightForWalk(hikeId, thumsee)
+        assertThat(walkDaylight).isNotNull()
+        assertThat(walkDaylight?.timeZoneId).isEqualTo(WeatherTestFixtures.BERLIN_ZONE)
+    }
+
+    @Test
+    fun daylightForWalkKeepsWalkTimeZoneWhenBadgeFocusesAnotherTimeZone() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        val yosemite = GeoCoordinate(latitude = 37.8651, longitude = -119.5383)
+        val source = FakeWeatherReadingSource { coord ->
+            val zone = if (coord.longitude < 0.0) "America/Los_Angeles" else WeatherTestFixtures.BERLIN_ZONE
+            WeatherTestFixtures.snapshot(
+                nowEpochMillis = clock.nowEpochMillis(),
+                zoneIdString = zone
+            )
+        }
+        val repo = DefaultWeatherRepository(
+            readingSource = source,
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = InMemoryReadingStore(),
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+
+        val hikeId = HikeId("bavaria-walk")
+        repo.focusOnTrail(hikeId, "Thumsee Loop", listOf(thumsee))
+        runCurrent()
+        repo.focusOnPlace(yosemite, "Yosemite")
+        runCurrent()
+
+        assertThat(repo.forecastTimeZoneId.value).isEqualTo("America/Los_Angeles")
+        val walkDaylight = repo.daylightForWalk(hikeId, thumsee)
+        assertThat(walkDaylight?.daylight?.civilDuskEpochMillis).isNotNull()
+        assertThat(walkDaylight?.timeZoneId).isEqualTo(WeatherTestFixtures.BERLIN_ZONE)
     }
 
     @Test

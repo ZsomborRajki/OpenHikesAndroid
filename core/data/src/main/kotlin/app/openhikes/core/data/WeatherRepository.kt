@@ -2,9 +2,9 @@ package app.openhikes.core.data
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
-import app.openhikes.core.model.WeatherDaylight
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -39,5 +39,5 @@ interface WeatherRepository {
 
     suspend fun resolvePlaceForCurrentSubject()
 
-    fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WeatherDaylight?
+    fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight?
 }

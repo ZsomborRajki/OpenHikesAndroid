@@ -30,6 +30,7 @@ import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -42,6 +43,12 @@ interface HikeReminderNotifier {
      * Returns `true` when notification permission and system notification settings allow delivery.
      */
     suspend fun canPost(): Boolean
+
+    /**
+     * Returns `true` when [canPost] holds and the destination notification channel for [kind]
+     * is not blocked by the user.
+     */
+    suspend fun canPost(kind: HikeReminderKind): Boolean = canPost()
 
     /**
      * Posts (or schedules, when [HikeReminder.delayMillis] > 0) a hike reminder notification,
@@ -159,9 +166,11 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
     private val launchConfigHolder: LaunchConfigHolder,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : HikeReminderNotifier {
+    private data class PendingDelayedPost(val token: Any, val job: Job)
+
     private val notificationManager: NotificationManagerCompat = NotificationManagerCompat.from(context)
     private val pendingLock = Any()
-    private val pendingDelayedJobs = LinkedHashMap<HikeReminderKind, Job>()
+    private val pendingDelayedJobs = LinkedHashMap<HikeReminderKind, PendingDelayedPost>()
 
     override suspend fun canPost(): Boolean {
         if (launchConfigHolder.current.value.isUiTesting) return false
@@ -172,49 +181,71 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
         return granted && notificationManager.areNotificationsEnabled()
     }
 
+    override suspend fun canPost(kind: HikeReminderKind): Boolean = canPost() && isChannelEnabled(channelIdFor(kind))
+
     override suspend fun post(reminder: HikeReminder, distanceUnit: DistanceUnit, timeZoneId: String?): Boolean {
         cancelDelayedJob(reminder.kind)
-        if (!canPost()) return false
+        if (!canPost(reminder.kind)) return false
         val delayMillis = reminder.delayMillis
-        if (delayMillis != null && delayMillis > 0L) {
-            scheduleDelayedPost(reminder, distanceUnit, timeZoneId, delayMillis)
-        } else {
-            deliverNow(reminder, distanceUnit, timeZoneId)
+        synchronized(pendingLock) {
+            pendingDelayedJobs.remove(reminder.kind)?.job?.cancel()
+            if (delayMillis != null && delayMillis > 0L) {
+                scheduleDelayedPostLocked(reminder, distanceUnit, timeZoneId, delayMillis)
+            } else {
+                deliverNow(reminder, distanceUnit, timeZoneId)
+            }
         }
         return true
     }
 
     override fun withdraw(kind: HikeReminderKind) {
-        cancelDelayedJob(kind)
-        notificationManager.cancel(kind.notificationId)
+        synchronized(pendingLock) {
+            pendingDelayedJobs.remove(kind)?.job?.cancel()
+            notificationManager.cancel(kind.notificationId)
+        }
     }
 
-    private fun scheduleDelayedPost(
+    private fun scheduleDelayedPostLocked(
         reminder: HikeReminder,
         distanceUnit: DistanceUnit,
         timeZoneId: String?,
         delayMillis: Long
     ) {
-        synchronized(pendingLock) {
-            lateinit var scheduledJob: Job
-            scheduledJob = applicationScope.launch {
-                delay(delayMillis)
-                if (canPost()) {
-                    deliverNow(reminder, distanceUnit, timeZoneId)
-                }
-                synchronized(pendingLock) {
-                    if (pendingDelayedJobs[reminder.kind] === scheduledJob) {
-                        pendingDelayedJobs.remove(reminder.kind)
+        val token = Any()
+        val job = applicationScope.launch(start = CoroutineStart.LAZY) {
+            delay(delayMillis)
+            val allowed = canPost(reminder.kind)
+            synchronized(pendingLock) {
+                if (pendingDelayedJobs[reminder.kind]?.token === token) {
+                    pendingDelayedJobs.remove(reminder.kind)
+                    if (allowed) {
+                        deliverNow(reminder, distanceUnit, timeZoneId)
                     }
                 }
             }
-            pendingDelayedJobs[reminder.kind] = scheduledJob
         }
+        pendingDelayedJobs[reminder.kind] = PendingDelayedPost(token = token, job = job)
+        job.start()
     }
 
     private fun cancelDelayedJob(kind: HikeReminderKind) {
         synchronized(pendingLock) {
-            pendingDelayedJobs.remove(kind)?.cancel()
+            pendingDelayedJobs.remove(kind)?.job?.cancel()
+        }
+    }
+
+    private fun channelIdFor(kind: HikeReminderKind): String =
+        if (kind.urgency == HikeReminderUrgency.HIGH_SAFETY) CHANNEL_SAFETY_ID else CHANNEL_ACTIVITY_ID
+
+    private fun isChannelEnabled(channelId: String): Boolean {
+        ensureChannels()
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val channel = manager?.getNotificationChannel(channelId)
+        return if (channel == null) {
+            true
+        } else {
+            val groupBlocked = channel.group?.let { manager.getNotificationChannelGroup(it)?.isBlocked == true } == true
+            channel.importance != NotificationManager.IMPORTANCE_NONE && !groupBlocked
         }
     }
 
@@ -232,7 +263,7 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
     ): Notification {
         val formatted = HikeReminderFormatter.format(context, reminder, distanceUnit, timeZoneId)
         val isSafety = reminder.kind.urgency == HikeReminderUrgency.HIGH_SAFETY
-        val channelId = if (isSafety) CHANNEL_SAFETY_ID else CHANNEL_ACTIVITY_ID
+        val channelId = channelIdFor(reminder.kind)
         val priority = if (isSafety) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT
         val category = if (isSafety) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER
 

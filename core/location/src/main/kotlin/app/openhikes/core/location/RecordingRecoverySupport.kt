@@ -140,15 +140,7 @@ internal class RecordingRecoverySupport(
             recoveryState = RecordingRecoveryState.Resumed
         )
         val profile = runtime.applyEnergyProfile(isAutoPaused = false)
-        val serviceStarted = try {
-            serviceBridge.ensureStarted()
-            true
-        } catch (_: IllegalStateException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
-        if (serviceStarted) {
+        if (tryEnsureServiceStarted()) {
             val carriedElevation = normalized.lastOrNull { it.elevationMeters != null }?.elevationMeters
             runtime.elevationFilter.restart(elevationMeters = carriedElevation)
             motionFeed.start()
@@ -168,11 +160,15 @@ internal class RecordingRecoverySupport(
             }
             runtime.pendingResumeFlag = false
             runtime.lastAcceptedPoint = normalized.lastOrNull()
-            enterNeedsDecisionRecovery(session, normalized)
+            enterNeedsDecisionRecovery(session, normalized, serviceAlreadyRefused = true)
         }
     }
 
-    private fun enterNeedsDecisionRecovery(session: TrackJournalSession, normalized: List<RecordingPoint>) {
+    private fun enterNeedsDecisionRecovery(
+        session: TrackJournalSession,
+        normalized: List<RecordingPoint>,
+        serviceAlreadyRefused: Boolean = false
+    ) {
         val summary = RecordingRecoverySummary(
             startedAtEpochMillis = session.metadata.startedAtEpochMillis,
             lastUpdatedAtEpochMillis = session.metadata.lastUpdatedAtEpochMillis,
@@ -184,12 +180,27 @@ internal class RecordingRecoverySupport(
             recoveryState = RecordingRecoveryState.NeedsDecision(summary)
         )
         runtime.hasParkedPausedSensors = false
-        hikeReminderController.recordingDidPause(
-            anchor = normalized.lastOrNull()?.coordinate,
-            pausedAtEpochMillis = clock.now().toEpochMilli()
-        )
-        onParkPausedSensors()
         runtime.publishSnapshots()
+        val hasFineLocation = locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE
+        if (hasFineLocation && !serviceAlreadyRefused) {
+            hikeReminderController.recordingDidPause(
+                anchor = normalized.lastOrNull()?.coordinate,
+                pausedAtEpochMillis = clock.now().toEpochMilli()
+            )
+            if (hikeReminderController.isWatchingPausedRecording && !tryEnsureServiceStarted()) {
+                hikeReminderController.recordingDidEnd()
+            }
+        }
+        onParkPausedSensors()
+    }
+
+    private fun tryEnsureServiceStarted(): Boolean = try {
+        serviceBridge.ensureStarted()
+        true
+    } catch (_: IllegalStateException) {
+        false
+    } catch (_: SecurityException) {
+        false
     }
 
     private companion object {

@@ -137,6 +137,12 @@ data class WeatherDaylight(
 }
 
 /**
+ * Cached daylight reading for a walked trail paired with that snapshot's own IANA time zone ID,
+ * keeping dusk alerts in the trail's local clock even when the weather badge shows another place.
+ */
+data class WalkDaylight(val daylight: WeatherDaylight, val timeZoneId: String? = null)
+
+/**
  * Retention policy for hourly forecast entries.
  */
 object WeatherHourlyPolicy {

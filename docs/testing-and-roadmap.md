@@ -643,7 +643,8 @@ GitHub issues once created.)*
       `TrailWalkRecoverySupport` (paused walk movement reminders in either
       direction, off-trail notification + in-app `OffTrailQuestionDialog`
       parity, and pace-calibrated civil dusk warnings via
-      `WeatherRepository.daylightForWalk` + `forecastTimeZoneId`),
+      `WeatherRepository.daylightForWalk` returning `WalkDaylight` with the
+      matched snapshot’s time zone),
       `MainActivity.onStart()` foreground authorization reconciliation, and
       updated *Hike Reminders* summary copy & screenshot goldens in
       `:feature:settings` — verified with Tier 1/2 (`DuskWatchTest`,

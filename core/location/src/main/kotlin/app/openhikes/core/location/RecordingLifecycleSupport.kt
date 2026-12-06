@@ -175,7 +175,8 @@ internal class RecordingLifecycleSupport(
         runtime.hasParkedPausedSensors = true
         motionFeed.stop()
         barometerFeed.stop()
-        if (hikeReminderController.isWatchingPausedRecording) {
+        val hasFineLocation = locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE
+        if (hasFineLocation && hikeReminderController.isWatchingPausedRecording) {
             val watchProfile = RecordingEnergyProfile.PausedWatch
             if (runtime.stateFlow.value.energyProfile != watchProfile) {
                 runtime.stateFlow.value = runtime.stateFlow.value.copy(energyProfile = watchProfile)
