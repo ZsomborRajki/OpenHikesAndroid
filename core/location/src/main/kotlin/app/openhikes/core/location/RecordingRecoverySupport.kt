@@ -29,6 +29,8 @@ internal class RecordingRecoverySupport(
     private val barometerFeed: BarometerFeed,
     private val journal: TrackJournal,
     private val serviceBridge: RecordingServiceBridge,
+    private val hikeReminderController: HikeReminderController,
+    private val onParkPausedSensors: () -> Unit,
     private val finalizeSession: suspend (TrackJournalSession, String?) -> Result<Hike>
 ) {
     suspend fun recoverOpenSession(automaticallyResume: Boolean) {
@@ -181,6 +183,12 @@ internal class RecordingRecoverySupport(
             phase = RecordingPhase.PAUSED,
             recoveryState = RecordingRecoveryState.NeedsDecision(summary)
         )
+        runtime.hasParkedPausedSensors = false
+        hikeReminderController.recordingDidPause(
+            anchor = normalized.lastOrNull()?.coordinate,
+            pausedAtEpochMillis = clock.now().toEpochMilli()
+        )
+        onParkPausedSensors()
         runtime.publishSnapshots()
     }
 

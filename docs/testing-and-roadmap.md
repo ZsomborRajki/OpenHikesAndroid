@@ -611,3 +611,45 @@ GitHub issues once created.)*
       detent lowering to reveal the map — verified with Tier 1/2, Robolectric
       E2E journey (`UnifiedMapSearchJourneyTest`), and Compose screenshot tests
       (`MapSearchResultsScreenshotTest`).
+22. **Phase 21 — Hike Reminders & Dusk Warnings (Slice 21):**
+    - Pure-JVM hike reminder and safety warning domain in `:core:model`:
+      `HikeReminderPolicy`, `DuskWatch` (once-per-walk civil dusk crossing
+      `now < civilDusk && finishAt > civilDusk` with polar-summer & post-dusk
+      silence), `StillnessWatch` (15-minute running stillness pause suggestion),
+      `HikeReminderKind` / `HikeReminderUrgency` / `HikeReminderAction` /
+      `HikeReminderPayload` / `HikeReminder`, `HikeWarningState` (proposal,
+      commitment, dusk expiration, refused-post retraction, and independent
+      permission-free in-app off-trail departure watch), `OffTrailWatch.retractReport`,
+      and `PausedMovementWatch.spend` / `dropOwedReminder` / `refund` (replaying
+      subsequent samples and drops on refused notification delivery).
+    - Notification delivery, background actions, and unified reminder
+      orchestration in `:core:location`: dual-channel
+      `AndroidHikeReminderNotifier` (`openhikes_hike_safety_alerts` high
+      importance vs. `openhikes_hike_reminders` default importance, delayed
+      `LONG_AUTO_PAUSE` coroutine scheduling & cancellation, unit/locale/time-zone
+      `HikeReminderFormatter`), `HikeReminderActionHandler` & internal
+      `HikeReminderActionReceiver` executing background `Pause` / `Resume`
+      notification buttons without launching UI, and single-authority FIFO
+      `DefaultHikeReminderController` enforcing recording-over-walk precedence,
+      one-shot ON→OFF preference sweeps, foreground authorization reconciliation,
+      and refused-post refund/retraction; plus `FakeHikeReminderNotifier` in
+      `:core:testing-android` and Hilt test modules.
+    - Integrated into `DefaultRecordingController` / `RecordingLifecycleSupport`
+      / `RecordingAutoPauseSupport` / `RecordingRecoverySupport` (switching to
+      `RecordingEnergyProfile.PausedWatch` when paused with reminders active and
+      stopping GPS completely when disabled or permission-refused, 15-minute
+      stillness pause suggestion, and 30-minute long auto-pause reminder),
+      `DefaultTrailWalkController` / `TrailWalkRuntimeState` /
+      `TrailWalkRecoverySupport` (paused walk movement reminders in either
+      direction, off-trail notification + in-app `OffTrailQuestionDialog`
+      parity, and pace-calibrated civil dusk warnings via
+      `WeatherRepository.daylightForWalk` + `forecastTimeZoneId`),
+      `MainActivity.onStart()` foreground authorization reconciliation, and
+      updated *Hike Reminders* summary copy & screenshot goldens in
+      `:feature:settings` — verified with Tier 1/2 (`DuskWatchTest`,
+      `StillnessWatchTest`, `HikeReminderModelsTest`, `HikeWarningStateTest`,
+      `OffTrailWatchTest`, `DefaultHikeReminderControllerTest`,
+      `AndroidHikeReminderNotifierTest`, `HikeReminderActionHandlerTest`,
+      `RecordingRemindersIntegrationTest`, `TrailWalkRemindersIntegrationTest`),
+      Robolectric E2E journey (`HikeRemindersJourneyTest`), and Compose
+      screenshot tests.

@@ -9,6 +9,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.LocationFixPolicy
 import app.openhikes.core.model.RecordingDistanceAccumulator
+import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingFixPolicy
 import app.openhikes.core.model.RecordingFixWindow
@@ -44,6 +45,7 @@ internal class RecordingLifecycleSupport(
     private val journal: TrackJournal,
     private val journalQueue: SerialTaskQueue,
     private val serviceBridge: RecordingServiceBridge,
+    private val hikeReminderController: HikeReminderController,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
     suspend fun activateSessionIfPossible() {
@@ -81,7 +83,11 @@ internal class RecordingLifecycleSupport(
         val currentState = runtime.stateFlow.value
         when {
             currentState.phase == RecordingPhase.PAUSED -> {
-                if (autoPauseSupport.isAutoPaused) autoPauseSupport.observeWhilePaused(fix, receivedAtMillis)
+                if (autoPauseSupport.isAutoPaused) {
+                    autoPauseSupport.observeWhilePaused(fix, receivedAtMillis)
+                } else {
+                    hikeReminderController.recordingObserved(fix)
+                }
             }
             currentState.isCapturingFixes && runtime.fixWindow?.admits(fix.timestampEpochMillis) == true -> {
                 processLiveFix(fix, receivedAtMillis)
@@ -145,12 +151,14 @@ internal class RecordingLifecycleSupport(
         autoPauseSupport.reset()
         liveTrailMatcher.cancelLiveMatching(clearWindow = false)
         liveTrailMatcher.cancelPrefetches()
-        locationFeed.stopUpdates()
-        motionFeed.stop()
-        barometerFeed.stop()
         val pausedAtMillis = clock.now().toEpochMilli()
+        runtime.hasParkedPausedSensors = false
+        hikeReminderController.recordingDidPause(
+            anchor = runtime.lastAcceptedPoint?.coordinate,
+            pausedAtEpochMillis = pausedAtMillis
+        )
         runtime.stateFlow.value = current.copy(phase = RecordingPhase.PAUSED, isAutoPaused = false)
-        runtime.applyEnergyProfile(isAutoPaused = false)
+        parkPausedSensors()
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
         journalQueue.enqueue {
             try {
@@ -163,10 +171,38 @@ internal class RecordingLifecycleSupport(
         }
     }
 
+    fun parkPausedSensors() {
+        runtime.hasParkedPausedSensors = true
+        motionFeed.stop()
+        barometerFeed.stop()
+        if (hikeReminderController.isWatchingPausedRecording) {
+            val watchProfile = RecordingEnergyProfile.PausedWatch
+            if (runtime.stateFlow.value.energyProfile != watchProfile) {
+                runtime.stateFlow.value = runtime.stateFlow.value.copy(energyProfile = watchProfile)
+            }
+            if (locationFeed.activeProfile.value == null) {
+                locationFeed.startUpdates(watchProfile)
+            } else {
+                locationFeed.updateProfile(watchProfile)
+            }
+        } else {
+            locationFeed.stopUpdates()
+        }
+    }
+
+    fun stopWatchingPausedRecording() {
+        val current = runtime.stateFlow.value
+        if (current.phase == RecordingPhase.PAUSED && !current.isAutoPaused && runtime.hasParkedPausedSensors) {
+            parkPausedSensors()
+        }
+    }
+
     suspend fun resume() {
         val current = runtime.stateFlow.value
         if (current.phase == RecordingPhase.PAUSED) {
             autoPauseSupport.reset()
+            hikeReminderController.recordingDidResume()
+            runtime.hasParkedPausedSensors = false
             if (verifyFineLocationPermission(endOnFail = true)) {
                 val resumedAtMillis = try {
                     journalQueue.drain()
@@ -256,6 +292,7 @@ internal class RecordingLifecycleSupport(
         runtime.lastOfferedTitle = offeredTitle
         runtime.stateFlow.value = current.copy(phase = RecordingPhase.SAVING, isAutoPaused = false)
         autoPauseSupport.reset()
+        hikeReminderController.recordingDidEnd()
         liveTrailMatcher.cancelLiveMatching(clearWindow = false)
         liveTrailMatcher.cancelPrefetches()
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
@@ -297,6 +334,7 @@ internal class RecordingLifecycleSupport(
         runtime.startRequested = false
         val sessionId = runtime.stateFlow.value.sessionId
         autoPauseSupport.reset()
+        hikeReminderController.recordingDidEnd()
         liveTrailMatcher.cancelLiveMatching(clearWindow = true)
         liveTrailMatcher.cancelPrefetches()
         locationFeed.stopUpdates()
@@ -481,6 +519,10 @@ internal class RecordingLifecycleSupport(
     private fun keepAcceptedPoint(point: RecordingPoint) {
         val previousDistance = runtime.accumulator.distanceMeters
         runtime.accumulator.append(point)
+        hikeReminderController.recordingObservedStillness(
+            isStationary = runtime.accumulator.isStationary,
+            atEpochMillis = clock.now().toEpochMilli()
+        )
         val distanceDelta = (runtime.accumulator.distanceMeters - previousDistance).coerceAtLeast(0.0)
         runtime.lastAcceptedPoint = point
         runtime.recordRecentPoint(point)

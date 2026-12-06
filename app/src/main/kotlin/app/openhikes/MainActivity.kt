@@ -13,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingForegroundService
@@ -53,6 +54,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var hikeReminderController: HikeReminderController
 
     @Inject
     lateinit var vectorTileArchivesManager: VectorTileArchivesManager
@@ -97,6 +101,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         trailWalkController.onAppForegrounded()
+        hikeReminderController.onAppForegrounded()
         lifecycleScope.launch {
             vectorTileArchivesManager.refresh()
         }

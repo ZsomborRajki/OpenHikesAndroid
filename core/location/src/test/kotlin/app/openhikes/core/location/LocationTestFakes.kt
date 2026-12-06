@@ -5,13 +5,17 @@ import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ExportedGpx
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
 import app.openhikes.core.model.HikeMapRoute
+import app.openhikes.core.model.HikeReminder
+import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.PreparedRecording
@@ -27,6 +31,9 @@ import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WeatherAlertSession
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherDaylight
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -161,16 +168,102 @@ internal class LocalFakeNotificationPoster @Inject constructor() : NotificationP
     override fun cancel(notificationId: Int) = Unit
 }
 
-internal class LocalFakeUserSettingsRepository : UserSettingsRepository {
-    private val state = MutableStateFlow(UserSettings())
+internal class LocalFakeHikeReminderNotifier(var isAuthorized: Boolean = true) : HikeReminderNotifier {
+    data class PostedRecord(val reminder: HikeReminder, val distanceUnit: DistanceUnit, val timeZoneId: String?)
+
+    private val lock = Any()
+    var canPostGate: CompletableDeferred<Unit>? = null
+    var postGate: CompletableDeferred<Unit>? = null
+    var canPostChecks: Int = 0
+        private set
+    var refuseNextPosts: Int = 0
+    var refusedPosts: Int = 0
+        private set
+    private val postedList = ArrayList<PostedRecord>()
+    private val withdrawnList = ArrayList<HikeReminderKind>()
+
+    val posted: List<PostedRecord>
+        get() = synchronized(lock) { postedList.toList() }
+
+    val postedReminders: List<HikeReminder>
+        get() = synchronized(lock) { postedList.map { it.reminder } }
+
+    val postedKinds: List<HikeReminderKind>
+        get() = synchronized(lock) { postedList.map { it.reminder.kind } }
+
+    val withdrawn: List<HikeReminderKind>
+        get() = synchronized(lock) { withdrawnList.toList() }
+
+    override suspend fun canPost(): Boolean {
+        synchronized(lock) { canPostChecks += 1 }
+        canPostGate?.await()
+        return isAuthorized
+    }
+
+    override suspend fun post(reminder: HikeReminder, distanceUnit: DistanceUnit, timeZoneId: String?): Boolean {
+        postGate?.await()
+        return synchronized(lock) {
+            when {
+                !isAuthorized -> false
+                refuseNextPosts > 0 -> {
+                    refuseNextPosts -= 1
+                    refusedPosts += 1
+                    false
+                }
+                else -> {
+                    postedList.add(PostedRecord(reminder, distanceUnit, timeZoneId))
+                    true
+                }
+            }
+        }
+    }
+
+    override fun withdraw(kind: HikeReminderKind) {
+        synchronized(lock) { withdrawnList.add(kind) }
+    }
+}
+
+internal class LocalFakeWeatherRepository : WeatherRepository {
+    val badgeFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
+    val cityFlow = MutableStateFlow<String?>(null)
+    val timeZoneFlow = MutableStateFlow<String?>(null)
+    var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WeatherDaylight? = { _, _ -> null }
+
+    override val badgeState: StateFlow<WeatherBadgeState> = badgeFlow.asStateFlow()
+    override val resolvedCityName: StateFlow<String?> = cityFlow.asStateFlow()
+    override val forecastTimeZoneId: StateFlow<String?> = timeZoneFlow.asStateFlow()
+
+    override fun start() = Unit
+    override fun pinToHiker(coordinate: GeoCoordinate?) = Unit
+    override fun unpinFromHiker() = Unit
+    override fun focusOnTrail(hikeId: HikeId, name: String, coordinates: List<GeoCoordinate>) = Unit
+    override fun focusOnPlace(coordinate: GeoCoordinate, name: String) = Unit
+    override fun defaultToHiker(coordinate: GeoCoordinate) = Unit
+    override fun hikerMoved(coordinate: GeoCoordinate) = Unit
+    override fun focusOnHiker(coordinate: GeoCoordinate) = Unit
+    override fun updateAlertSession(session: WeatherAlertSession) = Unit
+    override fun refreshNow() = Unit
+    override suspend fun resolvePlaceForCurrentSubject() = Unit
+    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WeatherDaylight? =
+        walkDaylightProvider(hikeId, coordinate)
+}
+
+internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSettings()) : UserSettingsRepository {
+    private val state = MutableStateFlow(initial)
     override val userSettings: Flow<UserSettings> = state.asStateFlow()
-    override suspend fun setDistanceUnit(unit: DistanceUnit) = Unit
+    override suspend fun setDistanceUnit(unit: DistanceUnit) {
+        state.update { it.copy(distanceUnit = unit) }
+    }
+
     override suspend fun setShowsHikingRoutes(enabled: Boolean) = Unit
     override suspend fun setAutoPauseEnabled(enabled: Boolean) {
         state.update { it.copy(autoPauseEnabled = enabled) }
     }
 
-    override suspend fun setHikeRemindersEnabled(enabled: Boolean) = Unit
+    override suspend fun setHikeRemindersEnabled(enabled: Boolean) {
+        state.update { it.copy(hikeRemindersEnabled = enabled) }
+    }
+
     override suspend fun setLiveUpdatesEnabled(enabled: Boolean) = Unit
     override suspend fun setKeepScreenAwake(enabled: Boolean) = Unit
     override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) = Unit

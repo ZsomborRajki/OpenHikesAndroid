@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -11,7 +12,6 @@ import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.OffTrailPolicy
-import app.openhikes.core.model.OffTrailWatch
 import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
@@ -27,12 +27,14 @@ import kotlin.math.roundToInt
  * Internal mutable state and pure fix-processing support owned under [DefaultTrailWalkController]'s
  * mutex so each fix is evaluated sequentially without overlapping writes or races.
  */
-@Suppress("TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions")
 internal class TrailWalkRuntimeState(
     private val hikeRepository: HikeRepository,
+    private val weatherRepository: WeatherRepository,
     private val locationFeed: LocationFeed,
     private val notificationController: LiveUpdateNotificationController,
     private val serviceBridge: RecordingServiceBridge,
+    private val hikeReminderController: HikeReminderController,
     private val junctionVoice: JunctionVoice,
     private val isRecordingActive: () -> Boolean
 ) {
@@ -43,8 +45,8 @@ internal class TrailWalkRuntimeState(
     var foregroundProfile: RouteProfile? = null
     var pendingStart: PendingWalkStart? = null
     val endedHikeIds: MutableSet<HikeId> = HashSet()
-    var offTrailWatch: OffTrailWatch = OffTrailWatch()
     var junctionAnnouncer: JunctionAnnouncer? = null
+    var suppressAsyncOffTrailCallback: Boolean = false
     var isJunctionFeedParked: Boolean = false
     var lastPersistedAtMillis: Long? = null
     var lastPersistedRecord: TrailWalkRecord? = null
@@ -124,17 +126,30 @@ internal class TrailWalkRuntimeState(
             ownsLocationUpdates = false
             return
         }
-        val hasFinePermission = locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE
-        val wantsUpdates = activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
-            foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true
-        val needsUpdates = hasFinePermission && wantsUpdates
-        val feedStopped = locationFeed.activeProfile.value == null
-        if (needsUpdates && (!ownsLocationUpdates || feedStopped)) {
-            locationFeed.startUpdates(RecordingEnergyProfile.Precise)
+        val desiredProfile = desiredLocationProfile()
+        if (desiredProfile != null) {
+            val currentProfile = locationFeed.activeProfile.value
+            if (!ownsLocationUpdates || currentProfile == null) {
+                locationFeed.startUpdates(desiredProfile)
+            } else if (currentProfile != desiredProfile) {
+                locationFeed.updateProfile(desiredProfile)
+            }
             ownsLocationUpdates = true
-        } else if (!needsUpdates && ownsLocationUpdates) {
+        } else if (ownsLocationUpdates) {
             locationFeed.stopUpdates()
             ownsLocationUpdates = false
+        }
+    }
+
+    private fun desiredLocationProfile(): RecordingEnergyProfile? {
+        if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
+        val wantsPrecise = activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
+            foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true
+        val wantsPausedWatch = activeRecord?.phase == TrailWalkPhase.PAUSED && hikeRemindersEnabled
+        return when {
+            wantsPrecise -> RecordingEnergyProfile.Precise
+            wantsPausedWatch -> RecordingEnergyProfile.PausedWatch
+            else -> null
         }
     }
 
@@ -176,11 +191,24 @@ internal class TrailWalkRuntimeState(
         endedHikeIds.remove(hike.id)
         pendingStart = null
         lastEndedWalk = null
-        offTrailWatch = OffTrailWatch()
         offTrailQuestion = null
         lastJunctionCue = null
         isJunctionFeedParked = false
         lastIsOnRoute = true
+    }
+
+    fun syncWalkPauseReminder(record: TrailWalkRecord, hike: Hike?) {
+        if (record.phase == TrailWalkPhase.PAUSED) {
+            offTrailQuestion = null
+            hikeReminderController.walkDidPause(
+                hikeId = HikeId(record.hikeId),
+                trailTitle = hike?.displayTitle.orEmpty(),
+                anchorDistanceMeters = record.lastFollowedDistanceMeters ?: record.coverage.furthestDistanceMeters,
+                pausedAtEpochMillis = record.phaseChangedAtEpochMillis
+            )
+        } else {
+            hikeReminderController.walkDidResumeOrEnd()
+        }
     }
 
     suspend fun finishWalk(reason: TrailWalkEndReason, nowEpochMillis: Long): TrailWalkEnd {
@@ -194,6 +222,8 @@ internal class TrailWalkRuntimeState(
             val saved = result.getOrNull()
             val endedId = HikeId(closing.hikeId)
             clearActiveWalkState()
+            hikeReminderController.walkDidResumeOrEnd()
+            hikeReminderController.walkDidStopFollowing()
             if (reason != TrailWalkEndReason.ABANDONED) {
                 endedHikeIds.add(endedId)
             }
@@ -217,7 +247,6 @@ internal class TrailWalkRuntimeState(
         lastPersistedRecord = null
         startNotice = null
         offTrailQuestion = null
-        offTrailWatch = OffTrailWatch()
         junctionAnnouncer = null
         isJunctionFeedParked = false
         lastJunctionCue = null
@@ -255,17 +284,24 @@ internal class TrailWalkRuntimeState(
         if (record.phase != TrailWalkPhase.FOLLOWING) return
         val onTrail = offRouteMeters <= RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
         lastIsOnRoute = onTrail
-        if (hikeRemindersEnabled) {
-            val (nextWatch, fired) = offTrailWatch.observe(offRouteMeters, nowEpochMillis)
-            offTrailWatch = nextWatch
-            if (fired) {
-                offTrailQuestion = OffTrailQuestion(
-                    hikeId = HikeId(record.hikeId),
-                    trailTitle = walkedHike?.displayTitle.orEmpty()
-                )
-            } else if (!nextWatch.isOffTrail && offTrailQuestion != null) {
-                offTrailQuestion = null
-            }
+        val questionUpdate = try {
+            suppressAsyncOffTrailCallback = true
+            hikeReminderController.walkObservedOffTrail(
+                offRouteMeters = offRouteMeters,
+                hikeId = HikeId(record.hikeId),
+                trailTitle = walkedHike?.displayTitle.orEmpty(),
+                atEpochMillis = nowEpochMillis
+            )
+        } finally {
+            suppressAsyncOffTrailCallback = false
+        }
+        when (questionUpdate) {
+            true -> offTrailQuestion = OffTrailQuestion(
+                hikeId = HikeId(record.hikeId),
+                trailTitle = walkedHike?.displayTitle.orEmpty()
+            )
+            false -> offTrailQuestion = null
+            null -> Unit
         }
         evaluateJunctionCue(distanceAlongRoute, offRouteMeters, onTrail, fix)
     }
@@ -345,6 +381,10 @@ internal class TrailWalkRuntimeState(
         return if (current.phase == TrailWalkPhase.PAUSED) {
             val updated = current.copy(lastMatchedAtEpochMillis = matchedAt)
             activeRecord = updated
+            hikeReminderController.walkObservedPausedProgress(
+                distanceAlongRouteMeters = distanceAlongRoute,
+                atEpochMillis = matchedAt
+            )
             persistIfDue(updated, nowEpochMillis)
             false
         } else {
@@ -358,11 +398,34 @@ internal class TrailWalkRuntimeState(
             val completed = updated.reachesEnd(distanceAlongRoute) &&
                 finishWalk(TrailWalkEndReason.REACHED_END, nowEpochMillis) !is TrailWalkEnd.Refused
             if (!completed) {
+                estimateFinishForDusk(updated, distanceAlongRoute, nowEpochMillis)
                 publishLiveUpdate(nowEpochMillis)
                 persistIfDue(updated, nowEpochMillis)
             }
             completed
         }
+    }
+
+    private fun estimateFinishForDusk(record: TrailWalkRecord, distanceAlongRoute: Double, nowEpochMillis: Long) {
+        val profile = walkedProfile ?: return
+        val secondsLeft = WalkTimeLeft.seconds(
+            profile = profile,
+            positionMeters = distanceAlongRoute,
+            coverage = record.coverage,
+            activeSeconds = record.activeSeconds(nowEpochMillis)
+        ) ?: return
+        val finishAt = nowEpochMillis + (secondsLeft * MILLIS_PER_SECOND).toLong()
+        val hikeId = HikeId(record.hikeId)
+        val coordinate = profile.coordinateAt(distanceAlongRoute)
+        val daylight = weatherRepository.daylightForWalk(hikeId, coordinate)
+        hikeReminderController.walkFinishEstimated(
+            finishAtEpochMillis = finishAt,
+            civilDuskEpochMillis = daylight?.civilDuskEpochMillis,
+            hikeId = hikeId,
+            trailTitle = walkedHike?.displayTitle.orEmpty(),
+            atEpochMillis = nowEpochMillis,
+            timeZoneId = weatherRepository.forecastTimeZoneId.value
+        )
     }
 
     fun advancePendingAutoStart(

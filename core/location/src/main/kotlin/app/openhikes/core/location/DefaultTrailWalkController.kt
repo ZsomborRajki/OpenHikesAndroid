@@ -4,8 +4,10 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeReminderPolicy
 import app.openhikes.core.model.JunctionAnnouncer
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.LocationFixPolicy
@@ -40,10 +42,12 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val clock: OpenHikesClock,
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
+    weatherRepository: WeatherRepository,
     private val locationFeed: LocationFeed,
     private val recordingController: RecordingController,
     private val notificationController: LiveUpdateNotificationController,
     private val serviceBridge: RecordingServiceBridge,
+    private val hikeReminderController: HikeReminderController,
     private val junctionProvider: TrailJunctionProvider,
     private val junctionVoice: JunctionVoice,
     @ApplicationScope private val applicationScope: CoroutineScope
@@ -52,11 +56,20 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val runtime = TrailWalkRuntimeState(
         hikeRepository = hikeRepository,
+        weatherRepository = weatherRepository,
         locationFeed = locationFeed,
         notificationController = notificationController,
         serviceBridge = serviceBridge,
+        hikeReminderController = hikeReminderController,
         junctionVoice = junctionVoice,
         isRecordingActive = { recordingController.state.value.isActive }
+    )
+    private val recoverySupport = TrailWalkRecoverySupport(
+        clock = clock,
+        hikeRepository = hikeRepository,
+        runtime = runtime,
+        syncJunctionGuide = { syncJunctionGuideLocked() },
+        publishFlows = { now -> publishFlowsLocked(now) }
     )
     private val sessionStateFlow = MutableStateFlow(TrailWalkSessionState())
     private val progressStateFlow = MutableStateFlow(TrailWalkProgressState())
@@ -66,6 +79,24 @@ internal class DefaultTrailWalkController @Inject constructor(
     override val progressState: StateFlow<TrailWalkProgressState> = progressStateFlow.asStateFlow()
 
     init {
+        hikeReminderController.onOffTrailQuestionChanged = { isAsked ->
+            if (!runtime.suppressAsyncOffTrailCallback) {
+                applicationScope.launch {
+                    mutex.withLock {
+                        val record = runtime.activeRecord
+                        runtime.offTrailQuestion = if (isAsked && record?.phase == TrailWalkPhase.FOLLOWING) {
+                            OffTrailQuestion(
+                                hikeId = HikeId(record.hikeId),
+                                trailTitle = runtime.walkedHike?.displayTitle.orEmpty()
+                            )
+                        } else {
+                            null
+                        }
+                        publishFlowsLocked(clock.now().toEpochMilli())
+                    }
+                }
+            }
+        }
         applicationScope.launch {
             locationFeed.fixes.collect { fix ->
                 mutex.withLock { handleIncomingFix(fix) }
@@ -75,9 +106,13 @@ internal class DefaultTrailWalkController @Inject constructor(
             userSettingsRepository.userSettings.collect { settings ->
                 mutex.withLock {
                     runtime.distanceUnit = settings.distanceUnit
+                    val remindersChanged = runtime.hikeRemindersEnabled != settings.hikeRemindersEnabled
                     runtime.hikeRemindersEnabled = settings.hikeRemindersEnabled
                     val changed = runtime.isJunctionWarningsEnabled != settings.junctionWarningsEnabled
                     runtime.isJunctionWarningsEnabled = settings.junctionWarningsEnabled
+                    if (remindersChanged) {
+                        runtime.syncLocationFeed()
+                    }
                     if (changed) {
                         syncJunctionGuideLocked()
                         publishFlowsLocked(clock.now().toEpochMilli())
@@ -110,82 +145,8 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     override suspend fun restoreAtLaunch() = withContext(engineContext) {
         mutex.withLock {
-            val now = clock.now().toEpochMilli()
-            val openWalks = hikeRepository.getOpenWalksInProgress().getOrNull().orEmpty()
-            val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis } ?: return@withLock
-            val alreadyFinished = hikeRepository.observeWalk(newest.durableWalkId).first()
-            if (alreadyFinished != null) {
-                hikeRepository.saveWalkInProgress(HikeId(newest.hikeId), null)
-                return@withLock
-            }
-            val hike = hikeRepository.observeHike(HikeId(newest.hikeId)).first()
-            if (hike == null) {
-                hikeRepository.saveWalkInProgress(HikeId(newest.hikeId), null)
-                return@withLock
-            }
-            val profile = RouteProfile.from(hike.route)
-            when {
-                newest.isStaleAtLaunch(now) -> finishRestoredWalkLocked(
-                    record = newest,
-                    hike = hike,
-                    profile = profile,
-                    reason = TrailWalkEndReason.ABANDONED,
-                    now = now
-                )
-                !newest.isAlong(hike.route) -> finishRestoredWalkLocked(
-                    record = newest,
-                    hike = hike,
-                    profile = profile,
-                    reason = TrailWalkEndReason.ROUTE_CHANGED,
-                    now = now
-                )
-                else -> restoreLiveWalkLocked(newest, hike, profile, now)
-            }
-            publishFlowsLocked(now)
+            recoverySupport.restoreAtLaunchLocked()
         }
-    }
-
-    private suspend fun finishRestoredWalkLocked(
-        record: TrailWalkRecord,
-        hike: Hike,
-        profile: RouteProfile,
-        reason: TrailWalkEndReason,
-        now: Long
-    ) {
-        runtime.adoptWalk(record, hike, profile)
-        runtime.finishWalk(reason, now)
-    }
-
-    private suspend fun restoreLiveWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
-        when {
-            record.phase != TrailWalkPhase.FOLLOWING -> {
-                runtime.adoptWalk(record, hike, profile)
-                publishFlowsLocked(now)
-                runtime.publishLiveUpdate(now)
-                runtime.syncLocationFeed()
-            }
-            !runtime.verifyFineLocationPermission() -> pauseRestoredWalkLocked(record, hike, profile, now)
-            else -> {
-                runtime.adoptWalk(record, hike, profile)
-                publishFlowsLocked(now)
-                runtime.publishLiveUpdate(now)
-                if (runtime.tryEnsureServiceStarted()) {
-                    runtime.syncLocationFeed()
-                    syncJunctionGuideLocked()
-                } else {
-                    pauseRestoredWalkLocked(record, hike, profile, now)
-                }
-            }
-        }
-    }
-
-    private suspend fun pauseRestoredWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
-        val paused = record.pausedAt(now)
-        runtime.adoptWalk(paused, hike, profile)
-        runtime.persistMilestone(paused, now)
-        publishFlowsLocked(now)
-        runtime.publishLiveUpdate(now)
-        runtime.syncLocationFeed()
     }
 
     override fun attachForegroundHike(hike: Hike, profile: RouteProfile) {
@@ -261,7 +222,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             val paused = current.pausedAt(now)
             if (!runtime.persistMilestone(paused, now)) return@withLock false
             runtime.activeRecord = paused
-            runtime.offTrailQuestion = null
+            runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
             runtime.publishLiveUpdate(now)
             runtime.syncLocationFeed()
             syncJunctionGuideLocked()
@@ -290,6 +251,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         val resumed = current.resumedAt(now)
         if (!runtime.persistMilestone(resumed, now)) return false
         runtime.activeRecord = resumed
+        runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
         return if (runtime.tryEnsureServiceStarted()) {
@@ -299,6 +261,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         } else {
             runtime.activeRecord = current
             runtime.persistMilestone(current, now)
+            runtime.syncWalkPauseReminder(current, runtime.walkedHike)
             runtime.publishLiveUpdate(now)
             runtime.syncLocationFeed()
             publishFlowsLocked(now)
@@ -350,6 +313,8 @@ internal class DefaultTrailWalkController @Inject constructor(
                 }
                 if (runtime.activeRecord?.hikeId == hikeId.value) {
                     runtime.clearActiveWalkState()
+                    hikeReminderController.walkDidResumeOrEnd()
+                    hikeReminderController.walkDidStopFollowing()
                     cancelJunctionGuideLocked()
                     notificationController.endFollowing()
                     if (!recordingController.state.value.isActive) {
@@ -456,10 +421,15 @@ internal class DefaultTrailWalkController @Inject constructor(
     private suspend fun handleIncomingFix(fix: LocationFix) {
         val now = clock.now().toEpochMilli()
         endIfAbandonedLocked(now)
+        val maxAccuracy = if (runtime.activeRecord?.phase == TrailWalkPhase.PAUSED) {
+            HikeReminderPolicy.MAXIMUM_FIX_ACCURACY_METERS
+        } else {
+            RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS
+        }
         val accepted = LocationFixPolicy.accepts(
             fix = fix,
             maximumAgeSeconds = LocationFixPolicy.FOREGROUND_MAXIMUM_AGE_SECONDS,
-            maximumHorizontalAccuracyMeters = RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS,
+            maximumHorizontalAccuracyMeters = maxAccuracy,
             nowEpochMillis = now
         )
         if (!accepted) {
@@ -565,11 +535,14 @@ internal class DefaultTrailWalkController @Inject constructor(
         now: Long
     ): Boolean {
         runtime.adoptWalk(record, hike, profile)
+        runtime.syncWalkPauseReminder(record, hike)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
         if (!runtime.tryEnsureServiceStarted()) {
             runtime.clearActiveWalkState()
+            hikeReminderController.walkDidResumeOrEnd()
+            hikeReminderController.walkDidStopFollowing()
             notificationController.endFollowing()
             runtime.syncLocationFeed()
             publishFlowsLocked(now)

@@ -12,7 +12,7 @@
     <string name="settings_auto_pause_title">Auto-Pause</string>
     <string name="settings_auto_pause_summary">Pauses a recording when you stop for five minutes, and resumes when you walk on.</string>
     <string name="settings_hike_reminders_title">Hike Reminders</string>
-    <string name="settings_hike_reminders_summary">Notifies you when you set off while paused, stay stopped, or drift off the trail.</string>
+    <string name="settings_hike_reminders_summary">Notifies you when you set off while a hike is paused, stop for 15 minutes while recording or 30 minutes on Auto-Pause, leave the trail you’re following, or may finish after dark.</string>
     <string name="settings_live_updates_title">Live Updates</string>
     <string name="settings_live_updates_summary">Shows distance, elapsed time, and trail progress as an ongoing notification while recording or following.</string>
     <string name="settings_keep_screen_awake_title">Keep the Screen On</string>

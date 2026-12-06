@@ -6,7 +6,9 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
+import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingEnergyReason
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
@@ -115,7 +117,12 @@ class DefaultRecordingControllerTest {
 
             harness.controller.pause()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
-            assertThat(harness.locationFeed.stopCount).isEqualTo(1)
+            assertThat(harness.locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+
+            // Turning Hike Reminders off mid-pause stops paused GPS updates completely.
+            harness.userSettingsRepository.setHikeRemindersEnabled(false)
+            assertThat(harness.locationFeed.activeProfile.value).isNull()
+            assertThat(harness.locationFeed.stopCount).isAtLeast(1)
 
             harness.clock.advanceBy(Duration.ofMinutes(2))
             harness.controller.resume()
@@ -162,7 +169,8 @@ class DefaultRecordingControllerTest {
             harness.controller.pause()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
             assertThat(harness.controller.state.value.isAutoPaused).isFalse()
-            assertThat(harness.locationFeed.activeProfile.value).isNull()
+            assertThat(harness.locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+            assertThat(harness.reminderNotifier.withdrawn).contains(HikeReminderKind.LONG_AUTO_PAUSE)
         } finally {
             harness.scope.cancel()
         }
@@ -569,33 +577,29 @@ class DefaultRecordingControllerTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false)
     ): Harness {
         val clock = TestClock()
-        val baseContext: CoroutineContext = if (exceptionHandler != null) {
-            SupervisorJob() + dispatcher + exceptionHandler
-        } else {
-            SupervisorJob() + dispatcher
-        }
+        val baseContext: CoroutineContext = exceptionHandler?.let { SupervisorJob() + dispatcher + it }
+            ?: (SupervisorJob() + dispatcher)
         val scope = CoroutineScope(baseContext)
         val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
         val locationFeed = LocalFakeLocationFeed()
-        val motionFeed = LocalFakeMotionFeed()
         val barometerFeed = LocalFakeBarometerFeed()
-        val distanceEvidenceSource = LocalFakeDistanceEvidenceSource()
         val powerMonitor = LocalFakeDevicePowerMonitor()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
         val hikeRepository = LocalFakeHikeRepository()
-        val poster = LocalFakeNotificationPoster()
+        val serviceBridge = LocalFakeServiceBridge()
+        val reminderNotifier = LocalFakeHikeReminderNotifier()
+        val reminderController = DefaultHikeReminderController(reminderNotifier, userSettingsRepository, clock, scope)
         val notificationController = LiveUpdateNotificationController(
             builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
-            poster = poster,
+            poster = LocalFakeNotificationPoster(),
             clock = clock
         )
-        val serviceBridge = LocalFakeServiceBridge()
         val controller = DefaultRecordingController(
             clock = clock,
             locationFeed = locationFeed,
-            motionFeed = motionFeed,
+            motionFeed = LocalFakeMotionFeed(),
             barometerFeed = barometerFeed,
-            distanceEvidenceSource = distanceEvidenceSource,
+            distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
             trailGraphProvider = trailGraphProvider,
             powerMonitor = powerMonitor,
             userSettingsRepository = userSettingsRepository,
@@ -603,20 +607,14 @@ class DefaultRecordingControllerTest {
             journal = journal,
             notificationController = notificationController,
             serviceBridge = serviceBridge,
+            hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )
         return Harness(
-            clock = clock,
-            journal = journal,
-            locationFeed = locationFeed,
-            barometerFeed = barometerFeed,
-            powerMonitor = powerMonitor,
-            hikeRepository = hikeRepository,
-            serviceBridge = serviceBridge,
-            scope = scope,
-            controller = controller
+            clock, journal, locationFeed, barometerFeed, powerMonitor, userSettingsRepository,
+            hikeRepository, serviceBridge, reminderNotifier, reminderController, scope, controller
         )
     }
 
@@ -650,8 +648,11 @@ class DefaultRecordingControllerTest {
         val locationFeed: LocalFakeLocationFeed,
         val barometerFeed: LocalFakeBarometerFeed,
         val powerMonitor: LocalFakeDevicePowerMonitor,
+        val userSettingsRepository: LocalFakeUserSettingsRepository,
         val hikeRepository: LocalFakeHikeRepository,
         val serviceBridge: LocalFakeServiceBridge,
+        val reminderNotifier: LocalFakeHikeReminderNotifier,
+        val reminderController: DefaultHikeReminderController,
         val scope: CoroutineScope,
         val controller: DefaultRecordingController
     )

@@ -32,11 +32,12 @@ internal class RecordingAutoPauseSupport(
     private val clock: OpenHikesClock,
     private val journal: TrackJournal,
     private val journalQueue: SerialTaskQueue,
-    private val locationFeed: LocationFeed,
     private val userSettingsRepository: UserSettingsRepository,
     private val launchConfigHolder: LaunchConfigHolder,
+    private val hikeReminderController: HikeReminderController,
     private val scope: CoroutineScope,
     private val onReplayFix: suspend (LocationFix, Long) -> Unit,
+    private val onParkPausedSensors: () -> Unit,
     private val onLiveRebuilt: (List<RecordingPoint>) -> Unit = {}
 ) {
     private data class HeldFix(val fix: LocationFix, val receivedAtMillis: Long)
@@ -115,9 +116,13 @@ internal class RecordingAutoPauseSupport(
     fun takeOverAsManualPause() {
         if (!isAutoPaused) return
         reset()
-        locationFeed.stopUpdates()
+        runtime.hasParkedPausedSensors = false
+        hikeReminderController.recordingDidPause(
+            anchor = runtime.lastAcceptedPoint?.coordinate,
+            pausedAtEpochMillis = clock.now().toEpochMilli()
+        )
         runtime.stateFlow.value = runtime.stateFlow.value.copy(isAutoPaused = false)
-        runtime.applyEnergyProfile(isAutoPaused = false)
+        onParkPausedSensors()
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
     }
 
@@ -194,6 +199,7 @@ internal class RecordingAutoPauseSupport(
         )
         runtime.applyEnergyProfile(isAutoPaused = true)
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
+        hikeReminderController.recordingDidAutoPause(stoppedAtMillis)
         journalQueue.enqueue {
             try {
                 journal.pauseDiscardingPointsAfter(
@@ -252,6 +258,7 @@ internal class RecordingAutoPauseSupport(
             phase = nextPhase,
             isAutoPaused = false
         )
+        hikeReminderController.recordingAutoPauseDidEnd()
         runtime.applyEnergyProfile(isAutoPaused = false)
         journalQueue.enqueue {
             try {
