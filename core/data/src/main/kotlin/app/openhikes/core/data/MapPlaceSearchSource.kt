@@ -27,21 +27,78 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal interface ForwardGeocoderBackend {
+    fun isPresent(): Boolean
+
+    fun lookup(
+        context: Context,
+        locale: Locale,
+        query: String,
+        maxResults: Int,
+        bounds: GeoBoundingBox?,
+        listener: Geocoder.GeocodeListener
+    )
+}
+
+internal object PlatformForwardGeocoderBackend : ForwardGeocoderBackend {
+    override fun isPresent(): Boolean = Geocoder.isPresent()
+
+    override fun lookup(
+        context: Context,
+        locale: Locale,
+        query: String,
+        maxResults: Int,
+        bounds: GeoBoundingBox?,
+        listener: Geocoder.GeocodeListener
+    ) {
+        val geocoder = Geocoder(context, locale)
+        if (bounds != null && !bounds.isSinglePoint) {
+            geocoder.getFromLocationName(
+                query,
+                maxResults,
+                bounds.southLat,
+                bounds.westLon,
+                bounds.northLat,
+                bounds.eastLon,
+                listener
+            )
+        } else {
+            geocoder.getFromLocationName(query, maxResults, listener)
+        }
+    }
+}
 
 /**
  * Android [Geocoder]-backed [MapPlaceSearchSource] honoring [TileNetworkPolicy], biasing lookups
  * to the settled map viewport with a global fallback so distant exact matches remain reachable.
  */
 @Singleton
-internal class AndroidMapPlaceSearchSource @Inject constructor(
-    @ApplicationContext private val context: Context,
+internal class AndroidMapPlaceSearchSource internal constructor(
+    private val context: Context,
     private val tileNetworkPolicy: TileNetworkPolicy,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    private val ioDispatcher: CoroutineDispatcher,
+    private val requestTimeoutMillis: Long = DEFAULT_REQUEST_TIMEOUT_MILLIS,
+    private val geocoderBackend: ForwardGeocoderBackend = PlatformForwardGeocoderBackend
 ) : MapPlaceSearchSource {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        tileNetworkPolicy: TileNetworkPolicy,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(
+        context = context,
+        tileNetworkPolicy = tileNetworkPolicy,
+        ioDispatcher = ioDispatcher,
+        requestTimeoutMillis = DEFAULT_REQUEST_TIMEOUT_MILLIS,
+        geocoderBackend = PlatformForwardGeocoderBackend
+    )
+
     override suspend fun suggest(query: String, biasRegion: CommunityMapRegion?): List<MapPlaceSuggestion> {
         val trimmed = query.trim()
         val canQuery = trimmed.isNotEmpty() &&
-            Geocoder.isPresent() &&
+            geocoderBackend.isPresent() &&
             tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
         if (!canQuery) return emptyList()
         return withContext(ioDispatcher) {
@@ -58,7 +115,8 @@ internal class AndroidMapPlaceSearchSource @Inject constructor(
             trimmed.isEmpty() -> MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.NO_RESULTS))
             !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed ->
                 MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE))
-            !Geocoder.isPresent() -> MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.UNAVAILABLE))
+            !geocoderBackend.isPresent() ->
+                MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.UNAVAILABLE))
             else -> withContext(ioDispatcher) {
                 when (val outcome = runForwardSearch(trimmed, biasRegion, MAX_RESOLVE_RESULTS)) {
                     is ForwardOutcome.Results -> outcome.places.firstOrNull()?.let { MapSearchResult.Found(it) }
@@ -74,9 +132,9 @@ internal class AndroidMapPlaceSearchSource @Inject constructor(
         biasRegion: CommunityMapRegion?,
         maxResults: Int
     ): ForwardOutcome {
-        val geocoder = Geocoder(context, Locale.getDefault())
+        val locale = Locale.getDefault()
         val biasBounds = biasRegion?.let(::toGeocoderBounds)
-        val firstPass = queryForward(geocoder, query, biasBounds, maxResults)
+        val firstPass = queryForward(locale, query, biasBounds, maxResults)
         return when (firstPass) {
             is ForwardOutcome.Error -> firstPass
             is ForwardOutcome.Results -> if (firstPass.places.isNotEmpty() || biasBounds == null) {
@@ -84,48 +142,45 @@ internal class AndroidMapPlaceSearchSource @Inject constructor(
             } else {
                 // Global fallback mirrors iOS `.default` regionPriority: visible map ranks first
                 // without fencing out a distant destination the hiker is about to drive to.
-                queryForward(geocoder, query, bounds = null, maxResults = maxResults)
+                queryForward(locale, query, bounds = null, maxResults = maxResults)
             }
         }
     }
 
     private suspend fun queryForward(
-        geocoder: Geocoder,
+        locale: Locale,
         query: String,
         bounds: GeoBoundingBox?,
         maxResults: Int
     ): ForwardOutcome = try {
-        suspendCancellableCoroutine { cont ->
-            val listener = object : Geocoder.GeocodeListener {
-                override fun onGeocode(addresses: MutableList<Address>) {
-                    if (cont.isActive) {
-                        val places = addresses.mapIndexedNotNull { index, address ->
-                            address.toPlaceSuggestionOrNull(index)
+        withTimeoutOrNull(requestTimeoutMillis) {
+            suspendCancellableCoroutine { cont ->
+                val listener = object : Geocoder.GeocodeListener {
+                    override fun onGeocode(addresses: MutableList<Address>) {
+                        if (cont.isActive) {
+                            val places = addresses.mapIndexedNotNull { index, address ->
+                                address.toPlaceSuggestionOrNull(index)
+                            }
+                            cont.resume(ForwardOutcome.Results(places))
                         }
-                        cont.resume(ForwardOutcome.Results(places))
                     }
-                }
 
-                override fun onError(errorMessage: String?) {
-                    if (cont.isActive) {
-                        cont.resume(ForwardOutcome.Error(classifyGeocoderError(errorMessage)))
+                    override fun onError(errorMessage: String?) {
+                        if (cont.isActive) {
+                            cont.resume(ForwardOutcome.Error(classifyGeocoderError(errorMessage)))
+                        }
                     }
                 }
-            }
-            if (bounds != null && !bounds.isSinglePoint) {
-                geocoder.getFromLocationName(
-                    query,
-                    maxResults,
-                    bounds.southLat,
-                    bounds.westLon,
-                    bounds.northLat,
-                    bounds.eastLon,
-                    listener
+                geocoderBackend.lookup(
+                    context = context,
+                    locale = locale,
+                    query = query,
+                    maxResults = maxResults,
+                    bounds = bounds,
+                    listener = listener
                 )
-            } else {
-                geocoder.getFromLocationName(query, maxResults, listener)
             }
-        }
+        } ?: ForwardOutcome.Error(MapSearchFailureReason.UNAVAILABLE)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: IllegalArgumentException) {
@@ -192,6 +247,7 @@ internal class AndroidMapPlaceSearchSource @Inject constructor(
     }
 
     companion object {
+        internal const val DEFAULT_REQUEST_TIMEOUT_MILLIS = 8_000L
         private const val MAX_SUGGESTIONS = 6
         private const val MAX_RESOLVE_RESULTS = 3
         private const val MAX_LATITUDE = 85.0

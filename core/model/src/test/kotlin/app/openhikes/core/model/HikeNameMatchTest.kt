@@ -27,4 +27,17 @@ class HikeNameMatchTest {
         assertThat(HikeNameMatch.rankedIndices(listOf("Ridge Loop"), "   \n", Locale.US)).isEmpty()
         assertThat(HikeNameMatch.rank(nameKey = "ridge loop", queryKey = "")).isNull()
     }
+
+    @Test
+    fun preservesTurkishDottedICasing() {
+        val turkish = Locale.forLanguageTag("tr-TR")
+
+        assertThat(HikeNameMatch.key("İzmir Yolu", turkish)).isEqualTo("izmir yolu")
+        assertThat(HikeNameMatch.key("I\u0307zmir Yolu", turkish)).isEqualTo("izmir yolu")
+        assertThat(HikeNameMatch.rankedIndices(listOf("Ankara", "İzmir Yolu"), "izmir", turkish))
+            .containsExactly(1)
+        assertThat(HikeNameMatch.rankedIndices(listOf("İzmir Yolu"), "izmir", Locale.US))
+            .containsExactly(0)
+        assertThat(HikeNameMatch.key("İSTANBUL", turkish)).isEqualTo("istanbul")
+    }
 }

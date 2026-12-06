@@ -15,7 +15,7 @@ class HikeSearch {
     private var cachedQuery: String = ""
     private var cachedLocaleTag: String = ""
     private var cachedInputs: List<InputKey> = emptyList()
-    private var cachedResults: List<HikeSummary> = emptyList()
+    private var cachedIndices: List<Int> = emptyList()
 
     /**
      * Number of full folding/sorting passes performed since construction.
@@ -35,16 +35,21 @@ class HikeSearch {
                 clear()
                 emptyList()
             }
-            trimmedQuery == cachedQuery && localeTag == cachedLocaleTag && isCacheValid(hikes) -> cachedResults
+            trimmedQuery == cachedQuery && localeTag == cachedLocaleTag && isCacheValid(hikes) ->
+                cachedIndices.map { hikes[it] }
             else -> {
                 rankingPasses += 1
                 val nextInputs = hikes.map { InputKey(id = it.id, displayTitle = it.displayTitle) }
-                val ranked = rankHikes(hikes = hikes, query = trimmedQuery, locale = locale)
+                val indices = HikeNameMatch.rankedIndices(
+                    names = hikes.map { it.displayTitle },
+                    query = trimmedQuery,
+                    locale = locale
+                )
                 cachedQuery = trimmedQuery
                 cachedLocaleTag = localeTag
                 cachedInputs = nextInputs
-                cachedResults = ranked
-                ranked
+                cachedIndices = indices
+                indices.map { hikes[it] }
             }
         }
     }
@@ -56,7 +61,7 @@ class HikeSearch {
         cachedQuery = ""
         cachedLocaleTag = ""
         cachedInputs = emptyList()
-        cachedResults = emptyList()
+        cachedIndices = emptyList()
     }
 
     private fun isCacheValid(hikes: List<HikeSummary>): Boolean = cachedInputs.size == hikes.size &&

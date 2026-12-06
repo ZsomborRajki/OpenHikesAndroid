@@ -5,10 +5,10 @@ import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CommunityTitleRequest
 import app.openhikes.core.model.CuratedTrailSource
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +24,9 @@ import kotlinx.coroutines.launch
  * - Same words over a moved map ask again around the new valley.
  * - Answers that missed a trail square (`isMissingSquares = true`) or failed forget [requestedTitle]
  *   so refocusing or resubmitting the same words retries cleanly.
- * - Editing the query synchronously clears stale matches and cancels any in-flight work.
+ * - Editing the query synchronously clears stale matches and cancels any in-flight work. All state
+ *   transitions (generation checks, invalidation, and result publication) are serialized under
+ *   [stateLock] so worker publication can never overwrite a newer query or `clear()`.
  */
 class CommunityTitleSearchController(
     private val curatedTrailSource: CuratedTrailSource,
@@ -32,17 +34,13 @@ class CommunityTitleSearchController(
     private val scope: CoroutineScope,
     private val quietPeriodMillis: Long = DEFAULT_QUIET_PERIOD_MILLIS
 ) {
+    private val stateLock = Any()
     private val matchingListingsFlow = MutableStateFlow<List<CommunityListing>>(emptyList())
     private val isSearchingFlow = MutableStateFlow(false)
-    private val generation = AtomicLong(0L)
 
-    @Volatile
+    private var generation: Long = 0L
     private var currentTitleQuery: String = ""
-
-    @Volatile
     private var requestedTitle: CommunityTitleRequest? = null
-
-    @Volatile
     private var searchJob: Job? = null
 
     val matchingListings: StateFlow<List<CommunityListing>> = matchingListingsFlow.asStateFlow()
@@ -54,35 +52,54 @@ class CommunityTitleSearchController(
      */
     fun prepare(query: String) {
         val normalized = normalizedTitle(query)
-        if (normalized == currentTitleQuery) return
-        currentTitleQuery = normalized
-        requestedTitle = null
-        generation.incrementAndGet()
-        searchJob?.cancel()
-        searchJob = null
-        isSearchingFlow.value = false
-        matchingListingsFlow.value = emptyList()
+        val jobToCancel = synchronized(stateLock) {
+            invalidateLockedIfChanged(normalized)
+        }
+        jobToCancel?.cancel()
     }
 
     /**
      * Schedules a title search after [delayMillis] of typing quiet time.
      */
     fun schedule(query: String, delayMillis: Long = quietPeriodMillis) {
-        prepare(query)
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return
-        val initialRequest = CommunityTitleRequest(title = currentTitleQuery, area = areaProvider())
-        if (requestedTitle == initialRequest) return
-        val expectedTitle = currentTitleQuery
-        val token = generation.incrementAndGet()
-        searchJob?.cancel()
-        searchJob = scope.launch {
-            if (delayMillis > 0L) delay(delayMillis)
-            if (generation.get() != token || currentTitleQuery != expectedTitle) return@launch
-            val latestRequest = CommunityTitleRequest(title = expectedTitle, area = areaProvider())
-            if (requestedTitle == latestRequest) return@launch
-            executeSearch(trimmed = trimmed, request = latestRequest, token = token)
+        val normalized = normalizedTitle(query)
+        val initialArea = if (trimmed.isNotEmpty()) areaProvider() else null
+        val plan = synchronized(stateLock) {
+            val changedJob = invalidateLockedIfChanged(normalized)
+            val initialRequest = CommunityTitleRequest(title = currentTitleQuery, area = initialArea)
+            if (trimmed.isEmpty() || requestedTitle == initialRequest) {
+                SchedulePlan(jobToCancel = changedJob, token = null, expectedTitle = currentTitleQuery)
+            } else {
+                val token = ++generation
+                val jobToCancel = searchJob ?: changedJob
+                searchJob = null
+                SchedulePlan(jobToCancel = jobToCancel, token = token, expectedTitle = currentTitleQuery)
+            }
         }
+        plan.jobToCancel?.cancel()
+        val token = plan.token ?: return
+        val job = scope.launch {
+            if (delayMillis > 0L) delay(delayMillis)
+            val latestArea = areaProvider()
+            val latestRequest = synchronized(stateLock) {
+                val candidate = CommunityTitleRequest(title = plan.expectedTitle, area = latestArea)
+                val stillCurrent = generation == token &&
+                    currentTitleQuery == plan.expectedTitle &&
+                    requestedTitle != candidate
+                if (stillCurrent) {
+                    requestedTitle = candidate
+                    isSearchingFlow.value = true
+                    candidate
+                } else {
+                    null
+                }
+            }
+            if (latestRequest != null) {
+                executeSearch(trimmed = trimmed, request = latestRequest, token = token)
+            }
+        }
+        assignJobOrCancel(token = token, job = job)
     }
 
     /**
@@ -90,16 +107,30 @@ class CommunityTitleSearchController(
      * answer when both the normalized words and the map's title search area are unchanged.
      */
     fun searchNow(query: String) {
-        prepare(query)
         val trimmed = query.trim()
-        if (trimmed.isEmpty()) return
-        val request = CommunityTitleRequest(title = currentTitleQuery, area = areaProvider())
-        if (requestedTitle == request) return
-        val token = generation.incrementAndGet()
-        searchJob?.cancel()
-        searchJob = scope.launch {
+        val normalized = normalizedTitle(query)
+        val area = if (trimmed.isNotEmpty()) areaProvider() else null
+        val plan = synchronized(stateLock) {
+            val changedJob = invalidateLockedIfChanged(normalized)
+            val request = CommunityTitleRequest(title = currentTitleQuery, area = area)
+            if (trimmed.isEmpty() || requestedTitle == request) {
+                ImmediatePlan(jobToCancel = changedJob, token = null, request = null)
+            } else {
+                val token = ++generation
+                val jobToCancel = searchJob ?: changedJob
+                searchJob = null
+                requestedTitle = request
+                isSearchingFlow.value = true
+                ImmediatePlan(jobToCancel = jobToCancel, token = token, request = request)
+            }
+        }
+        plan.jobToCancel?.cancel()
+        val token = plan.token ?: return
+        val request = plan.request ?: return
+        val job = scope.launch {
             executeSearch(trimmed = trimmed, request = request, token = token)
         }
+        assignJobOrCancel(token = token, job = job)
     }
 
     fun clear() {
@@ -109,35 +140,78 @@ class CommunityTitleSearchController(
     fun listingById(listingId: String): CommunityListing? =
         matchingListingsFlow.value.firstOrNull { it.id == listingId }
 
+    private fun invalidateLockedIfChanged(normalized: String): Job? = if (normalized == currentTitleQuery) {
+        null
+    } else {
+        currentTitleQuery = normalized
+        requestedTitle = null
+        generation += 1L
+        val oldJob = searchJob
+        searchJob = null
+        isSearchingFlow.value = false
+        matchingListingsFlow.value = emptyList()
+        oldJob
+    }
+
+    private fun assignJobOrCancel(token: Long, job: Job) {
+        val stale = synchronized(stateLock) {
+            if (generation == token) {
+                searchJob = job
+                false
+            } else {
+                true
+            }
+        }
+        if (stale) {
+            job.cancel()
+        }
+    }
+
     private suspend fun executeSearch(trimmed: String, request: CommunityTitleRequest, token: Long) {
-        requestedTitle = request
-        isSearchingFlow.value = true
         try {
             val answer = curatedTrailSource.trailsMatching(
                 query = trimmed,
                 area = request.area,
                 limit = RESULT_LIMIT
             )
-            if (generation.get() != token || currentTitleQuery != request.title) return
-            matchingListingsFlow.value = answer.trails.map { it.toListing() }
-            if (answer.isMissingSquares) {
-                requestedTitle = null
+            val listings = answer.trails.map { it.toListing() }
+            synchronized(stateLock) {
+                if (generation == token && currentTitleQuery == request.title) {
+                    matchingListingsFlow.value = listings
+                    if (answer.isMissingSquares) {
+                        requestedTitle = null
+                    }
+                }
             }
         } catch (cancelled: CancellationException) {
-            if (generation.get() == token && requestedTitle == request) {
-                requestedTitle = null
-            }
+            resetRequestedTitleIfCurrent(token = token, request = request)
             throw cancelled
         } catch (_: Throwable) {
-            if (generation.get() == token && requestedTitle == request) {
-                requestedTitle = null
-            }
+            resetRequestedTitleIfCurrent(token = token, request = request)
         } finally {
-            if (generation.get() == token) {
-                isSearchingFlow.value = false
+            val activeJob = currentCoroutineContext()[Job]
+            synchronized(stateLock) {
+                if (generation == token) {
+                    isSearchingFlow.value = false
+                    if (searchJob === activeJob) {
+                        searchJob = null
+                    }
+                }
             }
         }
     }
+
+    private fun resetRequestedTitleIfCurrent(token: Long, request: CommunityTitleRequest) {
+        synchronized(stateLock) {
+            if (generation == token && requestedTitle == request) {
+                requestedTitle = null
+            }
+        }
+    }
+
+    private data class SchedulePlan(val jobToCancel: Job?, val token: Long?, val expectedTitle: String)
+
+    private data class ImmediatePlan(val jobToCancel: Job?, val token: Long?, val request: CommunityTitleRequest?)
 
     companion object {
         const val DEFAULT_QUIET_PERIOD_MILLIS = 300L

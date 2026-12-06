@@ -7,7 +7,14 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -127,5 +134,51 @@ class CommunityTitleSearchControllerTest {
         runCurrent()
 
         assertThat(source.requestedTitleAreas).containsExactly(null)
+    }
+
+    @Test
+    fun concurrentEditWhileWorkerPublishesNeverRestoresStaleMatches() {
+        val executor = Executors.newSingleThreadExecutor()
+        val dispatcher = executor.asCoroutineDispatcher()
+        val workerScope = CoroutineScope(SupervisorJob() + dispatcher)
+        try {
+            val trail = CommunityTestFixtures.almbachklammTrail()
+            repeat(60) { iteration ->
+                val enteredSource = CountDownLatch(1)
+                val releaseSource = CountDownLatch(1)
+                val workerFinished = CountDownLatch(1)
+                val source = FakeCuratedTrailSource(matchingTrails = listOf(trail)).apply {
+                    titleAnswerProvider = { _, _, _ ->
+                        enteredSource.countDown()
+                        releaseSource.await(2, TimeUnit.SECONDS)
+                        CuratedTrailTitleAnswer(trails = listOf(trail), isMissingSquares = false)
+                    }
+                }
+                val controller = CommunityTitleSearchController(
+                    curatedTrailSource = source,
+                    areaProvider = { CommunityQueryPolicy.titleSearchArea(budapestRegion) },
+                    scope = workerScope
+                )
+
+                controller.searchNow("Almbach")
+                assertThat(enteredSource.await(2, TimeUnit.SECONDS)).isTrue()
+
+                releaseSource.countDown()
+                if (iteration % 2 == 0) {
+                    controller.prepare("Watzmann")
+                } else {
+                    controller.clear()
+                }
+                executor.submit { workerFinished.countDown() }
+                assertThat(workerFinished.await(2, TimeUnit.SECONDS)).isTrue()
+
+                assertThat(controller.matchingListings.value).isEmpty()
+                assertThat(controller.isSearching.value).isFalse()
+            }
+        } finally {
+            workerScope.cancel()
+            dispatcher.close()
+            executor.shutdownNow()
+        }
     }
 }
