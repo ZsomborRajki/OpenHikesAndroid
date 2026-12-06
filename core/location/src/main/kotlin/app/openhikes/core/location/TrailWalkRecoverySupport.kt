@@ -1,0 +1,104 @@
+package app.openhikes.core.location
+
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailWalkEndReason
+import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWalkRecord
+import kotlinx.coroutines.flow.first
+
+/**
+ * Restores an in-progress trail walk at app launch, finalizing stale or route-changed walks and
+ * re-arming pause reminders or live following feeds for active ones.
+ */
+internal class TrailWalkRecoverySupport(
+    private val clock: OpenHikesClock,
+    private val hikeRepository: HikeRepository,
+    private val runtime: TrailWalkRuntimeState,
+    private val syncJunctionGuide: () -> Unit,
+    private val publishFlows: (Long) -> Unit
+) {
+    suspend fun restoreAtLaunchLocked() {
+        val now = clock.now().toEpochMilli()
+        val openWalks = hikeRepository.getOpenWalksInProgress().getOrNull().orEmpty()
+        val newest = openWalks.maxByOrNull { it.lastActivityAtEpochMillis } ?: return
+        val alreadyFinished = hikeRepository.observeWalk(newest.durableWalkId).first()
+        val hike = if (alreadyFinished == null) {
+            hikeRepository.observeHike(HikeId(newest.hikeId)).first()
+        } else {
+            null
+        }
+        if (alreadyFinished != null || hike == null) {
+            hikeRepository.saveWalkInProgress(HikeId(newest.hikeId), null)
+        } else {
+            val profile = RouteProfile.from(hike.route)
+            when {
+                newest.isStaleAtLaunch(now) -> finishRestoredWalkLocked(
+                    record = newest,
+                    hike = hike,
+                    profile = profile,
+                    reason = TrailWalkEndReason.ABANDONED,
+                    now = now
+                )
+                !newest.isAlong(hike.route) -> finishRestoredWalkLocked(
+                    record = newest,
+                    hike = hike,
+                    profile = profile,
+                    reason = TrailWalkEndReason.ROUTE_CHANGED,
+                    now = now
+                )
+                else -> restoreLiveWalkLocked(newest, hike, profile, now)
+            }
+            publishFlows(now)
+        }
+    }
+
+    private suspend fun finishRestoredWalkLocked(
+        record: TrailWalkRecord,
+        hike: Hike,
+        profile: RouteProfile,
+        reason: TrailWalkEndReason,
+        now: Long
+    ) {
+        runtime.adoptWalk(record, hike, profile)
+        runtime.finishWalk(reason, now)
+    }
+
+    private suspend fun restoreLiveWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+        when {
+            record.phase != TrailWalkPhase.FOLLOWING -> {
+                runtime.adoptWalk(record, hike, profile)
+                runtime.syncWalkPauseReminder(record, hike)
+                publishFlows(now)
+                runtime.publishLiveUpdate(now)
+                runtime.syncLocationFeed()
+            }
+            !runtime.verifyFineLocationPermission() -> pauseRestoredWalkLocked(record, hike, profile, now)
+            else -> {
+                runtime.adoptWalk(record, hike, profile)
+                runtime.syncWalkPauseReminder(record, hike)
+                publishFlows(now)
+                runtime.publishLiveUpdate(now)
+                if (runtime.tryEnsureServiceStarted()) {
+                    runtime.syncLocationFeed()
+                    syncJunctionGuide()
+                } else {
+                    pauseRestoredWalkLocked(record, hike, profile, now)
+                }
+            }
+        }
+    }
+
+    private suspend fun pauseRestoredWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+        val paused = record.pausedAt(now)
+        runtime.adoptWalk(paused, hike, profile)
+        runtime.persistMilestone(paused, now)
+        runtime.syncWalkPauseReminder(paused, hike)
+        publishFlows(now)
+        runtime.publishLiveUpdate(now)
+        runtime.syncLocationFeed()
+    }
+}

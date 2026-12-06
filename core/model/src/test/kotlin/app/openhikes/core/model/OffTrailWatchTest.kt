@@ -71,4 +71,54 @@ class OffTrailWatchTest {
         val (w6, _) = w5.spendReminder(t0 + 60_000L + OffTrailPolicy.PAUSE_QUIET_FOR_MILLIS)
         assertThat(w6.remindersSent).isEqualTo(2)
     }
+
+    @Test
+    fun pausedMovementWatchRefundRestoresAllowanceAndReplaysSamplesAndDrops() {
+        val t0 = 1_000_000L
+        val later = t0 + HikeReminderPolicy.QUIET_FOR_MILLIS + 60_000L
+
+        val (before, earned) = PausedMovementWatch().observe(600.0, t0)
+        assertThat(earned).isTrue()
+        val (spent, spending) = before.spend(t0)
+        assertThat(spending).isNotNull()
+        assertThat(spent.remindersSent).isEqualTo(1)
+
+        // Plain refund restores pre-spend state.
+        val refunded = spent.refund(checkNotNull(spending))
+        assertThat(refunded).isEqualTo(before)
+        assertThat(refunded.remindersSent).isEqualTo(0)
+        assertThat(refunded.owedMeters).isWithin(0.01).of(600.0)
+
+        // Refund after a second spend takes nothing back.
+        val (afterSecondObs, _) = spent.observe(1_200.0, later)
+        val (afterSecondSpend, _) = afterSecondObs.spend(later)
+        assertThat(afterSecondSpend.refund(spending)).isEqualTo(afterSecondSpend)
+
+        // Drop without newer reading leaves nothing owed after refund.
+        val droppedOnly = spent.dropOwedReminder().refund(spending)
+        assertThat(droppedOnly.owedMeters).isNull()
+        assertThat(droppedOnly.remindersSent).isEqualTo(0)
+
+        // Reading before drop still leaves nothing owed after refund.
+        val readingBeforeDrop = spent.observe(1_300.0, later).first.dropOwedReminder().refund(spending)
+        assertThat(readingBeforeDrop.owedMeters).isNull()
+
+        // Reading after drop earns fresh owed meters after refund.
+        val readingAfterDrop = spent.dropOwedReminder().observe(1_300.0, later).first.refund(spending)
+        assertThat(readingAfterDrop.owedMeters).isWithin(0.01).of(1_300.0)
+        assertThat(readingAfterDrop.remindersSent).isEqualTo(0)
+    }
+
+    @Test
+    fun offTrailWatchRetractReportPreservesDwell() {
+        val t0 = 1_000_000L
+        val (w1, _) = OffTrailWatch().observe(200.0, t0)
+        val (w2, fired) = w1.observe(200.0, t0 + OffTrailPolicy.OFF_TRAIL_DWELL_MILLIS)
+        assertThat(fired).isTrue()
+
+        val retracted = w2.retractReport()
+        assertThat(retracted.isOffTrail).isTrue()
+        val (_, retryFired) = retracted.observe(200.0, t0 + OffTrailPolicy.OFF_TRAIL_DWELL_MILLIS + 10_000L)
+        assertThat(retryFired).isTrue()
+    }
 }

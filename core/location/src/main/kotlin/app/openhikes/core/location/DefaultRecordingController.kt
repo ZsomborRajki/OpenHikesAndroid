@@ -48,6 +48,7 @@ internal class DefaultRecordingController @Inject constructor(
     private val journal: TrackJournal,
     notificationController: LiveUpdateNotificationController,
     serviceBridge: RecordingServiceBridge,
+    private val hikeReminderController: HikeReminderController,
     launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
@@ -77,11 +78,12 @@ internal class DefaultRecordingController @Inject constructor(
         clock = clock,
         journal = journal,
         journalQueue = journalQueue,
-        locationFeed = locationFeed,
         userSettingsRepository = userSettingsRepository,
         launchConfigHolder = launchConfigHolder,
+        hikeReminderController = hikeReminderController,
         scope = applicationScope,
         onReplayFix = { fix, receivedAt -> lifecycleSupport.acceptFix(fix, receivedAt) },
+        onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
         onLiveRebuilt = { points -> liveTrailMatcher.rebuildFromNormalized(points) }
     )
     private val lifecycleSupport: RecordingLifecycleSupport = RecordingLifecycleSupport(
@@ -96,6 +98,7 @@ internal class DefaultRecordingController @Inject constructor(
         journal = journal,
         journalQueue = journalQueue,
         serviceBridge = serviceBridge,
+        hikeReminderController = hikeReminderController,
         defaultDispatcher = defaultDispatcher
     )
     private val recoverySupport: RecordingRecoverySupport = RecordingRecoverySupport(
@@ -108,6 +111,8 @@ internal class DefaultRecordingController @Inject constructor(
         barometerFeed = barometerFeed,
         journal = journal,
         serviceBridge = serviceBridge,
+        hikeReminderController = hikeReminderController,
+        onParkPausedSensors = { lifecycleSupport.parkPausedSensors() },
         finalizeSession = { session, customName -> lifecycleSupport.finishPreparedSession(session, customName) }
     )
 
@@ -119,6 +124,15 @@ internal class DefaultRecordingController @Inject constructor(
     init {
         runtime.displayedRouteProvider = { liveTrailMatcher.displayedRoute(runtime.tracePoints) }
         runtime.onReset = { liveTrailMatcher.reset() }
+        runtime.onRecordingEnded = { hikeReminderController.recordingDidEnd() }
+        hikeReminderController.hasActiveRecording = { runtime.stateFlow.value.isActive }
+        hikeReminderController.onPausedRecordingWatchEnded = {
+            applicationScope.launch {
+                engineMutex.withLock {
+                    lifecycleSupport.stopWatchingPausedRecording()
+                }
+            }
+        }
         applicationScope.launch {
             locationFeed.fixes.collect { fix ->
                 engineMutex.withLock {

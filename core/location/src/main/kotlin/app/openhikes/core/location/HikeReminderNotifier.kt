@@ -1,0 +1,337 @@
+package app.openhikes.core.location
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.IconCompat
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeReminder
+import app.openhikes.core.model.HikeReminderAction
+import app.openhikes.core.model.HikeReminderKind
+import app.openhikes.core.model.HikeReminderPayload
+import app.openhikes.core.model.HikeReminderUrgency
+import app.openhikes.core.ui.format.HikeMetricsFormatter
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.ZoneId
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Seam separating hike-reminder policy from Android's [NotificationManagerCompat] delivery.
+ */
+interface HikeReminderNotifier {
+    /**
+     * Returns `true` when notification permission and system notification settings allow delivery.
+     */
+    suspend fun canPost(): Boolean
+
+    /**
+     * Posts (or schedules, when [HikeReminder.delayMillis] > 0) a hike reminder notification,
+     * replacing any earlier notification of the same [HikeReminderKind].
+     *
+     * Returns `false` if permission or system delivery refused the request.
+     */
+    suspend fun post(reminder: HikeReminder, distanceUnit: DistanceUnit, timeZoneId: String? = null): Boolean
+
+    /**
+     * Cancels any scheduled and delivered notification for [kind].
+     */
+    fun withdraw(kind: HikeReminderKind)
+}
+
+/**
+ * Rendered user-facing notification copy and optional target hike for tapping the reminder body.
+ */
+data class FormattedHikeReminder(val title: String, val body: String, val hikeId: HikeId?)
+
+/**
+ * Formats typed [HikeReminderPayload] instances into localized American English notification copy
+ * using the hiker's preferred [DistanceUnit] and [ZoneId].
+ */
+object HikeReminderFormatter {
+    private const val MILLIS_PER_SECOND = 1_000.0
+    private const val UNKNOWN_DISTANCE = "—"
+
+    fun format(
+        context: Context,
+        reminder: HikeReminder,
+        distanceUnit: DistanceUnit,
+        timeZoneId: String? = null,
+        locale: Locale = Locale.getDefault()
+    ): FormattedHikeReminder = when (val payload = reminder.payload) {
+        is HikeReminderPayload.ResumeRecording -> FormattedHikeReminder(
+            title = context.getString(R.string.reminder_resume_recording_title),
+            body = context.getString(
+                R.string.reminder_resume_recording_body,
+                formatDurationMillis(payload.pausedForMillis),
+                formatDistance(payload.movedMeters, distanceUnit, locale)
+            ),
+            hikeId = null
+        )
+        is HikeReminderPayload.ResumeWalk -> FormattedHikeReminder(
+            title = context.getString(R.string.reminder_resume_walk_title),
+            body = context.getString(
+                R.string.reminder_resume_walk_body,
+                payload.trailTitle.ifBlank { context.getString(R.string.reminder_resume_walk_fallback_subject) },
+                formatDistance(payload.movedMeters, distanceUnit, locale)
+            ),
+            hikeId = payload.hikeId
+        )
+        is HikeReminderPayload.LeftTheTrail -> FormattedHikeReminder(
+            title = context.getString(R.string.reminder_left_trail_title),
+            body = context.getString(
+                R.string.reminder_left_trail_body,
+                formatDistance(payload.offRouteMeters, distanceUnit, locale),
+                payload.trailTitle.ifBlank { context.getString(R.string.reminder_trail_fallback_subject) }
+            ),
+            hikeId = payload.hikeId
+        )
+        is HikeReminderPayload.AfterDark -> {
+            val zone = resolveZone(timeZoneId)
+            FormattedHikeReminder(
+                title = context.getString(R.string.reminder_after_dark_title),
+                body = context.getString(
+                    R.string.reminder_after_dark_body,
+                    payload.trailTitle.ifBlank { context.getString(R.string.reminder_trail_fallback_subject) },
+                    HikeMetricsFormatter.formatTimeOfDay(payload.finishAtEpochMillis, locale, zone),
+                    HikeMetricsFormatter.formatTimeOfDay(payload.civilDuskEpochMillis, locale, zone)
+                ),
+                hikeId = payload.hikeId
+            )
+        }
+        is HikeReminderPayload.LongAutoPause -> FormattedHikeReminder(
+            title = context.getString(R.string.reminder_long_auto_pause_title),
+            body = context.getString(
+                R.string.reminder_long_auto_pause_body,
+                formatDurationMillis(payload.pausedForMillis)
+            ),
+            hikeId = null
+        )
+        is HikeReminderPayload.PauseRecording -> FormattedHikeReminder(
+            title = context.getString(R.string.reminder_pause_recording_title),
+            body = context.getString(
+                R.string.reminder_pause_recording_body,
+                formatDurationMillis(payload.stillForMillis)
+            ),
+            hikeId = null
+        )
+    }
+
+    private fun formatDistance(meters: Double, unit: DistanceUnit, locale: Locale): String = if (meters.isFinite()) {
+        HikeMetricsFormatter.formatDistance(meters, unit, locale)
+    } else {
+        UNKNOWN_DISTANCE
+    }
+
+    private fun formatDurationMillis(millis: Long): String =
+        HikeMetricsFormatter.formatDuration(millis.coerceAtLeast(0L) / MILLIS_PER_SECOND)
+
+    private fun resolveZone(timeZoneId: String?): ZoneId = timeZoneId?.let {
+        runCatching { ZoneId.of(it) }.getOrNull()
+    } ?: ZoneId.systemDefault()
+}
+
+/**
+ * Production [HikeReminderNotifier] posting high-priority safety alerts and standard activity
+ * reminders on separate Android notification channels with background Pause/Resume actions.
+ */
+@Singleton
+internal class AndroidHikeReminderNotifier @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val launchConfigHolder: LaunchConfigHolder,
+    @ApplicationScope private val applicationScope: CoroutineScope
+) : HikeReminderNotifier {
+    private val notificationManager: NotificationManagerCompat = NotificationManagerCompat.from(context)
+    private val pendingLock = Any()
+    private val pendingDelayedJobs = LinkedHashMap<HikeReminderKind, Job>()
+
+    override suspend fun canPost(): Boolean {
+        if (launchConfigHolder.current.value.isUiTesting) return false
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+        return granted && notificationManager.areNotificationsEnabled()
+    }
+
+    override suspend fun post(reminder: HikeReminder, distanceUnit: DistanceUnit, timeZoneId: String?): Boolean {
+        cancelDelayedJob(reminder.kind)
+        if (!canPost()) return false
+        val delayMillis = reminder.delayMillis
+        if (delayMillis != null && delayMillis > 0L) {
+            scheduleDelayedPost(reminder, distanceUnit, timeZoneId, delayMillis)
+        } else {
+            deliverNow(reminder, distanceUnit, timeZoneId)
+        }
+        return true
+    }
+
+    override fun withdraw(kind: HikeReminderKind) {
+        cancelDelayedJob(kind)
+        notificationManager.cancel(kind.notificationId)
+    }
+
+    private fun scheduleDelayedPost(
+        reminder: HikeReminder,
+        distanceUnit: DistanceUnit,
+        timeZoneId: String?,
+        delayMillis: Long
+    ) {
+        synchronized(pendingLock) {
+            lateinit var scheduledJob: Job
+            scheduledJob = applicationScope.launch {
+                delay(delayMillis)
+                if (canPost()) {
+                    deliverNow(reminder, distanceUnit, timeZoneId)
+                }
+                synchronized(pendingLock) {
+                    if (pendingDelayedJobs[reminder.kind] === scheduledJob) {
+                        pendingDelayedJobs.remove(reminder.kind)
+                    }
+                }
+            }
+            pendingDelayedJobs[reminder.kind] = scheduledJob
+        }
+    }
+
+    private fun cancelDelayedJob(kind: HikeReminderKind) {
+        synchronized(pendingLock) {
+            pendingDelayedJobs.remove(kind)?.cancel()
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun deliverNow(reminder: HikeReminder, distanceUnit: DistanceUnit, timeZoneId: String?) {
+        ensureChannels()
+        val notification = buildNotification(reminder, distanceUnit, timeZoneId)
+        notificationManager.notify(reminder.kind.notificationId, notification)
+    }
+
+    internal fun buildNotification(
+        reminder: HikeReminder,
+        distanceUnit: DistanceUnit,
+        timeZoneId: String?
+    ): Notification {
+        val formatted = HikeReminderFormatter.format(context, reminder, distanceUnit, timeZoneId)
+        val isSafety = reminder.kind.urgency == HikeReminderUrgency.HIGH_SAFETY
+        val channelId = if (isSafety) CHANNEL_SAFETY_ID else CHANNEL_ACTIVITY_ID
+        val priority = if (isSafety) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT
+        val category = if (isSafety) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_REMINDER
+
+        val builder = NotificationCompat.Builder(context, channelId)
+            .setSmallIcon(OpenHikesIcons.Hiking)
+            .setContentTitle(formatted.title)
+            .setContentText(formatted.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(formatted.body))
+            .setPriority(priority)
+            .setCategory(category)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setContentIntent(createOpenAppIntent(reminder.kind, formatted.hikeId))
+
+        reminder.kind.action?.let { action ->
+            val iconRes = when (action) {
+                HikeReminderAction.PAUSE -> OpenHikesIcons.Pause
+                HikeReminderAction.RESUME -> OpenHikesIcons.PlayArrow
+            }
+            val actionTitle = when (action) {
+                HikeReminderAction.PAUSE -> context.getString(R.string.recording_notification_action_pause)
+                HikeReminderAction.RESUME -> context.getString(R.string.recording_notification_action_resume)
+            }
+            builder.addAction(
+                NotificationCompat.Action.Builder(
+                    IconCompat.createWithResource(context, iconRes),
+                    actionTitle,
+                    createActionBroadcastIntent(reminder.kind, action)
+                ).build()
+            )
+        }
+        return builder.build()
+    }
+
+    private fun ensureChannels() {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_SAFETY_ID) == null) {
+            val safetyChannel = NotificationChannel(
+                CHANNEL_SAFETY_ID,
+                context.getString(R.string.reminder_channel_safety_name),
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = context.getString(R.string.reminder_channel_safety_description)
+            }
+            manager.createNotificationChannel(safetyChannel)
+        }
+        if (manager.getNotificationChannel(CHANNEL_ACTIVITY_ID) == null) {
+            val activityChannel = NotificationChannel(
+                CHANNEL_ACTIVITY_ID,
+                context.getString(R.string.reminder_channel_activity_name),
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = context.getString(R.string.reminder_channel_activity_description)
+            }
+            manager.createNotificationChannel(activityChannel)
+        }
+    }
+
+    private fun createOpenAppIntent(kind: HikeReminderKind, hikeId: HikeId?): PendingIntent {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            ?: Intent().setPackage(context.packageName)
+        when (kind) {
+            HikeReminderKind.AFTER_DARK,
+            HikeReminderKind.LEFT_THE_TRAIL,
+            HikeReminderKind.RESUME_WALK -> if (hikeId != null) {
+                launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID, hikeId.value)
+            }
+            HikeReminderKind.LONG_AUTO_PAUSE,
+            HikeReminderKind.PAUSE_RECORDING,
+            HikeReminderKind.RESUME_RECORDING -> {
+                launchIntent.putExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, true)
+            }
+        }
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(
+            context,
+            REQUEST_CODE_OPEN_BASE + kind.ordinal,
+            launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun createActionBroadcastIntent(kind: HikeReminderKind, action: HikeReminderAction): PendingIntent {
+        val intent = Intent(context, HikeReminderActionReceiver::class.java)
+            .setAction(HikeReminderActionReceiver.ACTION_REMINDER_BUTTON)
+            .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_KIND, kind.storageKey)
+            .putExtra(HikeReminderActionReceiver.EXTRA_REMINDER_ACTION, action.wireValue)
+        return PendingIntent.getBroadcast(
+            context,
+            REQUEST_CODE_ACTION_BASE + kind.ordinal,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    companion object {
+        const val CHANNEL_SAFETY_ID = "openhikes_hike_safety_alerts"
+        const val CHANNEL_ACTIVITY_ID = "openhikes_hike_reminders"
+        private const val REQUEST_CODE_OPEN_BASE = 4300
+        private const val REQUEST_CODE_ACTION_BASE = 4400
+    }
+}

@@ -37,6 +37,8 @@ class DefaultTrailWalkControllerTest {
     private lateinit var clock: TestClock
     private lateinit var hikeRepository: WalkTestHikeRepository
     private lateinit var settingsRepository: LocalFakeUserSettingsRepository
+    private lateinit var weatherRepository: LocalFakeWeatherRepository
+    private lateinit var reminderNotifier: LocalFakeHikeReminderNotifier
     private lateinit var locationFeed: LocalFakeLocationFeed
     private lateinit var recordingController: LocalFakeRecordingController
     private lateinit var serviceBridge: LocalFakeServiceBridge
@@ -63,6 +65,8 @@ class DefaultTrailWalkControllerTest {
         profile = RouteProfile.from(hike.route)
         hikeRepository = WalkTestHikeRepository(listOf(hike))
         settingsRepository = LocalFakeUserSettingsRepository()
+        weatherRepository = LocalFakeWeatherRepository()
+        reminderNotifier = LocalFakeHikeReminderNotifier()
         locationFeed = LocalFakeLocationFeed()
         recordingController = LocalFakeRecordingController()
         serviceBridge = LocalFakeServiceBridge()
@@ -413,22 +417,35 @@ class DefaultTrailWalkControllerTest {
         assertThat(hikeRepository.savedWalks().last().endReason).isEqualTo(TrailWalkEndReason.ROUTE_CHANGED)
     }
 
-    private fun TestScope.createController(): DefaultTrailWalkController = DefaultTrailWalkController(
-        clock = clock,
-        hikeRepository = hikeRepository,
-        userSettingsRepository = settingsRepository,
-        locationFeed = locationFeed,
-        recordingController = recordingController,
-        notificationController = notificationController,
-        serviceBridge = serviceBridge,
-        junctionProvider = object : TrailJunctionProvider {
-            override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = stubJunctions
-        },
-        junctionVoice = voice,
-        applicationScope = backgroundScope.let { scope ->
-            kotlinx.coroutines.CoroutineScope(scope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+    private fun TestScope.createController(): DefaultTrailWalkController {
+        val scope = kotlinx.coroutines.CoroutineScope(
+            backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)
+        )
+        val reminderController = DefaultHikeReminderController(
+            notifier = reminderNotifier,
+            userSettingsRepository = settingsRepository,
+            clock = clock,
+            applicationScope = scope
+        ).apply {
+            hasActiveRecording = { recordingController.state.value.isActive }
         }
-    )
+        return DefaultTrailWalkController(
+            clock = clock,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = settingsRepository,
+            weatherRepository = weatherRepository,
+            locationFeed = locationFeed,
+            recordingController = recordingController,
+            notificationController = notificationController,
+            serviceBridge = serviceBridge,
+            hikeReminderController = reminderController,
+            junctionProvider = object : TrailJunctionProvider {
+                override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = stubJunctions
+            },
+            junctionVoice = voice,
+            applicationScope = scope
+        )
+    }
 
     private suspend fun emitCoordinate(coordinate: GeoCoordinate, stepMillis: Long) {
         clock.advanceBy(java.time.Duration.ofMillis(stepMillis))
@@ -470,7 +487,7 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Suppress("TooManyFunctions")
-    private class WalkTestHikeRepository(initialHikes: List<Hike>) : app.openhikes.core.data.HikeRepository {
+    internal class WalkTestHikeRepository(initialHikes: List<Hike>) : app.openhikes.core.data.HikeRepository {
         private val hikesFlow = kotlinx.coroutines.flow.MutableStateFlow(initialHikes)
         private val walksFlow = kotlinx.coroutines.flow.MutableStateFlow<List<app.openhikes.core.model.HikeWalk>>(
             emptyList()

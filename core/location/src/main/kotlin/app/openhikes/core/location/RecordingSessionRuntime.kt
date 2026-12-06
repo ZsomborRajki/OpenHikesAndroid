@@ -116,6 +116,8 @@ internal class RecordingSessionRuntime(
     var dominantTrailName: String? = null
     var displayedRouteProvider: (() -> List<RouteCoordinate>)? = null
     var onReset: (() -> Unit)? = null
+    var onRecordingEnded: (() -> Unit)? = null
+    var hasParkedPausedSensors: Boolean = false
 
     fun recordRecentPoint(point: RecordingPoint) {
         synchronized(recentAcceptedPoints) {
@@ -243,6 +245,7 @@ internal class RecordingSessionRuntime(
             canRetrySave = pendingPreparedSave != null
         )
         notificationController.endRecording()
+        onRecordingEnded?.invoke()
         serviceBridge.stopService()
     }
 
@@ -252,6 +255,8 @@ internal class RecordingSessionRuntime(
         barometerFeed.stop()
         elevationFilter.reset()
         onReset?.invoke()
+        onRecordingEnded?.invoke()
+        hasParkedPausedSensors = false
         startRequested = false
         activeActivationId = null
         sessionMonotonicBaseMillis = null

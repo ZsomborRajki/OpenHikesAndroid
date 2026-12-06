@@ -1,0 +1,429 @@
+package app.openhikes.core.location
+
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeReminderKind
+import app.openhikes.core.model.HikeReminderPayload
+import app.openhikes.core.model.HikeReminderPolicy
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("TooManyFunctions")
+class DefaultHikeReminderControllerTest {
+    private val startMillis = 1_700_000_000_000L
+    private val anchor = GeoCoordinate(47.71842, 12.83177)
+    private val hikeId = HikeId("ridge-loop")
+    private val trailTitle = "Ridge Loop"
+
+    @Test
+    fun pausedRecordingArmsWatchFiltersInvalidFixesAndPostsResumeReminder() = runTest {
+        val harness = createHarness()
+        try {
+            // Pause without anchor is not watched.
+            assertThat(harness.controller.recordingDidPause(null, startMillis)).isFalse()
+            assertThat(harness.controller.isWatchingPausedRecording).isFalse()
+
+            // Pause with anchor arms watch and checks authorization.
+            assertThat(harness.controller.recordingDidPause(anchor, startMillis)).isTrue()
+            harness.controller.settle()
+            assertThat(harness.controller.isWatchingPausedRecording).isTrue()
+            assertThat(harness.notifier.canPostChecks).isEqualTo(1)
+
+            // Loose accuracy (> 200 m), pre-pause cached fix, and small stroll are ignored.
+            harness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 900.0, accuracy = 350.0, atMillis = startMillis + 300_000L)
+            )
+            harness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 800.0, accuracy = 15.0, atMillis = startMillis - 60_000L)
+            )
+            harness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 100.0, accuracy = 15.0, atMillis = startMillis + 300_000L)
+            )
+            // Delayed batch (300 m over 20 min) is not a pace burst.
+            harness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 300.0, accuracy = 15.0, atMillis = startMillis + 1_500_000L)
+            )
+            // Out-of-order older fix is dropped.
+            harness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 900.0, accuracy = 15.0, atMillis = startMillis + 60_000L)
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.posted).isEmpty()
+
+            // Moving 700 m away triggers RESUME_RECORDING.
+            harness.clock.advanceBy(Duration.ofMinutes(30))
+            harness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 700.0, accuracy = 15.0, atMillis = startMillis + 1_800_000L)
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.postedKinds).containsExactly(HikeReminderKind.RESUME_RECORDING)
+            val payload = harness.notifier.postedReminders.single().payload as HikeReminderPayload.ResumeRecording
+            assertThat(payload.movedMeters).isWithin(5.0).of(700.0)
+            assertThat(payload.pausedForMillis).isEqualTo(30L * 60_000L)
+
+            // Resuming withdraws RESUME_RECORDING and stops watching.
+            harness.controller.recordingDidResume()
+            harness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 2_500.0, accuracy = 10.0, atMillis = startMillis + 2_400_000L)
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).contains(HikeReminderKind.RESUME_RECORDING)
+            assertThat(harness.notifier.postedKinds).containsExactly(HikeReminderKind.RESUME_RECORDING)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun switchOffMidPauseDisarmsWatchAndSweepsOnlyOnOnToOffTransition() = runTest {
+        val harness = createHarness()
+        try {
+            var watchEndedCount = 0
+            var offTrailClearedCount = 0
+            harness.controller.onPausedRecordingWatchEnded = { watchEndedCount += 1 }
+            harness.controller.onOffTrailQuestionChanged = { asked -> if (!asked) offTrailClearedCount += 1 }
+            assertThat(harness.controller.recordingDidPause(anchor, startMillis)).isTrue()
+
+            harness.settings.setHikeRemindersEnabled(false)
+            // Unrelated setting changes while already OFF must not sweep again.
+            harness.settings.setAutoPauseEnabled(false)
+            harness.settings.setJunctionWarningsEnabled(true)
+            harness.controller.settle()
+
+            assertThat(watchEndedCount).isEqualTo(1)
+            assertThat(offTrailClearedCount).isEqualTo(1)
+            assertThat(harness.controller.isWatchingPausedRecording).isFalse()
+            assertThat(harness.notifier.withdrawn).containsAtLeastElementsIn(HikeReminderKind.entries)
+            val withdrawCountAfterFirstSweep = harness.notifier.withdrawn.size
+            harness.settings.setAutoPauseEnabled(true)
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).hasSize(withdrawCountAfterFirstSweep)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun switchAlreadyOffAtLaunchDoesNotSweepUntilToggledOnThenOff() = runTest {
+        val harness = createHarness(remindersEnabled = false)
+        try {
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).isEmpty()
+            assertThat(harness.controller.recordingDidPause(anchor, startMillis)).isFalse()
+
+            harness.settings.setHikeRemindersEnabled(true)
+            harness.settings.setHikeRemindersEnabled(false)
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).containsAtLeastElementsIn(HikeReminderKind.entries)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun permissionRefusalStopsPausedWatchAndRefusedPostRetriesOnForeground() = runTest {
+        val deniedHarness = createHarness(authorized = false)
+        try {
+            var watchEnded = 0
+            deniedHarness.controller.onPausedRecordingWatchEnded = { watchEnded += 1 }
+            deniedHarness.controller.recordingDidPause(anchor, startMillis)
+            deniedHarness.controller.settle()
+            assertThat(watchEnded).isEqualTo(1)
+            assertThat(deniedHarness.controller.isWatchingPausedRecording).isFalse()
+        } finally {
+            deniedHarness.scope.cancel()
+        }
+
+        val retryHarness = createHarness(authorized = true)
+        try {
+            retryHarness.controller.recordingDidPause(anchor, startMillis)
+            retryHarness.controller.settle()
+
+            retryHarness.notifier.refuseNextPosts = 1
+            retryHarness.clock.advanceBy(Duration.ofMinutes(10))
+            retryHarness.controller.recordingObserved(
+                fixNorthOfAnchor(meters = 650.0, accuracy = 10.0, atMillis = startMillis + 600_000L)
+            )
+            retryHarness.controller.settle()
+            assertThat(retryHarness.notifier.refusedPosts).isEqualTo(1)
+            assertThat(retryHarness.notifier.posted).isEmpty()
+
+            // Returning to foreground retries the refunded owed resume reminder immediately.
+            retryHarness.controller.onAppForegrounded()
+            retryHarness.controller.settle()
+            assertThat(retryHarness.notifier.postedKinds).containsExactly(HikeReminderKind.RESUME_RECORDING)
+        } finally {
+            retryHarness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun runningStillnessPostsPauseSuggestionWithdrawsOnMovementAndRetriesAfterRefusal() = runTest {
+        val harness = createHarness()
+        try {
+            harness.notifier.refuseNextPosts = 1
+            harness.controller.recordingObservedStillness(isStationary = true, atEpochMillis = startMillis)
+            harness.controller.recordingObservedStillness(
+                isStationary = true,
+                atEpochMillis = startMillis + HikeReminderPolicy.STILL_FOR_MILLIS
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.refusedPosts).isEqualTo(1)
+            assertThat(harness.notifier.posted).isEmpty()
+
+            harness.controller.onAppForegrounded()
+            harness.controller.settle()
+            assertThat(harness.notifier.postedKinds).containsExactly(HikeReminderKind.PAUSE_RECORDING)
+
+            harness.controller.recordingObservedStillness(
+                isStationary = false,
+                atEpochMillis = startMillis + HikeReminderPolicy.STILL_FOR_MILLIS + 60_000L
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).contains(HikeReminderKind.PAUSE_RECORDING)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun longAutoPauseSchedulesRemainingDelayCancelsOnEndAndDoesNotRetryRefusedPost() = runTest {
+        val harness = createHarness()
+        try {
+            val stoppedAt = startMillis - 5L * 60_000L
+            harness.controller.recordingDidAutoPause(stoppedAt)
+            harness.controller.settle()
+
+            val scheduled = harness.notifier.postedReminders.single()
+            assertThat(scheduled.kind).isEqualTo(HikeReminderKind.LONG_AUTO_PAUSE)
+            assertThat(scheduled.delayMillis).isEqualTo(25L * 60_000L)
+
+            harness.controller.recordingAutoPauseDidEnd()
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).contains(HikeReminderKind.LONG_AUTO_PAUSE)
+
+            // Ending auto-pause while permission check is in flight suppresses posting.
+            val gate = CompletableDeferred<Unit>()
+            harness.notifier.canPostGate = gate
+            harness.controller.recordingDidAutoPause(stoppedAt)
+            harness.controller.recordingAutoPauseDidEnd()
+            gate.complete(Unit)
+            harness.notifier.canPostGate = null
+            harness.controller.settle()
+            assertThat(harness.notifier.postedReminders).hasSize(1)
+
+            // Refused LONG_AUTO_PAUSE is not retried on foreground.
+            harness.notifier.refuseNextPosts = 1
+            harness.controller.recordingDidAutoPause(stoppedAt)
+            harness.controller.settle()
+            harness.controller.onAppForegrounded()
+            harness.controller.settle()
+            assertThat(harness.notifier.postedReminders).hasSize(1)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun pausedWalkRemindsInEitherDirectionAndIsSuppressedByActiveRecording() = runTest {
+        val harness = createHarness()
+        try {
+            var recordingActive = false
+            harness.controller.hasActiveRecording = { recordingActive }
+            val pausedAt = startMillis + 600_000L
+            harness.controller.walkDidPause(
+                hikeId,
+                trailTitle,
+                anchorDistanceMeters = 2_000.0,
+                pausedAtEpochMillis = pausedAt
+            )
+
+            // Pre-pause fix is ignored.
+            harness.controller.walkObservedPausedProgress(distanceAlongRouteMeters = 500.0, atEpochMillis = startMillis)
+            harness.controller.settle()
+            assertThat(harness.notifier.posted).isEmpty()
+
+            // Active recording suppresses walk reminder.
+            recordingActive = true
+            harness.controller.walkObservedPausedProgress(
+                distanceAlongRouteMeters = 1_200.0,
+                atEpochMillis = pausedAt + 300_000L
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.posted).isEmpty()
+
+            // Once recording stops, walking backwards 600 m triggers RESUME_WALK.
+            recordingActive = false
+            harness.controller.walkObservedPausedProgress(
+                distanceAlongRouteMeters = 1_400.0,
+                atEpochMillis = pausedAt + 600_000L
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.postedKinds).containsExactly(HikeReminderKind.RESUME_WALK)
+            val payload = harness.notifier.postedReminders.single().payload as HikeReminderPayload.ResumeWalk
+            assertThat(payload.trailTitle).isEqualTo(trailTitle)
+            assertThat(payload.movedMeters).isWithin(0.01).of(600.0)
+
+            harness.controller.walkDidResumeOrEnd()
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).contains(HikeReminderKind.RESUME_WALK)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun offTrailFiresInAppQuestionEvenWhenNotificationsDeniedAndPostsBannerOnceAuthorized() = runTest {
+        val harness = createHarness(authorized = false)
+        try {
+            val questionEvents = ArrayList<Boolean>()
+            harness.controller.onOffTrailQuestionChanged = { questionEvents.add(it) }
+
+            // Unmatched null fix does nothing.
+            harness.controller.walkObservedOffTrail(null, hikeId, trailTitle, startMillis)
+            harness.controller.walkObservedOffTrail(300.0, hikeId, trailTitle, startMillis)
+            harness.controller.walkObservedOffTrail(
+                320.0,
+                hikeId,
+                trailTitle,
+                startMillis + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS
+            )
+            harness.controller.settle()
+
+            assertThat(questionEvents).containsExactly(true)
+            assertThat(harness.notifier.posted).isEmpty()
+
+            // User enables notification permission in Settings and returns to foreground -> banner posts.
+            harness.notifier.isAuthorized = true
+            harness.controller.onAppForegrounded()
+            harness.controller.settle()
+            assertThat(harness.notifier.postedKinds).containsExactly(HikeReminderKind.LEFT_THE_TRAIL)
+
+            // Rejoining withdraws banner and clears in-app question.
+            harness.controller.walkObservedOffTrail(
+                20.0,
+                hikeId,
+                trailTitle,
+                startMillis + HikeReminderPolicy.OFF_TRAIL_DWELL_MILLIS * 2
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).contains(HikeReminderKind.LEFT_THE_TRAIL)
+            assertThat(questionEvents).containsExactly(true, false).inOrder()
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun afterDarkPostsOnceRespectsRecordingPrecedenceAndExpiresAtDusk() = runTest {
+        val harness = createHarness()
+        try {
+            val dusk = startMillis + 2L * 3_600_000L
+            var recordingActive = true
+            harness.controller.hasActiveRecording = { recordingActive }
+
+            // Active recording suppresses AFTER_DARK.
+            harness.controller.walkFinishEstimated(
+                finishAtEpochMillis = dusk + 20L * 60_000L,
+                civilDuskEpochMillis = dusk,
+                hikeId = hikeId,
+                trailTitle = trailTitle,
+                atEpochMillis = startMillis,
+                timeZoneId = "Europe/Berlin"
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.posted).isEmpty()
+
+            // Without recording, posts once per walk.
+            recordingActive = false
+            harness.controller.walkFinishEstimated(
+                finishAtEpochMillis = dusk + 20L * 60_000L,
+                civilDuskEpochMillis = dusk,
+                hikeId = hikeId,
+                trailTitle = trailTitle,
+                atEpochMillis = startMillis,
+                timeZoneId = "Europe/Berlin"
+            )
+            harness.controller.walkFinishEstimated(
+                finishAtEpochMillis = dusk + 35L * 60_000L,
+                civilDuskEpochMillis = dusk,
+                hikeId = hikeId,
+                trailTitle = trailTitle,
+                atEpochMillis = startMillis + 60_000L,
+                timeZoneId = "Europe/Berlin"
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.postedKinds).containsExactly(HikeReminderKind.AFTER_DARK)
+            assertThat(harness.notifier.posted.single().timeZoneId).isEqualTo("Europe/Berlin")
+
+            // Stop following withdraws and re-arms; held-back proposal expires once dusk arrives.
+            harness.controller.walkDidStopFollowing()
+            harness.notifier.isAuthorized = false
+            harness.controller.walkFinishEstimated(
+                finishAtEpochMillis = dusk + 20L * 60_000L,
+                civilDuskEpochMillis = dusk,
+                hikeId = hikeId,
+                trailTitle = trailTitle,
+                atEpochMillis = startMillis + 120_000L,
+                timeZoneId = "Europe/Berlin"
+            )
+            harness.controller.settle()
+            assertThat(harness.notifier.withdrawn).contains(HikeReminderKind.AFTER_DARK)
+
+            harness.clock.advanceBy(Duration.ofHours(2))
+            harness.notifier.isAuthorized = true
+            harness.controller.onAppForegrounded()
+            harness.controller.settle()
+            assertThat(harness.notifier.postedKinds).containsExactly(HikeReminderKind.AFTER_DARK)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    private fun TestScope.createHarness(remindersEnabled: Boolean = true, authorized: Boolean = true): Harness {
+        val clock = TestClock(Instant.ofEpochMilli(startMillis))
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val notifier = LocalFakeHikeReminderNotifier(isAuthorized = authorized)
+        val settings = LocalFakeUserSettingsRepository(UserSettings(hikeRemindersEnabled = remindersEnabled))
+        val controller = DefaultHikeReminderController(
+            notifier = notifier,
+            userSettingsRepository = settings,
+            clock = clock,
+            applicationScope = scope
+        )
+        return Harness(clock, scope, notifier, settings, controller)
+    }
+
+    private fun fixNorthOfAnchor(meters: Double, accuracy: Double, atMillis: Long): LocationFix {
+        val latDelta = meters / 111_111.0
+        return LocationFix(
+            latitude = anchor.latitude + latDelta,
+            longitude = anchor.longitude,
+            timestampEpochMillis = atMillis,
+            horizontalAccuracyMeters = accuracy
+        )
+    }
+
+    private data class Harness(
+        val clock: TestClock,
+        val scope: CoroutineScope,
+        val notifier: LocalFakeHikeReminderNotifier,
+        val settings: LocalFakeUserSettingsRepository,
+        val controller: DefaultHikeReminderController
+    )
+}

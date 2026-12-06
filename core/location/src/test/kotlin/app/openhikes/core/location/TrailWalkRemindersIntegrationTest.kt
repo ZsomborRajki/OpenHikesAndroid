@@ -1,0 +1,194 @@
+package app.openhikes.core.location
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.gpx.GpxParseResult
+import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeReminderKind
+import app.openhikes.core.model.HikeReminderPayload
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingEnergyProfile
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.WeatherDaylight
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.TestFixtures
+import com.google.common.truth.Truth.assertThat
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class TrailWalkRemindersIntegrationTest {
+    private lateinit var clock: TestClock
+    private lateinit var hikeRepository: DefaultTrailWalkControllerTest.WalkTestHikeRepository
+    private lateinit var settingsRepository: LocalFakeUserSettingsRepository
+    private lateinit var weatherRepository: LocalFakeWeatherRepository
+    private lateinit var reminderNotifier: LocalFakeHikeReminderNotifier
+    private lateinit var locationFeed: LocalFakeLocationFeed
+    private lateinit var recordingController: LocalFakeRecordingController
+    private lateinit var hike: Hike
+    private lateinit var profile: RouteProfile
+
+    @Before
+    fun setUp() {
+        clock = TestClock(Instant.ofEpochMilli(START_TIME_MILLIS))
+        val parsed = GpxParser.parseAll(TestFixtures.thumseeLoopFastGpxBytes()) as GpxParseResult.Success
+        val track = parsed.value.first()
+        hike = Hike(
+            id = HikeId("thumsee-reminders"),
+            title = TestFixtures.THUMSEE_LOOP_FAST_TITLE,
+            distanceMeters = track.distanceMeters,
+            dateEpochMillis = START_TIME_MILLIS,
+            autoFollowEnabled = true,
+            route = track.route
+        )
+        profile = RouteProfile.from(hike.route)
+        hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike))
+        settingsRepository = LocalFakeUserSettingsRepository()
+        weatherRepository = LocalFakeWeatherRepository()
+        reminderNotifier = LocalFakeHikeReminderNotifier()
+        locationFeed = LocalFakeLocationFeed()
+        recordingController = LocalFakeRecordingController()
+    }
+
+    @Test
+    fun pausedWalkUsesPausedWatchInBackgroundPostsResumeWalkAndStopsWhenRemindersTurnedOff() = runTest {
+        val (controller, reminderController) = createControllers()
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        emitAtDistance(distanceMeters = 100.0, stepMillis = 15_000L)
+
+        // Pause without foreground hike attached -> switches to PausedWatch.
+        assertThat(controller.pause()).isTrue()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+
+        // Covering 650 m along the trail while paused posts RESUME_WALK.
+        emitAtDistance(distanceMeters = 750.0, stepMillis = 600_000L, accuracy = 80.0)
+        reminderController.settle()
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_WALK)
+        val payload = reminderNotifier.postedReminders.single().payload as HikeReminderPayload.ResumeWalk
+        assertThat(payload.hikeId).isEqualTo(hike.id)
+        assertThat(payload.trailTitle).isEqualTo(hike.displayTitle)
+
+        // Turning Hike Reminders OFF tears down PausedWatch immediately.
+        settingsRepository.setHikeRemindersEnabled(false)
+        reminderController.settle()
+        assertThat(locationFeed.activeProfile.value).isNull()
+        assertThat(reminderNotifier.withdrawn).contains(HikeReminderKind.RESUME_WALK)
+    }
+
+    @Test
+    fun walkCrossingCivilDuskPostsAfterDarkOnceAndOffTrailSyncsBannerAndQuestion() = runTest {
+        val (controller, reminderController) = createControllers()
+        val duskMillis = START_TIME_MILLIS + 45L * 60_000L
+        weatherRepository.timeZoneFlow.value = "Europe/Berlin"
+        weatherRepository.walkDaylightProvider = { _, _ ->
+            WeatherDaylight(civilDuskEpochMillis = duskMillis)
+        }
+
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        emitAtDistance(distanceMeters = 0.0, stepMillis = 15_000L)
+        emitAtDistance(distanceMeters = 120.0, stepMillis = 90_000L)
+        emitAtDistance(distanceMeters = 240.0, stepMillis = 90_000L)
+        reminderController.settle()
+
+        // Pace-calibrated finish for the 9.3 km loop crosses 45-minute dusk -> AFTER_DARK posted once.
+        assertThat(reminderNotifier.postedKinds).containsExactly(HikeReminderKind.AFTER_DARK)
+        assertThat(reminderNotifier.posted.single().timeZoneId).isEqualTo("Europe/Berlin")
+
+        // Walk off-trail for >= 2 minutes -> posts LEFT_THE_TRAIL AND opens in-app question.
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 10_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
+        reminderController.settle()
+        assertThat(reminderNotifier.postedKinds)
+            .containsExactly(HikeReminderKind.AFTER_DARK, HikeReminderKind.LEFT_THE_TRAIL)
+            .inOrder()
+        assertThat(controller.sessionState.value.offTrailQuestion?.hikeId).isEqualTo(hike.id)
+
+        // Rejoining clears both the in-app question and the standing notification.
+        emitAtDistance(distanceMeters = 300.0, stepMillis = 20_000L)
+        reminderController.settle()
+        assertThat(controller.sessionState.value.offTrailQuestion).isNull()
+        assertThat(reminderNotifier.withdrawn).contains(HikeReminderKind.LEFT_THE_TRAIL)
+
+        // Ending walk withdraws AFTER_DARK.
+        controller.endWalk()
+        reminderController.settle()
+        assertThat(reminderNotifier.withdrawn).contains(HikeReminderKind.AFTER_DARK)
+    }
+
+    private fun TestScope.createControllers(): Pair<DefaultTrailWalkController, DefaultHikeReminderController> {
+        val scope = CoroutineScope(backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler))
+        val reminderController = DefaultHikeReminderController(
+            notifier = reminderNotifier,
+            userSettingsRepository = settingsRepository,
+            clock = clock,
+            applicationScope = scope
+        ).apply {
+            hasActiveRecording = { recordingController.state.value.isActive }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val notificationController = LiveUpdateNotificationController(
+            builder = RecordingNotificationBuilder(context),
+            poster = LocalFakeNotificationPoster(),
+            clock = clock
+        )
+        val controller = DefaultTrailWalkController(
+            clock = clock,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = settingsRepository,
+            weatherRepository = weatherRepository,
+            locationFeed = locationFeed,
+            recordingController = recordingController,
+            notificationController = notificationController,
+            serviceBridge = LocalFakeServiceBridge(),
+            hikeReminderController = reminderController,
+            junctionProvider = object : TrailJunctionProvider {
+                override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = emptyList()
+            },
+            junctionVoice = object : JunctionVoice {
+                override fun speak(message: String) = Unit
+                override fun stopSpeaking() = Unit
+            },
+            applicationScope = scope
+        )
+        return controller to reminderController
+    }
+
+    private suspend fun emitAtDistance(distanceMeters: Double, stepMillis: Long, accuracy: Double = 6.0) {
+        val coordinate = checkNotNull(profile.coordinateAt(distanceMeters))
+        emitCoordinate(coordinate, stepMillis, accuracy)
+    }
+
+    private suspend fun emitCoordinate(coordinate: GeoCoordinate, stepMillis: Long, accuracy: Double = 6.0) {
+        clock.advanceBy(Duration.ofMillis(stepMillis))
+        locationFeed.emitFix(
+            LocationFix(
+                latitude = coordinate.latitude,
+                longitude = coordinate.longitude,
+                timestampEpochMillis = clock.now().toEpochMilli(),
+                horizontalAccuracyMeters = accuracy,
+                elevationMeters = 535.0,
+                speedMps = 1.3
+            )
+        )
+    }
+
+    private companion object {
+        const val START_TIME_MILLIS = 1_760_000_000_000L
+    }
+}

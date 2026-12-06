@@ -17,32 +17,28 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 20 complete (Unified Map Search — Personal Hikes,
-> OSM Waymarked Trails by Name & Places: pure-JVM case/diacritic/width-folded
-> prefix-first `HikeNameMatch`, memoized `displayTitle` `HikeSearch`, committed-echo
-> gating `SearchQueryPolicy`, `MapPlaceSuggestion` / `MapSearchFailure` /
-> `MapPlaceSearchSource`, `CommunityTitleRequest` / `CuratedTrailTitleAnswer`,
-> 25–50 km `CommunityQueryPolicy.titleSearchArea`, and antimeridian-safe circle
-> `CuratedTrailAssembler.reachesCircle` & `drawnInOrder` across `:core:model`;
-> tag-first `TrailCellFile.namedCandidatesIn` and `MapSearchLaunchScenarios`
-> across `:core:common`; pure-JVM `FakeMapPlaceSearchSource` & area-aware
-> `FakeCuratedTrailSource` in `:core:testing`; offline-first 3-tier
-> `OfflineFirstCuratedTrailSource.trailsMatching` (downloaded countries → cached
-> squares → remote squares, never Overpass) and region-biased
-> `AndroidMapPlaceSearchSource` / `LaunchAwareMapPlaceSearchSource` honoring
-> `TileNetworkPolicy` in `:core:data`; shared Material 3 Expressive
-> `PlaceSearchRow` & `MAP_SEARCH_*` tags in `:core:ui`; `MapCameraTracker`
-> settled-region title search area in `:core:map`; `CommunityTitleSearchController`
-> wired into `CommunitySessionStore` (moved-map re-query, missed-square retry,
-> synchronous edit invalidation, instant preview resolution) in
-> `:feature:community`; `MapSearchResultsPane` (*Your Hikes*, *Community Hikes* +
-> OSM credit, *Maps* places, *Search Maps for “…”* fallback, and *Near Here*) &
-> `MapSearchFailureDialog` in `:feature:map`; and `:app` `HomeSearchViewModel` +
-> `HomeSheetHost` integration framing map bounds/points, focusing
-> `WeatherRepository.focusOnPlace`, and lowering the sheet to reveal the map —
-> verified with Tier 1/2, Robolectric E2E journey (`UnifiedMapSearchJourneyTest`),
-> and Compose screenshot tests).
-> Phases 0–20 are complete.
+> **Repository status:** Phase 21 complete (Hike Reminders & Dusk Warnings:
+> pure-JVM `HikeReminderPolicy`, `DuskWatch` civil-dusk crossing detection,
+> `StillnessWatch`, typed `HikeReminderKind` / `HikeReminderPayload` /
+> `HikeReminderAction`, `HikeWarningState` proposal/retraction state machine,
+> and `PausedMovementWatch.spend` / `refund` / `dropOwedReminder` +
+> `OffTrailWatch.retractReport` in `:core:model`; dual-channel
+> `AndroidHikeReminderNotifier` (`Trail Safety Alerts` high-priority vs.
+> `Hike Reminders` default, delayed `LONG_AUTO_PAUSE` scheduling & withdrawal,
+> locale/unit/time-zone `HikeReminderFormatter`), background
+> `HikeReminderActionReceiver` / `HikeReminderActionHandler` (`Pause` / `Resume`
+> actions without launching UI), FIFO `DefaultHikeReminderController` enforcing
+> recording-over-walk precedence, switch/permission reconciliation, and
+> refused-post refund/retraction in `:core:location`; `RecordingEnergyProfile.PausedWatch`
+> energy-aware paused watching & sensor teardown across `DefaultRecordingController`,
+> `DefaultTrailWalkController` (wired to `WeatherRepository.daylightForWalk` for
+> civil dusk ETA warnings + off-trail banner & in-app dialog parity), and
+> `MainActivity.onStart()` foreground authorization reconciliation; updated
+> *Hike Reminders* summary copy & refreshed goldens in `:feature:settings`; and
+> `FakeHikeReminderNotifier` in `:core:testing-android` — verified with Tier 1/2,
+> Robolectric notifier/integration/E2E journey (`HikeRemindersJourneyTest`), and
+> Compose screenshot tests).
+> Phases 0–21 are complete.
 
 ---
 

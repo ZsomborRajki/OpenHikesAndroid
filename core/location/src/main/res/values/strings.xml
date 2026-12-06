@@ -17,4 +17,23 @@
     <string name="recording_notification_metrics_with_gain">%1$s · +%2$s · %3$s</string>
     <string name="following_notification_metrics_line">%1$s left · %2$s</string>
     <string name="following_notification_metrics_with_eta">%1$s left · %2$s · %3$s</string>
+
+    <string name="reminder_channel_safety_name">Trail Safety Alerts</string>
+    <string name="reminder_channel_safety_description">High-priority alerts when you leave a followed trail or may finish after dark.</string>
+    <string name="reminder_channel_activity_name">Hike Reminders</string>
+    <string name="reminder_channel_activity_description">Reminders to resume a paused hike or pause a stopped recording.</string>
+    <string name="reminder_resume_recording_title">Still hiking?</string>
+    <string name="reminder_resume_recording_body">Your recording has been paused for %1$s and you’ve moved %2$s since. Resume to put the rest of the hike on the track.</string>
+    <string name="reminder_resume_walk_title">Still on the trail?</string>
+    <string name="reminder_resume_walk_body">%1$s is paused, but you’ve covered %2$s of it since. Resume to keep your progress.</string>
+    <string name="reminder_resume_walk_fallback_subject">Your hike</string>
+    <string name="reminder_left_trail_title">Off the trail</string>
+    <string name="reminder_left_trail_body">You’re about %1$s from %2$s.</string>
+    <string name="reminder_trail_fallback_subject">the trail</string>
+    <string name="reminder_after_dark_title">Finishing after dark</string>
+    <string name="reminder_after_dark_body">At your pace you’ll reach the end of %1$s around %2$s, and it’s dark from %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Finished your hike?</string>
+    <string name="reminder_long_auto_pause_body">Your recording has been auto-paused for %1$s and is still using location. If your hike is over, stop the recording.</string>
+    <string name="reminder_pause_recording_title">Taking a break?</string>
+    <string name="reminder_pause_recording_body">You haven’t moved for %1$s. Pause the recording to keep the stop out of your moving time.</string>
 </resources>

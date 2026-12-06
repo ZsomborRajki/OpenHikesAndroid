@@ -248,6 +248,13 @@ class DefaultRecordingControllerTrailMatchTest {
             poster = LocalFakeNotificationPoster(),
             clock = clock
         )
+        val userSettingsRepository = LocalFakeUserSettingsRepository()
+        val reminderController = DefaultHikeReminderController(
+            notifier = LocalFakeHikeReminderNotifier(),
+            userSettingsRepository = userSettingsRepository,
+            clock = clock,
+            applicationScope = scope
+        )
         val controller = DefaultRecordingController(
             clock = clock,
             locationFeed = locationFeed,
@@ -256,11 +263,12 @@ class DefaultRecordingControllerTrailMatchTest {
             distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
             trailGraphProvider = trailGraphProvider,
             powerMonitor = LocalFakeDevicePowerMonitor(),
-            userSettingsRepository = LocalFakeUserSettingsRepository(),
+            userSettingsRepository = userSettingsRepository,
             hikeRepository = hikeRepository,
             journal = journal,
             notificationController = notificationController,
             serviceBridge = LocalFakeServiceBridge(),
+            hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             defaultDispatcher = dispatcher,
             applicationScope = scope

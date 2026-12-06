@@ -6,17 +6,21 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
+import app.openhikes.core.location.AndroidHikeReminderNotifier
 import app.openhikes.core.location.AndroidJunctionVoice
 import app.openhikes.core.location.AndroidLocationFeed
 import app.openhikes.core.location.AndroidNotificationPoster
 import app.openhikes.core.location.AndroidRecordingServiceBridge
 import app.openhikes.core.location.BarometerFeed
+import app.openhikes.core.location.DefaultHikeReminderController
 import app.openhikes.core.location.DefaultMotionFeed
 import app.openhikes.core.location.DefaultRecordingController
 import app.openhikes.core.location.DefaultRecordingDistanceEvidenceSource
 import app.openhikes.core.location.DefaultTrailJunctionProvider
 import app.openhikes.core.location.DefaultTrailWalkController
 import app.openhikes.core.location.DevicePowerMonitor
+import app.openhikes.core.location.HikeReminderController
+import app.openhikes.core.location.HikeReminderNotifier
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.MotionFeed
@@ -60,6 +64,10 @@ abstract class LocationBindingsModule {
     @Binds
     @Singleton
     internal abstract fun bindTrailJunctionProvider(impl: DefaultTrailJunctionProvider): TrailJunctionProvider
+
+    @Binds
+    @Singleton
+    internal abstract fun bindHikeReminderController(impl: DefaultHikeReminderController): HikeReminderController
 
     companion object {
         @Provides
@@ -117,6 +125,10 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindJunctionVoice(impl: AndroidJunctionVoice): JunctionVoice
+
+    @Binds
+    @Singleton
+    internal abstract fun bindHikeReminderNotifier(impl: AndroidHikeReminderNotifier): HikeReminderNotifier
 
     companion object {
         private const val JOURNAL_DIR_NAME = "recording"
