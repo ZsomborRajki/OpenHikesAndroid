@@ -1,0 +1,62 @@
+package app.openhikes.core.model
+
+import java.text.Normalizer
+import java.util.Locale
+
+/**
+ * Single source of truth for case-, diacritic-, and width-insensitive trail and place name
+ * matching with prefix-first ranking.
+ *
+ * Uses Unicode NFKD compatibility decomposition so full-width characters collapse to ASCII and
+ * combining diacritics strip cleanly (`"Zürichberg"` matches `"zurich"`, `"Sisakvirág"` matches
+ * `"sisakvirag"`). Names starting with the folded query rank ahead of names merely containing it,
+ * breaking ties alphabetically by folded key.
+ */
+object HikeNameMatch {
+    const val RANK_PREFIX = 0
+    const val RANK_CONTAINS = 1
+
+    private val DIACRITICS_REGEX = Regex("\\p{Mn}+")
+
+    /**
+     * Reduces [name] to its case-, diacritic-, and width-folded comparison key.
+     */
+    fun key(name: String, locale: Locale = Locale.getDefault()): String {
+        if (name.isEmpty()) return ""
+        val normalized = Normalizer.normalize(name, Normalizer.Form.NFKD)
+        return DIACRITICS_REGEX.replace(normalized, "").lowercase(locale)
+    }
+
+    /**
+     * Scores a folded [nameKey] against a folded [queryKey], returning [RANK_PREFIX] (0) when the
+     * name starts with the query, [RANK_CONTAINS] (1) when it contains it, or `null` when it does
+     * not match (or [queryKey] is empty).
+     */
+    fun rank(nameKey: String, queryKey: String): Int? = when {
+        queryKey.isEmpty() -> null
+        nameKey.startsWith(queryKey) -> RANK_PREFIX
+        nameKey.contains(queryKey) -> RANK_CONTAINS
+        else -> null
+    }
+
+    /**
+     * Returns the indices of [names] matching [query], ordered prefix-first and then alphabetically
+     * by folded key.
+     */
+    fun rankedIndices(names: List<String>, query: String, locale: Locale = Locale.getDefault()): List<Int> {
+        val queryKey = key(query.trim(), locale)
+        if (queryKey.isEmpty() || names.isEmpty()) return emptyList()
+        val matches = ArrayList<RankedIndex>(names.size)
+        names.forEachIndexed { index, name ->
+            val nameKey = key(name, locale)
+            val score = rank(nameKey = nameKey, queryKey = queryKey)
+            if (score != null) {
+                matches.add(RankedIndex(index = index, rank = score, nameKey = nameKey))
+            }
+        }
+        matches.sortWith(compareBy<RankedIndex> { it.rank }.thenBy { it.nameKey }.thenBy { it.index })
+        return matches.map { it.index }
+    }
+
+    private data class RankedIndex(val index: Int, val rank: Int, val nameKey: String)
+}

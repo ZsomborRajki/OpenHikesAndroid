@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -28,8 +30,10 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,17 +44,26 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCommunitySearchPillState
+import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
 import app.openhikes.feature.hikes.HikeLibraryRoute
+import app.openhikes.feature.map.MapSearchFailureDialog
+import app.openhikes.feature.map.MapSearchResultsPane
 
 private val HomeHorizontalPadding = 16.dp
 private val HomeChromeGap = 10.dp
@@ -78,78 +91,158 @@ data class MapCommunityChromeState(
 )
 
 /**
- * Root home content inside the adaptive sheet / side panel hosting the shared search bar,
- * Material 3 Expressive *My Hikes* / *Community* segmented picker, and the active list pane.
+ * Root home content inside the adaptive sheet / side panel hosting the shared unified map search
+ * bar, Material 3 Expressive *My Hikes* / *Community* segmented picker, unified search results
+ * (*Your Hikes*, *Community Hikes*, *Maps*, fallback, and *Near Here*), and the active list pane.
  */
 @Composable
 internal fun HomeSheetHost(
     scope: ShellHomeScope,
     launchConfig: LaunchConfig,
     onStopCommunityBrowsing: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    searchViewModel: HomeSearchViewModel = hiltViewModel()
 ) {
     val showCommunityTab = !launchConfig.isUiTesting || launchConfig.communityScenarioName != null
-    if (!showCommunityTab) {
-        HomeMyHikesContent(scope = scope, showSearchHeader = true, modifier = modifier)
-        return
-    }
     var selectedTab by rememberSaveable { mutableStateOf(HomeSheetTab.MY_HIKES) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+    val searchQuery = scope.searchQueryState.value
+    val isSearching = isSearchFocused && searchQuery.trim().isNotEmpty()
+    val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
+    val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
+
+    LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(searchQuery) }
+
     Column(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = HomeHorizontalPadding)
-        ) {
-            HomeSearchAndSettingsRow(
-                searchQuery = scope.searchQueryState.value,
-                onSearchQueryChange = scope.onSearchQueryChange,
-                onClearSearch = scope.onClearSearch,
-                onSearchFocusChanged = scope.onSearchFocusChanged,
-                onOpenSettings = scope.onOpenSettings
+        HomeSearchHeaderColumn(
+            searchQuery = searchQuery,
+            showTabPicker = showCommunityTab && !isSearching,
+            selectedTab = selectedTab,
+            onSelectTab = { next ->
+                if (next == HomeSheetTab.MY_HIKES && selectedTab == HomeSheetTab.COMMUNITY) onStopCommunityBrowsing()
+                selectedTab = next
+            },
+            onSearchQueryChange = scope.onSearchQueryChange,
+            onClearSearch = {
+                searchViewModel.onClearSearch()
+                scope.onClearSearch()
+            },
+            onSubmitSearch = submitQuery,
+            onSearchFocusChanged = { focused ->
+                isSearchFocused = focused
+                scope.onSearchFocusChanged(focused)
+                searchViewModel.onSearchFocusChanged(focused, scope.searchQueryState.value)
+            },
+            onOpenSettings = scope.onOpenSettings
+        )
+        if (isSearching) {
+            MapSearchResultsPane(
+                uiState = searchUiState,
+                onSelectHike = { searchViewModel.selectHike(it, scope) },
+                onSelectCommunityListing = { searchViewModel.selectCommunityListing(it, scope) },
+                onSelectPlace = { searchViewModel.selectPlace(it, scope) },
+                onSubmitQuery = submitQuery,
+                modifier = Modifier.weight(1f)
             )
-            Spacer(modifier = Modifier.height(HomeSectionGap))
-            HomeTabPicker(
-                selectedTab = selectedTab,
-                onSelectTab = { next ->
-                    if (next == HomeSheetTab.MY_HIKES && selectedTab == HomeSheetTab.COMMUNITY) {
-                        onStopCommunityBrowsing()
-                    }
-                    selectedTab = next
-                }
-            )
-            Spacer(modifier = Modifier.height(HomeSectionGap))
-        }
-        when (selectedTab) {
-            HomeSheetTab.MY_HIKES -> HomeMyHikesContent(
+        } else {
+            HomeBrowseTabPane(
+                selectedTab = if (showCommunityTab) selectedTab else HomeSheetTab.MY_HIKES,
                 scope = scope,
-                showSearchHeader = false,
                 modifier = Modifier.weight(1f)
             )
-            HomeSheetTab.COMMUNITY -> CommunityBrowseRoute(
-                searchQuery = scope.searchQueryState.value,
-                onOpenPreview = scope.onOpenCommunityPreview,
-                onOpenSavedHike = scope.onOpenHike,
-                onOpenRecording = scope.onOpenRecording,
-                modifier = Modifier.weight(1f)
-            )
+        }
+    }
+
+    searchUiState.searchFailure?.let { failure ->
+        MapSearchFailureDialog(failure = failure, onDismiss = searchViewModel::onDismissSearchFailure)
+    }
+}
+
+private fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
+    onSubmitQuery(query = scope.searchQueryState.value, onPlaceFramed = scope.onRevealMapForSearch)
+}
+
+private fun HomeSearchViewModel.selectHike(hikeId: HikeId, scope: ShellHomeScope) {
+    onSelectHike(
+        hikeId = hikeId,
+        onClearSearch = scope.onClearSearch,
+        onOpenHike = scope.onOpenHike,
+        onOpenRecording = scope.onOpenRecording
+    )
+}
+
+private fun HomeSearchViewModel.selectCommunityListing(listing: CommunityListing, scope: ShellHomeScope) {
+    onSelectCommunityListing(
+        listing = listing,
+        onOpenSavedHike = scope.onOpenHike,
+        onOpenPreview = scope.onOpenCommunityPreview
+    )
+}
+
+private fun HomeSearchViewModel.selectPlace(place: MapPlaceSuggestion, scope: ShellHomeScope) {
+    onSelectPlace(
+        place = place,
+        onUpdateSearchText = scope.onSearchQueryChange,
+        onPlaceFramed = scope.onRevealMapForSearch
+    )
+}
+
+@Composable
+private fun HomeSearchHeaderColumn(
+    searchQuery: String,
+    showTabPicker: Boolean,
+    selectedTab: HomeSheetTab,
+    onSelectTab: (HomeSheetTab) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit,
+    onSubmitSearch: () -> Unit,
+    onSearchFocusChanged: (Boolean) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = HomeHorizontalPadding)
+    ) {
+        HomeSearchAndSettingsRow(
+            searchQuery = searchQuery,
+            onSearchQueryChange = onSearchQueryChange,
+            onClearSearch = onClearSearch,
+            onSubmitSearch = onSubmitSearch,
+            onSearchFocusChanged = onSearchFocusChanged,
+            onOpenSettings = onOpenSettings
+        )
+        Spacer(modifier = Modifier.height(HomeSectionGap))
+        if (showTabPicker) {
+            HomeTabPicker(selectedTab = selectedTab, onSelectTab = onSelectTab)
+            Spacer(modifier = Modifier.height(HomeSectionGap))
         }
     }
 }
 
 @Composable
-private fun HomeMyHikesContent(scope: ShellHomeScope, showSearchHeader: Boolean, modifier: Modifier = Modifier) {
-    HikeLibraryRoute(
-        searchQuery = scope.searchQueryState.value,
-        onSearchQueryChange = scope.onSearchQueryChange,
-        onClearSearch = scope.onClearSearch,
-        onSearchFocusChanged = scope.onSearchFocusChanged,
-        onOpenSettings = scope.onOpenSettings,
-        onOpenTotals = scope.onOpenTotals,
-        onOpenHike = scope.onOpenHike,
-        onHikeDeleted = scope.onHikeDeleted,
-        showSearchHeader = showSearchHeader,
-        modifier = modifier
-    )
+private fun HomeBrowseTabPane(selectedTab: HomeSheetTab, scope: ShellHomeScope, modifier: Modifier = Modifier) {
+    when (selectedTab) {
+        HomeSheetTab.MY_HIKES -> HikeLibraryRoute(
+            searchQuery = "",
+            onSearchQueryChange = scope.onSearchQueryChange,
+            onClearSearch = scope.onClearSearch,
+            onSearchFocusChanged = scope.onSearchFocusChanged,
+            onOpenSettings = scope.onOpenSettings,
+            onOpenTotals = scope.onOpenTotals,
+            onOpenHike = scope.onOpenHike,
+            onHikeDeleted = scope.onHikeDeleted,
+            showSearchHeader = false,
+            modifier = modifier
+        )
+        HomeSheetTab.COMMUNITY -> CommunityBrowseRoute(
+            searchQuery = "",
+            onOpenPreview = scope.onOpenCommunityPreview,
+            onOpenSavedHike = scope.onOpenHike,
+            onOpenRecording = scope.onOpenRecording,
+            modifier = modifier
+        )
+    }
 }
 
 @Composable
@@ -195,6 +288,7 @@ private fun HomeSearchAndSettingsRow(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
+    onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     onOpenSettings: () -> Unit
 ) {
@@ -207,6 +301,7 @@ private fun HomeSearchAndSettingsRow(
             searchQuery = searchQuery,
             onSearchQueryChange = onSearchQueryChange,
             onClearSearch = onClearSearch,
+            onSubmitSearch = onSubmitSearch,
             onSearchFocusChanged = onSearchFocusChanged,
             modifier = Modifier.weight(1f)
         )
@@ -232,6 +327,7 @@ private fun HomeSearchField(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
+    onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -244,6 +340,12 @@ private fun HomeSearchField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
             singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Words,
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Search
+            ),
+            keyboardActions = KeyboardActions(onSearch = { onSubmitSearch() }),
             placeholder = {
                 Text(
                     text = stringResource(R.string.home_search_placeholder),

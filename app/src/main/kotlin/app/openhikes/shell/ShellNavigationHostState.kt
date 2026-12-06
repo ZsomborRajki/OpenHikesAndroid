@@ -64,6 +64,8 @@ internal data class ShellNavigationHostState(
 private data class ShellNavActions(
     val exitSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,
+    val onRevealMapForSearch: () -> Unit,
+    val onDismissSearchFocus: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit,
     val onOpenHike: (HikeId) -> Unit,
@@ -289,7 +291,11 @@ private fun buildShellNavigationHostState(
         showAddPlaceButton = showAddPlaceButton,
         onDetentChange = { next ->
             controllers.sheetDetent = next
-            if (next == SheetDetent.PEEK && controllers.isSearchActive) actions.exitSearch()
+            if (next == SheetDetent.PEEK && controllers.isSearchActive) {
+                actions.exitSearch()
+            } else if (next != SheetDetent.EXPANDED && controllers.isSearchActive) {
+                actions.onDismissSearchFocus()
+            }
         },
         onOpenHike = actions.onOpenHike,
         onOpenRecording = actions.onOpenRecording,
@@ -337,20 +343,16 @@ private fun rememberShellNavActions(
     return ShellNavActions(
         exitSearch = exitSearch,
         onSearchFocusChanged = { focused -> controllers.updateSearchFocus(focused, currentSearchQuery) },
+        onRevealMapForSearch = { controllers.revealMapForSearch(clearFocus) },
+        onDismissSearchFocus = { controllers.dismissSearchFocus(clearFocus) },
         onOpenSettings = { controllers.openSettings(exitSearch) },
         onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
-        onOpenHike = { hikeId ->
-            clearFocus()
-            controllers.navigateHalfSheetIfPeek(HikeDetailRoute(hikeId))
-        },
-        onOpenCommunityPreview = { listingId ->
-            clearFocus()
-            controllers.navigateHalfSheetIfPeek(CommunityTrailPreviewRoute(listingId))
+        onOpenHike = { hikeId -> controllers.openRouteFromSearch(HikeDetailRoute(hikeId), clearFocus) },
+        onOpenCommunityPreview = { id ->
+            controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus)
         },
         onOpenRecording = {
-            if (!currentIsRecordingActive &&
-                currentIsWalkActive
-            ) {
+            if (!currentIsRecordingActive && currentIsWalkActive) {
                 onRequestEndWalkForRecording()
             } else {
                 proceedToRecording()
@@ -379,6 +381,24 @@ internal fun ShellNavControllers.updateSearchFocus(focused: Boolean, currentSear
     } else if (currentSearchQuery.isBlank()) {
         isSearchActive = false
     }
+}
+
+internal fun ShellNavControllers.revealMapForSearch(clearFocus: () -> Unit) {
+    isSearchActive = false
+    clearFocus()
+    if (sheetDetent == SheetDetent.EXPANDED) {
+        sheetDetent = SheetDetent.HALF
+    }
+}
+
+internal fun ShellNavControllers.dismissSearchFocus(clearFocus: () -> Unit) {
+    isSearchActive = false
+    clearFocus()
+}
+
+internal fun ShellNavControllers.openRouteFromSearch(route: OpenHikesRoute, clearFocus: () -> Unit) {
+    clearFocus()
+    navigateHalfSheetIfPeek(route)
 }
 
 internal fun ShellNavControllers.navigateHalfSheetIfPeek(route: OpenHikesRoute) {
@@ -471,6 +491,7 @@ private fun rememberNavigationContent(
                                 onSearchQueryChange = currentOnSearchQueryChange,
                                 onClearSearch = currentOnClearSearch,
                                 onSearchFocusChanged = navActions.onSearchFocusChanged,
+                                onRevealMapForSearch = navActions.onRevealMapForSearch,
                                 onOpenSettings = navActions.onOpenSettings,
                                 onOpenTotals = navActions.onOpenTotals,
                                 onOpenHike = navActions.onOpenHike,

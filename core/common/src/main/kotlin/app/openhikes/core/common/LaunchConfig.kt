@@ -33,7 +33,8 @@ data class LaunchConfig(
     val seedNearbyTrails: Boolean = false,
     val elevationScenarioName: String? = null,
     val communityScenarioName: String? = null,
-    val weatherScenarioName: String? = null
+    val weatherScenarioName: String? = null,
+    val mapSearchScenarioName: String? = null
 ) {
     companion object {
         val Production = LaunchConfig()
@@ -48,5 +49,16 @@ object WeatherLaunchScenarios {
     const val ALERTS = "alerts"
     const val STALE = "stale"
     const val ARCTIC = "arctic"
+    const val UNAVAILABLE = "unavailable"
+}
+
+/**
+ * Deterministic `ui_test_map_search` launch scenarios shared between `:core:data` and `:app` tests.
+ */
+object MapSearchLaunchScenarios {
+    const val SEEDED = "seeded"
+    const val OFFLINE = "offline"
+    const val THROTTLED = "throttled"
+    const val EMPTY = "empty"
     const val UNAVAILABLE = "unavailable"
 }

@@ -82,7 +82,8 @@ fun HikeRow(
     canMoveDown: Boolean = false,
     onMoveUp: () -> Unit = {},
     onMoveDown: () -> Unit = {},
-    onRequestReorder: (() -> Unit)? = null
+    onRequestReorder: (() -> Unit)? = null,
+    showDeleteButton: Boolean = true
 ) {
     val routeTint = parseHexColorOrDefault(hike.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     val containerColor = if (isSelected) {
@@ -122,7 +123,8 @@ fun HikeRow(
                 onLongClick = onLongClick,
                 onMoveUp = onMoveUp,
                 onMoveDown = onMoveDown,
-                onDeleteClick = onDeleteClick
+                onDeleteClick = onDeleteClick,
+                showDeleteButton = showDeleteButton
             )
             if (onRequestReorder != null) {
                 HikeRowReorderMenu(
@@ -155,7 +157,8 @@ private fun HikeRowContent(
     onLongClick: (() -> Unit)?,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    showDeleteButton: Boolean
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = RowMinHeight),
@@ -186,7 +189,8 @@ private fun HikeRowContent(
             canMoveDown = canMoveDown,
             onMoveUp = onMoveUp,
             onMoveDown = onMoveDown,
-            onDeleteClick = onDeleteClick
+            onDeleteClick = onDeleteClick,
+            showDeleteButton = showDeleteButton
         )
     }
 }
@@ -355,10 +359,13 @@ private fun HikeRowTrailingControls(
     canMoveDown: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    showDeleteButton: Boolean
 ) {
     if (!isReordering) {
-        HikeRowDeleteButton(title = hike.displayTitle, hikeId = hike.id.value, onClick = onDeleteClick)
+        if (showDeleteButton) {
+            HikeRowDeleteButton(title = hike.displayTitle, hikeId = hike.id.value, onClick = onDeleteClick)
+        }
     } else if (!isPinned) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

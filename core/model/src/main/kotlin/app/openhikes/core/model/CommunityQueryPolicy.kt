@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 
@@ -32,10 +33,13 @@ object CommunityQueryPolicy {
     const val WIDE_RESULT_LIMIT = 50
     const val RECENTER_FRACTION = 0.5
     const val ZOOM_FACTOR = 2.0
+    const val TITLE_SEARCH_MIN_RADIUS_METERS = 25_000.0
+    const val TITLE_SEARCH_MAX_RADIUS_METERS = 50_000.0
 
     private const val HALF_FACTOR = 2.0
     private const val HALF_TURN_DEGREES = 180.0
     private const val MIN_COS_LAT = 0.01
+    private const val REGION_EQUIVALENCE_TOLERANCE = 1e-6
 
     /**
      * Converts [region] into a searchable [CommunitySearchArea], clamping the minimum radius to
@@ -97,5 +101,39 @@ object CommunityQueryPolicy {
         } else {
             CommunityQueryAction.ZoomIn
         }
+    }
+
+    /**
+     * Circular search area around the center of [region] for typed OSM trail-name searches.
+     *
+     * Clamps the visible radius to [TITLE_SEARCH_MIN_RADIUS_METERS]..[TITLE_SEARCH_MAX_RADIUS_METERS]
+     * (25–50 km) with `visibleSpan = null` so routes in surrounding hills are findable even at
+     * street zoom while bounding the number of trail squares read during a typing pause.
+     */
+    fun titleSearchArea(region: CommunityMapRegion): CommunitySearchArea {
+        val visible = visibleRadiusMeters(region)
+        val radius = if (visible.isFinite() && visible > 0.0) {
+            visible.coerceIn(TITLE_SEARCH_MIN_RADIUS_METERS, TITLE_SEARCH_MAX_RADIUS_METERS)
+        } else {
+            TITLE_SEARCH_MIN_RADIUS_METERS
+        }
+        return CommunitySearchArea(
+            center = region.center,
+            radiusMeters = radius,
+            visibleSpan = null
+        )
+    }
+
+    /**
+     * Whether two map regions are close enough (within `1e-6` degrees in center and span) that
+     * repeating a region-biased search would ask the same question.
+     */
+    fun isEquivalentRegion(lhs: CommunityMapRegion?, rhs: CommunityMapRegion?): Boolean = when {
+        lhs == null && rhs == null -> true
+        lhs == null || rhs == null -> false
+        else -> abs(lhs.center.latitude - rhs.center.latitude) <= REGION_EQUIVALENCE_TOLERANCE &&
+            abs(lhs.center.longitude - rhs.center.longitude) <= REGION_EQUIVALENCE_TOLERANCE &&
+            abs(lhs.latitudeDelta - rhs.latitudeDelta) <= REGION_EQUIVALENCE_TOLERANCE &&
+            abs(lhs.longitudeDelta - rhs.longitudeDelta) <= REGION_EQUIVALENCE_TOLERANCE
     }
 }

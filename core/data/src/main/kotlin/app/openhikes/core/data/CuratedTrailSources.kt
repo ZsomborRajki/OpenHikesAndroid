@@ -18,7 +18,9 @@ import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailQuery
 import app.openhikes.core.model.CuratedTrailSource
+import app.openhikes.core.model.CuratedTrailTitleAnswer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeNameMatch
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailCell
@@ -38,6 +40,14 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+
+private fun matchByName(trails: List<CuratedTrail>, query: String, limit: Int): List<CuratedTrail> {
+    val queryKey = HikeNameMatch.key(query.trim())
+    if (queryKey.isEmpty() || limit <= 0 || trails.isEmpty()) return emptyList()
+    return trails
+        .filter { trail -> HikeNameMatch.rank(nameKey = HikeNameMatch.key(trail.title), queryKey = queryKey) != null }
+        .take(limit)
+}
 
 /**
  * Deterministic UI-test scenario names parsed from `ui_test_community` launch extras.
@@ -72,11 +82,23 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
     @Volatile
     private var lastAreaTrails: List<CuratedTrail> = emptyList()
 
-    override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome = when {
-        limit <= 0 -> CuratedTrailOutcome.Trails(emptyList())
-        else -> when (val request = CuratedTrailQuery.areaRequest(area)) {
-            !is CuratedTrailQuery.AreaRequest.Boxes -> CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
-            else -> resolveAreaBoxes(area, request, limit)
+    @Volatile
+    private var lastArea: CommunitySearchArea? = null
+
+    override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
+        if (lastArea != area) forgetLastAreaTrails()
+        return when {
+            limit <= 0 -> {
+                forgetLastAreaTrails()
+                CuratedTrailOutcome.Trails(emptyList())
+            }
+            else -> when (val request = CuratedTrailQuery.areaRequest(area)) {
+                !is CuratedTrailQuery.AreaRequest.Boxes -> {
+                    forgetLastAreaTrails()
+                    CuratedTrailOutcome.Failed(CuratedTrailOutage.UNAVAILABLE)
+                }
+                else -> resolveAreaBoxes(area, request, limit)
+            }
         }
     }
 
@@ -86,7 +108,7 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         limit: Int
     ): CuratedTrailOutcome = when (val cellResult = queryFromCells(boxes.boxes, area.center, limit)) {
         is CellSearchResult.Complete -> {
-            rememberAreaTrails(cellResult.trails)
+            rememberAreaTrails(area, cellResult.trails)
             overpassSource.cacheTrails(cellResult.trails)
             CuratedTrailOutcome.Trails(trails = cellResult.trails, isComplete = true)
         }
@@ -100,25 +122,85 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         trailsById[relationId] ?: overpassSource.fetchTrail(relationId)?.also { trailsById[it.relationId] = it }
     }
 
-    override suspend fun trailsMatching(query: String, limit: Int): List<CuratedTrail> {
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty() || limit <= 0) return emptyList()
-        return lastAreaTrails
-            .filter { it.title.lowercase().contains(needle) }
-            .take(limit)
+    override suspend fun trailsMatching(
+        query: String,
+        area: CommunitySearchArea?,
+        limit: Int
+    ): CuratedTrailTitleAnswer {
+        // Read the last area answer before suspending on squares so a concurrent area browse
+        // cannot blend another valley's rows into this answer.
+        val offered = matchByName(lastAreaTrails, query, limit)
+        val trimmed = query.trim()
+        val boxes = area?.let(CuratedTrailQuery::searchBoxes).orEmpty()
+        return when {
+            trimmed.isEmpty() || limit <= 0 -> CuratedTrailTitleAnswer(emptyList())
+            area == null || boxes.isEmpty() -> CuratedTrailTitleAnswer(offered)
+            else -> searchNamedInCells(trimmed, area, boxes, offered, limit)
+        }
     }
 
     override suspend fun cachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> =
         overpassSource.readCachedTrails(area, limit)
 
+    private suspend fun searchNamedInCells(
+        query: String,
+        area: CommunitySearchArea,
+        boxes: List<CuratedTrailBoundingBox>,
+        offered: List<CuratedTrail>,
+        limit: Int
+    ): CuratedTrailTitleAnswer = when (val read = readCellsForBoxes(boxes)) {
+        CellReadOutcome.Uncovered -> CuratedTrailTitleAnswer(trails = offered, isMissingSquares = false)
+        is CellReadOutcome.Read -> {
+            val found = if (read.held.isNotEmpty()) {
+                withContext(defaultDispatcher) {
+                    val ranked = TrailCellFile.namedCandidatesIn(read.held.values, query, area, boxes)
+                    CuratedTrailAssembler.drawnInOrder(ranked.map { it.candidate }, limit)
+                }
+            } else {
+                emptyList()
+            }
+            for (trail in found) {
+                trailsById[trail.relationId] = trail
+            }
+            val foundIds = found.mapTo(HashSet(found.size)) { it.relationId }
+            val merged = (found + offered.filter { it.relationId !in foundIds }).take(limit)
+            CuratedTrailTitleAnswer(
+                trails = merged,
+                isMissingSquares = !read.isWhole
+            )
+        }
+    }
+
     private suspend fun queryFromCells(
         boxes: List<CuratedTrailBoundingBox>,
         center: GeoCoordinate,
         limit: Int
-    ): CellSearchResult {
+    ): CellSearchResult = when (val read = readCellsForBoxes(boxes)) {
+        CellReadOutcome.Uncovered -> CellSearchResult.Fallback(CuratedTrailOutage.UNAVAILABLE)
+        is CellReadOutcome.Read -> {
+            val assembled = if (read.held.isNotEmpty()) {
+                withContext(defaultDispatcher) {
+                    val candidates = TrailCellFile.candidatesIn(read.held.values, boxes, center)
+                    CuratedTrailAssembler.drawn(candidates, limit)
+                }
+            } else {
+                emptyList()
+            }
+            when {
+                read.isWhole -> CellSearchResult.Complete(assembled)
+                read.held.isNotEmpty() -> CellSearchResult.Partial(
+                    assembled,
+                    read.outage ?: CuratedTrailOutage.UNAVAILABLE
+                )
+                else -> CellSearchResult.Fallback(read.outage ?: CuratedTrailOutage.UNAVAILABLE)
+            }
+        }
+    }
+
+    private suspend fun readCellsForBoxes(boxes: List<CuratedTrailBoundingBox>): CellReadOutcome {
         val cells = boxes.flatMap(TrailCellGrid::cellsReaching).distinct()
         if (cells.isEmpty() || cells.size > MAX_CELLS_PER_SEARCH) {
-            return CellSearchResult.Fallback(CuratedTrailOutage.UNAVAILABLE)
+            return CellReadOutcome.Uncovered
         }
         val held = LinkedHashMap<TrailCell, TrailCellFile>(cells.size)
         val downloaded = downloadedTrailCells.trailCells(cells)
@@ -131,27 +213,24 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
             held.putAll(trailCellDataSource.readCachedCells(afterCountries))
         }
         val missing = afterCountries.filter { it !in held }
-        val outage = fetchRemainingCellsInBatches(missing, held)
-        val assembled = if (held.isNotEmpty()) {
-            withContext(defaultDispatcher) {
-                val candidates = TrailCellFile.candidatesIn(held.values, boxes, center)
-                CuratedTrailAssembler.drawn(candidates, limit)
-            }
+        val fetchOutcome = fetchRemainingCellsInBatches(missing, held)
+        return if (held.isEmpty() && fetchOutcome.wasUncovered) {
+            CellReadOutcome.Uncovered
         } else {
-            emptyList()
-        }
-        return when {
-            outage == null && held.size == cells.size -> CellSearchResult.Complete(assembled)
-            held.isNotEmpty() -> CellSearchResult.Partial(assembled, outage ?: CuratedTrailOutage.UNAVAILABLE)
-            else -> CellSearchResult.Fallback(outage ?: CuratedTrailOutage.UNAVAILABLE)
+            CellReadOutcome.Read(
+                held = held,
+                neededCount = cells.size,
+                outage = fetchOutcome.outage
+            )
         }
     }
 
     private suspend fun fetchRemainingCellsInBatches(
         missing: List<TrailCell>,
         held: MutableMap<TrailCell, TrailCellFile>
-    ): CuratedTrailOutage? {
+    ): BatchFetchOutcome {
         var firstOutage: CuratedTrailOutage? = null
+        var wasUncovered = false
         for (batch in missing.chunked(MAX_CELLS_PER_REQUEST)) {
             currentCoroutineContext().ensureActive()
             val stopOutage = when (val answer = trailCellDataSource.readCells(batch)) {
@@ -164,7 +243,10 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
                     if (firstOutage == null) firstOutage = answer.outage
                     null
                 }
-                TrailCellsBatchAnswer.Uncovered -> CuratedTrailOutage.UNAVAILABLE
+                TrailCellsBatchAnswer.Uncovered -> {
+                    wasUncovered = true
+                    CuratedTrailOutage.UNAVAILABLE
+                }
                 is TrailCellsBatchAnswer.Unreachable -> answer.outage
             }
             if (stopOutage != null) {
@@ -172,7 +254,7 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
                 break
             }
         }
-        return firstOutage
+        return BatchFetchOutcome(outage = firstOutage, wasUncovered = wasUncovered)
     }
 
     private suspend fun fallbackOrKeepPartial(
@@ -184,11 +266,11 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         if (allowsOverpass) {
             val overpass = overpassSource.queryTrails(area, limit)
             if (overpass is CuratedTrailOutcome.Trails && overpass.isComplete) {
-                rememberAreaTrails(overpass.trails)
+                rememberAreaTrails(area, overpass.trails)
                 return overpass
             }
         }
-        rememberAreaTrails(partial.trails)
+        rememberAreaTrails(area, partial.trails)
         return CuratedTrailOutcome.Trails(
             trails = partial.trails,
             isComplete = false,
@@ -209,26 +291,47 @@ internal class OfflineFirstCuratedTrailSource @Inject constructor(
         }
         return when (outcome) {
             is CuratedTrailOutcome.Trails -> {
-                rememberAreaTrails(outcome.trails)
+                rememberAreaTrails(area, outcome.trails)
                 outcome
             }
             is CuratedTrailOutcome.Failed -> {
                 val cached = overpassSource.readCachedTrails(area, limit)
                 if (cached.isNotEmpty()) {
-                    rememberAreaTrails(cached)
+                    rememberAreaTrails(area, cached)
                     CuratedTrailOutcome.Trails(trails = cached, isComplete = false, outage = outcome.outage)
                 } else {
-                    lastAreaTrails = emptyList()
+                    forgetLastAreaTrails()
                     outcome
                 }
             }
         }
     }
 
-    private fun rememberAreaTrails(trails: List<CuratedTrail>) {
+    private fun rememberAreaTrails(area: CommunitySearchArea, trails: List<CuratedTrail>) {
+        lastArea = area
         lastAreaTrails = trails
         for (trail in trails) {
             trailsById[trail.relationId] = trail
+        }
+    }
+
+    private fun forgetLastAreaTrails() {
+        lastArea = null
+        lastAreaTrails = emptyList()
+    }
+
+    private data class BatchFetchOutcome(val outage: CuratedTrailOutage?, val wasUncovered: Boolean)
+
+    private sealed interface CellReadOutcome {
+        data object Uncovered : CellReadOutcome
+
+        data class Read(
+            val held: Map<TrailCell, TrailCellFile>,
+            val neededCount: Int,
+            val outage: CuratedTrailOutage?
+        ) : CellReadOutcome {
+            val isWhole: Boolean
+                get() = outage == null && held.size == neededCount
         }
     }
 
@@ -288,17 +391,29 @@ internal class LaunchAwareCuratedTrailSource @Inject constructor(
         }
     }
 
-    override suspend fun trailsMatching(query: String, limit: Int): List<CuratedTrail> {
+    override suspend fun trailsMatching(
+        query: String,
+        area: CommunitySearchArea?,
+        limit: Int
+    ): CuratedTrailTitleAnswer {
         val config = launchConfigHolder.current.value
-        val needle = query.trim().lowercase()
-        if (needle.isEmpty() || limit <= 0) return emptyList()
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || limit <= 0) return CuratedTrailTitleAnswer(emptyList())
         return when (config.communityScenarioName) {
-            CommunityScenarios.CURATED, CommunityScenarios.COMMONS ->
-                SEEDED_TRAILS.filter { it.title.lowercase().contains(needle) }.take(limit)
-            CommunityScenarios.PARTIAL ->
-                listOf(SEEDED_LOOP).filter { it.title.lowercase().contains(needle) }.take(limit)
-            null -> if (config.isUiTesting) emptyList() else liveSource.trailsMatching(query, limit)
-            else -> emptyList()
+            CommunityScenarios.CURATED, CommunityScenarios.COMMONS -> CuratedTrailTitleAnswer(
+                trails = matchByName(SEEDED_TRAILS, trimmed, limit),
+                isMissingSquares = false
+            )
+            CommunityScenarios.PARTIAL -> CuratedTrailTitleAnswer(
+                trails = matchByName(listOf(SEEDED_LOOP), trimmed, limit),
+                isMissingSquares = true
+            )
+            null -> if (config.isUiTesting) {
+                CuratedTrailTitleAnswer(emptyList())
+            } else {
+                liveSource.trailsMatching(query, area, limit)
+            }
+            else -> CuratedTrailTitleAnswer(emptyList())
         }
     }
 

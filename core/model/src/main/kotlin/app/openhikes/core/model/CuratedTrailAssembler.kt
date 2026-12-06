@@ -39,11 +39,8 @@ object CuratedTrailAssembler {
     const val MINIMUM_ROUTE_METERS = 100.0
     val MAIN_ROLES: Set<String> = setOf("", "forward", "backward", "main")
 
-    private const val ENDPOINT_QUANTIZATION = 10_000_000.0
     private const val MINIMUM_WAY_POINTS = 2
     private const val ANTIMERIDIAN_HALF_TURN = 180.0
-
-    private data class EndpointKey(val lat: Long, val lon: Long)
 
     private data class WayRun(val points: List<GeoCoordinate>, val lengthMeters: Double)
 
@@ -94,8 +91,17 @@ object CuratedTrailAssembler {
             compareBy<TrailCellCandidate> { it.distanceFromCenterMeters }
                 .thenBy { it.relation.relationId }
         )
-        val drawn = ArrayList<CuratedTrail>(min(limit, sorted.size))
-        for (candidate in sorted) {
+        return drawnInOrder(sorted, limit)
+    }
+
+    /**
+     * Assembles [orderedCandidates] lazily in the caller's exact priority order (for example,
+     * prefix-first name rank followed by distance) until [limit] valid trails are produced.
+     */
+    fun drawnInOrder(orderedCandidates: List<TrailCellCandidate>, limit: Int): List<CuratedTrail> {
+        if (limit <= 0 || orderedCandidates.isEmpty()) return emptyList()
+        val drawn = ArrayList<CuratedTrail>(min(limit, orderedCandidates.size))
+        for (candidate in orderedCandidates) {
             if (drawn.size >= limit) break
             val assembled = assemble(
                 relationId = candidate.relation.relationId,
@@ -108,6 +114,22 @@ object CuratedTrailAssembler {
             if (assembled != null) drawn.add(assembled)
         }
         return drawn
+    }
+
+    /**
+     * Whether at least one point of [ways] falls inside the circle defined by [area], testing the
+     * relation's bounding [bounds] first (antimeridian-safe) to avoid scanning points of distant
+     * routes standing outside the circle in a search box's corner.
+     */
+    fun reachesCircle(bounds: CuratedTrailBoundingBox, ways: List<RawTrailWay>, area: CommunitySearchArea): Boolean {
+        val center = area.center
+        val radius = area.radiusMeters
+        val validRadius = radius.isFinite() && radius > 0.0
+        return validRadius &&
+            nearestBoxDistanceMeters(center, bounds) <= radius &&
+            ways.any { way ->
+                way.coordinates.any { coord -> RouteGeometry.distanceMeters(center, coord) <= radius }
+            }
     }
 
     fun relationIntersectsAnyBox(ways: List<RawTrailWay>, boxes: List<CuratedTrailBoundingBox>): Boolean {
@@ -200,11 +222,6 @@ object CuratedTrailAssembler {
         }
     }
 
-    private fun endpointKey(coord: GeoCoordinate): EndpointKey = EndpointKey(
-        lat = (coord.latitude * ENDPOINT_QUANTIZATION).roundToLong(),
-        lon = (coord.longitude * ENDPOINT_QUANTIZATION).roundToLong()
-    )
-
     private fun resolveShape(
         tags: Map<String, String>,
         points: List<GeoCoordinate>,
@@ -224,6 +241,28 @@ object CuratedTrailAssembler {
 }
 
 private const val FULL_TURN_DEGREES = 360.0
+private const val ENDPOINT_QUANTIZATION_FACTOR = 10_000_000.0
+
+private data class EndpointKey(val lat: Long, val lon: Long)
+
+private fun endpointKey(coord: GeoCoordinate): EndpointKey = EndpointKey(
+    lat = (coord.latitude * ENDPOINT_QUANTIZATION_FACTOR).roundToLong(),
+    lon = (coord.longitude * ENDPOINT_QUANTIZATION_FACTOR).roundToLong()
+)
+
+private fun nearestBoxDistanceMeters(center: GeoCoordinate, bounds: CuratedTrailBoundingBox): Double {
+    val clampedLat = center.latitude.coerceIn(bounds.south, bounds.north)
+    var best = Double.POSITIVE_INFINITY
+    for (offset in doubleArrayOf(0.0, -FULL_TURN_DEGREES, FULL_TURN_DEGREES)) {
+        val shiftedLon = (center.longitude + offset).coerceIn(bounds.west, bounds.east)
+        val dist = RouteGeometry.distanceMeters(
+            center,
+            GeoCoordinate(latitude = clampedLat, longitude = RouteGeometry.normalizedLongitude(shiftedLon))
+        )
+        if (dist < best) best = dist
+    }
+    return best
+}
 
 private fun pointInBox(point: GeoCoordinate, box: CuratedTrailBoundingBox): Boolean =
     point.latitude in box.south..box.north && point.longitude in box.west..box.east

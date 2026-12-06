@@ -33,6 +33,7 @@ object LaunchConfigReader {
     const val EXTRA_ELEVATION = "ui_test_elevation"
     const val EXTRA_COMMUNITY = "ui_test_community"
     const val EXTRA_WEATHER = "ui_test_weather"
+    const val EXTRA_MAP_SEARCH = "ui_test_map_search"
 
     fun fromIntent(intent: Intent?): LaunchConfig {
         val extras = intent?.extras ?: return LaunchConfig.Production
@@ -73,14 +74,18 @@ object LaunchConfigReader {
             seedNearbyTrails = arguments.boolFlag(EXTRA_SEED_NEARBY_TRAILS),
             elevationScenarioName = sanitizeFixtureName(arguments[EXTRA_ELEVATION]),
             communityScenarioName = sanitizeFixtureName(arguments[EXTRA_COMMUNITY]),
-            weatherScenarioName = sanitizeFixtureName(arguments[EXTRA_WEATHER])
+            weatherScenarioName = sanitizeFixtureName(arguments[EXTRA_WEATHER]),
+            mapSearchScenarioName = sanitizeFixtureName(arguments[EXTRA_MAP_SEARCH])
         )
     }
 
     fun merge(base: LaunchConfig, intent: Intent?): LaunchConfig {
         val fromIntent = fromIntent(intent)
         if (!fromIntent.isUiTesting) return base
-        return mergeFixtureOverrides(mergeFlagOverrides(base, fromIntent), fromIntent)
+        return mergeScenarioOverrides(
+            mergeFixtureOverrides(mergeFlagOverrides(base, fromIntent), fromIntent),
+            fromIntent
+        )
     }
 
     private fun mergeFlagOverrides(base: LaunchConfig, override: LaunchConfig): LaunchConfig = base.copy(
@@ -108,10 +113,14 @@ object LaunchConfigReader {
         seedPhotoCount = override.seedPhotoCount.takeIf { it > 0 } ?: base.seedPhotoCount,
         stubPhotoLibraryCount = override.stubPhotoLibraryCount ?: base.stubPhotoLibraryCount,
         stubPhotoLibraryAccess = override.stubPhotoLibraryAccess ?: base.stubPhotoLibraryAccess,
-        seedHikeCount = override.seedHikeCount.takeIf { it > 0 } ?: base.seedHikeCount,
+        seedHikeCount = override.seedHikeCount.takeIf { it > 0 } ?: base.seedHikeCount
+    )
+
+    private fun mergeScenarioOverrides(base: LaunchConfig, override: LaunchConfig): LaunchConfig = base.copy(
         elevationScenarioName = override.elevationScenarioName ?: base.elevationScenarioName,
         communityScenarioName = override.communityScenarioName ?: base.communityScenarioName,
-        weatherScenarioName = override.weatherScenarioName ?: base.weatherScenarioName
+        weatherScenarioName = override.weatherScenarioName ?: base.weatherScenarioName,
+        mapSearchScenarioName = override.mapSearchScenarioName ?: base.mapSearchScenarioName
     )
 
     private fun parseNonNegativeInt(raw: String?): Int? = raw?.trim()?.toIntOrNull()?.takeIf { it >= 0 }

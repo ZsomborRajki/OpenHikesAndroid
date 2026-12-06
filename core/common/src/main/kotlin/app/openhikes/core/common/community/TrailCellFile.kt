@@ -5,14 +5,17 @@ import app.openhikes.core.common.routing.PackedFileException
 import app.openhikes.core.common.routing.PackedReader
 import app.openhikes.core.common.routing.PackedStringTable
 import app.openhikes.core.common.routing.PackedWriter
+import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CuratedTrailAssembler
 import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeNameMatch
 import app.openhikes.core.model.RawTrailRelation
 import app.openhikes.core.model.RawTrailWay
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailCellCandidate
 import app.openhikes.core.model.TrailCellGrid
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -25,6 +28,8 @@ data class TrailCellFile(val relations: List<Relation>, val coordinateScale: Int
     data class Way(val role: String, val points: List<Point>)
 
     data class Relation(val id: Long, val tags: Map<String, String>, val ways: List<Way>)
+
+    data class RankedCandidate(val rank: Int, val candidate: TrailCellCandidate)
 
     fun encode(): ByteArray = PackedEnvelope.encode(MAGIC, FORMAT_VERSION, encodeBody())
 
@@ -138,6 +143,84 @@ data class TrailCellFile(val relations: List<Relation>, val coordinateScale: Int
             return candidates
         }
 
+        /**
+         * Deduplicates relations across [cells], filters by [HikeNameMatch] BEFORE decoding way
+         * coordinates, keeps only routes reaching inside the circle [area] (rejecting corner
+         * routes outside the radius), and orders prefix matches ahead of containment matches,
+         * nearest to [area.center] among equals.
+         */
+        fun namedCandidatesIn(
+            cells: Iterable<TrailCellFile>,
+            query: String,
+            area: CommunitySearchArea,
+            boxes: List<CuratedTrailBoundingBox>,
+            locale: Locale = Locale.getDefault()
+        ): List<RankedCandidate> {
+            val queryKey = HikeNameMatch.key(query.trim(), locale)
+            if (queryKey.isEmpty() || boxes.isEmpty()) return emptyList()
+            val seen = HashSet<Long>()
+            val ranked = ArrayList<RankedCandidate>()
+            for (cell in cells) {
+                val scale = cell.coordinateScale.toDouble()
+                for (entry in cell.relations) {
+                    if (entry.id > 0L && seen.add(entry.id)) {
+                        namedCandidateFor(entry, scale, queryKey, locale, area, boxes)?.let(ranked::add)
+                    }
+                }
+            }
+            ranked.sortWith(
+                compareBy<RankedCandidate> { it.rank }
+                    .thenBy { it.candidate.distanceFromCenterMeters }
+                    .thenBy { it.candidate.relation.relationId }
+            )
+            return ranked
+        }
+
+        private fun namedCandidateFor(
+            entry: Relation,
+            scale: Double,
+            queryKey: String,
+            locale: Locale,
+            area: CommunitySearchArea,
+            boxes: List<CuratedTrailBoundingBox>
+        ): RankedCandidate? {
+            val title = entry.takeIf { it.ways.size <= TrailCellGrid.MAXIMUM_MEMBER_COUNT }
+                ?.let { CuratedTrailTags.title(it.tags) }
+            val matchRank = title?.let {
+                HikeNameMatch.rank(nameKey = HikeNameMatch.key(it, locale), queryKey = queryKey)
+            }
+            val rawWays = if (matchRank != null) decodeWays(entry.ways, scale) else null
+            val bounds = rawWays?.let { ways -> CuratedTrailBoundingBox.from(ways.flatMap { it.coordinates }) }
+            val inCircle = rawWays != null &&
+                bounds != null &&
+                CuratedTrailAssembler.relationIntersectsAnyBox(rawWays, boxes) &&
+                CuratedTrailAssembler.reachesCircle(bounds, rawWays, area)
+            val matched = title != null && matchRank != null
+            return if (matched && rawWays != null && inCircle) {
+                RankedCandidate(
+                    rank = matchRank,
+                    candidate = TrailCellCandidate(
+                        relation = RawTrailRelation(relationId = entry.id, tags = entry.tags, ways = rawWays),
+                        title = title,
+                        facts = CuratedTrailTags.facts(entry.tags),
+                        notes = CuratedTrailTags.notes(entry.tags),
+                        distanceFromCenterMeters = nearestCoordinateDistance(rawWays, area.center)
+                    )
+                )
+            } else {
+                null
+            }
+        }
+
+        private fun decodeWays(ways: List<Way>, scale: Double): List<RawTrailWay> = ways.map { way ->
+            RawTrailWay(
+                role = way.role,
+                coordinates = way.points.map { pt ->
+                    GeoCoordinate(latitude = pt.latitude / scale, longitude = pt.longitude / scale)
+                }
+            )
+        }
+
         private fun candidateFor(
             entry: Relation,
             scale: Double,
@@ -149,16 +232,7 @@ data class TrailCellFile(val relations: List<Relation>, val coordinateScale: Int
             } else {
                 null
             }
-            val rawWays = title?.let {
-                entry.ways.map { way ->
-                    RawTrailWay(
-                        role = way.role,
-                        coordinates = way.points.map { pt ->
-                            GeoCoordinate(latitude = pt.latitude / scale, longitude = pt.longitude / scale)
-                        }
-                    )
-                }
-            }
+            val rawWays = title?.let { decodeWays(entry.ways, scale) }
             val intersects = rawWays != null && CuratedTrailAssembler.relationIntersectsAnyBox(rawWays, boxes)
             return if (title != null && rawWays != null && intersects) {
                 TrailCellCandidate(
