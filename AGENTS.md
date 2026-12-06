@@ -17,35 +17,32 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 19 complete (Weather on Map & Forecast Sheet:
-> pure-JVM WMO `WeatherConditionCode` / `WeatherIcon`, `WeatherSnapshot` /
-> `WeatherConditions` / `WeatherWind` / `WeatherUvIndex` / `WeatherFeel` /
-> `WeatherDaylight` / `WeatherToday` / `WeatherForecastDay` / `WeatherAlerts` /
-> `WeatherCredit` (Open-Meteo CC BY 4.0), `WeatherSubject` & `WeatherFocus`
-> (recording pin precedence & 25 km trail radius), `WeatherRequestState` (8-entry
-> LRU, owed-movement floor, failure backoff ladder), `WeatherAlertWatch`
-> (pass-scoped retraction & 64-entry cap), `WeatherSky` (WCAG 4.5:1 verified
-> gradients), `WeatherTemperatureSpan` / `WeatherTemperatureColor`, and
-> `WeatherSunPath` / `SolarCivilDusk` across `:core:model`; strict SI
-> `WeatherReadingCodec`, `OpenMeteoResponseDecoder`, and `WeatherLaunchScenarios`
-> across `:core:common`; keyless `HttpOpenMeteoWeatherDataSource` honoring
-> `TileNetworkPolicy` in `:core:network`; atomic `noBackupFilesDir`
-> `FileWeatherReadingStore`, locality-only `AndroidWeatherPlaceNameSource`,
-> `LaunchAwareWeatherReadingSource`, `AndroidWeatherAlertNotifier`, and
-> serialized actor `DefaultWeatherRepository` in `:core:data`; 15 Material
-> Symbols weather icons, `WeatherDetailRoute`, shared `OpenHikesTestTags`, and
-> single-rounding `WeatherReadingFormatter` / `WeatherForecastClock` across
-> `:core:designsystem` & `:core:ui`; new `:feature:weather` with leaf-isolated
-> `WeatherBadgeSlot` / `WeatherBadge` and Material 3 Expressive
-> `WeatherDetailScreen` (top & footer Open-Meteo attribution, hero, 12-hour
-> hourly strip, 7-day thermal range bars, feels-like / UV / humidity /
-> visibility / pressure / cloud-cover tiles, Canvas wind compass rose, Canvas
-> daylight sun-arc card with civil dusk, alerts, honest status/age & retryable
-> unavailable view); and `:feature:settings` About Open-Meteo credit plus
-> `:app` adaptive bottom-sheet / landscape side-panel wiring & recording/walk/
-> trail focus coordination, verified with Tier 1/2, Robolectric journey
-> (`WeatherJourneyTest`), and Compose screenshot tests).
-> Phases 0–19 are complete.
+> **Repository status:** Phase 20 complete (Unified Map Search — Personal Hikes,
+> OSM Waymarked Trails by Name & Places: pure-JVM case/diacritic/width-folded
+> prefix-first `HikeNameMatch`, memoized `displayTitle` `HikeSearch`, committed-echo
+> gating `SearchQueryPolicy`, `MapPlaceSuggestion` / `MapSearchFailure` /
+> `MapPlaceSearchSource`, `CommunityTitleRequest` / `CuratedTrailTitleAnswer`,
+> 25–50 km `CommunityQueryPolicy.titleSearchArea`, and antimeridian-safe circle
+> `CuratedTrailAssembler.reachesCircle` & `drawnInOrder` across `:core:model`;
+> tag-first `TrailCellFile.namedCandidatesIn` and `MapSearchLaunchScenarios`
+> across `:core:common`; pure-JVM `FakeMapPlaceSearchSource` & area-aware
+> `FakeCuratedTrailSource` in `:core:testing`; offline-first 3-tier
+> `OfflineFirstCuratedTrailSource.trailsMatching` (downloaded countries → cached
+> squares → remote squares, never Overpass) and region-biased
+> `AndroidMapPlaceSearchSource` / `LaunchAwareMapPlaceSearchSource` honoring
+> `TileNetworkPolicy` in `:core:data`; shared Material 3 Expressive
+> `PlaceSearchRow` & `MAP_SEARCH_*` tags in `:core:ui`; `MapCameraTracker`
+> settled-region title search area in `:core:map`; `CommunityTitleSearchController`
+> wired into `CommunitySessionStore` (moved-map re-query, missed-square retry,
+> synchronous edit invalidation, instant preview resolution) in
+> `:feature:community`; `MapSearchResultsPane` (*Your Hikes*, *Community Hikes* +
+> OSM credit, *Maps* places, *Search Maps for “…”* fallback, and *Near Here*) &
+> `MapSearchFailureDialog` in `:feature:map`; and `:app` `HomeSearchViewModel` +
+> `HomeSheetHost` integration framing map bounds/points, focusing
+> `WeatherRepository.focusOnPlace`, and lowering the sheet to reveal the map —
+> verified with Tier 1/2, Robolectric E2E journey (`UnifiedMapSearchJourneyTest`),
+> and Compose screenshot tests).
+> Phases 0–20 are complete.
 
 ---
 

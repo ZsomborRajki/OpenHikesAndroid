@@ -11,6 +11,13 @@ object OpenHikesTestTags {
     const val MAP_SIDE_PANEL = "map-side-panel"
     const val MAP_SEARCH = "map-search"
     const val CLEAR_SEARCH_BUTTON = "clear-search-button"
+    const val MAP_SEARCH_RESULTS = "map-search-results"
+    const val MAP_SEARCH_FALLBACK = "map-search-fallback"
+    const val MAP_SEARCH_ERROR_DIALOG = "map-search-error-dialog"
+    const val MAP_SEARCH_ERROR_DISMISS = "map-search-error-dismiss"
+    const val MAP_SEARCH_COMMUNITY_HEADER = "map-search-community-header"
+    const val MAP_SEARCH_PLACES_HEADER = "map-search-places-header"
+    const val MAP_SEARCH_NEAR_HERE_HEADER = "map-search-near-here-header"
     const val MAP_ATTRIBUTION = "map-attribution"
     const val MAP_ATTRIBUTION_DIALOG = "map-attribution-dialog"
     const val SHEET_DRAG_HANDLE = "sheet-drag-handle"
@@ -454,6 +461,8 @@ object OpenHikesTestTags {
     fun walkShareFigureOption(statRawValue: String): String = "walk-share-figure-$statRawValue"
 
     fun mapStyleCard(styleId: String): String = "provider-row-$styleId"
+
+    fun mapPlaceSuggestion(index: Int): String = "map-place-suggestion-$index"
 
     fun hikeSegment(number: Int): String = "$HIKE_SEGMENT-$number"
 

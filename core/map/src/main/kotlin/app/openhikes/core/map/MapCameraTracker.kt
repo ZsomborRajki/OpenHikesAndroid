@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.CommunityQueryPolicy
+import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailPointQuery
@@ -26,6 +27,9 @@ import kotlinx.coroutines.flow.map
 class MapCameraTracker @Inject constructor() {
     private val cameraStateFlow = MutableStateFlow(MapCameraState())
 
+    @Volatile
+    private var hasReportedCamera = false
+
     val cameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
 
     /**
@@ -45,6 +49,7 @@ class MapCameraTracker @Inject constructor() {
         .distinctUntilChanged()
 
     fun update(state: MapCameraState) {
+        hasReportedCamera = true
         cameraStateFlow.value = state
     }
 
@@ -58,6 +63,19 @@ class MapCameraTracker @Inject constructor() {
      * Estimates the visible [CommunityMapRegion] around [MapCameraState.center] from current zoom.
      */
     fun currentCommunityRegion(): CommunityMapRegion = communityRegionFor(cameraStateFlow.value)
+
+    /**
+     * Returns the latest settled [CommunityMapRegion], or `null` before the map has reported one.
+     */
+    fun currentCommunityRegionOrNull(): CommunityMapRegion? =
+        if (hasReportedCamera) communityRegionFor(cameraStateFlow.value) else null
+
+    /**
+     * Circular 25–50 km search area around the latest settled map center for typed OSM trail
+     * searches, or `null` before the map has reported a viewport.
+     */
+    fun currentTitleSearchArea(): CommunitySearchArea? =
+        currentCommunityRegionOrNull()?.let(CommunityQueryPolicy::titleSearchArea)
 
     companion object {
         private const val EARTH_CIRCUMFERENCE_METERS = 40_075_016.686

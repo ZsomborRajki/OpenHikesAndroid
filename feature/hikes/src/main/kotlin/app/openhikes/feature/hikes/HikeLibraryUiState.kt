@@ -5,6 +5,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
+import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.TrailWalkPhase
 
@@ -29,14 +30,5 @@ data class HikeLibraryUiState(
     val pendingDeleteHike: HikeSummary? = null
 )
 
-internal fun filterHikes(hikes: List<HikeSummary>, searchQuery: String): List<HikeSummary> {
-    val trimmed = searchQuery.trim()
-    if (trimmed.isEmpty()) return hikes
-    return hikes.filter { hike ->
-        hike.displayTitle.contains(trimmed, ignoreCase = true) ||
-            hike.title.contains(trimmed, ignoreCase = true) ||
-            (hike.author?.contains(trimmed, ignoreCase = true) == true) ||
-            (hike.keywords?.contains(trimmed, ignoreCase = true) == true) ||
-            (hike.trackDescription?.contains(trimmed, ignoreCase = true) == true)
-    }
-}
+internal fun filterHikes(hikes: List<HikeSummary>, searchQuery: String): List<HikeSummary> =
+    if (searchQuery.isBlank()) hikes else HikeSearch.rankHikes(hikes = hikes, query = searchQuery)

@@ -571,3 +571,43 @@ GitHub issues once created.)*
       walk / trail focus coordination — verified with Tier 1/2, Robolectric E2E
       journey (`WeatherJourneyTest`), and Compose screenshot tests
       (`WeatherScreensScreenshotTest`).
+21. **Phase 20 — Unified Map Search (Personal Hikes, OSM Trails by Name & Places) (Slice 20):**
+    - Pure-JVM name folding, memoized library ranking, query gating, and
+      circle-bounded OSM title search across `:core:model`, `:core:common`, and
+      `:core:testing`: `HikeNameMatch` (NFKD case-, diacritic-, and
+      width-insensitive prefix-first matching shared with
+      `OfflineCountryDirectoryBuilder`), memoized `displayTitle` `HikeSearch`,
+      committed-echo gating `SearchQueryPolicy` / `SearchQueryAction`,
+      `MapPlaceSuggestion` / `MapSearchFailure` / `MapSearchResult` /
+      `MapPlaceSearchSource`, `CommunityTitleRequest` /
+      `CuratedTrailTitleAnswer`, 25–50 km `CommunityQueryPolicy.titleSearchArea`
+      & `isEquivalentRegion`, antimeridian-safe `CuratedTrailAssembler.reachesCircle`
+      & `drawnInOrder`, tag-first `TrailCellFile.namedCandidatesIn`,
+      `MapSearchLaunchScenarios`, and pure-JVM `FakeMapPlaceSearchSource` /
+      area-aware `FakeCuratedTrailSource`.
+    - Offline-first 3-tier `OfflineFirstCuratedTrailSource.trailsMatching`
+      (downloaded offline countries → disk-cached trail squares → remote R2
+      squares, never calling Overpass, caching matched routes in memory for
+      instant preview, reporting `isMissingSquares` on partial reads) and
+      region-biased `AndroidMapPlaceSearchSource` (with global fallback and
+      `TileNetworkPolicy` offline classification) +
+      `LaunchAwareMapPlaceSearchSource` (`ui_test_map_search=seeded|offline|throttled|empty|unavailable`)
+      in `:core:data`.
+    - Shared Material 3 Expressive `PlaceSearchRow`, `HikeRow(showDeleteButton)`,
+      and `MAP_SEARCH_*` test tags in `:core:ui`; `MapCameraTracker` settled
+      region / title-search circle helpers in `:core:map`;
+      `CommunityTitleSearchController` wired into `CommunitySessionStore`
+      (moved-map re-query, missed-square retry, synchronous edit invalidation,
+      debounce flush, and preview resolution without opening the Community tab)
+      in `:feature:community`; and `HikeSearch`-backed filtering in
+      `:feature:hikes`.
+    - Material 3 Expressive `MapSearchResultsPane` (*Your Hikes*, *Community
+      Hikes* with Saved badges & OSM credit, *Maps* places, *Search Maps for
+      “…”* fallback row, and *Near Here* Community trails) and
+      `MapSearchFailureDialog` in `:feature:map`; wired into `:app` via
+      `HomeSearchViewModel` and `HomeSheetHost` with IME Search submission,
+      committed-query echo suppression, map camera framing (`FitBounds` /
+      `MoveTo`), `WeatherRepository.focusOnPlace` coordination, and sheet
+      detent lowering to reveal the map — verified with Tier 1/2, Robolectric
+      E2E journey (`UnifiedMapSearchJourneyTest`), and Compose screenshot tests
+      (`MapSearchResultsScreenshotTest`).

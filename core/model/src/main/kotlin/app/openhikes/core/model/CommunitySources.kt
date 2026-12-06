@@ -19,7 +19,7 @@ interface CuratedTrailSource {
 
     suspend fun trail(relationId: Long): CuratedTrail?
 
-    suspend fun trailsMatching(query: String, limit: Int): List<CuratedTrail>
+    suspend fun trailsMatching(query: String, area: CommunitySearchArea? = null, limit: Int): CuratedTrailTitleAnswer
 
     suspend fun cachedTrails(area: CommunitySearchArea, limit: Int): List<CuratedTrail> = emptyList()
 }

@@ -123,6 +123,7 @@ data class ShellHomeScope(
     val onSearchQueryChange: (String) -> Unit,
     val onClearSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,
+    val onRevealMapForSearch: () -> Unit = {},
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit = {},
     val onOpenHike: (HikeId) -> Unit,

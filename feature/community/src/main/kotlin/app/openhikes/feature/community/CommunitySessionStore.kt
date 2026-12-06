@@ -116,7 +116,15 @@ class CommunitySessionStore @Inject constructor(
     private var areaPhotosJob: Job? = null
     private var areaNameJob: Job? = null
 
+    private val titleSearchController = CommunityTitleSearchController(
+        curatedTrailSource = curatedTrailSource,
+        areaProvider = mapCameraTracker::currentTitleSearchArea,
+        scope = applicationScope
+    )
+
     val snapshot: StateFlow<CommunityBrowseSnapshot> = snapshotFlow.asStateFlow()
+    val matchingListings: StateFlow<List<CommunityListing>> = titleSearchController.matchingListings
+    val isSearchingTitles: StateFlow<Boolean> = titleSearchController.isSearching
     val previewPhotosByOwner: StateFlow<Map<String, List<CommonsTrailPhoto>>> = previewPhotosByOwnerFlow.asStateFlow()
     val activePreviewListingId: StateFlow<String?> = activePreviewListingIdFlow.asStateFlow()
 
@@ -258,8 +266,25 @@ class CommunitySessionStore @Inject constructor(
         publishOverlay()
     }
 
+    fun prepareTitleSearch(query: String) {
+        titleSearchController.prepare(query)
+    }
+
+    fun scheduleTitleSearch(query: String) {
+        titleSearchController.schedule(query)
+    }
+
+    fun searchTitlesNow(query: String) {
+        titleSearchController.searchNow(query)
+    }
+
+    fun clearTitleSearch() {
+        titleSearchController.clear()
+    }
+
     fun listingById(listingId: String): CommunityListing? =
         snapshotFlow.value.listings.firstOrNull { it.id == listingId }
+            ?: titleSearchController.listingById(listingId)
 
     fun areaPhotoById(photoId: String): CommonsTrailPhoto? =
         snapshotFlow.value.areaPhotos.firstOrNull { it.id == photoId }

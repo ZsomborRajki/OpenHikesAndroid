@@ -1,7 +1,6 @@
 package app.openhikes.core.model
 
 import java.text.Collator
-import java.text.Normalizer
 import java.util.Locale
 
 /**
@@ -67,7 +66,6 @@ data class OfflineCountryDirectory(
  */
 object OfflineCountryDirectoryBuilder {
     const val NEARBY_THRESHOLD_KM = 250.0
-    private val DIACRITICS_REGEX = Regex("\\p{Mn}+")
 
     fun build(
         state: OfflineCountriesState,
@@ -114,18 +112,14 @@ object OfflineCountryDirectoryBuilder {
         query: String,
         locale: Locale = Locale.getDefault()
     ): List<OfflineCountryEntry> {
-        val foldedQuery = foldForMatch(query.trim(), locale)
+        val foldedQuery = HikeNameMatch.key(query.trim(), locale)
         if (foldedQuery.isEmpty()) return emptyList()
         val collator = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
 
         val ranked = state.listedCountries.mapNotNull { country ->
             val fullName = country.fullName(locale)
-            val foldedName = foldForMatch(fullName, locale)
-            val rank = when {
-                foldedName.startsWith(foldedQuery) -> 0
-                foldedName.contains(foldedQuery) -> 1
-                else -> return@mapNotNull null
-            }
+            val foldedName = HikeNameMatch.key(fullName, locale)
+            val rank = HikeNameMatch.rank(nameKey = foldedName, queryKey = foldedQuery) ?: return@mapNotNull null
             val entry = OfflineCountryEntry(
                 country = country,
                 displayName = country.localizedName(locale),
@@ -251,14 +245,9 @@ object OfflineCountryDirectoryBuilder {
         }
 
     private fun sectionLetter(label: String, locale: Locale): String {
-        val folded = foldForMatch(label.trim(), locale)
+        val folded = HikeNameMatch.key(label.trim(), locale)
         val first = folded.firstOrNull() ?: return "#"
         return if (first.isLetter()) first.uppercaseChar().toString() else "#"
-    }
-
-    private fun foldForMatch(raw: String, locale: Locale): String {
-        val normalized = Normalizer.normalize(raw, Normalizer.Form.NFKD)
-        return DIACRITICS_REGEX.replace(normalized, "").lowercase(locale)
     }
 
     private data class RankedMatch(val rank: Int, val foldedName: String, val entry: OfflineCountryEntry)

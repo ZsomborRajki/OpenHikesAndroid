@@ -10,7 +10,6 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CuratedTrailOutage
-import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
@@ -18,7 +17,6 @@ import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -69,16 +67,12 @@ data class CommunityBrowseUiState(
 @HiltViewModel
 class CommunityBrowseViewModel @Inject constructor(
     private val sessionStore: CommunitySessionStore,
-    private val curatedTrailSource: CuratedTrailSource,
     hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
     recordingController: RecordingController,
     trailWalkController: TrailWalkController,
     private val mapCameraTracker: MapCameraTracker
 ) : ViewModel() {
-    private val searchQueryFlow = MutableStateFlow("")
-    private val matchingListingsFlow = MutableStateFlow<List<CommunityListing>>(emptyList())
-
     private val importedMapFlow = hikeRepository.hikes
         .map { hikes ->
             val map = LinkedHashMap<String, HikeId>()
@@ -107,7 +101,7 @@ class CommunityBrowseViewModel @Inject constructor(
 
     val uiState: StateFlow<CommunityBrowseUiState> = combine(
         sessionStore.snapshot,
-        matchingListingsFlow,
+        sessionStore.matchingListings,
         importedMapFlow,
         distanceUnitFlow,
         activeHikeFlow
@@ -140,18 +134,6 @@ class CommunityBrowseViewModel @Inject constructor(
                 sessionStore.updateZoomEligibility()
             }
         }
-        viewModelScope.launch {
-            combine(searchQueryFlow, sessionStore.snapshot.map { it.listings }.distinctUntilChanged()) { query, _ ->
-                query
-            }.collect { query ->
-                val trimmed = query.trim()
-                matchingListingsFlow.value = if (trimmed.isEmpty()) {
-                    emptyList()
-                } else {
-                    curatedTrailSource.trailsMatching(trimmed, SEARCH_MATCH_LIMIT).map { it.toListing() }
-                }
-            }
-        }
     }
 
     fun onStartBrowsing() {
@@ -163,7 +145,7 @@ class CommunityBrowseViewModel @Inject constructor(
     }
 
     fun onSearchQueryChanged(query: String) {
-        searchQueryFlow.value = query
+        sessionStore.scheduleTitleSearch(query)
     }
 
     fun onRetry() {
@@ -205,6 +187,5 @@ class CommunityBrowseViewModel @Inject constructor(
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
-        const val SEARCH_MATCH_LIMIT = 25
     }
 }

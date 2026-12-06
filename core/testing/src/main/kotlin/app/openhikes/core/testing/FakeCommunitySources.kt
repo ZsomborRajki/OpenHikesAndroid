@@ -10,7 +10,9 @@ import app.openhikes.core.model.CuratedTrailBoundingBox
 import app.openhikes.core.model.CuratedTrailFacts
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailSource
+import app.openhikes.core.model.CuratedTrailTitleAnswer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeNameMatch
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailShape
@@ -29,8 +31,11 @@ class FakeCuratedTrailSource(
     val requestedLimits = mutableListOf<Int>()
     val requestedRelationIds = mutableListOf<Long>()
     val requestedQueries = mutableListOf<String>()
+    val requestedTitleAreas = mutableListOf<CommunitySearchArea?>()
 
     var trailsProvider: ((CommunitySearchArea, Int) -> CuratedTrailOutcome)? = null
+    var titleAnswerProvider: (suspend (String, CommunitySearchArea?, Int) -> CuratedTrailTitleAnswer)? = null
+    var titleMissingSquares: Boolean = false
 
     override suspend fun trails(area: CommunitySearchArea, limit: Int): CuratedTrailOutcome {
         requestedAreas.add(area)
@@ -41,17 +46,32 @@ class FakeCuratedTrailSource(
     override suspend fun trail(relationId: Long): CuratedTrail? {
         requestedRelationIds.add(relationId)
         return byRelationId[relationId]
+            ?: matchingTrails.firstOrNull { it.relationId == relationId }
             ?: (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails?.firstOrNull { it.relationId == relationId }
     }
 
-    override suspend fun trailsMatching(query: String, limit: Int): List<CuratedTrail> {
+    override suspend fun trailsMatching(
+        query: String,
+        area: CommunitySearchArea?,
+        limit: Int
+    ): CuratedTrailTitleAnswer {
         requestedQueries.add(query)
-        val trimmed = query.trim().lowercase()
-        if (trimmed.isEmpty()) return emptyList()
-        val pool = matchingTrails.ifEmpty {
-            (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails.orEmpty()
+        requestedTitleAreas.add(area)
+        val provider = titleAnswerProvider
+        return when {
+            provider != null -> provider(query, area, limit)
+            HikeNameMatch.key(query.trim()).isEmpty() || limit <= 0 -> CuratedTrailTitleAnswer(emptyList())
+            else -> {
+                val pool = matchingTrails.ifEmpty {
+                    (trailsOutcome as? CuratedTrailOutcome.Trails)?.trails.orEmpty()
+                }
+                val indices = HikeNameMatch.rankedIndices(names = pool.map { it.title }, query = query)
+                CuratedTrailTitleAnswer(
+                    trails = indices.take(limit).map { pool[it] },
+                    isMissingSquares = titleMissingSquares
+                )
+            }
         }
-        return pool.filter { it.title.lowercase().contains(trimmed) }.take(limit)
     }
 }
 
