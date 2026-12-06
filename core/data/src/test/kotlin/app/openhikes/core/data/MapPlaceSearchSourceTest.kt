@@ -1,11 +1,14 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.location.Address
+import android.location.Geocoder
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.MapSearchLaunchScenarios
 import app.openhikes.core.model.CommunityMapRegion
+import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
@@ -16,15 +19,18 @@ import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import com.google.common.truth.Truth.assertThat
+import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowGeocoder
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -127,6 +133,66 @@ class MapPlaceSearchSourceTest {
         assertThat(source.suggest("Budapest")).isEmpty()
         assertThat(source.resolve("Budapest"))
             .isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.NO_RESULTS)))
+    }
+
+    @Test
+    fun androidSourceTimesOutStalledGeocoderIntoRetryableFailureAndRecoversOnRetry() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        var shouldRespond = false
+        val backend = object : ForwardGeocoderBackend {
+            override fun isPresent(): Boolean = true
+
+            override fun lookup(
+                context: Context,
+                locale: Locale,
+                query: String,
+                maxResults: Int,
+                bounds: GeoBoundingBox?,
+                listener: Geocoder.GeocodeListener
+            ) {
+                if (shouldRespond) {
+                    val address = Address(locale).apply {
+                        featureName = "Watzmann"
+                        locality = "Berchtesgaden"
+                        countryName = "Germany"
+                        latitude = 47.5546
+                        longitude = 12.9221
+                    }
+                    listener.onGeocode(mutableListOf(address))
+                }
+            }
+        }
+        val source = AndroidMapPlaceSearchSource(
+            context = context,
+            tileNetworkPolicy = StubTileNetworkPolicy(isOnline = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            requestTimeoutMillis = 500L,
+            geocoderBackend = backend
+        )
+
+        assertThat(source.resolve("Watzmann"))
+            .isEqualTo(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.UNAVAILABLE)))
+        assertThat(source.suggest("Watzmann")).isEmpty()
+
+        shouldRespond = true
+        val retried = source.resolve("Watzmann")
+        assertThat(retried).isInstanceOf(MapSearchResult.Found::class.java)
+        assertThat((retried as MapSearchResult.Found).place.title).isEqualTo("Watzmann")
+    }
+
+    @Test
+    fun platformGeocoderNeverHangsWhenNoCallbackArrives() = runTest {
+        ShadowGeocoder.setIsPresent(true)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val source = AndroidMapPlaceSearchSource(
+            context = context,
+            tileNetworkPolicy = StubTileNetworkPolicy(isOnline = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            requestTimeoutMillis = 500L
+        )
+
+        val result = source.resolve("Watzmann")
+        assertThat(result).isInstanceOf(MapSearchResult.Failed::class.java)
     }
 
     private class StubTileNetworkPolicy(private val isOnline: Boolean) : TileNetworkPolicy {

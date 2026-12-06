@@ -15,6 +15,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
+import app.openhikes.core.model.MapSearchResult
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
@@ -31,12 +32,15 @@ import app.openhikes.core.testing.android.FakeWeatherRepository
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.feature.community.CommunityTitleSearchController
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -204,6 +208,107 @@ class HomeSearchViewModelTest {
         harness.advanceAll(10L)
         assertThat(harness.curatedSource.requestedTitleAreas).hasSize(2)
         assertThat(harness.curatedSource.requestedTitleAreas.last()?.center).isEqualTo(movedCenter)
+        collector.cancel()
+    }
+
+    @Test
+    fun changingQueryCancelsPendingSubmissionAndIgnoresLateSuccessOrFailure() = runTest {
+        val harness = createHarness(places = listOf(berchtesgaden, watzmann))
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+
+        val firstPending = CompletableDeferred<MapSearchResult>()
+        harness.placeSource.resolveProvider = { _, _ ->
+            withContext(NonCancellable) { firstPending.await() }
+        }
+        var framedCount = 0
+        harness.viewModel.onQueryChanged("Watzmann")
+        harness.viewModel.onSubmitQuery("Watzmann", onPlaceFramed = { framedCount += 1 })
+        harness.advanceAll(10L)
+        assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isTrue()
+
+        harness.viewModel.onQueryChanged("Berchtesgaden")
+        harness.advanceAll(10L)
+        assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isFalse()
+
+        // Even a late non-cancellable response for Watzmann must not apply effects to Berchtesgaden.
+        firstPending.complete(MapSearchResult.Found(watzmann))
+        harness.advanceAll(50L)
+        assertThat(framedCount).isEqualTo(0)
+        assertThat(harness.claimCoordinator.pendingCameraCommand.value).isNull()
+        assertThat(harness.weatherRepository.focusedPlaces).isEmpty()
+        assertThat(harness.viewModel.uiState.value.searchFailure).isNull()
+
+        val secondPending = CompletableDeferred<MapSearchResult>()
+        harness.placeSource.resolveProvider = { _, _ ->
+            withContext(NonCancellable) { secondPending.await() }
+        }
+        harness.viewModel.onSubmitQuery("Berchtesgaden", onPlaceFramed = { framedCount += 1 })
+        harness.advanceAll(10L)
+        assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isTrue()
+
+        harness.viewModel.onQueryChanged("Königssee")
+        harness.advanceAll(10L)
+        assertThat(harness.viewModel.uiState.value.isSubmittingPlace).isFalse()
+
+        secondPending.complete(MapSearchResult.Failed(MapSearchFailure(MapSearchFailureReason.OFFLINE)))
+        harness.advanceAll(50L)
+        assertThat(harness.viewModel.uiState.value.searchFailure).isNull()
+        collector.cancel()
+    }
+
+    @Test
+    fun editingQueryClearsStalePlaceSuggestionsAndPanRefocusRefreshesForNewViewport() = runTest {
+        val budapestPlace = MapPlaceSuggestion(
+            id = "p-budapest",
+            title = "Berchtesgaden Café",
+            subtitle = "Budapest, Hungary",
+            coordinate = GeoCoordinate(47.4979, 19.0402),
+            suggestedZoom = MapPlaceSuggestion.DEFAULT_PLACE_ZOOM
+        )
+        val harness = createHarness(places = listOf(berchtesgaden, watzmann))
+        harness.placeSource.suggestProvider = { query, region ->
+            when {
+                query == "Watzmann" -> listOf(watzmann)
+                region != null && region.center.longitude > 18.0 -> listOf(budapestPlace)
+                else -> listOf(berchtesgaden)
+            }
+        }
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+
+        harness.viewModel.onQueryChanged("Berchtes")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).containsExactly(berchtesgaden)
+
+        // Changing text immediately clears Berchtesgaden before the debounce fires.
+        harness.viewModel.onQueryChanged("Watzmann")
+        harness.advanceAll(50L)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).isEmpty()
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).containsExactly(watzmann)
+
+        // Load Berchtes in Bavaria, then unfocus, pan to Budapest, and refocus with the same text.
+        harness.viewModel.onQueryChanged("Berchtes")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).containsExactly(berchtesgaden)
+        val requestsBeforeRefocus = harness.placeSource.suggestRequests.size
+
+        // Refocusing over the same viewport reuses standing suggestions without re-querying.
+        harness.viewModel.onSearchFocusChanged(focused = false, currentQuery = "Berchtes")
+        harness.viewModel.onSearchFocusChanged(focused = true, currentQuery = "Berchtes")
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
+        assertThat(harness.placeSource.suggestRequests.size).isEqualTo(requestsBeforeRefocus)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).containsExactly(berchtesgaden)
+
+        // Panning to Budapest and refocusing clears old suggestions and refreshes for the new region.
+        val budapestCenter = GeoCoordinate(47.4979, 19.0402)
+        harness.viewModel.onSearchFocusChanged(focused = false, currentQuery = "Berchtes")
+        harness.cameraTracker.update(MapCameraState(center = budapestCenter, zoom = 12.0))
+        harness.viewModel.onSearchFocusChanged(focused = true, currentQuery = "Berchtes")
+        harness.advanceAll(50L)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).isEmpty()
+        harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS)
+        assertThat(harness.viewModel.uiState.value.placeSuggestions).containsExactly(budapestPlace)
+        assertThat(harness.placeSource.suggestRequests.last().second?.center).isEqualTo(budapestCenter)
         collector.cancel()
     }
 

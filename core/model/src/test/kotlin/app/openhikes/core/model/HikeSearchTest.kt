@@ -114,10 +114,32 @@ class HikeSearchTest {
         assertThat(search.rankingPasses).isEqualTo(4)
     }
 
-    private fun sampleHike(id: String, title: String): HikeSummary = HikeSummary(
+    @Test
+    fun cacheHitResolvesLatestHikeSummariesWithoutReRanking() {
+        val draft = listOf(
+            sampleHike("h1", "Ridge Loop", distanceMeters = 0.0),
+            sampleHike("h2", "Zermatt Ridge", distanceMeters = 2_000.0)
+        )
+        val search = HikeSearch()
+
+        val initialMatches = search.rankedHikes("ridge", draft, Locale.US)
+        assertThat(initialMatches.map(HikeSummary::distanceMeters)).containsExactly(0.0, 2_000.0).inOrder()
+        assertThat(search.rankingPasses).isEqualTo(1)
+
+        val saved = listOf(
+            draft[0].copy(distanceMeters = 5_000.0),
+            draft[1].copy(distanceMeters = 2_500.0)
+        )
+        val updatedMatches = search.rankedHikes("ridge", saved, Locale.US)
+        assertThat(search.rankingPasses).isEqualTo(1)
+        assertThat(updatedMatches.map(HikeSummary::id)).containsExactly(HikeId("h1"), HikeId("h2")).inOrder()
+        assertThat(updatedMatches.map(HikeSummary::distanceMeters)).containsExactly(5_000.0, 2_500.0).inOrder()
+    }
+
+    private fun sampleHike(id: String, title: String, distanceMeters: Double = 5_000.0): HikeSummary = HikeSummary(
         id = HikeId(id),
         title = title,
-        distanceMeters = 5_000.0,
+        distanceMeters = distanceMeters,
         dateEpochMillis = 1_767_225_600_000L
     )
 }

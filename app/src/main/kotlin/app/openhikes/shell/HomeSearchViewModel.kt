@@ -11,6 +11,8 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.CommunityMapRegion
+import app.openhikes.core.model.CommunityQueryPolicy
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
@@ -60,12 +62,14 @@ class HomeSearchViewModel @Inject constructor(
     private val hikeSearch = HikeSearch()
     private val queryPolicy = SearchQueryPolicy()
     private val queryFlow = MutableStateFlow("")
-    private val placeSuggestionsFlow = MutableStateFlow<List<MapPlaceSuggestion>>(emptyList())
+    private val placeSuggestionsFlow = MutableStateFlow(PlaceSuggestionSnapshot())
     private val isSubmittingPlaceFlow = MutableStateFlow(false)
     private val searchFailureFlow = MutableStateFlow<MapSearchFailure?>(null)
 
     private var suggestJob: Job? = null
     private var submitJob: Job? = null
+    private var suggestGeneration: Long = 0L
+    private var submitGeneration: Long = 0L
 
     private val distanceUnitFlow = userSettingsRepository.userSettings
         .catch { error -> if (error is IOException) emit(UserSettings()) else throw error }
@@ -105,12 +109,15 @@ class HomeSearchViewModel @Inject constructor(
     }
 
     private val placeStateFlow = combine(
+        queryFlow,
         placeSuggestionsFlow,
         isSubmittingPlaceFlow,
         searchFailureFlow
-    ) { suggestions, isSubmitting, failure ->
+    ) { query, snapshot, isSubmitting, failure ->
+        val trimmedQuery = query.trim()
+        val activeSuggestions = if (snapshot.key?.query == trimmedQuery) snapshot.suggestions else emptyList()
         PlaceSearchProjection(
-            suggestions = suggestions,
+            suggestions = activeSuggestions,
             isSubmitting = isSubmitting,
             failure = failure
         )
@@ -163,25 +170,34 @@ class HomeSearchViewModel @Inject constructor(
         when (val action = queryPolicy.action(query)) {
             SearchQueryAction.Cancel -> {
                 cancelPlaceTasks()
-                placeSuggestionsFlow.value = emptyList()
-                isSubmittingPlaceFlow.value = false
+                clearPlaceSuggestions()
+                searchFailureFlow.value = null
             }
             SearchQueryAction.Ignore -> Unit
-            is SearchQueryAction.Request -> schedulePlaceSuggestions(action.fragment)
+            is SearchQueryAction.Request -> {
+                cancelSubmitTask()
+                searchFailureFlow.value = null
+                schedulePlaceSuggestions(action.fragment)
+            }
         }
     }
 
     fun onSearchFocusChanged(focused: Boolean, currentQuery: String) {
         if (focused) {
-            if (currentQuery.isNotBlank()) {
-                communitySessionStore.searchTitlesNow(currentQuery)
-                if (placeSuggestionsFlow.value.isEmpty() && queryPolicy.committedQuery == null) {
-                    schedulePlaceSuggestions(currentQuery.trim())
+            val trimmed = currentQuery.trim()
+            if (trimmed.isNotEmpty()) {
+                if (queryFlow.value != currentQuery) {
+                    queryFlow.value = currentQuery
+                }
+                communitySessionStore.searchTitlesNow(trimmed)
+                val currentRegion = mapCameraTracker.currentCommunityRegionOrNull()
+                val matchesCurrent = placeSuggestionsFlow.value.key?.matches(trimmed, currentRegion) == true
+                if (queryPolicy.committedQuery == null && !matchesCurrent) {
+                    schedulePlaceSuggestions(trimmed)
                 }
             }
         } else {
-            suggestJob?.cancel()
-            suggestJob = null
+            cancelSuggestTask()
             if (currentQuery.isBlank()) {
                 hikeSearch.clear()
             }
@@ -209,8 +225,7 @@ class HomeSearchViewModel @Inject constructor(
         onOpenSavedHike: (HikeId) -> Unit,
         onOpenPreview: (String) -> Unit
     ) {
-        suggestJob?.cancel()
-        suggestJob = null
+        cancelSuggestTask()
         val savedId = uiState.value.importedHikesByListingId[listing.id]
         if (savedId != null) {
             onOpenSavedHike(savedId)
@@ -223,8 +238,8 @@ class HomeSearchViewModel @Inject constructor(
         cancelPlaceTasks()
         queryPolicy.commit(place.title)
         queryFlow.value = place.title
-        placeSuggestionsFlow.value = emptyList()
-        isSubmittingPlaceFlow.value = false
+        clearPlaceSuggestions()
+        searchFailureFlow.value = null
         onUpdateSearchText(place.title)
         framePlaceOnMap(place)
         focusWeatherOnPlace(place, fallbackName = place.title)
@@ -234,17 +249,24 @@ class HomeSearchViewModel @Inject constructor(
     fun onSubmitQuery(query: String, onPlaceFramed: () -> Unit) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
+        queryFlow.value = query
         communitySessionStore.searchTitlesNow(trimmed)
         queryPolicy.commit(trimmed)
-        suggestJob?.cancel()
-        suggestJob = null
-        placeSuggestionsFlow.value = emptyList()
-        submitJob?.cancel()
+        cancelPlaceTasks()
+        clearPlaceSuggestions()
+        searchFailureFlow.value = null
+        val token = submitGeneration
         val region = mapCameraTracker.currentCommunityRegionOrNull()
         isSubmittingPlaceFlow.value = true
         submitJob = viewModelScope.launch {
-            val result = mapPlaceSearchSource.resolve(query = trimmed, biasRegion = region)
-            isSubmittingPlaceFlow.value = false
+            val result = try {
+                mapPlaceSearchSource.resolve(query = trimmed, biasRegion = region)
+            } finally {
+                if (submitGeneration == token) {
+                    isSubmittingPlaceFlow.value = false
+                }
+            }
+            if (submitGeneration != token || queryFlow.value.trim() != trimmed) return@launch
             when (result) {
                 is MapSearchResult.Found -> {
                     framePlaceOnMap(result.place)
@@ -267,14 +289,31 @@ class HomeSearchViewModel @Inject constructor(
     }
 
     private fun schedulePlaceSuggestions(fragment: String) {
-        suggestJob?.cancel()
-        val region = mapCameraTracker.currentCommunityRegionOrNull()
+        cancelSuggestTask()
+        val initialRegion = mapCameraTracker.currentCommunityRegionOrNull()
+        if (placeSuggestionsFlow.value.key?.matches(fragment, initialRegion) == true) {
+            return
+        }
+        clearPlaceSuggestions()
+        val token = suggestGeneration
         suggestJob = viewModelScope.launch {
             delay(PLACE_SUGGEST_DEBOUNCE_MILLIS)
-            if (queryFlow.value.trim() != fragment) return@launch
-            val suggestions = mapPlaceSearchSource.suggest(query = fragment, biasRegion = region)
-            if (queryFlow.value.trim() == fragment) {
-                placeSuggestionsFlow.value = suggestions
+            if (suggestGeneration != token || queryFlow.value.trim() != fragment) return@launch
+            val requestRegion = mapCameraTracker.currentCommunityRegionOrNull()
+            val suggestions = mapPlaceSearchSource.suggest(query = fragment, biasRegion = requestRegion)
+            val currentRegion = mapCameraTracker.currentCommunityRegionOrNull()
+            val stillCurrent = suggestGeneration == token &&
+                queryFlow.value.trim() == fragment &&
+                CommunityQueryPolicy.isEquivalentRegion(requestRegion, currentRegion)
+            if (stillCurrent) {
+                placeSuggestionsFlow.value = PlaceSuggestionSnapshot(
+                    key = if (suggestions.isNotEmpty()) {
+                        PlaceSuggestionKey(query = fragment, region = requestRegion)
+                    } else {
+                        null
+                    },
+                    suggestions = suggestions
+                )
             }
         }
     }
@@ -307,19 +346,43 @@ class HomeSearchViewModel @Inject constructor(
         cancelPlaceTasks()
         queryPolicy.reset()
         queryFlow.value = ""
-        placeSuggestionsFlow.value = emptyList()
-        isSubmittingPlaceFlow.value = false
+        clearPlaceSuggestions()
         searchFailureFlow.value = null
         hikeSearch.clear()
         communitySessionStore.clearTitleSearch()
     }
 
-    private fun cancelPlaceTasks() {
+    private fun clearPlaceSuggestions() {
+        placeSuggestionsFlow.value = PlaceSuggestionSnapshot()
+    }
+
+    private fun cancelSuggestTask() {
+        suggestGeneration += 1L
         suggestJob?.cancel()
         suggestJob = null
+    }
+
+    private fun cancelSubmitTask() {
+        submitGeneration += 1L
         submitJob?.cancel()
         submitJob = null
+        isSubmittingPlaceFlow.value = false
     }
+
+    private fun cancelPlaceTasks() {
+        cancelSuggestTask()
+        cancelSubmitTask()
+    }
+
+    private data class PlaceSuggestionKey(val query: String, val region: CommunityMapRegion?) {
+        fun matches(otherQuery: String, otherRegion: CommunityMapRegion?): Boolean =
+            query == otherQuery && CommunityQueryPolicy.isEquivalentRegion(region, otherRegion)
+    }
+
+    private data class PlaceSuggestionSnapshot(
+        val key: PlaceSuggestionKey? = null,
+        val suggestions: List<MapPlaceSuggestion> = emptyList()
+    )
 
     private data class SearchActivityState(
         val selectedHikeId: HikeId?,

@@ -20,11 +20,15 @@ object HikeNameMatch {
 
     /**
      * Reduces [name] to its case-, diacritic-, and width-folded comparison key.
+     *
+     * Locale-aware lowercasing runs before NFKD decomposition so dotted Turkish `'İ'` folds to
+     * `'i'` rather than losing its dot and turning into dotless `'ı'`.
      */
     fun key(name: String, locale: Locale = Locale.getDefault()): String {
         if (name.isEmpty()) return ""
-        val normalized = Normalizer.normalize(name, Normalizer.Form.NFKD)
-        return DIACRITICS_REGEX.replace(normalized, "").lowercase(locale)
+        val lowercased = name.lowercase(locale)
+        val normalized = Normalizer.normalize(lowercased, Normalizer.Form.NFKD)
+        return DIACRITICS_REGEX.replace(normalized, "").lowercase(Locale.ROOT)
     }
 
     /**
