@@ -3,7 +3,9 @@ package app.openhikes.core.location
 import android.Manifest
 import android.app.Application
 import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.ContextWrapper
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
@@ -14,10 +16,15 @@ import app.openhikes.core.model.HikeReminder
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeReminderPayload
 import app.openhikes.core.model.HikeReminderPolicy
+import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -232,5 +239,101 @@ class AndroidHikeReminderNotifierTest {
                 DistanceUnit.METRIC
             )
         ).isFalse()
+    }
+
+    @Test
+    fun blockedSafetyChannelRefusesPostAndRetriesDuskAlertOnceChannelReenabled() = runTest {
+        notificationManager.createNotificationChannel(
+            NotificationChannel(
+                AndroidHikeReminderNotifier.CHANNEL_SAFETY_ID,
+                "Trail Safety Alerts",
+                NotificationManager.IMPORTANCE_NONE
+            )
+        )
+        val notifier = AndroidHikeReminderNotifier(
+            context = context,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            applicationScope = backgroundScope
+        )
+        val startMillis = Instant.parse("2026-10-15T16:00:00Z").toEpochMilli()
+        val duskMillis = Instant.parse("2026-10-15T17:10:00Z").toEpochMilli()
+        val finishMillis = Instant.parse("2026-10-15T17:45:00Z").toEpochMilli()
+        val afterDark = HikeReminder(
+            kind = HikeReminderKind.AFTER_DARK,
+            payload = HikeReminderPayload.AfterDark(HikeId("walk-1"), "Ridge Loop", finishMillis, duskMillis)
+        )
+        val resumeRec = HikeReminder(
+            kind = HikeReminderKind.RESUME_RECORDING,
+            payload = HikeReminderPayload.ResumeRecording(movedMeters = 600.0, pausedForMillis = 600_000L)
+        )
+
+        assertThat(notifier.canPost()).isTrue()
+        assertThat(notifier.canPost(HikeReminderKind.AFTER_DARK)).isFalse()
+        assertThat(notifier.post(afterDark, DistanceUnit.METRIC, "Europe/Berlin")).isFalse()
+        assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.AFTER_DARK.notificationId)).isNull()
+        assertThat(notifier.post(resumeRec, DistanceUnit.METRIC)).isTrue()
+
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        try {
+            val controller = DefaultHikeReminderController(
+                notifier = notifier,
+                userSettingsRepository = LocalFakeUserSettingsRepository(),
+                clock = TestClock(Instant.ofEpochMilli(startMillis)),
+                applicationScope = scope
+            )
+            controller.walkFinishEstimated(
+                finishAtEpochMillis = finishMillis,
+                civilDuskEpochMillis = duskMillis,
+                hikeId = HikeId("walk-1"),
+                trailTitle = "Ridge Loop",
+                atEpochMillis = startMillis,
+                timeZoneId = "Europe/Berlin"
+            )
+            controller.settle()
+            assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.AFTER_DARK.notificationId))
+                .isNull()
+
+            notificationManager.getNotificationChannel(AndroidHikeReminderNotifier.CHANNEL_SAFETY_ID)
+                .importance = NotificationManager.IMPORTANCE_HIGH
+            controller.onAppForegrounded()
+            controller.settle()
+            assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.AFTER_DARK.notificationId))
+                .isNotNull()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun withdrawDuringDelayedDeliveryPermissionCheckPreventsStaleBanner() = runTest {
+        var permissionChecks = 0
+        lateinit var notifier: AndroidHikeReminderNotifier
+        val interceptingContext = object : ContextWrapper(context) {
+            override fun checkPermission(permission: String, pid: Int, uid: Int): Int {
+                if (permission == Manifest.permission.POST_NOTIFICATIONS) {
+                    permissionChecks += 1
+                    if (permissionChecks == 2) {
+                        notifier.withdraw(HikeReminderKind.LONG_AUTO_PAUSE)
+                    }
+                }
+                return super.checkPermission(permission, pid, uid)
+            }
+        }
+        notifier = AndroidHikeReminderNotifier(
+            context = interceptingContext,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            applicationScope = backgroundScope
+        )
+        val reminder = HikeReminder(
+            kind = HikeReminderKind.LONG_AUTO_PAUSE,
+            payload = HikeReminderPayload.LongAutoPause(HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS),
+            delayMillis = 25L * 60_000L
+        )
+        assertThat(notifier.post(reminder, DistanceUnit.METRIC)).isTrue()
+        advanceTimeBy(25L * 60_000L)
+        runCurrent()
+        assertThat(permissionChecks).isEqualTo(2)
+        assertThat(shadowOf(notificationManager).getNotification(HikeReminderKind.LONG_AUTO_PAUSE.notificationId))
+            .isNull()
     }
 }

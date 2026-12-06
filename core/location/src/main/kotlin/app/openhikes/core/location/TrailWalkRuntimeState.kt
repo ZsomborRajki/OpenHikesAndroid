@@ -51,7 +51,6 @@ internal class TrailWalkRuntimeState(
     var lastPersistedAtMillis: Long? = null
     var lastPersistedRecord: TrailWalkRecord? = null
     var isJunctionWarningsEnabled: Boolean = false
-    var hikeRemindersEnabled: Boolean = true
     var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     var ownsLocationUpdates: Boolean = false
     var startNotice: TrailWalkStartNotice? = null
@@ -141,11 +140,25 @@ internal class TrailWalkRuntimeState(
         }
     }
 
+    fun refreshLocationPermission() {
+        locationFeed.refreshPermissionStatus()
+    }
+
+    fun needsPausedWatchLocation(): Boolean = !isRecordingActive() &&
+        locationFeed.permissionStatus.value == LocationPermissionStatus.GRANTED_FINE &&
+        activeRecord?.phase == TrailWalkPhase.PAUSED &&
+        hikeReminderController.isWatchingPausedWalk
+
+    fun disarmPausedWalkWatch() {
+        hikeReminderController.walkDidResumeOrEnd()
+    }
+
     private fun desiredLocationProfile(): RecordingEnergyProfile? {
         if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
         val wantsPrecise = activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
             foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true
-        val wantsPausedWatch = activeRecord?.phase == TrailWalkPhase.PAUSED && hikeRemindersEnabled
+        val wantsPausedWatch = activeRecord?.phase == TrailWalkPhase.PAUSED &&
+            hikeReminderController.isWatchingPausedWalk
         return when {
             wantsPrecise -> RecordingEnergyProfile.Precise
             wantsPausedWatch -> RecordingEnergyProfile.PausedWatch
@@ -417,14 +430,14 @@ internal class TrailWalkRuntimeState(
         val finishAt = nowEpochMillis + (secondsLeft * MILLIS_PER_SECOND).toLong()
         val hikeId = HikeId(record.hikeId)
         val coordinate = profile.coordinateAt(distanceAlongRoute)
-        val daylight = weatherRepository.daylightForWalk(hikeId, coordinate)
+        val walkDaylight = weatherRepository.daylightForWalk(hikeId, coordinate)
         hikeReminderController.walkFinishEstimated(
             finishAtEpochMillis = finishAt,
-            civilDuskEpochMillis = daylight?.civilDuskEpochMillis,
+            civilDuskEpochMillis = walkDaylight?.daylight?.civilDuskEpochMillis,
             hikeId = hikeId,
             trailTitle = walkedHike?.displayTitle.orEmpty(),
             atEpochMillis = nowEpochMillis,
-            timeZoneId = weatherRepository.forecastTimeZoneId.value
+            timeZoneId = walkDaylight?.timeZoneId
         )
     }
 

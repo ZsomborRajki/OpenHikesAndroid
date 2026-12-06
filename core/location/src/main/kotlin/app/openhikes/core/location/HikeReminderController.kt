@@ -32,9 +32,11 @@ import kotlinx.coroutines.launch
 @Suppress("TooManyFunctions")
 interface HikeReminderController {
     val isWatchingPausedRecording: Boolean
+    val isWatchingPausedWalk: Boolean
 
     var hasActiveRecording: () -> Boolean
     var onPausedRecordingWatchEnded: () -> Unit
+    var onPausedWalkWatchEnded: () -> Unit
     var onOffTrailQuestionChanged: (Boolean) -> Unit
 
     fun recordingDidPause(anchor: GeoCoordinate?, pausedAtEpochMillis: Long): Boolean
@@ -108,6 +110,19 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     private data class TakenResume(val reminder: HikeReminder, val spending: PausedMovementWatch.Spending)
 
+    private data class ReconcileSnapshot(
+        val watchedRecordingId: String?,
+        val watchedWalkId: String?,
+        val pendingWarnings: List<Pair<HikeReminderKind, String>>,
+        val heldBackResumes: List<ResumeAttempt>
+    ) {
+        val isEmpty: Boolean
+            get() = watchedRecordingId == null &&
+                watchedWalkId == null &&
+                pendingWarnings.isEmpty() &&
+                heldBackResumes.isEmpty()
+    }
+
     private val stateLock = Any()
     private val notificationQueue = SerialTaskQueue(applicationScope)
 
@@ -118,9 +133,13 @@ internal class DefaultHikeReminderController @Inject constructor(
     override var onPausedRecordingWatchEnded: () -> Unit = {}
 
     @Volatile
+    override var onPausedWalkWatchEnded: () -> Unit = {}
+
+    @Volatile
     override var onOffTrailQuestionChanged: (Boolean) -> Unit = {}
 
     private var hasReceivedInitialSettings = false
+    private var armedBeforeInitialSettings = false
     private var isEnabled = UserSettings.DEFAULT_HIKE_REMINDERS_ENABLED
     private var wasEnabled = UserSettings.DEFAULT_HIKE_REMINDERS_ENABLED
     private var distanceUnit = DistanceUnit.METRIC
@@ -135,6 +154,9 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     override val isWatchingPausedRecording: Boolean
         get() = synchronized(stateLock) { pausedRecording != null }
+
+    override val isWatchingPausedWalk: Boolean
+        get() = synchronized(stateLock) { pausedWalk != null }
 
     init {
         applicationScope.launch {
@@ -159,6 +181,7 @@ internal class DefaultHikeReminderController @Inject constructor(
                 pausedRecording = null
                 false
             } else {
+                if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
                 pausedRecording = PausedRecording(anchor = anchor, pausedAtEpochMillis = pausedAtEpochMillis)
                 true
             }
@@ -187,6 +210,7 @@ internal class DefaultHikeReminderController @Inject constructor(
             if (!isEnabled) {
                 false
             } else {
+                if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
                 val reminded = warnings.observeStillness(isStationary, atEpochMillis)
                 if (!reminded && !isStationary) {
                     enqueueWithdraw(HikeReminderKind.PAUSE_RECORDING)
@@ -224,12 +248,16 @@ internal class DefaultHikeReminderController @Inject constructor(
             if (!isEnabled) {
                 null
             } else {
+                if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
                 UUID.randomUUID().toString().also { autoPausedRecordingId = it }
             }
         } ?: return
 
         notificationQueue.enqueue {
-            if (!mayPostLongAutoPause(pauseId) || !notifier.canPost() || !mayPostLongAutoPause(pauseId)) return@enqueue
+            val allowed = mayPostLongAutoPause(pauseId) &&
+                notifier.canPost(HikeReminderKind.LONG_AUTO_PAUSE) &&
+                mayPostLongAutoPause(pauseId)
+            if (!allowed) return@enqueue
             val delayMillis = (stoppedAtEpochMillis + HikeReminderPolicy.AUTO_PAUSED_FOR_MILLIS) -
                 clock.now().toEpochMilli()
             val unit = synchronized(stateLock) { distanceUnit }
@@ -261,6 +289,7 @@ internal class DefaultHikeReminderController @Inject constructor(
                 pausedWalk = null
                 false
             } else {
+                if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
                 pausedWalk = PausedWalk(
                     hikeId = hikeId,
                     trailTitle = trailTitle,
@@ -317,6 +346,7 @@ internal class DefaultHikeReminderController @Inject constructor(
             if (!isEnabled) {
                 false
             } else {
+                if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
                 val wasOffTrail = warnings.isOffTrail
                 val asksInApp = warnings.observeDeparture(offRouteMeters, atEpochMillis)
                 val remind = warnings.observeOffTrail(offRouteMeters, hikeId, trailTitle, atEpochMillis)
@@ -348,7 +378,8 @@ internal class DefaultHikeReminderController @Inject constructor(
             if (!isEnabled) {
                 false
             } else {
-                if (timeZoneId != null) lastWalkTimeZoneId = timeZoneId
+                if (!hasReceivedInitialSettings) armedBeforeInitialSettings = true
+                if (civilDuskEpochMillis != null) lastWalkTimeZoneId = timeZoneId
                 warnings.estimateFinish(
                     finishAtEpochMillis = finishAtEpochMillis,
                     civilDuskEpochMillis = civilDuskEpochMillis,
@@ -380,40 +411,55 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     private fun applySettings(settings: UserSettings) {
         var sweepOffTrail = false
-        var notifyWatchEnded = false
+        var notifyRecordingWatchEnded = false
+        var notifyWalkWatchEnded = false
         synchronized(stateLock) {
             distanceUnit = settings.distanceUnit
             val nextEnabled = settings.hikeRemindersEnabled
-            if (!hasReceivedInitialSettings) {
-                hasReceivedInitialSettings = true
-                isEnabled = nextEnabled
-                wasEnabled = nextEnabled
-            } else {
-                isEnabled = nextEnabled
-                val turnedOff = wasEnabled && !nextEnabled
-                wasEnabled = nextEnabled
-                if (turnedOff) {
-                    val wasWatching = pausedRecording != null
-                    pausedRecording = null
-                    pausedWalk = null
-                    autoPausedRecordingId = null
-                    warnings.resetRecording()
+            val isInitial = !hasReceivedInitialSettings
+            hasReceivedInitialSettings = true
+            isEnabled = nextEnabled
+            val turnedOff = !isInitial && wasEnabled && !nextEnabled
+            val initialOffDisarm = isInitial && !nextEnabled && hasArmedWorkLocked()
+            wasEnabled = nextEnabled
+            armedBeforeInitialSettings = false
+            if (turnedOff || initialOffDisarm) {
+                val wasWatchingRecording = pausedRecording != null
+                val wasWatchingWalk = pausedWalk != null
+                pausedRecording = null
+                pausedWalk = null
+                autoPausedRecordingId = null
+                warnings.resetRecording()
+                if (initialOffDisarm) {
+                    warnings.stopFollowing()
+                } else {
                     warnings.cancelWalkWarnings()
-                    for (kind in HikeReminderKind.entries) {
-                        enqueueWithdraw(kind)
-                    }
-                    sweepOffTrail = true
-                    notifyWatchEnded = wasWatching
                 }
+                for (kind in HikeReminderKind.entries) {
+                    enqueueWithdraw(kind)
+                }
+                sweepOffTrail = true
+                notifyRecordingWatchEnded = wasWatchingRecording
+                notifyWalkWatchEnded = wasWatchingWalk
             }
         }
         if (sweepOffTrail) onOffTrailQuestionChanged(false)
-        if (notifyWatchEnded) onPausedRecordingWatchEnded()
+        if (notifyRecordingWatchEnded) onPausedRecordingWatchEnded()
+        if (notifyWalkWatchEnded) onPausedWalkWatchEnded()
     }
+
+    private fun hasArmedWorkLocked(): Boolean = armedBeforeInitialSettings ||
+        pausedRecording != null ||
+        pausedWalk != null ||
+        autoPausedRecordingId != null ||
+        warnings.pending.isNotEmpty() ||
+        warnings.isOffTrail ||
+        postingWarning != null ||
+        postingResume != null
 
     private fun postResume(attempt: ResumeAttempt) {
         notificationQueue.enqueue {
-            if (!mayPostResume(attempt) || !notifier.canPost()) return@enqueue
+            if (!mayPostResume(attempt) || !notifier.canPost(attempt.kind)) return@enqueue
             postAuthorizedResume(attempt)
         }
     }
@@ -447,7 +493,7 @@ internal class DefaultHikeReminderController @Inject constructor(
             val stillValid = synchronized(stateLock) {
                 mayPostWarningLocked(kind) && warnings.pendingId(kind) == id
             }
-            if (!stillValid || !notifier.canPost()) return@enqueue
+            if (!stillValid || !notifier.canPost(kind)) return@enqueue
             postAuthorizedWarning(kind, id)
         }
     }
@@ -481,37 +527,56 @@ internal class DefaultHikeReminderController @Inject constructor(
 
     private fun reconcileWithAuthorization() {
         val snapshot = synchronized(stateLock) {
-            val watched = pausedRecording?.id
-            val pendingWarnings = warnings.pending + listOfNotNull(postingWarning)
-            val heldBack = owedResumesLocked() + listOfNotNull(postingResume)
-            if (watched == null && pendingWarnings.isEmpty() && heldBack.isEmpty()) {
-                null
-            } else {
-                Triple(watched, pendingWarnings, heldBack)
-            }
+            ReconcileSnapshot(
+                watchedRecordingId = pausedRecording?.id,
+                watchedWalkId = pausedWalk?.id,
+                pendingWarnings = warnings.pending + listOfNotNull(postingWarning),
+                heldBackResumes = owedResumesLocked() + listOfNotNull(postingResume)
+            ).takeUnless { it.isEmpty }
         } ?: return
 
-        val (watched, pendingWarnings, heldBack) = snapshot
         notificationQueue.enqueue {
-            if (notifier.canPost()) {
-                for ((kind, id) in pendingWarnings) {
-                    postAuthorizedWarning(kind, id)
-                }
-                for (attempt in heldBack) {
-                    postAuthorizedResume(attempt)
-                }
-            } else {
-                val clearedWatch = synchronized(stateLock) {
-                    if (watched != null && pausedRecording?.id == watched) {
-                        pausedRecording = null
-                        true
-                    } else {
-                        false
-                    }
-                }
-                if (clearedWatch) onPausedRecordingWatchEnded()
+            val permissionByKind = HashMap<HikeReminderKind, Boolean>()
+            suspend fun allowed(kind: HikeReminderKind): Boolean =
+                permissionByKind.getOrPut(kind) { notifier.canPost(kind) }
+
+            for ((kind, id) in snapshot.pendingWarnings) {
+                if (allowed(kind)) postAuthorizedWarning(kind, id)
+            }
+            for (attempt in snapshot.heldBackResumes) {
+                if (allowed(attempt.kind)) postAuthorizedResume(attempt)
+            }
+            snapshot.watchedRecordingId?.let { watchedId ->
+                if (!allowed(HikeReminderKind.RESUME_RECORDING)) dropPausedRecordingIfMatching(watchedId)
+            }
+            snapshot.watchedWalkId?.let { watchedId ->
+                if (!allowed(HikeReminderKind.RESUME_WALK)) dropPausedWalkIfMatching(watchedId)
             }
         }
+    }
+
+    private fun dropPausedRecordingIfMatching(watchedId: String) {
+        val cleared = synchronized(stateLock) {
+            if (pausedRecording?.id == watchedId) {
+                pausedRecording = null
+                true
+            } else {
+                false
+            }
+        }
+        if (cleared) onPausedRecordingWatchEnded()
+    }
+
+    private fun dropPausedWalkIfMatching(watchedId: String) {
+        val cleared = synchronized(stateLock) {
+            if (pausedWalk?.id == watchedId) {
+                pausedWalk = null
+                true
+            } else {
+                false
+            }
+        }
+        if (cleared) onPausedWalkWatchEnded()
     }
 
     private fun enqueueWithdraw(kind: HikeReminderKind) {

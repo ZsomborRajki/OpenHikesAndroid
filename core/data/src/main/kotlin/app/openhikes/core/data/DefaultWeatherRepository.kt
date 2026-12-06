@@ -6,10 +6,10 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredWeatherReading
+import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertWatch
 import app.openhikes.core.model.WeatherBadgeState
-import app.openhikes.core.model.WeatherDaylight
 import app.openhikes.core.model.WeatherFocus
 import app.openhikes.core.model.WeatherFocusState
 import app.openhikes.core.model.WeatherPlaceDescription
@@ -117,6 +117,9 @@ class DefaultWeatherRepository internal constructor(
     @Volatile
     private var cacheSnapshot: List<StoredWeatherReading> = emptyList()
 
+    @Volatile
+    private var placesSnapshot: Map<String, KnownPlace> = emptyMap()
+
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
     override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
     override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
@@ -197,11 +200,20 @@ class DefaultWeatherRepository internal constructor(
         done.await()
     }
 
-    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WeatherDaylight? = cacheSnapshot
+    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? = cacheSnapshot
         .filter { it.snapshot.daylight != null && it.subject.isAboutWalk(hikeId, coordinate) }
         .maxByOrNull { it.snapshot.capturedAtEpochMillis }
-        ?.snapshot
-        ?.daylight
+        ?.let { reading ->
+            val daylight = reading.snapshot.daylight ?: return@let null
+            val resolvedZone = placesSnapshot[reading.subject.key]
+                ?.takeIf { it.source == reading.subject }
+                ?.description
+                ?.timeZoneId
+            WalkDaylight(
+                daylight = daylight,
+                timeZoneId = resolvedZone ?: reading.snapshot.forecastTimeZoneId
+            )
+        }
 
     private fun handleCommand(command: WeatherCommand, loopScope: CoroutineScope) {
         when (command) {
@@ -427,6 +439,7 @@ class DefaultWeatherRepository internal constructor(
                 keepingInFront = null,
                 limit = WeatherRequestState.TRACKED_SUBJECT_LIMIT
             )
+            placesSnapshot = places.toMap()
             resolvedPlace = known
             syncPlaceFlows()
         }

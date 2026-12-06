@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -131,6 +132,45 @@ class DefaultHikeReminderControllerTest {
             assertThat(harness.notifier.withdrawn).containsAtLeastElementsIn(HikeReminderKind.entries)
         } finally {
             harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun delayedInitialOffSettingDisarmsWatchesArmedBeforeFirstEmission() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(startMillis))
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val notifier = LocalFakeHikeReminderNotifier()
+        val gatedFlow = MutableSharedFlow<UserSettings>(replay = 0)
+        val controller = DefaultHikeReminderController(
+            notifier = notifier,
+            userSettingsRepository = LocalGatedUserSettingsRepository(gatedFlow),
+            clock = clock,
+            applicationScope = scope
+        )
+        try {
+            var recordingWatchEnded = 0
+            var walkWatchEnded = 0
+            var offTrailCleared = 0
+            controller.onPausedRecordingWatchEnded = { recordingWatchEnded += 1 }
+            controller.onPausedWalkWatchEnded = { walkWatchEnded += 1 }
+            controller.onOffTrailQuestionChanged = { asked -> if (!asked) offTrailCleared += 1 }
+
+            assertThat(controller.recordingDidPause(anchor, startMillis)).isTrue()
+            controller.walkDidPause(hikeId, trailTitle, anchorDistanceMeters = 200.0, pausedAtEpochMillis = startMillis)
+            assertThat(controller.isWatchingPausedRecording).isTrue()
+            assertThat(controller.isWatchingPausedWalk).isTrue()
+
+            gatedFlow.emit(UserSettings(hikeRemindersEnabled = false))
+            controller.settle()
+
+            assertThat(controller.isWatchingPausedRecording).isFalse()
+            assertThat(controller.isWatchingPausedWalk).isFalse()
+            assertThat(recordingWatchEnded).isEqualTo(1)
+            assertThat(walkWatchEnded).isEqualTo(1)
+            assertThat(offTrailCleared).isEqualTo(1)
+            assertThat(notifier.withdrawn).containsAtLeastElementsIn(HikeReminderKind.entries)
+        } finally {
+            scope.cancel()
         }
     }
 

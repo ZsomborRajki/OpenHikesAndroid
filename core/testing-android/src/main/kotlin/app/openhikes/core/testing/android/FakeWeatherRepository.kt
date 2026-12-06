@@ -6,10 +6,10 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.StoredWeatherReading
+import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
-import app.openhikes.core.model.WeatherDaylight
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +33,7 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
     val alertSessions = mutableListOf<WeatherAlertSession>()
     var refreshCalls = 0
     var resolvePlaceCalls = 0
-    var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WeatherDaylight? = { _, _ -> null }
+    var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WalkDaylight? = { _, _ -> null }
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
     override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
@@ -83,7 +83,7 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
         resolvePlaceCalls += 1
     }
 
-    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WeatherDaylight? =
+    override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? =
         walkDaylightProvider(hikeId, coordinate)
 }
 

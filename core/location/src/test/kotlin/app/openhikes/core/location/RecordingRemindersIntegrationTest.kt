@@ -3,19 +3,25 @@ package app.openhikes.core.location
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.time.Duration
+import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -103,19 +109,85 @@ class RecordingRemindersIntegrationTest {
         }
     }
 
+    @Test
+    fun recoveringPausedRecordingStartsServiceAndPausedWatchAndDisarmsWhenServiceRefused() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val journalDir = seedPausedJournal(dispatcher)
+        val harness = createHarness(dispatcher, journalDir = journalDir)
+        try {
+            var phaseAtServiceStart: RecordingPhase? = null
+            harness.serviceBridge.onEnsureStarted = { phaseAtServiceStart = harness.controller.state.value.phase }
+
+            harness.controller.recoverOpenSession(automaticallyResume = true)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(harness.serviceBridge.ensureStartedCount).isEqualTo(1)
+            assertThat(phaseAtServiceStart).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(harness.locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+
+            harness.clock.advanceBy(Duration.ofMinutes(10))
+            harness.locationFeed.emitFix(fixAt(47.72550, harness.clock))
+            harness.reminderController.settle()
+            assertThat(harness.reminderNotifier.postedKinds).containsExactly(HikeReminderKind.RESUME_RECORDING)
+        } finally {
+            harness.scope.cancel()
+        }
+
+        val refusedHarness = createHarness(dispatcher, journalDir = seedPausedJournal(dispatcher))
+        try {
+            refusedHarness.serviceBridge.onEnsureStarted = { throw IllegalStateException("FGS blocked") }
+            refusedHarness.controller.recoverOpenSession(automaticallyResume = true)
+            assertThat(refusedHarness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            assertThat(refusedHarness.reminderController.isWatchingPausedRecording).isFalse()
+            assertThat(refusedHarness.locationFeed.activeProfile.value).isNull()
+        } finally {
+            refusedHarness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun delayedInitialOffSettingTearsDownPausedWatchArmedDuringRecovery() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val gatedFlow = MutableSharedFlow<UserSettings>(replay = 0)
+        val harness = createHarness(
+            dispatcher = dispatcher,
+            journalDir = seedPausedJournal(dispatcher),
+            settingsRepository = LocalGatedUserSettingsRepository(gatedFlow)
+        )
+        try {
+            harness.controller.recoverOpenSession(automaticallyResume = true)
+            assertThat(harness.locationFeed.activeProfile.value).isEqualTo(RecordingEnergyProfile.PausedWatch)
+
+            gatedFlow.emit(UserSettings(hikeRemindersEnabled = false))
+            harness.reminderController.settle()
+            assertThat(harness.reminderController.isWatchingPausedRecording).isFalse()
+            assertThat(harness.locationFeed.activeProfile.value).isNull()
+
+            harness.clock.advanceBy(Duration.ofMinutes(10))
+            harness.locationFeed.emitFix(fixAt(47.72550, harness.clock))
+            harness.reminderController.settle()
+            assertThat(harness.reminderNotifier.posted).isEmpty()
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
     private fun createHarness(
         dispatcher: CoroutineDispatcher,
-        launchConfig: LaunchConfig = LaunchConfig.Production
+        launchConfig: LaunchConfig = LaunchConfig.Production,
+        journalDir: File = tempFolder.newFolder(),
+        settingsRepository: UserSettingsRepository? = null
     ): Harness {
         val clock = TestClock()
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val journal = TrackJournal(tempFolder.newFolder(), clock, dispatcher, flushScope = scope)
+        val journal = TrackJournal(journalDir, clock, dispatcher, flushScope = scope)
         val locationFeed = LocalFakeLocationFeed()
-        val settings = LocalFakeUserSettingsRepository()
+        val localSettings = LocalFakeUserSettingsRepository()
+        val resolvedSettings = settingsRepository ?: localSettings
+        val serviceBridge = LocalFakeServiceBridge()
         val reminderNotifier = LocalFakeHikeReminderNotifier()
         val reminderController = DefaultHikeReminderController(
             notifier = reminderNotifier,
-            userSettingsRepository = settings,
+            userSettingsRepository = resolvedSettings,
             clock = clock,
             applicationScope = scope
         )
@@ -132,17 +204,39 @@ class RecordingRemindersIntegrationTest {
             distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             powerMonitor = LocalFakeDevicePowerMonitor(),
-            userSettingsRepository = settings,
+            userSettingsRepository = resolvedSettings,
             hikeRepository = LocalFakeHikeRepository(),
             journal = journal,
             notificationController = notificationController,
-            serviceBridge = LocalFakeServiceBridge(),
+            serviceBridge = serviceBridge,
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )
-        return Harness(clock, scope, locationFeed, settings, reminderNotifier, reminderController, controller)
+        return Harness(
+            clock = clock,
+            scope = scope,
+            locationFeed = locationFeed,
+            settings = localSettings,
+            serviceBridge = serviceBridge,
+            reminderNotifier = reminderNotifier,
+            reminderController = reminderController,
+            controller = controller
+        )
+    }
+
+    private suspend fun seedPausedJournal(dispatcher: CoroutineDispatcher): File {
+        val dir = tempFolder.newFolder()
+        val seedClock = TestClock()
+        val t0 = seedClock.now().toEpochMilli()
+        val seedJournal = TrackJournal(dir, seedClock, dispatcher)
+        seedJournal.start(sessionId = UUID.randomUUID().toString(), startedAtEpochMillis = t0, title = "Paused Ridge")
+        seedJournal.append(RecordingPoint(47.71842, 12.83177, t0, 4.0, 540.0))
+        seedJournal.append(RecordingPoint(47.71900, 12.83177, t0 + 10_000L, 4.0, 542.0))
+        seedJournal.pause(t0 + 15_000L)
+        seedJournal.close()
+        return dir
     }
 
     private fun fixAt(lat: Double, clock: TestClock): LocationFix = LocationFix(
@@ -160,6 +254,7 @@ class RecordingRemindersIntegrationTest {
         val scope: CoroutineScope,
         val locationFeed: LocalFakeLocationFeed,
         val settings: LocalFakeUserSettingsRepository,
+        val serviceBridge: LocalFakeServiceBridge,
         val reminderNotifier: LocalFakeHikeReminderNotifier,
         val reminderController: DefaultHikeReminderController,
         val controller: DefaultRecordingController
