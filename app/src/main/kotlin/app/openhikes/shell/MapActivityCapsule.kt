@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
@@ -36,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
@@ -76,7 +79,9 @@ private val CapsuleButtonSpacing = 4.dp
 private val CapsuleTouchTarget = 48.dp
 private val CapsuleDotSize = 8.dp
 private val CapsuleStatusHorizontalPadding = 12.dp
+private val CapsuleCompactStatusHorizontalPadding = 8.dp
 private val CapsuleStatusVerticalPadding = 4.dp
+private val CapsuleStatusMinSingleRowWidth = 88.dp
 private const val CAPSULE_CLOCK_TICK_MILLIS = 1_000L
 private const val TABULAR_NUMERALS_FEATURE = "tnum"
 private val EmptyRecordingSessionFlow: StateFlow<RecordingSessionState> =
@@ -97,8 +102,8 @@ data class MapActivityChromeState(
     val walkActiveSecondsProvider: () -> Double = { 0.0 },
     val recordingOnTop: Boolean = false,
     val hikeOnTop: HikeId? = null,
-    val onStop: (MapActivity) -> Unit = {},
-    val onTogglePause: (MapActivity) -> Unit = {},
+    val onStop: (MapActivityCapsuleControls) -> Unit = {},
+    val onTogglePause: (MapActivityCapsuleControls) -> Unit = {},
     val onOpenActivity: (MapActivity) -> Unit = {}
 )
 
@@ -149,7 +154,9 @@ internal fun MapActivityCapsuleSlot(
         recordingHasSession = recordingSession.sessionStartedAtEpochMillis != null,
         walkedHikeId = walk.walkedHikeId,
         walkPhase = walk.phase,
-        hikeOnTop = activityChrome.hikeOnTop
+        hikeOnTop = activityChrome.hikeOnTop,
+        recordingSessionId = recordingSession.sessionId,
+        walkStartedAtEpochMillis = walk.walkStartedAtEpochMillis
     ) ?: return
     MapActivityCapsule(
         controls = controls,
@@ -175,39 +182,99 @@ internal fun MapActivityCapsule(
     distanceUnit: DistanceUnit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        shape = RoundedCornerShape(CapsuleCornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shadowElevation = CapsuleElevation,
-        modifier = modifier
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CapsuleButtonSpacing),
-            modifier = Modifier.padding(CapsulePadding)
+    val actionButtonCount = (if (controls.offersStop) 1 else 0) + (if (controls.pause != null) 1 else 0)
+    val singleRowMinWidth = CapsulePadding * 2 +
+        CapsuleTouchTarget * actionButtonCount +
+        CapsuleButtonSpacing * actionButtonCount +
+        CapsuleStatusMinSingleRowWidth
+    BoxWithConstraints(modifier = modifier) {
+        val useSingleRow = maxWidth >= singleRowMinWidth
+        Surface(
+            shape = RoundedCornerShape(CapsuleCornerRadius),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = CapsuleElevation
         ) {
-            if (controls.offersStop) {
-                CapsuleStopButton(
-                    isWalk = controls.activity is MapActivity.Walk,
-                    onClick = { activityChrome.onStop(controls.activity) }
+            if (useSingleRow) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(CapsuleButtonSpacing),
+                    modifier = Modifier.padding(CapsulePadding)
+                ) {
+                    if (controls.offersStop) {
+                        CapsuleStopButton(
+                            isWalk = controls.activity is MapActivity.Walk,
+                            onClick = { activityChrome.onStop(controls) }
+                        )
+                    }
+                    controls.pause?.let { pauseControl ->
+                        CapsulePauseButton(
+                            pauseControl = pauseControl,
+                            isWalk = controls.activity is MapActivity.Walk,
+                            onClick = { activityChrome.onTogglePause(controls) }
+                        )
+                    }
+                    CapsuleStatusButton(
+                        activity = controls.activity,
+                        recordingSession = recordingSession,
+                        activityChrome = activityChrome,
+                        distanceUnit = distanceUnit,
+                        onClick = { activityChrome.onOpenActivity(controls.activity) },
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
+            } else {
+                CapsuleCompactStackedContent(
+                    controls = controls,
+                    recordingSession = recordingSession,
+                    activityChrome = activityChrome,
+                    distanceUnit = distanceUnit,
+                    hasActionButtons = actionButtonCount > 0
                 )
             }
-            controls.pause?.let { pauseControl ->
-                CapsulePauseButton(
-                    pauseControl = pauseControl,
-                    isWalk = controls.activity is MapActivity.Walk,
-                    onClick = { activityChrome.onTogglePause(controls.activity) }
-                )
+        }
+    }
+}
+
+@Composable
+private fun CapsuleCompactStackedContent(
+    controls: MapActivityCapsuleControls,
+    recordingSession: RecordingSessionState,
+    activityChrome: MapActivityChromeState,
+    distanceUnit: DistanceUnit,
+    hasActionButtons: Boolean
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(CapsuleButtonSpacing),
+        modifier = Modifier.padding(CapsulePadding)
+    ) {
+        CapsuleStatusButton(
+            activity = controls.activity,
+            recordingSession = recordingSession,
+            activityChrome = activityChrome,
+            distanceUnit = distanceUnit,
+            onClick = { activityChrome.onOpenActivity(controls.activity) },
+            horizontalPadding = CapsuleCompactStatusHorizontalPadding
+        )
+        if (hasActionButtons) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(CapsuleButtonSpacing),
+                verticalArrangement = Arrangement.spacedBy(CapsuleButtonSpacing)
+            ) {
+                if (controls.offersStop) {
+                    CapsuleStopButton(
+                        isWalk = controls.activity is MapActivity.Walk,
+                        onClick = { activityChrome.onStop(controls) }
+                    )
+                }
+                controls.pause?.let { pauseControl ->
+                    CapsulePauseButton(
+                        pauseControl = pauseControl,
+                        isWalk = controls.activity is MapActivity.Walk,
+                        onClick = { activityChrome.onTogglePause(controls) }
+                    )
+                }
             }
-            CapsuleStatusButton(
-                activity = controls.activity,
-                recordingSession = recordingSession,
-                activityChrome = activityChrome,
-                distanceUnit = distanceUnit,
-                onClick = { activityChrome.onOpenActivity(controls.activity) },
-                modifier = Modifier.weight(1f, fill = false)
-            )
         }
     }
 }
@@ -274,17 +341,18 @@ private fun CapsuleStatusButton(
     activityChrome: MapActivityChromeState,
     distanceUnit: DistanceUnit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = CapsuleStatusHorizontalPadding
 ) {
     val openLabel = stringResource(R.string.activity_capsule_open_action)
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
             .clip(RoundedCornerShape(CapsuleCornerRadius))
-            .defaultMinSize(minHeight = CapsuleTouchTarget)
+            .defaultMinSize(minWidth = CapsuleTouchTarget, minHeight = CapsuleTouchTarget)
             .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onClick)
             .semantics(mergeDescendants = true) {}
-            .padding(horizontal = CapsuleStatusHorizontalPadding, vertical = CapsuleStatusVerticalPadding)
+            .padding(horizontal = horizontalPadding, vertical = CapsuleStatusVerticalPadding)
             .testTag(OpenHikesTestTags.ACTIVITY_CAPSULE_STATUS)
     ) {
         when (activity) {

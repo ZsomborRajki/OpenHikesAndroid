@@ -567,6 +567,55 @@ class DefaultRecordingControllerTest {
         }
     }
 
+    @Test
+    fun sessionGuardedControlsRejectStaleSessionIdsUnderEngineMutex() = runTest {
+        val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
+        try {
+            harness.controller.start()
+            val firstSessionId = checkNotNull(harness.controller.state.value.sessionId)
+            harness.controller.discard()
+
+            harness.controller.start()
+            val secondSessionId = checkNotNull(harness.controller.state.value.sessionId)
+            assertThat(secondSessionId).isNotEqualTo(firstSessionId)
+            harness.locationFeed.emitFix(fixAt(0L, 47.71842, clock = harness.clock))
+            harness.clock.advanceBy(Duration.ofSeconds(10))
+            harness.locationFeed.emitFix(fixAt(0L, 47.71900, clock = harness.clock))
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            assertThat(harness.controller.settledStopDecision(expectedSessionId = firstSessionId)).isNull()
+            assertThat(harness.controller.suggestedTitleForSession(firstSessionId)).isNull()
+            harness.controller.pause(expectedSessionId = firstSessionId)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(
+                harness.controller.stop(
+                    customName = "Stale",
+                    offeredTitle = "Stale",
+                    expectedSessionId = firstSessionId
+                ).isFailure
+            ).isTrue()
+            assertThat(harness.controller.discardSession(firstSessionId)).isFalse()
+            assertThat(harness.controller.state.value.sessionId).isEqualTo(secondSessionId)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            harness.controller.pause(expectedSessionId = secondSessionId)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            harness.controller.resume(expectedSessionId = firstSessionId)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.PAUSED)
+            harness.controller.resume(expectedSessionId = secondSessionId)
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            val decision = harness.controller.settledStopDecision(expectedSessionId = secondSessionId)
+            assertThat(decision?.sessionId).isEqualTo(secondSessionId)
+            assertThat(decision?.step).isEqualTo(RecordingStopStep.ASK_NAME)
+            assertThat(harness.controller.suggestedTitleForSession(secondSessionId)).isNotNull()
+            assertThat(harness.controller.discardSession(secondSessionId)).isTrue()
+            assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
     private fun clockNowMillis(): Long = TestClock().now().toEpochMilli()
 
     private fun createHarness(

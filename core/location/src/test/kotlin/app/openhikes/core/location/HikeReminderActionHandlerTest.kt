@@ -85,12 +85,25 @@ class HikeReminderActionHandlerTest {
         override fun detachForegroundHike(hikeId: HikeId) = Unit
         override suspend fun startByHand(hikeId: HikeId): Boolean = false
         override suspend fun pause(): Boolean = false
+        override suspend fun pause(expectedWalk: app.openhikes.core.model.AskedWalkKey): TrailWalkPhaseChange =
+            TrailWalkPhaseChange.STALE
         override suspend fun resume(): Boolean {
             resumeCalls += 1
             session.value = session.value.copy(phase = TrailWalkPhase.FOLLOWING)
             return true
         }
-        override suspend fun endWalk(): TrailWalkEnd = TrailWalkEnd.Discarded
+        override suspend fun resume(expectedWalk: app.openhikes.core.model.AskedWalkKey): TrailWalkPhaseChange =
+            if (session.value.activeWalkKey == expectedWalk && resume()) {
+                TrailWalkPhaseChange.CHANGED
+            } else {
+                TrailWalkPhaseChange.STALE
+            }
+        override suspend fun endWalk(expectedWalk: app.openhikes.core.model.AskedWalkKey?): TrailWalkEnd =
+            if (expectedWalk != null && session.value.activeWalkKey != expectedWalk) {
+                TrailWalkEnd.Stale
+            } else {
+                TrailWalkEnd.Discarded
+            }
         override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) = Unit
         override fun onHikeDeleted(hikeId: HikeId) = Unit
         override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<app.openhikes.core.model.RouteCoordinate>) = Unit

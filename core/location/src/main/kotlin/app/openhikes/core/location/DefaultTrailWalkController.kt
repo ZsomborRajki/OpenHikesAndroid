@@ -5,6 +5,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderPolicy
@@ -220,17 +221,37 @@ internal class DefaultTrailWalkController @Inject constructor(
         mutex.withLock {
             val now = clock.now().toEpochMilli()
             val current = runtime.activeRecord
-            if (current == null || current.phase != TrailWalkPhase.FOLLOWING) return@withLock false
-            val paused = current.pausedAt(now)
-            if (!runtime.persistMilestone(paused, now)) return@withLock false
-            runtime.activeRecord = paused
-            runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
-            runtime.publishLiveUpdate(now)
-            runtime.syncLocationFeed()
-            syncJunctionGuideLocked()
-            publishFlowsLocked(now)
-            true
+            if (current == null || current.phase != TrailWalkPhase.FOLLOWING) {
+                false
+            } else {
+                executePauseLocked(current, now)
+            }
         }
+    }
+
+    override suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = withContext(engineContext) {
+        mutex.withLock {
+            val now = clock.now().toEpochMilli()
+            val current = runtime.activeRecord
+            when {
+                current == null || !current.matches(expectedWalk) || current.phase != TrailWalkPhase.FOLLOWING ->
+                    TrailWalkPhaseChange.STALE
+                executePauseLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                else -> TrailWalkPhaseChange.REFUSED
+            }
+        }
+    }
+
+    private suspend fun executePauseLocked(current: TrailWalkRecord, now: Long): Boolean {
+        val paused = current.pausedAt(now)
+        if (!runtime.persistMilestone(paused, now)) return false
+        runtime.activeRecord = paused
+        runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
+        runtime.publishLiveUpdate(now)
+        runtime.syncLocationFeed()
+        syncJunctionGuideLocked()
+        publishFlowsLocked(now)
+        return true
     }
 
     override suspend fun resume(): Boolean = withContext(engineContext) {
@@ -245,6 +266,23 @@ internal class DefaultTrailWalkController @Inject constructor(
                     false
                 }
                 else -> executeResumeLocked(current, now)
+            }
+        }
+    }
+
+    override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = withContext(engineContext) {
+        mutex.withLock {
+            val now = clock.now().toEpochMilli()
+            val current = runtime.activeRecord
+            when {
+                current == null || !current.matches(expectedWalk) || current.phase != TrailWalkPhase.PAUSED ->
+                    TrailWalkPhaseChange.STALE
+                !runtime.verifyFineLocationPermission() -> {
+                    publishFlowsLocked(now)
+                    TrailWalkPhaseChange.PERMISSION_DENIED
+                }
+                executeResumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                else -> TrailWalkPhaseChange.REFUSED
             }
         }
     }
@@ -271,8 +309,11 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
-    override suspend fun endWalk(): TrailWalkEnd = withContext(engineContext) {
+    override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd = withContext(engineContext) {
         mutex.withLock {
+            if (expectedWalk != null && !runtime.activeRecord.matches(expectedWalk)) {
+                return@withLock TrailWalkEnd.Stale
+            }
             val now = clock.now().toEpochMilli()
             val end = runtime.finishWalk(TrailWalkEndReason.ENDED, now)
             if (end !is TrailWalkEnd.Refused) {
@@ -282,6 +323,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             end
         }
     }
+
+    private fun TrailWalkRecord?.matches(expectedWalk: AskedWalkKey): Boolean = this != null &&
+        HikeId(hikeId) == expectedWalk.hikeId &&
+        startedAtEpochMillis == expectedWalk.startedAtEpochMillis
 
     override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
         applicationScope.launch {

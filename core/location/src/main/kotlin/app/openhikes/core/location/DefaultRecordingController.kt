@@ -13,8 +13,8 @@ import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStatsSnapshot
-import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
+import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrailGraphProvider
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -247,23 +247,26 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override suspend fun pause() = withContext(engineContext) {
+    override suspend fun pause(expectedSessionId: String?) = withContext(engineContext) {
         engineMutex.withLock {
+            if (expectedSessionId != null && runtime.stateFlow.value.sessionId != expectedSessionId) return@withLock
             lifecycleSupport.pause()
         }
     }
 
-    override suspend fun resume() = withContext(engineContext) {
+    override suspend fun resume(expectedSessionId: String?) = withContext(engineContext) {
         engineMutex.withLock {
+            if (expectedSessionId != null && runtime.stateFlow.value.sessionId != expectedSessionId) return@withLock
             lifecycleSupport.resume()
         }
     }
 
-    override suspend fun settledStopStep(): RecordingStopStep? = withContext(engineContext) {
-        engineMutex.withLock {
-            lifecycleSupport.settledStopStep()
+    override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? =
+        withContext(engineContext) {
+            engineMutex.withLock {
+                lifecycleSupport.settledStopDecision(expectedSessionId)
+            }
         }
-    }
 
     override suspend fun suggestedTitle(): String = withContext(engineContext) {
         val snapshot = engineMutex.withLock {
@@ -277,11 +280,28 @@ internal class DefaultRecordingController @Inject constructor(
         snapshot.buildTitle()
     }
 
-    override suspend fun stop(customName: String?, offeredTitle: String?): Result<Hike> = applicationScope.async {
-        engineMutex.withLock {
-            lifecycleSupport.stop(customName, offeredTitle)
+    override suspend fun suggestedTitleForSession(expectedSessionId: String): String? = withContext(engineContext) {
+        val snapshot = engineMutex.withLock {
+            val current = runtime.stateFlow.value
+            if (!current.isStoppable || current.sessionId != expectedSessionId) {
+                null
+            } else {
+                liveTrailMatcher.captureTitleSnapshot(
+                    startedAtEpochMillis = current.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli(),
+                    distanceMeters = runtime.accumulator.distanceMeters,
+                    route = runtime.tracePoints
+                )
+            }
         }
-    }.await()
+        snapshot?.buildTitle()
+    }
+
+    override suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String?): Result<Hike> =
+        applicationScope.async {
+            engineMutex.withLock {
+                lifecycleSupport.stop(customName, offeredTitle, expectedSessionId)
+            }
+        }.await()
 
     override suspend fun retrySave(): Result<Hike> = applicationScope.async {
         engineMutex.withLock {
@@ -296,6 +316,17 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }.await()
     }
+
+    override suspend fun discardSession(expectedSessionId: String): Boolean = applicationScope.async {
+        engineMutex.withLock {
+            if (runtime.stateFlow.value.sessionId != expectedSessionId) {
+                false
+            } else {
+                lifecycleSupport.discard()
+                runtime.stateFlow.value.phase == RecordingPhase.IDLE
+            }
+        }
+    }.await()
 
     override fun dismissFailure() {
         val current = runtime.stateFlow.value

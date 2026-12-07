@@ -10,6 +10,7 @@ import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
+import app.openhikes.core.model.SettledRecordingStop
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -72,19 +73,29 @@ interface RecordingController {
 
     suspend fun onPermissionResult(grantedFine: Boolean)
 
-    suspend fun pause()
+    suspend fun pause(expectedSessionId: String? = null)
 
-    suspend fun resume()
+    suspend fun resume(expectedSessionId: String? = null)
 
-    suspend fun settledStopStep(): RecordingStopStep?
+    suspend fun settledStopStep(): RecordingStopStep? = settledStopDecision()?.step
+
+    suspend fun settledStopDecision(expectedSessionId: String? = null): SettledRecordingStop?
 
     suspend fun suggestedTitle(): String
 
-    suspend fun stop(customName: String? = null, offeredTitle: String? = null): Result<Hike>
+    suspend fun suggestedTitleForSession(expectedSessionId: String): String?
+
+    suspend fun stop(
+        customName: String? = null,
+        offeredTitle: String? = null,
+        expectedSessionId: String? = null
+    ): Result<Hike>
 
     suspend fun retrySave(): Result<Hike>
 
     suspend fun discard()
+
+    suspend fun discardSession(expectedSessionId: String): Boolean
 
     fun dismissFailure()
 

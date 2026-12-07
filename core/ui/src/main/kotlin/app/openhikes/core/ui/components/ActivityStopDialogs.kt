@@ -7,12 +7,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Button
@@ -39,8 +41,11 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DialogButtonMinHeight = 48.dp
 private val StopDialogMinWidth = 280.dp
-private val StopDialogMaxWidth = 400.dp
-private val StopDialogPadding = 24.dp
+private val StopDialogMaxWidth = 560.dp
+private val StopDialogOuterHorizontalPadding = 24.dp
+private val StopDialogOuterVerticalPadding = 12.dp
+private val StopDialogInnerHorizontalPadding = 24.dp
+private val StopDialogInnerVerticalPadding = 16.dp
 private const val SCRIM_ALPHA = 0.32f
 
 /**
@@ -66,7 +71,10 @@ fun RecordingStopSaveDialog(
                 interactionSource = remember { MutableInteractionSource() },
                 onClick = onKeepRecording
             )
-            .padding(StopDialogPadding),
+            .padding(
+                horizontal = StopDialogOuterHorizontalPadding,
+                vertical = StopDialogOuterVerticalPadding
+            ),
         contentAlignment = Alignment.Center
     ) {
         Surface(
@@ -103,41 +111,52 @@ private fun StopSaveDialogContent(
     onKeepRecording: () -> Unit
 ) {
     Column(
-        modifier = Modifier.padding(StopDialogPadding),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.padding(
+            horizontal = StopDialogInnerHorizontalPadding,
+            vertical = StopDialogInnerVerticalPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(
-            text = stringResource(R.string.activity_stop_save_dialog_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = AlertDialogDefaults.titleContentColor
-        )
-        OutlinedTextField(
-            value = nameDraft,
-            onValueChange = onNameDraftChange,
-            label = { Text(stringResource(R.string.activity_stop_name_label)) },
-            singleLine = true,
-            trailingIcon = if (nameDraft.isNotEmpty()) {
-                {
-                    IconButton(
-                        onClick = { onNameDraftChange("") },
-                        modifier = Modifier.defaultMinSize(
-                            minWidth = DialogButtonMinHeight,
-                            minHeight = DialogButtonMinHeight
-                        )
-                    ) {
-                        Icon(
-                            painter = painterResource(OpenHikesIcons.Close),
-                            contentDescription = stringResource(R.string.activity_stop_clear_name)
-                        )
-                    }
-                }
-            } else {
-                null
-            },
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
-        )
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.activity_stop_save_dialog_title),
+                style = MaterialTheme.typography.headlineSmall,
+                color = AlertDialogDefaults.titleContentColor
+            )
+            OutlinedTextField(
+                value = nameDraft,
+                onValueChange = onNameDraftChange,
+                label = { Text(stringResource(R.string.activity_stop_name_label)) },
+                singleLine = true,
+                trailingIcon = if (nameDraft.isNotEmpty()) {
+                    {
+                        IconButton(
+                            onClick = { onNameDraftChange("") },
+                            modifier = Modifier.defaultMinSize(
+                                minWidth = DialogButtonMinHeight,
+                                minHeight = DialogButtonMinHeight
+                            )
+                        ) {
+                            Icon(
+                                painter = painterResource(OpenHikesIcons.Close),
+                                contentDescription = stringResource(R.string.activity_stop_clear_name)
+                            )
+                        }
+                    }
+                } else {
+                    null
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(OpenHikesTestTags.RECORDING_STOP_NAME_FIELD)
+            )
+        }
         StopSaveDialogActions(
             onSave = onSave,
             onDiscard = onDiscard,
@@ -148,29 +167,11 @@ private fun StopSaveDialogContent(
 
 @Composable
 private fun StopSaveDialogActions(onSave: () -> Unit, onDiscard: () -> Unit, onKeepRecording: () -> Unit) {
-    Column(
+    FlowRow(
         modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.End,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(
-                onClick = onKeepRecording,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = DialogButtonMinHeight)
-                    .testTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON)
-            ) {
-                Text(stringResource(R.string.activity_stop_keep))
-            }
-            Button(
-                onClick = onSave,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = DialogButtonMinHeight)
-                    .testTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON)
-            ) {
-                Text(stringResource(R.string.activity_stop_save))
-            }
-        }
         TextButton(
             onClick = onDiscard,
             modifier = Modifier
@@ -178,6 +179,22 @@ private fun StopSaveDialogActions(onSave: () -> Unit, onDiscard: () -> Unit, onK
                 .testTag(OpenHikesTestTags.RECORDING_STOP_DISCARD_BUTTON)
         ) {
             Text(stringResource(R.string.activity_stop_discard))
+        }
+        TextButton(
+            onClick = onKeepRecording,
+            modifier = Modifier
+                .defaultMinSize(minHeight = DialogButtonMinHeight)
+                .testTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON)
+        ) {
+            Text(stringResource(R.string.activity_stop_keep))
+        }
+        Button(
+            onClick = onSave,
+            modifier = Modifier
+                .defaultMinSize(minHeight = DialogButtonMinHeight)
+                .testTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON)
+        ) {
+            Text(stringResource(R.string.activity_stop_save))
         }
     }
 }

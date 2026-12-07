@@ -30,6 +30,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
@@ -149,6 +150,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private val isReadingElevationState = MutableStateFlow(false)
     private var pendingPermissionAction: PendingWalkPermissionAction? = null
+    private var askedEndWalkKey: AskedWalkKey? = null
 
     @Volatile
     private var activeElevationRequestToken: Long = 0L
@@ -708,8 +710,14 @@ class HikeDetailViewModel @AssistedInject constructor(
         when (action) {
             HikeWalkAction.ToggleWalk -> handleToggleWalk()
             is HikeWalkAction.PermissionResult -> handlePermissionResult(action.grantedFine, action.grantedCoarse)
-            HikeWalkAction.RequestEndWalk -> showEndWalkDialogState.value = true
-            HikeWalkAction.CancelEndWalk -> showEndWalkDialogState.value = false
+            HikeWalkAction.RequestEndWalk -> {
+                askedEndWalkKey = trailWalkController.sessionState.value.activeWalkKey?.takeIf { it.hikeId == hikeId }
+                showEndWalkDialogState.value = true
+            }
+            HikeWalkAction.CancelEndWalk -> {
+                askedEndWalkKey = null
+                showEndWalkDialogState.value = false
+            }
             HikeWalkAction.ConfirmEndWalk -> handleConfirmEndWalk(onOpenWalkSummary)
             HikeWalkAction.DismissEndRefused -> showEndWalkRefusedDialogState.value = false
             is HikeWalkAction.SetAutoFollow -> handleSetAutoFollow(action.enabled)
@@ -758,14 +766,19 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     private fun handleConfirmEndWalk(onOpenWalkSummary: (HikeId, String) -> Unit) {
+        val expectedWalk = askedEndWalkKey
+            ?: trailWalkController.sessionState.value.activeWalkKey?.takeIf { it.hikeId == hikeId }
+        askedEndWalkKey = null
         showEndWalkDialogState.value = false
+        if (expectedWalk == null) return
         viewModelScope.launch {
-            when (val end = trailWalkController.endWalk()) {
+            when (val end = trailWalkController.endWalk(expectedWalk)) {
                 is TrailWalkEnd.Kept -> {
                     trailWalkController.consumeLastEndedWalk()
                     onOpenWalkSummary(hikeId, end.walk.id)
                 }
-                TrailWalkEnd.Discarded -> Unit
+                TrailWalkEnd.Discarded,
+                TrailWalkEnd.Stale -> Unit
                 TrailWalkEnd.Refused -> showEndWalkRefusedDialogState.value = true
             }
         }

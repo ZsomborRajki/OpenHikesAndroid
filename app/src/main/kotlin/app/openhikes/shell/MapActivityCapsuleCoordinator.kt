@@ -4,11 +4,14 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkPermissionIssue
+import app.openhikes.core.location.TrailWalkPhaseChange
 import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.CapsulePauseControl
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
-import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.MapActivityCapsuleControls
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.TrailWalkPhase
@@ -43,23 +46,17 @@ internal class MapActivityCapsuleCoordinator(
     val walkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> = walkPermissionIssueState.asStateFlow()
     val endingEvent: StateFlow<ActivityEndingEvent?> = endingEventState.asStateFlow()
 
-    fun onStopRequested(activity: MapActivity) {
-        when (activity) {
-            MapActivity.Recording -> requestRecordingStop()
-            is MapActivity.Walk -> requestWalkEnd()
+    fun onStopRequested(controls: MapActivityCapsuleControls) {
+        when (controls.activity) {
+            MapActivity.Recording -> requestRecordingStop(controls.recordingSessionId)
+            is MapActivity.Walk -> requestWalkEnd(controls.walkKey)
         }
     }
 
-    fun onTogglePause(activity: MapActivity) {
-        when (activity) {
-            MapActivity.Recording -> scope.launch {
-                if (recordingController.state.value.phase == RecordingPhase.PAUSED) {
-                    recordingController.resume()
-                } else {
-                    recordingController.pause()
-                }
-            }
-            is MapActivity.Walk -> toggleWalkPause()
+    fun onTogglePause(controls: MapActivityCapsuleControls) {
+        when (controls.activity) {
+            MapActivity.Recording -> toggleRecordingPause(controls)
+            is MapActivity.Walk -> toggleWalkPause(controls)
         }
     }
 
@@ -70,11 +67,13 @@ internal class MapActivityCapsuleCoordinator(
     fun onRecordingSaveConfirmed() {
         val prompt = recordingPromptState.value
         recordingPromptState.value = prompt.dismiss()
+        val askedSessionId = prompt.askedSessionId ?: return
         if (!prompt.isStillAskedFor(recordingController.state.value.sessionId)) return
         scope.launch {
             recordingController.stop(
                 customName = prompt.nameDraft,
-                offeredTitle = prompt.offeredTitle
+                offeredTitle = prompt.offeredTitle,
+                expectedSessionId = askedSessionId
             ).onSuccess { saved ->
                 recordingController.consumeCompletedSave(saved.id)
                 emitEnding(ActivityEnding.RecordingSaved(saved.id))
@@ -89,13 +88,11 @@ internal class MapActivityCapsuleCoordinator(
     fun onRecordingDiscardConfirmed() {
         val prompt = recordingPromptState.value
         recordingPromptState.value = prompt.dismiss()
-        val currentSessionId = recordingController.state.value.sessionId
-        if (!prompt.isStillAskedFor(currentSessionId)) return
+        val askedSessionId = prompt.askedSessionId ?: return
+        if (!prompt.isStillAskedFor(recordingController.state.value.sessionId)) return
         scope.launch {
-            val discardedId = currentSessionId?.let(::HikeId)
-            recordingController.discard()
-            if (recordingController.state.value.phase == RecordingPhase.IDLE) {
-                emitEnding(ActivityEnding.RecordingDiscarded(discardedId))
+            if (recordingController.discardSession(askedSessionId)) {
+                emitEnding(ActivityEnding.RecordingDiscarded(HikeId(askedSessionId)))
             }
         }
     }
@@ -107,14 +104,16 @@ internal class MapActivityCapsuleCoordinator(
     fun onWalkEndConfirmed() {
         val prompt = walkPromptState.value
         walkPromptState.update { it.dismissAskEnd() }
+        val expectedWalk = prompt.askedWalk ?: return
         if (!prompt.isStillAskedFor(trailWalkController.sessionState.value.activeWalkKey)) return
         scope.launch {
-            when (val end = trailWalkController.endWalk()) {
+            when (val end = trailWalkController.endWalk(expectedWalk)) {
                 is TrailWalkEnd.Kept -> {
                     trailWalkController.consumeLastEndedWalk()
                     emitEnding(ActivityEnding.WalkKept(end.walk.hikeId, end.walk.id))
                 }
-                TrailWalkEnd.Discarded -> Unit
+                TrailWalkEnd.Discarded,
+                TrailWalkEnd.Stale -> Unit
                 TrailWalkEnd.Refused -> walkPromptState.update { it.showEndRefused() }
             }
         }
@@ -143,32 +142,31 @@ internal class MapActivityCapsuleCoordinator(
         }
     }
 
-    private fun requestRecordingStop() {
-        if (isSettlingRecordingStop) return
+    private fun requestRecordingStop(expectedSessionId: String?) {
+        if (expectedSessionId == null || isSettlingRecordingStop) return
         scope.launch {
             isSettlingRecordingStop = true
             try {
-                val step = recordingController.settledStopStep()
-                val sessionId = recordingController.state.value.sessionId
-                when (step) {
+                val decision = recordingController.settledStopDecision(expectedSessionId) ?: return@launch
+                when (decision.step) {
                     RecordingStopStep.ASK_NAME -> {
-                        val offered = recordingController.suggestedTitle()
-                        if (recordingController.state.value.sessionId == sessionId) {
-                            recordingPromptState.value = RecordingStopPromptState().openForName(sessionId, offered)
+                        val offered = recordingController.suggestedTitleForSession(decision.sessionId) ?: return@launch
+                        if (recordingController.state.value.sessionId == decision.sessionId) {
+                            recordingPromptState.value =
+                                RecordingStopPromptState().openForName(decision.sessionId, offered)
                         }
                     }
                     RecordingStopStep.CONFIRM_DISCARD -> {
-                        recordingPromptState.value =
-                            RecordingStopPromptState().openConfirmDiscardForShortRecording(sessionId)
-                    }
-                    RecordingStopStep.END_EMPTY -> {
-                        val discardedId = sessionId?.let(::HikeId)
-                        recordingController.discard()
-                        if (recordingController.state.value.phase == RecordingPhase.IDLE) {
-                            emitEnding(ActivityEnding.RecordingDiscarded(discardedId))
+                        if (recordingController.state.value.sessionId == decision.sessionId) {
+                            recordingPromptState.value =
+                                RecordingStopPromptState().openConfirmDiscardForShortRecording(decision.sessionId)
                         }
                     }
-                    null -> Unit
+                    RecordingStopStep.END_EMPTY -> {
+                        if (recordingController.discardSession(decision.sessionId)) {
+                            emitEnding(ActivityEnding.RecordingDiscarded(HikeId(decision.sessionId)))
+                        }
+                    }
                 }
             } finally {
                 isSettlingRecordingStop = false
@@ -176,23 +174,39 @@ internal class MapActivityCapsuleCoordinator(
         }
     }
 
-    private fun requestWalkEnd() {
-        val currentKey = trailWalkController.sessionState.value.activeWalkKey ?: return
-        walkPromptState.update { it.openAskEnd(currentKey) }
+    private fun toggleRecordingPause(controls: MapActivityCapsuleControls) {
+        val expectedSessionId = controls.recordingSessionId ?: return
+        val pauseControl = controls.pause ?: return
+        scope.launch {
+            when (pauseControl) {
+                CapsulePauseControl.PAUSE -> recordingController.pause(expectedSessionId)
+                CapsulePauseControl.RESUME -> recordingController.resume(expectedSessionId)
+            }
+        }
     }
 
-    private fun toggleWalkPause() {
+    private fun requestWalkEnd(expectedWalk: AskedWalkKey?) {
+        if (expectedWalk == null || trailWalkController.sessionState.value.activeWalkKey != expectedWalk) return
+        walkPromptState.update { it.openAskEnd(expectedWalk) }
+    }
+
+    private fun toggleWalkPause(controls: MapActivityCapsuleControls) {
+        val expectedWalk = controls.walkKey ?: return
+        val pauseControl = controls.pause ?: return
         scope.launch {
-            val phase = trailWalkController.sessionState.value.phase ?: return@launch
-            when (phase) {
-                TrailWalkPhase.FOLLOWING -> if (!trailWalkController.pause()) {
-                    walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.PAUSED) }
+            when (pauseControl) {
+                CapsulePauseControl.PAUSE -> {
+                    if (trailWalkController.pause(expectedWalk) == TrailWalkPhaseChange.REFUSED) {
+                        walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.PAUSED) }
+                    }
                 }
-                TrailWalkPhase.PAUSED -> if (!trailWalkController.resume()) {
-                    val permissionIssue = trailWalkController.sessionState.value.permissionIssue
-                    if (permissionIssue != null) {
-                        walkPermissionIssueState.value = permissionIssue
-                    } else {
+                CapsulePauseControl.RESUME -> when (trailWalkController.resume(expectedWalk)) {
+                    TrailWalkPhaseChange.CHANGED,
+                    TrailWalkPhaseChange.STALE -> Unit
+                    TrailWalkPhaseChange.PERMISSION_DENIED -> {
+                        walkPermissionIssueState.value = trailWalkController.sessionState.value.permissionIssue
+                    }
+                    TrailWalkPhaseChange.REFUSED -> {
                         walkPromptState.update { it.showRefusedPhase(TrailWalkPhase.FOLLOWING) }
                     }
                 }

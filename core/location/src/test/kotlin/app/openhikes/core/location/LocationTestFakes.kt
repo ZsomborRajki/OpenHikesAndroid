@@ -23,12 +23,12 @@ import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingMotionState
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
-import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
+import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkDaylight
@@ -559,23 +559,36 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     }
 
     override suspend fun onPermissionResult(grantedFine: Boolean) = Unit
-    override suspend fun pause() {
+    override suspend fun pause(expectedSessionId: String?) {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         pauseCount += 1
         stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.PAUSED)
     }
 
-    override suspend fun resume() {
+    override suspend fun resume(expectedSessionId: String?) {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         resumeCount += 1
         stateFlow.value = stateFlow.value.copy(phase = RecordingPhase.RECORDING)
     }
 
-    override suspend fun settledStopStep(): RecordingStopStep? = null
+    override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? = null
     override suspend fun suggestedTitle(): String = "Test Hike"
-    override suspend fun stop(customName: String?, offeredTitle: String?): Result<Hike> = error("Unused")
+    override suspend fun suggestedTitleForSession(expectedSessionId: String): String? =
+        "Test Hike".takeIf { stateFlow.value.sessionId == expectedSessionId }
+    override suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String?): Result<Hike> =
+        error("Unused")
     override suspend fun retrySave(): Result<Hike> = error("Unused")
     override suspend fun discard() {
         stateFlow.value = RecordingSessionState()
     }
+
+    override suspend fun discardSession(expectedSessionId: String): Boolean =
+        if (stateFlow.value.sessionId != expectedSessionId) {
+            false
+        } else {
+            discard()
+            true
+        }
 
     override fun dismissFailure() = Unit
     override fun dismissRecoveryNotice() = Unit
