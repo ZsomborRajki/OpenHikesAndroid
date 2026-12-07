@@ -11,7 +11,7 @@ import android.hardware.display.DisplayManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
-import android.os.Looper
+import android.location.LocationRequest
 import android.view.Display
 import android.view.Surface
 import app.openhikes.core.model.GeoCoordinate
@@ -19,6 +19,7 @@ import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.LocationFixPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -36,9 +37,13 @@ import kotlinx.coroutines.flow.map
  * Production [HikerPositionFeed] combining [LocationManager] fixes with the rotation-vector
  * compass.
  *
- * The fused provider is preferred over raw GPS because the dot only has to be roughly right
- * quickly, including indoors at a trailhead hut, and approximate-only access is honored by drawing
- * a wider accuracy ring instead of refusing to show the hiker at all.
+ * The fused provider is preferred over raw GPS because it shows the dot quickly, including indoors
+ * at a trailhead hut, and approximate-only access is honored by drawing a wider accuracy ring
+ * instead of refusing to show the hiker at all.
+ *
+ * With precise access the request asks for high accuracy. A default (balanced-power) request
+ * leaves GNSS off and positions from Wi-Fi and cell towers only, which a trail rarely has: on
+ * such a request the fused provider delivered no fix at all in emulator testing.
  *
  * The compass reports magnetic north, so each fix carries the local declination and headings are
  * corrected to true north, matching the map's bearing. Compass updates are dropped until the
@@ -50,6 +55,7 @@ internal class AndroidHikerPositionFeed @Inject constructor(
     @ApplicationContext context: Context,
     locationFeed: LocationFeed
 ) : HikerPositionFeed {
+    private val mainExecutor: Executor = context.mainExecutor
     private val locationManager: LocationManager? = context.getSystemService(LocationManager::class.java)
     private val sensorManager: SensorManager? = context.getSystemService(SensorManager::class.java)
     private val displayManager: DisplayManager? = context.getSystemService(DisplayManager::class.java)
@@ -81,15 +87,7 @@ internal class AndroidHikerPositionFeed @Inject constructor(
         trySend(lastKnown)
         val listener = LocationListener { location -> trySend(location) }
         if (manager != null && provider != null) {
-            runCatching {
-                manager.requestLocationUpdates(
-                    provider,
-                    UPDATE_INTERVAL_MILLIS,
-                    MINIMUM_DISTANCE_METERS,
-                    listener,
-                    Looper.getMainLooper()
-                )
-            }
+            runCatching { manager.requestLocationUpdates(provider, locationRequestFor(status), mainExecutor, listener) }
         }
         awaitClose { runCatching { manager?.removeUpdates(listener) } }
     }.conflate().map { location -> location?.toFixSample() }
@@ -107,6 +105,17 @@ internal class AndroidHikerPositionFeed @Inject constructor(
 
     private fun currentDisplayRotation(): Int =
         displayManager?.getDisplay(Display.DEFAULT_DISPLAY)?.rotation ?: Surface.ROTATION_0
+
+    private fun locationRequestFor(status: LocationPermissionStatus): LocationRequest =
+        LocationRequest.Builder(UPDATE_INTERVAL_MILLIS)
+            .setQuality(
+                if (status == LocationPermissionStatus.GRANTED_FINE) {
+                    LocationRequest.QUALITY_HIGH_ACCURACY
+                } else {
+                    LocationRequest.QUALITY_BALANCED_POWER_ACCURACY
+                }
+            )
+            .build()
 
     private fun providersFor(status: LocationPermissionStatus): List<String> = when (status) {
         LocationPermissionStatus.GRANTED_FINE -> listOf(
@@ -200,7 +209,6 @@ internal class AndroidHikerPositionFeed @Inject constructor(
 
     private companion object {
         const val UPDATE_INTERVAL_MILLIS = 2_000L
-        const val MINIMUM_DISTANCE_METERS = 0f
         const val MINIMUM_HEADING_CHANGE_DEGREES = 3.0
         const val ROTATION_MATRIX_SIZE = 9
         const val ORIENTATION_SIZE = 3
