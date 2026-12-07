@@ -97,9 +97,13 @@ data class MapCommunityChromeState(
 )
 
 /**
- * Root home content inside the adaptive sheet / side panel hosting the shared unified map search
- * bar, Material 3 Expressive *My Hikes* / *Community* segmented picker, unified search results
- * (*Your Hikes*, *Community Hikes*, *Maps*, fallback, and *Near Here*), and the active list pane.
+ * Root home content inside the adaptive sheet / side panel: the Material 3 Expressive *My Hikes* /
+ * *Community* segmented picker and the active list pane.
+ *
+ * On wide windows ([ShellHomeScope.showsInlineSearch]) it also docks the unified map search field
+ * at the top of the side panel and lists its results (*Your Hikes*, *Community Hikes*, *Maps*,
+ * fallback, and *Near Here*) in place. On compact windows the shell's top search bar owns both,
+ * and [searchViewModel] must be the same instance that bar uses.
  */
 @Composable
 internal fun HomeSheetHost(
@@ -116,7 +120,7 @@ internal fun HomeSheetHost(
     var selectedTab by rememberSaveable { mutableStateOf(HomeSheetTab.MY_HIKES) }
     var isSearchFocused by remember { mutableStateOf(false) }
     val searchQuery = scope.searchQueryState.value
-    val isSearching = isSearchFocused && searchQuery.trim().isNotEmpty()
+    val isSearching = scope.showsInlineSearch && isSearchFocused && searchQuery.trim().isNotEmpty()
     val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
     val submitQuery = { searchViewModel.submitCurrentQuery(scope) }
 
@@ -125,6 +129,7 @@ internal fun HomeSheetHost(
     Column(modifier = modifier.fillMaxSize()) {
         HomeSearchHeaderColumn(
             searchQuery = searchQuery,
+            showSearchRow = scope.showsInlineSearch,
             showTabPicker = showCommunityTab && !isSearching,
             selectedTab = selectedTab,
             tipsStateFlow = tipsStateFlow,
@@ -173,11 +178,11 @@ internal fun HomeSheetHost(
     }
 }
 
-private fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
+internal fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
     onSubmitQuery(query = scope.searchQueryState.value, onPlaceFramed = scope.onRevealMapForSearch)
 }
 
-private fun HomeSearchViewModel.selectHike(hikeId: HikeId, scope: ShellHomeScope) {
+internal fun HomeSearchViewModel.selectHike(hikeId: HikeId, scope: ShellHomeScope) {
     onSelectHike(
         hikeId = hikeId,
         onClearSearch = scope.onClearSearch,
@@ -186,7 +191,7 @@ private fun HomeSearchViewModel.selectHike(hikeId: HikeId, scope: ShellHomeScope
     )
 }
 
-private fun HomeSearchViewModel.selectCommunityListing(listing: CommunityListing, scope: ShellHomeScope) {
+internal fun HomeSearchViewModel.selectCommunityListing(listing: CommunityListing, scope: ShellHomeScope) {
     onSelectCommunityListing(
         listing = listing,
         onOpenSavedHike = scope.onOpenHike,
@@ -194,7 +199,7 @@ private fun HomeSearchViewModel.selectCommunityListing(listing: CommunityListing
     )
 }
 
-private fun HomeSearchViewModel.selectPlace(place: MapPlaceSuggestion, scope: ShellHomeScope) {
+internal fun HomeSearchViewModel.selectPlace(place: MapPlaceSuggestion, scope: ShellHomeScope) {
     onSelectPlace(
         place = place,
         onUpdateSearchText = scope.onSearchQueryChange,
@@ -205,6 +210,7 @@ private fun HomeSearchViewModel.selectPlace(place: MapPlaceSuggestion, scope: Sh
 @Composable
 private fun HomeSearchHeaderColumn(
     searchQuery: String,
+    showSearchRow: Boolean,
     showTabPicker: Boolean,
     selectedTab: HomeSheetTab,
     tipsStateFlow: StateFlow<FirstRunTipsState>,
@@ -221,15 +227,17 @@ private fun HomeSearchHeaderColumn(
             .fillMaxWidth()
             .padding(horizontal = HomeHorizontalPadding)
     ) {
-        HomeSearchAndSettingsRow(
-            searchQuery = searchQuery,
-            onSearchQueryChange = onSearchQueryChange,
-            onClearSearch = onClearSearch,
-            onSubmitSearch = onSubmitSearch,
-            onSearchFocusChanged = onSearchFocusChanged,
-            onOpenSettings = onOpenSettings
-        )
-        Spacer(modifier = Modifier.height(HomeSectionGap))
+        if (showSearchRow) {
+            HomeSearchAndSettingsRow(
+                searchQuery = searchQuery,
+                onSearchQueryChange = onSearchQueryChange,
+                onClearSearch = onClearSearch,
+                onSubmitSearch = onSubmitSearch,
+                onSearchFocusChanged = onSearchFocusChanged,
+                onOpenSettings = onOpenSettings
+            )
+            Spacer(modifier = Modifier.height(HomeSectionGap))
+        }
         if (showTabPicker) {
             HomeTabPicker(selectedTab = selectedTab, onSelectTab = onSelectTab)
             CommunityTabTipSlot(

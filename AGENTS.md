@@ -61,8 +61,9 @@ Supporting reference docs:
 
 - **Google Maps’s hiking-oriented little brother.** Map-first, fast, calm, and
   legible outdoors. The live map is the permanent primary surface; hikes,
-  recording, search, route details, and offline maps live in an adaptive sheet
-  or side panel over/beside it.
+  recording, route details, and offline maps live in an adaptive sheet or side
+  panel over/beside it, and map chrome sits where Google Maps puts it (see
+  *Navigation 3 & adaptive map-first shell*).
 - **Private and local-first, with no account.** Hikes live on the device and
   work with zero signal. Never introduce mandatory sign-in, telemetry, or a
   server holding a hiker’s private library. Keep the private hike library out of
@@ -240,6 +241,23 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     800×400dp, unfolded foldable, tablet):** Docked side panel beside the live
     map hosting the **exact same `NavDisplay` and back stack** so rotating,
     unfolding, or resizing preserves routes, ViewModels, and open dialogs.
+- **Google Maps chrome conventions:** Hikers should find controls where Google
+  Maps taught them to look, drawn in OpenHikes’s own Material 3 Expressive
+  theme (never Google’s branding, colors, or icons):
+  - **Search** is a pill floating over the top of the map on the compact home
+    screen that opens the Material 3 full-screen search; on side-panel layouts
+    it docks at the top of the panel. Pushed routes keep the whole map.
+  - **My Location** and the primary **Record** button sit at the bottom
+    trailing edge, docked just above the sheet. My Location cycles free →
+    follow → heading-up; any hand gesture on the map releases the camera.
+  - A short **secondary toolbar** at the top trailing edge holds Map Modes and
+    Make a Trail, the compass only while the map is turned or tilted, and zoom
+    buttons only on side-panel layouts (phones expose zoom as accessibility
+    actions on the map).
+  - **Contextual actions** (photos, Add Place, junction warnings) live in a chip
+    row under the sheet screen’s title, never in chrome floating over the map.
+  - Location permission is requested when the hiker first taps My Location or
+    starts an activity, never at launch.
 - **Deepest screen claims the map:** A map-claim coordinator gives camera/overlay
   ownership to the top active back-stack entry, never “last composable entered”.
 - **Predictive back & atomic delete:** Every pushed route, dialog, search bar,

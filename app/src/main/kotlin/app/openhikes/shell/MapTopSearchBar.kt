@@ -1,0 +1,345 @@
+package app.openhikes.shell
+
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldBuffer
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.material3.ExpandedFullScreenSearchBar
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.SearchBar
+import androidx.compose.material3.SearchBarDefaults
+import androidx.compose.material3.SearchBarState
+import androidx.compose.material3.SearchBarValue
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSearchBarState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.openhikes.R
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import kotlinx.coroutines.launch
+
+private val SearchBarTopMargin = 8.dp
+private val SearchBarHorizontalMargin = 12.dp
+private val SearchBarShadowElevation = 3.dp
+private val SearchBarTouchTarget = 48.dp
+
+/**
+ * Vertical space the top search bar takes below the status bar at default font scale, its top
+ * margin included. Only a first-frame estimate: the bar reports its measured extent through
+ * `onExtentChanged`, because it grows with the hiker's font scale.
+ */
+internal val MapTopSearchBarDefaultExtent = SearchBarTopMargin + SearchBarDefaults.InputFieldHeight
+
+/**
+ * Stateful pieces the top search bar needs from the app: what happens when it opens or closes,
+ * what the IME search action does, and the results to list. Supplied from outside so the shell
+ * stays previewable without Hilt; the default lists nothing.
+ */
+@Immutable
+data class ShellTopSearchContent(
+    val onExpandedChange: (expanded: Boolean, scope: ShellHomeScope) -> Unit = { _, _ -> },
+    val onSubmit: (ShellHomeScope) -> Unit = {},
+    val onClear: (ShellHomeScope) -> Unit = { scope -> scope.onClearSearch() },
+    val results: @Composable ColumnScope.(ShellHomeScope) -> Unit = {}
+)
+
+/**
+ * Search pill floating over the top of the map on compact windows, opening the Material 3
+ * full-screen search when tapped — where hikers coming from Google Maps look for search.
+ *
+ * The collapsed pill also carries Settings, since the app has no account avatar to put there.
+ *
+ * [currentQuery] must return the shell's query synchronously. [ShellHomeScope.searchQueryState]
+ * can lag a frame behind the ViewModel, and comparing the field against a lagging value would
+ * overwrite characters typed in the meantime.
+ *
+ * [onExtentChanged] reports the height the pill takes below the status bar, top margin included,
+ * so map chrome and the expanded sheet can start beneath it at any font scale.
+ */
+@Composable
+internal fun MapTopSearchBar(
+    scope: ShellHomeScope,
+    isSearchActive: Boolean,
+    currentQuery: () -> String,
+    content: ShellTopSearchContent,
+    modifier: Modifier = Modifier,
+    onExtentChanged: (Dp) -> Unit = {}
+) {
+    val density = LocalDensity.current
+    val searchBarState = rememberSearchBarState()
+    val textFieldState = rememberTextFieldState(initialText = currentQuery())
+    val coroutineScope = rememberCoroutineScope()
+    val session = remember { TopSearchSession() }
+    val isExpanded = searchBarState.currentValue == SearchBarValue.Expanded
+    val collapse: () -> Unit = { coroutineScope.launch { searchBarState.animateToCollapsed() } }
+    val expandedScope = scope.collapsingOnNavigation {
+        session.keepsQueryOnClose = true
+        collapse()
+    }
+    val fields = TopSearchFields(
+        textFieldState = textFieldState,
+        searchBarState = searchBarState,
+        queryPush = remember(scope.onSearchQueryChange) { QueryPushTransformation(scope.onSearchQueryChange) },
+        onSubmit = { content.onSubmit(expandedScope) },
+        onClear = { content.onClear(scope) }
+    )
+
+    SyncShellQueryIntoField(textFieldState, scope, currentQuery)
+    ReportTopSearchExpansion(searchBarState, session, scope, content)
+    // The shell can leave search on its own (system Back at the activity, a deep link). Follow it
+    // so the full-screen search never stays open over a shell that has already moved on.
+    LaunchedEffect(isSearchActive) {
+        if (!isSearchActive && searchBarState.currentValue == SearchBarValue.Expanded) {
+            session.keepsQueryOnClose = true
+            searchBarState.animateToCollapsed()
+        }
+    }
+
+    SearchBar(
+        state = searchBarState,
+        inputField = {
+            CollapsedSearchField(fields = fields, isExpanded = isExpanded, onOpenSettings = scope.onOpenSettings)
+        },
+        shadowElevation = SearchBarShadowElevation,
+        modifier = modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
+            .onSizeChanged { size -> onExtentChanged(with(density) { size.height.toDp() }) }
+            .padding(start = SearchBarHorizontalMargin, top = SearchBarTopMargin, end = SearchBarHorizontalMargin)
+    )
+    ExpandedFullScreenSearchBar(
+        state = searchBarState,
+        inputField = { ExpandedSearchField(fields = fields, onCollapse = collapse) }
+    ) {
+        content.results(this, expandedScope)
+    }
+}
+
+/**
+ * Everything both input fields share. The collapsed pill and the expanded full-screen field are
+ * two text fields over one [TextFieldState], as the Material search bar requires.
+ */
+@Immutable
+private data class TopSearchFields(
+    val textFieldState: TextFieldState,
+    val searchBarState: SearchBarState,
+    val queryPush: InputTransformation,
+    val onSubmit: () -> Unit,
+    val onClear: () -> Unit
+)
+
+/**
+ * Pushes every edit the hiker makes to the shell in the same call that changes the field, so the
+ * shell's query and the field can only differ when the shell changed it (a clear, or a selected
+ * place's name).
+ */
+private class QueryPushTransformation(private val onQueryChange: (String) -> Unit) : InputTransformation {
+    override fun TextFieldBuffer.transformInput() {
+        onQueryChange(asCharSequence().toString())
+    }
+}
+
+@Composable
+private fun SyncShellQueryIntoField(textFieldState: TextFieldState, scope: ShellHomeScope, currentQuery: () -> String) {
+    val latestCurrentQuery by rememberUpdatedState(currentQuery)
+    LaunchedEffect(textFieldState, scope.searchQueryState) {
+        snapshotFlow { scope.searchQueryState.value }.collect {
+            val query = latestCurrentQuery()
+            if (query != textFieldState.text.toString()) {
+                textFieldState.setTextAndPlaceCursorAtEnd(query)
+            }
+        }
+    }
+}
+
+/**
+ * Whether closing the full-screen search should keep the query. Choosing a place, a hike, or a
+ * trail keeps what that choice left in the pill; backing out without choosing discards the
+ * abandoned search, the way Google Maps does.
+ */
+private class TopSearchSession {
+    var keepsQueryOnClose = false
+}
+
+/**
+ * Tells the shell and the app when the full-screen search opens and closes, and clears an
+ * abandoned query.
+ *
+ * The query is cleared when the close *starts*, while the bar still counts as expanded. Material's
+ * input field re-opens a collapsed, focused search bar whenever its text grows, so the query must
+ * never change behind a bar that has already collapsed but not yet given up focus.
+ */
+@Composable
+private fun ReportTopSearchExpansion(
+    searchBarState: SearchBarState,
+    session: TopSearchSession,
+    scope: ShellHomeScope,
+    content: ShellTopSearchContent
+) {
+    val latestScope by rememberUpdatedState(scope)
+    val latestContent by rememberUpdatedState(content)
+    val isExpanded = searchBarState.currentValue == SearchBarValue.Expanded
+    val isClosing = isExpanded && searchBarState.targetValue == SearchBarValue.Collapsed
+    LaunchedEffect(isExpanded) {
+        if (isExpanded) session.keepsQueryOnClose = false
+        latestScope.onTopSearchExpandedChange(isExpanded)
+        latestContent.onExpandedChange(isExpanded, latestScope)
+    }
+    LaunchedEffect(isClosing) {
+        if (isClosing && !session.keepsQueryOnClose) latestContent.onClear(latestScope)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestScope.onTopSearchExpandedChange(false) }
+    }
+}
+
+/**
+ * Closes the full-screen search before any result takes the hiker somewhere else, so the
+ * destination (a hike, a preview, or the framed map) is what they see next.
+ */
+private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHomeScope = copy(
+    onRevealMapForSearch = {
+        collapse()
+        onRevealMapForSearch()
+    },
+    onOpenHike = { hikeId ->
+        collapse()
+        onOpenHike(hikeId)
+    },
+    onOpenCommunityPreview = { listingId ->
+        collapse()
+        onOpenCommunityPreview(listingId)
+    },
+    onOpenRecording = {
+        collapse()
+        onOpenRecording()
+    }
+)
+
+@Composable
+private fun CollapsedSearchField(fields: TopSearchFields, isExpanded: Boolean, onOpenSettings: () -> Unit) {
+    val hasQuery = fields.textFieldState.text.isNotEmpty()
+    SearchBarDefaults.InputField(
+        textFieldState = fields.textFieldState,
+        searchBarState = fields.searchBarState,
+        onSearch = { fields.onSubmit() },
+        // While the full-screen search is open its own field answers to these tags.
+        modifier = if (isExpanded) Modifier else Modifier.testTag(OpenHikesTestTags.MAP_SEARCH),
+        placeholder = { SearchPlaceholder() },
+        leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Search), contentDescription = null) },
+        trailingIcon = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (hasQuery && !isExpanded) {
+                    ClearSearchButton(onClear = fields.onClear)
+                }
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = SearchBarTouchTarget, minHeight = SearchBarTouchTarget)
+                        .testTag(OpenHikesTestTags.SETTINGS_BUTTON)
+                ) {
+                    Icon(
+                        painter = painterResource(OpenHikesIcons.Settings),
+                        contentDescription = stringResource(R.string.home_settings_description)
+                    )
+                }
+            }
+        },
+        inputTransformation = fields.queryPush,
+        keyboardOptions = SearchKeyboardOptions
+    )
+}
+
+@Composable
+private fun ExpandedSearchField(fields: TopSearchFields, onCollapse: () -> Unit) {
+    SearchBarDefaults.InputField(
+        textFieldState = fields.textFieldState,
+        searchBarState = fields.searchBarState,
+        onSearch = { fields.onSubmit() },
+        modifier = Modifier.testTag(OpenHikesTestTags.MAP_SEARCH),
+        placeholder = { SearchPlaceholder() },
+        leadingIcon = {
+            IconButton(
+                onClick = onCollapse,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = SearchBarTouchTarget, minHeight = SearchBarTouchTarget)
+                    .testTag(OpenHikesTestTags.MAP_SEARCH_BACK)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.ArrowBack),
+                    contentDescription = stringResource(R.string.home_search_close_description)
+                )
+            }
+        },
+        trailingIcon = {
+            if (fields.textFieldState.text.isNotEmpty()) {
+                ClearSearchButton(onClear = fields.onClear)
+            }
+        },
+        inputTransformation = fields.queryPush,
+        keyboardOptions = SearchKeyboardOptions
+    )
+}
+
+@Composable
+private fun SearchPlaceholder() {
+    Text(
+        text = stringResource(R.string.home_search_placeholder),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun ClearSearchButton(onClear: () -> Unit) {
+    IconButton(
+        onClick = onClear,
+        modifier = Modifier
+            .defaultMinSize(minWidth = SearchBarTouchTarget, minHeight = SearchBarTouchTarget)
+            .testTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.Close),
+            contentDescription = stringResource(R.string.home_search_clear_description)
+        )
+    }
+}
+
+private val SearchKeyboardOptions = KeyboardOptions(
+    capitalization = KeyboardCapitalization.Words,
+    autoCorrectEnabled = false
+)

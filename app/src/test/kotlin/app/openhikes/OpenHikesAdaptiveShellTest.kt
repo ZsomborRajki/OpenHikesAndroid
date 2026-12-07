@@ -4,8 +4,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isOn
@@ -148,20 +148,26 @@ class OpenHikesAdaptiveShellTest {
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION_DIALOG).assertDoesNotExist()
 
+        // Typing in the top search pill opens the full-screen search with the query focused.
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextInput("Thumsee")
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK))
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsFocused()
         composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertIsDisplayed()
 
-        // First Back closes search and releases focus; tapping search again re-focuses and expands.
+        // The shell leaving search closes the full-screen search and discards the query.
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK))
         composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsNotFocused()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertTextContains("")
 
+        // Tapping the pill opens search again; its own back arrow closes it.
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK))
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsFocused()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK))
     }
 
     @Test

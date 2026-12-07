@@ -43,6 +43,8 @@ import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
+import app.openhikes.core.model.HikerTrackingMode
+import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RecordingPhase
@@ -238,6 +240,7 @@ private fun CapsuleShellPreviewHost(
                     HikeLibraryScreen(
                         uiState = HikeLibraryUiState(),
                         searchQuery = scope.searchQueryState.value,
+                        showSearchHeader = scope.showsInlineSearch,
                         onSearchQueryChange = scope.onSearchQueryChange,
                         onClearSearch = scope.onClearSearch,
                         onSearchFocusChanged = scope.onSearchFocusChanged,
@@ -276,7 +279,9 @@ private class PreviewBlankMapRenderer : TrailMapRenderer {
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
         trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
-        communityHandlerProvider: () -> CommunityMapInteractionHandler?
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?,
+        hikerPositionState: StateFlow<HikerPosition?>,
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>
     ) {
         Box(
             modifier = modifier

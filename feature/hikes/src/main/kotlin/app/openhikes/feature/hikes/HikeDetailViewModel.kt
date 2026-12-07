@@ -13,6 +13,7 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -115,6 +116,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val photoCaptureController: PhotoCaptureController,
+    private val addPlaceRequestRelay: AddPlaceRequestRelay,
     trailPointSource: TrailPointSource,
     private val trailGraphProvider: TrailGraphProvider,
     private val routeElevationSource: RouteElevationSource,
@@ -497,6 +499,21 @@ class HikeDetailViewModel @AssistedInject constructor(
         pendingOpenPhotoIdState.value = null
     }
 
+    fun onTakePhoto() {
+        photoCaptureController.requestCamera()
+    }
+
+    fun onAddPhotosFromLibrary() {
+        photoCaptureController.requestLibrary()
+    }
+
+    /**
+     * Asks the map shell to start placing a new place for this hike where the map is looking.
+     */
+    fun onRequestAddPlace() {
+        addPlaceRequestRelay.requestAddPlace()
+    }
+
     fun onRequestExportArchive() {
         actionErrorState.value = null
         exportSuccessState.value = false
@@ -722,6 +739,9 @@ class HikeDetailViewModel @AssistedInject constructor(
             HikeWalkAction.DismissEndRefused -> showEndWalkRefusedDialogState.value = false
             is HikeWalkAction.SetAutoFollow -> handleSetAutoFollow(action.enabled)
             is HikeWalkAction.SelectTab -> selectedTabState.value = action.tab
+            HikeWalkAction.ToggleJunctionWarnings -> {
+                viewModelScope.launch { trailWalkController.toggleJunctionWarnings() }
+            }
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
         }
     }

@@ -77,13 +77,15 @@ class HikeDetailScreenTest {
             }
         }
 
+        val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
         composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
+        // The sheet's action row sits under the title, so the list starts a little lower.
+        list.performScrollToKey("actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON).performClick()
         assertThat(zoomed).isTrue()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_EXPORT_GPX_BUTTON).performClick()
         assertThat(exported).isTrue()
 
-        val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
         list.performScrollToKey("on_map")
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_ROW).performScrollTo().performClick()
         assertThat(openedStyle).isTrue()
@@ -148,6 +150,7 @@ class HikeDetailScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_CONTROLS).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("w1")
         composeRule.onNodeWithTag(OpenHikesTestTags.walkRow("w1")).assertIsDisplayed().performClick()
         assertThat(openedWalkId).isEqualTo("w1")
 

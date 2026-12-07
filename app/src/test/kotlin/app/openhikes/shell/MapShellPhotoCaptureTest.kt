@@ -4,6 +4,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.SeededPhotoGenerator
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -144,6 +145,7 @@ class MapShellPhotoCaptureTest {
         trailPhotosOverlayState = TrailPhotosOverlayState(),
         communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
         photoCaptureController = PhotoCaptureController(),
+        addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         mapProviderKeys = MapProviderKeys.Empty,
         weatherRepository = FakeWeatherRepository(),

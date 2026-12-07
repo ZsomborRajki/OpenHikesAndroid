@@ -8,6 +8,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -72,6 +73,7 @@ class RecordingViewModel @Inject constructor(
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val photoCaptureController: PhotoCaptureController,
+    private val addPlaceRequestRelay: AddPlaceRequestRelay,
     private val launchConfigHolder: LaunchConfigHolder
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
@@ -275,6 +277,9 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.DismissFailure -> recordingController.dismissFailure()
             RecordingAction.DismissRecoveryNotice -> recordingController.dismissRecoveryNotice()
             RecordingAction.DismissAddPlaceTip -> firstRunTipsRepository.dismiss(FirstRunTip.ADD_PLACE)
+            RecordingAction.TakePhoto -> photoCaptureController.requestCamera()
+            RecordingAction.AddPhotosFromLibrary -> photoCaptureController.requestLibrary()
+            RecordingAction.AddPlace -> addPlaceRequestRelay.requestAddPlace()
         }
     }
 

@@ -7,6 +7,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -87,7 +88,11 @@ class HikeLibraryJourneyTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Thumsee")
         composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.HIKE_SEARCH_SECTION_HEADER))
-        composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
+        // The library stays in the sheet beneath the full-screen search, so pick the search result.
+        composeRule.onNode(
+            hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE) and
+                hasAnyAncestor(hasTestTag(OpenHikesTestTags.MAP_SEARCH_RESULTS))
+        ).performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
         composeRule.waitUntil(timeoutMillis = 5_000) {

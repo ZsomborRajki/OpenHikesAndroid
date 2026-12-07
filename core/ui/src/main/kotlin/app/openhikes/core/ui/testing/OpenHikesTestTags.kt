@@ -11,6 +11,7 @@ object OpenHikesTestTags {
     const val MAP_SIDE_PANEL = "map-side-panel"
     const val MAP_SEARCH = "map-search"
     const val CLEAR_SEARCH_BUTTON = "clear-search-button"
+    const val MAP_SEARCH_BACK = "map-search-back"
     const val MAP_SEARCH_RESULTS = "map-search-results"
     const val MAP_SEARCH_FALLBACK = "map-search-fallback"
     const val MAP_SEARCH_ERROR_DIALOG = "map-search-error-dialog"

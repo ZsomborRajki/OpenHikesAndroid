@@ -21,6 +21,7 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.CommunityOverlayState
@@ -156,6 +157,7 @@ class MapShellViewModel internal constructor(
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val communityOverlayState: CommunityOverlayState,
     private val photoCaptureController: PhotoCaptureController,
+    private val addPlaceRequestRelay: AddPlaceRequestRelay,
     private val trailGraphProvider: TrailGraphProvider,
     private val mapProviderKeys: MapProviderKeys,
     private val weatherRepository: WeatherRepository,
@@ -184,6 +186,7 @@ class MapShellViewModel internal constructor(
         trailPhotosOverlayState: TrailPhotosOverlayState,
         communityOverlayState: CommunityOverlayState,
         photoCaptureController: PhotoCaptureController,
+        addPlaceRequestRelay: AddPlaceRequestRelay,
         trailGraphProvider: TrailGraphProvider,
         mapProviderKeys: MapProviderKeys,
         weatherRepository: WeatherRepository,
@@ -210,6 +213,7 @@ class MapShellViewModel internal constructor(
         trailPhotosOverlayState = trailPhotosOverlayState,
         communityOverlayState = communityOverlayState,
         photoCaptureController = photoCaptureController,
+        addPlaceRequestRelay = addPlaceRequestRelay,
         trailGraphProvider = trailGraphProvider,
         mapProviderKeys = mapProviderKeys,
         weatherRepository = weatherRepository,
@@ -328,9 +332,8 @@ class MapShellViewModel internal constructor(
         initialValue = null
     )
     val communityMapNavigationEvent: StateFlow<CommunityMapNavigationEvent?> = communityOverlayState.navigationEvent
-    val showPhotoButtons: StateFlow<Boolean> = photoCaptureController.showFloatingButtons
-    val isPhotoBusy: StateFlow<Boolean> = photoCaptureController.isBusy
     val pendingPhotoRequest: StateFlow<PhotoCaptureRequest?> = photoCaptureController.pendingRequest
+    val addPlaceRequest: StateFlow<Long?> = addPlaceRequestRelay.pendingRequest
     val photoAlert: StateFlow<PhotoCaptureAlert?> = photoCaptureController.alert
     val searchAreaPillState: StateFlow<MapSearchAreaPillState?> = combine(
         trailPlacesOverlayState.claims,
@@ -900,12 +903,15 @@ class MapShellViewModel internal constructor(
         onUserCameraGesture = ::onUserCameraGesture
     )
 
-    internal fun createAttributionActions(onOpenUrl: (String) -> Unit): ShellAttributionActions =
-        ShellAttributionActions(
-            onOpenAttributionDialog = ::onOpenAttributionDialog,
-            onDismissAttributionDialog = ::onDismissAttributionDialog,
-            onOpenUrl = onOpenUrl
-        )
+    /**
+     * [openUrl] may throw when no app can open the link; a credit link that goes nowhere must not
+     * crash the map, so the failure is swallowed.
+     */
+    internal fun createAttributionActions(openUrl: (String) -> Unit): ShellAttributionActions = ShellAttributionActions(
+        onOpenAttributionDialog = ::onOpenAttributionDialog,
+        onDismissAttributionDialog = ::onDismissAttributionDialog,
+        onOpenUrl = { url -> runCatching { openUrl(url) } }
+    )
 
     internal fun createPlacesRuntime(
         searchAreaPill: MapSearchAreaPillState?,
@@ -932,12 +938,8 @@ class MapShellViewModel internal constructor(
         photoCaptureController.syncBackStack(keysInOrder)
     }
 
-    fun onRequestCameraPhoto() {
-        photoCaptureController.requestCamera()
-    }
-
-    fun onRequestLibraryPhotos() {
-        photoCaptureController.requestLibrary()
+    fun onConsumeAddPlaceRequest(token: Long) {
+        addPlaceRequestRelay.consume(token)
     }
 
     fun onConsumePhotoRequest(token: Long) {
@@ -1028,12 +1030,6 @@ class MapShellViewModel internal constructor(
             recording.isActive && recording.sessionId == hikeId.value ->
                 recordingController.photoCoordinateAt(shutterEpochMillis)
             else -> null
-        }
-    }
-
-    fun onToggleJunctionWarnings() {
-        viewModelScope.launch {
-            trailWalkController.toggleJunctionWarnings()
         }
     }
 
@@ -1191,13 +1187,6 @@ class MapShellViewModel internal constructor(
     fun onDismissAttributionDialog() {
         showAttributionDialog.value = false
     }
-
-    fun createPhotosChrome(showPhotoButtons: Boolean, isBusy: Boolean): MapPhotosChromeState = MapPhotosChromeState(
-        showPhotoButtons = showPhotoButtons,
-        isBusy = isBusy,
-        onTakePhoto = ::onRequestCameraPhoto,
-        onAddFromLibrary = ::onRequestLibraryPhotos
-    )
 
     internal fun createPhotoCaptureCallbacks(): PhotoCaptureHostCallbacks = PhotoCaptureHostCallbacks(
         onConsumeRequest = ::onConsumePhotoRequest,

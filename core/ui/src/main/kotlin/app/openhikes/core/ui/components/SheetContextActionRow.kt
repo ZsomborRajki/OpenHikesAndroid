@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,7 +17,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -28,6 +28,9 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ActionRowSpacing = 8.dp
 
+/** Chips are 32dp tall by default; hikers tap these with gloves, on the move. */
+private val ActionChipMinHeight = 48.dp
+
 /** Default insets aligning the row with a sheet screen's 16dp content margin. */
 val SheetContextActionRowPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp)
 
@@ -38,12 +41,12 @@ val SheetContextActionRowPadding: PaddingValues = PaddingValues(horizontal = 16.
 data class JunctionWarningsAction(val isEnabled: Boolean, val onToggle: () -> Unit)
 
 /**
- * Map actions the shell offers to whichever screen currently sits on top of the sheet.
+ * Map-related actions a sheet screen offers for the hike it shows: capturing or adding photos,
+ * adding a place, and toggling junction warnings on a followed trail.
  *
- * The shell owns what these do (launching the camera, choosing where a new place lands on the
- * map); the screen only decides where the row goes. That keeps `:feature:*` modules free of any
- * dependency on the shell while letting the actions live with the content they act on instead of
- * in a toolbar floating over the map.
+ * They live with the content they act on, in a chip row under the sheet's title, instead of in a
+ * toolbar floating over the map. Each screen builds this from its own state and forwards the
+ * callbacks to its ViewModel.
  */
 @Immutable
 data class SheetContextActions(
@@ -59,19 +62,15 @@ data class SheetContextActions(
 }
 
 /**
- * Actions for the top screen of the sheet. Defaults to none, so previews, screenshot tests, and
- * feature tests that render a screen without the shell simply show no row.
- */
-val LocalSheetContextActions = compositionLocalOf { SheetContextActions() }
-
-/**
- * Horizontally scrolling chip row of the shell's [SheetContextActions], meant to sit directly
- * under a sheet screen's title so it stays reachable at every sheet height. Renders nothing when
- * no action applies.
+ * Horizontally scrolling chip row of [actions], meant to sit directly under a sheet screen's
+ * title so it stays reachable at every sheet height. Renders nothing when no action applies.
  */
 @Composable
-fun SheetContextActionRow(modifier: Modifier = Modifier, contentPadding: PaddingValues = SheetContextActionRowPadding) {
-    val actions = LocalSheetContextActions.current
+fun SheetContextActionRow(
+    actions: SheetContextActions,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = SheetContextActionRowPadding
+) {
     if (actions.isEmpty) return
     Row(
         horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
@@ -120,7 +119,9 @@ private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, onClic
                 modifier = Modifier.size(AssistChipDefaults.IconSize)
             )
         },
-        modifier = Modifier.testTag(testTag)
+        modifier = Modifier
+            .defaultMinSize(minHeight = ActionChipMinHeight)
+            .testTag(testTag)
     )
 }
 
@@ -139,6 +140,8 @@ private fun JunctionWarningsChip(action: JunctionWarningsAction) {
                 modifier = Modifier.size(FilterChipDefaults.IconSize)
             )
         },
-        modifier = Modifier.testTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
+        modifier = Modifier
+            .defaultMinSize(minHeight = ActionChipMinHeight)
+            .testTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
     )
 }

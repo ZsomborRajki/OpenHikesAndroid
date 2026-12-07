@@ -240,7 +240,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
         Column(modifier = Modifier.fillMaxWidth()) {
             RecordingHeaderBar(session = uiState.session, statsFlow = statsFlow, onBack = onBack)
             RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
-            SheetContextActionRow(contentPadding = PaddingValues(top = 8.dp))
+            SheetContextActionRow(
+                actions = uiState.sheetContextActions(onAction),
+                contentPadding = PaddingValues(top = 8.dp)
+            )
         }
     }
     item(key = "recovery") {
