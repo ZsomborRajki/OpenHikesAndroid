@@ -101,4 +101,32 @@
     <string name="route_shade_key_steepness_state">From green for level ground to black for grades of 40 percent or more</string>
     <string name="route_shade_key_difficulty_description">Difficulty colors</string>
     <string name="route_shade_key_difficulty_state">From green for hiking to black for difficult alpine hiking</string>
+
+    <string name="activity_stop_save_dialog_title">Save hike?</string>
+    <string name="activity_stop_name_label">Hike name</string>
+    <string name="activity_stop_clear_name">Clear hike name</string>
+    <string name="activity_stop_save">Save</string>
+    <string name="activity_stop_discard">Discard</string>
+    <string name="activity_stop_keep">Keep recording</string>
+    <string name="activity_stop_short_title">Discard this recording?</string>
+    <string name="activity_stop_short_body">Fewer than two GPS points were captured, so there isn’t enough trail geometry to save. Marked places and photos on this draft will be removed.</string>
+    <string name="activity_stop_discard_confirm_title">Discard recording?</string>
+    <string name="activity_stop_discard_confirm_body">This permanently removes the current draft track from this device.</string>
+    <string name="activity_stop_discard_confirm_action">Discard recording</string>
+
+    <string name="activity_walk_end_dialog_title">End this hike?</string>
+    <string name="activity_walk_end_dialog_body">Your covered stretches and active time will be saved in History. Hikes shorter than 100 m aren’t saved.</string>
+    <string name="activity_walk_end_dialog_confirm">End and Save Hike</string>
+    <string name="activity_walk_end_dialog_cancel">Cancel</string>
+    <string name="activity_walk_end_refused_title">Couldn’t save hike</string>
+    <string name="activity_walk_end_refused_body">Your hike is still open. Try ending it again in a moment.</string>
+    <string name="activity_walk_end_refused_ok">OK</string>
+    <string name="activity_walk_pause_refused_title">Couldn’t pause hike</string>
+    <string name="activity_walk_pause_refused_body">Your hike is still active. Try pausing it again in a moment.</string>
+    <string name="activity_walk_resume_refused_title">Couldn’t resume hike</string>
+    <string name="activity_walk_resume_refused_body">Your hike is still paused. Try resuming it again in a moment.</string>
+    <string name="activity_walk_permission_denied_title">Location access needed</string>
+    <string name="activity_walk_permission_denied_body">Allow location access to resume following this trail.</string>
+    <string name="activity_walk_permission_precise_title">Precise location needed</string>
+    <string name="activity_walk_permission_precise_body">Allow precise location access to follow this trail accurately.</string>
 </resources>

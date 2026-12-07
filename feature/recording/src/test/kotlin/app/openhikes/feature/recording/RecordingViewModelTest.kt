@@ -231,4 +231,56 @@ class RecordingViewModelTest {
         }
         secondStore.clear()
     }
+
+    @Test
+    fun discardFromStopNameDialogAsksExplicitConfirmationAndDropsStaleAnswer() = runTest {
+        val controller = FakeRecordingController()
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = RecordingEntryCoordinator(),
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.onAction(RecordingAction.Start)
+            advanceUntilIdle()
+            val firstSessionId = checkNotNull(controller.state.value.sessionId)
+            controller.emitStats(RecordingStatsSnapshot(distanceMeters = 120.0, pointCount = 2))
+            controller.emitTrace(
+                RecordingTraceSnapshot(
+                    hikeId = HikeId(firstSessionId),
+                    points = listOf(RouteCoordinate(47.71842, 12.83177), RouteCoordinate(47.71920, 12.83090))
+                )
+            )
+
+            viewModel.onAction(RecordingAction.Stop)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
+
+            viewModel.onAction(RecordingAction.ConfirmStopDiscard)
+            advanceUntilIdle()
+            val confirming = expectMostRecentItem()
+            assertThat(confirming.stopDialogStep).isNull()
+            assertThat(confirming.showDiscardDialog).isTrue()
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+
+            // Replace session externally before confirming discard -> stale confirmation must be dropped.
+            controller.stop()
+            controller.start()
+            val replacementSessionId = checkNotNull(controller.state.value.sessionId)
+
+            viewModel.onAction(RecordingAction.ConfirmDiscard)
+            advanceUntilIdle()
+            assertThat(controller.state.value.isActive).isTrue()
+            assertThat(controller.state.value.sessionId).isEqualTo(replacementSessionId)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

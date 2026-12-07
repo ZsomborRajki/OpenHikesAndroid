@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
@@ -31,7 +30,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,6 +57,8 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.ui.components.WalkEndConfirmationDialog
+import app.openhikes.core.ui.components.WalkEndRefusedDialog
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -504,48 +504,12 @@ private fun WalkCoverageRing(fraction: Float, accent: Color, trackColor: Color) 
 
 @Composable
 internal fun EndWalkConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(OpenHikesTestTags.WALK_END_DIALOG),
-        title = { Text(text = stringResource(R.string.walk_end_dialog_title)) },
-        text = { Text(text = stringResource(R.string.walk_end_dialog_body)) },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = WalkTouchTargetMin)
-                    .testTag(OpenHikesTestTags.WALK_END_CONFIRM_BUTTON)
-            ) {
-                Text(text = stringResource(R.string.walk_end_dialog_confirm))
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = WalkTouchTargetMin)
-            ) {
-                Text(text = stringResource(R.string.walk_end_dialog_cancel))
-            }
-        }
-    )
+    WalkEndConfirmationDialog(onConfirm = onConfirm, onDismiss = onDismiss)
 }
 
 @Composable
 internal fun EndWalkRefusedDialog(onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(OpenHikesTestTags.WALK_END_REFUSED_DIALOG),
-        title = { Text(text = stringResource(R.string.walk_end_refused_title)) },
-        text = { Text(text = stringResource(R.string.walk_end_refused_body)) },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = WalkTouchTargetMin)
-            ) {
-                Text(text = stringResource(R.string.walk_end_refused_ok))
-            }
-        }
-    )
+    WalkEndRefusedDialog(onDismiss = onDismiss)
 }
 
 @Composable

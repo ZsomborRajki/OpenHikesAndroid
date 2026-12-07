@@ -51,6 +51,7 @@ import app.openhikes.core.map.TrailMapHost
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
+import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.WalkTimeLeftMark
@@ -74,7 +75,8 @@ private data class ShellFloatingChromeBundle(
     val searchAreaPill: MapSearchAreaPillState?,
     val photosChrome: MapPhotosChromeState,
     val communityChrome: MapCommunityChromeState,
-    val weatherChrome: MapWeatherChromeState
+    val weatherChrome: MapWeatherChromeState,
+    val activityChrome: MapActivityChromeState
 )
 
 @Immutable
@@ -176,6 +178,9 @@ fun OpenHikesApp(
         photosChrome = shellViewModel.createPhotosChrome(state.showPhotoButtons, state.isPhotoBusy),
         communityChrome = shellViewModel.createCommunityChrome(state.communitySearchPill),
         weatherChrome = shellViewModel.createWeatherChrome(),
+        activityChrome = shellViewModel.createActivityChrome(state.walkSession),
+        activityCapsuleDialogs = state.activityCapsuleDialogs,
+        activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
         walkSession = state.walkSession,
         walkTimeLeftMarkFlow = shellViewModel.walkTimeLeftMark,
         walkDialogs = shellViewModel.createWalkDialogs(state.showEndWalkForRecording),
@@ -212,9 +217,11 @@ private data class CollectedShellAppState(
     val isRecordingActive: Boolean,
     val walkSession: TrailWalkSessionState,
     val activeRecordingHikeId: HikeId?,
-    val searchAreaPill: app.openhikes.core.map.MapSearchAreaPillState?,
+    val searchAreaPill: MapSearchAreaPillState?,
     val communitySearchPill: app.openhikes.core.map.MapCommunitySearchPillState?,
     val communityMapNavigationEvent: CommunityMapNavigationEvent?,
+    val activityEndingEvent: ActivityEndingEvent?,
+    val activityCapsuleDialogs: ShellActivityCapsuleDialogsState,
     val showEndWalkForRecording: Boolean,
     val showPhotoButtons: Boolean,
     val isPhotoBusy: Boolean,
@@ -234,6 +241,12 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
     searchAreaPill = shellViewModel.searchAreaPillState.collectAsStateWithLifecycle().value,
     communitySearchPill = shellViewModel.communitySearchPill.collectAsStateWithLifecycle().value,
     communityMapNavigationEvent = shellViewModel.communityMapNavigationEvent.collectAsStateWithLifecycle().value,
+    activityEndingEvent = shellViewModel.activityEndingEvent.collectAsStateWithLifecycle().value,
+    activityCapsuleDialogs = ShellActivityCapsuleDialogsState(
+        recordingPrompt = shellViewModel.capsuleRecordingPrompt.collectAsStateWithLifecycle().value,
+        walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
+        walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value
+    ),
     showEndWalkForRecording = shellViewModel.showEndWalkForRecordingDialog.collectAsStateWithLifecycle().value,
     showPhotoButtons = shellViewModel.showPhotoButtons.collectAsStateWithLifecycle().value,
     isPhotoBusy = shellViewModel.isPhotoBusy.collectAsStateWithLifecycle().value,
@@ -272,6 +285,9 @@ internal fun OpenHikesShellContent(
     photosChrome: MapPhotosChromeState = MapPhotosChromeState(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
     weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
+    activityChrome: MapActivityChromeState = MapActivityChromeState(),
+    activityCapsuleDialogs: ShellActivityCapsuleDialogsState = ShellActivityCapsuleDialogsState(),
+    activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks = ShellActivityCapsuleDialogCallbacks(),
     walkSession: TrailWalkSessionState = TrailWalkSessionState(),
     walkTimeLeftMarkFlow: StateFlow<WalkTimeLeftMark?> = EmptyWalkTimeLeftFlow,
     walkDialogs: ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(),
@@ -312,19 +328,20 @@ internal fun OpenHikesShellContent(
         routeHighlightState = routeHighlightState,
         mapOverlays = mapOverlays,
         isRecordingActive = isRecordingActive,
-        chromeBundle = ShellFloatingChromeBundle(
-            MapWalkChromeState(
-                walkSession,
-                walkTimeLeftMarkFlow,
-                onToggleJunctionWarnings,
-                navHostState.onOpenHike,
-                onDismissWalkStartNotice
-            ),
-            placesRuntime.searchAreaPill,
-            photosChrome,
-            communityChrome,
-            weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather)
+        chromeBundle = buildFloatingChromeBundle(
+            walkSession = walkSession,
+            walkTimeLeftMarkFlow = walkTimeLeftMarkFlow,
+            onToggleJunctionWarnings = onToggleJunctionWarnings,
+            onDismissWalkStartNotice = onDismissWalkStartNotice,
+            navHostState = navHostState,
+            searchAreaPill = placesRuntime.searchAreaPill,
+            photosChrome = photosChrome,
+            communityChrome = communityChrome,
+            weatherChrome = weatherChrome,
+            activityChrome = activityChrome
         ),
+        activityCapsuleDialogs = activityCapsuleDialogs,
+        activityCapsuleDialogCallbacks = activityCapsuleDialogCallbacks,
         cameraActions = ShellMapCameraActions(
             onZoomIn,
             onZoomOut,
@@ -339,6 +356,37 @@ internal fun OpenHikesShellContent(
     ShellWalkDialogs(walkSession, walkDialogs, navHostState.onProceedToRecording)
 }
 
+@Suppress("LongParameterList")
+private fun buildFloatingChromeBundle(
+    walkSession: TrailWalkSessionState,
+    walkTimeLeftMarkFlow: StateFlow<WalkTimeLeftMark?>,
+    onToggleJunctionWarnings: () -> Unit,
+    onDismissWalkStartNotice: () -> Unit,
+    navHostState: ShellNavigationHostState,
+    searchAreaPill: MapSearchAreaPillState?,
+    photosChrome: MapPhotosChromeState,
+    communityChrome: MapCommunityChromeState,
+    weatherChrome: MapWeatherChromeState,
+    activityChrome: MapActivityChromeState
+): ShellFloatingChromeBundle = ShellFloatingChromeBundle(
+    walkChrome = MapWalkChromeState(
+        session = walkSession,
+        timeLeftMarkFlow = walkTimeLeftMarkFlow,
+        onToggleJunctionWarnings = onToggleJunctionWarnings,
+        onOpenWalkedHike = navHostState.onOpenHike,
+        onDismissStartNotice = onDismissWalkStartNotice
+    ),
+    searchAreaPill = searchAreaPill,
+    photosChrome = photosChrome,
+    communityChrome = communityChrome,
+    weatherChrome = weatherChrome.copy(onOpenWeather = navHostState.onOpenWeather),
+    activityChrome = activityChrome.copy(
+        recordingOnTop = navHostState.isRecordingOnTop,
+        hikeOnTop = navHostState.topHikeId,
+        onOpenActivity = navHostState.onOpenActivity
+    )
+)
+
 private fun createExternalNavRequests(
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
@@ -349,8 +397,10 @@ private fun createExternalNavRequests(
     openWalkHikeRequest = openWalkHikeRequest,
     openLibraryLineHikeRequest = state.openLibraryLineHikeRequest,
     communityMapNavigationEvent = state.communityMapNavigationEvent,
+    activityEndingEvent = state.activityEndingEvent,
     onConsumeLibraryLineHikeRequest = shellViewModel::onConsumeOpenHikeFromMapRequest,
-    onConsumeCommunityMapNavigationEvent = shellViewModel::onConsumeCommunityMapNavigationEvent
+    onConsumeCommunityMapNavigationEvent = shellViewModel::onConsumeCommunityMapNavigationEvent,
+    onConsumeActivityEndingEvent = shellViewModel::onConsumeActivityEndingEvent
 )
 
 private fun defaultHomeContent(
@@ -415,6 +465,8 @@ private fun OpenHikesShellStage(
     mapOverlays: ShellMapOverlays,
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
+    activityCapsuleDialogs: ShellActivityCapsuleDialogsState,
+    activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks,
     cameraActions: ShellMapCameraActions,
     attributionActions: ShellAttributionActions,
     modifier: Modifier = Modifier
@@ -468,6 +520,10 @@ private fun OpenHikesShellStage(
             onPanelEdgeChanged = { measuredPanelEdge = it },
             navigationContent = navHostState.navigationContent
         )
+        ShellActivityCapsuleDialogs(
+            state = activityCapsuleDialogs,
+            callbacks = activityCapsuleDialogCallbacks
+        )
     }
 }
 
@@ -498,6 +554,7 @@ private fun ShellFloatingControlsOverlay(
         photosChrome = chromeBundle.photosChrome,
         communityChrome = chromeBundle.communityChrome,
         weatherChrome = chromeBundle.weatherChrome,
+        activityChrome = chromeBundle.activityChrome,
         onOpenRecording = navHostState.onOpenRecording,
         onOpenTrailMaker = navHostState.onOpenTrailMaker,
         onOpenMapModes = navHostState.onOpenMapModes,

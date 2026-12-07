@@ -14,8 +14,10 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
+import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.CommunityMapNavigationEvent
@@ -51,6 +53,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.map.toMapLibraryLineOverlay
 import app.openhikes.core.map.toMapRouteOverlay
+import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
@@ -60,6 +63,8 @@ import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.RecordingStatsSnapshot
+import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteColoring
@@ -71,6 +76,7 @@ import app.openhikes.core.model.RouteSteepness
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkEndPromptState
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
@@ -155,6 +161,11 @@ class MapShellViewModel @Inject constructor(
     private val showEndWalkForRecordingDialogState = MutableStateFlow(false)
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
+    private val activityCapsuleCoordinator = MapActivityCapsuleCoordinator(
+        recordingController = recordingController,
+        trailWalkController = trailWalkController,
+        scope = viewModelScope
+    )
     private val cameraStateFlow = MutableStateFlow(
         MapCameraState(center = launchConfigHolder.current.value.mapStart ?: MapCameraState.DEFAULT_CENTER)
     )
@@ -274,6 +285,13 @@ class MapShellViewModel @Inject constructor(
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = null
         )
+    val recordingSession: StateFlow<RecordingSessionState> = recordingController.state
+    val recordingStats: StateFlow<RecordingStatsSnapshot> = recordingController.stats
+    val capsuleRecordingPrompt: StateFlow<RecordingStopPromptState> = activityCapsuleCoordinator.recordingPrompt
+    val capsuleWalkPrompt: StateFlow<WalkEndPromptState> = activityCapsuleCoordinator.walkPrompt
+    val capsuleWalkPermissionIssue: StateFlow<TrailWalkPermissionIssue?> =
+        activityCapsuleCoordinator.walkPermissionIssue
+    val activityEndingEvent: StateFlow<ActivityEndingEvent?> = activityCapsuleCoordinator.endingEvent
     val isRecordingActive: StateFlow<Boolean> = recordingController.state
         .map { it.isActive }
         .distinctUntilChanged()
@@ -670,6 +688,35 @@ class MapShellViewModel @Inject constructor(
         badgeStateFlow = weatherBadgeState,
         nowEpochMillisProvider = ::weatherNowEpochMillis
     )
+
+    internal fun createActivityChrome(walkSession: TrailWalkSessionState): MapActivityChromeState =
+        MapActivityChromeState(
+            recordingSessionFlow = recordingSession,
+            recordingStatsFlow = recordingStats,
+            recordingElapsedSecondsProvider = recordingController::elapsedSeconds,
+            walkSession = walkSession,
+            walkActiveSecondsProvider = trailWalkController::activeSeconds,
+            onStop = activityCapsuleCoordinator::onStopRequested,
+            onTogglePause = activityCapsuleCoordinator::onTogglePause
+        )
+
+    internal fun createActivityCapsuleDialogCallbacks(): ShellActivityCapsuleDialogCallbacks =
+        ShellActivityCapsuleDialogCallbacks(
+            onRecordingNameDraftChanged = activityCapsuleCoordinator::onRecordingNameDraftChanged,
+            onRecordingSaveConfirmed = activityCapsuleCoordinator::onRecordingSaveConfirmed,
+            onRecordingDiscardFromNameDialog = activityCapsuleCoordinator::onRecordingDiscardFromNameDialog,
+            onRecordingDiscardConfirmed = activityCapsuleCoordinator::onRecordingDiscardConfirmed,
+            onDismissRecordingPrompt = activityCapsuleCoordinator::onDismissRecordingPrompt,
+            onWalkEndConfirmed = activityCapsuleCoordinator::onWalkEndConfirmed,
+            onDismissWalkEndAsk = activityCapsuleCoordinator::onDismissWalkEndAsk,
+            onDismissWalkEndRefused = activityCapsuleCoordinator::onDismissWalkEndRefused,
+            onDismissWalkPhaseRefused = activityCapsuleCoordinator::onDismissWalkPhaseRefused,
+            onDismissWalkPermissionIssue = activityCapsuleCoordinator::onDismissWalkPermissionIssue
+        )
+
+    fun onConsumeActivityEndingEvent(token: Long) {
+        activityCapsuleCoordinator.consumeEnding(token)
+    }
 
     fun defaultAddPlaceCoordinate(hikeId: HikeId): GeoCoordinate {
         val highlight = routeHighlight.value
