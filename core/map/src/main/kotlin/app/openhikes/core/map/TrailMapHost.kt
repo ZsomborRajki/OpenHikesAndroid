@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.HikerTrackingMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -32,7 +34,9 @@ fun TrailMapHost(
     trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?> = remember { MutableStateFlow(null) },
     trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null },
     communityOverlayState: StateFlow<MapCommunityOverlay?> = remember { MutableStateFlow(null) },
-    communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null }
+    communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null },
+    hikerPositionState: StateFlow<HikerPosition?> = remember { MutableStateFlow(null) },
+    hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) }
 ) {
     renderer.Render(
         cameraState = cameraState,
@@ -54,6 +58,8 @@ fun TrailMapHost(
         trailPhotosOverlayState = trailPhotosOverlayState,
         trailPhotosHandlerProvider = trailPhotosHandlerProvider,
         communityOverlayState = communityOverlayState,
-        communityHandlerProvider = communityHandlerProvider
+        communityHandlerProvider = communityHandlerProvider,
+        hikerPositionState = hikerPositionState,
+        hikerTrackingModeState = hikerTrackingModeState
     )
 }

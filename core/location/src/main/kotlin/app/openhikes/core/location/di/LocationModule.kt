@@ -7,6 +7,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
 import app.openhikes.core.location.AndroidHikeReminderNotifier
+import app.openhikes.core.location.AndroidHikerPositionFeed
 import app.openhikes.core.location.AndroidJunctionVoice
 import app.openhikes.core.location.AndroidLocationFeed
 import app.openhikes.core.location.AndroidNotificationPoster
@@ -21,6 +22,7 @@ import app.openhikes.core.location.DefaultTrailWalkController
 import app.openhikes.core.location.DevicePowerMonitor
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.HikeReminderNotifier
+import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.MotionFeed
@@ -95,6 +97,10 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindLocationFeed(impl: AndroidLocationFeed): LocationFeed
+
+    @Binds
+    @Singleton
+    internal abstract fun bindHikerPositionFeed(impl: AndroidHikerPositionFeed): HikerPositionFeed
 
     @Binds
     @Singleton

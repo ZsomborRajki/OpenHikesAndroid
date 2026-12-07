@@ -22,6 +22,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.MapStyleCatalog
@@ -149,7 +151,9 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
         trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
-        communityHandlerProvider: () -> CommunityMapInteractionHandler?
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?,
+        hikerPositionState: StateFlow<HikerPosition?>,
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
@@ -178,6 +182,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             routeEditOverlayState = routeEditOverlayState,
             trailDraftOverlayState = trailDraftOverlayState,
             communityOverlayState = communityOverlayState,
+            hikerPositionState = hikerPositionState,
             initialCameraState = cameraState
         )
 
@@ -185,9 +190,10 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             mapState = mapState,
             cameraCommand = cameraCommand,
             allowRemoteRequests = allowRemoteRequests,
+            hikerPositionState = hikerPositionState,
+            hikerTrackingModeState = hikerTrackingModeState,
             onRemoteStyleLoaded = { hasLoadedRemoteStyle = true },
-            onStyleReady = { currentInteractions.onStyleReady() },
-            onCameraChanged = { currentInteractions.onCameraChanged(it) },
+            interactions = { currentInteractions },
             onCameraCommandHandled = onCameraCommandHandled
         )
 
@@ -329,6 +335,7 @@ private fun rememberTrailMapState(
     routeEditOverlayState: StateFlow<MapRouteEditOverlay?>,
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
     communityOverlayState: StateFlow<MapCommunityOverlay?>,
+    hikerPositionState: StateFlow<HikerPosition?>,
     initialCameraState: MapCameraState
 ) = rememberMapState(
     baseStyle = stylePlan.baseStyle,
@@ -384,6 +391,7 @@ private fun rememberTrailMapState(
     WalkCoverageOverlayLayers(walkCoverageState = walkCoverageOverlayState)
     LiveRecordingRouteLayers(liveOverlayState = liveRecordingOverlayState)
     HighlightMarkerLayers(highlightState = highlightState)
+    HikerPositionLayers(hikerPositionState = hikerPositionState)
 }
 
 @Composable
@@ -391,15 +399,22 @@ private fun BindTrailMapEffects(
     mapState: MapState,
     cameraCommand: MapCameraCommand?,
     allowRemoteRequests: Boolean,
+    hikerPositionState: StateFlow<HikerPosition?>,
+    hikerTrackingModeState: StateFlow<HikerTrackingMode>,
     onRemoteStyleLoaded: () -> Unit,
-    onStyleReady: () -> Unit,
-    onCameraChanged: (MapCameraState) -> Unit,
+    interactions: () -> MapInteractionEvents,
     onCameraCommandHandled: (Long) -> Unit
 ) {
     val currentAllowRemote by rememberUpdatedState(allowRemoteRequests)
     val currentOnRemoteStyleLoaded by rememberUpdatedState(onRemoteStyleLoaded)
-    val currentOnStyleReady by rememberUpdatedState(onStyleReady)
-    val currentOnCameraChanged by rememberUpdatedState(onCameraChanged)
+    val currentInteractions by rememberUpdatedState(interactions)
+
+    HikerTrackingEffect(
+        mapState = mapState,
+        hikerPositionState = hikerPositionState,
+        hikerTrackingModeState = hikerTrackingModeState,
+        onUserCameraGesture = { currentInteractions().onUserCameraGesture() }
+    )
 
     LaunchedEffect(mapState) {
         mapState.events
@@ -408,14 +423,14 @@ private fun BindTrailMapEffects(
                 if (currentAllowRemote) {
                     currentOnRemoteStyleLoaded()
                 }
-                currentOnStyleReady()
+                currentInteractions().onStyleReady()
             }
     }
 
     LaunchedEffect(mapState) {
         snapshotFlow { mapState.cameraPosition.toMapCameraState() }
             .distinctUntilChanged()
-            .collect { currentOnCameraChanged(it) }
+            .collect { currentInteractions().onCameraChanged(it) }
     }
 
     LaunchedEffect(cameraCommand?.id) {
