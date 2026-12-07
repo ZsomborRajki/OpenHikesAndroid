@@ -40,6 +40,9 @@ import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.HikerTrackingMode
+import app.openhikes.core.model.MyLocationPolicy
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -48,6 +51,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 
 /**
  * Lightweight Compose semantic fake for [TrailMapRenderer] used in JVM, screenshot, and UI tests.
@@ -70,6 +74,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val communityOverlayFlow = MutableStateFlow<MapCommunityOverlay?>(null)
     private val viewportPaddingFlow = MutableStateFlow<PaddingValues?>(null)
     private val handledCommandsFlow = MutableStateFlow<List<MapCameraCommand>>(emptyList())
+    private val hikerPositionFlow = MutableStateFlow<HikerPosition?>(null)
+    private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
 
     val lastCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
     val lastOverlayState: StateFlow<MapOverlayState?> = overlayStateFlow.asStateFlow()
@@ -83,12 +89,17 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     val lastCommunityOverlay: StateFlow<MapCommunityOverlay?> = communityOverlayFlow.asStateFlow()
     val lastViewportPadding: StateFlow<PaddingValues?> = viewportPaddingFlow.asStateFlow()
     val handledCommands: StateFlow<List<MapCameraCommand>> = handledCommandsFlow.asStateFlow()
+    val lastHikerPosition: StateFlow<HikerPosition?> = hikerPositionFlow.asStateFlow()
+    val lastHikerTrackingMode: StateFlow<HikerTrackingMode> = hikerTrackingModeFlow.asStateFlow()
 
     @Volatile
     private var latestOnMapTap: ((GeoCoordinate) -> Unit)? = null
 
     @Volatile
     private var latestOnCameraChanged: ((MapCameraState) -> Unit)? = null
+
+    @Volatile
+    private var latestOnUserCameraGesture: (() -> Unit)? = null
 
     @Volatile
     private var latestRouteEditHandlerProvider: () -> RouteEditMapInteractionHandler? = { null }
@@ -129,8 +140,13 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestOnMapTap?.invoke(coordinate)
     }
 
+    /**
+     * Moves the camera the way a hiker's pan, pinch, or rotate would, which also releases any
+     * active location tracking exactly like the production renderer.
+     */
     fun simulateCameraMove(next: MapCameraState) {
         cameraStateFlow.value = next
+        latestOnUserCameraGesture?.invoke()
         latestOnCameraChanged?.invoke(next)
         latestTrailPlacesHandlerProvider()?.onPlacementCoordinateChanged(next.center)
     }
@@ -208,10 +224,13 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
         trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
-        communityHandlerProvider: () -> CommunityMapInteractionHandler?
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?,
+        hikerPositionState: StateFlow<HikerPosition?>,
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>
     ) {
         latestOnMapTap = interactions.onMapTap
         latestOnCameraChanged = interactions.onCameraChanged
+        latestOnUserCameraGesture = interactions.onUserCameraGesture
         latestRouteEditHandlerProvider = routeEditHandlerProvider
         latestTrailDraftHandlerProvider = trailDraftHandlerProvider
         latestTrailPlacesHandlerProvider = trailPlacesHandlerProvider
@@ -234,6 +253,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             trailPhotosOverlayState = trailPhotosOverlayState,
             communityOverlayState = communityOverlayState
         )
+        ObserveHikerTracking(
+            hikerPositionState = hikerPositionState,
+            hikerTrackingModeState = hikerTrackingModeState
+        )
 
         FakeOverlaySurface(
             routeEditOverlayState = routeEditOverlayState,
@@ -246,8 +269,41 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             trailPhotosHandlerProvider = trailPhotosHandlerProvider,
             communityOverlayState = communityOverlayState,
             communityHandlerProvider = communityHandlerProvider,
+            hikerPositionState = hikerPositionState,
             modifier = modifier
         )
+    }
+
+    /**
+     * Mirrors the production renderer's tracking: records the dot and, while a tracking mode is
+     * active, moves the fake camera with the same [MyLocationPolicy.cameraTarget] rules.
+     */
+    @Composable
+    private fun ObserveHikerTracking(
+        hikerPositionState: StateFlow<HikerPosition?>,
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>
+    ) {
+        LaunchedEffect(hikerPositionState, hikerTrackingModeState) {
+            var lastAppliedMode = HikerTrackingMode.FREE
+            combine(hikerTrackingModeState, hikerPositionState) { mode, position -> mode to position }
+                .collect { (mode, position) ->
+                    hikerTrackingModeFlow.value = mode
+                    hikerPositionFlow.value = position
+                    if (mode == HikerTrackingMode.FREE) lastAppliedMode = HikerTrackingMode.FREE
+                    val current = cameraStateFlow.value
+                    val target = position?.let {
+                        MyLocationPolicy.cameraTarget(mode, lastAppliedMode, it, current.zoom)
+                    } ?: return@collect
+                    lastAppliedMode = mode
+                    val next = current.copy(
+                        center = target.center,
+                        zoom = target.zoom ?: current.zoom,
+                        bearing = target.bearing ?: current.bearing
+                    )
+                    cameraStateFlow.value = next
+                    latestOnCameraChanged?.invoke(next)
+                }
+        }
     }
 
     @Composable
@@ -262,6 +318,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
+        hikerPositionState: StateFlow<HikerPosition?>,
         modifier: Modifier = Modifier
     ) {
         val editOverlay by routeEditOverlayState.collectAsStateWithLifecycle()
@@ -276,6 +333,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 .semantics { contentDescription = "Trail map" }
                 .testTag(OpenHikesTestTags.TRAIL_MAP)
         ) {
+            FakeHikerPositionDot(hikerPositionState = hikerPositionState)
             if (editOverlay != null) {
                 FakeRouteEditHandles(
                     isSelectingStretch = editOverlay?.isSelectingStretch == true,
@@ -359,6 +417,18 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             interactions.onCameraChanged(nextCamera)
             onCameraCommandHandled(command.id)
         }
+    }
+
+    @Composable
+    private fun FakeHikerPositionDot(hikerPositionState: StateFlow<HikerPosition?>) {
+        val position by hikerPositionState.collectAsStateWithLifecycle()
+        if (position == null) return
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = "Your location" }
+                .testTag(OpenHikesTestTags.MAP_HIKER_POSITION)
+        )
     }
 
     @Composable
