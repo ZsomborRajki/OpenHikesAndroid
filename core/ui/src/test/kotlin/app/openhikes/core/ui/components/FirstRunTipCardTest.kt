@@ -67,4 +67,21 @@ class FirstRunTipCardTest {
 
         assertThat(dismissed).isTrue()
     }
+
+    @Test
+    fun trailMakerTipsDescribeAndroidHoldDragAndTimeBubbleGestures() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                androidx.compose.foundation.layout.Column {
+                    FirstRunTipCard(tip = FirstRunTip.MAKER_MAP_STOPS, onDismiss = {})
+                    FirstRunTipCard(tip = FirstRunTip.MAKER_ROUTE_CHOICE, onDismiss = {})
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Press and hold a stop pin, then drag it.", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Tap an alternative’s time bubble to use that route.", substring = true)
+            .assertIsDisplayed()
+    }
 }

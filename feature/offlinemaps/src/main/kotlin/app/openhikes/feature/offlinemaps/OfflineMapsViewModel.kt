@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.LocationFeed
@@ -11,6 +12,7 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.toMapCountryOutline
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
@@ -42,12 +44,13 @@ import kotlinx.coroutines.launch
  * Coordinates Offline Maps catalog listing, search, sorting, *Extra Detail* / *Elevation Data*
  * toggles, per-country offers, map country outlines, map tap selection, and download actions.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LongParameterList")
 @HiltViewModel(assistedFactory = OfflineMapsViewModel.Factory::class)
 class OfflineMapsViewModel @AssistedInject constructor(
     @Assisted private val overMap: Boolean,
     private val offlineCountryRepository: OfflineCountryRepository,
     private val userSettingsRepository: UserSettingsRepository,
+    firstRunTipsRepository: FirstRunTipsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     mapProviderKeys: MapProviderKeys,
     locationFeed: LocationFeed,
@@ -122,6 +125,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
         )
 
     init {
+        firstRunTipsRepository.markUsed(FirstRunTip.OFFLINE_MAPS)
         viewModelScope.launch {
             offlineCountryRepository.refreshCatalog()
         }

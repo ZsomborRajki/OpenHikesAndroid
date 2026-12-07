@@ -7,6 +7,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryManifestParser
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
@@ -15,6 +16,7 @@ import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -52,6 +54,7 @@ class OfflineMapsViewModelTest {
             overMap = true,
             offlineCountryRepository = repo,
             userSettingsRepository = settingsRepo,
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = coordinator,
             mapProviderKeys = MapProviderKeys.Empty,
             locationFeed = locationFeed,
@@ -116,6 +119,7 @@ class OfflineMapsViewModelTest {
             overMap = true,
             offlineCountryRepository = repo,
             userSettingsRepository = settingsRepo,
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             mapProviderKeys = MapProviderKeys.Empty,
             locationFeed = FakeLocationFeed(),
@@ -194,6 +198,21 @@ class OfflineMapsViewModelTest {
         }
     }
 
+    @Test
+    fun openingOfflineMapsFromSettingsRetiresOfflineMapsTip() = runTest {
+        val tipsRepo = FakeFirstRunTipsRepository(initialEnabled = true)
+        assertThat(tipsRepo.state.value.isDue(FirstRunTip.OFFLINE_MAPS)).isTrue()
+
+        createViewModel(
+            overMap = false,
+            repo = FakeOfflineCountryRepository(OfflineCountriesState(isPrepared = true, offered = seededCountries)),
+            tipsRepo = tipsRepo
+        )
+
+        assertThat(tipsRepo.usedTips).contains(FirstRunTip.OFFLINE_MAPS)
+        assertThat(tipsRepo.state.value.isDue(FirstRunTip.OFFLINE_MAPS)).isFalse()
+    }
+
     private fun sloveniaWithElevation() = seededCountries.first { it.id == "SI" }.let { base ->
         base.copy(
             files = base.files + app.openhikes.core.model.OfflineCountryFile(
@@ -207,15 +226,19 @@ class OfflineMapsViewModelTest {
         )
     }
 
-    private fun createViewModel(overMap: Boolean, repo: FakeOfflineCountryRepository): OfflineMapsViewModel =
-        OfflineMapsViewModel(
-            overMap = overMap,
-            offlineCountryRepository = repo,
-            userSettingsRepository = FakeUserSettingsRepository(),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            mapProviderKeys = MapProviderKeys.Empty,
-            locationFeed = FakeLocationFeed(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
-        )
+    private fun createViewModel(
+        overMap: Boolean,
+        repo: FakeOfflineCountryRepository,
+        tipsRepo: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository()
+    ): OfflineMapsViewModel = OfflineMapsViewModel(
+        overMap = overMap,
+        offlineCountryRepository = repo,
+        userSettingsRepository = FakeUserSettingsRepository(),
+        firstRunTipsRepository = tipsRepo,
+        mapClaimCoordinator = MapClaimCoordinator(),
+        mapProviderKeys = MapProviderKeys.Empty,
+        locationFeed = FakeLocationFeed(),
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+        defaultDispatcher = mainDispatcherRule.testDispatcher
+    )
 }

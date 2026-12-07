@@ -146,7 +146,7 @@
     <string name="first_run_tip_offline_maps_title">Use the Map with No Signal</string>
     <string name="first_run_tip_offline_maps_message">Download a whole country before your trip.</string>
     <string name="first_run_tip_maker_stops_title">Add Stops on the Map</string>
-    <string name="first_run_tip_maker_stops_message">Press and hold the map to drop a pin, then tap Add Stop. Drag a stop pin to move it.</string>
+    <string name="first_run_tip_maker_stops_message">Press and hold the map to drop a pin, then tap Add Stop. Press and hold a stop pin, then drag it.</string>
     <string name="first_run_tip_maker_route_choice_title">Take Another Way</string>
-    <string name="first_run_tip_maker_route_choice_message">Tap a gray route on the map to follow it instead.</string>
+    <string name="first_run_tip_maker_route_choice_message">Tap an alternative’s time bubble to use that route.</string>
 </resources>

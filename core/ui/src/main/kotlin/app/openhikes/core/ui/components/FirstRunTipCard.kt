@@ -10,11 +10,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -49,7 +51,8 @@ private val TipCardBorderWidth = 1.dp
 private val TipCardStartPadding = 14.dp
 private val TipCardEndPadding = 4.dp
 private val TipCardVerticalPadding = 12.dp
-private val TipCardHorizontalGap = 12.dp
+private val TipBadgeToTextGap = 12.dp
+private val TipTextToCloseGap = 4.dp
 private val TipTextVerticalGap = 2.dp
 private val TipTextTopPadding = 1.dp
 private val TipIconBadgeSize = 40.dp
@@ -62,6 +65,15 @@ private val TipPointerOverlap = 1.5.dp
 private val TipInlineElevation = 0.dp
 private val TipMapElevation = 4.dp
 private val TipEndPointerTopPadding = 24.dp
+
+/** Minimum top padding keeping an end pointer below the card's rounded corner. */
+val FirstRunTipEndPointerMinTopPadding: Dp = TipCardCornerRadius
+
+/** Half of the pointer triangle base height, used to align the pointer center with a control. */
+val FirstRunTipEndPointerHalfBase: Dp = TipPointerBase / 2
+
+/** Default vertical distance from the card's top edge to the center of an end pointer. */
+val FirstRunTipEndPointerDefaultCenterOffset: Dp = TipEndPointerTopPadding + FirstRunTipEndPointerHalfBase
 
 /**
  * Presentation metadata tying each [FirstRunTip] to its localized copy and the exact Material
@@ -155,6 +167,7 @@ fun FirstRunTipCard(
     modifier: Modifier = Modifier,
     style: FirstRunTipStyle = FirstRunTipStyle.INLINE,
     pointerEdge: TipPointerEdge = TipPointerEdge.NONE,
+    endPointerTopPadding: Dp = TipEndPointerTopPadding,
     cardTestTag: String = OpenHikesTestTags.firstRunTip(tip.stableId)
 ) {
     val presentation = FirstRunTipPresentation.forTip(tip)
@@ -187,6 +200,7 @@ fun FirstRunTipCard(
         TipPointerEdge.END -> EndPointerTipLayout(
             containerColor = containerColor,
             borderColor = borderColor,
+            pointerTopPadding = endPointerTopPadding.coerceAtLeast(TipCardCornerRadius),
             modifier = modifier,
             card = { renderSurface(Modifier.weight(1f, fill = false)) }
         )
@@ -219,6 +233,7 @@ private fun TopPointerTipLayout(
 private fun EndPointerTipLayout(
     containerColor: Color,
     borderColor: Color,
+    pointerTopPadding: Dp,
     modifier: Modifier = Modifier,
     card: @Composable RowScope.() -> Unit
 ) {
@@ -231,7 +246,7 @@ private fun EndPointerTipLayout(
             fillColor = containerColor,
             borderColor = borderColor,
             modifier = Modifier
-                .padding(top = TipEndPointerTopPadding)
+                .padding(top = pointerTopPadding)
                 .offset(x = -TipPointerOverlap)
                 .zIndex(1f)
         )
@@ -267,7 +282,6 @@ private fun TipCardSurface(
     ) {
         Row(
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(TipCardHorizontalGap),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
@@ -281,11 +295,13 @@ private fun TipCardSurface(
                 iconRes = presentation.iconRes,
                 usesRecordAccent = presentation.usesRecordAccent
             )
+            Spacer(modifier = Modifier.width(TipBadgeToTextGap))
             TipTextBlock(
                 titleRes = presentation.titleRes,
                 messageRes = presentation.messageRes,
                 modifier = Modifier.weight(1f)
             )
+            Spacer(modifier = Modifier.width(TipTextToCloseGap))
             TipCloseButton(
                 tipId = tip.stableId,
                 onDismiss = onDismiss

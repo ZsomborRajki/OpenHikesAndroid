@@ -19,6 +19,24 @@ sealed interface MapTipPlacement {
     data object UnderAreaSearch : MapTipPlacement
 
     companion object {
+        private const val BUBBLE_CHROME_WIDTH_DP = 129f
+        private const val MIN_TEXT_WIDTH_AT_NORMAL_SCALE_DP = 80f
+        private const val MIN_TEXT_WIDTH_AT_LARGE_SCALE_DP = 120f
+        private const val MIN_FONT_SCALE = 1f
+        private const val MAX_FONT_SCALE = 2f
+
+        /**
+         * Minimum horizontal space (in dp) needed to render a floating map tip bubble with readable
+         * title and body copy alongside its leading badge, Close button, and directional pointer.
+         */
+        fun minReadableBubbleWidthDp(fontScale: Float = 1f): Float {
+            val clampedScale = fontScale.coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
+            val minTextWidthDp = MIN_TEXT_WIDTH_AT_NORMAL_SCALE_DP +
+                (clampedScale - MIN_FONT_SCALE) *
+                (MIN_TEXT_WIDTH_AT_LARGE_SCALE_DP - MIN_TEXT_WIDTH_AT_NORMAL_SCALE_DP)
+            return BUBBLE_CHROME_WIDTH_DP + minTextWidthDp
+        }
+
         /**
          * Resolves the active map tip placement for the current shell state, or `null` when no tip
          * should be rendered over the map.
@@ -29,16 +47,18 @@ sealed interface MapTipPlacement {
             isOnRoot: Boolean,
             isRecordButtonOffered: Boolean,
             areaSearchIsIdle: Boolean,
-            isSheetCoveringMap: Boolean = false
+            isSheetCoveringMap: Boolean = false,
+            hasVisibleTopSearchPill: Boolean = false
         ): MapTipPlacement? {
             if (isSheetCoveringMap) return null
+            val canOfferCreationTip = creationTipsAreWanted && isOnRoot && !hasVisibleTopSearchPill
             return when (dueMainTip) {
-                FirstRunTip.RECORD_HIKE -> if (creationTipsAreWanted && isOnRoot && isRecordButtonOffered) {
+                FirstRunTip.RECORD_HIKE -> if (canOfferCreationTip && isRecordButtonOffered) {
                     ForToolbar(FirstRunTip.RECORD_HIKE)
                 } else {
                     null
                 }
-                FirstRunTip.MAKE_TRAIL -> if (creationTipsAreWanted && isOnRoot) {
+                FirstRunTip.MAKE_TRAIL -> if (canOfferCreationTip) {
                     ForToolbar(FirstRunTip.MAKE_TRAIL)
                 } else {
                     null
