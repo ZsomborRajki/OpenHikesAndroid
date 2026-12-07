@@ -35,6 +35,9 @@ class FakeTrailWalkController(
 
     var activeSecondsValue: Double = 0.0
     var nextEndResult: TrailWalkEnd? = null
+    var nextPauseResult: Boolean? = null
+    var nextResumeResult: Boolean? = null
+    private var nextFakeStartEpochMillis: Long = DEFAULT_FAKE_START_EPOCH_MILLIS
     var startByHandCalls: Int = 0
         private set
     var pauseCalls: Int = 0
@@ -58,11 +61,14 @@ class FakeTrailWalkController(
     }
 
     fun emitStartNotice(hikeId: HikeId, title: String) {
+        val startedAt = nextFakeStartEpochMillis
+        nextFakeStartEpochMillis += FAKE_START_STEP_MILLIS
         sessionFlow.update {
             it.copy(
                 walkedHikeId = hikeId,
                 walkedHikeTitle = title,
                 phase = TrailWalkPhase.FOLLOWING,
+                walkStartedAtEpochMillis = startedAt,
                 startNotice = TrailWalkStartNotice(hikeId, title),
                 isJunctionWarningsOffered = true
             )
@@ -85,10 +91,13 @@ class FakeTrailWalkController(
 
     override suspend fun startByHand(hikeId: HikeId): Boolean {
         startByHandCalls += 1
+        val startedAt = nextFakeStartEpochMillis
+        nextFakeStartEpochMillis += FAKE_START_STEP_MILLIS
         sessionFlow.update {
             it.copy(
                 walkedHikeId = hikeId,
                 phase = TrailWalkPhase.FOLLOWING,
+                walkStartedAtEpochMillis = startedAt,
                 startNotice = null,
                 isJunctionWarningsOffered = true
             )
@@ -99,16 +108,22 @@ class FakeTrailWalkController(
 
     override suspend fun pause(): Boolean {
         pauseCalls += 1
-        if (sessionFlow.value.phase != TrailWalkPhase.FOLLOWING) return false
-        sessionFlow.update { it.copy(phase = TrailWalkPhase.PAUSED, offTrailQuestion = null) }
-        return true
+        val override = nextPauseResult?.also { nextPauseResult = null }
+        val canPause = override != false && sessionFlow.value.phase == TrailWalkPhase.FOLLOWING
+        if (canPause) {
+            sessionFlow.update { it.copy(phase = TrailWalkPhase.PAUSED, offTrailQuestion = null) }
+        }
+        return canPause
     }
 
     override suspend fun resume(): Boolean {
         resumeCalls += 1
-        if (sessionFlow.value.phase != TrailWalkPhase.PAUSED) return false
-        sessionFlow.update { it.copy(phase = TrailWalkPhase.FOLLOWING) }
-        return true
+        val override = nextResumeResult?.also { nextResumeResult = null }
+        val canResume = override != false && sessionFlow.value.phase == TrailWalkPhase.PAUSED
+        if (canResume) {
+            sessionFlow.update { it.copy(phase = TrailWalkPhase.FOLLOWING) }
+        }
+        return canResume
     }
 
     override suspend fun endWalk(): TrailWalkEnd {
@@ -199,6 +214,7 @@ class FakeTrailWalkController(
                 walkedHikeId = null,
                 walkedHikeTitle = "",
                 phase = null,
+                walkStartedAtEpochMillis = null,
                 startNotice = null,
                 offTrailQuestion = null,
                 lastEndedWalk = lastEnded,
@@ -207,5 +223,10 @@ class FakeTrailWalkController(
             )
         }
         progressFlow.value = TrailWalkProgressState()
+    }
+
+    private companion object {
+        const val DEFAULT_FAKE_START_EPOCH_MILLIS = 1_781_510_400_000L
+        const val FAKE_START_STEP_MILLIS = 60_000L
     }
 }

@@ -6,28 +6,27 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -47,13 +47,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
+import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapAttributionCredit
 import app.openhikes.core.model.MapStyleCatalog
@@ -69,7 +70,8 @@ private val TouchTargetMinSize = 48.dp
 private val AttributionMinHeight = 48.dp
 private val AttributionInnerPaddingHorizontal = 14.dp
 private val AttributionInnerPaddingVertical = 8.dp
-private val AttributionClearanceAboveSheet = 56.dp
+private val BottomStartSheetGap = 8.dp
+private val BottomStartStackSpacing = 8.dp
 private val AttributionMinTopClearance = 88.dp
 private val DialogRowMinHeight = 48.dp
 private val DialogIconSize = 18.dp
@@ -119,7 +121,8 @@ fun MapFloatingControls(
     placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
     photosChrome: MapPhotosChromeState = MapPhotosChromeState(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
-    weatherChrome: MapWeatherChromeState = MapWeatherChromeState()
+    weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
+    activityChrome: MapActivityChromeState = MapActivityChromeState()
 ) {
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
@@ -150,6 +153,7 @@ fun MapFloatingControls(
             photosChrome = photosChrome,
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
+            activityChrome = activityChrome,
             onOpenRecording = onOpenRecording,
             onOpenTrailMaker = onOpenTrailMaker,
             onOpenMapModes = onOpenMapModes,
@@ -177,8 +181,8 @@ private fun MapFloatingChromeBox(
     sheetTopOffsetProvider: () -> Float,
     sidePanelEdge: Dp,
     topStartPadding: Dp,
-    safePadding: androidx.compose.foundation.layout.PaddingValues,
-    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    safePadding: PaddingValues,
+    layoutDirection: LayoutDirection,
     overlayState: MapOverlayState,
     isMapModesOpen: Boolean,
     isRecordingActive: Boolean,
@@ -188,6 +192,7 @@ private fun MapFloatingChromeBox(
     photosChrome: MapPhotosChromeState,
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
+    activityChrome: MapActivityChromeState,
     onOpenRecording: () -> Unit,
     onOpenTrailMaker: () -> Unit,
     onOpenMapModes: () -> Unit,
@@ -235,14 +240,17 @@ private fun MapFloatingChromeBox(
                 .padding(safePadding)
                 .padding(ControlsEdgePadding)
         )
-        MapFloatingAttribution(
+        MapBottomStartChrome(
             shellLayout = shellLayout,
             sheetDetent = sheetDetent,
             sheetTopOffsetProvider = sheetTopOffsetProvider,
             sidePanelEdge = sidePanelEdge,
             safeStart = safePadding.calculateStartPadding(layoutDirection),
+            safeEnd = safePadding.calculateEndPadding(layoutDirection),
             safeBottom = safePadding.calculateBottomPadding(),
             overlayState = overlayState,
+            isRecordingActive = isRecordingActive,
+            activityChrome = activityChrome,
             onOpenAttributionDialog = onOpenAttributionDialog
         )
     }
@@ -272,28 +280,74 @@ private fun MapTopSearchPillHost(
 }
 
 @Composable
-private fun MapFloatingAttribution(
+private fun MapBottomStartChrome(
     shellLayout: ShellLayout,
     sheetDetent: SheetDetent,
     sheetTopOffsetProvider: () -> Float,
     sidePanelEdge: Dp,
     safeStart: Dp,
+    safeEnd: Dp,
     safeBottom: Dp,
     overlayState: MapOverlayState,
+    isRecordingActive: Boolean,
+    activityChrome: MapActivityChromeState,
     onOpenAttributionDialog: () -> Unit
 ) {
-    if (overlayState.attribution.credits.isNotEmpty() &&
-        !(shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED)
+    if (shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED) return
+    val mayShowCapsule = MapActivityCapsulePolicy.resolveActivity(
+        recordingActive = isRecordingActive,
+        recordingOnTop = activityChrome.recordingOnTop,
+        walkedHikeId = activityChrome.walkSession.walkedHikeId.takeIf { activityChrome.walkSession.isWalkActive },
+        hikeOnTop = activityChrome.hikeOnTop
+    ) != null
+    val showAttribution = overlayState.attribution.credits.isNotEmpty()
+    if (!mayShowCapsule && !showAttribution) return
+
+    val density = LocalDensity.current
+    val capsuleEndPadding = if (shellLayout == ShellLayout.SIDE_PANEL) {
+        WalkStackEndClearance - ControlsEdgePadding
+    } else {
+        0.dp
+    }
+    val containerModifier = if (shellLayout == ShellLayout.BOTTOM_SHEET) {
+        val bottomGapPx = with(density) { BottomStartSheetGap.toPx() }
+        val minTopPx = with(density) { AttributionMinTopClearance.toPx() }
+        Modifier
+            .fillMaxSize()
+            .padding(start = safeStart + ControlsEdgePadding, end = safeEnd + ControlsEdgePadding)
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    val y = (sheetTopOffsetProvider() - bottomGapPx - placeable.height)
+                        .coerceAtLeast(minTopPx).roundToInt()
+                    placeable.placeRelative(0, y)
+                }
+            }
+    } else {
+        Modifier
+            .fillMaxSize()
+            .padding(
+                start = sidePanelEdge + ControlsEdgePadding,
+                end = safeEnd + ControlsEdgePadding,
+                bottom = safeBottom + ControlsEdgePadding
+            )
+    }
+    Box(
+        contentAlignment = if (shellLayout == ShellLayout.BOTTOM_SHEET) Alignment.TopStart else Alignment.BottomStart,
+        modifier = containerModifier
     ) {
-        AttributionBadge(
-            shellLayout = shellLayout,
-            sheetTopOffsetProvider = sheetTopOffsetProvider,
-            sidePanelOffset = sidePanelEdge + ControlsEdgePadding,
-            safeStart = safeStart,
-            safeBottom = safeBottom,
-            compactText = overlayState.attribution.compactText,
-            onClick = onOpenAttributionDialog
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
+            if (mayShowCapsule) {
+                MapActivityCapsuleSlot(
+                    activityChrome = activityChrome,
+                    distanceUnit = overlayState.distanceUnit,
+                    modifier = Modifier.padding(end = capsuleEndPadding)
+                )
+            }
+            if (showAttribution) {
+                AttributionPill(compactText = overlayState.attribution.compactText, onClick = onOpenAttributionDialog)
+            }
+        }
     }
 }
 
@@ -391,7 +445,9 @@ private fun MapActionToolbar(
         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
         modifier = modifier
     ) {
-        RecordActionButton(isRecordingActive = isRecordingActive, onOpenRecording = onOpenRecording)
+        if (!isRecordingActive) {
+            RecordActionButton(onOpenRecording = onOpenRecording)
+        }
         if (showTrailMakerButton) {
             MapToolbarIconButton(
                 iconRes = OpenHikesIcons.Route,
@@ -506,105 +562,47 @@ private fun MapToolbarIconButton(iconRes: Int, contentDescription: String, testT
 }
 
 @Composable
-private fun RecordActionButton(isRecordingActive: Boolean, onOpenRecording: () -> Unit) {
-    val description = if (isRecordingActive) {
-        stringResource(R.string.action_open_active_recording)
-    } else {
-        stringResource(R.string.action_record_hike)
-    }
-    if (isRecordingActive) {
-        FilledIconButton(
-            onClick = onOpenRecording,
-            colors = IconButtonDefaults.filledIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer
-            ),
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.RECORD_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Record),
-                contentDescription = description
-            )
-        }
-    } else {
-        IconButton(
-            onClick = onOpenRecording,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.RECORD_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Record),
-                contentDescription = description
-            )
-        }
+private fun RecordActionButton(onOpenRecording: () -> Unit) {
+    IconButton(
+        onClick = onOpenRecording,
+        modifier = Modifier
+            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
+            .testTag(OpenHikesTestTags.RECORD_BUTTON)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.Record),
+            contentDescription = stringResource(R.string.action_record_hike)
+        )
     }
 }
 
 @Composable
-private fun AttributionBadge(
-    shellLayout: ShellLayout,
-    sheetTopOffsetProvider: () -> Float,
-    sidePanelOffset: Dp,
-    safeStart: Dp,
-    safeBottom: Dp,
-    compactText: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val density = LocalDensity.current
+private fun AttributionPill(compactText: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val accessibilityText = stringResource(R.string.map_attribution_button_description, compactText)
-
-    val positionedModifier = if (shellLayout == ShellLayout.BOTTOM_SHEET) {
-        val clearancePx = with(density) { AttributionClearanceAboveSheet.toPx() }
-        val minTopPx = with(density) { AttributionMinTopClearance.toPx() }
-        modifier
-            .fillMaxSize()
-            .padding(start = safeStart + ControlsEdgePadding)
-            .offset {
-                val y = (sheetTopOffsetProvider() - clearancePx).coerceAtLeast(minTopPx).roundToInt()
-                IntOffset(0, y)
-            }
-    } else {
-        modifier
-            .fillMaxSize()
-            .padding(start = sidePanelOffset, bottom = safeBottom + ControlsEdgePadding)
-    }
-
-    val alignment = if (shellLayout == ShellLayout.BOTTOM_SHEET) {
-        Alignment.TopStart
-    } else {
-        Alignment.BottomStart
-    }
-
-    Box(modifier = positionedModifier, contentAlignment = alignment) {
-        Surface(
-            onClick = onClick,
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = PillElevation,
-            modifier = Modifier
-                .defaultMinSize(minHeight = AttributionMinHeight)
-                .semantics { contentDescription = accessibilityText }
-                .testTag(OpenHikesTestTags.MAP_ATTRIBUTION)
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = PillElevation,
+        modifier = modifier
+            .defaultMinSize(minHeight = AttributionMinHeight)
+            .semantics { contentDescription = accessibilityText }
+            .testTag(OpenHikesTestTags.MAP_ATTRIBUTION)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(
+                horizontal = AttributionInnerPaddingHorizontal,
+                vertical = AttributionInnerPaddingVertical
+            )
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(
-                    horizontal = AttributionInnerPaddingHorizontal,
-                    vertical = AttributionInnerPaddingVertical
-                )
-            ) {
-                Text(
-                    text = compactText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = compactText,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

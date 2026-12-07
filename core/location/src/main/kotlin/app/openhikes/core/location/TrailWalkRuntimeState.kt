@@ -78,6 +78,7 @@ internal class TrailWalkRuntimeState(
             walkedHikeId = record?.let { HikeId(it.hikeId) },
             walkedHikeTitle = walkedHike?.displayTitle.orEmpty(),
             phase = record?.phase,
+            walkStartedAtEpochMillis = record?.startedAtEpochMillis,
             startNotice = startNotice,
             offTrailQuestion = offTrailQuestion,
             lastEndedWalk = lastEndedWalk,

@@ -208,11 +208,17 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.Stop -> handleStopRequested()
             is RecordingAction.StopNameChanged -> dialogState.update { it.copy(stopNameDraft = action.value) }
             RecordingAction.ConfirmStopSave -> confirmStopSave()
-            RecordingAction.ConfirmStopDiscard -> confirmDiscard()
-            RecordingAction.DismissStopDialog -> dialogState.update { it.copy(stopDialogStep = null) }
-            RecordingAction.RequestDiscard -> dialogState.update { it.copy(showDiscardDialog = true) }
+            RecordingAction.ConfirmStopDiscard -> handleStopDiscardRequested()
+            RecordingAction.DismissStopDialog -> dialogState.update {
+                it.copy(stopDialogStep = null, askedStopSessionId = null)
+            }
+            RecordingAction.RequestDiscard -> dialogState.update {
+                it.copy(showDiscardDialog = true, askedStopSessionId = recordingController.state.value.sessionId)
+            }
             RecordingAction.ConfirmDiscard -> confirmDiscard()
-            RecordingAction.DismissDiscardDialog -> dialogState.update { it.copy(showDiscardDialog = false) }
+            RecordingAction.DismissDiscardDialog -> dialogState.update {
+                it.copy(showDiscardDialog = false, askedStopSessionId = null)
+            }
             RecordingAction.RetrySave -> retrySave()
             RecordingAction.TryAgain -> {
                 val hasExistingSession = recordingController.state.value.sessionId != null
@@ -352,22 +358,39 @@ class RecordingViewModel @Inject constructor(
 
     private fun handleStopRequested() {
         viewModelScope.launch {
-            when (recordingController.settledStopStep()) {
+            val step = recordingController.settledStopStep()
+            val sessionId = recordingController.state.value.sessionId
+            when (step) {
                 RecordingStopStep.END_EMPTY -> {
                     recordingController.discard()
-                    dialogState.update { it.copy(stopDialogStep = null, discardCompleted = true) }
+                    dialogState.update {
+                        it.copy(
+                            stopDialogStep = null,
+                            askedStopSessionId = null,
+                            discardCompleted = true,
+                            discardedHikeId = sessionId?.let(::HikeId)
+                        )
+                    }
                 }
                 RecordingStopStep.CONFIRM_DISCARD -> {
-                    dialogState.update { it.copy(stopDialogStep = RecordingStopStep.CONFIRM_DISCARD) }
+                    dialogState.update {
+                        it.copy(
+                            stopDialogStep = RecordingStopStep.CONFIRM_DISCARD,
+                            askedStopSessionId = sessionId
+                        )
+                    }
                 }
                 RecordingStopStep.ASK_NAME -> {
                     val title = recordingController.suggestedTitle()
-                    dialogState.update {
-                        it.copy(
-                            stopDialogStep = RecordingStopStep.ASK_NAME,
-                            offeredTitle = title,
-                            stopNameDraft = title
-                        )
+                    if (recordingController.state.value.sessionId == sessionId) {
+                        dialogState.update {
+                            it.copy(
+                                stopDialogStep = RecordingStopStep.ASK_NAME,
+                                offeredTitle = title,
+                                stopNameDraft = title,
+                                askedStopSessionId = sessionId
+                            )
+                        }
                     }
                 }
                 null -> Unit
@@ -375,10 +398,20 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
+    private fun handleStopDiscardRequested() {
+        if (dialogState.value.stopDialogStep == RecordingStopStep.ASK_NAME) {
+            dialogState.update { it.copy(stopDialogStep = null, showDiscardDialog = true) }
+        } else {
+            confirmDiscard()
+        }
+    }
+
     private fun confirmStopSave() {
         val current = dialogState.value
-        pendingSaveSessionId = recordingController.state.value.sessionId
-        dialogState.update { it.copy(stopDialogStep = null) }
+        val currentSessionId = recordingController.state.value.sessionId
+        dialogState.update { it.copy(stopDialogStep = null, askedStopSessionId = null) }
+        if (current.askedStopSessionId != null && current.askedStopSessionId != currentSessionId) return
+        pendingSaveSessionId = currentSessionId
         viewModelScope.launch {
             recordingController.stop(
                 customName = current.stopNameDraft,
@@ -393,9 +426,12 @@ class RecordingViewModel @Inject constructor(
     }
 
     private fun confirmDiscard() {
-        val discardingId = recordingController.state.value.sessionId?.let(::HikeId)
+        val current = dialogState.value
+        val currentSessionId = recordingController.state.value.sessionId
+        dialogState.update { it.copy(stopDialogStep = null, showDiscardDialog = false, askedStopSessionId = null) }
+        if (current.askedStopSessionId != null && current.askedStopSessionId != currentSessionId) return
+        val discardingId = currentSessionId?.let(::HikeId)
         pendingSaveSessionId = null
-        dialogState.update { it.copy(stopDialogStep = null, showDiscardDialog = false) }
         viewModelScope.launch {
             recordingController.discard()
             dialogState.update { it.copy(discardCompleted = true, discardedHikeId = discardingId) }
@@ -420,6 +456,7 @@ class RecordingViewModel @Inject constructor(
         val offeredTitle: String = "",
         val stopNameDraft: String = "",
         val showDiscardDialog: Boolean = false,
+        val askedStopSessionId: String? = null,
         val savedHikeId: HikeId? = null,
         val discardCompleted: Boolean = false,
         val discardedHikeId: HikeId? = null,

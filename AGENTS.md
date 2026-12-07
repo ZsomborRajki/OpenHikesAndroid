@@ -17,28 +17,30 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 21 complete (Hike Reminders & Dusk Warnings:
-> pure-JVM `HikeReminderPolicy`, `DuskWatch` civil-dusk crossing detection,
-> `StillnessWatch`, typed `HikeReminderKind` / `HikeReminderPayload` /
-> `HikeReminderAction`, `HikeWarningState` proposal/retraction state machine,
-> and `PausedMovementWatch.spend` / `refund` / `dropOwedReminder` +
-> `OffTrailWatch.retractReport` in `:core:model`; dual-channel
-> `AndroidHikeReminderNotifier` (`Trail Safety Alerts` high-priority vs.
-> `Hike Reminders` default, delayed `LONG_AUTO_PAUSE` scheduling & withdrawal,
-> locale/unit/time-zone `HikeReminderFormatter`), background
-> `HikeReminderActionReceiver` / `HikeReminderActionHandler` (`Pause` / `Resume`
-> actions without launching UI), FIFO `DefaultHikeReminderController` enforcing
-> recording-over-walk precedence, switch/permission reconciliation, and
-> refused-post refund/retraction in `:core:location`; `RecordingEnergyProfile.PausedWatch`
-> energy-aware paused watching & sensor teardown across `DefaultRecordingController`,
-> `DefaultTrailWalkController` (wired to `WeatherRepository.daylightForWalk` for
-> civil dusk ETA warnings + off-trail banner & in-app dialog parity), and
-> `MainActivity.onStart()` foreground authorization reconciliation; updated
-> *Hike Reminders* summary copy & refreshed goldens in `:feature:settings`; and
-> `FakeHikeReminderNotifier` in `:core:testing-android` — verified with Tier 1/2,
-> Robolectric notifier/integration/E2E journey (`HikeRemindersJourneyTest`), and
-> Compose screenshot tests).
-> Phases 0–21 are complete.
+> **Repository status:** Phase 22 complete (Map Activity Capsule: pure-JVM
+> `MapActivity`, `CapsulePauseControl`, `MapActivityCapsuleControls`,
+> `MapActivityCapsulePolicy` enforcing recording-over-walk precedence and
+> session-aware Pause gating, stale-session / stale-walk guarded
+> `RecordingStopPromptState` / `WalkEndPromptState` / `AskedWalkKey`, and typed
+> `ActivityEnding` / `ActivityEndingEvent` in `:core:model`;
+> `TrailWalkSessionState.walkStartedAtEpochMillis` & `activeWalkKey` across
+> `:core:location` and `FakeTrailWalkController` in `:core:testing-android`;
+> shared Material 3 `ActivityStopDialogs` (`RecordingStopSaveDialog`,
+> `RecordingStopConfirmDiscardDialog`, `RecordingDiscardConfirmationDialog`,
+> `WalkEndConfirmationDialog`, `WalkEndRefusedDialog`, `WalkPhaseRefusedDialog`,
+> `WalkPermissionIssueDialog`) and `ACTIVITY_CAPSULE_*` tags in `:core:ui`
+> reused across `:feature:recording`, `:feature:hikes`, and `:app` with
+> two-step discard confirmation from the name dialog and stale-session guards;
+> isolated Material 3 Expressive floating `MapActivityCapsule` /
+> `MapActivityCapsuleSlot` + `MapActivityCapsuleCoordinator` in `:app` riding
+> layout-phase above the bottom sheet in portrait and bottom-start beside the
+> side panel in landscape/tablet, with leaf-scoped stats & 1 Hz clocks,
+> atomic draft-screen cleanup on discard, and return-to-activity navigation —
+> verified with Tier 1/2 (`MapActivityCapsulePolicyTest`,
+> `MapActivityCapsuleCoordinatorTest`), Robolectric E2E journey
+> (`MapActivityCapsuleJourneyTest`), and 5 Compose screenshot goldens across
+> light/dark, landscape side panel, status-only saving, and 200% font scale).
+> Phases 0–22 are complete.
 
 ---
 

@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
@@ -47,6 +48,7 @@ data class TrailWalkSessionState(
     val walkedHikeId: HikeId? = null,
     val walkedHikeTitle: String = "",
     val phase: TrailWalkPhase? = null,
+    val walkStartedAtEpochMillis: Long? = null,
     val startNotice: TrailWalkStartNotice? = null,
     val offTrailQuestion: OffTrailQuestion? = null,
     val lastEndedWalk: HikeWalk? = null,
@@ -63,6 +65,17 @@ data class TrailWalkSessionState(
 
     val isPaused: Boolean
         get() = walkedHikeId != null && phase == TrailWalkPhase.PAUSED
+
+    val activeWalkKey: AskedWalkKey?
+        get() {
+            val id = walkedHikeId
+            val startedAt = walkStartedAtEpochMillis
+            return if (isWalkActive && id != null && startedAt != null) {
+                AskedWalkKey(id, startedAt)
+            } else {
+                null
+            }
+        }
 }
 
 /**

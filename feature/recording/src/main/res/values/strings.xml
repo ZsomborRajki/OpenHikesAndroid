@@ -58,20 +58,6 @@
     <string name="recording_failure_storage_generic">Journal storage failed: %1$s</string>
     <string name="recording_failure_save_generic">Couldn’t save this hike yet. Your trail is safe in the local journal — retry when ready.</string>
 
-    <string name="recording_stop_dialog_title">Save hike?</string>
-    <string name="recording_stop_name_label">Hike name</string>
-    <string name="recording_stop_clear_name">Clear hike name</string>
-    <string name="recording_stop_save">Save</string>
-    <string name="recording_stop_discard">Discard</string>
-    <string name="recording_stop_keep">Keep recording</string>
-
-    <string name="recording_stop_short_title">Discard empty recording?</string>
-    <string name="recording_stop_short_body">Fewer than two GPS points were captured, so there isn’t enough trail geometry to save.</string>
-
-    <string name="recording_discard_dialog_title">Discard recording?</string>
-    <string name="recording_discard_dialog_body">This permanently removes the current draft track from this device.</string>
-    <string name="recording_discard_confirm">Discard recording</string>
-    <string name="recording_discard_cancel">Keep recording</string>
     <string name="recording_places_section_title">Places</string>
     <string name="recording_photos_section_title">Photos</string>
     <string name="recording_on_mapped_trail">On a mapped trail</string>

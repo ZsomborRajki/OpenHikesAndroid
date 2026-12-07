@@ -654,3 +654,36 @@ GitHub issues once created.)*
       `RecordingRemindersIntegrationTest`, `TrailWalkRemindersIntegrationTest`),
       Robolectric E2E journey (`HikeRemindersJourneyTest`), and Compose
       screenshot tests.
+23. **Phase 22 — Map Activity Capsule (Slice 22):**
+    - Pure-JVM capsule visibility, precedence, and stale-answer prompt domain
+      in `:core:model`: `MapActivity` (`Recording` / `Walk`),
+      `CapsulePauseControl`, `MapActivityCapsuleControls`,
+      `MapActivityCapsulePolicy` (recording always outranks walking; stands down
+      when the activity’s own screen is on top; hides Pause before a recording
+      session starts and hides Stop/Pause during `RECOVERING`/`SAVING`/`FAILED`),
+      `AskedWalkKey`, `RecordingStopPromptState`, `WalkEndPromptState`, and
+      consumed `ActivityEnding` / `ActivityEndingEvent` outcomes.
+    - Walk instance keying (`TrailWalkSessionState.walkStartedAtEpochMillis` &
+      `activeWalkKey`) across `:core:location` and `FakeTrailWalkController` in
+      `:core:testing-android`.
+    - Shared Material 3 `ActivityStopDialogs` (`RecordingStopSaveDialog`,
+      `RecordingStopConfirmDiscardDialog`, `RecordingDiscardConfirmationDialog`,
+      `WalkEndConfirmationDialog`, `WalkEndRefusedDialog`,
+      `WalkPhaseRefusedDialog`, `WalkPermissionIssueDialog`) and
+      `ACTIVITY_CAPSULE_*` semantic test tags in `:core:ui`, unified across
+      `:feature:recording` (adding explicit second confirmation for *Discard*
+      from the name dialog and stale-session protection in `RecordingViewModel`),
+      `:feature:hikes`, and `:app`.
+    - Material 3 Expressive floating `MapActivityCapsule` /
+      `MapActivityCapsuleSlot`, `MapActivityCapsuleCoordinator`, and
+      `ShellActivityCapsuleDialogs` in `:app`: layout-phase positioning directly
+      above `AttributionPill` over the bottom sheet (portrait) and bottom-start
+      beside the side panel (landscape/tablet), leaf-isolated `StateFlow` stats
+      and 1 Hz tabular clocks that unsubscribe when hidden or on the activity’s
+      own screen, toolbar Record button stepping aside during active recording,
+      return-to-activity status tap, atomic draft-owned route removal on
+      discard, and Hike Detail / Walk Summary navigation on save/end — verified
+      with Tier 1/2 (`MapActivityCapsulePolicyTest`,
+      `MapActivityCapsuleCoordinatorTest`), Robolectric E2E journey
+      (`MapActivityCapsuleJourneyTest`), and Compose screenshot tests
+      (`MapActivityCapsuleScreenshotTest`).

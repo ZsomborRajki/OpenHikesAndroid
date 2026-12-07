@@ -3,6 +3,8 @@ package app.openhikes.shell
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import app.openhikes.core.map.CommunityMapNavigationEvent
+import app.openhikes.core.model.ActivityEnding
+import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
@@ -16,10 +18,12 @@ import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
+import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 
 @Composable
@@ -29,8 +33,10 @@ internal fun HandleExternalNavigationRequests(
     openWalkHikeRequest: Pair<Int, HikeId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
+    activityEndingEvent: ActivityEndingEvent?,
     onConsumeLibraryLineHikeRequest: (Int) -> Unit,
     onConsumeCommunityMapNavigationEvent: (Long) -> Unit,
+    onConsumeActivityEndingEvent: (Long) -> Unit,
     onExitSearch: () -> Unit
 ) {
     LaunchedEffect(openRecordingRequestCount) {
@@ -55,6 +61,43 @@ internal fun HandleExternalNavigationRequests(
         val event = communityMapNavigationEvent ?: return@LaunchedEffect
         handleCommunityNavigationEvent(controllers, event, onExitSearch)
         onConsumeCommunityMapNavigationEvent(event.token)
+    }
+    LaunchedEffect(activityEndingEvent) {
+        val event = activityEndingEvent ?: return@LaunchedEffect
+        handleActivityEnding(controllers, event.ending, onExitSearch)
+        onConsumeActivityEndingEvent(event.token)
+    }
+}
+
+private fun handleActivityEnding(controllers: ShellNavControllers, ending: ActivityEnding, onExitSearch: () -> Unit) {
+    when (ending) {
+        is ActivityEnding.RecordingSaved -> {
+            if (controllers.isSearchActive) onExitSearch()
+            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
+            controllers.navigator.removeRoutesForHike(ending.hikeId)
+            controllers.navigator.removeRoutesMatching { route ->
+                route == RecordingRoute || route is RecordingAddPlaceRoute || route is PlacesNearbyRoute
+            }
+            controllers.navigator.navigate(HikeDetailRoute(ending.hikeId))
+        }
+        is ActivityEnding.RecordingDiscarded -> {
+            ending.hikeId?.let { controllers.navigator.removeRoutesForHike(it) }
+            controllers.navigator.removeRoutesMatching { it == RecordingRoute }
+        }
+        is ActivityEnding.WalkKept -> {
+            if (controllers.isSearchActive) onExitSearch()
+            if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
+            val detailRoute = HikeDetailRoute(ending.hikeId)
+            val existingIndex = controllers.backStack.indexOfLast { it == detailRoute }
+            if (existingIndex >= 1) {
+                while (controllers.backStack.lastIndex > existingIndex) {
+                    controllers.backStack.removeAt(controllers.backStack.lastIndex)
+                }
+            } else if (controllers.backStack.lastOrNull() != detailRoute) {
+                controllers.navigator.navigate(detailRoute)
+            }
+            controllers.navigator.navigate(WalkSummaryRoute(ending.hikeId, ending.walkId))
+        }
     }
 }
 

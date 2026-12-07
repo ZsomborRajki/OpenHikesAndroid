@@ -24,7 +24,6 @@
     <string name="photo_alert_dismiss">OK</string>
     <string name="map_search_area_label">Search This Area</string>
     <string name="map_search_area_searching">Searching…</string>
-    <string name="action_open_active_recording">Open active recording</string>
     <string name="walk_started_pill_label">Hike started on %1$s</string>
     <string name="walk_started_pill_dismiss_description">Dismiss hike started notice</string>
     <string name="map_junction_warnings_description">Junction Warnings</string>
@@ -42,4 +41,22 @@
     <string name="home_tab_my_hikes">My Hikes</string>
     <string name="home_tab_community">Community</string>
     <string name="community_notice_dismiss_description">Dismiss notice</string>
+    <string name="activity_capsule_stop_recording">Stop</string>
+    <string name="activity_capsule_end_walk">End and Save Hike</string>
+    <string name="activity_capsule_pause_recording">Pause</string>
+    <string name="activity_capsule_resume_recording">Resume</string>
+    <string name="activity_capsule_pause_walk">Pause Hike</string>
+    <string name="activity_capsule_resume_walk">Resume Hike</string>
+    <string name="activity_capsule_open_action">Return to hike</string>
+    <string name="activity_capsule_recording_waiting">Finding GPS…</string>
+    <string name="activity_capsule_recording_active">Recording</string>
+    <string name="activity_capsule_recording_paused">Paused</string>
+    <string name="activity_capsule_recording_auto_paused">Auto-paused</string>
+    <string name="activity_capsule_recording_recovering">Restoring session…</string>
+    <string name="activity_capsule_recording_saving">Saving hike…</string>
+    <string name="activity_capsule_recording_failed">Needs attention</string>
+    <string name="activity_capsule_walk_active">Hike Active</string>
+    <string name="activity_capsule_walk_paused">Hike Paused</string>
+    <string name="activity_capsule_figures_pair">%1$s · %2$s</string>
+    <string name="activity_capsule_spoken_figures_pair">%1$s, %2$s</string>
 </resources>

@@ -23,8 +23,10 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.map.CommunityMapNavigationEvent
+import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapActivity
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
@@ -44,6 +46,8 @@ internal data class ShellNavigationHostState(
     val sheetDetent: SheetDetent,
     val isMapModesOpen: Boolean,
     val isWeatherDetailOpen: Boolean,
+    val isRecordingOnTop: Boolean,
+    val topHikeId: HikeId?,
     val isCenterPlacementActive: Boolean,
     val isPhotoViewerCoveringMap: Boolean,
     val fillsEntireWindow: Boolean,
@@ -52,6 +56,7 @@ internal data class ShellNavigationHostState(
     val onDetentChange: (SheetDetent) -> Unit,
     val onOpenHike: (HikeId) -> Unit,
     val onOpenRecording: () -> Unit,
+    val onOpenActivity: (MapActivity) -> Unit,
     val onOpenTrailMaker: () -> Unit,
     val onAddPlace: () -> Unit,
     val onProceedToRecording: () -> Unit,
@@ -71,6 +76,7 @@ private data class ShellNavActions(
     val onOpenHike: (HikeId) -> Unit,
     val onOpenCommunityPreview: (String) -> Unit,
     val onOpenRecording: () -> Unit,
+    val onOpenActivity: (MapActivity) -> Unit,
     val onOpenTrailMaker: () -> Unit,
     val onAddPlace: () -> Unit,
     val onProceedToRecording: () -> Unit,
@@ -203,8 +209,10 @@ internal data class ShellExternalNavRequests(
     val openWalkHikeRequest: Pair<Int, HikeId>? = null,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
+    val activityEndingEvent: ActivityEndingEvent? = null,
     val onConsumeLibraryLineHikeRequest: (Int) -> Unit = {},
-    val onConsumeCommunityMapNavigationEvent: (Long) -> Unit = {}
+    val onConsumeCommunityMapNavigationEvent: (Long) -> Unit = {},
+    val onConsumeActivityEndingEvent: (Long) -> Unit = {}
 )
 
 @Composable
@@ -250,8 +258,10 @@ internal fun rememberShellNavigationHost(
         openWalkHikeRequest = externalRequests.openWalkHikeRequest,
         openLibraryLineHikeRequest = externalRequests.openLibraryLineHikeRequest,
         communityMapNavigationEvent = externalRequests.communityMapNavigationEvent,
+        activityEndingEvent = externalRequests.activityEndingEvent,
         onConsumeLibraryLineHikeRequest = externalRequests.onConsumeLibraryLineHikeRequest,
         onConsumeCommunityMapNavigationEvent = externalRequests.onConsumeCommunityMapNavigationEvent,
+        onConsumeActivityEndingEvent = externalRequests.onConsumeActivityEndingEvent,
         onSyncBackStack = onSyncBackStack,
         onDismissAttributionDialog = onDismissAttributionDialog,
         onExitSearch = actions.exitSearch
@@ -282,6 +292,8 @@ private fun buildShellNavigationHostState(
         sheetDetent = controllers.sheetDetent,
         isMapModesOpen = topRoute == MapModesRoute,
         isWeatherDetailOpen = topRoute == WeatherDetailRoute,
+        isRecordingOnTop = topRoute == RecordingRoute,
+        topHikeId = (topRoute as? HikeDetailRoute)?.hikeId,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
         isPhotoViewerCoveringMap =
         (topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute) &&
@@ -299,6 +311,7 @@ private fun buildShellNavigationHostState(
         },
         onOpenHike = actions.onOpenHike,
         onOpenRecording = actions.onOpenRecording,
+        onOpenActivity = actions.onOpenActivity,
         onOpenTrailMaker = actions.onOpenTrailMaker,
         onAddPlace = actions.onAddPlace,
         onProceedToRecording = actions.onProceedToRecording,
@@ -358,6 +371,13 @@ private fun rememberShellNavActions(
                 proceedToRecording()
             }
         },
+        onOpenActivity = { activity ->
+            val route = when (activity) {
+                MapActivity.Recording -> RecordingRoute
+                is MapActivity.Walk -> HikeDetailRoute(activity.hikeId)
+            }
+            controllers.openActiveActivityRoute(route, exitSearch, clearFocus)
+        },
         onOpenTrailMaker = { controllers.openTrailMaker(exitSearch, clearFocus) },
         onAddPlace = {
             clearFocus()
@@ -406,6 +426,24 @@ internal fun ShellNavControllers.navigateHalfSheetIfPeek(route: OpenHikesRoute) 
     if (backStack.lastOrNull() != route) navigator.navigate(route)
 }
 
+internal fun ShellNavControllers.openActiveActivityRoute(
+    route: OpenHikesRoute,
+    exitSearch: () -> Unit,
+    clearFocus: () -> Unit
+) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    if (sheetDetent == SheetDetent.PEEK) sheetDetent = SheetDetent.HALF
+    val existingIndex = backStack.indexOfLast { it == route }
+    if (existingIndex >= 1) {
+        while (backStack.lastIndex > existingIndex) {
+            backStack.removeAt(backStack.lastIndex)
+        }
+    } else if (backStack.lastOrNull() != route) {
+        navigator.navigate(route)
+    }
+}
+
 @Composable
 private fun KeepPlacementSheetHalfDetent(controllers: ShellNavControllers) {
     val topRoute = controllers.backStack.lastOrNull()
@@ -426,8 +464,10 @@ private fun CoordinateShellNavigation(
     openWalkHikeRequest: Pair<Int, HikeId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
+    activityEndingEvent: ActivityEndingEvent?,
     onConsumeLibraryLineHikeRequest: (Int) -> Unit,
     onConsumeCommunityMapNavigationEvent: (Long) -> Unit,
+    onConsumeActivityEndingEvent: (Long) -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
     onDismissAttributionDialog: () -> Unit,
     onExitSearch: () -> Unit
@@ -439,8 +479,10 @@ private fun CoordinateShellNavigation(
         openWalkHikeRequest = openWalkHikeRequest,
         openLibraryLineHikeRequest = openLibraryLineHikeRequest,
         communityMapNavigationEvent = communityMapNavigationEvent,
+        activityEndingEvent = activityEndingEvent,
         onConsumeLibraryLineHikeRequest = onConsumeLibraryLineHikeRequest,
         onConsumeCommunityMapNavigationEvent = onConsumeCommunityMapNavigationEvent,
+        onConsumeActivityEndingEvent = onConsumeActivityEndingEvent,
         onExitSearch = onExitSearch
     )
     SyncShellBackStackEffect(controllers = controllers, onSyncBackStack = onSyncBackStack)
