@@ -7,6 +7,7 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationManager
+import android.location.LocationRequest
 import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.GeoCoordinate
@@ -75,7 +76,9 @@ class AndroidHikerPositionFeedTest {
         shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 6f))
         ShadowLooper.idleMainLooper()
 
-        assertThat(shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER)).hasSize(1)
+        // Precise access must ask for high accuracy, or the fused provider never turns GNSS on.
+        val request = shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER).single()
+        assertThat(request.quality).isEqualTo(LocationRequest.QUALITY_HIGH_ACCURACY)
         assertThat(collected.last()).isEqualTo(
             HikerPosition(coordinate = THUMSEE, accuracyMeters = 6.0, headingDegrees = null)
         )
@@ -106,6 +109,8 @@ class AndroidHikerPositionFeedTest {
         ShadowLooper.idleMainLooper()
 
         assertThat(shadowLocationManager.getLocationRequests(LocationManager.GPS_PROVIDER)).isEmpty()
+        assertThat(shadowLocationManager.getLocationRequests(LocationManager.FUSED_PROVIDER).single().quality)
+            .isEqualTo(LocationRequest.QUALITY_BALANCED_POWER_ACCURACY)
         assertThat(collected.last()?.accuracyMeters).isEqualTo(1_500.0)
         job.cancel()
     }
