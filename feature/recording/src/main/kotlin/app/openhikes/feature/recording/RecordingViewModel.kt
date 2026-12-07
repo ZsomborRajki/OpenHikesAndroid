@@ -3,6 +3,7 @@ package app.openhikes.feature.recording
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
@@ -22,6 +23,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.OrderedHikePhotos
@@ -64,6 +66,7 @@ class RecordingViewModel @Inject constructor(
     recordingEntryCoordinator: RecordingEntryCoordinator,
     private val hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
+    private val firstRunTipsRepository: FirstRunTipsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
@@ -129,10 +132,20 @@ class RecordingViewModel @Inject constructor(
         },
         launchConfigHolder.current,
         dialogState,
-        combine(activeDraftFlow, pendingOpenPlaceIdState, pendingOpenPhotoIdState) { draft, openPlace, openPhoto ->
-            Triple(draft, openPlace, openPhoto)
+        combine(
+            activeDraftFlow,
+            pendingOpenPlaceIdState,
+            pendingOpenPhotoIdState,
+            firstRunTipsRepository.state
+        ) { draft, openPlace, openPhoto, tipsState ->
+            RecordingExtrasBundle(
+                draft = draft,
+                pendingOpenPlaceId = openPlace,
+                pendingOpenPhotoId = openPhoto,
+                isAddPlaceTipDue = tipsState.currentRecordingTip == FirstRunTip.ADD_PLACE
+            )
         }
-    ) { session, settings, launchConfig, dialog, keepsakes ->
+    ) { session, settings, launchConfig, dialog, extras ->
         RecordingUiState(
             session = session,
             distanceUnit = settings.distanceUnit,
@@ -146,17 +159,20 @@ class RecordingViewModel @Inject constructor(
             discardCompleted = dialog.discardCompleted,
             discardedHikeId = dialog.discardedHikeId,
             requestLocationPermission = dialog.requestLocationPermission,
-            places = keepsakes.first.places,
-            pendingOpenPlaceId = keepsakes.second,
-            photos = keepsakes.first.photos,
-            pendingOpenPhotoId = keepsakes.third
+            places = extras.draft.places,
+            pendingOpenPlaceId = extras.pendingOpenPlaceId,
+            photos = extras.draft.photos,
+            pendingOpenPhotoId = extras.pendingOpenPhotoId,
+            showAddPlaceTip = session.phase == RecordingPhase.RECORDING && extras.isAddPlaceTipDue
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = RecordingUiState(
             session = recordingController.state.value,
-            isSimulatedLocationEnabled = launchConfigHolder.current.value.enableSimulatedLocation
+            isSimulatedLocationEnabled = launchConfigHolder.current.value.enableSimulatedLocation,
+            showAddPlaceTip = recordingController.state.value.phase == RecordingPhase.RECORDING &&
+                firstRunTipsRepository.state.value.currentRecordingTip == FirstRunTip.ADD_PLACE
         )
     )
 
@@ -240,6 +256,7 @@ class RecordingViewModel @Inject constructor(
             }
             RecordingAction.DismissFailure -> recordingController.dismissFailure()
             RecordingAction.DismissRecoveryNotice -> recordingController.dismissRecoveryNotice()
+            RecordingAction.DismissAddPlaceTip -> firstRunTipsRepository.dismiss(FirstRunTip.ADD_PLACE)
         }
     }
 
@@ -467,6 +484,13 @@ class RecordingViewModel @Inject constructor(
         val places: List<TrailPoint> = emptyList(),
         val photos: List<HikePhoto> = emptyList(),
         val tintHex: String = RouteTint.DEFAULT_HEX
+    )
+
+    private data class RecordingExtrasBundle(
+        val draft: DraftKeepsakes,
+        val pendingOpenPlaceId: String?,
+        val pendingOpenPhotoId: String?,
+        val isAddPlaceTipDue: Boolean
     )
 
     private data class RecordingDialogState(

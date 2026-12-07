@@ -25,7 +25,6 @@
     <string name="trail_stop_along_route">%1$s along the route</string>
 
     <string name="trail_draft_empty_hint">Choose a start and a destination above, or press and hold the map.</string>
-    <string name="trail_draft_gesture_hint">Press and hold the map to drop a pin, or tap a gray route to take it instead. Drag a pin on the map to refine it.</string>
     <string name="trail_draft_try_again">Try Again</string>
 
     <string name="trail_snap_title">Follow Paths</string>

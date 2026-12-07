@@ -2,6 +2,7 @@ package app.openhikes.feature.trailmaker
 
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
@@ -114,7 +115,8 @@ data class TrailMakerUiState(
     val nameDraft: String = "",
     val refusal: TrailDraftRefusal? = null,
     val stopSearch: TrailStopSearchUiState? = null,
-    val placeCard: TrailPlaceCardState? = null
+    val placeCard: TrailPlaceCardState? = null,
+    val activeTip: FirstRunTip? = null
 ) {
     val isEditingEnabled: Boolean
         get() = !isRestoring && !isSaving
@@ -167,4 +169,6 @@ sealed interface TrailMakerAction {
     data object DismissNameDialog : TrailMakerAction
 
     data object DismissRefusal : TrailMakerAction
+
+    data class DismissTip(val tip: FirstRunTip) : TrailMakerAction
 }

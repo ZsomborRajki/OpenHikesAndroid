@@ -198,4 +198,8 @@ object OpenHikesIcons {
     @DrawableRes val Visibility: Int = R.drawable.ic_visibility_24
 
     @DrawableRes val Schedule: Int = R.drawable.ic_schedule_24
+
+    @DrawableRes val TouchApp: Int = R.drawable.ic_touch_app_24
+
+    @DrawableRes val AltRoute: Int = R.drawable.ic_alt_route_24
 }

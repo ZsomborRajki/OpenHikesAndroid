@@ -17,6 +17,7 @@ import app.openhikes.core.data.AssetBundledGpxFixtureSource
 import app.openhikes.core.data.AssetBundledTrailGraphFixtureSource
 import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
+import app.openhikes.core.data.DefaultFirstRunTipsRepository
 import app.openhikes.core.data.DefaultOfflineCountryRepository
 import app.openhikes.core.data.DefaultReliefSquaresSource
 import app.openhikes.core.data.DefaultWeatherRepository
@@ -24,6 +25,7 @@ import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
 import app.openhikes.core.data.FileWeatherReadingStore
+import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
 import app.openhikes.core.data.HikePhotoStore
@@ -208,6 +210,14 @@ abstract class WeatherDataModule {
     @Binds
     @Singleton
     internal abstract fun bindWeatherRepository(impl: DefaultWeatherRepository): WeatherRepository
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class TipsDataModule {
+    @Binds
+    @Singleton
+    internal abstract fun bindFirstRunTipsRepository(impl: DefaultFirstRunTipsRepository): FirstRunTipsRepository
 }
 
 @Module

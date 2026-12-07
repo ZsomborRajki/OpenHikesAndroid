@@ -687,3 +687,37 @@ GitHub issues once created.)*
       `MapActivityCapsuleCoordinatorTest`), Robolectric E2E journey
       (`MapActivityCapsuleJourneyTest`), and Compose screenshot tests
       (`MapActivityCapsuleScreenshotTest`).
+24. **Phase 23 — First-Run Contextual Tips (Slice 23):**
+    - Pure-JVM tip queues, audience policy, launch gating, and map placement
+      domain in `:core:model`: nine pinned-ID tips (`FirstRunTip`) across three
+      ordered queues (`FirstRunTipQueue`: `MAIN`, `RECORDING`, `MAKER`) plus
+      standalone `OFFLINE_MAPS`, `FirstRunTipsState`,
+      `FirstRunTipsStorageSnapshot`, `TipLaunch` (`LIVE` / `FRESH` / `OFF`,
+      disabling tips by default under UI testing and whenever storage fails),
+      `CreationTipsAudience` (retiring `RECORD_HIKE` and `MAKE_TRAIL` together
+      for existing hikers, ignoring `isRecording` drafts, and persisting
+      `isNewHiker` when a hiker begins their first hike from the map toolbar),
+      and `MapTipPlacement`.
+    - `LaunchConfig.showsTips` and debug-only `ui_test_tips` intent override in
+      `:core:common` & `:app`; device-local `first_run_tips.proto` /
+      `ProtoFirstRunTipsStore` stored in `noBackupFilesDir/datastore/first_run_tips.pb`
+      (or isolated cache file under `FRESH` UI tests) propagating read failures
+      in `:core:datastore`; serialized FIFO `DefaultFirstRunTipsRepository` in
+      `:core:data` and `FakeFirstRunTipsRepository` in `:core:testing-android`.
+    - Material Symbols `TouchApp` & `AltRoute` in `:core:designsystem`; shared
+      Material 3 Expressive `FirstRunTipCard` & `FirstRunTipPresentation`
+      (tonal surface container with optional directional speech-bubble pointer,
+      control-matched icon badge, `48dp` Close button, map tap absorption, and
+      `200%` font-scale wrapping) plus `MAP_TIP` / `firstRunTip*` tags in
+      `:core:ui`.
+    - Integrated across `:app` (`MapShellViewModel` post-seed library
+      observation, leaf-isolated `MapTipOverlaySlot` pointing at Record, Make a
+      Trail, and Search This Area while adapting to `OpenHikesMapChromeTheme`
+      and side-panel/sheet geometry, plus `CommunityTabTipSlot` below the home
+      tab picker), `:feature:recording` (`ADD_PLACE` waiting for the first GPS
+      fix), `:feature:places` (`PLACES_NEARBY` retiring `ADD_PLACE`),
+      `:feature:map` (standalone `OFFLINE_MAPS`), and `:feature:trailmaker`
+      (`MAKER_MAP_STOPS` & `MAKER_ROUTE_CHOICE` replacing the always-on gesture
+      hint) — verified with Tier 1/2 unit tests, Robolectric E2E journey
+      (`FirstRunTipsJourneyTest`), and Compose screenshot tests
+      (`FirstRunTipsScreenshotTest`).

@@ -30,10 +30,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.TrailPlaceRowContent
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -65,13 +67,17 @@ fun RecordingAddPlaceRoute(
     RecordingAddPlaceScreen(
         uiState = uiState,
         onBack = onBack,
-        onOpenPlacesNearby = { onOpenPlacesNearby(uiState.coordinate) },
+        onOpenPlacesNearby = {
+            viewModel.onOpenPlacesNearby()
+            onOpenPlacesNearby(uiState.coordinate)
+        },
         onPickSuggestion = viewModel::onPickSuggestion,
         onAddOwnPlace = {
             val spot = uiState.coordinate ?: return@RecordingAddPlaceScreen
             onAddOwnPlace(spot)
         },
         onDismissSaveRefusal = viewModel::onDismissSaveRefusal,
+        onDismissPlacesNearbyTip = viewModel::onDismissPlacesNearbyTip,
         modifier = modifier
     )
 }
@@ -84,7 +90,8 @@ fun RecordingAddPlaceScreen(
     onPickSuggestion: (TrailPoint) -> Unit,
     onAddOwnPlace: () -> Unit,
     onDismissSaveRefusal: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onDismissPlacesNearbyTip: () -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -105,13 +112,21 @@ fun RecordingAddPlaceScreen(
         ) {
             if (uiState.canFindNearby) {
                 item(key = "nearby") {
-                    PlaceSectionCard(title = stringResource(R.string.places_screen_title_nearby)) {
-                        RecordingActionRow(
-                            iconRes = OpenHikesIcons.PoiViewpoint,
-                            label = stringResource(R.string.places_screen_title_nearby),
-                            testTag = OpenHikesTestTags.RECORDING_PLACES_NEARBY,
-                            onClick = onOpenPlacesNearby
-                        )
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (uiState.showPlacesNearbyTip) {
+                            FirstRunTipCard(
+                                tip = FirstRunTip.PLACES_NEARBY,
+                                onDismiss = onDismissPlacesNearbyTip
+                            )
+                        }
+                        PlaceSectionCard(title = stringResource(R.string.places_screen_title_nearby)) {
+                            RecordingActionRow(
+                                iconRes = OpenHikesIcons.PoiViewpoint,
+                                label = stringResource(R.string.places_screen_title_nearby),
+                                testTag = OpenHikesTestTags.RECORDING_PLACES_NEARBY,
+                                onClick = onOpenPlacesNearby
+                            )
+                        }
                     }
                 }
             }

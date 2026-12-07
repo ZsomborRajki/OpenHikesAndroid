@@ -35,6 +35,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -150,6 +151,15 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
                 uiState = uiState,
                 onAction = onAction
             )
+        }
+
+        uiState.activeTip?.let { tip ->
+            item(key = "maker_tip") {
+                FirstRunTipCard(
+                    tip = tip,
+                    onDismiss = { onAction(TrailMakerAction.DismissTip(tip)) }
+                )
+            }
         }
 
         if (uiState.canSnapToPaths) {

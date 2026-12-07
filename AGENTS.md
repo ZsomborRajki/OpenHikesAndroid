@@ -17,30 +17,31 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 22 complete (Map Activity Capsule: pure-JVM
-> `MapActivity`, `CapsulePauseControl`, `MapActivityCapsuleControls`,
-> `MapActivityCapsulePolicy` enforcing recording-over-walk precedence and
-> session-aware Pause gating, stale-session / stale-walk guarded
-> `RecordingStopPromptState` / `WalkEndPromptState` / `AskedWalkKey`, and typed
-> `ActivityEnding` / `ActivityEndingEvent` in `:core:model`;
-> `TrailWalkSessionState.walkStartedAtEpochMillis` & `activeWalkKey` across
-> `:core:location` and `FakeTrailWalkController` in `:core:testing-android`;
-> shared Material 3 `ActivityStopDialogs` (`RecordingStopSaveDialog`,
-> `RecordingStopConfirmDiscardDialog`, `RecordingDiscardConfirmationDialog`,
-> `WalkEndConfirmationDialog`, `WalkEndRefusedDialog`, `WalkPhaseRefusedDialog`,
-> `WalkPermissionIssueDialog`) and `ACTIVITY_CAPSULE_*` tags in `:core:ui`
-> reused across `:feature:recording`, `:feature:hikes`, and `:app` with
-> two-step discard confirmation from the name dialog and stale-session guards;
-> isolated Material 3 Expressive floating `MapActivityCapsule` /
-> `MapActivityCapsuleSlot` + `MapActivityCapsuleCoordinator` in `:app` riding
-> layout-phase above the bottom sheet in portrait and bottom-start beside the
-> side panel in landscape/tablet, with leaf-scoped stats & 1 Hz clocks,
-> atomic draft-screen cleanup on discard, and return-to-activity navigation —
-> verified with Tier 1/2 (`MapActivityCapsulePolicyTest`,
-> `MapActivityCapsuleCoordinatorTest`), Robolectric E2E journey
-> (`MapActivityCapsuleJourneyTest`), and 5 Compose screenshot goldens across
-> light/dark, landscape side panel, status-only saving, and 200% font scale).
-> Phases 0–22 are complete.
+> **Repository status:** Phase 23 complete (First-Run Contextual Tips: pure-JVM
+> `FirstRunTip`, `FirstRunTipQueue`, `FirstRunTipsState`,
+> `FirstRunTipsStorageSnapshot`, `TipLaunch`, `CreationTipsAudience` retiring
+> hike-creation tips for existing hikers while preserving the sibling tip for
+> new hikers who start their first hike from the map toolbar, and
+> `MapTipPlacement` in `:core:model`; `LaunchConfig.showsTips` / debug
+> `ui_test_tips` override in `:core:common` & `:app`; device-local Proto
+> DataStore `FirstRunTipsStore` in `noBackupFilesDir/datastore/first_run_tips.pb`
+> disabling tips on store read failure in `:core:datastore`; serialized FIFO
+> `DefaultFirstRunTipsRepository` in `:core:data` & `FakeFirstRunTipsRepository`
+> in `:core:testing-android`; Material Symbols `TouchApp` / `AltRoute` in
+> `:core:designsystem` and shared Material 3 Expressive `FirstRunTipCard` /
+> `FirstRunTipPresentation` + `MAP_TIP` / `firstRunTip*` tags in `:core:ui`;
+> wired across `:app` (`MapTipOverlaySlot` speech-bubble overlays beside Record,
+> Make a Trail, and under Search This Area + inline `CommunityTabTipSlot`),
+> `:feature:recording` (`ADD_PLACE` gated on first GPS fix), `:feature:places`
+> (`PLACES_NEARBY` retiring `ADD_PLACE`), `:feature:map` (standalone
+> `OFFLINE_MAPS`), and `:feature:trailmaker` (`MAKER_MAP_STOPS` &
+> `MAKER_ROUTE_CHOICE` replacing the always-on gesture hint) — verified with
+> Tier 1/2 unit tests (`FirstRunTipsModelsTest`, `TipLaunchTest`,
+> `CreationTipsAudienceTest`, `MapTipPlacementTest`, `FirstRunTipsStoreTest`,
+> `DefaultFirstRunTipsRepositoryTest`, `FirstRunTipCardTest`), Robolectric E2E
+> journey (`FirstRunTipsJourneyTest`), and 5 Compose screenshot goldens across
+> light/dark, landscape side panel, inline cards, and 200% font scale).
+> Phases 0–23 are complete.
 
 ---
 

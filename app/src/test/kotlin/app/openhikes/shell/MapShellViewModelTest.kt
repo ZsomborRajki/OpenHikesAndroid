@@ -39,6 +39,7 @@ import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -79,6 +80,7 @@ class MapShellViewModelTest {
             userSettingsRepository = FakeUserSettingsRepository(),
             hikeRepository = FakeHikeRepository(),
             offlineCountryRepository = offlineRepo,
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             recordingController = recordingController,
             trailWalkController = walkController,
@@ -432,11 +434,13 @@ class MapShellViewModelTest {
         hikeRepository: FakeHikeRepository = FakeHikeRepository(hikes),
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         weatherRepository: FakeWeatherRepository = FakeWeatherRepository(),
-        locationFeed: FakeLocationFeed = FakeLocationFeed()
+        locationFeed: FakeLocationFeed = FakeLocationFeed(),
+        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository()
     ): MapShellViewModel = MapShellViewModel(
         userSettingsRepository = userSettingsRepository,
         hikeRepository = hikeRepository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
+        firstRunTipsRepository = firstRunTipsRepository,
         mapClaimCoordinator = claimCoordinator,
         recordingController = recordingController,
         trailWalkController = FakeTrailWalkController(),

@@ -6,6 +6,7 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -35,6 +36,7 @@ import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
@@ -69,6 +71,7 @@ class TrailMakerViewModelTest {
         draftRepository: TrailDraftRepository = FakeTrailDraftRepository(),
         hikeRepository: HikeRepository = FakeHikeRepository(),
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
+        firstRunTipsRepository: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
         router: FakeTrailLegRouter = FakeTrailLegRouter(),
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource: RouteElevationSource = FakeRouteElevationSource(isAvailable = false),
@@ -82,6 +85,7 @@ class TrailMakerViewModelTest {
         trailDraftRepository = draftRepository,
         hikeRepository = hikeRepository,
         userSettingsRepository = userSettingsRepository,
+        firstRunTipsRepository = firstRunTipsRepository,
         trailLegRouter = router,
         trailGraphProvider = trailGraphProvider,
         routeElevationSource = routeElevationSource,
@@ -661,6 +665,74 @@ class TrailMakerViewModelTest {
         val fromEmpty = emptyRepo.loadDraft()
         assertThat(fromEmpty.waypoints.map { it.name }).containsExactly("Summit")
         assertThat(fromEmpty.startIsOpen).isTrue()
+    }
+
+    @Test
+    fun makerTipsWaitForSaveableRouteAndAlternativesThenRetireOnUse() = runTest(testDispatcher) {
+        val tipsRepo = FakeFirstRunTipsRepository(initialEnabled = true)
+        val altPath = TrailLegPath(
+            listOf(startCoord, GeoCoordinate(47.7290, 12.8190), endCoord),
+            distanceMeters = 1_650.0
+        )
+        var provideAlternatives = false
+        val router = FakeTrailLegRouter(
+            handler = { _, _ ->
+                TrailLegRoute(
+                    coordinates = listOf(startCoord, midCoord, endCoord),
+                    distanceMeters = 1_300.0,
+                    snap = TrailLegSnap.Snapped,
+                    alternatives = if (provideAlternatives) listOf(altPath) else emptyList()
+                )
+            }
+        )
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(
+            firstRunTipsRepository = tipsRepo,
+            router = router,
+            overlayState = overlayState
+        )
+        advanceUntilIdle()
+        // Empty draft cannot be saved yet, so no maker tip shows.
+        assertThat(vm.uiState.value.activeTip).isNull()
+
+        // Fill start and destination -> MAKER_MAP_STOPS appears.
+        pickSearchStop(vm, TrailStopSearchTarget.Open(TrailStopRole.Start), "s1", "Start", startCoord)
+        pickSearchStop(vm, TrailStopSearchTarget.Open(TrailStopRole.End), "s2", "End", endCoord)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.activeTip).isEqualTo(FirstRunTip.MAKER_MAP_STOPS)
+
+        // Drop a pin and add it as a stop -> retires MAKER_MAP_STOPS. Without alternatives, second tip stays hidden.
+        overlayState.interactionHandler?.onDropPin(midCoord, legEnds = null)
+        vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+        assertThat(tipsRepo.usedTips).contains(FirstRunTip.MAKER_MAP_STOPS)
+        assertThat(vm.uiState.value.activeTip).isNull()
+
+        // Once a leg offers a gray alternative route -> MAKER_ROUTE_CHOICE appears, then retires when chosen.
+        provideAlternatives = true
+        pickSearchStop(vm, TrailStopSearchTarget.NewStop, "s3", "Ridge", GeoCoordinate(47.7310, 12.8350))
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.activeTip).isEqualTo(FirstRunTip.MAKER_ROUTE_CHOICE)
+
+        overlayState.interactionHandler?.onChooseAlternative(legIndex = 2, alternativeIndex = 0)
+        advanceUntilIdle()
+        assertThat(tipsRepo.usedTips).contains(FirstRunTip.MAKER_ROUTE_CHOICE)
+        assertThat(vm.uiState.value.activeTip).isNull()
+    }
+
+    private fun pickSearchStop(
+        vm: TrailMakerViewModel,
+        target: TrailStopSearchTarget,
+        id: String,
+        name: String,
+        coordinate: GeoCoordinate
+    ) {
+        vm.onAction(TrailMakerAction.OpenStopSearch(target))
+        vm.onAction(
+            TrailMakerAction.PickSearchResult(
+                TrailStopSearchResult(id = id, name = name, subtitle = "", coordinate = coordinate)
+            )
+        )
     }
 
     private fun mountainHikingGraph(): TrailGraph = TrailGraph(

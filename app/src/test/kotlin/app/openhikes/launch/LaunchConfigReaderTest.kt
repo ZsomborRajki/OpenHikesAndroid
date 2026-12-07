@@ -166,4 +166,25 @@ class LaunchConfigReaderTest {
         )
         assertThat(invalid.weatherScenarioName).isNull()
     }
+
+    @Test
+    fun parsesFirstRunTipsFlagOnlyWhenUiTestingIsEnabled() {
+        val disabledByDefault = LaunchConfigReader.fromArguments(
+            mapOf(LaunchConfigReader.EXTRA_UI_TESTING to "true")
+        )
+        assertThat(disabledByDefault.showsTips).isFalse()
+
+        val enabled = LaunchConfigReader.fromArguments(
+            mapOf(
+                LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                LaunchConfigReader.EXTRA_TIPS to "true"
+            )
+        )
+        assertThat(enabled.showsTips).isTrue()
+
+        val ignoredWithoutUiTesting = LaunchConfigReader.fromArguments(
+            mapOf(LaunchConfigReader.EXTRA_TIPS to "true")
+        )
+        assertThat(ignoredWithoutUiTesting).isEqualTo(LaunchConfig.Production)
+    }
 }

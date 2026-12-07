@@ -3,9 +3,11 @@ package app.openhikes.feature.places
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.NearbyPlaceSuggestions
@@ -45,7 +47,8 @@ data class RecordingAddPlaceUiState(
     val outage: PlaceSearchOutage? = null,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val showSaveRefusal: Boolean = false,
-    val openedPlaceId: String? = null
+    val openedPlaceId: String? = null,
+    val showPlacesNearbyTip: Boolean = false
 )
 
 @HiltViewModel(assistedFactory = RecordingAddPlaceViewModel.Factory::class)
@@ -55,6 +58,7 @@ class RecordingAddPlaceViewModel @AssistedInject constructor(
     @Assisted("lon") longitude: Double?,
     private val hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
+    private val firstRunTipsRepository: FirstRunTipsRepository,
     private val trailPointSource: TrailPointSource
 ) : ViewModel() {
     @AssistedFactory
@@ -85,16 +89,25 @@ class RecordingAddPlaceViewModel @AssistedInject constructor(
         localState,
         userSettingsRepository.userSettings.catch { ex ->
             if (ex is IOException) emit(UserSettings()) else throw ex
-        }
-    ) { state, settings ->
-        state.copy(distanceUnit = settings.distanceUnit)
+        },
+        firstRunTipsRepository.state
+    ) { state, settings, tipsState ->
+        state.copy(
+            distanceUnit = settings.distanceUnit,
+            showPlacesNearbyTip = state.canFindNearby &&
+                tipsState.currentRecordingTip == FirstRunTip.PLACES_NEARBY
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = localState.value
+        initialValue = localState.value.copy(
+            showPlacesNearbyTip = localState.value.canFindNearby &&
+                firstRunTipsRepository.state.value.currentRecordingTip == FirstRunTip.PLACES_NEARBY
+        )
     )
 
     init {
+        firstRunTipsRepository.markUsed(FirstRunTip.ADD_PLACE)
         loadSuggestions()
     }
 
@@ -123,6 +136,14 @@ class RecordingAddPlaceViewModel @AssistedInject constructor(
 
     fun consumeOpenedPlace() {
         localState.update { it.copy(openedPlaceId = null) }
+    }
+
+    fun onOpenPlacesNearby() {
+        firstRunTipsRepository.markUsed(FirstRunTip.PLACES_NEARBY)
+    }
+
+    fun onDismissPlacesNearbyTip() {
+        firstRunTipsRepository.dismiss(FirstRunTip.PLACES_NEARBY)
     }
 
     private fun loadSuggestions() {

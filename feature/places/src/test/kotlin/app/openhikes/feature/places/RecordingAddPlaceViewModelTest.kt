@@ -1,11 +1,13 @@
 package app.openhikes.feature.places
 
 import app.cash.turbine.test
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
@@ -42,6 +44,7 @@ class RecordingAddPlaceViewModelTest {
             longitude = here.longitude,
             hikeRepository = repo,
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailPointSource = FakeTrailPointSource()
         )
 
@@ -62,6 +65,33 @@ class RecordingAddPlaceViewModelTest {
             assertThat(persisted.name).isEqualTo("Thumsee Car Park")
             assertThat(persisted.id).isNotEqualTo(picked.id)
             assertThat(afterPick.openedPlaceId).isEqualTo(persisted.id)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun openingRetiresAddPlaceTipAndShowsThenRetiresPlacesNearbyTip() = runTest {
+        val hikeId = HikeId("rec-tips")
+        val tipsRepo = FakeFirstRunTipsRepository(initialEnabled = true)
+        val viewModel = RecordingAddPlaceViewModel(
+            rawHikeId = hikeId.value,
+            latitude = null,
+            longitude = null,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = tipsRepo,
+            trailPointSource = FakeTrailPointSource()
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(tipsRepo.usedTips).contains(FirstRunTip.ADD_PLACE)
+            assertThat(expectMostRecentItem().showPlacesNearbyTip).isTrue()
+
+            viewModel.onOpenPlacesNearby()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showPlacesNearbyTip).isFalse()
+            assertThat(tipsRepo.usedTips).contains(FirstRunTip.PLACES_NEARBY)
             cancelAndIgnoreRemainingEvents()
         }
     }
