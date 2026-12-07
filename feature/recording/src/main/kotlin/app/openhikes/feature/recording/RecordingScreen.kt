@@ -46,6 +46,7 @@ import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
+import app.openhikes.core.ui.components.SheetContextActionRow
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -239,6 +240,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
         Column(modifier = Modifier.fillMaxWidth()) {
             RecordingHeaderBar(session = uiState.session, statsFlow = statsFlow, onBack = onBack)
             RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
+            SheetContextActionRow(contentPadding = PaddingValues(top = 8.dp))
         }
     }
     item(key = "recovery") {

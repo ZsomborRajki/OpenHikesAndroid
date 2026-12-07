@@ -4,6 +4,7 @@ import android.content.Context
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DevicePowerMonitor
 import app.openhikes.core.location.HikeReminderNotifier
+import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.MotionFeed
@@ -15,6 +16,7 @@ import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.testing.android.FakeBarometerFeed
 import app.openhikes.core.testing.android.FakeDevicePowerMonitor
 import app.openhikes.core.testing.android.FakeHikeReminderNotifier
+import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeJunctionVoice
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeMotionFeed
@@ -42,6 +44,10 @@ interface AndroidTestLocationModule {
     @Binds
     @Singleton
     fun bindLocationFeed(impl: FakeLocationFeed): LocationFeed
+
+    @Binds
+    @Singleton
+    fun bindHikerPositionFeed(impl: FakeHikerPositionFeed): HikerPositionFeed
 
     @Binds
     @Singleton

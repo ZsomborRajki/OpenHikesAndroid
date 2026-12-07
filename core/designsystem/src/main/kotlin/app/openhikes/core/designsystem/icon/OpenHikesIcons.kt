@@ -121,6 +121,8 @@ object OpenHikesIcons {
 
     @DrawableRes val MyLocation: Int = R.drawable.ic_my_location_24
 
+    @DrawableRes val LocationSearching: Int = R.drawable.ic_location_searching_24
+
     @DrawableRes val Place: Int = R.drawable.ic_place_24
 
     @DrawableRes val Share: Int = R.drawable.ic_share_24

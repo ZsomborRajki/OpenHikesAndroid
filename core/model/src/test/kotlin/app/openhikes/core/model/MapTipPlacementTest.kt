@@ -5,7 +5,7 @@ import org.junit.Test
 
 class MapTipPlacementTest {
     @Test
-    fun creationTipsPlaceBesideToolbarWhenWantedAndOffered() {
+    fun creationTipsPlaceBesideTheirOwnControlWhenWantedAndOffered() {
         assertThat(
             MapTipPlacement.resolve(
                 dueMainTip = FirstRunTip.RECORD_HIKE,
@@ -14,7 +14,7 @@ class MapTipPlacementTest {
                 isRecordButtonOffered = true,
                 areaSearchIsIdle = false
             )
-        ).isEqualTo(MapTipPlacement.ForToolbar(FirstRunTip.RECORD_HIKE))
+        ).isEqualTo(MapTipPlacement.BesideRecordButton)
 
         assertThat(
             MapTipPlacement.resolve(
@@ -25,9 +25,6 @@ class MapTipPlacementTest {
                 areaSearchIsIdle = false
             )
         ).isEqualTo(MapTipPlacement.ForToolbar(FirstRunTip.MAKE_TRAIL))
-
-        assertThat(MapTipPlacement.ForToolbar(FirstRunTip.RECORD_HIKE))
-            .isNotEqualTo(MapTipPlacement.ForToolbar(FirstRunTip.MAKE_TRAIL))
     }
 
     @Test

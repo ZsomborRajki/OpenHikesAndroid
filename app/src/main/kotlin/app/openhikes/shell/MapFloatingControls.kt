@@ -1,14 +1,11 @@
 package app.openhikes.shell
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -20,19 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -45,12 +32,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -59,8 +42,6 @@ import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapActivityCapsulePolicy
-import app.openhikes.core.model.MapAttribution
-import app.openhikes.core.model.MapAttributionCredit
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -69,22 +50,20 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-private val ControlsEdgePadding = 12.dp
+internal val ControlsEdgePadding = 12.dp
 private val TouchTargetMinSize = 48.dp
-private val AttributionMinHeight = 48.dp
-private val AttributionInnerPaddingHorizontal = 14.dp
-private val AttributionInnerPaddingVertical = 8.dp
-private val BottomStartSheetGap = 8.dp
+private val BottomDockSheetGap = 8.dp
 private val BottomStartStackSpacing = 8.dp
-private val AttributionMinTopClearance = 88.dp
-private val DialogRowMinHeight = 48.dp
-private val DialogIconSize = 18.dp
-private val DialogSpacing = 8.dp
-private val PillElevation = 3.dp
+private val BottomEndStackSpacing = 12.dp
+private val BottomDockMinTopClearance = 88.dp
+private val PillIconSize = 18.dp
 private val WalkStackSpacing = 8.dp
-private val WalkStackEndClearance = 76.dp
+
+/** Width kept free at the trailing edge for the secondary toolbar and the bottom action buttons. */
+internal val MapTrailingControlsClearance = 76.dp
 private val TopSearchPillClearance = 56.dp
 private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
+private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
 
 /**
  * Isolated floating weather badge state and tap action hosted inside [MapFloatingControls].
@@ -97,8 +76,26 @@ data class MapWeatherChromeState(
 )
 
 /**
- * Floating map controls (Material 3 Expressive [VerticalFloatingToolbar]) and clickable
- * data attribution pill + dialog, positioned cleanly around either the bottom sheet or side panel.
+ * Camera controls offered over the map. [isRotatedFlow] is a coarse flag, not the live bearing, so
+ * the compass can appear and disappear without recomposing chrome on every rotation tick.
+ */
+@Immutable
+data class MapCameraChromeState(
+    val isRotatedFlow: StateFlow<Boolean> = MapNotRotatedFlow,
+    val onZoomIn: () -> Unit = {},
+    val onZoomOut: () -> Unit = {},
+    val onResetNorth: () -> Unit = {}
+)
+
+/**
+ * Floating map chrome laid out the way hikers know it from Google Maps: status badges at the top
+ * leading edge, a short secondary toolbar (map modes, trail maker, compass, and zoom on wide
+ * windows) at the top trailing edge, and the My Location and Record buttons at the bottom trailing
+ * edge just above the sheet. The clickable data attribution pill and the active-activity capsule
+ * share the bottom leading edge.
+ *
+ * [topChromeInset] is the height taken by chrome the shell draws above these controls, such as
+ * the top search bar.
  */
 @Composable
 fun MapFloatingControls(
@@ -109,9 +106,6 @@ fun MapFloatingControls(
     overlayState: MapOverlayState,
     showAttributionDialog: Boolean,
     onOpenMapModes: () -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onResetNorth: () -> Unit,
     onOpenAttributionDialog: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -121,51 +115,50 @@ fun MapFloatingControls(
     onOpenRecording: () -> Unit = {},
     showTrailMakerButton: Boolean = false,
     onOpenTrailMaker: () -> Unit = {},
+    topChromeInset: Dp = 0.dp,
+    cameraChrome: MapCameraChromeState = MapCameraChromeState(),
     walkChrome: MapWalkChromeState = MapWalkChromeState(),
     placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
-    photosChrome: MapPhotosChromeState = MapPhotosChromeState(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
     weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
-    tipChrome: MapTipChromeState = MapTipChromeState()
+    tipChrome: MapTipChromeState = MapTipChromeState(),
+    myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState()
 ) {
-    val safePadding = WindowInsets.safeDrawing.asPaddingValues()
-    val layoutDirection = LocalLayoutDirection.current
-    val topStartPadding = if (shellLayout == ShellLayout.SIDE_PANEL) {
-        sidePanelEdge + ControlsEdgePadding
-    } else {
-        safePadding.calculateStartPadding(layoutDirection) + ControlsEdgePadding
-    }
     val chromeDarkTheme = MapStyleCatalog.style(overlayState.mapStyleId)
         .chrome
         .resolveDarkTheme(isSystemInDarkTheme())
 
     OpenHikesMapChromeTheme(darkTheme = chromeDarkTheme) {
-        MapFloatingChromeBox(
+        MapChromeLayers(
             shellLayout = shellLayout,
             sheetDetent = sheetDetent,
             sheetTopOffsetProvider = sheetTopOffsetProvider,
             sidePanelEdge = sidePanelEdge,
-            topStartPadding = topStartPadding,
-            safePadding = safePadding,
-            layoutDirection = layoutDirection,
             overlayState = overlayState,
             isMapModesOpen = isMapModesOpen,
             isRecordingActive = isRecordingActive,
             showTrailMakerButton = showTrailMakerButton,
+            topChromeInset = topChromeInset,
+            cameraChrome = cameraChrome,
             walkChrome = walkChrome,
             placesChrome = placesChrome,
-            photosChrome = photosChrome,
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
             activityChrome = activityChrome,
-            tipChrome = tipChrome,
+            tipSlot = MapTipSlotState(
+                tipChrome = tipChrome,
+                shellLayout = shellLayout,
+                sheetDetent = sheetDetent,
+                isOnRoot = showTrailMakerButton,
+                isRecordingActive = isRecordingActive,
+                placesChrome = placesChrome,
+                communityChrome = communityChrome
+            ),
+            myLocationChrome = myLocationChrome,
             onOpenRecording = onOpenRecording,
             onOpenTrailMaker = onOpenTrailMaker,
             onOpenMapModes = onOpenMapModes,
-            onZoomIn = onZoomIn,
-            onZoomOut = onZoomOut,
-            onResetNorth = onResetNorth,
             onOpenAttributionDialog = onOpenAttributionDialog,
             modifier = modifier
         )
@@ -181,37 +174,42 @@ fun MapFloatingControls(
 }
 
 @Composable
-private fun MapFloatingChromeBox(
+private fun MapChromeLayers(
     shellLayout: ShellLayout,
     sheetDetent: SheetDetent,
     sheetTopOffsetProvider: () -> Float,
     sidePanelEdge: Dp,
-    topStartPadding: Dp,
-    safePadding: PaddingValues,
-    layoutDirection: LayoutDirection,
     overlayState: MapOverlayState,
     isMapModesOpen: Boolean,
     isRecordingActive: Boolean,
     showTrailMakerButton: Boolean,
+    topChromeInset: Dp,
+    cameraChrome: MapCameraChromeState,
     walkChrome: MapWalkChromeState,
     placesChrome: MapPlacesChromeState,
-    photosChrome: MapPhotosChromeState,
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
     activityChrome: MapActivityChromeState,
-    tipChrome: MapTipChromeState,
+    tipSlot: MapTipSlotState,
+    myLocationChrome: MapMyLocationChromeState,
     onOpenRecording: () -> Unit,
     onOpenTrailMaker: () -> Unit,
     onOpenMapModes: () -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onResetNorth: () -> Unit,
     onOpenAttributionDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val safePadding = WindowInsets.safeDrawing.asPaddingValues()
+    val layoutDirection = LocalLayoutDirection.current
+    val topStartPadding = if (shellLayout == ShellLayout.SIDE_PANEL) {
+        sidePanelEdge + ControlsEdgePadding
+    } else {
+        safePadding.calculateStartPadding(layoutDirection) + ControlsEdgePadding
+    }
+    val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding + topChromeInset
+    val trailingEdgePadding = safePadding.calculateEndPadding(layoutDirection) + ControlsEdgePadding
     val tipAnchors = rememberMapTipAnchorCollector()
+
     Box(modifier = modifier.fillMaxSize().onGloballyPositioned(tipAnchors::onContainerPositioned)) {
-        val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding
         MapTopLeadingOverlays(
             walkChrome = walkChrome,
             weatherChrome = weatherChrome,
@@ -222,45 +220,29 @@ private fun MapFloatingChromeBox(
             topPadding = topPadding,
             onLeadingChromePositioned = tipAnchors::onLeadingChromePositioned
         )
-        MapActionToolbar(
+        MapSecondaryToolbar(
             isMapModesOpen = isMapModesOpen,
-            isRecordingActive = isRecordingActive,
             showTrailMakerButton = showTrailMakerButton,
-            showAddPlaceButton = placesChrome.showAddPlaceButton,
-            walkChrome = walkChrome,
-            photosChrome = photosChrome,
-            onOpenRecording = onOpenRecording,
-            onOpenTrailMaker = onOpenTrailMaker,
-            onAddPlace = placesChrome.onAddPlace,
+            showZoomButtons = shellLayout == ShellLayout.SIDE_PANEL,
+            cameraChrome = cameraChrome,
             onOpenMapModes = onOpenMapModes,
-            onZoomIn = onZoomIn,
-            onZoomOut = onZoomOut,
-            onResetNorth = onResetNorth,
-            tipAnchors = tipAnchors,
-            modifier = Modifier.align(Alignment.TopEnd).padding(safePadding).padding(ControlsEdgePadding)
+            onOpenTrailMaker = onOpenTrailMaker,
+            onMakeTrailPositioned = tipAnchors::onMakeTrailPositioned,
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding, end = trailingEdgePadding)
         )
-        MapBottomStartChrome(
-            shellLayout = shellLayout,
-            sheetDetent = sheetDetent,
-            sheetTopOffsetProvider = sheetTopOffsetProvider,
-            sidePanelEdge = sidePanelEdge,
-            safeStart = safePadding.calculateStartPadding(layoutDirection),
-            safeEnd = safePadding.calculateEndPadding(layoutDirection),
-            safeBottom = safePadding.calculateBottomPadding(),
+        MapBottomChrome(
+            dock = MapBottomDock(shellLayout, sheetDetent, sheetTopOffsetProvider, topStartPadding, safePadding),
             overlayState = overlayState,
             isRecordingActive = isRecordingActive,
             activityChrome = activityChrome,
+            myLocationChrome = myLocationChrome,
+            tipSlot = tipSlot,
+            onOpenRecording = onOpenRecording,
             onOpenAttributionDialog = onOpenAttributionDialog
         )
         MapTipOverlaySlot(
-            tipChrome = tipChrome,
+            slot = tipSlot,
             anchorsState = tipAnchors.metricsState,
-            shellLayout = shellLayout,
-            sheetDetent = sheetDetent,
-            isOnRoot = showTrailMakerButton,
-            isRecordingActive = isRecordingActive,
-            placesChrome = placesChrome,
-            communityChrome = communityChrome,
             walkChrome = walkChrome,
             weatherChrome = weatherChrome,
             topStartPadding = topStartPadding,
@@ -308,74 +290,125 @@ private fun BoxScope.MapTopLeadingOverlays(
     }
 }
 
+/**
+ * Where the bottom chrome rests: just above the bottom sheet's moving top edge on compact windows,
+ * or along the window's bottom edge beside the side panel.
+ */
+@Immutable
+private data class MapBottomDock(
+    val shellLayout: ShellLayout,
+    val sheetDetent: SheetDetent,
+    val sheetTopOffsetProvider: () -> Float,
+    val startPadding: Dp,
+    val safePadding: PaddingValues
+) {
+    val isHiddenBySheet: Boolean
+        get() = shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED
+}
+
+/**
+ * Bottom row of map chrome. The leading stack holds the active-activity capsule, the attribution
+ * pill, and the Record tip; the trailing stack holds My Location above the primary Record button,
+ * where the thumb rests and where hikers coming from Google Maps look for them.
+ *
+ * Both stacks rest on the same baseline, so the Record tip at the bottom of the leading stack
+ * lines up with the Record button without measuring either of them.
+ */
 @Composable
-private fun MapBottomStartChrome(
-    shellLayout: ShellLayout,
-    sheetDetent: SheetDetent,
-    sheetTopOffsetProvider: () -> Float,
-    sidePanelEdge: Dp,
-    safeStart: Dp,
-    safeEnd: Dp,
-    safeBottom: Dp,
+private fun MapBottomChrome(
+    dock: MapBottomDock,
     overlayState: MapOverlayState,
     isRecordingActive: Boolean,
     activityChrome: MapActivityChromeState,
+    myLocationChrome: MapMyLocationChromeState,
+    tipSlot: MapTipSlotState,
+    onOpenRecording: () -> Unit,
     onOpenAttributionDialog: () -> Unit
 ) {
-    if (shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED) return
+    if (dock.isHiddenBySheet) return
     val mayShowCapsule = MapActivityCapsulePolicy.resolveActivity(
         recordingActive = isRecordingActive,
         recordingOnTop = activityChrome.recordingOnTop,
         walkedHikeId = activityChrome.walkSession.walkedHikeId.takeIf { activityChrome.walkSession.isWalkActive },
         hikeOnTop = activityChrome.hikeOnTop
     ) != null
-    val showAttribution = overlayState.attribution.credits.isNotEmpty()
-    if (!mayShowCapsule && !showAttribution) return
+    val layoutDirection = LocalLayoutDirection.current
+    val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + ControlsEdgePadding
 
-    val density = LocalDensity.current
-    val capsuleEndPadding = if (shellLayout == ShellLayout.SIDE_PANEL) {
-        WalkStackEndClearance - ControlsEdgePadding
-    } else {
-        0.dp
+    MapBottomDockBox(dock = dock, alignEnd = false, startPadding = dock.startPadding, endPadding = endPadding) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing),
+            modifier = Modifier.padding(end = MapTrailingControlsClearance - ControlsEdgePadding)
+        ) {
+            if (mayShowCapsule) {
+                MapActivityCapsuleSlot(activityChrome = activityChrome, distanceUnit = overlayState.distanceUnit)
+            }
+            if (overlayState.attribution.credits.isNotEmpty()) {
+                AttributionPill(compactText = overlayState.attribution.compactText, onClick = onOpenAttributionDialog)
+            }
+            RecordTipSlot(slot = tipSlot)
+        }
     }
-    val containerModifier = if (shellLayout == ShellLayout.BOTTOM_SHEET) {
-        val bottomGapPx = with(density) { BottomStartSheetGap.toPx() }
-        val minTopPx = with(density) { AttributionMinTopClearance.toPx() }
+    MapBottomDockBox(dock = dock, alignEnd = true, startPadding = 0.dp, endPadding = endPadding) {
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(BottomEndStackSpacing)
+        ) {
+            MyLocationButton(chrome = myLocationChrome)
+            if (!isRecordingActive) {
+                RecordFloatingButton(onOpenRecording = onOpenRecording)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MapBottomDockBox(
+    dock: MapBottomDock,
+    alignEnd: Boolean,
+    startPadding: Dp,
+    endPadding: Dp,
+    content: @Composable () -> Unit
+) {
+    val isAboveSheet = dock.shellLayout == ShellLayout.BOTTOM_SHEET
+    val containerModifier = if (isAboveSheet) {
         Modifier
             .fillMaxSize()
-            .padding(start = safeStart + ControlsEdgePadding, end = safeEnd + ControlsEdgePadding)
-            .layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                layout(constraints.maxWidth, constraints.maxHeight) {
-                    val y = (sheetTopOffsetProvider() - bottomGapPx - placeable.height)
-                        .coerceAtLeast(minTopPx).roundToInt()
-                    placeable.placeRelative(0, y)
-                }
-            }
+            .padding(start = startPadding, end = endPadding)
+            .dockAboveSheet(sheetTopOffsetProvider = dock.sheetTopOffsetProvider, alignEnd = alignEnd)
     } else {
         Modifier
             .fillMaxSize()
             .padding(
-                start = sidePanelEdge + ControlsEdgePadding,
-                end = safeEnd + ControlsEdgePadding,
-                bottom = safeBottom + ControlsEdgePadding
+                start = startPadding,
+                end = endPadding,
+                bottom = dock.safePadding.calculateBottomPadding() + ControlsEdgePadding
             )
     }
-    Box(
-        contentAlignment = if (shellLayout == ShellLayout.BOTTOM_SHEET) Alignment.TopStart else Alignment.BottomStart,
-        modifier = containerModifier
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
-            if (mayShowCapsule) {
-                MapActivityCapsuleSlot(
-                    activityChrome = activityChrome,
-                    distanceUnit = overlayState.distanceUnit,
-                    modifier = Modifier.padding(end = capsuleEndPadding)
-                )
-            }
-            if (showAttribution) {
-                AttributionPill(compactText = overlayState.attribution.compactText, onClick = onOpenAttributionDialog)
-            }
+    val alignment = when {
+        isAboveSheet && alignEnd -> Alignment.TopEnd
+        isAboveSheet -> Alignment.TopStart
+        alignEnd -> Alignment.BottomEnd
+        else -> Alignment.BottomStart
+    }
+    Box(contentAlignment = alignment, modifier = containerModifier) { content() }
+}
+
+/**
+ * Places content just above the bottom sheet's top edge, reading the sheet offset only during
+ * placement so dragging the sheet never recomposes map chrome.
+ */
+@Composable
+private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float, alignEnd: Boolean): Modifier {
+    val density = LocalDensity.current
+    val gapPx = with(density) { BottomDockSheetGap.toPx() }
+    val minTopPx = with(density) { BottomDockMinTopClearance.toPx() }
+    return layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val y = (sheetTopOffsetProvider() - gapPx - placeable.height).coerceAtLeast(minTopPx).roundToInt()
+            val x = if (alignEnd) constraints.maxWidth - placeable.width else 0
+            placeable.placeRelative(x, y)
         }
     }
 }
@@ -384,7 +417,7 @@ private fun MapBottomStartChrome(
 private fun WalkChromeStack(
     walkChrome: MapWalkChromeState,
     weatherChrome: MapWeatherChromeState,
-    distanceUnit: app.openhikes.core.model.DistanceUnit,
+    distanceUnit: DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp,
     onContentPositioned: (LayoutCoordinates) -> Unit,
@@ -396,7 +429,7 @@ private fun WalkChromeStack(
             .padding(
                 start = topStartPadding,
                 top = topPadding,
-                end = WalkStackEndClearance
+                end = MapTrailingControlsClearance
             )
             .onGloballyPositioned(onContentPositioned)
     ) {
@@ -423,7 +456,7 @@ private fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding:
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(start = topStartPadding, top = topPadding, end = WalkStackEndClearance)
+            .padding(start = topStartPadding, top = topPadding, end = MapTrailingControlsClearance)
     ) {
         FilledTonalButton(
             onClick = pill.onSearchArea,
@@ -438,7 +471,7 @@ private fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding:
                 contentDescription = null,
                 modifier = Modifier
                     .padding(end = 6.dp)
-                    .size(DialogIconSize)
+                    .size(PillIconSize)
             )
             Text(
                 text = if (pill.isSearching) {
@@ -450,263 +483,5 @@ private fun SearchAreaPillOverlay(pill: MapSearchAreaPillState, topStartPadding:
                 overflow = TextOverflow.Ellipsis
             )
         }
-    }
-}
-
-@Suppress("LongParameterList")
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun MapActionToolbar(
-    isMapModesOpen: Boolean,
-    isRecordingActive: Boolean,
-    showTrailMakerButton: Boolean,
-    showAddPlaceButton: Boolean,
-    walkChrome: MapWalkChromeState,
-    photosChrome: MapPhotosChromeState,
-    onOpenRecording: () -> Unit,
-    onOpenTrailMaker: () -> Unit,
-    onAddPlace: () -> Unit,
-    onOpenMapModes: () -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onResetNorth: () -> Unit,
-    tipAnchors: MapTipAnchorCollector,
-    modifier: Modifier = Modifier
-) {
-    VerticalFloatingToolbar(
-        expanded = true,
-        colors = FloatingToolbarDefaults.standardFloatingToolbarColors(),
-        modifier = modifier
-    ) {
-        if (!isRecordingActive) {
-            RecordActionButton(
-                onOpenRecording = onOpenRecording,
-                modifier = Modifier.onGloballyPositioned(tipAnchors::onRecordPositioned)
-            )
-        }
-        if (showTrailMakerButton) {
-            MapToolbarIconButton(
-                iconRes = OpenHikesIcons.Route,
-                contentDescription = stringResource(R.string.action_make_trail),
-                testTag = OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON,
-                onClick = onOpenTrailMaker,
-                modifier = Modifier.onGloballyPositioned(tipAnchors::onMakeTrailPositioned)
-            )
-        }
-        if (photosChrome.showPhotoButtons) {
-            MapPhotoToolbarButtons(photosChrome = photosChrome)
-        }
-        if (showAddPlaceButton) {
-            MapToolbarIconButton(
-                iconRes = OpenHikesIcons.AddLocation,
-                contentDescription = stringResource(R.string.action_add_place),
-                testTag = OpenHikesTestTags.MAP_ADD_PLACE_BUTTON,
-                onClick = onAddPlace
-            )
-        }
-        if (walkChrome.session.isJunctionWarningsOffered) {
-            JunctionWarningsToolbarButton(
-                enabled = walkChrome.session.isJunctionWarningsEnabled,
-                onToggle = walkChrome.onToggleJunctionWarnings
-            )
-        }
-        MapModesToolbarButton(isOpen = isMapModesOpen, onClick = onOpenMapModes)
-        MapZoomToolbarButtons(onZoomIn = onZoomIn, onZoomOut = onZoomOut, onResetNorth = onResetNorth)
-    }
-}
-
-@Composable
-private fun ColumnScope.MapPhotoToolbarButtons(photosChrome: MapPhotosChromeState) {
-    MapToolbarIconButton(
-        iconRes = OpenHikesIcons.PhotoCamera,
-        contentDescription = stringResource(R.string.action_take_photo),
-        testTag = OpenHikesTestTags.MAP_CAMERA_BUTTON,
-        onClick = photosChrome.onTakePhoto
-    )
-    MapToolbarIconButton(
-        iconRes = OpenHikesIcons.PhotoLibrary,
-        contentDescription = stringResource(R.string.action_add_photo_from_library),
-        testTag = OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON,
-        onClick = photosChrome.onAddFromLibrary
-    )
-}
-
-@Composable
-private fun ColumnScope.MapZoomToolbarButtons(onZoomIn: () -> Unit, onZoomOut: () -> Unit, onResetNorth: () -> Unit) {
-    MapToolbarIconButton(
-        iconRes = OpenHikesIcons.Add,
-        contentDescription = stringResource(R.string.map_zoom_in_description),
-        testTag = OpenHikesTestTags.MAP_ZOOM_IN_BUTTON,
-        onClick = onZoomIn
-    )
-    MapToolbarIconButton(
-        iconRes = OpenHikesIcons.Remove,
-        contentDescription = stringResource(R.string.map_zoom_out_description),
-        testTag = OpenHikesTestTags.MAP_ZOOM_OUT_BUTTON,
-        onClick = onZoomOut
-    )
-    MapToolbarIconButton(
-        iconRes = OpenHikesIcons.Explore,
-        contentDescription = stringResource(R.string.map_reset_north_description),
-        testTag = OpenHikesTestTags.MAP_RESET_NORTH_BUTTON,
-        onClick = onResetNorth
-    )
-}
-
-@Composable
-private fun MapModesToolbarButton(isOpen: Boolean, onClick: () -> Unit) {
-    val label = stringResource(R.string.action_map_modes)
-    if (isOpen) {
-        FilledTonalIconButton(
-            onClick = onClick,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.MAP_MODES_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Layers),
-                contentDescription = label
-            )
-        }
-    } else {
-        IconButton(
-            onClick = onClick,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.MAP_MODES_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Layers),
-                contentDescription = label
-            )
-        }
-    }
-}
-
-@Composable
-private fun MapToolbarIconButton(
-    iconRes: Int,
-    contentDescription: String,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    IconButton(
-        onClick = onClick,
-        modifier = modifier
-            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-            .testTag(testTag)
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription
-        )
-    }
-}
-
-@Composable
-private fun RecordActionButton(onOpenRecording: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(
-        onClick = onOpenRecording,
-        modifier = modifier
-            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-            .testTag(OpenHikesTestTags.RECORD_BUTTON)
-    ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.Record),
-            contentDescription = stringResource(R.string.action_record_hike)
-        )
-    }
-}
-
-@Composable
-private fun AttributionPill(compactText: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val accessibilityText = stringResource(R.string.map_attribution_button_description, compactText)
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = PillElevation,
-        modifier = modifier
-            .defaultMinSize(minHeight = AttributionMinHeight)
-            .semantics { contentDescription = accessibilityText }
-            .testTag(OpenHikesTestTags.MAP_ATTRIBUTION)
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(
-                horizontal = AttributionInnerPaddingHorizontal,
-                vertical = AttributionInnerPaddingVertical
-            )
-        ) {
-            Text(
-                text = compactText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun MapAttributionDialog(attribution: MapAttribution, onDismiss: () -> Unit, onOpenUrl: (String) -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(OpenHikesTestTags.MAP_ATTRIBUTION_DIALOG),
-        title = { Text(text = stringResource(R.string.map_attribution_dialog_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(DialogSpacing)) {
-                attribution.credits.forEachIndexed { index, credit ->
-                    if (index > 0) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                    AttributionCreditRow(credit = credit, onOpenUrl = onOpenUrl)
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.defaultMinSize(minHeight = TouchTargetMinSize)
-            ) {
-                Text(text = stringResource(R.string.map_attribution_dialog_close))
-            }
-        }
-    )
-}
-
-@Composable
-private fun AttributionCreditRow(credit: MapAttributionCredit, onOpenUrl: (String) -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = DialogRowMinHeight)
-            .clickable(role = Role.Button) { onOpenUrl(credit.url) }
-            .semantics(mergeDescendants = true) {},
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = credit.plainText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = credit.url,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Icon(
-            painter = painterResource(OpenHikesIcons.OpenInNew),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(DialogIconSize)
-        )
     }
 }

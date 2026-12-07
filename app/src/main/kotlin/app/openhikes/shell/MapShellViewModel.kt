@@ -12,6 +12,7 @@ import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingController
@@ -159,6 +160,7 @@ class MapShellViewModel internal constructor(
     private val mapProviderKeys: MapProviderKeys,
     private val weatherRepository: WeatherRepository,
     private val locationFeed: LocationFeed,
+    hikerPositionFeed: HikerPositionFeed,
     private val clock: OpenHikesClock,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
@@ -186,6 +188,7 @@ class MapShellViewModel internal constructor(
         mapProviderKeys: MapProviderKeys,
         weatherRepository: WeatherRepository,
         locationFeed: LocationFeed,
+        hikerPositionFeed: HikerPositionFeed,
         clock: OpenHikesClock,
         launchConfigHolder: LaunchConfigHolder,
         trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator,
@@ -211,6 +214,7 @@ class MapShellViewModel internal constructor(
         mapProviderKeys = mapProviderKeys,
         weatherRepository = weatherRepository,
         locationFeed = locationFeed,
+        hikerPositionFeed = hikerPositionFeed,
         clock = clock,
         launchConfigHolder = launchConfigHolder,
         defaultDispatcher = defaultDispatcher,
@@ -223,6 +227,12 @@ class MapShellViewModel internal constructor(
     private val activityCapsuleCoordinator = MapActivityCapsuleCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
+        scope = viewModelScope
+    )
+    private val myLocationCoordinator = MyLocationCoordinator(
+        hikerPositionFeed = hikerPositionFeed,
+        locationFeed = locationFeed,
+        pendingCameraCommand = mapClaimCoordinator.pendingCameraCommand,
         scope = viewModelScope
     )
     private val cameraStateFlow = MutableStateFlow(
@@ -243,6 +253,14 @@ class MapShellViewModel internal constructor(
 
     val initialCameraState: MapCameraState = cameraStateFlow.value
     val latestCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
+    val isMapRotated: StateFlow<Boolean> = cameraStateFlow
+        .map { it.isRotatedOrTilted }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = cameraStateFlow.value.isRotatedOrTilted
+        )
     val searchQuery: StateFlow<String> = searchQueryState.asStateFlow()
     val openHikeFromMapRequest: StateFlow<Pair<Int, HikeId>?> = openHikeFromMapRequestState.asStateFlow()
     val pendingCameraCommand: StateFlow<MapCameraCommand?> = mapClaimCoordinator.pendingCameraCommand
@@ -360,6 +378,8 @@ class MapShellViewModel internal constructor(
             initialValue = recordingController.state.value.isActive
         )
     val weatherBadgeState: StateFlow<WeatherBadgeState> = weatherRepository.badgeState
+    val myLocationPermissionRequest: StateFlow<Long?> = myLocationCoordinator.permissionRequest
+    val showMyLocationDeniedNotice: StateFlow<Boolean> = myLocationCoordinator.showDeniedNotice
     val firstRunTipsState: StateFlow<FirstRunTipsState> = firstRunTipsRepository.state
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
@@ -845,9 +865,47 @@ class MapShellViewModel internal constructor(
             trailPhotosOverlayState = trailPhotosOverlay,
             trailPhotosHandlerProvider = ::trailPhotosHandler,
             communityOverlayState = communityOverlay,
-            communityHandlerProvider = ::communityHandler
+            communityHandlerProvider = ::communityHandler,
+            hikerPositionState = myLocationCoordinator.hikerPosition,
+            hikerTrackingModeState = myLocationCoordinator.trackingMode
         )
     }
+
+    internal fun createMyLocationChrome(): MapMyLocationChromeState = MapMyLocationChromeState(
+        trackingModeFlow = myLocationCoordinator.trackingMode,
+        onTap = myLocationCoordinator::onButtonTap
+    )
+
+    internal fun createMyLocationPermissionCallbacks(): MyLocationPermissionCallbacks = MyLocationPermissionCallbacks(
+        onPromptShown = myLocationCoordinator::onPermissionPromptShown,
+        onResult = myLocationCoordinator::onPermissionResult,
+        onDismissDeniedNotice = myLocationCoordinator::onDismissDeniedNotice
+    )
+
+    fun onUserCameraGesture() {
+        myLocationCoordinator.onUserCameraGesture()
+    }
+
+    internal fun createCameraChrome(): MapCameraChromeState = MapCameraChromeState(
+        isRotatedFlow = isMapRotated,
+        onZoomIn = ::onZoomIn,
+        onZoomOut = ::onZoomOut,
+        onResetNorth = ::onResetNorth
+    )
+
+    internal fun createCameraActions(): ShellMapCameraActions = ShellMapCameraActions(
+        onCameraChanged = ::onCameraChanged,
+        onMapTap = ::onMapTap,
+        onCameraCommandHandled = ::onCameraCommandHandled,
+        onUserCameraGesture = ::onUserCameraGesture
+    )
+
+    internal fun createAttributionActions(onOpenUrl: (String) -> Unit): ShellAttributionActions =
+        ShellAttributionActions(
+            onOpenAttributionDialog = ::onOpenAttributionDialog,
+            onDismissAttributionDialog = ::onDismissAttributionDialog,
+            onOpenUrl = onOpenUrl
+        )
 
     internal fun createPlacesRuntime(
         searchAreaPill: MapSearchAreaPillState?,

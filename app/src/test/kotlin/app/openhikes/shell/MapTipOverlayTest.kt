@@ -30,7 +30,6 @@ import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.WeatherTestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
-import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.junit.Rule
@@ -102,7 +101,7 @@ class MapTipOverlayTest {
     }
 
     @Test
-    fun recordTipPointsAtRecordAndClearsWeatherBadge() {
+    fun recordTipPointsAtRecordButtonAndLiftsAttributionInsteadOfCoveringIt() {
         val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
         val weatherFlow = MutableStateFlow<WeatherBadgeState>(
             WeatherBadgeState.Reading(
@@ -131,18 +130,44 @@ class MapTipOverlayTest {
         val recordBounds = composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val makeTrailBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+        val attributionBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
 
-        assertThat(tipBounds.left).isAtLeast(weatherBounds.right)
-        assertThat(tipBounds.top).isLessThan(makeTrailBounds.top)
-
+        // The card rests on the Record button's baseline with its pointer level with the
+        // middle of the button, and stops short of the button itself.
         val recordCenterY = (recordBounds.top.value + recordBounds.bottom.value) / 2f
+        assertThat(tipBounds.bottom.value).isWithin(1f).of(recordBounds.bottom.value)
+        assertThat(tipBounds.bottom.value - RECORD_POINTER_CENTER_ABOVE_CARD_BOTTOM).isWithin(1f).of(recordCenterY)
+        assertThat(tipBounds.right.value).isAtMost(recordBounds.left.value)
+
+        // The tip pushes the attribution pill up and stays clear of the weather badge.
+        assertThat(attributionBounds.bottom.value).isAtMost(tipBounds.top.value)
+        assertThat(tipBounds.top.value).isAtLeast(weatherBounds.bottom.value)
+    }
+
+    @Test
+    fun makeTrailTipPointsAtTheToolbarButtonOnceTheRecordTipIsRetired() {
+        val tipsFlow = MutableStateFlow(
+            freshEmptyLibraryTipsState().copy(retiredTips = setOf(FirstRunTip.RECORD_HIKE))
+        )
+
+        composeRule.setContent {
+            TipControlsHost(width = 411.dp, height = 891.dp, tipsFlow = tipsFlow)
+        }
+        composeRule.waitForIdle()
+
+        val tipBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val makeTrailBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
         val makeTrailCenterY = (makeTrailBounds.top.value + makeTrailBounds.bottom.value) / 2f
-        val expectedPointerCenterY = tipBounds.top.value + 32f
-        assertThat(abs(expectedPointerCenterY - recordCenterY))
-            .isLessThan(abs(expectedPointerCenterY - makeTrailCenterY))
+
+        assertThat(tipBounds.right.value).isAtMost(makeTrailBounds.left.value)
+        assertThat(makeTrailCenterY).isAtLeast(tipBounds.top.value)
+        assertThat(makeTrailCenterY).isAtMost(tipBounds.bottom.value)
     }
 
     @Test
@@ -177,6 +202,10 @@ class MapTipOverlayTest {
         assertThat(titleBounds.right - titleBounds.left).isGreaterThan(80.dp)
     }
 
+    private companion object {
+        const val RECORD_POINTER_CENTER_ABOVE_CARD_BOTTOM = 28f
+    }
+
     private fun freshEmptyLibraryTipsState() = FirstRunTipsState(
         isEnabled = true,
         audience = CreationTipsAudience(library = CreationTipsAudience.LibraryStatus.EMPTY)
@@ -206,9 +235,6 @@ class MapTipOverlayTest {
                     weatherChrome = weatherChrome,
                     tipChrome = MapTipChromeState(tipsStateFlow = tipsFlow),
                     onOpenMapModes = {},
-                    onZoomIn = {},
-                    onZoomOut = {},
-                    onResetNorth = {},
                     onOpenAttributionDialog = {},
                     onDismissAttributionDialog = {},
                     onOpenUrl = {}
