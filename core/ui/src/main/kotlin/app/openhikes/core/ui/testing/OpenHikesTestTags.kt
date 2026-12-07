@@ -427,6 +427,8 @@ object OpenHikesTestTags {
     const val WEATHER_DETAIL_AGE = "weather-detail-age"
     const val WEATHER_ATTRIBUTION = "weather-attribution"
     const val WEATHER_LEGAL_LINK = "weather-legal-link"
+    const val WIDGET_CONFIG_SCREEN = "widget-config-screen"
+    const val WIDGET_CONFIG_SELECTED_TRAIL = "widget-config-selected-trail"
 
     fun communityPhotoTile(index: Int): String = "community-photo-$index"
 
@@ -515,4 +517,6 @@ object OpenHikesTestTags {
     fun firstRunTip(tipId: String): String = "first-run-tip-$tipId"
 
     fun firstRunTipClose(tipId: String): String = "first-run-tip-close-$tipId"
+
+    fun widgetConfigHikeOption(hikeId: String): String = "widget-config-hike-$hikeId"
 }

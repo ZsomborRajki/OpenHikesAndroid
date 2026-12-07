@@ -207,6 +207,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
 internal data class ShellExternalNavRequests(
     val openRecordingRequestCount: Int = 0,
     val openWalkHikeRequest: Pair<Int, HikeId>? = null,
+    val openWalkConflictRequestCount: Int = 0,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
@@ -237,6 +238,11 @@ internal fun rememberShellNavigationHost(
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
     val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet)
+    LaunchedEffect(externalRequests.openWalkConflictRequestCount) {
+        if (externalRequests.openWalkConflictRequestCount > 0 && isWalkActive && !isRecordingActive) {
+            onRequestEndWalkForRecording()
+        }
+    }
     val actions = rememberShellNavActions(
         controllers = controllers,
         searchQuery = searchQueryState.value,

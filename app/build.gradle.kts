@@ -88,6 +88,8 @@ dependencies {
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
@@ -106,6 +108,8 @@ dependencies {
 
     testImplementation(projects.core.testing)
     testImplementation(projects.core.testingAndroid)
+    testImplementation(libs.androidx.glance.testing)
+    testImplementation(libs.androidx.glance.appwidget.testing)
     testImplementation(libs.robolectric)
     androidTestImplementation(projects.core.testingAndroid)
 }

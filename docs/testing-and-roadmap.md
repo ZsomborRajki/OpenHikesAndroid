@@ -721,3 +721,45 @@ GitHub issues once created.)*
       hint) — verified with Tier 1/2 unit tests, Robolectric E2E journey
       (`FirstRunTipsJourneyTest`), and Compose screenshot tests
       (`FirstRunTipsScreenshotTest`).
+25. **Phase 24 — Home Screen Trail Widget & Quick Settings Tile (Slice 24):**
+    - Pure-JVM widget & control domain in `:core:model` & `:core:common`:
+      pause-boundary-preserving `TrailWidgetLineDecimator` (prioritizing longest
+      paused leg ends within the point budget), `SharedTrailSnapshot`,
+      `SharedRecordingSnapshot`, `SharedWeatherReading` (canonical Celsius,
+      3-hour expiry, subject-matched to `Hiker` / `Trail(hikeId)` / `Place`),
+      `TrailWidgetPolicy` (recording always outranks selected & pinned trails;
+      pinned widgets never fall back to the selected trail; ordered metric
+      candidates with compact/medium/large limits), `TrailWidgetDeepLink`
+      (`openhikes://hike/<id>`, `recording`, `recording/start`,
+      `recording/stop`), antimeridian-safe `TrailWidgetProjection`,
+      `HikeRecordingControlState` / `QuickSettingsToggleOutcome`, and strict
+      schema-v1 `WidgetSnapshotCodec`.
+    - Atomic SHA-256-keyed device-local `FileWidgetSnapshotStore` under
+      `noBackupFilesDir/widget/`, `WidgetUpdateDispatcher`, and
+      `WidgetWeatherPublisher` (conflated non-loading publishing into
+      `DefaultWeatherRepository`, keeping the corner during `Loading`, clearing
+      on `Unavailable`/`Idle`, and scheduling expiry refreshes) in `:core:data`;
+      `FakeWidgetSnapshotStore` & `FakeWidgetUpdateDispatcher` in
+      `:core:testing-android`.
+    - Live snapshot publishers & single-authority Quick Settings control in
+      `:core:location` & `:feature:recording`: `RecordingWidgetSync` (start,
+      first point, 15 m throttled trace updates, pause/resume, fail, clear),
+      `TrailWalkWidgetSync` (45 s throttled + lifecycle walk progress & live fix
+      with recording-gated redraws), `QuickSettingsRecordingCoordinator`
+      (settling cold recovery, foreground permission handoff, walk-end
+      confirmation handoff, direct save for walked recordings, silent discard
+      for empty recordings, and foreground keepsakes discard prompt), and
+      `RecordingEntryCoordinator` stop-prompt handoff into `RecordingViewModel`.
+    - Shared `TrailWidgetFormatter` (delegating to `HikeMetricsFormatter` &
+      `WeatherReadingFormatter` without repeating distance in TalkBack speech)
+      and `WIDGET_CONFIG_*` tags in `:core:ui`.
+    - Native Jetpack Glance `TrailGlanceWidget` / `TrailGlanceWidgetReceiver`,
+      anti-aliased topographic-grid `TrailWidgetBitmapRenderer`, reconfigurable
+      Material 3 Expressive `TrailWidgetConfigActivity`,
+      `TrailWidgetSnapshotCoordinator`, `GlanceWidgetUpdateDispatcher` +
+      WorkManager `TrailWidgetExpiryWorker`, `openhikes://` & walk-conflict
+      intent routing across `MainActivity` / `OpenHikesApp`, and
+      `HikeRecordingTileService` Quick Settings tile in `:app` — verified with
+      Tier 1/2 unit/Glance/Tile tests, Robolectric E2E journey
+      (`TrailWidgetJourneyTest`), and Compose screenshot tests
+      (`TrailWidgetScreenshotTest`).

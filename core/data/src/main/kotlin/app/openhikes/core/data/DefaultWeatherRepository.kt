@@ -50,7 +50,8 @@ class DefaultWeatherRepository internal constructor(
     private val launchConfigHolder: LaunchConfigHolder,
     private val clock: OpenHikesClock,
     private val appScope: CoroutineScope,
-    private val policy: WeatherPollingPolicy
+    private val policy: WeatherPollingPolicy,
+    private val widgetWeatherPublisher: WidgetWeatherPublisher? = null
 ) : WeatherRepository {
     @Inject
     constructor(
@@ -60,7 +61,8 @@ class DefaultWeatherRepository internal constructor(
         alertNotifier: WeatherAlertNotifier,
         launchConfigHolder: LaunchConfigHolder,
         clock: OpenHikesClock,
-        @ApplicationScope appScope: CoroutineScope
+        @ApplicationScope appScope: CoroutineScope,
+        widgetWeatherPublisher: WidgetWeatherPublisher
     ) : this(
         readingSource = readingSource,
         placeNameSource = placeNameSource,
@@ -69,7 +71,8 @@ class DefaultWeatherRepository internal constructor(
         launchConfigHolder = launchConfigHolder,
         clock = clock,
         appScope = appScope,
-        policy = WeatherPollingPolicy.Standard
+        policy = WeatherPollingPolicy.Standard,
+        widgetWeatherPublisher = widgetWeatherPublisher
     )
 
     private data class KnownPlace(val source: WeatherSubject, val description: WeatherPlaceDescription)
@@ -98,6 +101,7 @@ class DefaultWeatherRepository internal constructor(
     private val started = AtomicBoolean(false)
     private val commands = Channel<WeatherCommand>(Channel.UNLIMITED)
     private val pendingSaves = Channel<StoredWeatherReading>(Channel.CONFLATED)
+    private val pendingWidgetStates = Channel<WeatherBadgeState>(Channel.CONFLATED)
 
     private val badgeStateFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
     private val resolvedCityNameFlow = MutableStateFlow<String?>(null)
@@ -128,9 +132,23 @@ class DefaultWeatherRepository internal constructor(
         if (!started.compareAndSet(false, true)) return
         appScope.launch {
             launch { drainPendingSaves() }
+            launch { drainPendingWidgetStates() }
             restoreAndBootstrap(this)
             for (command in commands) {
                 handleCommand(command, this)
+            }
+        }
+    }
+
+    private suspend fun drainPendingWidgetStates() {
+        val publisher = widgetWeatherPublisher ?: return
+        for (state in pendingWidgetStates) {
+            try {
+                publisher.publish(state)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+                // Keep widget weather publishing alive across transient storage failures.
             }
         }
     }
@@ -504,6 +522,9 @@ class DefaultWeatherRepository internal constructor(
     private fun publish(next: WeatherBadgeState) {
         badgeStateFlow.value = next
         syncPlaceFlows()
+        if (next !is WeatherBadgeState.Loading) {
+            pendingWidgetStates.trySend(next)
+        }
     }
 
     private fun syncPlaceFlows() {

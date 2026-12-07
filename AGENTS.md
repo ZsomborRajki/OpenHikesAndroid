@@ -17,31 +17,39 @@ Supporting reference docs:
   pyramid, porting `OpenHikesUITests` fixtures/tags, static analysis wiring, and
   Phase 0–4 bootstrap roadmap.
 
-> **Repository status:** Phase 23 complete (First-Run Contextual Tips: pure-JVM
-> `FirstRunTip`, `FirstRunTipQueue`, `FirstRunTipsState`,
-> `FirstRunTipsStorageSnapshot`, `TipLaunch`, `CreationTipsAudience` retiring
-> hike-creation tips for existing hikers while preserving the sibling tip for
-> new hikers who start their first hike from the map toolbar, and
-> `MapTipPlacement` in `:core:model`; `LaunchConfig.showsTips` / debug
-> `ui_test_tips` override in `:core:common` & `:app`; device-local Proto
-> DataStore `FirstRunTipsStore` in `noBackupFilesDir/datastore/first_run_tips.pb`
-> disabling tips on store read failure in `:core:datastore`; serialized FIFO
-> `DefaultFirstRunTipsRepository` in `:core:data` & `FakeFirstRunTipsRepository`
-> in `:core:testing-android`; Material Symbols `TouchApp` / `AltRoute` in
-> `:core:designsystem` and shared Material 3 Expressive `FirstRunTipCard` /
-> `FirstRunTipPresentation` + `MAP_TIP` / `firstRunTip*` tags in `:core:ui`;
-> wired across `:app` (`MapTipOverlaySlot` speech-bubble overlays beside Record,
-> Make a Trail, and under Search This Area + inline `CommunityTabTipSlot`),
-> `:feature:recording` (`ADD_PLACE` gated on first GPS fix), `:feature:places`
-> (`PLACES_NEARBY` retiring `ADD_PLACE`), `:feature:map` (standalone
-> `OFFLINE_MAPS`), and `:feature:trailmaker` (`MAKER_MAP_STOPS` &
-> `MAKER_ROUTE_CHOICE` replacing the always-on gesture hint) — verified with
-> Tier 1/2 unit tests (`FirstRunTipsModelsTest`, `TipLaunchTest`,
-> `CreationTipsAudienceTest`, `MapTipPlacementTest`, `FirstRunTipsStoreTest`,
-> `DefaultFirstRunTipsRepositoryTest`, `FirstRunTipCardTest`), Robolectric E2E
-> journey (`FirstRunTipsJourneyTest`), and 5 Compose screenshot goldens across
-> light/dark, landscape side panel, inline cards, and 200% font scale).
-> Phases 0–23 are complete.
+> **Repository status:** Phase 24 complete (Home Screen Trail Widget & Quick
+> Settings Tile: pure-JVM `TrailWidgetLineDecimator` keeping longest paused leg
+> ends, `SharedTrailSnapshot` / `SharedRecordingSnapshot` /
+> `SharedWeatherReading` with 3-hour expiry & subject matching,
+> `TrailWidgetPolicy` & `TrailWidgetDeepLink` where recording always outranks
+> trail following and pinned widgets never fall back to selected trails,
+> antimeridian-safe `TrailWidgetProjection`, and `HikeRecordingControlState` /
+> `QuickSettingsToggleOutcome` in `:core:model`; strict schema-v1
+> `WidgetSnapshotCodec` in `:core:common`; atomic SHA-256-keyed
+> `FileWidgetSnapshotStore` in `noBackupFilesDir/widget/`,
+> `WidgetUpdateDispatcher`, and `WidgetWeatherPublisher` wired into
+> `DefaultWeatherRepository` in `:core:data`; `RecordingWidgetSync`,
+> `TrailWalkWidgetSync`, `QuickSettingsRecordingCoordinator`, and
+> `RecordingEntryCoordinator` stop-prompt handoff across `:core:location`,
+> `:feature:recording`, and `:core:testing-android`; shared
+> `TrailWidgetFormatter` (delegating to `HikeMetricsFormatter` /
+> `WeatherReadingFormatter` with TalkBack speech avoiding distance repeats) &
+> `WIDGET_CONFIG_*` tags in `:core:ui`; Jetpack Glance `TrailGlanceWidget` /
+> `TrailGlanceWidgetReceiver`, `TrailWidgetBitmapRenderer`, reconfigurable
+> `TrailWidgetConfigActivity`, `TrailWidgetSnapshotCoordinator`,
+> `GlanceWidgetUpdateDispatcher` + WorkManager `TrailWidgetExpiryWorker`,
+> `openhikes://` deep-link + walk-conflict intent routing in `MainActivity` /
+> `OpenHikesApp`, and `HikeRecordingTileService` Quick Settings tile in `:app`
+> — verified with Tier 1/2 unit tests (`TrailWidgetDecimationTest`,
+> `WidgetSnapshotsTest`, `TrailWidgetPolicyTest`, `TrailWidgetProjectionTest`,
+> `HikeRecordingControlStateTest`, `WidgetSnapshotCodecTest`,
+> `FileWidgetSnapshotStoreTest`, `WidgetWeatherPublisherTest`,
+> `QuickSettingsRecordingCoordinatorTest`, `RecordingAndWalkWidgetSyncTest`,
+> `TrailWidgetFormatterTest`, `TrailWidgetBitmapRendererTest`,
+> `TrailGlanceWidgetTest`, `HikeRecordingTileServiceTest`), Robolectric E2E
+> journey (`TrailWidgetJourneyTest`), and 5 Compose screenshot goldens across
+> compact/medium, light/dark, active/paused recording, and 200% font scale).
+> Phases 0–24 are complete.
 
 ---
 

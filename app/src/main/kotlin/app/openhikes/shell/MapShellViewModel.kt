@@ -94,6 +94,7 @@ import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -137,7 +138,7 @@ data class MapChromeUiState(
 @Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class MapShellViewModel @Inject constructor(
+class MapShellViewModel internal constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val hikeRepository: HikeRepository,
     private val offlineCountryRepository: OfflineCountryRepository,
@@ -160,8 +161,61 @@ class MapShellViewModel @Inject constructor(
     private val locationFeed: LocationFeed,
     private val clock: OpenHikesClock,
     private val launchConfigHolder: LaunchConfigHolder,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null
 ) : ViewModel() {
+    @Inject
+    constructor(
+        userSettingsRepository: UserSettingsRepository,
+        hikeRepository: HikeRepository,
+        offlineCountryRepository: OfflineCountryRepository,
+        firstRunTipsRepository: FirstRunTipsRepository,
+        mapClaimCoordinator: MapClaimCoordinator,
+        recordingController: RecordingController,
+        trailWalkController: TrailWalkController,
+        routeHighlightState: RouteHighlightState,
+        walkOverlayState: WalkOverlayState,
+        routeEditOverlayState: RouteEditOverlayState,
+        trailDraftOverlayState: TrailDraftOverlayState,
+        mapCameraTracker: MapCameraTracker,
+        trailPlacesOverlayState: TrailPlacesOverlayState,
+        trailPhotosOverlayState: TrailPhotosOverlayState,
+        communityOverlayState: CommunityOverlayState,
+        photoCaptureController: PhotoCaptureController,
+        trailGraphProvider: TrailGraphProvider,
+        mapProviderKeys: MapProviderKeys,
+        weatherRepository: WeatherRepository,
+        locationFeed: LocationFeed,
+        clock: OpenHikesClock,
+        launchConfigHolder: LaunchConfigHolder,
+        trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator,
+        @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    ) : this(
+        userSettingsRepository = userSettingsRepository,
+        hikeRepository = hikeRepository,
+        offlineCountryRepository = offlineCountryRepository,
+        firstRunTipsRepository = firstRunTipsRepository,
+        mapClaimCoordinator = mapClaimCoordinator,
+        recordingController = recordingController,
+        trailWalkController = trailWalkController,
+        routeHighlightState = routeHighlightState,
+        walkOverlayState = walkOverlayState,
+        routeEditOverlayState = routeEditOverlayState,
+        trailDraftOverlayState = trailDraftOverlayState,
+        mapCameraTracker = mapCameraTracker,
+        trailPlacesOverlayState = trailPlacesOverlayState,
+        trailPhotosOverlayState = trailPhotosOverlayState,
+        communityOverlayState = communityOverlayState,
+        photoCaptureController = photoCaptureController,
+        trailGraphProvider = trailGraphProvider,
+        mapProviderKeys = mapProviderKeys,
+        weatherRepository = weatherRepository,
+        locationFeed = locationFeed,
+        clock = clock,
+        launchConfigHolder = launchConfigHolder,
+        defaultDispatcher = defaultDispatcher,
+        trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?
+    )
     private val showAttributionDialog = MutableStateFlow(false)
     private val showEndWalkForRecordingDialogState = MutableStateFlow(false)
     private val searchQueryState = MutableStateFlow("")
@@ -331,6 +385,21 @@ class MapShellViewModel @Inject constructor(
             offlineCountryRepository.start()
         }
         startWeatherCoordination()
+        startWidgetSelectionSync()
+    }
+
+    private fun startWidgetSelectionSync() {
+        val coordinator = trailWidgetSnapshotCoordinator ?: return
+        coordinator.start()
+        viewModelScope.launch {
+            mapClaimCoordinator.activeClaim
+                .map { it?.selectedHikeId }
+                .filterNotNull()
+                .distinctUntilChanged()
+                .collect { hikeId ->
+                    coordinator.onHikeSelected(hikeId)
+                }
+        }
     }
 
     fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()

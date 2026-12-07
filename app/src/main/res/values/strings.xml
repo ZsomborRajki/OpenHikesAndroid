@@ -59,4 +59,21 @@
     <string name="activity_capsule_walk_paused">Hike Paused</string>
     <string name="activity_capsule_figures_pair">%1$s · %2$s</string>
     <string name="activity_capsule_spoken_figures_pair">%1$s, %2$s</string>
+    <string name="trail_widget_name">Trail</string>
+    <string name="trail_widget_description">Shows your selected trail or a hike currently being recorded.</string>
+    <string name="trail_widget_empty_prompt">Select a trail in OpenHikes</string>
+    <string name="trail_widget_pinned_missing">Trail unavailable — tap to open OpenHikes</string>
+    <string name="trail_widget_config_title">Trail Widget</string>
+    <string name="trail_widget_config_close_description">Close</string>
+    <string name="trail_widget_config_selected_title">Selected Trail</string>
+    <string name="trail_widget_config_selected_summary">Follows whichever hike is open in OpenHikes</string>
+    <string name="trail_widget_config_pin_heading">Pin a Specific Hike</string>
+    <string name="trail_widget_config_selected_badge">Selected</string>
+    <string name="qs_tile_start_hike">Start Hike</string>
+    <string name="qs_tile_stop_hike">Stop Hike</string>
+    <string name="qs_tile_finishing">Finishing…</string>
+    <string name="qs_tile_subtitle_recording">Recording</string>
+    <string name="qs_tile_subtitle_paused">Paused</string>
+    <string name="qs_tile_stop_recording_description">Stop recording hike</string>
+    <string name="qs_tile_stop_paused_description">Stop paused hike recording</string>
 </resources>

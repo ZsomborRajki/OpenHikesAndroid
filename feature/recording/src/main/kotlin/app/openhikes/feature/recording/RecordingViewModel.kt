@@ -186,8 +186,25 @@ class RecordingViewModel @Inject constructor(
         observeCompletedSaves()
         observeRecordingKeepsakes()
         observePhotoCaptureSubject()
-        if (recordingEntryCoordinator.consumeAutoStart() && !initialState.isActive) {
-            dispatchStart()
+        observeEntryRequests(recordingEntryCoordinator)
+    }
+
+    private fun observeEntryRequests(recordingEntryCoordinator: RecordingEntryCoordinator) {
+        viewModelScope.launch {
+            recordingEntryCoordinator.pendingAutoStart.collect { requested ->
+                if (requested && recordingEntryCoordinator.consumeAutoStart()) {
+                    if (!recordingController.state.value.isActive) {
+                        dispatchStart()
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            recordingEntryCoordinator.pendingStopPrompt.collect { requested ->
+                if (requested && recordingEntryCoordinator.consumeStopPrompt()) {
+                    handleStopRequested()
+                }
+            }
         }
     }
 
