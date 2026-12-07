@@ -10,6 +10,10 @@ import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -20,6 +24,12 @@ import kotlinx.coroutines.withContext
  */
 @Suppress("TooManyFunctions")
 interface WidgetSnapshotStore {
+    /**
+     * Monotonic in-process revision bumped after every snapshot write, clear, or prune so active
+     * Jetpack Glance sessions immediately reload updated snapshots without waiting for a new session.
+     */
+    val snapshotVersion: StateFlow<Long>
+
     suspend fun loadSelectedTrail(): SharedTrailSnapshot?
 
     suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot)
@@ -61,6 +71,8 @@ internal class FileWidgetSnapshotStore(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : WidgetSnapshotStore {
     private val ioMutex = Mutex()
+    private val snapshotVersionState = MutableStateFlow(0L)
+    override val snapshotVersion: StateFlow<Long> = snapshotVersionState.asStateFlow()
     private val selectedTrailFile: File get() = File(rootDir, SELECTED_TRAIL_FILE)
     private val recordingFile: File get() = File(rootDir, RECORDING_FILE)
     private val weatherFile: File get() = File(rootDir, WEATHER_FILE)
@@ -75,13 +87,14 @@ internal class FileWidgetSnapshotStore(
     override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = withContext(ioDispatcher) {
         ioMutex.withLock {
             writeAtomic(selectedTrailFile, WidgetSnapshotCodec.encodeTrail(snapshot))
+            bumpVersion()
         }
     }
 
     override suspend fun clearSelectedTrail() = withContext(ioDispatcher) {
         ioMutex.withLock {
             selectedTrailFile.delete()
-            Unit
+            bumpVersion()
         }
     }
 
@@ -95,13 +108,14 @@ internal class FileWidgetSnapshotStore(
     override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) = withContext(ioDispatcher) {
         ioMutex.withLock {
             writeAtomic(pinnedFileFor(snapshot.hikeId), WidgetSnapshotCodec.encodeTrail(snapshot))
+            bumpVersion()
         }
     }
 
     override suspend fun removePinnedTrail(hikeId: HikeId) = withContext(ioDispatcher) {
         ioMutex.withLock {
             pinnedFileFor(hikeId).delete()
-            Unit
+            bumpVersion()
         }
     }
 
@@ -118,12 +132,18 @@ internal class FileWidgetSnapshotStore(
     override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) = withContext(ioDispatcher) {
         ioMutex.withLock {
             val files = pinnedDir.listFiles().orEmpty()
+            var removedAny = false
             for (file in files) {
                 if (!file.isFile || !file.name.endsWith(JSON_SUFFIX)) continue
                 val decoded = readTextOrNull(file)?.let(WidgetSnapshotCodec::decodeTrail)
                 if (decoded == null || decoded.hikeId !in validHikeIds) {
-                    file.delete()
+                    if (file.delete()) {
+                        removedAny = true
+                    }
                 }
+            }
+            if (removedAny) {
+                bumpVersion()
             }
         }
     }
@@ -137,6 +157,7 @@ internal class FileWidgetSnapshotStore(
     override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) = withContext(ioDispatcher) {
         ioMutex.withLock {
             writeAtomic(recordingFile, WidgetSnapshotCodec.encodeRecording(snapshot))
+            bumpVersion()
         }
     }
 
@@ -147,7 +168,7 @@ internal class FileWidgetSnapshotStore(
                 if (current != null && current.sessionId != sessionId) return@withLock
             }
             recordingFile.delete()
-            Unit
+            bumpVersion()
         }
     }
 
@@ -160,14 +181,19 @@ internal class FileWidgetSnapshotStore(
     override suspend fun saveWeather(reading: SharedWeatherReading) = withContext(ioDispatcher) {
         ioMutex.withLock {
             writeAtomic(weatherFile, WidgetSnapshotCodec.encodeWeather(reading))
+            bumpVersion()
         }
     }
 
     override suspend fun clearWeather() = withContext(ioDispatcher) {
         ioMutex.withLock {
             weatherFile.delete()
-            Unit
+            bumpVersion()
         }
+    }
+
+    private fun bumpVersion() {
+        snapshotVersionState.update { it + 1L }
     }
 
     private fun pinnedFileFor(hikeId: HikeId): File = File(pinnedDir, "pinned_${sha256Hex(hikeId.value)}$JSON_SUFFIX")

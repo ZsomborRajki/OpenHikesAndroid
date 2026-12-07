@@ -28,7 +28,27 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+/**
+ * In-process monotonic refresh signal observed inside active [TrailGlanceWidget] sessions so
+ * time-based refreshes (such as 3-hour weather expiry) and explicit update triggers re-evaluate
+ * widget policy even while Jetpack Glance reuses an existing session without rerunning `provideGlance`.
+ */
+@Singleton
+class WidgetRefreshSignal @Inject constructor() {
+    private val tickState = MutableStateFlow(0L)
+
+    val tick: StateFlow<Long> = tickState.asStateFlow()
+
+    fun bump() {
+        tickState.update { it + 1L }
+    }
+}
 
 /**
  * Production [WidgetUpdateDispatcher] driving Jetpack Glance updates, Quick Settings tile
@@ -38,11 +58,13 @@ import kotlinx.coroutines.launch
 internal class GlanceWidgetUpdateDispatcher @Inject constructor(
     @ApplicationContext private val context: Context,
     private val snapshotStore: WidgetSnapshotStore,
+    private val refreshSignal: WidgetRefreshSignal,
     private val clock: OpenHikesClock,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : WidgetUpdateDispatcher {
     override fun requestTrailWidgetUpdate() {
+        refreshSignal.bump()
         applicationScope.launch(ioDispatcher) {
             runCatching {
                 TrailGlanceWidget().updateAll(context)
@@ -93,14 +115,16 @@ internal class GlanceWidgetUpdateDispatcher @Inject constructor(
 
 /**
  * One-shot WorkManager worker scheduled at a weather reading's 3-hour expiry boundary so placed
- * home screen widgets drop stale temperatures on time.
+ * home screen widgets drop stale temperatures on time, including inside active Glance sessions.
  */
 @HiltWorker
 class TrailWidgetExpiryWorker @AssistedInject constructor(
     @Assisted appContext: Context,
-    @Assisted workerParams: WorkerParameters
+    @Assisted workerParams: WorkerParameters,
+    private val refreshSignal: WidgetRefreshSignal
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
+        refreshSignal.bump()
         runCatching { TrailGlanceWidget().updateAll(applicationContext) }
         return Result.success()
     }

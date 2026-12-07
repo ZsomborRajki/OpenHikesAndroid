@@ -3,6 +3,8 @@ package app.openhikes
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Looper
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -25,7 +27,9 @@ import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
-import app.openhikes.widget.EXTRA_QS_WALK_CONFLICT
+import app.openhikes.quicksettings.QuickSettingsCommand
+import app.openhikes.quicksettings.QuickSettingsCommandActivity
+import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import app.openhikes.widget.TrailWidgetConfigActivity
 import com.google.common.truth.Truth.assertThat
@@ -42,7 +46,9 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
@@ -75,6 +81,9 @@ class TrailWidgetJourneyTest {
     lateinit var widgetSnapshotStore: WidgetSnapshotStore
 
     @Inject
+    lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -85,6 +94,7 @@ class TrailWidgetJourneyTest {
 
     @After
     fun tearDown() = runBlocking {
+        quickSettingsCommandRelay.clear()
         trailWalkController.endWalk()
         recordingController.discard()
         widgetSnapshotStore.clearSelectedTrail()
@@ -116,8 +126,31 @@ class TrailWidgetJourneyTest {
     }
 
     @Test
-    fun stopRecordingDeepLinkOpensRecordingScreenWithSaveDialogUp() {
-        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
+    fun exportedMainActivityIgnoresUntrustedRecordingStartAndStopUrls() {
+        val coldStartAttack = buildLaunchIntent().apply {
+            action = Intent.ACTION_VIEW
+            data = Uri.parse("openhikes://recording/start")
+        }
+        ActivityScenario.launch<MainActivity>(coldStartAttack).use { scenario ->
+            composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
+            assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+
+            // Even with an active empty recording, an exported openhikes://recording/stop URL cannot discard it.
+            runBlocking { recordingController.start() }
+            assertThat(recordingController.state.value.isActive).isTrue()
+            val stopAttack = Intent(coldStartAttack).apply {
+                putExtra(EXTRA_WIDGET_DEEP_LINK, "openhikes://recording/stop")
+            }
+            scenario.onActivity { activity -> activity.deliverNewIntent(stopAttack) }
+            composeRule.mainClock.advanceTimeByFrame()
+            assertThat(recordingController.state.value.isActive).isTrue()
+            runBlocking { recordingController.discard() }
+        }
+    }
+
+    @Test
+    fun trustedQuickSettingsStopCommandOpensRecordingScreenWithSaveDialogUp() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             runBlocking {
                 recordingController.start()
                 locationFeed.emitFix(
@@ -146,10 +179,8 @@ class TrailWidgetJourneyTest {
             }
             composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
 
-            val stopIntent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
-                putExtra(EXTRA_WIDGET_DEEP_LINK, TrailWidgetDeepLink.stopRecordingUri())
-            }
-            scenario.onActivity { activity -> activity.deliverNewIntent(stopIntent) }
+            // Launch non-exported trampoline Activity just like the Quick Settings PendingIntent does.
+            launchQuickSettingsTrampoline(QuickSettingsCommand.STOP_DISCARD_PROMPT)
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG),
@@ -161,17 +192,29 @@ class TrailWidgetJourneyTest {
     }
 
     @Test
-    fun quickSettingsWalkConflictOpensWalkConfirmationDialog() {
-        ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use { scenario ->
+    fun trustedQuickSettingsStartCommandStartsRecordingOnceMainActivityIsResumed() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
+            launchQuickSettingsTrampoline(QuickSettingsCommand.START_RECORDING)
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.state.value.isCapturingFixes }
+            assertThat(recordingController.state.value.isActive).isTrue()
+        }
+    }
+
+    @Test
+    fun trustedQuickSettingsStartAndWalkConflictCommandsWorkInResumedForegroundActivity() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use {
             composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
             val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
             runBlocking { trailWalkController.startByHand(seededId) }
             composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { trailWalkController.sessionState.value.isWalkActive }
 
-            val conflictIntent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
-                putExtra(EXTRA_QS_WALK_CONFLICT, true)
-            }
-            scenario.onActivity { activity -> activity.deliverNewIntent(conflictIntent) }
+            launchQuickSettingsTrampoline(QuickSettingsCommand.WALK_END_CONFLICT)
 
             composeRule.waitUntilAtLeastOneExists(hasText("End active hike to record?"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNode(hasText("End active hike to record?")).assertIsDisplayed()
@@ -180,7 +223,6 @@ class TrailWidgetJourneyTest {
 
     @Test
     fun widgetConfigActivityPinsSelectedHikeIntoWidgetSnapshotStore() {
-        // Seed a hike through MainActivity launch harness, then launch TrailWidgetConfigActivity.
         val seededId = ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use {
             composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
             runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
@@ -206,6 +248,20 @@ class TrailWidgetJourneyTest {
             assertThat(pinned?.hikeId).isEqualTo(seededId)
             assertThat(pinned?.polyline).isNotEmpty()
         }
+    }
+
+    private fun launchQuickSettingsTrampoline(command: QuickSettingsCommand) {
+        val trampolineIntent = QuickSettingsCommandActivity.createIntent(
+            ApplicationProvider.getApplicationContext(),
+            command
+        )
+        val controller = Robolectric.buildActivity(QuickSettingsCommandActivity::class.java, trampolineIntent).create()
+        val activity = controller.get()
+        assertThat(activity.isFinishing).isTrue()
+        assertThat(Shadows.shadowOf(activity).nextStartedActivity?.component?.className)
+            .isEqualTo(MainActivity::class.java.name)
+        controller.destroy()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 
     private fun buildLaunchIntent(seedFixture: Boolean = false): Intent {

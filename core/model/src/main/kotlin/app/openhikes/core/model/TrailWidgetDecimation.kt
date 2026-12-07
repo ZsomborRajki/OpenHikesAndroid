@@ -75,11 +75,16 @@ object TrailWidgetLineDecimator {
             pausedLegs = orderedPausedLegs,
             pauseEndBudget = pauseEndBudget
         )
-        val pausedLegSet = runs.pausedLegs.toHashSet()
+        val pausedLegs = runs.pausedLegs
         val pauseIndices = ArrayList<Int>()
+        var pauseCursor = 0
         for (position in 1 until kept.size) {
-            val previousOriginal = kept[position - 1]
-            if (kept[position] == previousOriginal + 1 && previousOriginal in pausedLegSet) {
+            val prevOriginal = kept[position - 1]
+            val currOriginal = kept[position]
+            while (pauseCursor < pausedLegs.size && pausedLegs[pauseCursor] < prevOriginal) {
+                pauseCursor += 1
+            }
+            if (pauseCursor < pausedLegs.size && pausedLegs[pauseCursor] < currOriginal) {
                 pauseIndices.add(position)
             }
         }

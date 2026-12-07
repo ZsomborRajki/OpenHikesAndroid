@@ -4,6 +4,7 @@ import android.app.ForegroundServiceStartNotAllowedException
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
 import app.openhikes.core.model.HikeReminderKind
@@ -611,6 +612,28 @@ class DefaultRecordingControllerTest {
             assertThat(harness.controller.suggestedTitleForSession(secondSessionId)).isNotNull()
             assertThat(harness.controller.discardSession(secondSessionId)).isTrue()
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun discardSessionIfEmptyRefusesDiscardWhenSecondFixMakesRouteSaveable() = runTest {
+        val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
+        try {
+            harness.controller.start()
+            val sessionId = checkNotNull(harness.controller.state.value.sessionId)
+            harness.locationFeed.emitFix(fixAt(0L, 47.71842, clock = harness.clock))
+            assertThat(harness.controller.settledStopDecision(sessionId)?.step).isEqualTo(RecordingStopStep.END_EMPTY)
+
+            // A second GPS fix arrives before the empty-discard call acquires the engine lock.
+            harness.clock.advanceBy(Duration.ofSeconds(10))
+            harness.locationFeed.emitFix(fixAt(0L, 47.71900, clock = harness.clock))
+
+            val result = harness.controller.discardSessionIfEmpty(sessionId)
+            assertThat(result).isEqualTo(EmptySessionDiscardResult.NotEmpty(RecordingStopStep.ASK_NAME))
+            assertThat(harness.controller.state.value.isActive).isTrue()
+            assertThat(harness.controller.state.value.sessionId).isEqualTo(sessionId)
         } finally {
             harness.scope.cancel()
         }

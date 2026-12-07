@@ -177,16 +177,14 @@ class TrailWidgetPolicyTest {
     }
 
     @Test
-    fun deepLinkRoundTripsHikeRecordingStartAndStopAndRejectsUnknownUrls() {
+    fun deepLinkRoundTripsReadOnlyNavigationAndRejectsCommandOrUnknownUrls() {
         val hikeId = HikeId("hike-42")
         assertThat(TrailWidgetDeepLink.parse(TrailWidgetDeepLink.hikeUri(hikeId)))
             .isEqualTo(TrailWidgetDeepLink.Destination.Hike(hikeId))
         assertThat(TrailWidgetDeepLink.parse(TrailWidgetDeepLink.recordingUri()))
             .isEqualTo(TrailWidgetDeepLink.Destination.Recording)
-        assertThat(TrailWidgetDeepLink.parse(TrailWidgetDeepLink.stopRecordingUri()))
-            .isEqualTo(TrailWidgetDeepLink.Destination.StopRecording)
-        assertThat(TrailWidgetDeepLink.parse(TrailWidgetDeepLink.startRecordingUri()))
-            .isEqualTo(TrailWidgetDeepLink.Destination.StartRecording)
+        assertThat(TrailWidgetDeepLink.parse("openhikes://recording/start")).isNull()
+        assertThat(TrailWidgetDeepLink.parse("openhikes://recording/stop")).isNull()
         assertThat(TrailWidgetDeepLink.parse("https://openhikes.app/hike/42")).isNull()
         assertThat(TrailWidgetDeepLink.parse("openhikes://recording/unknown")).isNull()
         assertThat(TrailWidgetDeepLink.parse("openhikes://hike/")).isNull()

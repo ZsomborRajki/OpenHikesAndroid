@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingPhase
@@ -13,16 +14,18 @@ import javax.inject.Singleton
  * Single authority coordinating Quick Settings tile reads and start/stop actions against
  * [RecordingController] and [TrailWalkController].
  *
- * Mirrors iOS `HikeIntentCoordinator.toggleHikeRecording`:
+ * Mirrors iOS `HikeIntentCoordinator.toggleHikeRecording` with Android 16+ foreground-service
+ * eligibility safety:
  * - Settles crash recovery before checking phase on cold tile launches.
+ * - Never starts a `location` foreground service from the Quick Settings shade in the background;
+ *   always hands off to the foreground Activity (after checking for an active trail walk conflict).
  * - Never silently ends an active trail walk or discards keepsakes (photos/places) from the shade.
- * - Defers to foreground permission flow when precise location is not yet granted.
+ * - Re-verifies emptiness under the recording engine lock before silently discarding a short session.
  */
 @Singleton
 class QuickSettingsRecordingCoordinator @Inject constructor(
     private val recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
-    private val locationFeed: LocationFeed,
     private val launchConfigHolder: LaunchConfigHolder
 ) {
     fun currentControlState(storedSnapshot: SharedRecordingSnapshot?): HikeRecordingControlState {
@@ -67,26 +70,16 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun startFromTile(): QuickSettingsToggleOutcome {
+    private fun startFromTile(): QuickSettingsToggleOutcome {
         val walk = trailWalkController.sessionState.value
         return if (walk.isWalkActive) {
             QuickSettingsToggleOutcome.NeedsWalkEndConfirmation(
                 walkTitle = walk.walkedHikeTitle.ifBlank { DEFAULT_WALK_TITLE }
             )
         } else {
-            locationFeed.refreshPermissionStatus()
-            if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) {
-                QuickSettingsToggleOutcome.NeedsForegroundPermission
-            } else {
-                recordingController.start()
-                val after = recordingController.state.value
-                when {
-                    after.phase == RecordingPhase.FAILED ->
-                        QuickSettingsToggleOutcome.Failed(after.failure?.toString() ?: "Unable to start recording")
-                    after.sessionId != null && after.isCapturingFixes -> QuickSettingsToggleOutcome.Started
-                    else -> QuickSettingsToggleOutcome.BusyFinishing
-                }
-            }
+            // Android's while-in-use location FGS restrictions forbid starting RecordingForegroundService
+            // while the app has no visible foreground Activity even when fine location is granted.
+            QuickSettingsToggleOutcome.NeedsForegroundStart
         }
     }
 
@@ -94,23 +87,34 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         val decision = recordingController.settledStopDecision()
             ?: return QuickSettingsToggleOutcome.BusyFinishing
         return when (decision.step) {
-            RecordingStopStep.ASK_NAME -> {
-                val offered = recordingController.suggestedTitleForSession(decision.sessionId)
-                recordingController.stop(
-                    customName = null,
-                    offeredTitle = offered,
-                    expectedSessionId = decision.sessionId
-                ).fold(
-                    onSuccess = { hike -> QuickSettingsToggleOutcome.StoppedSaved(hike.id) },
-                    onFailure = { error -> QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike") }
+            RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
+            RecordingStopStep.END_EMPTY -> when (
+                val result = recordingController.discardSessionIfEmpty(
+                    decision.sessionId
                 )
-            }
-            RecordingStopStep.END_EMPTY -> {
-                val discarded = recordingController.discardSession(decision.sessionId)
-                if (discarded) QuickSettingsToggleOutcome.StoppedEmpty else QuickSettingsToggleOutcome.BusyFinishing
+            ) {
+                EmptySessionDiscardResult.Discarded -> QuickSettingsToggleOutcome.StoppedEmpty
+                EmptySessionDiscardResult.StaleOrBusy -> QuickSettingsToggleOutcome.BusyFinishing
+                is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
+                    RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
+                    RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
+                    RecordingStopStep.END_EMPTY -> QuickSettingsToggleOutcome.BusyFinishing
+                }
             }
             RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
         }
+    }
+
+    private suspend fun saveSessionFromTile(sessionId: String): QuickSettingsToggleOutcome {
+        val offered = recordingController.suggestedTitleForSession(sessionId)
+        return recordingController.stop(
+            customName = null,
+            offeredTitle = offered,
+            expectedSessionId = sessionId
+        ).fold(
+            onSuccess = { hike -> QuickSettingsToggleOutcome.StoppedSaved(hike.id) },
+            onFailure = { error -> QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike") }
+        )
     }
 
     private companion object {

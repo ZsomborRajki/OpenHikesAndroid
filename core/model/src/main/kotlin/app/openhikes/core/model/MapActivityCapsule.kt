@@ -42,6 +42,19 @@ data class MapActivityCapsuleControls(
 data class SettledRecordingStop(val sessionId: String, val step: RecordingStopStep)
 
 /**
+ * Atomic outcome of trying to silently discard a session that was previously classified as
+ * [RecordingStopStep.END_EMPTY], re-evaluated under the recording engine lock so a GPS fix or
+ * keepsake added after settling can never be silently dropped.
+ */
+sealed interface EmptySessionDiscardResult {
+    data object Discarded : EmptySessionDiscardResult
+
+    data class NotEmpty(val currentStep: RecordingStopStep) : EmptySessionDiscardResult
+
+    data object StaleOrBusy : EmptySessionDiscardResult
+}
+
+/**
  * Pure domain rules determining when the Map Activity Capsule is visible, which activity
  * owns it, and which controls are offered.
  */

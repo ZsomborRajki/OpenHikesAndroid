@@ -84,8 +84,7 @@ class RecordingWidgetSync @Inject constructor(
                 input = input,
                 sessionId = sessionId,
                 nowEpochMillis = now,
-                phaseChanged = phaseChanged,
-                firstPoint = firstPoint
+                phaseChanged = phaseChanged
             )
         }
     }
@@ -101,8 +100,7 @@ class RecordingWidgetSync @Inject constructor(
         input: RecordingSyncInput,
         sessionId: String,
         nowEpochMillis: Long,
-        phaseChanged: Boolean,
-        firstPoint: Boolean
+        phaseChanged: Boolean
     ) {
         val state = input.state
         val decimated = withContext(defaultDispatcher) {
@@ -126,9 +124,7 @@ class RecordingWidgetSync @Inject constructor(
         lastPublishedPointCount = input.stats.pointCount
         lastSnapshotAtMillis = nowEpochMillis
 
-        if (phaseChanged || firstPoint) {
-            updateDispatcher.requestTrailWidgetUpdate()
-        }
+        updateDispatcher.requestTrailWidgetUpdate()
         if (phaseChanged) {
             updateDispatcher.requestQuickSettingsTileUpdate()
         }

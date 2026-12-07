@@ -5,6 +5,12 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,6 +34,7 @@ import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.background
+import androidx.glance.currentState
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -74,7 +81,10 @@ import dagger.hilt.components.SingletonComponent
 import java.io.IOException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
@@ -98,16 +108,71 @@ class TrailGlanceWidget : GlanceAppWidget() {
             TrailWidgetEntryPoint::class.java
         )
         val snapshotStore = entryPoint.widgetSnapshotStore()
+        val refreshSignal = entryPoint.widgetRefreshSignal()
         val settingsRepository = entryPoint.userSettingsRepository()
         val clock = entryPoint.clock()
         val ioDispatcher = entryPoint.ioDispatcher()
 
-        val prefs: Preferences = runCatching {
+        val initialPrefs: Preferences = runCatching {
             getAppWidgetState(context, PreferencesGlanceStateDefinition, id)
         }.getOrNull() ?: androidx.datastore.preferences.core.emptyPreferences()
-        val pinnedHikeId = prefs[PINNED_HIKE_ID_KEY]?.takeIf(String::isNotBlank)?.let(::HikeId)
+        val initialPinnedHikeId = initialPrefs[PINNED_HIKE_ID_KEY]?.takeIf(String::isNotBlank)?.let(::HikeId)
+        val initialSnapshotVersion = snapshotStore.snapshotVersion.value
+        val initialRefreshTick = refreshSignal.tick.value
+        val initialLoaded = loadWidgetData(
+            pinnedHikeId = initialPinnedHikeId,
+            snapshotStore = snapshotStore,
+            settingsRepository = settingsRepository,
+            clock = clock,
+            ioDispatcher = ioDispatcher
+        )
 
-        val loaded = withContext(ioDispatcher) {
+        provideContent {
+            TrailGlanceLiveSession(
+                initialKey = WidgetLoadKey(
+                    pinnedHikeId = initialPinnedHikeId,
+                    snapshotVersion = initialSnapshotVersion,
+                    refreshTick = initialRefreshTick
+                ),
+                initialLoaded = initialLoaded,
+                snapshotStore = snapshotStore,
+                refreshSignal = refreshSignal,
+                settingsRepository = settingsRepository,
+                clock = clock,
+                ioDispatcher = ioDispatcher
+            )
+        }
+    }
+
+    internal data class LoadedWidgetData(val entry: TrailWidgetEntry, val distanceUnit: DistanceUnit)
+
+    internal data class WidgetLoadKey(val pinnedHikeId: HikeId?, val snapshotVersion: Long, val refreshTick: Long)
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    internal interface TrailWidgetEntryPoint {
+        fun widgetSnapshotStore(): WidgetSnapshotStore
+        fun widgetRefreshSignal(): WidgetRefreshSignal
+        fun userSettingsRepository(): UserSettingsRepository
+        fun clock(): OpenHikesClock
+
+        @IoDispatcher
+        fun ioDispatcher(): CoroutineDispatcher
+    }
+
+    companion object {
+        val PINNED_HIKE_ID_KEY = stringPreferencesKey("pinned_hike_id")
+        val COMPACT_SIZE = DpSize(155.dp, 155.dp)
+        val MEDIUM_SIZE = DpSize(300.dp, 155.dp)
+        val LARGE_SIZE = DpSize(300.dp, 300.dp)
+
+        internal suspend fun loadWidgetData(
+            pinnedHikeId: HikeId?,
+            snapshotStore: WidgetSnapshotStore,
+            settingsRepository: UserSettingsRepository,
+            clock: OpenHikesClock,
+            ioDispatcher: CoroutineDispatcher
+        ): LoadedWidgetData = withContext(ioDispatcher) {
             val selectedTrail = snapshotStore.loadSelectedTrail()
             val pinnedTrail = pinnedHikeId?.let { snapshotStore.loadPinnedTrail(it) }
             val recording = snapshotStore.loadRecording()
@@ -127,39 +192,62 @@ class TrailGlanceWidget : GlanceAppWidget() {
             )
             LoadedWidgetData(entry = entry, distanceUnit = unit)
         }
+    }
+}
 
-        val isDarkTheme = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+@Suppress("LongParameterList")
+@Composable
+internal fun TrailGlanceLiveSession(
+    initialKey: TrailGlanceWidget.WidgetLoadKey,
+    initialLoaded: TrailGlanceWidget.LoadedWidgetData,
+    snapshotStore: WidgetSnapshotStore,
+    refreshSignal: WidgetRefreshSignal,
+    settingsRepository: UserSettingsRepository,
+    clock: OpenHikesClock,
+    ioDispatcher: CoroutineDispatcher
+) {
+    val prefs = currentState<Preferences>()
+    val pinnedHikeId = prefs[TrailGlanceWidget.PINNED_HIKE_ID_KEY]?.takeIf(String::isNotBlank)?.let(::HikeId)
+    val snapshotVersion by snapshotStore.snapshotVersion.collectAsState()
+    val refreshTick by refreshSignal.tick.collectAsState()
+    val distanceUnitFlow = remember(settingsRepository) {
+        settingsRepository.userSettings
+            .catch { error -> if (error is IOException) emit(app.openhikes.core.model.UserSettings()) else throw error }
+            .map { it.distanceUnit }
+            .distinctUntilChanged()
+    }
+    val distanceUnit by distanceUnitFlow.collectAsState(initial = initialLoaded.distanceUnit)
+    var loaded by remember { mutableStateOf(initialLoaded) }
+    var lastLoadedKey by remember { mutableStateOf(initialKey) }
+    val currentKey = TrailGlanceWidget.WidgetLoadKey(
+        pinnedHikeId = pinnedHikeId,
+        snapshotVersion = snapshotVersion,
+        refreshTick = refreshTick
+    )
 
-        provideContent {
-            GlanceTheme {
-                TrailGlanceWidgetContent(
-                    entry = loaded.entry,
-                    distanceUnit = loaded.distanceUnit,
-                    isDarkTheme = isDarkTheme
-                )
-            }
+    LaunchedEffect(currentKey) {
+        if (currentKey != lastLoadedKey) {
+            loaded = TrailGlanceWidget.loadWidgetData(
+                pinnedHikeId = currentKey.pinnedHikeId,
+                snapshotStore = snapshotStore,
+                settingsRepository = settingsRepository,
+                clock = clock,
+                ioDispatcher = ioDispatcher
+            )
+            lastLoadedKey = currentKey
         }
     }
 
-    private data class LoadedWidgetData(val entry: TrailWidgetEntry, val distanceUnit: DistanceUnit)
+    val context = LocalContext.current
+    val isDarkTheme = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+        Configuration.UI_MODE_NIGHT_YES
 
-    @EntryPoint
-    @InstallIn(SingletonComponent::class)
-    internal interface TrailWidgetEntryPoint {
-        fun widgetSnapshotStore(): WidgetSnapshotStore
-        fun userSettingsRepository(): UserSettingsRepository
-        fun clock(): OpenHikesClock
-
-        @IoDispatcher
-        fun ioDispatcher(): CoroutineDispatcher
-    }
-
-    companion object {
-        val PINNED_HIKE_ID_KEY = stringPreferencesKey("pinned_hike_id")
-        val COMPACT_SIZE = DpSize(155.dp, 155.dp)
-        val MEDIUM_SIZE = DpSize(300.dp, 155.dp)
-        val LARGE_SIZE = DpSize(300.dp, 300.dp)
+    GlanceTheme {
+        TrailGlanceWidgetContent(
+            entry = loaded.entry,
+            distanceUnit = distanceUnit,
+            isDarkTheme = isDarkTheme
+        )
     }
 }
 
@@ -533,8 +621,6 @@ internal fun buildWidgetLaunchIntent(context: Context, destination: TrailWidgetD
         val uriString = when (destination) {
             is TrailWidgetDeepLink.Destination.Hike -> TrailWidgetDeepLink.hikeUri(destination.hikeId)
             TrailWidgetDeepLink.Destination.Recording -> TrailWidgetDeepLink.recordingUri()
-            TrailWidgetDeepLink.Destination.StopRecording -> TrailWidgetDeepLink.stopRecordingUri()
-            TrailWidgetDeepLink.Destination.StartRecording -> TrailWidgetDeepLink.startRecordingUri()
             null -> null
         }
         if (uriString != null) {
@@ -543,7 +629,6 @@ internal fun buildWidgetLaunchIntent(context: Context, destination: TrailWidgetD
     }
 
 const val EXTRA_WIDGET_DEEP_LINK = "app.openhikes.widget.extra.DEEP_LINK"
-const val EXTRA_QS_WALK_CONFLICT = "app.openhikes.quicksettings.extra.WALK_CONFLICT"
 
 private const val WIDGET_CORNER_RADIUS_DP = 24
 private const val CANVAS_EXTRA_INSET_DP = 16

@@ -31,7 +31,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.withStateAtLeast
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.model.FirstRunTip
@@ -105,37 +108,11 @@ private fun RecordingRouteEffects(
     onConsumeOpenPhoto: () -> Unit,
     onOpenPhoto: (HikeId, String) -> Unit
 ) {
-    val context = LocalContext.current
     val view = LocalView.current
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { results ->
-        onPermissionResult(results[Manifest.permission.ACCESS_FINE_LOCATION] == true)
-    }
-
-    LaunchedEffect(uiState.requestLocationPermission) {
-        if (!uiState.requestLocationPermission) return@LaunchedEffect
-        val hasFine = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.ACCESS_FINE_LOCATION
-        ) == PackageManager.PERMISSION_GRANTED
-        if (hasFine) {
-            onPermissionResult(true)
-        } else {
-            val permissions = buildList {
-                add(Manifest.permission.ACCESS_FINE_LOCATION)
-                add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (ContextCompat.checkSelfPermission(
-                        context,
-                        Manifest.permission.POST_NOTIFICATIONS
-                    ) != PackageManager.PERMISSION_GRANTED
-                ) {
-                    add(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
-            permissionLauncher.launch(permissions.toTypedArray())
-        }
-    }
+    RecordingLocationPermissionEffect(
+        requestLocationPermission = uiState.requestLocationPermission,
+        onPermissionResult = onPermissionResult
+    )
     LaunchedEffect(uiState.savedHikeId, uiState.discardCompleted) {
         uiState.savedHikeId?.let { hikeId ->
             onConsumeNavigation()
@@ -162,6 +139,47 @@ private fun RecordingRouteEffects(
     DisposableEffect(view, uiState.keepScreenAwake, uiState.session.isActive) {
         view.keepScreenOn = uiState.keepScreenAwake && uiState.session.isActive
         onDispose { view.keepScreenOn = false }
+    }
+}
+
+@Composable
+private fun RecordingLocationPermissionEffect(
+    requestLocationPermission: Boolean,
+    onPermissionResult: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        onPermissionResult(results[Manifest.permission.ACCESS_FINE_LOCATION] == true)
+    }
+
+    LaunchedEffect(requestLocationPermission) {
+        if (!requestLocationPermission) return@LaunchedEffect
+        // Wait until the hosting Activity is visible and resumed before starting a while-in-use
+        // location foreground service on Android 16+.
+        lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {}
+        val hasFine = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (hasFine) {
+            onPermissionResult(true)
+        } else {
+            val permissions = buildList {
+                add(Manifest.permission.ACCESS_FINE_LOCATION)
+                add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                if (ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            permissionLauncher.launch(permissions.toTypedArray())
+        }
     }
 }
 

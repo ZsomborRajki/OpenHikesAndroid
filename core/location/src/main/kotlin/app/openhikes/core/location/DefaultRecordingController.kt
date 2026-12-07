@@ -6,6 +6,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -13,6 +14,7 @@ import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStatsSnapshot
+import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrailGraphProvider
@@ -327,6 +329,25 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
     }.await()
+
+    override suspend fun discardSessionIfEmpty(expectedSessionId: String): EmptySessionDiscardResult =
+        applicationScope.async {
+            engineMutex.withLock {
+                val decision = lifecycleSupport.settledStopDecision(expectedSessionId)
+                when {
+                    decision == null -> EmptySessionDiscardResult.StaleOrBusy
+                    decision.step != RecordingStopStep.END_EMPTY -> EmptySessionDiscardResult.NotEmpty(decision.step)
+                    else -> {
+                        lifecycleSupport.discard()
+                        if (runtime.stateFlow.value.phase == RecordingPhase.IDLE) {
+                            EmptySessionDiscardResult.Discarded
+                        } else {
+                            EmptySessionDiscardResult.StaleOrBusy
+                        }
+                    }
+                }
+            }
+        }.await()
 
     override fun dismissFailure() {
         val current = runtime.stateFlow.value

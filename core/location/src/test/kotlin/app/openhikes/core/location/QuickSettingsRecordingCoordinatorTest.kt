@@ -3,6 +3,7 @@ package app.openhikes.core.location
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -28,36 +29,21 @@ class QuickSettingsRecordingCoordinatorTest {
     private fun createCoordinator(
         recording: TileRecordingFake = TileRecordingFake(),
         walk: TileWalkFake = TileWalkFake(),
-        locationFeed: LocalFakeLocationFeed = LocalFakeLocationFeed(),
         launchConfig: LaunchConfig = LaunchConfig(disableAutomaticRecovery = true)
     ) = QuickSettingsRecordingCoordinator(
         recordingController = recording,
         trailWalkController = walk,
-        locationFeed = locationFeed,
         launchConfigHolder = LaunchConfigHolder(launchConfig)
     )
 
     @Test
-    fun idleWithFinePermissionStartsRecordingImmediately() = runTest {
+    fun idleAlwaysHandsOffToForegroundActivityEvenWhenFinePermissionIsGranted() = runTest {
         val recording = TileRecordingFake()
-        val locationFeed = LocalFakeLocationFeed().apply { setPermission(LocationPermissionStatus.GRANTED_FINE) }
-        val coordinator = createCoordinator(recording = recording, locationFeed = locationFeed)
+        val coordinator = createCoordinator(recording = recording)
 
         val outcome = coordinator.toggleRecording()
 
-        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.Started)
-        assertThat(recording.state.value.isCapturingFixes).isTrue()
-    }
-
-    @Test
-    fun idleWithoutFinePermissionDefersToForegroundPrompt() = runTest {
-        val recording = TileRecordingFake()
-        val locationFeed = LocalFakeLocationFeed().apply { setPermission(LocationPermissionStatus.GRANTED_COARSE) }
-        val coordinator = createCoordinator(recording = recording, locationFeed = locationFeed)
-
-        val outcome = coordinator.toggleRecording()
-
-        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsForegroundPermission)
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsForegroundStart)
         assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
     }
 
@@ -72,8 +58,7 @@ class QuickSettingsRecordingCoordinatorTest {
                 walkStartedAtEpochMillis = 1_750_000_000_000L
             )
         )
-        val locationFeed = LocalFakeLocationFeed().apply { setPermission(LocationPermissionStatus.GRANTED_FINE) }
-        val coordinator = createCoordinator(recording = recording, walk = walk, locationFeed = locationFeed)
+        val coordinator = createCoordinator(recording = recording, walk = walk)
 
         val outcome = coordinator.toggleRecording()
 
@@ -94,9 +79,38 @@ class QuickSettingsRecordingCoordinatorTest {
 
         recording.start()
         recording.nextStopStep = RecordingStopStep.END_EMPTY
+        recording.nextDiscardIfEmptyResult = EmptySessionDiscardResult.Discarded
         val emptyOutcome = coordinator.toggleRecording()
         assertThat(emptyOutcome).isEqualTo(QuickSettingsToggleOutcome.StoppedEmpty)
         assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+    }
+
+    @Test
+    fun secondFixArrivingBeforeEmptyDiscardSavesHikeInsteadOfDiscarding() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording)
+        recording.start()
+        recording.nextStopStep = RecordingStopStep.END_EMPTY
+        recording.nextDiscardIfEmptyResult = EmptySessionDiscardResult.NotEmpty(RecordingStopStep.ASK_NAME)
+
+        val outcome = coordinator.toggleRecording()
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.StoppedSaved(HikeId("saved-1")))
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+    }
+
+    @Test
+    fun keepsakeArrivingBeforeEmptyDiscardRequestsConfirmationInsteadOfDiscarding() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording)
+        recording.start()
+        recording.nextStopStep = RecordingStopStep.END_EMPTY
+        recording.nextDiscardIfEmptyResult = EmptySessionDiscardResult.NotEmpty(RecordingStopStep.CONFIRM_DISCARD)
+
+        val outcome = coordinator.toggleRecording()
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardConfirmation)
+        assertThat(recording.state.value.isActive).isTrue()
     }
 
     @Test
@@ -139,6 +153,7 @@ class QuickSettingsRecordingCoordinatorTest {
         override val completedSave: StateFlow<CompletedRecordingSave?> = MutableStateFlow(null)
 
         var nextStopStep: RecordingStopStep = RecordingStopStep.END_EMPTY
+        var nextDiscardIfEmptyResult: EmptySessionDiscardResult? = null
 
         override fun elapsedSeconds(): Double = 0.0
         override fun photoCoordinateAt(shutterEpochMillis: Long?): GeoCoordinate? = null
@@ -183,6 +198,18 @@ class QuickSettingsRecordingCoordinatorTest {
             if (stateFlow.value.sessionId != expectedSessionId) return false
             stateFlow.value = RecordingSessionState()
             return true
+        }
+        override suspend fun discardSessionIfEmpty(expectedSessionId: String): EmptySessionDiscardResult {
+            val result = when {
+                stateFlow.value.sessionId != expectedSessionId -> EmptySessionDiscardResult.StaleOrBusy
+                nextDiscardIfEmptyResult != null -> checkNotNull(nextDiscardIfEmptyResult)
+                nextStopStep == RecordingStopStep.END_EMPTY -> EmptySessionDiscardResult.Discarded
+                else -> EmptySessionDiscardResult.NotEmpty(nextStopStep)
+            }
+            if (result == EmptySessionDiscardResult.Discarded) {
+                stateFlow.value = RecordingSessionState()
+            }
+            return result
         }
         override fun dismissFailure() = Unit
         override fun dismissRecoveryNotice() = Unit

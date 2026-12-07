@@ -590,6 +590,14 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
             true
         }
 
+    override suspend fun discardSessionIfEmpty(
+        expectedSessionId: String
+    ): app.openhikes.core.model.EmptySessionDiscardResult = if (discardSession(expectedSessionId)) {
+        app.openhikes.core.model.EmptySessionDiscardResult.Discarded
+    } else {
+        app.openhikes.core.model.EmptySessionDiscardResult.StaleOrBusy
+    }
+
     override fun dismissFailure() = Unit
     override fun dismissRecoveryNotice() = Unit
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) = Unit

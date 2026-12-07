@@ -40,9 +40,10 @@ class TrailWidgetDecimationTest {
     }
 
     @Test
-    fun longestPausesWinWhenPauseBudgetIsExceededAndUnaffordedPausesAreNotMislabeled() {
+    fun longestPausesKeepExactEndpointsAndOmittedPauseBoundariesStillBreakSolidRuns() {
         // Two pauses: a tiny 10m pause at leg 10 and a huge ~15km pause at leg 40.
-        // Budget allows only 2 pause endpoints (one pause).
+        // Budget allows exact endpoints for only one pause (the huge one), yet the shorter pause
+        // must still break the walked run instead of drawing a solid line across the segment break.
         val route = (0 until 100).map { index ->
             val lat = when {
                 index == 11 -> 47.60 + 10 * 0.0001 + 0.00009
@@ -56,10 +57,44 @@ class TrailWidgetDecimationTest {
         val line = TrailWidgetLineDecimator.decimate(route, maxPoints = 20, pauseEndBudget = 2)
 
         assertThat(line.polyline).hasSize(20)
-        assertThat(line.pauseIndices).hasSize(1)
-        val pauseIdx = line.pauseIndices.single()
-        assertThat(line.polyline[pauseIdx - 1]).isEqualTo(route[40].coordinate)
-        assertThat(line.polyline[pauseIdx]).isEqualTo(route[41].coordinate)
+        assertThat(line.pauseIndices).hasSize(2)
+        val exactHugePause = line.pauseIndices.first { idx ->
+            line.polyline[idx - 1] == route[40].coordinate && line.polyline[idx] == route[41].coordinate
+        }
+        assertThat(exactHugePause).isGreaterThan(0)
+        val runs = TrailRuns(pointCount = line.polyline.size, pauseIndices = line.pauseIndices)
+        val indexByCoord = route.mapIndexed { idx, point -> point.coordinate to idx }.toMap()
+        for (walkedRun in runs.walkedRuns) {
+            val firstOriginal = checkNotNull(indexByCoord[line.polyline[walkedRun.first]])
+            val lastOriginal = checkNotNull(indexByCoord[line.polyline[walkedRun.last]])
+            val crossesPause = (firstOriginal + 1..lastOriginal).any { route[it].boundary == RouteBoundary.PAUSED }
+            assertThat(crossesPause).isFalse()
+        }
+    }
+
+    @Test
+    fun routeWithMorePausesThanBudgetNeverBridgesAnySegmentBreakWithSolidRun() {
+        // 31 pauses exceed DEFAULT_PAUSE_END_BUDGET (60 endpoints = 30 pauses) on a 400-point route.
+        val pauseStarts = (1..31).map { it * 12 }.toSet()
+        val route = (0 until 400).map { index ->
+            val segmentNumber = pauseStarts.count { it <= index }
+            val lat = 47.60 + index * 0.0001 + segmentNumber * 0.01
+            val lon = 12.80 + index * 0.0001
+            val boundary = if (index in pauseStarts) RouteBoundary.PAUSED else null
+            RouteCoordinate(latitude = lat, longitude = lon, boundary = boundary)
+        }
+
+        val line = TrailWidgetLineDecimator.decimate(route)
+        val runs = TrailRuns(pointCount = line.polyline.size, pauseIndices = line.pauseIndices)
+        val indexByCoord = route.mapIndexed { idx, point -> point.coordinate to idx }.toMap()
+
+        assertThat(line.polyline).hasSize(TrailWidgetLineDecimator.DEFAULT_MAX_POINTS)
+        for (walkedRun in runs.walkedRuns) {
+            val firstOriginal = checkNotNull(indexByCoord[line.polyline[walkedRun.first]])
+            val lastOriginal = checkNotNull(indexByCoord[line.polyline[walkedRun.last]])
+            val crossesPause = (firstOriginal + 1..lastOriginal).any { route[it].boundary == RouteBoundary.PAUSED }
+            assertThat(crossesPause).isFalse()
+        }
     }
 
     @Test

@@ -92,14 +92,38 @@ class TrailWalkWidgetSync @Inject constructor(
                 nowEpochMillis = now
             )
         }
-        snapshotStore.saveSelectedTrail(snapshot)
+        val selected = snapshotStore.loadSelectedTrail()
+        var wroteAny = false
+        if (selected == null || selected.hikeId == walkedId) {
+            snapshotStore.saveSelectedTrail(snapshot)
+            wroteAny = true
+        }
         if (snapshotStore.loadPinnedTrail(walkedId) != null) {
             snapshotStore.savePinnedTrail(snapshot)
+            wroteAny = true
         }
         lastWalkedHikeId = walkedId
         lastWalkPhase = phase
         lastPublishedAtMillis = now
-        updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+        if (wroteAny) {
+            updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+        }
+    }
+
+    /**
+     * Builds a snapshot for [hike] enriched with live walk progress if [hike] is currently being
+     * followed, or returns `null` when [hike] is not the active walked trail.
+     */
+    fun buildSnapshotIfActiveWalk(hike: app.openhikes.core.model.Hike, nowEpochMillis: Long): SharedTrailSnapshot? {
+        val session = trailWalkController.sessionState.value
+        if (!session.isWalkActive || session.walkedHikeId != hike.id) return null
+        return buildWalkSnapshot(
+            hike = hike,
+            session = session,
+            progress = trailWalkController.progressState.value,
+            activeSeconds = trailWalkController.activeSeconds(),
+            nowEpochMillis = nowEpochMillis
+        )
     }
 
     private suspend fun clearWalkProgressFromStoredSnapshots(hikeId: HikeId, nowEpochMillis: Long) {
