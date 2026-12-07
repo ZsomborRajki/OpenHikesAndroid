@@ -18,6 +18,8 @@ import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.model.TrailDifficultyBreakdown
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailSurfaceBreakdown
+import app.openhikes.core.ui.components.JunctionWarningsAction
+import app.openhikes.core.ui.components.SheetContextActions
 
 /**
  * Tabs inside [HikeDetailScreen] separating route metadata from recorded walk history.
@@ -118,16 +120,46 @@ sealed interface HikeWalkAction {
     data class SetAutoFollow(val enabled: Boolean) : HikeWalkAction
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
+    data object ToggleJunctionWarnings : HikeWalkAction
 }
 
 sealed interface HikePlaceAction {
     data class OpenPlace(val placeId: String) : HikePlaceAction
     data class SetShowPlacePins(val enabled: Boolean) : HikePlaceAction
     data object OpenPlacesAround : HikePlaceAction
+
+    /** Start placing a new place where the map is looking, from the sheet's action row. */
+    data object AddPlaceOnMap : HikePlaceAction
 }
 
 sealed interface HikePhotoAction {
     data class OpenPhoto(val photoId: String) : HikePhotoAction
     data object OpenPhotoDiscovery : HikePhotoAction
     data object ShareArchive : HikePhotoAction
+    data object TakePhoto : HikePhotoAction
+    data object AddPhotosFromLibrary : HikePhotoAction
 }
+
+/**
+ * Chip-row actions for the hike sheet: photos and Add Place once the hike has loaded, and the
+ * junction warnings toggle while this is the trail being followed.
+ */
+internal fun HikeDetailUiState.sheetContextActions(
+    onWalkAction: (HikeWalkAction) -> Unit,
+    onPlaceAction: (HikePlaceAction) -> Unit,
+    onPhotoAction: (HikePhotoAction) -> Unit
+): SheetContextActions = SheetContextActions(
+    showPhotoActions = hike != null,
+    onTakePhoto = { onPhotoAction(HikePhotoAction.TakePhoto) },
+    onAddPhotosFromLibrary = { onPhotoAction(HikePhotoAction.AddPhotosFromLibrary) },
+    showAddPlace = hike != null,
+    onAddPlace = { onPlaceAction(HikePlaceAction.AddPlaceOnMap) },
+    junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
+        JunctionWarningsAction(
+            isEnabled = walkSession.isJunctionWarningsEnabled,
+            onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) }
+        )
+    } else {
+        null
+    }
+)

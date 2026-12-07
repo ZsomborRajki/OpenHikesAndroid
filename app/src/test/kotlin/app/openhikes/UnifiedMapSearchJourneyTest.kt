@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -98,8 +98,9 @@ class UnifiedMapSearchJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON), 5_000L)
 
             // 3. Diacritic-folded place query ("Konigssee") finds "Königssee", frames the map,
-            //    drops search focus, and reveals the map.
+            //    and closes the full-screen search onto it with the place name left in the pill.
             val commandsBeforePlace = renderer.handledCommands.value.size
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Konigssee")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), 5_000L)
             composeRule.onNodeWithText("Königssee").assertIsDisplayed()
@@ -110,7 +111,9 @@ class UnifiedMapSearchJourneyTest {
                     cmd is MapCameraCommand.MoveTo && cmd.center.latitude in 47.54..47.56
                 }
             }
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertIsNotFocused()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK), 5_000L)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_RESULTS).assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertTextContains("Königssee")
         }
     }
 

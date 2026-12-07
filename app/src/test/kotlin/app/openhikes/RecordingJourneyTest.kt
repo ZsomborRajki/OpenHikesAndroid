@@ -123,6 +123,12 @@ class RecordingJourneyTest {
             composeRule.waitUntilAtLeastOneExists(hasText("Recording"), timeoutMillis = WAIT_TIMEOUT_MILLIS)
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_PAUSE_BUTTON).performClick()
+            // Pausing settles on the recording engine's own dispatcher, so Discard appears a few
+            // milliseconds after the tap returns.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_DISCARD_DIALOG).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_DISCARD_CONFIRM_BUTTON).performClick()
@@ -138,7 +144,10 @@ class RecordingJourneyTest {
             startRecordingFromToolbar()
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
 
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE))
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE),
+                WAIT_TIMEOUT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_DIALOG).assertDoesNotExist()
         }
     }

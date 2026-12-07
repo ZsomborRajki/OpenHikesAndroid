@@ -53,6 +53,8 @@ internal data class ShellNavigationHostState(
     val fillsEntireWindow: Boolean,
     val showTrailMakerButton: Boolean,
     val showAddPlaceButton: Boolean,
+    val isSearchActive: Boolean,
+    val homeScope: ShellHomeScope,
     val onDetentChange: (SheetDetent) -> Unit,
     val onOpenHike: (HikeId) -> Unit,
     val onOpenRecording: () -> Unit,
@@ -69,6 +71,7 @@ internal data class ShellNavigationHostState(
 private data class ShellNavActions(
     val exitSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,
+    val onTopSearchExpandedChange: (Boolean) -> Unit,
     val onRevealMapForSearch: () -> Unit,
     val onDismissSearchFocus: () -> Unit,
     val onOpenSettings: () -> Unit,
@@ -211,6 +214,8 @@ internal data class ShellExternalNavRequests(
     val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
+    val addPlaceRequest: Long? = null,
+    val onConsumeAddPlaceRequest: (Long) -> Unit = {},
     val onConsumeLibraryLineHikeRequest: (Int) -> Unit = {},
     val onConsumeCommunityMapNavigationEvent: (Long) -> Unit = {},
     val onConsumeActivityEndingEvent: (Long) -> Unit = {}
@@ -272,23 +277,48 @@ internal fun rememberShellNavigationHost(
         onDismissAttributionDialog = onDismissAttributionDialog,
         onExitSearch = actions.exitSearch
     )
+    val homeScope = actions.toHomeScope(
+        searchQueryState = searchQueryState,
+        showsInlineSearch = shellLayout == ShellLayout.SIDE_PANEL,
+        onSearchQueryChange = onSearchQueryChange,
+        onClearSearch = onClearSearch
+    )
     val navigationContent = rememberNavigationContent(
         backStack = controllers.backStack,
         navigator = controllers.navigator,
         entryProviderInstallers = entryProviderInstallers,
-        searchQueryState = searchQueryState,
-        onSearchQueryChange = onSearchQueryChange,
-        onClearSearch = onClearSearch,
-        actions = actions,
+        homeScope = homeScope,
         homeContent = homeContent
     )
-    return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, navigationContent)
+    return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, homeScope, navigationContent)
 }
+
+private fun ShellNavActions.toHomeScope(
+    searchQueryState: State<String>,
+    showsInlineSearch: Boolean,
+    onSearchQueryChange: (String) -> Unit,
+    onClearSearch: () -> Unit
+): ShellHomeScope = ShellHomeScope(
+    searchQueryState = searchQueryState,
+    onSearchQueryChange = onSearchQueryChange,
+    onClearSearch = onClearSearch,
+    onSearchFocusChanged = onSearchFocusChanged,
+    showsInlineSearch = showsInlineSearch,
+    onTopSearchExpandedChange = onTopSearchExpandedChange,
+    onRevealMapForSearch = onRevealMapForSearch,
+    onOpenSettings = onOpenSettings,
+    onOpenTotals = onOpenTotals,
+    onOpenHike = onOpenHike,
+    onOpenCommunityPreview = onOpenCommunityPreview,
+    onOpenRecording = onOpenRecording,
+    onHikeDeleted = onHikeDeleted
+)
 
 private fun buildShellNavigationHostState(
     controllers: ShellNavControllers,
     activeRecordingHikeId: HikeId?,
     actions: ShellNavActions,
+    homeScope: ShellHomeScope,
     navigationContent: @Composable () -> Unit
 ): ShellNavigationHostState {
     val topRoute = controllers.backStack.lastOrNull()
@@ -307,6 +337,8 @@ private fun buildShellNavigationHostState(
         fillsEntireWindow = topRoute is WalkShareRoute,
         showTrailMakerButton = controllers.backStack.size <= 1,
         showAddPlaceButton = showAddPlaceButton,
+        isSearchActive = controllers.isSearchActive,
+        homeScope = homeScope,
         onDetentChange = { next ->
             controllers.sheetDetent = next
             if (next == SheetDetent.PEEK && controllers.isSearchActive) {
@@ -362,14 +394,13 @@ private fun rememberShellNavActions(
     return ShellNavActions(
         exitSearch = exitSearch,
         onSearchFocusChanged = { focused -> controllers.updateSearchFocus(focused, currentSearchQuery) },
+        onTopSearchExpandedChange = { expanded -> controllers.isSearchActive = expanded },
         onRevealMapForSearch = { controllers.revealMapForSearch(clearFocus) },
         onDismissSearchFocus = { controllers.dismissSearchFocus(clearFocus) },
         onOpenSettings = { controllers.openSettings(exitSearch) },
         onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
         onOpenHike = { hikeId -> controllers.openRouteFromSearch(HikeDetailRoute(hikeId), clearFocus) },
-        onOpenCommunityPreview = { id ->
-            controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus)
-        },
+        onOpenCommunityPreview = { id -> controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus) },
         onOpenRecording = {
             if (!currentIsRecordingActive && currentIsWalkActive) {
                 onRequestEndWalkForRecording()
@@ -510,15 +541,10 @@ private fun rememberNavigationContent(
     backStack: NavBackStack<NavKey>,
     navigator: OpenHikesNavigator,
     entryProviderInstallers: Set<EntryProviderInstaller>,
-    searchQueryState: State<String>,
-    onSearchQueryChange: (String) -> Unit,
-    onClearSearch: () -> Unit,
-    actions: ShellNavActions,
+    homeScope: ShellHomeScope,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): @Composable () -> Unit {
-    val currentOnSearchQueryChange by rememberUpdatedState(onSearchQueryChange)
-    val currentOnClearSearch by rememberUpdatedState(onClearSearch)
-    val currentActions by rememberUpdatedState(actions)
+    val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
 
     return remember(backStack, navigator, entryProviderInstallers) {
@@ -531,24 +557,7 @@ private fun rememberNavigationContent(
                     rememberViewModelStoreNavEntryDecorator()
                 ),
                 entryProvider = entryProvider<NavKey> {
-                    entry<MapHomeRoute> {
-                        val navActions = currentActions
-                        currentHomeContent(
-                            ShellHomeScope(
-                                searchQueryState = searchQueryState,
-                                onSearchQueryChange = currentOnSearchQueryChange,
-                                onClearSearch = currentOnClearSearch,
-                                onSearchFocusChanged = navActions.onSearchFocusChanged,
-                                onRevealMapForSearch = navActions.onRevealMapForSearch,
-                                onOpenSettings = navActions.onOpenSettings,
-                                onOpenTotals = navActions.onOpenTotals,
-                                onOpenHike = navActions.onOpenHike,
-                                onOpenCommunityPreview = navActions.onOpenCommunityPreview,
-                                onOpenRecording = navActions.onOpenRecording,
-                                onHikeDeleted = navActions.onHikeDeleted
-                            )
-                        )
-                    }
+                    entry<MapHomeRoute> { currentHomeContent(currentHomeScope) }
                     entryProviderInstallers.forEach { install -> install(navigator) }
                 }
             )

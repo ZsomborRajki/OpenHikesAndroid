@@ -52,6 +52,8 @@ import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.ui.components.FirstRunTipCard
+import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.MapChromeUiState
@@ -215,6 +217,7 @@ private fun FirstRunTipShellPreviewHost(
                     HikeLibraryScreen(
                         uiState = HikeLibraryUiState(),
                         searchQuery = scope.searchQueryState.value,
+                        showSearchHeader = scope.showsInlineSearch,
                         onSearchQueryChange = scope.onSearchQueryChange,
                         onClearSearch = scope.onClearSearch,
                         onSearchFocusChanged = scope.onSearchFocusChanged,
@@ -253,7 +256,9 @@ private object TipScreenshotPreviewMapRenderer : TrailMapRenderer {
         trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?>,
         trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
-        communityHandlerProvider: () -> CommunityMapInteractionHandler?
+        communityHandlerProvider: () -> CommunityMapInteractionHandler?,
+        hikerPositionState: StateFlow<HikerPosition?>,
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>
     ) {
         Box(
             modifier = modifier

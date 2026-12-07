@@ -59,8 +59,11 @@ private val BottomDockMinTopClearance = 88.dp
 private val PillIconSize = 18.dp
 private val WalkStackSpacing = 8.dp
 
-/** Width kept free at the trailing edge for the secondary toolbar and the bottom action buttons. */
-internal val MapTrailingControlsClearance = 76.dp
+/**
+ * Width kept free at the trailing edge for the secondary toolbar and the bottom action buttons:
+ * the 64dp toolbar, its 12dp edge padding, and a 4dp gap so leading chrome never touches it.
+ */
+internal val MapTrailingControlsClearance = 80.dp
 private val TopSearchPillClearance = 56.dp
 private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
 private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
@@ -315,7 +318,7 @@ private data class MapBottomDock(
  * lines up with the Record button without measuring either of them.
  */
 @Composable
-private fun MapBottomChrome(
+private fun BoxScope.MapBottomChrome(
     dock: MapBottomDock,
     overlayState: MapOverlayState,
     isRecordingActive: Boolean,
@@ -335,7 +338,13 @@ private fun MapBottomChrome(
     val layoutDirection = LocalLayoutDirection.current
     val endPadding = dock.safePadding.calculateEndPadding(layoutDirection) + ControlsEdgePadding
 
-    MapBottomDockBox(dock = dock, alignEnd = false, startPadding = dock.startPadding, endPadding = endPadding) {
+    MapBottomDockBox(
+        dock = dock,
+        alignEnd = false,
+        startPadding = dock.startPadding,
+        endPadding = endPadding,
+        modifier = Modifier.matchParentSize()
+    ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing),
             modifier = Modifier.padding(end = MapTrailingControlsClearance - ControlsEdgePadding)
@@ -349,7 +358,13 @@ private fun MapBottomChrome(
             RecordTipSlot(slot = tipSlot)
         }
     }
-    MapBottomDockBox(dock = dock, alignEnd = true, startPadding = 0.dp, endPadding = endPadding) {
+    MapBottomDockBox(
+        dock = dock,
+        alignEnd = true,
+        startPadding = 0.dp,
+        endPadding = endPadding,
+        modifier = Modifier.matchParentSize()
+    ) {
         Column(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(BottomEndStackSpacing)
@@ -368,17 +383,16 @@ private fun MapBottomDockBox(
     alignEnd: Boolean,
     startPadding: Dp,
     endPadding: Dp,
+    modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
     val isAboveSheet = dock.shellLayout == ShellLayout.BOTTOM_SHEET
     val containerModifier = if (isAboveSheet) {
-        Modifier
-            .fillMaxSize()
+        modifier
             .padding(start = startPadding, end = endPadding)
             .dockAboveSheet(sheetTopOffsetProvider = dock.sheetTopOffsetProvider, alignEnd = alignEnd)
     } else {
-        Modifier
-            .fillMaxSize()
+        modifier
             .padding(
                 start = startPadding,
                 end = endPadding,

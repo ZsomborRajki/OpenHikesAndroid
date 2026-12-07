@@ -20,9 +20,6 @@
     <string name="map_sheet_collapse_action">Collapse sheet</string>
     <string name="action_record_hike">Record hike</string>
     <string name="action_make_trail">Make a trail</string>
-    <string name="action_add_place">Add Place</string>
-    <string name="action_take_photo">Take Photo</string>
-    <string name="action_add_photo_from_library">Add Photo from Library</string>
     <string name="photo_alert_permission_title">Camera Access Needed</string>
     <string name="photo_alert_permission_message">Allow camera access in system settings to take photos along your hike.</string>
     <string name="photo_alert_camera_failed_title">Couldn’t Save Photo</string>
@@ -34,7 +31,6 @@
     <string name="map_search_area_searching">Searching…</string>
     <string name="walk_started_pill_label">Hike started on %1$s</string>
     <string name="walk_started_pill_dismiss_description">Dismiss hike started notice</string>
-    <string name="map_junction_warnings_description">Junction Warnings</string>
     <string name="walk_recording_confirm_title">End active hike to record?</string>
     <string name="walk_recording_confirm_body">You’re currently hiking %1$s. Ending it saves your progress before starting a recording.</string>
     <string name="walk_recording_confirm_action">End Hike and Record</string>
@@ -45,6 +41,7 @@
     <string name="walk_off_trail_record">Record Instead</string>
     <string name="home_search_placeholder">Search Maps</string>
     <string name="home_search_clear_description">Clear search</string>
+    <string name="home_search_close_description">Close search</string>
     <string name="home_settings_description">Settings</string>
     <string name="home_tab_my_hikes">My Hikes</string>
     <string name="home_tab_community">Community</string>

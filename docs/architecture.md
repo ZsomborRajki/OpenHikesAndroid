@@ -145,6 +145,17 @@ decision diverges them:
 - **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
   Waymarked Trails style credit, and any enabled optional tile provider
   attributions visibly in map chrome and Map Modes.
+- **Live location dot:** `HikerPositionFeed` (`:core:location`) is a cold
+  foreground feed of fused/GPS fixes combined with the rotation-vector compass,
+  corrected to true north. It is separate from `LocationFeed`, whose single
+  listener and energy profile belong to recording and trail following, and it
+  holds platform listeners only while collected, so a backgrounded map stops
+  them. `TrailMapHost` takes the position and a `HikerTrackingMode`; the
+  MapLibre renderer draws the dot with `LocationIndicatorLayer` and follows the
+  hiker *inside the renderer* so fixes and compass ticks never recompose the
+  shell. Camera targets come from the pure `MyLocationPolicy`, which
+  `FakeTrailMapRenderer` applies too, and a hand gesture is reported through
+  `MapInteractionEvents.onUserCameraGesture` to release tracking.
 
 ---
 
@@ -185,10 +196,21 @@ decision diverges them:
   moss primary, warm trail-blaze tertiary, neutral stone surfaces) used when
   Dynamic Color is off and pinned in screenshot tests.
 - **Expressive widgets:**
-  - `FloatingToolbar` (horizontal/vertical) for floating map controls.
+  - `VerticalFloatingToolbar` for secondary map controls (Map Modes, Make a
+    Trail, compass while rotated, zoom on side-panel layouts), and
+    `FloatingActionButton`s for My Location and the primary Record action
+    docked above the sheet.
   - `SplitButton` and `ButtonGroup` / shape-morphing toggle buttons for primary
     actions (Record / Follow, Map Modes, route style swatches).
-  - Material 3 `SearchBar` / docked search in the sheet or side panel.
+  - Material 3 `SearchBar` + `ExpandedFullScreenSearchBar` floating over the
+    map on the compact home screen; a docked search field at the top of the
+    side panel on wide windows. Both share one `HomeSearchViewModel`.
+  - `AssistChip` / `FilterChip` action row (`SheetContextActionRow`) under a
+    sheet screen’s title for contextual map actions. Each screen builds its
+    `SheetContextActions` from its own state and ViewModel; *Add Place* reaches
+    the shell, which knows where the map is looking, through
+    `AddPlaceRequestRelay` (`:core:map`) so `:feature:*` stays independent of
+    `:app`.
   - Wavy progress indicators / `LoadingIndicator` for downloads and routing.
   - **Material Symbols** vector drawables — never copied SF Symbols.
 - **Copy & formatting:** Keep user-visible copy to 1–2 crisp sentences, American

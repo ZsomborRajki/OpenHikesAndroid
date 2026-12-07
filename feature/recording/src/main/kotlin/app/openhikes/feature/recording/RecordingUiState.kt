@@ -7,6 +7,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.ui.components.SheetContextActions
 
 /**
  * Coarse UI state for live recording chrome and dialogs.
@@ -60,4 +61,24 @@ sealed interface RecordingAction {
     data object DismissFailure : RecordingAction
     data object DismissRecoveryNotice : RecordingAction
     data object DismissAddPlaceTip : RecordingAction
+    data object TakePhoto : RecordingAction
+    data object AddPhotosFromLibrary : RecordingAction
+
+    /** Start placing a new place at the hiker's latest position, from the sheet's action row. */
+    data object AddPlace : RecordingAction
+}
+
+/**
+ * Chip-row actions for the recording sheet, offered only while a hike is actually being recorded
+ * so photos and places always have a hike to attach to.
+ */
+internal fun RecordingUiState.sheetContextActions(onAction: (RecordingAction) -> Unit): SheetContextActions {
+    val isRecordingHike = activeHikeId != null
+    return SheetContextActions(
+        showPhotoActions = isRecordingHike,
+        onTakePhoto = { onAction(RecordingAction.TakePhoto) },
+        onAddPhotosFromLibrary = { onAction(RecordingAction.AddPhotosFromLibrary) },
+        showAddPlace = isRecordingHike,
+        onAddPlace = { onAction(RecordingAction.AddPlace) }
+    )
 }

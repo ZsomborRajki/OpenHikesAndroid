@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.RecordingEntryCoordinator
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -55,6 +56,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
         val store = ViewModelStore().apply { put("rec", viewModel) }
@@ -91,6 +93,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
         )
 
@@ -128,6 +131,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
 
@@ -191,6 +195,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
         val firstStore = ViewModelStore().apply { put("first", firstVm) }
@@ -224,6 +229,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
         val secondStore = ViewModelStore().apply { put("second", secondVm) }
@@ -252,6 +258,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
 
@@ -305,6 +312,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
 
@@ -361,6 +369,7 @@ class RecordingViewModelTest {
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
 

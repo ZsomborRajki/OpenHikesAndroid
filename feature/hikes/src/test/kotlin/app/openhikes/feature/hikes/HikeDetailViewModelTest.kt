@@ -9,6 +9,7 @@ import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkProgressState
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -624,6 +625,7 @@ class HikeDetailViewModelTest {
         trailPlacesOverlayState = trailPlacesOverlayState,
         trailPhotosOverlayState = trailPhotosOverlayState,
         photoCaptureController = photoCaptureController,
+        addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailPointSource = trailPointSource,
         trailGraphProvider = trailGraphProvider,
         routeElevationSource = routeElevationSource,

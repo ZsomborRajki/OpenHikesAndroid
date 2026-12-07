@@ -32,6 +32,8 @@ import app.openhikes.core.map.MapRouteOverlay
 import app.openhikes.core.map.MapWalkCoverageOverlay
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.feature.hikes.HikeLibraryScreen
 import app.openhikes.feature.hikes.HikeLibraryUiState
 import app.openhikes.shell.MapChromeUiState
@@ -108,7 +110,9 @@ private fun ShellPreviewHost(
                 trailPhotosOverlayState: StateFlow<app.openhikes.core.map.MapTrailPhotosOverlay?>,
                 trailPhotosHandlerProvider: () -> app.openhikes.core.map.TrailPhotosMapInteractionHandler?,
                 communityOverlayState: StateFlow<app.openhikes.core.map.MapCommunityOverlay?>,
-                communityHandlerProvider: () -> app.openhikes.core.map.CommunityMapInteractionHandler?
+                communityHandlerProvider: () -> app.openhikes.core.map.CommunityMapInteractionHandler?,
+                hikerPositionState: StateFlow<HikerPosition?>,
+                hikerTrackingModeState: StateFlow<HikerTrackingMode>
             ) {
                 Box(
                     modifier = modifier
@@ -162,6 +166,7 @@ private fun ShellPreviewHost(
                     HikeLibraryScreen(
                         uiState = HikeLibraryUiState(),
                         searchQuery = scope.searchQueryState.value,
+                        showSearchHeader = scope.showsInlineSearch,
                         onSearchQueryChange = scope.onSearchQueryChange,
                         onClearSearch = scope.onClearSearch,
                         onSearchFocusChanged = scope.onSearchFocusChanged,

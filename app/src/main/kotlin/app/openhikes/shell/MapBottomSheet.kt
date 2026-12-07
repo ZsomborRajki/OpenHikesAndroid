@@ -49,7 +49,9 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 
 private val SheetPeekContentHeight = 112.dp
-private val SheetTopSafeMargin = 16.dp
+
+/** Distance from the window's top edge to the fully expanded sheet when nothing sits above it. */
+internal val SheetTopSafeMargin = 16.dp
 private val SheetCornerRadius = 28.dp
 private val SheetElevation = 8.dp
 private val TouchTargetMinSize = 48.dp
@@ -68,6 +70,7 @@ fun MapBottomSheet(
     onDetentChange: (SheetDetent) -> Unit,
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     modifier: Modifier = Modifier,
+    expandedTop: Dp = SheetTopSafeMargin,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -77,7 +80,12 @@ fun MapBottomSheet(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fullHeightPx = with(density) { maxHeight.toPx() }
         val bottomInsetPx = with(density) { bottomPadding.toPx() }
-        val anchors = rememberSheetAnchors(fullHeightPx = fullHeightPx, bottomInsetPx = bottomInsetPx)
+        val expandedTopPx = with(density) { expandedTop.toPx() }
+        val anchors = rememberSheetAnchors(
+            fullHeightPx = fullHeightPx,
+            bottomInsetPx = bottomInsetPx,
+            expandedTopPx = expandedTopPx
+        )
         val draggableState = rememberSyncedSheetState(
             detent = detent,
             anchors = anchors,
@@ -92,7 +100,6 @@ fun MapBottomSheet(
         }
         LaunchedEffect(currentTopPx) { onSheetTopOffsetChange(currentTopPx) }
 
-        val expandedTopPx = with(density) { SheetTopSafeMargin.toPx() }
         val sheetHeightDp = with(density) { (fullHeightPx - expandedTopPx).coerceAtLeast(0f).toDp() }
 
         MapBottomSheetSurface(
@@ -109,10 +116,13 @@ fun MapBottomSheet(
 }
 
 @Composable
-private fun rememberSheetAnchors(fullHeightPx: Float, bottomInsetPx: Float): DraggableAnchors<SheetDetent> {
+private fun rememberSheetAnchors(
+    fullHeightPx: Float,
+    bottomInsetPx: Float,
+    expandedTopPx: Float
+): DraggableAnchors<SheetDetent> {
     val density = LocalDensity.current
     val peekHeightPx = with(density) { SheetPeekContentHeight.toPx() } + bottomInsetPx
-    val expandedTopPx = with(density) { SheetTopSafeMargin.toPx() }
     val minGapPx = with(density) { DETENT_GAP_DP.dp.toPx() }
     return remember(fullHeightPx, peekHeightPx, expandedTopPx, minGapPx) {
         val peekTopPx = (fullHeightPx - peekHeightPx).coerceAtLeast(expandedTopPx + minGapPx * 2f)

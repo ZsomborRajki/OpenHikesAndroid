@@ -23,6 +23,7 @@ import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -86,6 +87,7 @@ class OpenHikesLiveResizeTest {
                         HikeLibraryScreen(
                             uiState = HikeLibraryUiState(),
                             searchQuery = scope.searchQueryState.value,
+                            showSearchHeader = scope.showsInlineSearch,
                             onSearchQueryChange = scope.onSearchQueryChange,
                             onClearSearch = scope.onClearSearch,
                             onSearchFocusChanged = scope.onSearchFocusChanged,
@@ -149,6 +151,7 @@ class OpenHikesLiveResizeTest {
         trailPhotosOverlayState = TrailPhotosOverlayState(),
         communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
         photoCaptureController = PhotoCaptureController(),
+        addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         mapProviderKeys = MapProviderKeys.Empty,
         weatherRepository = FakeWeatherRepository(),

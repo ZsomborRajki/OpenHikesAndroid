@@ -126,6 +126,7 @@ fun HikeDetailRoute(
                 is HikePlaceAction.OpenPlace -> onOpenPlace(hikeId, action.placeId)
                 is HikePlaceAction.SetShowPlacePins -> viewModel.onSetShowPlacePins(action.enabled)
                 HikePlaceAction.OpenPlacesAround -> onOpenPlacesAround(hikeId)
+                HikePlaceAction.AddPlaceOnMap -> viewModel.onRequestAddPlace()
             }
         },
         onPhotoAction = { action ->
@@ -133,6 +134,8 @@ fun HikeDetailRoute(
                 is HikePhotoAction.OpenPhoto -> onOpenPhoto(hikeId, action.photoId)
                 HikePhotoAction.OpenPhotoDiscovery -> onOpenPhotoDiscovery(hikeId)
                 HikePhotoAction.ShareArchive -> viewModel.onRequestExportArchive()
+                HikePhotoAction.TakePhoto -> viewModel.onTakePhoto()
+                HikePhotoAction.AddPhotosFromLibrary -> viewModel.onAddPhotosFromLibrary()
             }
         },
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes
@@ -253,17 +256,10 @@ fun HikeDetailScreen(
 
     Column(modifier = modifier.fillMaxSize()) {
         HikeDetailTopBar(
-            title = hike?.displayTitle.orEmpty(),
+            uiState = uiState,
+            sheetActions = uiState.sheetContextActions(onWalkAction, onPlaceAction, onPhotoAction),
             onBack = onBack,
-            trailingAction = {
-                if (hike != null) {
-                    WalkToggleTopBarButton(
-                        phase = if (uiState.isWalkingThisHike) uiState.walkSession.phase else null,
-                        enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
-                        onClick = { onWalkAction(HikeWalkAction.ToggleWalk) }
-                    )
-                }
-            }
+            onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) }
         )
         DetailStatusBanners(uiState = uiState, onDismiss = onDismissMessages)
         if (hike == null && uiState.isLoaded) {

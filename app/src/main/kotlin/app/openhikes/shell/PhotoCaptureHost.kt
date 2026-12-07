@@ -34,17 +34,6 @@ import kotlinx.coroutines.withContext
 private const val MAX_LIBRARY_PICK_ITEMS = 10
 private val PhotoAlertTouchTarget = 48.dp
 
-/**
- * Floating camera & photo-library chrome state exposed to [MapFloatingControls].
- */
-@Immutable
-data class MapPhotosChromeState(
-    val showPhotoButtons: Boolean = false,
-    val isBusy: Boolean = false,
-    val onTakePhoto: () -> Unit = {},
-    val onAddFromLibrary: () -> Unit = {}
-)
-
 @Immutable
 internal data class PhotoCaptureHostCallbacks(
     val onConsumeRequest: (Long) -> Unit,

@@ -61,7 +61,6 @@ internal val EmptyWalkTimeLeftFlow: StateFlow<WalkTimeLeftMark?> = MutableStateF
 data class MapWalkChromeState(
     val session: TrailWalkSessionState = TrailWalkSessionState(),
     val timeLeftMarkFlow: StateFlow<WalkTimeLeftMark?> = EmptyWalkTimeLeftFlow,
-    val onToggleJunctionWarnings: () -> Unit = {},
     val onOpenWalkedHike: (HikeId) -> Unit = {},
     val onDismissStartNotice: () -> Unit = {}
 )

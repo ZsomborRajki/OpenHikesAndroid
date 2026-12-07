@@ -50,6 +50,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetContextActionRow
+import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -67,16 +68,17 @@ private val RowVerticalPadding = 12.dp
 private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
 
 /**
- * Pinned header of the hike sheet: back, title, and the trail-following toggle, with the shell's
- * contextual map actions (photos, Add Place, junction warnings) on a chip row directly beneath so
- * they stay reachable at every sheet height.
+ * Pinned header of the hike sheet: back, title, and the trail-following toggle, with the hike's
+ * map actions (photos, Add Place, junction warnings) on a chip row directly beneath so they stay
+ * reachable at every sheet height.
  */
 @Composable
 internal fun HikeDetailTopBar(
-    title: String,
+    uiState: HikeDetailUiState,
+    sheetActions: SheetContextActions,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-    trailingAction: @Composable () -> Unit = {}
+    onToggleWalk: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -98,7 +100,7 @@ internal fun HikeDetailTopBar(
             }
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = title,
+                text = uiState.hike?.displayTitle.orEmpty(),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
@@ -109,9 +111,15 @@ internal fun HikeDetailTopBar(
                     .testTag(OpenHikesTestTags.HIKE_DETAIL_TITLE)
             )
             Spacer(modifier = Modifier.width(8.dp))
-            trailingAction()
+            if (uiState.hike != null) {
+                WalkToggleTopBarButton(
+                    phase = if (uiState.isWalkingThisHike) uiState.walkSession.phase else null,
+                    enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
+                    onClick = onToggleWalk
+                )
+            }
         }
-        SheetContextActionRow()
+        SheetContextActionRow(actions = sheetActions)
     }
 }
 

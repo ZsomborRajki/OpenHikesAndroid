@@ -4,6 +4,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaim
@@ -94,6 +95,7 @@ class MapShellViewModelTest {
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
             photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             mapProviderKeys = MapProviderKeys.Empty,
             weatherRepository = FakeWeatherRepository(),
@@ -455,6 +457,7 @@ class MapShellViewModelTest {
         trailPhotosOverlayState = TrailPhotosOverlayState(),
         communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
         photoCaptureController = PhotoCaptureController(),
+        addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = trailGraphProvider,
         mapProviderKeys = MapProviderKeys.Empty,
         weatherRepository = weatherRepository,
