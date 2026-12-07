@@ -1,0 +1,255 @@
+package app.openhikes.core.location
+
+import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.data.WidgetUpdateDispatcher
+import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingStatsSnapshot
+import app.openhikes.core.model.RecordingTraceSnapshot
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.SharedRecordingSnapshot
+import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.SharedWeatherReading
+import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.model.TrailWidgetPolicy
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+class RecordingAndWalkWidgetSyncTest {
+    private val startInstant = Instant.ofEpochMilli(1_750_000_000_000L)
+
+    @Test
+    fun recordingSyncPublishesStartFirstFixThrottlesSubsequentFixesAndClearsOnIdle() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val sync = RecordingWidgetSync(
+            recordingController = LocalFakeRecordingController(),
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        val waitingState = RecordingSessionState(
+            phase = RecordingPhase.WAITING_FOR_FIX,
+            sessionId = "rec-1",
+            sessionStartedAtEpochMillis = clock.nowEpochMillis()
+        )
+        sync.handleUpdate(recordingInput(waitingState))
+        assertThat(store.loadRecording()?.sessionId).isEqualTo("rec-1")
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+        assertThat(dispatcher.tileUpdates).isEqualTo(1)
+
+        val p1 = RouteCoordinate(47.63, 12.86, elevationMeters = 600.0)
+        val recordingState = waitingState.copy(phase = RecordingPhase.RECORDING)
+        sync.handleUpdate(recordingInput(recordingState, distance = 50.0, points = 1, trace = listOf(p1)))
+        assertThat(store.loadRecording()?.pointCount).isEqualTo(1)
+        assertThat(dispatcher.trailUpdates).isEqualTo(2)
+
+        clock.advanceBy(Duration.ofSeconds(30))
+        val p2 = RouteCoordinate(47.631, 12.861, elevationMeters = 610.0)
+        sync.handleUpdate(recordingInput(recordingState, distance = 180.0, points = 2, trace = listOf(p1, p2)))
+        assertThat(store.loadRecording()?.pointCount).isEqualTo(1)
+        assertThat(dispatcher.trailUpdates).isEqualTo(2)
+
+        clock.advanceBy(Duration.ofMillis(TrailWidgetPolicy.RECORDING_SNAPSHOT_THROTTLE_MILLIS))
+        sync.handleUpdate(recordingInput(recordingState, distance = 900.0, points = 25, trace = listOf(p1, p2)))
+        assertThat(store.loadRecording()?.pointCount).isEqualTo(25)
+
+        sync.handleUpdate(recordingInput(RecordingSessionState(phase = RecordingPhase.IDLE)))
+        assertThat(store.loadRecording()).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(3)
+        assertThat(dispatcher.tileUpdates).isEqualTo(3)
+    }
+
+    @Test
+    fun trailWalkSyncUpdatesSnapshotAndSuppressesWidgetRedrawWhileRecordingOwnsWidget() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val hike = sampleWalkHike(clock.nowEpochMillis())
+        val sync = TrailWalkWidgetSync(
+            trailWalkController = SyncWalkStub(),
+            hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(hike)),
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+        store.saveRecording(activeRecordingSnapshot(hike.route.first().coordinate, clock.nowEpochMillis()))
+
+        val walkSession = TrailWalkSessionState(
+            walkedHikeId = hike.id,
+            walkedHikeTitle = hike.title,
+            phase = TrailWalkPhase.FOLLOWING,
+            walkStartedAtEpochMillis = clock.nowEpochMillis()
+        )
+        val walkProgress = TrailWalkProgressState(
+            hikeId = hike.id,
+            coveredFraction = 0.5,
+            metersLeft = 700.0,
+            secondsLeft = 600.0,
+            lastMatchedDistanceMeters = 400.0
+        )
+
+        sync.handleUpdate(TrailWalkWidgetSync.WalkSyncInput(walkSession, walkProgress))
+        val savedTrail = checkNotNull(store.loadSelectedTrail())
+        assertThat(savedTrail.hikeId).isEqualTo(hike.id)
+        assertThat(savedTrail.walk?.state).isEqualTo(SharedTrailSnapshot.Walk.State.ACTIVE)
+        assertThat(savedTrail.walk?.coveredFraction).isWithin(1e-6).of(0.5)
+        assertThat(savedTrail.liveFix).isNotNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(0)
+        assertThat(dispatcher.suppressedUpdates).isEqualTo(1)
+
+        store.clearRecording()
+        sync.handleUpdate(
+            TrailWalkWidgetSync.WalkSyncInput(walkSession.copy(phase = TrailWalkPhase.PAUSED), walkProgress)
+        )
+        assertThat(store.loadSelectedTrail()?.walk?.state).isEqualTo(SharedTrailSnapshot.Walk.State.PAUSED)
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+
+        sync.handleUpdate(TrailWalkWidgetSync.WalkSyncInput(TrailWalkSessionState(), TrailWalkProgressState()))
+        assertThat(store.loadSelectedTrail()?.walk).isNull()
+        assertThat(store.loadSelectedTrail()?.liveFix).isNull()
+        assertThat(dispatcher.trailUpdates).isEqualTo(2)
+    }
+
+    private fun recordingInput(
+        state: RecordingSessionState,
+        distance: Double = 0.0,
+        points: Int = 0,
+        trace: List<RouteCoordinate> = emptyList()
+    ): RecordingWidgetSync.RecordingSyncInput = RecordingWidgetSync.RecordingSyncInput(
+        state = state,
+        stats = RecordingStatsSnapshot(distanceMeters = distance, pointCount = points),
+        trace = RecordingTraceSnapshot(hikeId = state.sessionId?.let(::HikeId), points = trace)
+    )
+
+    private fun sampleWalkHike(nowEpochMillis: Long): Hike = Hike(
+        id = HikeId("thumsee"),
+        title = "Thumsee Loop",
+        dateEpochMillis = nowEpochMillis,
+        distanceMeters = 4_200.0,
+        tintHex = "#34C759FF",
+        route = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 530.0),
+            RouteCoordinate(47.635, 12.865, elevationMeters = 620.0),
+            RouteCoordinate(47.640, 12.870, elevationMeters = 700.0)
+        )
+    )
+
+    private fun activeRecordingSnapshot(
+        coord: app.openhikes.core.model.GeoCoordinate,
+        nowEpochMillis: Long
+    ): SharedRecordingSnapshot = SharedRecordingSnapshot(
+        sessionId = "rec-active",
+        startedAtEpochMillis = nowEpochMillis,
+        distanceMeters = 400.0,
+        pointCount = 12,
+        polyline = listOf(coord),
+        updatedAtEpochMillis = nowEpochMillis
+    )
+
+    @Suppress("TooManyFunctions")
+    private class SyncWidgetStore : WidgetSnapshotStore {
+        private var selected: SharedTrailSnapshot? = null
+        private val pinned = LinkedHashMap<HikeId, SharedTrailSnapshot>()
+        private var recording: SharedRecordingSnapshot? = null
+        private var weather: SharedWeatherReading? = null
+
+        override suspend fun loadSelectedTrail(): SharedTrailSnapshot? = selected
+        override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) {
+            selected = snapshot
+        }
+        override suspend fun clearSelectedTrail() {
+            selected = null
+        }
+        override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = pinned[hikeId]
+        override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) {
+            pinned[snapshot.hikeId] = snapshot
+        }
+        override suspend fun removePinnedTrail(hikeId: HikeId) {
+            pinned.remove(hikeId)
+        }
+        override suspend fun listPinnedHikeIds(): Set<HikeId> = pinned.keys.toSet()
+        override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) {
+            pinned.keys.retainAll(validHikeIds)
+        }
+        override suspend fun loadRecording(): SharedRecordingSnapshot? = recording
+        override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) {
+            recording = snapshot
+        }
+        override suspend fun clearRecording(sessionId: String?) {
+            if (sessionId == null || recording?.sessionId == sessionId) recording = null
+        }
+        override suspend fun loadWeather(): SharedWeatherReading? = weather
+        override suspend fun saveWeather(reading: SharedWeatherReading) {
+            weather = reading
+        }
+        override suspend fun clearWeather() {
+            weather = null
+        }
+    }
+
+    private class SyncWidgetDispatcher(private val store: WidgetSnapshotStore) : WidgetUpdateDispatcher {
+        var trailUpdates = 0
+        var suppressedUpdates = 0
+        var tileUpdates = 0
+
+        override fun requestTrailWidgetUpdate() {
+            trailUpdates += 1
+        }
+        override suspend fun requestTrailWidgetUpdateUnlessRecording(): Boolean {
+            if (store.loadRecording() != null) {
+                suppressedUpdates += 1
+                return false
+            }
+            trailUpdates += 1
+            return true
+        }
+        override fun requestQuickSettingsTileUpdate() {
+            tileUpdates += 1
+        }
+        override fun scheduleWeatherExpiryRefresh(expiresAtEpochMillis: Long) = Unit
+        override fun cancelWeatherExpiryRefresh() = Unit
+    }
+
+    @Suppress("TooManyFunctions")
+    private class SyncWalkStub : TrailWalkController {
+        override val sessionState: StateFlow<TrailWalkSessionState> = MutableStateFlow(TrailWalkSessionState())
+        override val progressState: StateFlow<TrailWalkProgressState> = MutableStateFlow(TrailWalkProgressState())
+        override fun activeSeconds(): Double = 600.0
+        override suspend fun restoreAtLaunch() = Unit
+        override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
+        override fun detachForegroundHike(hikeId: HikeId) = Unit
+        override suspend fun startByHand(hikeId: HikeId): Boolean = false
+        override suspend fun pause(): Boolean = false
+        override suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
+        override suspend fun resume(): Boolean = false
+        override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange = TrailWalkPhaseChange.STALE
+        override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd = TrailWalkEnd.Discarded
+        override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) = Unit
+        override fun onHikeDeleted(hikeId: HikeId) = Unit
+        override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) = Unit
+        override fun dismissStartNotice() = Unit
+        override fun keepFollowingAfterOffTrail() = Unit
+        override fun consumeLastEndedWalk() = Unit
+        override fun onLocationPermissionDenied(hasCoarse: Boolean) = Unit
+        override fun dismissPermissionIssue() = Unit
+        override suspend fun toggleJunctionWarnings() = Unit
+        override fun onAppForegrounded() = Unit
+    }
+}

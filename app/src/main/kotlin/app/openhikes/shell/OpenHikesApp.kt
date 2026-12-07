@@ -149,6 +149,7 @@ fun OpenHikesApp(
     modifier: Modifier = Modifier,
     openRecordingRequestCount: Int = 0,
     openWalkHikeRequest: Pair<Int, HikeId>? = null,
+    openWalkConflictRequestCount: Int = 0,
     onRequestAutoStartRecording: () -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
@@ -194,6 +195,7 @@ fun OpenHikesApp(
         externalRequests = createExternalNavRequests(
             openRecordingRequestCount,
             openWalkHikeRequest,
+            openWalkConflictRequestCount,
             state,
             shellViewModel
         ),
@@ -399,11 +401,13 @@ private fun buildFloatingChromeBundle(
 private fun createExternalNavRequests(
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
+    openWalkConflictRequestCount: Int,
     state: CollectedShellAppState,
     shellViewModel: MapShellViewModel
 ): ShellExternalNavRequests = ShellExternalNavRequests(
     openRecordingRequestCount = openRecordingRequestCount,
     openWalkHikeRequest = openWalkHikeRequest,
+    openWalkConflictRequestCount = openWalkConflictRequestCount,
     openLibraryLineHikeRequest = state.openLibraryLineHikeRequest,
     communityMapNavigationEvent = state.communityMapNavigationEvent,
     activityEndingEvent = state.activityEndingEvent,

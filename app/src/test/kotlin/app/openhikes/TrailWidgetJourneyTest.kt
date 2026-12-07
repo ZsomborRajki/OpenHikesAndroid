@@ -1,0 +1,230 @@
+package app.openhikes
+
+import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.Intent
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.TrailWidgetDeepLink
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.widget.EXTRA_QS_WALK_CONFLICT
+import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
+import app.openhikes.widget.TrailWidgetConfigActivity
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import java.io.File
+import java.time.Duration
+import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+class TrailWidgetJourneyTest {
+    @get:Rule(order = 0)
+    val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val composeRule = createEmptyComposeRule()
+
+    @Inject
+    lateinit var clock: TestClock
+
+    @Inject
+    lateinit var locationFeed: FakeLocationFeed
+
+    @Inject
+    lateinit var hikeRepository: HikeRepository
+
+    @Inject
+    lateinit var recordingController: RecordingController
+
+    @Inject
+    lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var widgetSnapshotStore: WidgetSnapshotStore
+
+    @Inject
+    @RecordingJournalDir
+    lateinit var journalDir: File
+
+    @Before
+    fun setUp() {
+        hiltRule.inject()
+    }
+
+    @After
+    fun tearDown() = runBlocking {
+        trailWalkController.endWalk()
+        recordingController.discard()
+        widgetSnapshotStore.clearSelectedTrail()
+        widgetSnapshotStore.clearRecording()
+        widgetSnapshotStore.clearWeather()
+        journalDir.deleteRecursively()
+        Unit
+    }
+
+    @Test
+    fun widgetDeepLinkOpensHikeDetailAndUpdatesSelectedTrailSnapshot() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use { scenario ->
+            composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
+            val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
+
+            val deepLink = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
+                putExtra(EXTRA_WIDGET_DEEP_LINK, TrailWidgetDeepLink.hikeUri(seededId))
+            }
+            scenario.onActivity { activity -> activity.deliverNewIntent(deepLink) }
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+                runBlocking { widgetSnapshotStore.loadSelectedTrail()?.hikeId == seededId }
+            }
+        }
+    }
+
+    @Test
+    fun stopRecordingDeepLinkOpensRecordingScreenWithSaveDialogUp() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
+            runBlocking {
+                recordingController.start()
+                locationFeed.emitFix(
+                    LocationFix(
+                        latitude = 47.71842,
+                        longitude = 12.83177,
+                        timestampEpochMillis = clock.nowEpochMillis(),
+                        horizontalAccuracyMeters = 4.0,
+                        elevationMeters = 540.0,
+                        verticalAccuracyMeters = 3.0,
+                        speedMps = 1.4
+                    )
+                )
+                clock.advanceBy(Duration.ofSeconds(10))
+                locationFeed.emitFix(
+                    LocationFix(
+                        latitude = 47.71900,
+                        longitude = 12.83177,
+                        timestampEpochMillis = clock.nowEpochMillis(),
+                        horizontalAccuracyMeters = 4.0,
+                        elevationMeters = 545.0,
+                        verticalAccuracyMeters = 3.0,
+                        speedMps = 1.4
+                    )
+                )
+            }
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
+
+            val stopIntent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
+                putExtra(EXTRA_WIDGET_DEEP_LINK, TrailWidgetDeepLink.stopRecordingUri())
+            }
+            scenario.onActivity { activity -> activity.deliverNewIntent(stopIntent) }
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON).performClick()
+            assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        }
+    }
+
+    @Test
+    fun quickSettingsWalkConflictOpensWalkConfirmationDialog() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use { scenario ->
+            composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
+            val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
+            runBlocking { trailWalkController.startByHand(seededId) }
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { trailWalkController.sessionState.value.isWalkActive }
+
+            val conflictIntent = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
+                putExtra(EXTRA_QS_WALK_CONFLICT, true)
+            }
+            scenario.onActivity { activity -> activity.deliverNewIntent(conflictIntent) }
+
+            composeRule.waitUntilAtLeastOneExists(hasText("End active hike to record?"), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNode(hasText("End active hike to record?")).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun widgetConfigActivityPinsSelectedHikeIntoWidgetSnapshotStore() {
+        // Seed a hike through MainActivity launch harness, then launch TrailWidgetConfigActivity.
+        val seededId = ActivityScenario.launch<MainActivity>(buildLaunchIntent(seedFixture = true)).use {
+            composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
+            runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
+        }
+
+        val configIntent = Intent(ApplicationProvider.getApplicationContext(), TrailWidgetConfigActivity::class.java)
+            .apply { putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID) }
+
+        ActivityScenario.launch<TrailWidgetConfigActivity>(configIntent).use {
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WIDGET_CONFIG_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL).assertIsDisplayed()
+            val hikeOptionTag = OpenHikesTestTags.widgetConfigHikeOption(seededId.value)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(hikeOptionTag), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(hikeOptionTag).performClick()
+
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+                runBlocking { widgetSnapshotStore.loadPinnedTrail(seededId) != null }
+            }
+            val pinned = runBlocking { widgetSnapshotStore.loadPinnedTrail(seededId) }
+            assertThat(pinned?.hikeId).isEqualTo(seededId)
+            assertThat(pinned?.polyline).isNotEmpty()
+        }
+    }
+
+    private fun buildLaunchIntent(seedFixture: Boolean = false): Intent {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return Intent(context, MainActivity::class.java).apply {
+            putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
+            putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, "true")
+            putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
+            putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
+            putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
+            putExtra(LaunchConfigReader.EXTRA_ENABLE_LOCATION, "true")
+            putExtra(LaunchConfigReader.EXTRA_DISABLE_AUTO_RECOVERY, "true")
+            if (seedFixture) {
+                putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
+            }
+        }
+    }
+
+    private companion object {
+        const val WAIT_TIMEOUT_MILLIS = 5_000L
+    }
+}

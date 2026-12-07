@@ -25,6 +25,7 @@ import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
 import app.openhikes.core.data.DownloadedTrailCells
 import app.openhikes.core.data.FileWeatherReadingStore
+import app.openhikes.core.data.FileWidgetSnapshotStore
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
@@ -57,6 +58,7 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherAlertNotifier
 import app.openhikes.core.data.WeatherReadingStore
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WorkManagerOfflineCountryDownloadScheduler
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CuratedTrailSource
@@ -275,6 +277,25 @@ object OfflineStoreProvidesModule {
         return FileWeatherReadingStore(
             file = file,
             launchConfigHolder = launchConfigHolder,
+            ioDispatcher = ioDispatcher
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideWidgetSnapshotStore(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): WidgetSnapshotStore {
+        val config = launchConfigHolder.current.value
+        val directory = if (config.isUiTesting && config.useIsolatedDataStore) {
+            File(context.cacheDir, "ui_test_widget_${UUID.randomUUID()}")
+        } else {
+            File(context.noBackupFilesDir, FileWidgetSnapshotStore.DIRECTORY_NAME)
+        }
+        return FileWidgetSnapshotStore(
+            rootDir = directory,
             ioDispatcher = ioDispatcher
         )
     }

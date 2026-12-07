@@ -1,0 +1,216 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.widget.WidgetSnapshotCodec
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.SharedRecordingSnapshot
+import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.SharedWeatherReading
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * Atomic device-local snapshot storage shared between the main app, Glance home screen widgets,
+ * and the Quick Settings recording tile without touching Room on widget render threads.
+ */
+@Suppress("TooManyFunctions")
+interface WidgetSnapshotStore {
+    suspend fun loadSelectedTrail(): SharedTrailSnapshot?
+
+    suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot)
+
+    suspend fun clearSelectedTrail()
+
+    suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot?
+
+    suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot)
+
+    suspend fun removePinnedTrail(hikeId: HikeId)
+
+    suspend fun listPinnedHikeIds(): Set<HikeId>
+
+    suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>)
+
+    suspend fun loadRecording(): SharedRecordingSnapshot?
+
+    suspend fun saveRecording(snapshot: SharedRecordingSnapshot)
+
+    suspend fun clearRecording(sessionId: String? = null)
+
+    suspend fun loadWeather(): SharedWeatherReading?
+
+    suspend fun saveWeather(reading: SharedWeatherReading)
+
+    suspend fun clearWeather()
+}
+
+/**
+ * Atomic no-backup file store persisting widget JSON files inside [rootDir].
+ *
+ * Pinned trail files are keyed by SHA-256 hex digest of [HikeId.value] so arbitrary identifiers can
+ * never trigger path traversal or platform filename violations.
+ */
+@Suppress("TooManyFunctions")
+internal class FileWidgetSnapshotStore(
+    private val rootDir: File,
+    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+) : WidgetSnapshotStore {
+    private val ioMutex = Mutex()
+    private val selectedTrailFile: File get() = File(rootDir, SELECTED_TRAIL_FILE)
+    private val recordingFile: File get() = File(rootDir, RECORDING_FILE)
+    private val weatherFile: File get() = File(rootDir, WEATHER_FILE)
+    private val pinnedDir: File get() = File(rootDir, PINNED_DIR_NAME)
+
+    override suspend fun loadSelectedTrail(): SharedTrailSnapshot? = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            readTextOrNull(selectedTrailFile)?.let(WidgetSnapshotCodec::decodeTrail)
+        }
+    }
+
+    override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            writeAtomic(selectedTrailFile, WidgetSnapshotCodec.encodeTrail(snapshot))
+        }
+    }
+
+    override suspend fun clearSelectedTrail() = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            selectedTrailFile.delete()
+            Unit
+        }
+    }
+
+    override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            val file = pinnedFileFor(hikeId)
+            readTextOrNull(file)?.let(WidgetSnapshotCodec::decodeTrail)?.takeIf { it.hikeId == hikeId }
+        }
+    }
+
+    override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            writeAtomic(pinnedFileFor(snapshot.hikeId), WidgetSnapshotCodec.encodeTrail(snapshot))
+        }
+    }
+
+    override suspend fun removePinnedTrail(hikeId: HikeId) = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            pinnedFileFor(hikeId).delete()
+            Unit
+        }
+    }
+
+    override suspend fun listPinnedHikeIds(): Set<HikeId> = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            val files = pinnedDir.listFiles().orEmpty()
+            files.mapNotNullTo(HashSet()) { file ->
+                if (!file.isFile || !file.name.endsWith(JSON_SUFFIX)) return@mapNotNullTo null
+                readTextOrNull(file)?.let(WidgetSnapshotCodec::decodeTrail)?.hikeId
+            }
+        }
+    }
+
+    override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            val files = pinnedDir.listFiles().orEmpty()
+            for (file in files) {
+                if (!file.isFile || !file.name.endsWith(JSON_SUFFIX)) continue
+                val decoded = readTextOrNull(file)?.let(WidgetSnapshotCodec::decodeTrail)
+                if (decoded == null || decoded.hikeId !in validHikeIds) {
+                    file.delete()
+                }
+            }
+        }
+    }
+
+    override suspend fun loadRecording(): SharedRecordingSnapshot? = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            readTextOrNull(recordingFile)?.let(WidgetSnapshotCodec::decodeRecording)
+        }
+    }
+
+    override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            writeAtomic(recordingFile, WidgetSnapshotCodec.encodeRecording(snapshot))
+        }
+    }
+
+    override suspend fun clearRecording(sessionId: String?) = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            if (sessionId != null) {
+                val current = readTextOrNull(recordingFile)?.let(WidgetSnapshotCodec::decodeRecording)
+                if (current != null && current.sessionId != sessionId) return@withLock
+            }
+            recordingFile.delete()
+            Unit
+        }
+    }
+
+    override suspend fun loadWeather(): SharedWeatherReading? = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            readTextOrNull(weatherFile)?.let(WidgetSnapshotCodec::decodeWeather)
+        }
+    }
+
+    override suspend fun saveWeather(reading: SharedWeatherReading) = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            writeAtomic(weatherFile, WidgetSnapshotCodec.encodeWeather(reading))
+        }
+    }
+
+    override suspend fun clearWeather() = withContext(ioDispatcher) {
+        ioMutex.withLock {
+            weatherFile.delete()
+            Unit
+        }
+    }
+
+    private fun pinnedFileFor(hikeId: HikeId): File = File(pinnedDir, "pinned_${sha256Hex(hikeId.value)}$JSON_SUFFIX")
+
+    private fun readTextOrNull(file: File): String? = if (file.isFile) {
+        runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
+    } else {
+        null
+    }
+
+    private fun writeAtomic(target: File, content: String) {
+        runCatching {
+            target.parentFile?.mkdirs()
+            val tempFile = File(target.parentFile, "${target.name}.tmp")
+            tempFile.writeText(content, Charsets.UTF_8)
+            if (!tempFile.renameTo(target)) {
+                target.writeText(content, Charsets.UTF_8)
+                tempFile.delete()
+            }
+        }.onFailure { error ->
+            if (error !is IOException) throw error
+        }
+    }
+
+    private fun sha256Hex(input: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
+        val out = StringBuilder(digest.size * 2)
+        for (byte in digest) {
+            out.append(HEX_CHARS[(byte.toInt() ushr HEX_SHIFT) and HEX_MASK])
+            out.append(HEX_CHARS[byte.toInt() and HEX_MASK])
+        }
+        return out.toString()
+    }
+
+    companion object {
+        const val DIRECTORY_NAME = "widget"
+        private const val SELECTED_TRAIL_FILE = "selected_trail.json"
+        private const val RECORDING_FILE = "recording.json"
+        private const val WEATHER_FILE = "weather.json"
+        private const val PINNED_DIR_NAME = "pinned"
+        private const val JSON_SUFFIX = ".json"
+        private const val HEX_SHIFT = 4
+        private const val HEX_MASK = 0x0F
+        private val HEX_CHARS = "0123456789abcdef".toCharArray()
+    }
+}

@@ -1,0 +1,249 @@
+package app.openhikes.core.model
+
+import kotlin.math.min
+
+/**
+ * Responsive widget layout tiers matching Android home screen footprints (2x2 compact, 4x2 medium,
+ * 4x4+ large) with shared stroke widths, paddings, and stat-chip limits.
+ */
+enum class TrailWidgetSizeClass(val metricLimit: Int, val routeLineWidthDp: Float, val paddingDp: Int) {
+    COMPACT(metricLimit = 2, routeLineWidthDp = 3f, paddingDp = 12),
+    MEDIUM(metricLimit = 3, routeLineWidthDp = 4f, paddingDp = 14),
+    LARGE(metricLimit = 3, routeLineWidthDp = 4f, paddingDp = 14);
+
+    companion object {
+        const val MEDIUM_MIN_WIDTH_DP = 240f
+        const val LARGE_MIN_HEIGHT_DP = 240f
+
+        fun fromDimensionsDp(widthDp: Float, heightDp: Float): TrailWidgetSizeClass = when {
+            widthDp >= MEDIUM_MIN_WIDTH_DP && heightDp >= LARGE_MIN_HEIGHT_DP -> LARGE
+            widthDp >= MEDIUM_MIN_WIDTH_DP -> MEDIUM
+            else -> COMPACT
+        }
+    }
+}
+
+/**
+ * Stat chip slots rendered in the widget's top-end corner.
+ */
+enum class TrailWidgetMetricKind {
+    ASCENT,
+    AVERAGE_SPEED,
+    CURRENT_ELEVATION,
+    DISTANCE,
+    LENGTH
+}
+
+/**
+ * Unformatted numeric metric selected for a widget chip; presentation layers format [rawValue]
+ * once using the active display unit and locale.
+ */
+data class TrailWidgetMetricCandidate(val kind: TrailWidgetMetricKind, val rawValue: Double)
+
+/**
+ * URI contract shared between home screen widgets, Quick Settings tiles, and `MainActivity` so
+ * launch links can never drift apart.
+ */
+object TrailWidgetDeepLink {
+    const val SCHEME = "openhikes"
+    private const val HIKE_HOST = "hike"
+    private const val RECORDING_HOST = "recording"
+    private const val STOP_PATH = "/stop"
+    private const val START_PATH = "/start"
+
+    sealed interface Destination {
+        data class Hike(val hikeId: HikeId) : Destination
+
+        data object Recording : Destination
+
+        data object StopRecording : Destination
+
+        data object StartRecording : Destination
+    }
+
+    fun hikeUri(hikeId: HikeId): String = "$SCHEME://$HIKE_HOST/${hikeId.value}"
+
+    fun recordingUri(): String = "$SCHEME://$RECORDING_HOST"
+
+    fun stopRecordingUri(): String = "$SCHEME://$RECORDING_HOST$STOP_PATH"
+
+    fun startRecordingUri(): String = "$SCHEME://$RECORDING_HOST$START_PATH"
+
+    fun parse(uriString: String?): Destination? {
+        val prefix = "$SCHEME://"
+        if (uriString.isNullOrBlank() || !uriString.startsWith(prefix)) return null
+        val remainder = uriString.removePrefix(prefix)
+        val slashIndex = remainder.indexOf('/')
+        val host = if (slashIndex >= 0) remainder.substring(0, slashIndex) else remainder
+        val rawPath = if (slashIndex >= 0) remainder.substring(slashIndex) else ""
+        val path = rawPath.substringBefore('?').substringBefore('#')
+        return when (host) {
+            HIKE_HOST -> {
+                val id = path.removePrefix("/").trim()
+                if (id.isEmpty() || '/' in id) null else Destination.Hike(HikeId(id))
+            }
+            RECORDING_HOST -> when (path) {
+                "", "/" -> Destination.Recording
+                STOP_PATH -> Destination.StopRecording
+                START_PATH -> Destination.StartRecording
+                else -> null
+            }
+            else -> null
+        }
+    }
+}
+
+/**
+ * Resolved widget render state for a single placed widget at [dateEpochMillis].
+ *
+ * Enforces total recording takeover (active or paused, pinned or unconfigured), pinned-trail
+ * fidelity (never silently substituting the selected trail), and subject/expiry-filtered weather.
+ */
+data class TrailWidgetEntry(
+    val dateEpochMillis: Long,
+    val trail: SharedTrailSnapshot?,
+    val recording: SharedRecordingSnapshot?,
+    val weather: SharedWeatherReading?,
+    val isPinnedMissing: Boolean = false
+) {
+    val deepLink: TrailWidgetDeepLink.Destination?
+        get() = when {
+            recording != null -> TrailWidgetDeepLink.Destination.Recording
+            trail != null -> TrailWidgetDeepLink.Destination.Hike(trail.hikeId)
+            else -> null
+        }
+
+    fun droppingWeather(atEpochMillis: Long): TrailWidgetEntry = copy(
+        dateEpochMillis = atEpochMillis,
+        weather = null
+    )
+
+    fun nextRefreshAtEpochMillis(): Long = TrailWidgetPolicy.nextRefreshAt(
+        afterEpochMillis = dateEpochMillis,
+        isCapturingRecording = recording?.isCapturingFixes == true,
+        weatherExpiresAtEpochMillis = weather?.expiresAtEpochMillis
+    )
+}
+
+/**
+ * Pure widget projection rules shared across Glance rendering, snapshot publishing, and tests.
+ */
+object TrailWidgetPolicy {
+    const val SAFETY_NET_REFRESH_MILLIS = 6L * 60L * 60L * 1_000L
+    const val RECORDING_REFRESH_MILLIS = 20L * 60L * 1_000L
+    const val RECORDING_SNAPSHOT_THROTTLE_MILLIS = 15L * 60L * 1_000L
+    const val WALK_SNAPSHOT_THROTTLE_MILLIS = 45L * 1_000L
+
+    /**
+     * Resolves what a placed widget renders at [nowEpochMillis].
+     *
+     * - If [recording] is present (capturing or paused), it takes over the entire widget, even if
+     *   the widget is pinned to a specific hike.
+     * - If [pinnedHikeId] is non-null and no recording is active, the widget renders [pinnedTrail]
+     *   or its empty state — never falling back to [selectedTrail].
+     * - [weather] is attached only when non-expired and matching the drawn subject (hiker for a
+     *   recording, or the drawn trail's hike ID for a trail).
+     */
+    fun resolve(
+        nowEpochMillis: Long,
+        selectedTrail: SharedTrailSnapshot?,
+        pinnedHikeId: HikeId? = null,
+        pinnedTrail: SharedTrailSnapshot? = null,
+        recording: SharedRecordingSnapshot? = null,
+        weather: SharedWeatherReading? = null
+    ): TrailWidgetEntry {
+        val activeTrail = if (recording != null) {
+            null
+        } else if (pinnedHikeId != null) {
+            pinnedTrail?.takeIf { it.hikeId == pinnedHikeId }
+        } else {
+            selectedTrail
+        }
+        val isPinnedMissing = recording == null && pinnedHikeId != null && activeTrail == null
+        val matchedWeather = weather
+            ?.takeIf { !it.isExpired(nowEpochMillis) }
+            ?.takeIf { reading ->
+                if (recording != null) {
+                    reading.isAboutHiker
+                } else {
+                    activeTrail != null && reading.isAboutTrail(activeTrail.hikeId)
+                }
+            }
+        return TrailWidgetEntry(
+            dateEpochMillis = nowEpochMillis,
+            trail = activeTrail,
+            recording = recording,
+            weather = matchedWeather,
+            isPinnedMissing = isPinnedMissing
+        )
+    }
+
+    /**
+     * Selects up to [limit] trail stat chips in priority order: ascent, length, current elevation.
+     * Missing values are omitted before cutting to [limit] so a flat/untimed trail promotes later chips.
+     */
+    fun trailMetrics(snapshot: SharedTrailSnapshot, limit: Int): List<TrailWidgetMetricCandidate> = selectBand(
+        candidates = listOf(
+            positiveCandidate(TrailWidgetMetricKind.ASCENT, snapshot.elevationGainMeters),
+            positiveCandidate(TrailWidgetMetricKind.LENGTH, snapshot.totalDistanceMeters),
+            finiteCandidate(TrailWidgetMetricKind.CURRENT_ELEVATION, snapshot.liveFix?.elevationMeters)
+        ),
+        limit = limit
+    )
+
+    /**
+     * Selects up to [limit] recording stat chips in trail-matched priority order: ascent, hiked
+     * distance, average speed so climb and distance never swap positions on takeover.
+     */
+    fun recordingMetrics(snapshot: SharedRecordingSnapshot, limit: Int): List<TrailWidgetMetricCandidate> = selectBand(
+        candidates = listOf(
+            positiveCandidate(TrailWidgetMetricKind.ASCENT, snapshot.elevationGainMeters),
+            positiveCandidate(TrailWidgetMetricKind.DISTANCE, snapshot.distanceMeters),
+            positiveCandidate(TrailWidgetMetricKind.AVERAGE_SPEED, snapshot.averageSpeedMps)
+        ),
+        limit = limit
+    )
+
+    /**
+     * Computes when the widget should next refresh: 20 minutes while actively capturing fixes,
+     * otherwise a 6-hour safety net, pulled earlier if a displayed weather reading expires sooner.
+     */
+    fun nextRefreshAt(
+        afterEpochMillis: Long,
+        isCapturingRecording: Boolean = false,
+        weatherExpiresAtEpochMillis: Long? = null
+    ): Long {
+        val scheduled = afterEpochMillis + if (isCapturingRecording) {
+            RECORDING_REFRESH_MILLIS
+        } else {
+            SAFETY_NET_REFRESH_MILLIS
+        }
+        return if (weatherExpiresAtEpochMillis != null && weatherExpiresAtEpochMillis > afterEpochMillis) {
+            min(scheduled, weatherExpiresAtEpochMillis)
+        } else {
+            scheduled
+        }
+    }
+
+    private fun positiveCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
+        if (value != null && value.isFinite() && value > 0.0) {
+            TrailWidgetMetricCandidate(kind = kind, rawValue = value)
+        } else {
+            null
+        }
+
+    private fun finiteCandidate(kind: TrailWidgetMetricKind, value: Double?): TrailWidgetMetricCandidate? =
+        if (value != null && value.isFinite()) {
+            TrailWidgetMetricCandidate(kind = kind, rawValue = value)
+        } else {
+            null
+        }
+
+    private fun selectBand(
+        candidates: List<TrailWidgetMetricCandidate?>,
+        limit: Int
+    ): List<TrailWidgetMetricCandidate> {
+        if (limit <= 0) return emptyList()
+        return candidates.filterNotNull().take(limit)
+    }
+}

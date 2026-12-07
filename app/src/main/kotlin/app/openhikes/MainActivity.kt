@@ -20,10 +20,13 @@ import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.shell.OpenHikesApp
+import app.openhikes.widget.EXTRA_QS_WALK_CONFLICT
+import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.AndroidEntryPoint
@@ -63,6 +66,7 @@ class MainActivity : ComponentActivity() {
 
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
+    private var openWalkConflictRequestCount by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply debug launch Intent overrides before super.onCreate constructs Hilt ViewModels
@@ -86,6 +90,7 @@ class MainActivity : ComponentActivity() {
                     launchConfig = effectiveLaunchConfig,
                     openRecordingRequestCount = openRecordingRequestCount,
                     openWalkHikeRequest = openWalkRequest,
+                    openWalkConflictRequestCount = openWalkConflictRequestCount,
                     onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
                 )
             }
@@ -96,6 +101,10 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleLaunchNavigationIntent(intent)
+    }
+
+    internal fun deliverNewIntent(intent: Intent) {
+        onNewIntent(intent)
     }
 
     override fun onStart() {
@@ -115,15 +124,47 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleLaunchNavigationIntent(targetIntent: Intent?) {
-        if (targetIntent?.getBooleanExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, false) == true) {
+        if (targetIntent == null) return
+        if (targetIntent.getBooleanExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, false)) {
             openRecordingRequestCount += 1
         }
-        val walkHikeId = targetIntent?.getStringExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID)
+        val walkHikeId = targetIntent.getStringExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID)
             ?.takeIf { it.isNotBlank() }
         if (walkHikeId != null) {
-            val nextSeq = (openWalkRequest?.first ?: 0) + 1
-            openWalkRequest = nextSeq to HikeId(walkHikeId)
+            requestOpenHike(HikeId(walkHikeId))
         }
+        if (targetIntent.getBooleanExtra(EXTRA_QS_WALK_CONFLICT, false)) {
+            openWalkConflictRequestCount += 1
+        }
+        val deepLinkUri = targetIntent.getStringExtra(EXTRA_WIDGET_DEEP_LINK) ?: targetIntent.dataString
+        when (val destination = TrailWidgetDeepLink.parse(deepLinkUri)) {
+            is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
+            TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
+            TrailWidgetDeepLink.Destination.StartRecording -> handleStartRecordingDeepLink()
+            TrailWidgetDeepLink.Destination.StopRecording -> {
+                recordingEntryCoordinator.requestStopPrompt()
+                openRecordingRequestCount += 1
+            }
+            null -> Unit
+        }
+    }
+
+    private fun handleStartRecordingDeepLink() {
+        val isRecording = recordingController.state.value.isActive
+        val isWalking = trailWalkController.sessionState.value.isWalkActive
+        if (!isRecording && isWalking) {
+            openWalkConflictRequestCount += 1
+        } else {
+            if (!isRecording) {
+                recordingEntryCoordinator.requestAutoStart()
+            }
+            openRecordingRequestCount += 1
+        }
+    }
+
+    private fun requestOpenHike(hikeId: HikeId) {
+        val nextSeq = (openWalkRequest?.first ?: 0) + 1
+        openWalkRequest = nextSeq to hikeId
     }
 
     @EntryPoint
