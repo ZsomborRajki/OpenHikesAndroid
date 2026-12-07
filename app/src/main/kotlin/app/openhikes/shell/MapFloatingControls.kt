@@ -37,7 +37,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -207,7 +209,8 @@ private fun MapFloatingChromeBox(
     onOpenAttributionDialog: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    val tipAnchors = rememberMapTipAnchorCollector()
+    Box(modifier = modifier.fillMaxSize().onGloballyPositioned(tipAnchors::onContainerPositioned)) {
         val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding
         MapTopLeadingOverlays(
             walkChrome = walkChrome,
@@ -216,7 +219,8 @@ private fun MapFloatingChromeBox(
             communityChrome = communityChrome,
             distanceUnit = overlayState.distanceUnit,
             topStartPadding = topStartPadding,
-            topPadding = topPadding
+            topPadding = topPadding,
+            onLeadingChromePositioned = tipAnchors::onLeadingChromePositioned
         )
         MapActionToolbar(
             isMapModesOpen = isMapModesOpen,
@@ -232,10 +236,8 @@ private fun MapFloatingChromeBox(
             onZoomIn = onZoomIn,
             onZoomOut = onZoomOut,
             onResetNorth = onResetNorth,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(safePadding)
-                .padding(ControlsEdgePadding)
+            tipAnchors = tipAnchors,
+            modifier = Modifier.align(Alignment.TopEnd).padding(safePadding).padding(ControlsEdgePadding)
         )
         MapBottomStartChrome(
             shellLayout = shellLayout,
@@ -252,10 +254,12 @@ private fun MapFloatingChromeBox(
         )
         MapTipOverlaySlot(
             tipChrome = tipChrome,
+            anchorsState = tipAnchors.metricsState,
             shellLayout = shellLayout,
             sheetDetent = sheetDetent,
             isOnRoot = showTrailMakerButton,
             isRecordingActive = isRecordingActive,
+            placesChrome = placesChrome,
             communityChrome = communityChrome,
             walkChrome = walkChrome,
             weatherChrome = weatherChrome,
@@ -273,7 +277,8 @@ private fun BoxScope.MapTopLeadingOverlays(
     communityChrome: MapCommunityChromeState,
     distanceUnit: DistanceUnit,
     topStartPadding: Dp,
-    topPadding: Dp
+    topPadding: Dp,
+    onLeadingChromePositioned: (LayoutCoordinates) -> Unit
 ) {
     val hasTopSearchPill = placesChrome.searchAreaPill?.isVisible == true ||
         communityChrome.searchPill?.isVisible == true
@@ -284,6 +289,7 @@ private fun BoxScope.MapTopLeadingOverlays(
         distanceUnit = distanceUnit,
         topStartPadding = topStartPadding,
         topPadding = topStartStackPadding,
+        onContentPositioned = onLeadingChromePositioned,
         modifier = Modifier.align(Alignment.TopStart)
     )
     val placesPill = placesChrome.searchAreaPill?.takeIf { it.isVisible }
@@ -381,15 +387,18 @@ private fun WalkChromeStack(
     distanceUnit: app.openhikes.core.model.DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp,
+    onContentPositioned: (LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(WalkStackSpacing),
-        modifier = modifier.padding(
-            start = topStartPadding,
-            top = topPadding,
-            end = WalkStackEndClearance
-        )
+        modifier = modifier
+            .padding(
+                start = topStartPadding,
+                top = topPadding,
+                end = WalkStackEndClearance
+            )
+            .onGloballyPositioned(onContentPositioned)
     ) {
         WeatherBadgeSlot(
             badgeStateFlow = weatherChrome.badgeStateFlow,
@@ -461,6 +470,7 @@ private fun MapActionToolbar(
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
     onResetNorth: () -> Unit,
+    tipAnchors: MapTipAnchorCollector,
     modifier: Modifier = Modifier
 ) {
     VerticalFloatingToolbar(
@@ -469,14 +479,18 @@ private fun MapActionToolbar(
         modifier = modifier
     ) {
         if (!isRecordingActive) {
-            RecordActionButton(onOpenRecording = onOpenRecording)
+            RecordActionButton(
+                onOpenRecording = onOpenRecording,
+                modifier = Modifier.onGloballyPositioned(tipAnchors::onRecordPositioned)
+            )
         }
         if (showTrailMakerButton) {
             MapToolbarIconButton(
                 iconRes = OpenHikesIcons.Route,
                 contentDescription = stringResource(R.string.action_make_trail),
                 testTag = OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON,
-                onClick = onOpenTrailMaker
+                onClick = onOpenTrailMaker,
+                modifier = Modifier.onGloballyPositioned(tipAnchors::onMakeTrailPositioned)
             )
         }
         if (photosChrome.showPhotoButtons) {
@@ -570,10 +584,16 @@ private fun MapModesToolbarButton(isOpen: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun MapToolbarIconButton(iconRes: Int, contentDescription: String, testTag: String, onClick: () -> Unit) {
+private fun MapToolbarIconButton(
+    iconRes: Int,
+    contentDescription: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     IconButton(
         onClick = onClick,
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
             .testTag(testTag)
     ) {
@@ -585,10 +605,10 @@ private fun MapToolbarIconButton(iconRes: Int, contentDescription: String, testT
 }
 
 @Composable
-private fun RecordActionButton(onOpenRecording: () -> Unit) {
+private fun RecordActionButton(onOpenRecording: () -> Unit, modifier: Modifier = Modifier) {
     IconButton(
         onClick = onOpenRecording,
-        modifier = Modifier
+        modifier = modifier
             .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
             .testTag(OpenHikesTestTags.RECORD_BUTTON)
     ) {

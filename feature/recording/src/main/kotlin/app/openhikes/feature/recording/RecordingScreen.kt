@@ -223,14 +223,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
             RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
         }
     }
-    if (uiState.showAddPlaceTip) {
-        item(key = "add_place_tip") {
-            FirstRunTipCard(
-                tip = FirstRunTip.ADD_PLACE,
-                onDismiss = { onAction(RecordingAction.DismissAddPlaceTip) }
-            )
-        }
-    }
     item(key = "recovery") {
         RecordingRecoveryNotice(
             recoveryState = uiState.session.recoveryState,
@@ -249,6 +241,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
     }
     item(key = "conditions") { RecordingConditionsNotice(session = uiState.session) }
     item(key = "controls") { RecordingControlsBar(session = uiState.session, onAction = onAction) }
+    if (uiState.showAddPlaceTip) {
+        item(key = "add_place_tip") {
+            FirstRunTipCard(
+                tip = FirstRunTip.ADD_PLACE,
+                onDismiss = { onAction(RecordingAction.DismissAddPlaceTip) }
+            )
+        }
+    }
     if (uiState.session.phase != RecordingPhase.IDLE) {
         item(key = "stats") {
             RecordingStatsSection(

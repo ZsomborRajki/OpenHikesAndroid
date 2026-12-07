@@ -294,6 +294,39 @@ class FirstRunTipsJourneyTest {
     }
 
     @Test
+    fun openingOfflineMapsFromSettingsRetiresMapModesOfflineTip() {
+        ActivityScenario.launch<MainActivity>(buildIntent(showsTips = true)).use {
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.SETTINGS_CLOSE),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("offline-maps")
+            composeRule.onNodeWithTag(OpenHikesTestTags.firstRunTip(FirstRunTip.OFFLINE_MAPS.stableId))
+                .assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun tipsRemainDisabledInUiTestsWhenFlagIsNotSet() {
         ActivityScenario.launch<MainActivity>(
             buildIntent(showsTips = false, communityScenario = CommunityScenarios.CURATED)

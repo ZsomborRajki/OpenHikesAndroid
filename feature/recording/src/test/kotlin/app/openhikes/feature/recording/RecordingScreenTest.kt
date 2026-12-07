@@ -1,17 +1,23 @@
 package app.openhikes.feature.recording
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
@@ -56,6 +62,51 @@ class RecordingScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON).assertDoesNotExist()
         assertThat(uiState.value.session.phase).isEqualTo(RecordingPhase.IDLE)
+    }
+
+    @Test
+    fun firstFixTipAppearsBelowRecordingControlsWithoutShiftingStopButton() {
+        val statsFlow = MutableStateFlow(RecordingStatsSnapshot())
+        var uiState by mutableStateOf(
+            RecordingUiState(
+                session = RecordingSessionState(phase = RecordingPhase.RECORDING),
+                showAddPlaceTip = false
+            )
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.size(width = 360.dp, height = 240.dp)) {
+                    RecordingScreen(
+                        uiState = uiState,
+                        statsFlow = statsFlow,
+                        elapsedSecondsProvider = { 10.0 },
+                        onBack = {},
+                        onAction = {}
+                    )
+                }
+            }
+        }
+
+        val stopBefore = composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        uiState = uiState.copy(showAddPlaceTip = true)
+        composeRule.waitForIdle()
+
+        val stopAfter = composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertThat(stopAfter.top).isEqualTo(stopBefore.top)
+
+        val tipBoundsBeforeScroll = composeRule.onNodeWithTag(
+            OpenHikesTestTags.firstRunTip(FirstRunTip.ADD_PLACE.stableId)
+        ).getUnclippedBoundsInRoot()
+        assertThat(tipBoundsBeforeScroll.top).isAtLeast(stopAfter.bottom)
+        composeRule.onNodeWithTag(OpenHikesTestTags.firstRunTip(FirstRunTip.ADD_PLACE.stableId))
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test
