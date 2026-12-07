@@ -67,10 +67,11 @@ class RecordingAndWalkWidgetSyncTest {
         clock.advanceBy(Duration.ofMillis(TrailWidgetPolicy.RECORDING_SNAPSHOT_THROTTLE_MILLIS))
         sync.handleUpdate(recordingInput(recordingState, distance = 900.0, points = 25, trace = listOf(p1, p2)))
         assertThat(store.loadRecording()?.pointCount).isEqualTo(25)
+        assertThat(dispatcher.trailUpdates).isEqualTo(3)
 
         sync.handleUpdate(recordingInput(RecordingSessionState(phase = RecordingPhase.IDLE)))
         assertThat(store.loadRecording()).isNull()
-        assertThat(dispatcher.trailUpdates).isEqualTo(3)
+        assertThat(dispatcher.trailUpdates).isEqualTo(4)
         assertThat(dispatcher.tileUpdates).isEqualTo(3)
     }
 
@@ -127,6 +128,47 @@ class RecordingAndWalkWidgetSyncTest {
         assertThat(dispatcher.trailUpdates).isEqualTo(2)
     }
 
+    @Test
+    fun walkProgressNeverOverwritesDifferentSelectedTrailWhileStillUpdatingPinnedWalkedTrail() = runTest {
+        val clock = TestClock(startInstant)
+        val store = SyncWidgetStore()
+        val dispatcher = SyncWidgetDispatcher(store)
+        val trailA = sampleWalkHike(clock.nowEpochMillis())
+        val trailB = trailA.copy(id = HikeId("other-trail"), title = "Alpine Ridge")
+        store.saveSelectedTrail(SharedTrailSnapshot.fromHike(trailB, updatedAtEpochMillis = clock.nowEpochMillis()))
+        store.savePinnedTrail(SharedTrailSnapshot.fromHike(trailA, updatedAtEpochMillis = clock.nowEpochMillis()))
+        val sync = TrailWalkWidgetSync(
+            trailWalkController = SyncWalkStub(),
+            hikeRepository = DefaultTrailWalkControllerTest.WalkTestHikeRepository(listOf(trailA, trailB)),
+            snapshotStore = store,
+            updateDispatcher = dispatcher,
+            clock = clock,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope
+        )
+
+        val walkSession = TrailWalkSessionState(
+            walkedHikeId = trailA.id,
+            walkedHikeTitle = trailA.title,
+            phase = TrailWalkPhase.FOLLOWING,
+            walkStartedAtEpochMillis = clock.nowEpochMillis()
+        )
+        val walkProgress = TrailWalkProgressState(
+            hikeId = trailA.id,
+            coveredFraction = 0.4,
+            metersLeft = 900.0,
+            secondsLeft = 500.0,
+            lastMatchedDistanceMeters = 300.0
+        )
+
+        sync.handleUpdate(TrailWalkWidgetSync.WalkSyncInput(walkSession, walkProgress))
+
+        assertThat(store.loadSelectedTrail()?.hikeId).isEqualTo(trailB.id)
+        assertThat(store.loadSelectedTrail()?.walk).isNull()
+        assertThat(store.loadPinnedTrail(trailA.id)?.walk?.coveredFraction).isWithin(1e-6).of(0.4)
+        assertThat(dispatcher.trailUpdates).isEqualTo(1)
+    }
+
     private fun recordingInput(
         state: RecordingSessionState,
         distance: Double = 0.0,
@@ -165,6 +207,8 @@ class RecordingAndWalkWidgetSyncTest {
 
     @Suppress("TooManyFunctions")
     private class SyncWidgetStore : WidgetSnapshotStore {
+        private val versionFlow = MutableStateFlow(0L)
+        override val snapshotVersion: StateFlow<Long> = versionFlow
         private var selected: SharedTrailSnapshot? = null
         private val pinned = LinkedHashMap<HikeId, SharedTrailSnapshot>()
         private var recording: SharedRecordingSnapshot? = null

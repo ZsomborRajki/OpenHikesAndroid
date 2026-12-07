@@ -5,6 +5,7 @@ import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.location.CompletedRecordingSave
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -283,6 +284,23 @@ class FakeRecordingController(
         } else {
             discard()
             stateFlow.value.phase == RecordingPhase.IDLE
+        }
+    }
+
+    override suspend fun discardSessionIfEmpty(expectedSessionId: String): EmptySessionDiscardResult {
+        discardGate?.await()
+        val decision = settledStopDecision(expectedSessionId)
+        return when {
+            decision == null -> EmptySessionDiscardResult.StaleOrBusy
+            decision.step != RecordingStopStep.END_EMPTY -> EmptySessionDiscardResult.NotEmpty(decision.step)
+            else -> {
+                discard()
+                if (stateFlow.value.phase == RecordingPhase.IDLE) {
+                    EmptySessionDiscardResult.Discarded
+                } else {
+                    EmptySessionDiscardResult.StaleOrBusy
+                }
+            }
         }
     }
 

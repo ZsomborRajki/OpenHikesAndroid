@@ -41,33 +41,26 @@ enum class TrailWidgetMetricKind {
 data class TrailWidgetMetricCandidate(val kind: TrailWidgetMetricKind, val rawValue: Double)
 
 /**
- * URI contract shared between home screen widgets, Quick Settings tiles, and `MainActivity` so
- * launch links can never drift apart.
+ * Public navigation URI contract shared between home screen widgets and `MainActivity`.
+ *
+ * Intentionally limited to read-only navigation targets (`openhikes://hike/<id>` and
+ * `openhikes://recording`) so exported `MainActivity` deep links can never trigger recording
+ * start/stop mutations from untrusted callers.
  */
 object TrailWidgetDeepLink {
     const val SCHEME = "openhikes"
     private const val HIKE_HOST = "hike"
     private const val RECORDING_HOST = "recording"
-    private const val STOP_PATH = "/stop"
-    private const val START_PATH = "/start"
 
     sealed interface Destination {
         data class Hike(val hikeId: HikeId) : Destination
 
         data object Recording : Destination
-
-        data object StopRecording : Destination
-
-        data object StartRecording : Destination
     }
 
     fun hikeUri(hikeId: HikeId): String = "$SCHEME://$HIKE_HOST/${hikeId.value}"
 
     fun recordingUri(): String = "$SCHEME://$RECORDING_HOST"
-
-    fun stopRecordingUri(): String = "$SCHEME://$RECORDING_HOST$STOP_PATH"
-
-    fun startRecordingUri(): String = "$SCHEME://$RECORDING_HOST$START_PATH"
 
     fun parse(uriString: String?): Destination? {
         val prefix = "$SCHEME://"
@@ -84,8 +77,6 @@ object TrailWidgetDeepLink {
             }
             RECORDING_HOST -> when (path) {
                 "", "/" -> Destination.Recording
-                STOP_PATH -> Destination.StopRecording
-                START_PATH -> Destination.StartRecording
                 else -> null
             }
             else -> null

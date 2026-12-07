@@ -23,6 +23,7 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesClaim
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
@@ -404,41 +405,53 @@ class RecordingViewModel @Inject constructor(
         viewModelScope.launch {
             val decision = recordingController.settledStopDecision(expectedSessionId) ?: return@launch
             when (decision.step) {
-                RecordingStopStep.END_EMPTY -> {
-                    if (recordingController.discardSession(decision.sessionId)) {
-                        dialogState.update {
-                            it.copy(
-                                stopDialogStep = null,
-                                askedStopSessionId = null,
-                                discardCompleted = true,
-                                discardedHikeId = HikeId(decision.sessionId)
-                            )
-                        }
-                    }
-                }
-                RecordingStopStep.CONFIRM_DISCARD -> {
-                    if (recordingController.state.value.sessionId == decision.sessionId) {
-                        dialogState.update {
-                            it.copy(
-                                stopDialogStep = RecordingStopStep.CONFIRM_DISCARD,
-                                askedStopSessionId = decision.sessionId
-                            )
-                        }
-                    }
-                }
-                RecordingStopStep.ASK_NAME -> {
-                    val title = recordingController.suggestedTitleForSession(decision.sessionId) ?: return@launch
-                    if (recordingController.state.value.sessionId == decision.sessionId) {
-                        dialogState.update {
-                            it.copy(
-                                stopDialogStep = RecordingStopStep.ASK_NAME,
-                                offeredTitle = title,
-                                stopNameDraft = title,
-                                askedStopSessionId = decision.sessionId
-                            )
-                        }
-                    }
-                }
+                RecordingStopStep.END_EMPTY -> handleEmptyStopDecision(decision.sessionId)
+                RecordingStopStep.CONFIRM_DISCARD -> showConfirmDiscardDialog(decision.sessionId)
+                RecordingStopStep.ASK_NAME -> showAskNameDialog(decision.sessionId)
+            }
+        }
+    }
+
+    private suspend fun handleEmptyStopDecision(sessionId: String) {
+        when (val result = recordingController.discardSessionIfEmpty(sessionId)) {
+            EmptySessionDiscardResult.Discarded -> dialogState.update {
+                it.copy(
+                    stopDialogStep = null,
+                    askedStopSessionId = null,
+                    discardCompleted = true,
+                    discardedHikeId = HikeId(sessionId)
+                )
+            }
+            is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
+                RecordingStopStep.ASK_NAME -> showAskNameDialog(sessionId)
+                RecordingStopStep.CONFIRM_DISCARD -> showConfirmDiscardDialog(sessionId)
+                RecordingStopStep.END_EMPTY -> Unit
+            }
+            EmptySessionDiscardResult.StaleOrBusy -> Unit
+        }
+    }
+
+    private fun showConfirmDiscardDialog(sessionId: String) {
+        if (recordingController.state.value.sessionId == sessionId) {
+            dialogState.update {
+                it.copy(
+                    stopDialogStep = RecordingStopStep.CONFIRM_DISCARD,
+                    askedStopSessionId = sessionId
+                )
+            }
+        }
+    }
+
+    private suspend fun showAskNameDialog(sessionId: String) {
+        val title = recordingController.suggestedTitleForSession(sessionId) ?: return
+        if (recordingController.state.value.sessionId == sessionId) {
+            dialogState.update {
+                it.copy(
+                    stopDialogStep = RecordingStopStep.ASK_NAME,
+                    offeredTitle = title,
+                    stopNameDraft = title,
+                    askedStopSessionId = sessionId
+                )
             }
         }
     }

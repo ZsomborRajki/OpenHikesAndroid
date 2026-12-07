@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -96,6 +97,13 @@ interface RecordingController {
     suspend fun discard()
 
     suspend fun discardSession(expectedSessionId: String): Boolean
+
+    /**
+     * Atomically verifies under the recording engine lock that [expectedSessionId] still qualifies
+     * for [RecordingStopStep.END_EMPTY] before discarding it, returning [EmptySessionDiscardResult]
+     * so callers can route to saving or confirmation if a fix or keepsake arrived in the meantime.
+     */
+    suspend fun discardSessionIfEmpty(expectedSessionId: String): EmptySessionDiscardResult
 
     fun dismissFailure()
 

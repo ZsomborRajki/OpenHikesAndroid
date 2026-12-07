@@ -104,13 +104,15 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         val existingSelected = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hike.id }
         val existingPinned = snapshotStore.loadPinnedTrail(hike.id)
         val preserved = existingSelected ?: existingPinned
+        val now = clock.nowEpochMillis()
         val snapshot = withContext(defaultDispatcher) {
-            SharedTrailSnapshot.fromHike(
-                hike = hike,
-                updatedAtEpochMillis = clock.nowEpochMillis(),
-                liveFix = preserved?.liveFix,
-                walk = preserved?.walk
-            )
+            trailWalkWidgetSync.buildSnapshotIfActiveWalk(hike = hike, nowEpochMillis = now)
+                ?: SharedTrailSnapshot.fromHike(
+                    hike = hike,
+                    updatedAtEpochMillis = now,
+                    liveFix = preserved?.liveFix,
+                    walk = preserved?.walk
+                )
         }
         if (updateSelected) {
             snapshotStore.saveSelectedTrail(snapshot)

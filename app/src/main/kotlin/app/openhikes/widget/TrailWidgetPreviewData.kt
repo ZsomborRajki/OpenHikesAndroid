@@ -12,7 +12,7 @@ import app.openhikes.core.model.TrailWidgetEntry
  * screenshot verification — never containing real user library data.
  */
 object TrailWidgetPreviewData {
-    private const val PREVIEW_EPOCH_MILLIS = 1_781_510_400_000L
+    internal const val PREVIEW_EPOCH_MILLIS = 1_781_510_400_000L
 
     val placeholderPolyline: List<GeoCoordinate> = listOf(
         GeoCoordinate(47.6300, 12.8600),

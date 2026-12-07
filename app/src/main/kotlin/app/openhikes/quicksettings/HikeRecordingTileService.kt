@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.drawable.Icon
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import app.openhikes.MainActivity
 import app.openhikes.R
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.data.WidgetSnapshotStore
@@ -14,10 +13,6 @@ import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.QuickSettingsToggleOutcome
-import app.openhikes.core.model.TrailWidgetDeepLink
-import app.openhikes.widget.EXTRA_QS_WALK_CONFLICT
-import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
-import app.openhikes.widget.buildWidgetLaunchIntent
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
@@ -30,12 +25,18 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
 /**
- * Android Quick Settings [TileService] letting hikers start or stop a hike recording directly from
- * the notification shade, delegating all state and safety guards to [QuickSettingsRecordingCoordinator].
+ * Android Quick Settings [TileService] letting hikers start or stop a hike recording from the
+ * notification shade, delegating all state and safety guards to [QuickSettingsRecordingCoordinator].
+ *
+ * Requires an unlocked device before starting or ending a recording (no one-tap lock-screen Stop),
+ * and routes foreground transitions through an immutable [PendingIntent] targeting the non-exported
+ * [QuickSettingsCommandActivity] trampoline.
  */
 class HikeRecordingTileService : TileService() {
     private var serviceScope: CoroutineScope? = null
     private var listeningJob: Job? = null
+    internal var lastClickJob: Job? = null
+        private set
 
     private val entryPoint: QuickSettingsTileEntryPoint
         get() = EntryPointAccessors.fromApplication(applicationContext, QuickSettingsTileEntryPoint::class.java)
@@ -72,7 +73,15 @@ class HikeRecordingTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        serviceScope?.launch {
+        if (isLocked) {
+            unlockAndRun { performToggleClick() }
+        } else {
+            performToggleClick()
+        }
+    }
+
+    private fun performToggleClick() {
+        lastClickJob = serviceScope?.launch {
             handleToggleOutcome(entryPoint.quickSettingsCoordinator().toggleRecording())
         }
     }
@@ -119,53 +128,42 @@ class HikeRecordingTileService : TileService() {
 
     internal suspend fun handleToggleOutcome(outcome: QuickSettingsToggleOutcome) {
         when (outcome) {
-            QuickSettingsToggleOutcome.Started,
             is QuickSettingsToggleOutcome.StoppedSaved,
             QuickSettingsToggleOutcome.StoppedEmpty,
             QuickSettingsToggleOutcome.BusyFinishing,
             is QuickSettingsToggleOutcome.Failed -> refreshTileFromStore()
 
-            QuickSettingsToggleOutcome.NeedsForegroundPermission -> {
-                launchActivityFromTile(
-                    buildWidgetLaunchIntent(this, TrailWidgetDeepLink.Destination.StartRecording),
-                    REQUEST_CODE_START_RECORDING
-                )
-            }
+            QuickSettingsToggleOutcome.NeedsForegroundStart -> launchCommandFromTile(
+                command = QuickSettingsCommand.START_RECORDING,
+                requestCode = REQUEST_CODE_START_RECORDING
+            )
 
-            is QuickSettingsToggleOutcome.NeedsWalkEndConfirmation -> {
-                val intent = Intent(this, MainActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    )
-                    putExtra(EXTRA_QS_WALK_CONFLICT, true)
-                }
-                launchActivityFromTile(intent, REQUEST_CODE_WALK_CONFLICT)
-            }
+            is QuickSettingsToggleOutcome.NeedsWalkEndConfirmation -> launchCommandFromTile(
+                command = QuickSettingsCommand.WALK_END_CONFLICT,
+                requestCode = REQUEST_CODE_WALK_CONFLICT
+            )
 
-            QuickSettingsToggleOutcome.NeedsDiscardConfirmation -> {
-                val intent = Intent(this, MainActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    )
-                    putExtra(EXTRA_WIDGET_DEEP_LINK, TrailWidgetDeepLink.stopRecordingUri())
-                }
-                launchActivityFromTile(intent, REQUEST_CODE_STOP_DISCARD)
-            }
+            QuickSettingsToggleOutcome.NeedsDiscardConfirmation -> launchCommandFromTile(
+                command = QuickSettingsCommand.STOP_DISCARD_PROMPT,
+                requestCode = REQUEST_CODE_STOP_DISCARD
+            )
         }
     }
 
-    private fun launchActivityFromTile(intent: Intent, requestCode: Int) {
-        val pendingIntent = PendingIntent.getActivity(
+    internal fun buildCommandPendingIntent(command: QuickSettingsCommand, requestCode: Int): PendingIntent {
+        val intent = QuickSettingsCommandActivity.createIntent(this, command).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return PendingIntent.getActivity(
             this,
             requestCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        startActivityAndCollapse(pendingIntent)
+    }
+
+    private fun launchCommandFromTile(command: QuickSettingsCommand, requestCode: Int) {
+        startActivityAndCollapse(buildCommandPendingIntent(command, requestCode))
     }
 
     @EntryPoint

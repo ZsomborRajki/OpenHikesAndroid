@@ -9,8 +9,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.HikeReminderController
@@ -24,8 +26,9 @@ import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.quicksettings.QuickSettingsCommand
+import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.shell.OpenHikesApp
-import app.openhikes.widget.EXTRA_QS_WALK_CONFLICT
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -64,6 +67,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var vectorTileArchivesManager: VectorTileArchivesManager
 
+    @Inject
+    lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -80,6 +86,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleLaunchNavigationIntent(intent)
         }
+        observeTrustedQuickSettingsCommands()
         enableEdgeToEdge()
         setContent {
             val effectiveLaunchConfig by launchConfigHolder.current.collectAsStateWithLifecycle()
@@ -123,6 +130,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun observeTrustedQuickSettingsCommands() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                quickSettingsCommandRelay.pendingCommand.collect { entry ->
+                    if (entry != null) {
+                        val command = quickSettingsCommandRelay.consume(entry.first)
+                        if (command != null) {
+                            handleTrustedQuickSettingsCommand(command)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleTrustedQuickSettingsCommand(command: QuickSettingsCommand) {
+        when (command) {
+            QuickSettingsCommand.START_RECORDING -> handleStartRecordingCommand()
+            QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
+                recordingEntryCoordinator.requestStopPrompt()
+                openRecordingRequestCount += 1
+            }
+            QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
+        }
+    }
+
     private fun handleLaunchNavigationIntent(targetIntent: Intent?) {
         if (targetIntent == null) return
         if (targetIntent.getBooleanExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, false)) {
@@ -133,23 +166,15 @@ class MainActivity : ComponentActivity() {
         if (walkHikeId != null) {
             requestOpenHike(HikeId(walkHikeId))
         }
-        if (targetIntent.getBooleanExtra(EXTRA_QS_WALK_CONFLICT, false)) {
-            openWalkConflictRequestCount += 1
-        }
         val deepLinkUri = targetIntent.getStringExtra(EXTRA_WIDGET_DEEP_LINK) ?: targetIntent.dataString
         when (val destination = TrailWidgetDeepLink.parse(deepLinkUri)) {
             is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
             TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
-            TrailWidgetDeepLink.Destination.StartRecording -> handleStartRecordingDeepLink()
-            TrailWidgetDeepLink.Destination.StopRecording -> {
-                recordingEntryCoordinator.requestStopPrompt()
-                openRecordingRequestCount += 1
-            }
             null -> Unit
         }
     }
 
-    private fun handleStartRecordingDeepLink() {
+    private fun handleStartRecordingCommand() {
         val isRecording = recordingController.state.value.isActive
         val isWalking = trailWalkController.sessionState.value.isWalkActive
         if (!isRecording && isWalking) {

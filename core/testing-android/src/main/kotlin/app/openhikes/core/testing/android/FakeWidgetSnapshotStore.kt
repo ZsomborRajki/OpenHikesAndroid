@@ -8,6 +8,10 @@ import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -18,6 +22,8 @@ import kotlinx.coroutines.sync.withLock
 @Suppress("TooManyFunctions")
 class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
     private val mutex = Mutex()
+    private val snapshotVersionState = MutableStateFlow(0L)
+    override val snapshotVersion: StateFlow<Long> = snapshotVersionState.asStateFlow()
     private var selectedTrail: SharedTrailSnapshot? = null
     private val pinnedTrails = LinkedHashMap<HikeId, SharedTrailSnapshot>()
     private var recording: SharedRecordingSnapshot? = null
@@ -29,10 +35,12 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
 
     override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = mutex.withLock {
         selectedTrail = snapshot
+        snapshotVersionState.update { it + 1L }
     }
 
     override suspend fun clearSelectedTrail() = mutex.withLock {
         selectedTrail = null
+        snapshotVersionState.update { it + 1L }
     }
 
     override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = mutex.withLock {
@@ -41,11 +49,12 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
 
     override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) = mutex.withLock {
         pinnedTrails[snapshot.hikeId] = snapshot
+        snapshotVersionState.update { it + 1L }
     }
 
     override suspend fun removePinnedTrail(hikeId: HikeId) = mutex.withLock {
         pinnedTrails.remove(hikeId)
-        Unit
+        snapshotVersionState.update { it + 1L }
     }
 
     override suspend fun listPinnedHikeIds(): Set<HikeId> = mutex.withLock {
@@ -53,19 +62,22 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
     }
 
     override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) = mutex.withLock {
-        pinnedTrails.keys.retainAll(validHikeIds)
-        Unit
+        if (pinnedTrails.keys.retainAll(validHikeIds)) {
+            snapshotVersionState.update { it + 1L }
+        }
     }
 
     override suspend fun loadRecording(): SharedRecordingSnapshot? = mutex.withLock { recording }
 
     override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) = mutex.withLock {
         recording = snapshot
+        snapshotVersionState.update { it + 1L }
     }
 
     override suspend fun clearRecording(sessionId: String?) = mutex.withLock {
         if (sessionId == null || recording?.sessionId == sessionId) {
             recording = null
+            snapshotVersionState.update { it + 1L }
         }
     }
 
@@ -74,12 +86,14 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
     override suspend fun saveWeather(reading: SharedWeatherReading) = mutex.withLock {
         if (!failWeatherWrites) {
             weather = reading
+            snapshotVersionState.update { it + 1L }
         }
     }
 
     override suspend fun clearWeather() = mutex.withLock {
         if (!failWeatherWrites) {
             weather = null
+            snapshotVersionState.update { it + 1L }
         }
     }
 
@@ -89,6 +103,7 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
         recording = null
         weather = null
         failWeatherWrites = false
+        snapshotVersionState.update { it + 1L }
     }
 }
 

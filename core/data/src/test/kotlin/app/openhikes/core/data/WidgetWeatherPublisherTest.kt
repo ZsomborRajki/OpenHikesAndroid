@@ -25,6 +25,7 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -140,6 +141,8 @@ class WidgetWeatherPublisherTest {
     }
 
     private class LocalWidgetStore(private val failWeatherWrites: Boolean = false) : WidgetSnapshotStore {
+        private val versionFlow = MutableStateFlow(0L)
+        override val snapshotVersion: StateFlow<Long> = versionFlow
         private var weather: SharedWeatherReading? = null
         override suspend fun loadSelectedTrail(): SharedTrailSnapshot? = null
         override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = Unit

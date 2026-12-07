@@ -35,11 +35,15 @@ Supporting reference docs:
 > `TrailWidgetFormatter` (delegating to `HikeMetricsFormatter` /
 > `WeatherReadingFormatter` with TalkBack speech avoiding distance repeats) &
 > `WIDGET_CONFIG_*` tags in `:core:ui`; Jetpack Glance `TrailGlanceWidget` /
-> `TrailGlanceWidgetReceiver`, `TrailWidgetBitmapRenderer`, reconfigurable
-> `TrailWidgetConfigActivity`, `TrailWidgetSnapshotCoordinator`,
+> `TrailGlanceWidgetReceiver` (reactively observing pins, snapshot revisions,
+> and expiry ticks in active sessions), `TrailWidgetBitmapRenderer`,
+> reconfigurable `TrailWidgetConfigActivity`, `TrailWidgetSnapshotCoordinator`,
 > `GlanceWidgetUpdateDispatcher` + WorkManager `TrailWidgetExpiryWorker`,
-> `openhikes://` deep-link + walk-conflict intent routing in `MainActivity` /
-> `OpenHikesApp`, and `HikeRecordingTileService` Quick Settings tile in `:app`
+> read-only `openhikes://` navigation deep links in `MainActivity` /
+> `OpenHikesApp`, non-exported `QuickSettingsCommandActivity` trampoline +
+> `QuickSettingsCommandRelay` for trusted foreground commands, and
+> `HikeRecordingTileService` Quick Settings tile (with `unlockAndRun` lock-screen
+> gating) in `:app`
 > — verified with Tier 1/2 unit tests (`TrailWidgetDecimationTest`,
 > `WidgetSnapshotsTest`, `TrailWidgetPolicyTest`, `TrailWidgetProjectionTest`,
 > `HikeRecordingControlStateTest`, `WidgetSnapshotCodecTest`,

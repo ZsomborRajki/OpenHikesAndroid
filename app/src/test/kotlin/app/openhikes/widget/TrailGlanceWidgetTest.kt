@@ -1,18 +1,50 @@
 package app.openhikes.widget
 
 import android.content.Context
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.glance.Applier
+import androidx.glance.Emittable
+import androidx.glance.EmittableWithChildren
 import androidx.glance.GlanceTheme
+import androidx.glance.LocalContext
+import androidx.glance.LocalSize
+import androidx.glance.LocalState
+import androidx.glance.appwidget.RemoteViewsRoot
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasContentDescription
 import androidx.glance.testing.unit.hasText
+import androidx.glance.text.EmittableText
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TrailWidgetEntry
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
+import com.google.common.truth.Truth.assertThat
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class TrailGlanceWidgetTest {
@@ -116,5 +148,156 @@ class TrailGlanceWidgetTest {
             }
         }
         onNode(hasText("Trail unavailable — tap to open OpenHikes")).assertExists()
+    }
+
+    @Test
+    fun liveSessionReloadsOnPinSwitchRecordingTakeoverWeatherExpiryAndUnitChange() = runTest {
+        val harness = createLiveSessionHarness(StandardTestDispatcher(testScheduler))
+        try {
+            harness.startAndPump(this)
+            assertThat(collectTexts(harness.root)).containsAtLeast("Pine Ridge Loop", "14°", "8.4 km")
+
+            // 1. Switch pin in Preferences during the same active session.
+            val pinnedIdValue = harness.pinnedTrail.hikeId.value
+            harness.prefsState.value = preferencesOf(TrailGlanceWidget.PINNED_HIKE_ID_KEY to pinnedIdValue)
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).contains("Summit Circuit")
+            assertThat(collectTexts(harness.root)).doesNotContain("Pine Ridge Loop")
+
+            // 2. Start recording during the same active session -> takes over even pinned widget.
+            harness.store.saveRecording(checkNotNull(TrailWidgetPreviewData.activeRecordingEntry().recording))
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).contains("3.4 km")
+            assertThat(collectTexts(harness.root)).doesNotContain("Summit Circuit")
+
+            // 3. Clear recording and unpin -> restores selected trail + weather.
+            harness.store.clearRecording()
+            harness.prefsState.value = emptyPreferences()
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).containsAtLeast("Pine Ridge Loop", "14°")
+
+            // 4. Expire weather and bump refresh signal -> drops temperature without restarting session.
+            harness.clock.advanceBy(Duration.ofMillis(SharedWeatherReading.MAXIMUM_AGE_MILLIS + 60_000L))
+            harness.refreshSignal.bump()
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).contains("Pine Ridge Loop")
+            assertThat(collectTexts(harness.root)).doesNotContain("14°")
+
+            // 5. Switch distance unit to Imperial -> updates rendered chips immediately.
+            harness.settings.setDistanceUnit(DistanceUnit.IMPERIAL)
+            harness.pump(this)
+            assertThat(collectTexts(harness.root)).contains("5.2 mi")
+        } finally {
+            harness.dispose()
+        }
+    }
+
+    private suspend fun createLiveSessionHarness(
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher
+    ): LiveSessionHarness {
+        val clock = TestClock(Instant.ofEpochMilli(TrailWidgetPreviewData.PREVIEW_EPOCH_MILLIS))
+        val store = FakeWidgetSnapshotStore()
+        val refreshSignal = WidgetRefreshSignal()
+        val settings = FakeUserSettingsRepository()
+        val selectedEntry = TrailWidgetPreviewData.followedTrailEntry()
+        val selectedTrail = checkNotNull(selectedEntry.trail)
+        val pinnedTrail = selectedTrail.copy(hikeId = HikeId("pinned-2"), title = "Summit Circuit")
+        store.saveSelectedTrail(selectedTrail)
+        store.savePinnedTrail(pinnedTrail)
+        store.saveWeather(checkNotNull(selectedEntry.weather))
+        val initialKey = TrailGlanceWidget.WidgetLoadKey(
+            pinnedHikeId = null,
+            snapshotVersion = store.snapshotVersion.value,
+            refreshTick = refreshSignal.tick.value
+        )
+        val initialLoaded = TrailGlanceWidget.loadWidgetData(
+            pinnedHikeId = null,
+            snapshotStore = store,
+            settingsRepository = settings,
+            clock = clock,
+            ioDispatcher = dispatcher
+        )
+        return LiveSessionHarness(
+            dispatcher = dispatcher,
+            clock = clock,
+            store = store,
+            refreshSignal = refreshSignal,
+            settings = settings,
+            pinnedTrail = pinnedTrail,
+            initialKey = initialKey,
+            initialLoaded = initialLoaded
+        )
+    }
+
+    @Suppress("LongParameterList")
+    private class LiveSessionHarness(
+        private val dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        val clock: TestClock,
+        val store: FakeWidgetSnapshotStore,
+        val refreshSignal: WidgetRefreshSignal,
+        val settings: FakeUserSettingsRepository,
+        val pinnedTrail: app.openhikes.core.model.SharedTrailSnapshot,
+        private val initialKey: TrailGlanceWidget.WidgetLoadKey,
+        private val initialLoaded: TrailGlanceWidget.LoadedWidgetData
+    ) {
+        val prefsState = mutableStateOf<Preferences>(emptyPreferences())
+        private val frameClock = BroadcastFrameClock()
+        private val recomposer = Recomposer(dispatcher + frameClock)
+        val root = RemoteViewsRoot(maxDepth = 50)
+        private val composition = Composition(Applier(root), recomposer)
+        private var recomposeJob: kotlinx.coroutines.Job? = null
+        private var frameNanos = 0L
+
+        fun startAndPump(scope: kotlinx.coroutines.test.TestScope) {
+            recomposeJob = scope.launch(dispatcher + frameClock) { recomposer.runRecomposeAndApplyChanges() }
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            composition.setContent {
+                CompositionLocalProvider(
+                    LocalContext provides context,
+                    LocalSize provides TrailGlanceWidget.MEDIUM_SIZE,
+                    LocalState provides prefsState.value
+                ) {
+                    TrailGlanceLiveSession(
+                        initialKey = initialKey,
+                        initialLoaded = initialLoaded,
+                        snapshotStore = store,
+                        refreshSignal = refreshSignal,
+                        settingsRepository = settings,
+                        clock = clock,
+                        ioDispatcher = dispatcher
+                    )
+                }
+            }
+            pump(scope)
+        }
+
+        fun pump(scope: kotlinx.coroutines.test.TestScope) {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                scope.runCurrent()
+                frameNanos += 16_000_000L
+                frameClock.sendFrame(frameNanos)
+                scope.advanceUntilIdle()
+            }
+        }
+
+        fun dispose() {
+            composition.dispose()
+            recomposer.cancel()
+            recomposeJob?.cancel()
+        }
+    }
+
+    private fun collectTexts(node: Emittable): List<String> {
+        val result = ArrayList<String>()
+        if (node is EmittableText) {
+            result.add(node.text)
+        }
+        if (node is EmittableWithChildren) {
+            for (child in node.children) {
+                result.addAll(collectTexts(child))
+            }
+        }
+        return result
     }
 }

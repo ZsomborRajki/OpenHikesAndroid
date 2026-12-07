@@ -41,13 +41,16 @@ enum class HikeRecordingControlState {
  * Result of toggling hike recording from a Quick Settings tile or background shortcut.
  */
 sealed interface QuickSettingsToggleOutcome {
-    data object Started : QuickSettingsToggleOutcome
-
     data class StoppedSaved(val hikeId: HikeId) : QuickSettingsToggleOutcome
 
     data object StoppedEmpty : QuickSettingsToggleOutcome
 
-    data object NeedsForegroundPermission : QuickSettingsToggleOutcome
+    /**
+     * Starting a `location` foreground service requires a visible foreground Activity on modern
+     * Android even when fine location permission is already granted; the tile hands off via a
+     * trusted non-exported trampoline Activity.
+     */
+    data object NeedsForegroundStart : QuickSettingsToggleOutcome
 
     data class NeedsWalkEndConfirmation(val walkTitle: String) : QuickSettingsToggleOutcome
 

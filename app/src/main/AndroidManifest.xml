@@ -54,6 +54,13 @@
         </activity>
 
         <activity
+            android:name=".quicksettings.QuickSettingsCommandActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.OpenHikes" />
+
+        <activity
             android:name=".widget.TrailWidgetConfigActivity"
             android:exported="true"
             android:label="@string/trail_widget_config_title"
