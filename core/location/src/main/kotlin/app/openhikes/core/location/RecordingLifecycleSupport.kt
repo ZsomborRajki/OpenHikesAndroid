@@ -21,6 +21,7 @@ import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStopStep
+import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrackJournalSession
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -241,45 +242,52 @@ internal class RecordingLifecycleSupport(
         runtime.publishLiveUpdate(runtime.stateFlow.value, runtime.statsFlow.value)
     }
 
-    suspend fun settledStopStep(): RecordingStopStep? {
+    suspend fun settledStopDecision(expectedSessionId: String? = null): SettledRecordingStop? {
         val current = runtime.stateFlow.value
-        val hasLiveDrawableLeg = RecordingPreparation.hasDrawableRouteLeg(runtime.tracePoints)
-        val holdsKeepsakes = current.sessionId?.let { id ->
-            runCatching {
-                val hike = hikeRepository.observeHike(HikeId(id)).first()
-                hike != null && (hike.places.isNotEmpty() || hike.hasPhotos)
-            }.getOrDefault(false)
-        } ?: false
-        return when {
-            !current.isStoppable -> null
-            hasLiveDrawableLeg -> RecordingStopStep.resolve(
-                hasDrawableLeg = true,
-                holdsKeepsakes = holdsKeepsakes
-            )
-            else -> {
-                autoPauseSupport.cancelRefresh()
-                journalQueue.drain()
-                runCatching {
-                    val points = journal.loadSession()?.points.orEmpty()
-                    RecordingPreparation.hasDrawableLeg(RecordingPreparation.normalizedPoints(points))
-                }.fold(
-                    onSuccess = { hasDrawableLeg ->
-                        RecordingStopStep.resolve(
-                            hasDrawableLeg = hasDrawableLeg,
-                            holdsKeepsakes = holdsKeepsakes
-                        )
-                    },
-                    onFailure = { RecordingStopStep.CONFIRM_DISCARD }
-                )
-            }
+        val sessionId = current.sessionId
+        val matchesExpected = expectedSessionId == null || sessionId == expectedSessionId
+        if (!current.isStoppable || sessionId == null || !matchesExpected) return null
+        val step = resolveSettledStopStepLocked(sessionId)
+        val settledState = runtime.stateFlow.value
+        return if (settledState.isStoppable && settledState.sessionId == sessionId) {
+            SettledRecordingStop(sessionId = sessionId, step = step)
+        } else {
+            null
         }
     }
 
-    suspend fun stop(customName: String?, offeredTitle: String?): Result<Hike> {
+    private suspend fun resolveSettledStopStepLocked(sessionId: String): RecordingStopStep {
+        val hasLiveDrawableLeg = RecordingPreparation.hasDrawableRouteLeg(runtime.tracePoints)
+        val holdsKeepsakes = runCatching {
+            val hike = hikeRepository.observeHike(HikeId(sessionId)).first()
+            hike != null && (hike.places.isNotEmpty() || hike.hasPhotos)
+        }.getOrDefault(false)
+        return if (hasLiveDrawableLeg) {
+            RecordingStopStep.resolve(hasDrawableLeg = true, holdsKeepsakes = holdsKeepsakes)
+        } else {
+            autoPauseSupport.cancelRefresh()
+            journalQueue.drain()
+            runCatching {
+                val points = journal.loadSession()?.points.orEmpty()
+                RecordingPreparation.hasDrawableLeg(RecordingPreparation.normalizedPoints(points))
+            }.fold(
+                onSuccess = { hasDrawableLeg ->
+                    RecordingStopStep.resolve(hasDrawableLeg = hasDrawableLeg, holdsKeepsakes = holdsKeepsakes)
+                },
+                onFailure = { RecordingStopStep.CONFIRM_DISCARD }
+            )
+        }
+    }
+
+    suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String? = null): Result<Hike> {
         val current = runtime.stateFlow.value
-        val canStop = current.isStoppable && current.sessionId != null && current.sessionStartedAtEpochMillis != null
+        val matchesExpected = expectedSessionId == null || current.sessionId == expectedSessionId
+        val canStop = current.isStoppable &&
+            current.sessionId != null &&
+            current.sessionStartedAtEpochMillis != null &&
+            matchesExpected
         return if (!canStop) {
-            Result.failure(IllegalStateException("No active recording is ready to stop."))
+            Result.failure(IllegalStateException("No matching active recording is ready to stop."))
         } else {
             executeStop(current, customName, offeredTitle)
         }

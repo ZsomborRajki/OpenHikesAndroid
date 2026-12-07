@@ -417,6 +417,35 @@ class DefaultTrailWalkControllerTest {
         assertThat(hikeRepository.savedWalks().last().endReason).isEqualTo(TrailWalkEndReason.ROUTE_CHANGED)
     }
 
+    @Test
+    fun expectedWalkGuardsRejectStaleWalksUnderEngineMutex() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val firstWalkKey = checkNotNull(controller.sessionState.value.activeWalkKey)
+
+        assertThat(controller.endWalk(firstWalkKey)).isEqualTo(TrailWalkEnd.Discarded)
+        clock.advanceBy(java.time.Duration.ofSeconds(10))
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val secondWalkKey = checkNotNull(controller.sessionState.value.activeWalkKey)
+        assertThat(secondWalkKey).isNotEqualTo(firstWalkKey)
+
+        assertThat(controller.pause(firstWalkKey)).isEqualTo(TrailWalkPhaseChange.STALE)
+        assertThat(controller.endWalk(firstWalkKey)).isEqualTo(TrailWalkEnd.Stale)
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(secondWalkKey)
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+
+        assertThat(controller.pause(secondWalkKey)).isEqualTo(TrailWalkPhaseChange.CHANGED)
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(controller.resume(firstWalkKey)).isEqualTo(TrailWalkPhaseChange.STALE)
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+
+        assertThat(controller.resume(secondWalkKey)).isEqualTo(TrailWalkPhaseChange.CHANGED)
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(controller.endWalk(secondWalkKey)).isEqualTo(TrailWalkEnd.Discarded)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+    }
+
     private fun TestScope.createController(): DefaultTrailWalkController {
         val scope = kotlinx.coroutines.CoroutineScope(
             backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)

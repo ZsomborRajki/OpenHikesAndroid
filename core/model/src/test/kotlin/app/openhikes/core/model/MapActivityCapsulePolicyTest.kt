@@ -71,19 +71,21 @@ class MapActivityCapsulePolicyTest {
             recordingHasSession = true,
             walkedHikeId = null,
             walkPhase = null,
-            hikeOnTop = null
+            hikeOnTop = null,
+            recordingSessionId = "session-1"
         )
         assertThat(controls).isEqualTo(
             MapActivityCapsuleControls(
                 activity = MapActivity.Recording,
                 offersStop = false,
-                pause = null
+                pause = null,
+                recordingSessionId = "session-1"
             )
         )
     }
 
     @Test
-    fun resolveControlsBuildsWalkStopAndResumeControls() {
+    fun resolveControlsBuildsWalkStopAndResumeControlsWithWalkKey() {
         val controls = MapActivityCapsulePolicy.resolveControls(
             recordingActive = false,
             recordingOnTop = false,
@@ -92,13 +94,15 @@ class MapActivityCapsulePolicyTest {
             recordingHasSession = false,
             walkedHikeId = trail,
             walkPhase = TrailWalkPhase.PAUSED,
-            hikeOnTop = other
+            hikeOnTop = other,
+            walkStartedAtEpochMillis = 4_200L
         )
         assertThat(controls).isEqualTo(
             MapActivityCapsuleControls(
                 activity = MapActivity.Walk(trail),
                 offersStop = true,
-                pause = CapsulePauseControl.RESUME
+                pause = CapsulePauseControl.RESUME,
+                walkKey = AskedWalkKey(trail, 4_200L)
             )
         )
     }

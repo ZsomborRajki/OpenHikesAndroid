@@ -23,12 +23,23 @@ enum class CapsulePauseControl {
 /**
  * Coarse control configuration rendered by the Map Activity Capsule, changing only on phase
  * or navigation transitions — never per GPS fix or timer tick.
+ *
+ * Carries the rendered [recordingSessionId] or [walkKey] so delayed button taps are validated
+ * against the exact session or walk the user saw before any controller mutation runs.
  */
 data class MapActivityCapsuleControls(
     val activity: MapActivity,
     val offersStop: Boolean,
-    val pause: CapsulePauseControl?
+    val pause: CapsulePauseControl?,
+    val recordingSessionId: String? = null,
+    val walkKey: AskedWalkKey? = null
 )
+
+/**
+ * Outcome of settling whether an active recording can save, needs discard confirmation, or ends
+ * empty, bound to the exact [sessionId] evaluated under the recording engine lock.
+ */
+data class SettledRecordingStop(val sessionId: String, val step: RecordingStopStep)
 
 /**
  * Pure domain rules determining when the Map Activity Capsule is visible, which activity
@@ -89,7 +100,9 @@ object MapActivityCapsulePolicy {
         recordingHasSession: Boolean,
         walkedHikeId: HikeId?,
         walkPhase: TrailWalkPhase?,
-        hikeOnTop: HikeId?
+        hikeOnTop: HikeId?,
+        recordingSessionId: String? = null,
+        walkStartedAtEpochMillis: Long? = null
     ): MapActivityCapsuleControls? {
         val activeWalkId = if (walkPhase != null) walkedHikeId else null
         return when (val activity = resolveActivity(recordingActive, recordingOnTop, activeWalkId, hikeOnTop)) {
@@ -97,12 +110,14 @@ object MapActivityCapsulePolicy {
             MapActivity.Recording -> MapActivityCapsuleControls(
                 activity = MapActivity.Recording,
                 offersStop = recordingStoppable,
-                pause = pauseControl(recordingPhase, recordingHasSession)
+                pause = pauseControl(recordingPhase, recordingHasSession),
+                recordingSessionId = recordingSessionId
             )
             is MapActivity.Walk -> MapActivityCapsuleControls(
                 activity = activity,
                 offersStop = true,
-                pause = pauseControl(walkPhase)
+                pause = pauseControl(walkPhase),
+                walkKey = walkStartedAtEpochMillis?.let { AskedWalkKey(activity.hikeId, it) }
             )
         }
     }

@@ -203,8 +203,14 @@ class RecordingViewModel @Inject constructor(
         when (action) {
             RecordingAction.Start -> dispatchStart()
             is RecordingAction.PermissionResult -> handlePermissionResult(action.grantedFine)
-            RecordingAction.Pause -> viewModelScope.launch { recordingController.pause() }
-            RecordingAction.Resume -> viewModelScope.launch { recordingController.resume() }
+            RecordingAction.Pause -> {
+                val sessionId = recordingController.state.value.sessionId
+                viewModelScope.launch { recordingController.pause(sessionId) }
+            }
+            RecordingAction.Resume -> {
+                val sessionId = recordingController.state.value.sessionId
+                viewModelScope.launch { recordingController.resume(sessionId) }
+            }
             RecordingAction.Stop -> handleStopRequested()
             is RecordingAction.StopNameChanged -> dialogState.update { it.copy(stopNameDraft = action.value) }
             RecordingAction.ConfirmStopSave -> confirmStopSave()
@@ -212,8 +218,11 @@ class RecordingViewModel @Inject constructor(
             RecordingAction.DismissStopDialog -> dialogState.update {
                 it.copy(stopDialogStep = null, askedStopSessionId = null)
             }
-            RecordingAction.RequestDiscard -> dialogState.update {
-                it.copy(showDiscardDialog = true, askedStopSessionId = recordingController.state.value.sessionId)
+            RecordingAction.RequestDiscard -> {
+                val sessionId = recordingController.state.value.sessionId
+                if (sessionId != null) {
+                    dialogState.update { it.copy(showDiscardDialog = true, askedStopSessionId = sessionId) }
+                }
             }
             RecordingAction.ConfirmDiscard -> confirmDiscard()
             RecordingAction.DismissDiscardDialog -> dialogState.update {
@@ -357,43 +366,45 @@ class RecordingViewModel @Inject constructor(
     }
 
     private fun handleStopRequested() {
+        val expectedSessionId = recordingController.state.value.sessionId ?: return
         viewModelScope.launch {
-            val step = recordingController.settledStopStep()
-            val sessionId = recordingController.state.value.sessionId
-            when (step) {
+            val decision = recordingController.settledStopDecision(expectedSessionId) ?: return@launch
+            when (decision.step) {
                 RecordingStopStep.END_EMPTY -> {
-                    recordingController.discard()
-                    dialogState.update {
-                        it.copy(
-                            stopDialogStep = null,
-                            askedStopSessionId = null,
-                            discardCompleted = true,
-                            discardedHikeId = sessionId?.let(::HikeId)
-                        )
+                    if (recordingController.discardSession(decision.sessionId)) {
+                        dialogState.update {
+                            it.copy(
+                                stopDialogStep = null,
+                                askedStopSessionId = null,
+                                discardCompleted = true,
+                                discardedHikeId = HikeId(decision.sessionId)
+                            )
+                        }
                     }
                 }
                 RecordingStopStep.CONFIRM_DISCARD -> {
-                    dialogState.update {
-                        it.copy(
-                            stopDialogStep = RecordingStopStep.CONFIRM_DISCARD,
-                            askedStopSessionId = sessionId
-                        )
+                    if (recordingController.state.value.sessionId == decision.sessionId) {
+                        dialogState.update {
+                            it.copy(
+                                stopDialogStep = RecordingStopStep.CONFIRM_DISCARD,
+                                askedStopSessionId = decision.sessionId
+                            )
+                        }
                     }
                 }
                 RecordingStopStep.ASK_NAME -> {
-                    val title = recordingController.suggestedTitle()
-                    if (recordingController.state.value.sessionId == sessionId) {
+                    val title = recordingController.suggestedTitleForSession(decision.sessionId) ?: return@launch
+                    if (recordingController.state.value.sessionId == decision.sessionId) {
                         dialogState.update {
                             it.copy(
                                 stopDialogStep = RecordingStopStep.ASK_NAME,
                                 offeredTitle = title,
                                 stopNameDraft = title,
-                                askedStopSessionId = sessionId
+                                askedStopSessionId = decision.sessionId
                             )
                         }
                     }
                 }
-                null -> Unit
             }
         }
     }
@@ -408,17 +419,20 @@ class RecordingViewModel @Inject constructor(
 
     private fun confirmStopSave() {
         val current = dialogState.value
-        val currentSessionId = recordingController.state.value.sessionId
+        val expectedSessionId = current.askedStopSessionId
         dialogState.update { it.copy(stopDialogStep = null, askedStopSessionId = null) }
-        if (current.askedStopSessionId != null && current.askedStopSessionId != currentSessionId) return
-        pendingSaveSessionId = currentSessionId
+        if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
+        pendingSaveSessionId = expectedSessionId
         viewModelScope.launch {
             recordingController.stop(
                 customName = current.stopNameDraft,
-                offeredTitle = current.offeredTitle
+                offeredTitle = current.offeredTitle,
+                expectedSessionId = expectedSessionId
             ).onFailure {
                 val state = recordingController.state.value
-                if (!state.canRetrySave && state.phase != RecordingPhase.SAVING) {
+                val stillSavingSame = state.sessionId == expectedSessionId &&
+                    (state.canRetrySave || state.phase == RecordingPhase.SAVING)
+                if (!stillSavingSame && pendingSaveSessionId == expectedSessionId) {
                     pendingSaveSessionId = null
                 }
             }
@@ -427,14 +441,18 @@ class RecordingViewModel @Inject constructor(
 
     private fun confirmDiscard() {
         val current = dialogState.value
-        val currentSessionId = recordingController.state.value.sessionId
+        val expectedSessionId = current.askedStopSessionId
         dialogState.update { it.copy(stopDialogStep = null, showDiscardDialog = false, askedStopSessionId = null) }
-        if (current.askedStopSessionId != null && current.askedStopSessionId != currentSessionId) return
-        val discardingId = currentSessionId?.let(::HikeId)
-        pendingSaveSessionId = null
+        if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
+        if (pendingSaveSessionId == expectedSessionId) {
+            pendingSaveSessionId = null
+        }
         viewModelScope.launch {
-            recordingController.discard()
-            dialogState.update { it.copy(discardCompleted = true, discardedHikeId = discardingId) }
+            if (recordingController.discardSession(expectedSessionId)) {
+                dialogState.update {
+                    it.copy(discardCompleted = true, discardedHikeId = HikeId(expectedSessionId))
+                }
+            }
         }
     }
 

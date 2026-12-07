@@ -4,9 +4,11 @@ import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkPermissionIssue
+import app.openhikes.core.location.TrailWalkPhaseChange
 import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.location.TrailWalkStartNotice
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
@@ -14,6 +16,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,6 +40,8 @@ class FakeTrailWalkController(
     var nextEndResult: TrailWalkEnd? = null
     var nextPauseResult: Boolean? = null
     var nextResumeResult: Boolean? = null
+    var endWalkGate: CompletableDeferred<Unit>? = null
+    var phaseGate: CompletableDeferred<Unit>? = null
     private var nextFakeStartEpochMillis: Long = DEFAULT_FAKE_START_EPOCH_MILLIS
     var startByHandCalls: Int = 0
         private set
@@ -116,6 +121,16 @@ class FakeTrailWalkController(
         return canPause
     }
 
+    override suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange {
+        phaseGate?.await()
+        return when {
+            sessionFlow.value.activeWalkKey != expectedWalk || sessionFlow.value.phase != TrailWalkPhase.FOLLOWING ->
+                TrailWalkPhaseChange.STALE
+            pause() -> TrailWalkPhaseChange.CHANGED
+            else -> TrailWalkPhaseChange.REFUSED
+        }
+    }
+
     override suspend fun resume(): Boolean {
         resumeCalls += 1
         val override = nextResumeResult?.also { nextResumeResult = null }
@@ -126,13 +141,28 @@ class FakeTrailWalkController(
         return canResume
     }
 
-    override suspend fun endWalk(): TrailWalkEnd {
+    override suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange {
+        phaseGate?.await()
+        return when {
+            sessionFlow.value.activeWalkKey != expectedWalk || sessionFlow.value.phase != TrailWalkPhase.PAUSED ->
+                TrailWalkPhaseChange.STALE
+            resume() -> TrailWalkPhaseChange.CHANGED
+            sessionFlow.value.permissionIssue != null -> TrailWalkPhaseChange.PERMISSION_DENIED
+            else -> TrailWalkPhaseChange.REFUSED
+        }
+    }
+
+    override suspend fun endWalk(expectedWalk: AskedWalkKey?): TrailWalkEnd {
+        endWalkGate?.await()
+        if (expectedWalk != null && sessionFlow.value.activeWalkKey != expectedWalk) {
+            return TrailWalkEnd.Stale
+        }
         endCalls += 1
         val override = nextEndResult?.also { nextEndResult = null }
         val hikeId = sessionFlow.value.walkedHikeId
         return when {
             override != null -> {
-                if (override !is TrailWalkEnd.Refused) {
+                if (override !is TrailWalkEnd.Refused && override !is TrailWalkEnd.Stale) {
                     clearSession((override as? TrailWalkEnd.Kept)?.walk)
                 }
                 override

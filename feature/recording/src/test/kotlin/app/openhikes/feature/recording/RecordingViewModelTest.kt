@@ -283,4 +283,58 @@ class RecordingViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun stopFlowGuardsReplacementRecordingAcrossSettlingAndControllerLocks() = runTest {
+        val controller = FakeRecordingController()
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = RecordingEntryCoordinator(),
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.onAction(RecordingAction.Start)
+            advanceUntilIdle()
+
+            // Session B replaces empty session A while settledStopDecision is suspended.
+            val settleGate = CompletableDeferred<Unit>()
+            controller.settledStopGate = settleGate
+            viewModel.onAction(RecordingAction.Stop)
+            runCurrent()
+            controller.discard()
+            controller.start()
+            val secondSessionId = checkNotNull(controller.state.value.sessionId)
+            settleGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertThat(controller.state.value.isActive).isTrue()
+            assertThat(controller.state.value.sessionId).isEqualTo(secondSessionId)
+            assertThat(expectMostRecentItem().discardCompleted).isFalse()
+
+            // Session C replaces empty session B after settledStopDecision returns END_EMPTY, before discard lock.
+            controller.settledStopGate = null
+            val discardGate = CompletableDeferred<Unit>()
+            controller.discardGate = discardGate
+            viewModel.onAction(RecordingAction.Stop)
+            runCurrent()
+            controller.discard()
+            controller.start()
+            val thirdSessionId = checkNotNull(controller.state.value.sessionId)
+            discardGate.complete(Unit)
+            advanceUntilIdle()
+
+            assertThat(controller.state.value.isActive).isTrue()
+            assertThat(controller.state.value.sessionId).isEqualTo(thirdSessionId)
+            assertThat(expectMostRecentItem().discardCompleted).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }

@@ -20,6 +20,7 @@ import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
+import app.openhikes.core.model.SettledRecordingStop
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -61,6 +62,9 @@ class FakeRecordingController(
     var nextStopStepOverride: RecordingStopStep? = null
     var nextStopFailure: Throwable? = null
     var stopGate: CompletableDeferred<Unit>? = null
+    var settledStopGate: CompletableDeferred<Unit>? = null
+    var preStopGate: CompletableDeferred<Unit>? = null
+    var discardGate: CompletableDeferred<Unit>? = null
 
     var startCount: Int = 0
         private set
@@ -132,7 +136,8 @@ class FakeRecordingController(
         }
     }
 
-    override suspend fun pause() {
+    override suspend fun pause(expectedSessionId: String?) {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         pauseCount += 1
         if (!stateFlow.value.isActive) return
         stateFlow.value = stateFlow.value.copy(
@@ -141,7 +146,8 @@ class FakeRecordingController(
         )
     }
 
-    override suspend fun resume() {
+    override suspend fun resume(expectedSessionId: String?) {
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) return
         resumeCount += 1
         if (!stateFlow.value.isActive) return
         val resumedPhase = if (statsFlow.value.pointCount > 0) {
@@ -157,34 +163,56 @@ class FakeRecordingController(
         )
     }
 
-    override suspend fun settledStopStep(): RecordingStopStep? {
-        if (!stateFlow.value.isStoppable) return null
+    override suspend fun settledStopDecision(expectedSessionId: String?): SettledRecordingStop? {
+        settledStopGate?.await()
+        val current = stateFlow.value
+        val sessionId = current.sessionId
+        val matchesExpected = expectedSessionId == null || sessionId == expectedSessionId
+        if (!current.isStoppable || sessionId == null || !matchesExpected) return null
         val points = traceFlow.value.points
         val hasDrawableLeg = if (points.isNotEmpty()) {
             RecordingPreparation.hasDrawableRouteLeg(points)
         } else {
             statsFlow.value.pointCount >= MINIMUM_SAVE_POINTS
         }
-        return nextStopStepOverride ?: RecordingStopStep.resolve(
+        val step = nextStopStepOverride ?: RecordingStopStep.resolve(
             hasDrawableLeg = hasDrawableLeg,
             holdsKeepsakes = holdsKeepsakesForStop
         )
+        return SettledRecordingStop(sessionId = sessionId, step = step)
     }
 
     override suspend fun suggestedTitle(): String = RecordingTitle.defaultTitle(
         stateFlow.value.sessionStartedAtEpochMillis ?: defaultStartEpochMillis
     )
 
-    override suspend fun stop(customName: String?, offeredTitle: String?): Result<Hike> {
-        val targetScope = externalScope
-        return if (targetScope != null) {
-            targetScope.async { executeStop(customName, offeredTitle) }.await()
+    override suspend fun suggestedTitleForSession(expectedSessionId: String): String? {
+        val current = stateFlow.value
+        return if (!current.isStoppable || current.sessionId != expectedSessionId) {
+            null
         } else {
-            executeStop(customName, offeredTitle)
+            RecordingTitle.defaultTitle(current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis)
         }
     }
 
-    private suspend fun executeStop(customName: String?, offeredTitle: String?): Result<Hike> {
+    override suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String?): Result<Hike> {
+        val targetScope = externalScope
+        return if (targetScope != null) {
+            targetScope.async { executeStop(customName, offeredTitle, expectedSessionId) }.await()
+        } else {
+            executeStop(customName, offeredTitle, expectedSessionId)
+        }
+    }
+
+    private suspend fun executeStop(
+        customName: String?,
+        offeredTitle: String?,
+        expectedSessionId: String?
+    ): Result<Hike> {
+        preStopGate?.await()
+        if (expectedSessionId != null && stateFlow.value.sessionId != expectedSessionId) {
+            return Result.failure(IllegalStateException("Recording session changed before stop."))
+        }
         stopCount += 1
         lastCustomName = customName
         lastOfferedTitle = offeredTitle
@@ -246,6 +274,16 @@ class FakeRecordingController(
     override suspend fun discard() {
         discardCount += 1
         resetState(preserveCompletedSave = false)
+    }
+
+    override suspend fun discardSession(expectedSessionId: String): Boolean {
+        discardGate?.await()
+        return if (stateFlow.value.sessionId != expectedSessionId) {
+            false
+        } else {
+            discard()
+            stateFlow.value.phase == RecordingPhase.IDLE
+        }
     }
 
     override fun dismissFailure() {

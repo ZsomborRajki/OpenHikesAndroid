@@ -30,6 +30,19 @@ sealed interface TrailWalkEnd {
     data object Discarded : TrailWalkEnd
 
     data object Refused : TrailWalkEnd
+
+    /** The targeted walk was no longer active when the end request ran under the engine lock. */
+    data object Stale : TrailWalkEnd
+}
+
+/**
+ * Outcome of a session-checked walk pause or resume request under the trail-walk engine lock.
+ */
+enum class TrailWalkPhaseChange {
+    CHANGED,
+    STALE,
+    REFUSED,
+    PERMISSION_DENIED
 }
 
 /**
@@ -114,9 +127,13 @@ interface TrailWalkController {
 
     suspend fun pause(): Boolean
 
+    suspend fun pause(expectedWalk: AskedWalkKey): TrailWalkPhaseChange
+
     suspend fun resume(): Boolean
 
-    suspend fun endWalk(): TrailWalkEnd
+    suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange
+
+    suspend fun endWalk(expectedWalk: AskedWalkKey? = null): TrailWalkEnd
 
     fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean)
 
