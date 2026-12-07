@@ -32,7 +32,8 @@ data class RecordingUiState(
     val places: List<TrailPoint> = emptyList(),
     val pendingOpenPlaceId: String? = null,
     val photos: List<HikePhoto> = emptyList(),
-    val pendingOpenPhotoId: String? = null
+    val pendingOpenPhotoId: String? = null,
+    val showAddPlaceTip: Boolean = false
 ) {
     val activeHikeId: HikeId?
         get() = session.sessionId?.takeIf { session.isActive }?.let(::HikeId)
@@ -58,4 +59,5 @@ sealed interface RecordingAction {
     data object TryAgain : RecordingAction
     data object DismissFailure : RecordingAction
     data object DismissRecoveryNotice : RecordingAction
+    data object DismissAddPlaceTip : RecordingAction
 }

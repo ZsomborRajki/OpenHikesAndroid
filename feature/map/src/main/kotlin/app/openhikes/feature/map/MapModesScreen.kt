@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,11 +15,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SectionSpacing = 14.dp
 private val TopListPadding = 4.dp
 private val BottomListPadding = 16.dp
+private val OfflineTipHorizontalPadding = 16.dp
+private val OfflineTipSpacing = 8.dp
 
 /**
  * Stateful Navigation 3 route composable for Map Modes.
@@ -40,9 +45,13 @@ fun MapModesRoute(
         onClose = onClose,
         onSelectStyle = viewModel::onSelectStyle,
         onSetShowsHikingRoutes = viewModel::onSetShowsHikingRoutes,
-        onOpenOfflineMaps = onOpenOfflineMaps,
+        onOpenOfflineMaps = {
+            viewModel.onOfflineMapsOpened()
+            onOpenOfflineMaps()
+        },
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
         onDismissSaveError = viewModel::onDismissSaveError,
+        onDismissOfflineMapsTip = viewModel::onDismissOfflineMapsTip,
         modifier = modifier
     )
 }
@@ -60,7 +69,8 @@ fun MapModesScreen(
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
     previews: Map<String, ImageBitmap> = emptyMap(),
-    onDismissSaveError: () -> Unit = {}
+    onDismissSaveError: () -> Unit = {},
+    onDismissOfflineMapsTip: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         MapModesTopBar(onClose = onClose)
@@ -92,11 +102,20 @@ fun MapModesScreen(
                 )
             }
             item(key = "offline-maps") {
-                MapModesOfflineMapsRow(
-                    installedCountryNames = uiState.installedCountryNames,
-                    installedByteCount = uiState.installedByteCount,
-                    onOpenOfflineMaps = onOpenOfflineMaps
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(OfflineTipSpacing)) {
+                    if (uiState.showOfflineMapsTip) {
+                        FirstRunTipCard(
+                            tip = FirstRunTip.OFFLINE_MAPS,
+                            onDismiss = onDismissOfflineMapsTip,
+                            modifier = Modifier.padding(horizontal = OfflineTipHorizontalPadding)
+                        )
+                    }
+                    MapModesOfflineMapsRow(
+                        installedCountryNames = uiState.installedCountryNames,
+                        installedByteCount = uiState.installedByteCount,
+                        onOpenOfflineMaps = onOpenOfflineMaps
+                    )
+                }
             }
             item(key = "footer") {
                 MapModesFooter(

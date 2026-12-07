@@ -10,6 +10,7 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingFailure
@@ -19,6 +20,7 @@ import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -48,6 +50,7 @@ class RecordingViewModelTest {
             recordingEntryCoordinator = entryCoordinator,
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = coordinator,
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
@@ -83,6 +86,7 @@ class RecordingViewModelTest {
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
@@ -119,6 +123,7 @@ class RecordingViewModelTest {
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
@@ -181,6 +186,7 @@ class RecordingViewModelTest {
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
@@ -213,6 +219,7 @@ class RecordingViewModelTest {
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
@@ -240,6 +247,7 @@ class RecordingViewModelTest {
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
@@ -292,6 +300,7 @@ class RecordingViewModelTest {
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapClaimCoordinator = MapClaimCoordinator(),
             trailPlacesOverlayState = TrailPlacesOverlayState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
@@ -334,6 +343,43 @@ class RecordingViewModelTest {
             assertThat(controller.state.value.isActive).isTrue()
             assertThat(controller.state.value.sessionId).isEqualTo(thirdSessionId)
             assertThat(expectMostRecentItem().discardCompleted).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun addPlaceTipWaitsForRecordingFixAndRetiresOnDismiss() = runTest {
+        val controller = FakeRecordingController()
+        val tipsRepo = FakeFirstRunTipsRepository(initialEnabled = true)
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = RecordingEntryCoordinator(),
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = tipsRepo,
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.onAction(RecordingAction.Start)
+            advanceUntilIdle()
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)
+            assertThat(expectMostRecentItem().showAddPlaceTip).isFalse()
+
+            controller.emitStats(RecordingStatsSnapshot(distanceMeters = 10.0, pointCount = 1))
+            advanceUntilIdle()
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            assertThat(expectMostRecentItem().showAddPlaceTip).isTrue()
+
+            viewModel.onAction(RecordingAction.DismissAddPlaceTip)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showAddPlaceTip).isFalse()
+            assertThat(tipsRepo.dismissedTips).containsExactly(FirstRunTip.ADD_PLACE)
             cancelAndIgnoreRemainingEvents()
         }
     }

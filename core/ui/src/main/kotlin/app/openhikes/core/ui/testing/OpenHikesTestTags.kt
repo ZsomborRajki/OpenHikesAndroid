@@ -20,6 +20,7 @@ object OpenHikesTestTags {
     const val MAP_SEARCH_NEAR_HERE_HEADER = "map-search-near-here-header"
     const val MAP_ATTRIBUTION = "map-attribution"
     const val MAP_ATTRIBUTION_DIALOG = "map-attribution-dialog"
+    const val MAP_TIP = "map-tip"
     const val SHEET_DRAG_HANDLE = "sheet-drag-handle"
     const val MAP_MODES_BUTTON = "map-modes-button"
     const val MAP_MODES_SCREEN = "map-modes-screen"
@@ -510,4 +511,8 @@ object OpenHikesTestTags {
     } else {
         "route-border-${hex.trimStart('#').lowercase()}"
     }
+
+    fun firstRunTip(tipId: String): String = "first-run-tip-$tipId"
+
+    fun firstRunTipClose(tipId: String): String = "first-run-tip-close-$tipId"
 }

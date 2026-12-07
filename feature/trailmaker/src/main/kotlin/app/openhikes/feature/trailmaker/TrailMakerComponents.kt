@@ -512,6 +512,7 @@ private fun TrailAddStopRow(enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?) {
     val noticeText = worstLegSnap?.let { legNoticeText(it) }
+    if (canBeSaved && noticeText == null) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -555,13 +556,6 @@ private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?) {
                     }
                 )
             }
-        }
-        if (canBeSaved) {
-            Text(
-                text = stringResource(R.string.trail_draft_gesture_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

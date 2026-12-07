@@ -32,7 +32,8 @@ data class MapModesUiState(
         showsHikingRoutes = UserSettings.DEFAULT_SHOWS_HIKING_ROUTES,
         picturedStyles = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
     ),
-    val saveError: Boolean = false
+    val saveError: Boolean = false,
+    val showOfflineMapsTip: Boolean = false
 ) {
     val selectedStyleIndex: Int
         get() = styles.indexOfFirst { it.isSelected }.coerceAtLeast(0)

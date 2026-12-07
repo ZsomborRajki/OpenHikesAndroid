@@ -2,6 +2,7 @@ package app.openhikes.feature.map
 
 import app.cash.turbine.test
 import app.openhikes.core.common.offline.OfflineCountryManifestParser
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
@@ -11,6 +12,7 @@ import app.openhikes.core.model.TilePreviewFrame
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -38,6 +40,7 @@ class MapModesViewModelTest {
         val viewModel = MapModesViewModel(
             userSettingsRepository = settingsRepo,
             offlineCountryRepository = FakeOfflineCountryRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = previewProvider,
             defaultDispatcher = mainDispatcherRule.testDispatcher
@@ -104,6 +107,7 @@ class MapModesViewModelTest {
             offlineCountryRepository = FakeOfflineCountryRepository(
                 OfflineCountriesState(isPrepared = true, installed = installedMap)
             ),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
@@ -135,6 +139,7 @@ class MapModesViewModelTest {
         val viewModel = MapModesViewModel(
             userSettingsRepository = settingsRepo,
             offlineCountryRepository = FakeOfflineCountryRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapProviderKeys = keys,
             previewProvider = previewProvider,
             defaultDispatcher = mainDispatcherRule.testDispatcher
@@ -164,6 +169,31 @@ class MapModesViewModelTest {
             viewModel.onDismissSaveError()
             advanceUntilIdle()
             assertThat(expectMostRecentItem().saveError).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun offlineMapsTipShowsWhenDueAndRetiresOnDismissOrOpen() = runTest {
+        val tipsRepo = FakeFirstRunTipsRepository(initialEnabled = true)
+        val viewModel = MapModesViewModel(
+            userSettingsRepository = FakeUserSettingsRepository(),
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            firstRunTipsRepository = tipsRepo,
+            mapProviderKeys = MapProviderKeys.Empty,
+            previewProvider = FakeMapStylePreviewProvider(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showOfflineMapsTip).isTrue()
+
+            viewModel.onOfflineMapsOpened()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showOfflineMapsTip).isFalse()
+            assertThat(tipsRepo.usedTips).containsExactly(FirstRunTip.OFFLINE_MAPS)
 
             cancelAndIgnoreRemainingEvents()
         }

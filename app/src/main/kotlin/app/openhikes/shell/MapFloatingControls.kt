@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -54,6 +55,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapActivityCapsulePolicy
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapAttributionCredit
@@ -122,7 +124,8 @@ fun MapFloatingControls(
     photosChrome: MapPhotosChromeState = MapPhotosChromeState(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
     weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
-    activityChrome: MapActivityChromeState = MapActivityChromeState()
+    activityChrome: MapActivityChromeState = MapActivityChromeState(),
+    tipChrome: MapTipChromeState = MapTipChromeState()
 ) {
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
@@ -154,6 +157,7 @@ fun MapFloatingControls(
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
             activityChrome = activityChrome,
+            tipChrome = tipChrome,
             onOpenRecording = onOpenRecording,
             onOpenTrailMaker = onOpenTrailMaker,
             onOpenMapModes = onOpenMapModes,
@@ -193,6 +197,7 @@ private fun MapFloatingChromeBox(
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
     activityChrome: MapActivityChromeState,
+    tipChrome: MapTipChromeState,
     onOpenRecording: () -> Unit,
     onOpenTrailMaker: () -> Unit,
     onOpenMapModes: () -> Unit,
@@ -204,20 +209,12 @@ private fun MapFloatingChromeBox(
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding
-        val hasTopSearchPill = placesChrome.searchAreaPill?.isVisible == true ||
-            communityChrome.searchPill?.isVisible == true
-        val topStartStackPadding = if (hasTopSearchPill) topPadding + TopSearchPillClearance else topPadding
-        WalkChromeStack(
+        MapTopLeadingOverlays(
             walkChrome = walkChrome,
             weatherChrome = weatherChrome,
-            distanceUnit = overlayState.distanceUnit,
-            topStartPadding = topStartPadding,
-            topPadding = topStartStackPadding,
-            modifier = Modifier.align(Alignment.TopStart)
-        )
-        MapTopSearchPillHost(
             placesChrome = placesChrome,
             communityChrome = communityChrome,
+            distanceUnit = overlayState.distanceUnit,
             topStartPadding = topStartPadding,
             topPadding = topPadding
         )
@@ -253,16 +250,42 @@ private fun MapFloatingChromeBox(
             activityChrome = activityChrome,
             onOpenAttributionDialog = onOpenAttributionDialog
         )
+        MapTipOverlaySlot(
+            tipChrome = tipChrome,
+            shellLayout = shellLayout,
+            sheetDetent = sheetDetent,
+            isOnRoot = showTrailMakerButton,
+            isRecordingActive = isRecordingActive,
+            communityChrome = communityChrome,
+            walkChrome = walkChrome,
+            weatherChrome = weatherChrome,
+            topStartPadding = topStartPadding,
+            topPadding = topPadding
+        )
     }
 }
 
 @Composable
-private fun MapTopSearchPillHost(
+private fun BoxScope.MapTopLeadingOverlays(
+    walkChrome: MapWalkChromeState,
+    weatherChrome: MapWeatherChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
+    distanceUnit: DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp
 ) {
+    val hasTopSearchPill = placesChrome.searchAreaPill?.isVisible == true ||
+        communityChrome.searchPill?.isVisible == true
+    val topStartStackPadding = if (hasTopSearchPill) topPadding + TopSearchPillClearance else topPadding
+    WalkChromeStack(
+        walkChrome = walkChrome,
+        weatherChrome = weatherChrome,
+        distanceUnit = distanceUnit,
+        topStartPadding = topStartPadding,
+        topPadding = topStartStackPadding,
+        modifier = Modifier.align(Alignment.TopStart)
+    )
     val placesPill = placesChrome.searchAreaPill?.takeIf { it.isVisible }
     if (placesPill != null) {
         SearchAreaPillOverlay(

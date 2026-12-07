@@ -20,6 +20,7 @@ import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -129,6 +130,7 @@ class MapShellPhotoCaptureTest {
         userSettingsRepository = FakeUserSettingsRepository(),
         hikeRepository = repo,
         offlineCountryRepository = FakeOfflineCountryRepository(),
+        firstRunTipsRepository = FakeFirstRunTipsRepository(),
         mapClaimCoordinator = MapClaimCoordinator(),
         recordingController = recordingController,
         trailWalkController = FakeTrailWalkController(),

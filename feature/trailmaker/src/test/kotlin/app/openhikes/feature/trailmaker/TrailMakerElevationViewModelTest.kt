@@ -18,6 +18,7 @@ import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
@@ -198,6 +199,7 @@ class TrailMakerElevationViewModelTest {
             trailDraftRepository = FakeTrailDraftRepository(),
             hikeRepository = hikeRepository,
             userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
             trailLegRouter = router,
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             routeElevationSource = routeElevationSource,

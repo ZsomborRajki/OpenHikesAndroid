@@ -129,4 +129,24 @@
     <string name="activity_walk_permission_denied_body">Allow location access to resume following this trail.</string>
     <string name="activity_walk_permission_precise_title">Precise location needed</string>
     <string name="activity_walk_permission_precise_body">Allow precise location access to follow this trail accurately.</string>
+
+    <string name="first_run_tip_close_description">Close</string>
+    <string name="first_run_tip_record_hike_title">Record a Hike</string>
+    <string name="first_run_tip_record_hike_message">Track your hike with GPS. It keeps recording while your phone is locked.</string>
+    <string name="first_run_tip_make_trail_title">Make a Trail</string>
+    <string name="first_run_tip_make_trail_message">Plan a route before you go. Pick a start and a destination, and it follows the paths between them.</string>
+    <string name="first_run_tip_community_tab_title">Find Trails</string>
+    <string name="first_run_tip_community_tab_message">Community shows OpenStreetMap trails for the area on the map.</string>
+    <string name="first_run_tip_search_this_area_title">Search Somewhere Else</string>
+    <string name="first_run_tip_search_this_area_message">Move the map, then tap here to find trails in the new area.</string>
+    <string name="first_run_tip_add_place_title">Mark a Place</string>
+    <string name="first_run_tip_add_place_message">Save the viewpoint, shelter, or water you’re standing at, and add photos to it.</string>
+    <string name="first_run_tip_places_nearby_title">What’s Around You</string>
+    <string name="first_run_tip_places_nearby_message">See the viewpoints, shelters, and water OpenStreetMap has mapped nearby, and add them to this hike.</string>
+    <string name="first_run_tip_offline_maps_title">Use the Map with No Signal</string>
+    <string name="first_run_tip_offline_maps_message">Download a whole country before your trip.</string>
+    <string name="first_run_tip_maker_stops_title">Add Stops on the Map</string>
+    <string name="first_run_tip_maker_stops_message">Press and hold the map to drop a pin, then tap Add Stop. Drag a stop pin to move it.</string>
+    <string name="first_run_tip_maker_route_choice_title">Take Another Way</string>
+    <string name="first_run_tip_maker_route_choice_message">Tap a gray route on the map to follow it instead.</string>
 </resources>

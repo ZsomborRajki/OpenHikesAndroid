@@ -4,9 +4,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapStylePreviewProvider
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
@@ -38,6 +40,7 @@ import kotlinx.coroutines.launch
 class MapModesViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
+    private val firstRunTipsRepository: FirstRunTipsRepository,
     private val mapProviderKeys: MapProviderKeys,
     private val previewProvider: MapStylePreviewProvider,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
@@ -61,13 +64,15 @@ class MapModesViewModel @Inject constructor(
             if (exception is IOException) emit(UserSettings()) else throw exception
         },
         offlineCountryRepository.state,
-        saveErrorState
-    ) { settings, offlineState, saveError ->
+        saveErrorState,
+        firstRunTipsRepository.state
+    ) { settings, offlineState, saveError, tipsState ->
         buildMapModesUiState(
             settings = settings,
             offlineState = offlineState,
             keys = mapProviderKeys,
-            saveError = saveError
+            saveError = saveError,
+            showOfflineMapsTip = tipsState.isDue(FirstRunTip.OFFLINE_MAPS)
         )
     }
         .flowOn(defaultDispatcher)
@@ -78,7 +83,8 @@ class MapModesViewModel @Inject constructor(
                 settings = UserSettings(),
                 offlineState = offlineCountryRepository.state.value,
                 keys = mapProviderKeys,
-                saveError = false
+                saveError = false,
+                showOfflineMapsTip = firstRunTipsRepository.state.value.isDue(FirstRunTip.OFFLINE_MAPS)
             )
         )
 
@@ -114,6 +120,14 @@ class MapModesViewModel @Inject constructor(
         saveErrorState.value = false
     }
 
+    fun onOfflineMapsOpened() {
+        firstRunTipsRepository.markUsed(FirstRunTip.OFFLINE_MAPS)
+    }
+
+    fun onDismissOfflineMapsTip() {
+        firstRunTipsRepository.dismiss(FirstRunTip.OFFLINE_MAPS)
+    }
+
     private fun loadStylePreviews() {
         for (style in MapStyleCatalog.all) {
             if (TilePreviewSource.from(style, mapProviderKeys) !is TilePreviewSource.RasterTiles) continue
@@ -133,7 +147,8 @@ private fun buildMapModesUiState(
     settings: UserSettings,
     offlineState: OfflineCountriesState,
     keys: MapProviderKeys,
-    saveError: Boolean
+    saveError: Boolean,
+    showOfflineMapsTip: Boolean
 ): MapModesUiState {
     val selectedStyle = MapStyleCatalog.renderable(settings.mapStyleId, keys)
     val usableStyles = MapStyleCatalog.usableStyles(keys)
@@ -153,6 +168,7 @@ private fun buildMapModesUiState(
             showsHikingRoutes = settings.showsHikingRoutes,
             picturedStyles = usableStyles
         ),
-        saveError = saveError
+        saveError = saveError,
+        showOfflineMapsTip = showOfflineMapsTip
     )
 }

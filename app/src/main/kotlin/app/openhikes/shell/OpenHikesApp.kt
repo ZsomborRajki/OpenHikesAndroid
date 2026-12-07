@@ -52,6 +52,7 @@ import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.WalkTimeLeftMark
@@ -76,7 +77,8 @@ private data class ShellFloatingChromeBundle(
     val photosChrome: MapPhotosChromeState,
     val communityChrome: MapCommunityChromeState,
     val weatherChrome: MapWeatherChromeState,
-    val activityChrome: MapActivityChromeState
+    val activityChrome: MapActivityChromeState,
+    val tipChrome: MapTipChromeState
 )
 
 @Immutable
@@ -154,13 +156,15 @@ fun OpenHikesApp(
 ) {
     val state = collectShellAppState(shellViewModel)
     val uriHandler = LocalUriHandler.current
-    val resolvedHomeContent = homeContent ?: defaultHomeContent(launchConfig, shellViewModel::onStopCommunityBrowsing)
-
-    PhotoCaptureHost(
-        pendingRequest = state.pendingPhotoRequest,
-        alert = state.photoAlert,
-        callbacks = shellViewModel.createPhotoCaptureCallbacks()
+    val tipChrome = shellViewModel.createTipChrome()
+    val resolvedHomeContent = homeContent ?: defaultHomeContent(
+        launchConfig = launchConfig,
+        tipChrome = tipChrome,
+        onStopCommunityBrowsing = shellViewModel::onStopCommunityBrowsing,
+        onSelectCommunityTab = shellViewModel::onCommunityTabSelected
     )
+
+    PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
@@ -179,6 +183,7 @@ fun OpenHikesApp(
         communityChrome = shellViewModel.createCommunityChrome(state.communitySearchPill),
         weatherChrome = shellViewModel.createWeatherChrome(),
         activityChrome = shellViewModel.createActivityChrome(state.walkSession),
+        tipChrome = tipChrome,
         activityCapsuleDialogs = state.activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
         walkSession = state.walkSession,
@@ -286,6 +291,7 @@ internal fun OpenHikesShellContent(
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
     weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
+    tipChrome: MapTipChromeState = MapTipChromeState(),
     activityCapsuleDialogs: ShellActivityCapsuleDialogsState = ShellActivityCapsuleDialogsState(),
     activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks = ShellActivityCapsuleDialogCallbacks(),
     walkSession: TrailWalkSessionState = TrailWalkSessionState(),
@@ -338,7 +344,8 @@ internal fun OpenHikesShellContent(
             photosChrome = photosChrome,
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
-            activityChrome = activityChrome
+            activityChrome = activityChrome,
+            tipChrome = tipChrome
         ),
         activityCapsuleDialogs = activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = activityCapsuleDialogCallbacks,
@@ -367,7 +374,8 @@ private fun buildFloatingChromeBundle(
     photosChrome: MapPhotosChromeState,
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
-    activityChrome: MapActivityChromeState
+    activityChrome: MapActivityChromeState,
+    tipChrome: MapTipChromeState
 ): ShellFloatingChromeBundle = ShellFloatingChromeBundle(
     walkChrome = MapWalkChromeState(
         session = walkSession,
@@ -384,7 +392,8 @@ private fun buildFloatingChromeBundle(
         recordingOnTop = navHostState.isRecordingOnTop,
         hikeOnTop = navHostState.topHikeId,
         onOpenActivity = navHostState.onOpenActivity
-    )
+    ),
+    tipChrome = tipChrome
 )
 
 private fun createExternalNavRequests(
@@ -405,12 +414,17 @@ private fun createExternalNavRequests(
 
 private fun defaultHomeContent(
     launchConfig: LaunchConfig,
-    onStopCommunityBrowsing: () -> Unit
+    tipChrome: MapTipChromeState,
+    onStopCommunityBrowsing: () -> Unit,
+    onSelectCommunityTab: () -> Unit
 ): @Composable (ShellHomeScope) -> Unit = { scope ->
     HomeSheetHost(
         scope = scope,
         launchConfig = launchConfig,
-        onStopCommunityBrowsing = onStopCommunityBrowsing
+        onStopCommunityBrowsing = onStopCommunityBrowsing,
+        tipsStateFlow = tipChrome.tipsStateFlow,
+        onSelectCommunityTab = onSelectCommunityTab,
+        onDismissCommunityTabTip = { tipChrome.onDismissTip(FirstRunTip.COMMUNITY_TAB) }
     )
 }
 
@@ -550,13 +564,20 @@ private fun ShellFloatingControlsOverlay(
         isRecordingActive = isRecordingActive,
         showTrailMakerButton = navHostState.showTrailMakerButton,
         walkChrome = chromeBundle.walkChrome,
-        placesChrome = shellPlacesChrome(navHostState, chromeBundle.searchAreaPill),
+        placesChrome = shellPlacesChrome(navHostState, chromeBundle.searchAreaPill, chromeBundle.tipChrome),
         photosChrome = chromeBundle.photosChrome,
         communityChrome = chromeBundle.communityChrome,
         weatherChrome = chromeBundle.weatherChrome,
         activityChrome = chromeBundle.activityChrome,
-        onOpenRecording = navHostState.onOpenRecording,
-        onOpenTrailMaker = navHostState.onOpenTrailMaker,
+        tipChrome = chromeBundle.tipChrome,
+        onOpenRecording = {
+            chromeBundle.tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
+            navHostState.onOpenRecording()
+        },
+        onOpenTrailMaker = {
+            chromeBundle.tipChrome.onCreationPillUsed(FirstRunTip.MAKE_TRAIL)
+            navHostState.onOpenTrailMaker()
+        },
         onOpenMapModes = navHostState.onOpenMapModes,
         onZoomIn = cameraActions.onZoomIn,
         onZoomOut = cameraActions.onZoomOut,
@@ -569,10 +590,16 @@ private fun ShellFloatingControlsOverlay(
 
 private fun shellPlacesChrome(
     navHostState: ShellNavigationHostState,
-    searchAreaPill: MapSearchAreaPillState?
+    searchAreaPill: MapSearchAreaPillState?,
+    tipChrome: MapTipChromeState
 ): MapPlacesChromeState = MapPlacesChromeState(
     showAddPlaceButton = navHostState.showAddPlaceButton,
-    onAddPlace = navHostState.onAddPlace,
+    onAddPlace = {
+        if (navHostState.isRecordingOnTop) {
+            tipChrome.onTipUsed(FirstRunTip.ADD_PLACE)
+        }
+        navHostState.onAddPlace()
+    },
     searchAreaPill = searchAreaPill
 )
 

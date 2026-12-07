@@ -56,14 +56,19 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.model.CommunityListing
+import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
 import app.openhikes.feature.hikes.HikeLibraryRoute
 import app.openhikes.feature.map.MapSearchFailureDialog
 import app.openhikes.feature.map.MapSearchResultsPane
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 private val HomeHorizontalPadding = 16.dp
 private val HomeChromeGap = 10.dp
@@ -73,6 +78,7 @@ private val CommunityPillIconSize = 18.dp
 private val CommunityNoticeCorner = 16.dp
 private val CommunityPillStackGap = 8.dp
 private val CommunityNoticeEndClearance = 76.dp
+private val EmptyHomeTipsFlow: StateFlow<FirstRunTipsState> = MutableStateFlow(FirstRunTipsState.Disabled)
 
 private enum class HomeSheetTab {
     MY_HIKES,
@@ -101,6 +107,9 @@ internal fun HomeSheetHost(
     launchConfig: LaunchConfig,
     onStopCommunityBrowsing: () -> Unit,
     modifier: Modifier = Modifier,
+    tipsStateFlow: StateFlow<FirstRunTipsState> = EmptyHomeTipsFlow,
+    onSelectCommunityTab: () -> Unit = {},
+    onDismissCommunityTabTip: () -> Unit = {},
     searchViewModel: HomeSearchViewModel = hiltViewModel()
 ) {
     val showCommunityTab = !launchConfig.isUiTesting || launchConfig.communityScenarioName != null
@@ -118,8 +127,14 @@ internal fun HomeSheetHost(
             searchQuery = searchQuery,
             showTabPicker = showCommunityTab && !isSearching,
             selectedTab = selectedTab,
+            tipsStateFlow = tipsStateFlow,
+            onDismissCommunityTabTip = onDismissCommunityTabTip,
             onSelectTab = { next ->
-                if (next == HomeSheetTab.MY_HIKES && selectedTab == HomeSheetTab.COMMUNITY) onStopCommunityBrowsing()
+                if (next == HomeSheetTab.MY_HIKES && selectedTab == HomeSheetTab.COMMUNITY) {
+                    onStopCommunityBrowsing()
+                } else if (next == HomeSheetTab.COMMUNITY) {
+                    onSelectCommunityTab()
+                }
                 selectedTab = next
             },
             onSearchQueryChange = scope.onSearchQueryChange,
@@ -192,6 +207,8 @@ private fun HomeSearchHeaderColumn(
     searchQuery: String,
     showTabPicker: Boolean,
     selectedTab: HomeSheetTab,
+    tipsStateFlow: StateFlow<FirstRunTipsState>,
+    onDismissCommunityTabTip: () -> Unit,
     onSelectTab: (HomeSheetTab) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
@@ -215,9 +232,24 @@ private fun HomeSearchHeaderColumn(
         Spacer(modifier = Modifier.height(HomeSectionGap))
         if (showTabPicker) {
             HomeTabPicker(selectedTab = selectedTab, onSelectTab = onSelectTab)
+            CommunityTabTipSlot(
+                tipsStateFlow = tipsStateFlow,
+                onDismiss = onDismissCommunityTabTip
+            )
             Spacer(modifier = Modifier.height(HomeSectionGap))
         }
     }
+}
+
+@Composable
+private fun CommunityTabTipSlot(tipsStateFlow: StateFlow<FirstRunTipsState>, onDismiss: () -> Unit) {
+    val tipsState by tipsStateFlow.collectAsStateWithLifecycle()
+    if (tipsState.currentMainTip != FirstRunTip.COMMUNITY_TAB) return
+    Spacer(modifier = Modifier.height(HomeSectionGap))
+    FirstRunTipCard(
+        tip = FirstRunTip.COMMUNITY_TAB,
+        onDismiss = onDismiss
+    )
 }
 
 @Composable

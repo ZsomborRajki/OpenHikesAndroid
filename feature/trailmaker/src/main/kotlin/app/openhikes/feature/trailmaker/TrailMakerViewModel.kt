@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
@@ -18,6 +19,7 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -46,6 +48,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +62,7 @@ class TrailMakerViewModel @Inject constructor(
     private val trailDraftRepository: TrailDraftRepository,
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
+    private val firstRunTipsRepository: FirstRunTipsRepository,
     private val trailLegRouter: TrailLegRouter,
     trailGraphProvider: TrailGraphProvider,
     private val routeElevationSource: RouteElevationSource,
@@ -75,6 +80,7 @@ class TrailMakerViewModel @Inject constructor(
 
     private var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     private var routeColoring: RouteColoring = RouteColoring.Default
+    private var currentMakerTip: FirstRunTip? = firstRunTipsRepository.state.value.currentMakerTip
     private var recentStops: List<TrailStopRecent> = emptyList()
     private var droppedPin: TrailDraftDroppedPin? = null
     private var selection: TrailDraftSelection? = null
@@ -161,6 +167,7 @@ class TrailMakerViewModel @Inject constructor(
         override fun onChooseAlternative(legIndex: Int, alternativeIndex: Int) {
             if (!canMutateDraft) return
             if (engine.chooseAlternative(legIndex, alternativeIndex)) {
+                firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
                 persistDraft()
                 publishAll()
             }
@@ -185,6 +192,7 @@ class TrailMakerViewModel @Inject constructor(
             }
             val moved = engine.endDrag()
             if (moved) {
+                firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
                 commitLineAndRoute()
             } else {
                 publishOverlay()
@@ -243,6 +251,7 @@ class TrailMakerViewModel @Inject constructor(
             )
             TrailMakerAction.PickMyLocation -> pickMyLocation()
             is TrailMakerAction.RemoveRecentStop -> removeRecentStop(action.id)
+            is TrailMakerAction.DismissTip -> firstRunTipsRepository.dismiss(action.tip)
             else -> onEditingOrDialogAction(action)
         }
     }
@@ -388,6 +397,15 @@ class TrailMakerViewModel @Inject constructor(
                 publishUiState()
             }
         }
+        viewModelScope.launch {
+            firstRunTipsRepository.state
+                .map { it.currentMakerTip }
+                .distinctUntilChanged()
+                .collect { tip ->
+                    currentMakerTip = tip
+                    publishUiState()
+                }
+        }
     }
 
     private fun restoreInitialDraft() {
@@ -396,6 +414,9 @@ class TrailMakerViewModel @Inject constructor(
             val stored = trailDraftRepository.loadDraft()
             if (!stored.isEmpty) {
                 engine.replace(stored)
+                if (engine.chosenLegs.isNotEmpty()) {
+                    firstRunTipsRepository.markUsed(FirstRunTip.MAKER_ROUTE_CHOICE)
+                }
             }
             val pendingDestination = trailDraftOverlayState.consumePendingPlanDestination()
             if (pendingDestination != null) {
@@ -654,6 +675,7 @@ class TrailMakerViewModel @Inject constructor(
             name = HikeTitle.bounded(spot.name).orEmpty(),
             preferredLegEnds = spot.legEnds
         )
+        firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
         commitLineAndRoute()
     }
 
@@ -776,7 +798,8 @@ class TrailMakerViewModel @Inject constructor(
                 stopSearch = stopSearchState,
                 droppedPin = droppedPin,
                 selection = selection,
-                placeCardAddress = placeCardAddress
+                placeCardAddress = placeCardAddress,
+                currentMakerTip = currentMakerTip
             )
         )
     }

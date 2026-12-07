@@ -34,12 +34,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RouteSegment
+import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -219,6 +221,14 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
         Column(modifier = Modifier.fillMaxWidth()) {
             RecordingHeaderBar(session = uiState.session, statsFlow = statsFlow, onBack = onBack)
             RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
+        }
+    }
+    if (uiState.showAddPlaceTip) {
+        item(key = "add_place_tip") {
+            FirstRunTipCard(
+                tip = FirstRunTip.ADD_PLACE,
+                onDismiss = { onAction(RecordingAction.DismissAddPlaceTip) }
+            )
         }
     }
     item(key = "recovery") {

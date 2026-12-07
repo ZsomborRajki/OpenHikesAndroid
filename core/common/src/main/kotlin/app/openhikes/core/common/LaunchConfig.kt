@@ -34,7 +34,8 @@ data class LaunchConfig(
     val elevationScenarioName: String? = null,
     val communityScenarioName: String? = null,
     val weatherScenarioName: String? = null,
-    val mapSearchScenarioName: String? = null
+    val mapSearchScenarioName: String? = null,
+    val showsTips: Boolean = false
 ) {
     companion object {
         val Production = LaunchConfig()

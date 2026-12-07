@@ -2,6 +2,7 @@ package app.openhikes.feature.trailmaker
 
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftDroppedPin
@@ -33,7 +34,8 @@ internal data class TrailMakerUiProjectionInput(
     val stopSearch: TrailStopSearchUiState?,
     val droppedPin: TrailDraftDroppedPin?,
     val selection: TrailDraftSelection?,
-    val placeCardAddress: String?
+    val placeCardAddress: String?,
+    val currentMakerTip: FirstRunTip?
 )
 
 /**
@@ -70,8 +72,22 @@ internal object TrailMakerUiStateMapper {
             nameDraft = input.nameDraft,
             refusal = input.refusal,
             stopSearch = input.stopSearch,
-            placeCard = buildPlaceCard(engine, input.droppedPin, input.selection, input.placeCardAddress)
+            placeCard = buildPlaceCard(engine, input.droppedPin, input.selection, input.placeCardAddress),
+            activeTip = resolveActiveTip(engine, input.currentMakerTip)
         )
+    }
+
+    private fun resolveActiveTip(engine: TrailDraftEngine, currentMakerTip: FirstRunTip?): FirstRunTip? {
+        if (!engine.canBeSaved) return null
+        return when (currentMakerTip) {
+            FirstRunTip.MAKER_MAP_STOPS -> FirstRunTip.MAKER_MAP_STOPS
+            FirstRunTip.MAKER_ROUTE_CHOICE -> if (engine.legs.any { it.alternatives.isNotEmpty() }) {
+                FirstRunTip.MAKER_ROUTE_CHOICE
+            } else {
+                null
+            }
+            else -> null
+        }
     }
 
     private fun buildStopRows(engine: TrailDraftEngine): List<TrailStopRowItem> =

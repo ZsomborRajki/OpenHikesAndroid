@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
@@ -54,6 +55,9 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.map.toMapLibraryLineOverlay
 import app.openhikes.core.map.toMapRouteOverlay
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.CreationTipsAudience
+import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
@@ -137,6 +141,7 @@ class MapShellViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     private val hikeRepository: HikeRepository,
     private val offlineCountryRepository: OfflineCountryRepository,
+    private val firstRunTipsRepository: FirstRunTipsRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
@@ -301,6 +306,7 @@ class MapShellViewModel @Inject constructor(
             initialValue = recordingController.state.value.isActive
         )
     val weatherBadgeState: StateFlow<WeatherBadgeState> = weatherRepository.badgeState
+    val firstRunTipsState: StateFlow<FirstRunTipsState> = firstRunTipsRepository.state
     val liveRecordingOverlay: StateFlow<MapRouteOverlay?> = recordingController.trace
         .map { snapshot -> snapshot.toLiveOverlayOrNull() }
         .flowOn(defaultDispatcher)
@@ -314,6 +320,7 @@ class MapShellViewModel @Inject constructor(
         mapCameraTracker.update(initialCameraState)
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
+            launch { observeFirstRunTipsLibrary() }
             hikeRepository.reclaimOrphanedPhotos()
             if (!launchConfigHolder.current.value.disableAutomaticRecovery) {
                 recordingController.recoverOpenSession()
@@ -680,7 +687,10 @@ class MapShellViewModel @Inject constructor(
     internal fun createCommunityChrome(pill: MapCommunitySearchPillState?): MapCommunityChromeState =
         MapCommunityChromeState(
             searchPill = pill,
-            onSearchThisArea = { communityOverlayState.interactionHandler?.onTapSearchThisArea() },
+            onSearchThisArea = {
+                firstRunTipsRepository.markUsed(FirstRunTip.SEARCH_THIS_AREA)
+                communityOverlayState.interactionHandler?.onTapSearchThisArea()
+            },
             onDismissNotice = { communityOverlayState.interactionHandler?.onDismissNotice() }
         )
 
@@ -688,6 +698,30 @@ class MapShellViewModel @Inject constructor(
         badgeStateFlow = weatherBadgeState,
         nowEpochMillisProvider = ::weatherNowEpochMillis
     )
+
+    internal fun createTipChrome(): MapTipChromeState = MapTipChromeState(
+        tipsStateFlow = firstRunTipsState,
+        onCreationPillUsed = firstRunTipsRepository::onCreationPillUsed,
+        onTipUsed = firstRunTipsRepository::markUsed,
+        onDismissTip = firstRunTipsRepository::dismiss
+    )
+
+    fun onCommunityTabSelected() {
+        firstRunTipsRepository.markUsed(FirstRunTip.COMMUNITY_TAB)
+    }
+
+    fun onDismissFirstRunTip(tip: FirstRunTip) {
+        firstRunTipsRepository.dismiss(tip)
+    }
+
+    private suspend fun observeFirstRunTipsLibrary() {
+        hikeRepository.hikes
+            .map { CreationTipsAudience.holdsAHike(it) }
+            .distinctUntilChanged()
+            .collect { holdsAHike ->
+                firstRunTipsRepository.onLibraryObserved(holdsAHike)
+            }
+    }
 
     internal fun createActivityChrome(walkSession: TrailWalkSessionState): MapActivityChromeState =
         MapActivityChromeState(

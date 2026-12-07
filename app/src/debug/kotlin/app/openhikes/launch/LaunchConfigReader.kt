@@ -34,6 +34,7 @@ object LaunchConfigReader {
     const val EXTRA_COMMUNITY = "ui_test_community"
     const val EXTRA_WEATHER = "ui_test_weather"
     const val EXTRA_MAP_SEARCH = "ui_test_map_search"
+    const val EXTRA_TIPS = "ui_test_tips"
 
     fun fromIntent(intent: Intent?): LaunchConfig {
         val extras = intent?.extras ?: return LaunchConfig.Production
@@ -75,7 +76,8 @@ object LaunchConfigReader {
             elevationScenarioName = sanitizeFixtureName(arguments[EXTRA_ELEVATION]),
             communityScenarioName = sanitizeFixtureName(arguments[EXTRA_COMMUNITY]),
             weatherScenarioName = sanitizeFixtureName(arguments[EXTRA_WEATHER]),
-            mapSearchScenarioName = sanitizeFixtureName(arguments[EXTRA_MAP_SEARCH])
+            mapSearchScenarioName = sanitizeFixtureName(arguments[EXTRA_MAP_SEARCH]),
+            showsTips = arguments.boolFlag(EXTRA_TIPS)
         )
     }
 
@@ -99,7 +101,8 @@ object LaunchConfigReader {
         enableSimulatedLocation = base.enableSimulatedLocation || override.enableSimulatedLocation,
         disableAutomaticRecovery = base.disableAutomaticRecovery || override.disableAutomaticRecovery,
         omitSeededPhotoFiles = base.omitSeededPhotoFiles || override.omitSeededPhotoFiles,
-        seedNearbyTrails = base.seedNearbyTrails || override.seedNearbyTrails
+        seedNearbyTrails = base.seedNearbyTrails || override.seedNearbyTrails,
+        showsTips = base.showsTips || override.showsTips
     )
 
     private fun mergeFixtureOverrides(base: LaunchConfig, override: LaunchConfig): LaunchConfig = base.copy(
