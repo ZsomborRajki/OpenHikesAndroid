@@ -234,14 +234,6 @@ private fun CapsuleShellPreviewHost(
                 onSyncBackStack = {},
                 onSearchQueryChange = {},
                 onClearSearch = {},
-                onZoomIn = {},
-                onZoomOut = {},
-                onResetNorth = {},
-                onCameraChanged = {},
-                onCameraCommandHandled = {},
-                onOpenAttributionDialog = {},
-                onDismissAttributionDialog = {},
-                onOpenUrl = {},
                 homeContent = { scope ->
                     HikeLibraryScreen(
                         uiState = HikeLibraryUiState(),

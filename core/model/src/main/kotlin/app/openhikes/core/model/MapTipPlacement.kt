@@ -8,8 +8,14 @@ package app.openhikes.core.model
  */
 sealed interface MapTipPlacement {
     /**
-     * Positioned beside the floating map action toolbar for [FirstRunTip.RECORD_HIKE] or
-     * [FirstRunTip.MAKE_TRAIL].
+     * Positioned beside the primary Record button at the bottom trailing edge of the map for
+     * [FirstRunTip.RECORD_HIKE].
+     */
+    data object BesideRecordButton : MapTipPlacement
+
+    /**
+     * Positioned beside the secondary map toolbar at the top trailing edge, pointing at the
+     * toolbar button that [tip] explains ([FirstRunTip.MAKE_TRAIL]).
      */
     data class ForToolbar(val tip: FirstRunTip) : MapTipPlacement
 
@@ -54,7 +60,7 @@ sealed interface MapTipPlacement {
             val canOfferCreationTip = creationTipsAreWanted && isOnRoot && !hasVisibleTopSearchPill
             return when (dueMainTip) {
                 FirstRunTip.RECORD_HIKE -> if (canOfferCreationTip && isRecordButtonOffered) {
-                    ForToolbar(FirstRunTip.RECORD_HIKE)
+                    BesideRecordButton
                 } else {
                     null
                 }

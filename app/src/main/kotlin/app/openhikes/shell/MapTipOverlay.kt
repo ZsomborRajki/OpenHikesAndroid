@@ -39,8 +39,10 @@ import kotlinx.coroutines.flow.StateFlow
 
 private val MapTipMaxWidth = 360.dp
 private val MapTipToolbarEndClearance = 82.dp
-private val MapTipRecordCenterFallback = 32.dp
 private val MapTipMakeTrailCenterFallback = 80.dp
+
+/** Distance from the bottom dock's baseline up to the center of the Record button. */
+private val MapTipRecordButtonCenterAboveBaseline = 28.dp
 private val MapTipSearchPillClearance = 56.dp
 private val MapTipWeatherClearance = 56.dp
 private val MapTipNoticeClearance = 60.dp
@@ -67,10 +69,24 @@ data class MapTipChromeState(
  */
 @Immutable
 internal data class MapTipAnchorMetrics(
-    val recordButtonCenterY: Dp? = null,
     val makeTrailButtonCenterY: Dp? = null,
     val leadingChromeWidth: Dp = 0.dp,
     val leadingChromeHeight: Dp = 0.dp
+)
+
+/**
+ * Coarse shell state deciding which main-screen tip, if any, may be drawn over the map. Shared by
+ * the top overlay slot and the Record tip slot so both resolve the same [MapTipPlacement].
+ */
+@Immutable
+internal data class MapTipSlotState(
+    val tipChrome: MapTipChromeState = MapTipChromeState(),
+    val shellLayout: ShellLayout = ShellLayout.BOTTOM_SHEET,
+    val sheetDetent: SheetDetent = SheetDetent.PEEK,
+    val isOnRoot: Boolean = false,
+    val isRecordingActive: Boolean = false,
+    val placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
+    val communityChrome: MapCommunityChromeState = MapCommunityChromeState()
 )
 
 @Immutable
@@ -83,7 +99,6 @@ private data class ToolbarTipGeometry(val startPadding: Dp, val topPadding: Dp, 
 @Stable
 internal class MapTipAnchorCollector(private val density: Density) {
     private var containerTopInRootPx: Float? = null
-    private var recordCenterInRootPx: Float? = null
     private var makeTrailCenterInRootPx: Float? = null
     private var leadingChromeWidthPx: Int = 0
     private var leadingChromeHeightPx: Int = 0
@@ -93,11 +108,6 @@ internal class MapTipAnchorCollector(private val density: Density) {
 
     fun onContainerPositioned(coordinates: LayoutCoordinates) {
         containerTopInRootPx = coordinates.positionInRoot().y
-        publish()
-    }
-
-    fun onRecordPositioned(coordinates: LayoutCoordinates) {
-        recordCenterInRootPx = coordinates.positionInRoot().y + coordinates.size.height / 2f
         publish()
     }
 
@@ -114,15 +124,9 @@ internal class MapTipAnchorCollector(private val density: Density) {
 
     private fun publish() {
         val topPx = containerTopInRootPx
-        val recordPx = recordCenterInRootPx
         val makeTrailPx = makeTrailCenterInRootPx
         val next = with(density) {
             MapTipAnchorMetrics(
-                recordButtonCenterY = if (topPx != null && recordPx != null) {
-                    (recordPx - topPx).roundToInt().toDp()
-                } else {
-                    null
-                },
                 makeTrailButtonCenterY = if (topPx != null && makeTrailPx != null) {
                     (makeTrailPx - topPx).roundToInt().toDp()
                 } else {
@@ -145,38 +149,67 @@ internal fun rememberMapTipAnchorCollector(): MapTipAnchorCollector {
 }
 
 /**
- * Isolated leaf overlay rendering the active main-screen map tip ([FirstRunTip.RECORD_HIKE],
- * [FirstRunTip.MAKE_TRAIL], or [FirstRunTip.SEARCH_THIS_AREA]) beside its control without forcing
- * root shell recompositions.
+ * Collects the first-run tips state in this leaf and resolves where the due main-screen tip goes,
+ * so a tip appearing or being dismissed never recomposes the surrounding map chrome.
+ */
+@Composable
+private fun rememberMapTipPlacement(slot: MapTipSlotState): MapTipPlacement? {
+    val tipsState by slot.tipChrome.tipsStateFlow.collectAsStateWithLifecycle()
+    val pill = slot.communityChrome.searchPill
+    return MapTipPlacement.resolve(
+        dueMainTip = tipsState.currentMainTip,
+        creationTipsAreWanted = tipsState.audience.wantsTips,
+        isOnRoot = slot.isOnRoot,
+        isRecordButtonOffered = slot.isOnRoot && !slot.isRecordingActive,
+        areaSearchIsIdle = pill != null && pill.isVisible && pill.isEnabled && !pill.isSearching,
+        isSheetCoveringMap = slot.shellLayout == ShellLayout.BOTTOM_SHEET &&
+            slot.sheetDetent == SheetDetent.EXPANDED,
+        hasVisibleTopSearchPill = slot.placesChrome.searchAreaPill?.isVisible == true || pill?.isVisible == true
+    )
+}
+
+/**
+ * Isolated leaf drawing the [FirstRunTip.RECORD_HIKE] tip as the last row of the bottom leading
+ * stack. That stack and the Record button rest on one baseline, so a pointer hanging a fixed
+ * distance above the card's bottom edge always meets the middle of the button, and the tip pushes
+ * the attribution pill up instead of covering it.
+ */
+@Composable
+internal fun RecordTipSlot(slot: MapTipSlotState, modifier: Modifier = Modifier) {
+    if (rememberMapTipPlacement(slot) != MapTipPlacement.BesideRecordButton) return
+    val minBubbleWidth = MapTipPlacement.minReadableBubbleWidthDp(LocalDensity.current.fontScale).dp
+    BoxWithConstraints(contentAlignment = Alignment.BottomEnd, modifier = modifier.fillMaxWidth()) {
+        if (maxWidth < minBubbleWidth) return@BoxWithConstraints
+        FirstRunTipCard(
+            tip = FirstRunTip.RECORD_HIKE,
+            style = FirstRunTipStyle.MAP_OVERLAY,
+            pointerEdge = TipPointerEdge.END_BOTTOM,
+            endPointerBottomPadding = MapTipRecordButtonCenterAboveBaseline - FirstRunTipEndPointerHalfBase,
+            cardTestTag = OpenHikesTestTags.MAP_TIP,
+            onDismiss = { slot.tipChrome.onDismissTip(FirstRunTip.RECORD_HIKE) },
+            modifier = Modifier.widthIn(max = MapTipMaxWidth)
+        )
+    }
+}
+
+/**
+ * Isolated leaf overlay rendering the main-screen tips that sit at the top of the map
+ * ([FirstRunTip.MAKE_TRAIL] beside the secondary toolbar, or [FirstRunTip.SEARCH_THIS_AREA] under
+ * its pill) without forcing root shell recompositions.
  */
 @Composable
 internal fun BoxScope.MapTipOverlaySlot(
-    tipChrome: MapTipChromeState,
+    slot: MapTipSlotState,
     anchorsState: State<MapTipAnchorMetrics>,
-    shellLayout: ShellLayout,
-    sheetDetent: SheetDetent,
-    isOnRoot: Boolean,
-    isRecordingActive: Boolean,
-    placesChrome: MapPlacesChromeState,
-    communityChrome: MapCommunityChromeState,
     walkChrome: MapWalkChromeState,
     weatherChrome: MapWeatherChromeState,
     topStartPadding: Dp,
     topPadding: Dp
 ) {
-    val tipsState by tipChrome.tipsStateFlow.collectAsStateWithLifecycle()
-    val pill = communityChrome.searchPill
-    val areaSearchIsIdle = pill != null && pill.isVisible && pill.isEnabled && !pill.isSearching
-    val hasVisibleTopSearchPill = placesChrome.searchAreaPill?.isVisible == true || pill?.isVisible == true
-    val placement = MapTipPlacement.resolve(
-        dueMainTip = tipsState.currentMainTip,
-        creationTipsAreWanted = tipsState.audience.wantsTips,
-        isOnRoot = isOnRoot,
-        isRecordButtonOffered = isOnRoot && !isRecordingActive,
-        areaSearchIsIdle = areaSearchIsIdle,
-        isSheetCoveringMap = shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED,
-        hasVisibleTopSearchPill = hasVisibleTopSearchPill
-    ) ?: return
+    val placement = rememberMapTipPlacement(slot)
+    if (placement == null || placement == MapTipPlacement.BesideRecordButton) return
+    val tipChrome = slot.tipChrome
+    val pill = slot.communityChrome.searchPill
 
     val weatherBadge by weatherChrome.badgeStateFlow.collectAsStateWithLifecycle()
     val hasVisibleWeatherBadge = weatherBadge !is WeatherBadgeState.Idle
@@ -187,9 +220,9 @@ internal fun BoxScope.MapTipOverlaySlot(
 
     BoxWithConstraints(modifier = Modifier.matchParentSize()) {
         when (placement) {
+            MapTipPlacement.BesideRecordButton -> Unit
             is MapTipPlacement.ForToolbar -> ToolbarMapTipOverlay(
                 tip = placement.tip,
-                isRecordingActive = isRecordingActive,
                 hasLeadingChrome = hasLeadingChrome,
                 anchors = anchorsState.value,
                 containerWidth = maxWidth,
@@ -214,7 +247,6 @@ internal fun BoxScope.MapTipOverlaySlot(
 @Composable
 private fun BoxScope.ToolbarMapTipOverlay(
     tip: FirstRunTip,
-    isRecordingActive: Boolean,
     hasLeadingChrome: Boolean,
     anchors: MapTipAnchorMetrics,
     containerWidth: Dp,
@@ -224,8 +256,6 @@ private fun BoxScope.ToolbarMapTipOverlay(
     onDismiss: () -> Unit
 ) {
     val geometry = resolveToolbarTipGeometry(
-        tip = tip,
-        isRecordingActive = isRecordingActive,
         hasLeadingChrome = hasLeadingChrome,
         anchors = anchors,
         containerWidth = containerWidth,
@@ -257,10 +287,7 @@ private fun BoxScope.ToolbarMapTipOverlay(
     }
 }
 
-@Suppress("LongParameterList")
 private fun resolveToolbarTipGeometry(
-    tip: FirstRunTip,
-    isRecordingActive: Boolean,
     hasLeadingChrome: Boolean,
     anchors: MapTipAnchorMetrics,
     containerWidth: Dp,
@@ -268,7 +295,7 @@ private fun resolveToolbarTipGeometry(
     topStartPadding: Dp,
     topPadding: Dp
 ): ToolbarTipGeometry? {
-    val targetCenterY = resolveToolbarTargetCenterY(tip, isRecordingActive, anchors, topPadding)
+    val targetCenterY = anchors.makeTrailButtonCenterY ?: (topPadding + MapTipMakeTrailCenterFallback)
     val defaultCardTop = (targetCenterY - FirstRunTipEndPointerDefaultCenterOffset).coerceAtLeast(topPadding)
     val maxCardTopForPointer = (targetCenterY - FirstRunTipEndPointerHalfBase - FirstRunTipEndPointerMinTopPadding)
         .coerceAtLeast(defaultCardTop)
@@ -294,19 +321,6 @@ private fun resolveToolbarTipGeometry(
         topPadding = cardTop,
         pointerTopPadding = pointerTopPadding
     )
-}
-
-private fun resolveToolbarTargetCenterY(
-    tip: FirstRunTip,
-    isRecordingActive: Boolean,
-    anchors: MapTipAnchorMetrics,
-    topPadding: Dp
-): Dp = when (tip) {
-    FirstRunTip.RECORD_HIKE -> anchors.recordButtonCenterY ?: (topPadding + MapTipRecordCenterFallback)
-    FirstRunTip.MAKE_TRAIL -> anchors.makeTrailButtonCenterY ?: (
-        topPadding + if (isRecordingActive) MapTipRecordCenterFallback else MapTipMakeTrailCenterFallback
-        )
-    else -> topPadding + MapTipRecordCenterFallback
 }
 
 private fun resolveLeadingChromeExtent(hasLeadingChrome: Boolean, anchors: MapTipAnchorMetrics): Pair<Dp, Dp> {

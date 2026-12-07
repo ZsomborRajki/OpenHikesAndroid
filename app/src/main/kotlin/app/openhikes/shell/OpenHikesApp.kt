@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -21,6 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
@@ -28,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
+import app.openhikes.R
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.CommunityMapInteractionHandler
@@ -55,7 +60,12 @@ import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.WalkTimeLeftMark
+import app.openhikes.core.ui.components.JunctionWarningsAction
+import app.openhikes.core.ui.components.LocalSheetContextActions
+import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,6 +79,8 @@ private val EmptyTrailDraftOverlayFlow: StateFlow<MapTrailDraftOverlay?> = Mutab
 private val EmptyTrailPlacesOverlayFlow: StateFlow<MapTrailPlacesOverlay?> = MutableStateFlow(null)
 private val EmptyTrailPhotosOverlayFlow: StateFlow<MapTrailPhotosOverlay?> = MutableStateFlow(null)
 private val EmptyCommunityOverlayFlow: StateFlow<MapCommunityOverlay?> = MutableStateFlow(null)
+private val EmptyHikerPositionFlow: StateFlow<HikerPosition?> = MutableStateFlow(null)
+private val EmptyHikerTrackingModeFlow: StateFlow<HikerTrackingMode> = MutableStateFlow(HikerTrackingMode.FREE)
 
 @Immutable
 private data class ShellFloatingChromeBundle(
@@ -78,7 +90,9 @@ private data class ShellFloatingChromeBundle(
     val communityChrome: MapCommunityChromeState,
     val weatherChrome: MapWeatherChromeState,
     val activityChrome: MapActivityChromeState,
-    val tipChrome: MapTipChromeState
+    val tipChrome: MapTipChromeState,
+    val myLocationChrome: MapMyLocationChromeState,
+    val cameraChrome: MapCameraChromeState
 )
 
 @Immutable
@@ -97,7 +111,9 @@ internal data class ShellMapOverlays(
     val trailPhotosOverlayState: StateFlow<MapTrailPhotosOverlay?> = EmptyTrailPhotosOverlayFlow,
     val trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler? = { null },
     val communityOverlayState: StateFlow<MapCommunityOverlay?> = EmptyCommunityOverlayFlow,
-    val communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null }
+    val communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null },
+    val hikerPositionState: StateFlow<HikerPosition?> = EmptyHikerPositionFlow,
+    val hikerTrackingModeState: StateFlow<HikerTrackingMode> = EmptyHikerTrackingModeFlow
 )
 
 @Immutable
@@ -165,7 +181,7 @@ fun OpenHikesApp(
         onSelectCommunityTab = shellViewModel::onCommunityTabSelected
     )
 
-    PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
+    ShellSystemHosts(state = state, shellViewModel = shellViewModel)
 
     OpenHikesShellContent(
         trailMapRenderer = trailMapRenderer,
@@ -185,6 +201,7 @@ fun OpenHikesApp(
         weatherChrome = shellViewModel.createWeatherChrome(),
         activityChrome = shellViewModel.createActivityChrome(state.walkSession),
         tipChrome = tipChrome,
+        myLocationChrome = shellViewModel.createMyLocationChrome(),
         activityCapsuleDialogs = state.activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
         walkSession = state.walkSession,
@@ -203,17 +220,27 @@ fun OpenHikesApp(
         onSyncBackStack = shellViewModel::syncBackStack,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
         onClearSearch = shellViewModel::onClearSearch,
-        onZoomIn = shellViewModel::onZoomIn,
-        onZoomOut = shellViewModel::onZoomOut,
-        onResetNorth = shellViewModel::onResetNorth,
-        onCameraChanged = shellViewModel::onCameraChanged,
-        onMapTap = shellViewModel::onMapTap,
-        onCameraCommandHandled = shellViewModel::onCameraCommandHandled,
-        onOpenAttributionDialog = shellViewModel::onOpenAttributionDialog,
-        onDismissAttributionDialog = shellViewModel::onDismissAttributionDialog,
-        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        cameraChrome = shellViewModel.createCameraChrome(),
+        cameraActions = shellViewModel.createCameraActions(),
+        attributionActions = shellViewModel.createAttributionActions { url ->
+            runCatching { uriHandler.openUri(url) }
+        },
         modifier = modifier,
         homeContent = resolvedHomeContent
+    )
+}
+
+/**
+ * System-UI hosts that live outside the map stage: the camera and Photo Picker launchers, and the
+ * location permission prompt for the My Location button.
+ */
+@Composable
+private fun ShellSystemHosts(state: CollectedShellAppState, shellViewModel: MapShellViewModel) {
+    PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
+    MyLocationPermissionHost(
+        permissionRequestToken = state.myLocationPermissionRequest,
+        showDeniedNotice = state.showMyLocationDeniedNotice,
+        callbacks = shellViewModel.createMyLocationPermissionCallbacks()
     )
 }
 
@@ -234,7 +261,9 @@ private data class CollectedShellAppState(
     val isPhotoBusy: Boolean,
     val pendingPhotoRequest: app.openhikes.core.map.PhotoCaptureRequest?,
     val photoAlert: app.openhikes.core.map.PhotoCaptureAlert?,
-    val openLibraryLineHikeRequest: Pair<Int, HikeId>?
+    val openLibraryLineHikeRequest: Pair<Int, HikeId>?,
+    val myLocationPermissionRequest: Long?,
+    val showMyLocationDeniedNotice: Boolean
 )
 
 @Composable
@@ -259,7 +288,9 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
     isPhotoBusy = shellViewModel.isPhotoBusy.collectAsStateWithLifecycle().value,
     pendingPhotoRequest = shellViewModel.pendingPhotoRequest.collectAsStateWithLifecycle().value,
     photoAlert = shellViewModel.photoAlert.collectAsStateWithLifecycle().value,
-    openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value
+    openLibraryLineHikeRequest = shellViewModel.openHikeFromMapRequest.collectAsStateWithLifecycle().value,
+    myLocationPermissionRequest = shellViewModel.myLocationPermissionRequest.collectAsStateWithLifecycle().value,
+    showMyLocationDeniedNotice = shellViewModel.showMyLocationDeniedNotice.collectAsStateWithLifecycle().value
 )
 
 @Composable
@@ -276,16 +307,10 @@ internal fun OpenHikesShellContent(
     onSyncBackStack: (List<Any>) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onResetNorth: () -> Unit,
-    onCameraChanged: (MapCameraState) -> Unit,
-    onCameraCommandHandled: (Long) -> Unit,
-    onOpenAttributionDialog: () -> Unit,
-    onDismissAttributionDialog: () -> Unit,
-    onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onMapTap: (GeoCoordinate) -> Unit = {},
+    cameraChrome: MapCameraChromeState = MapCameraChromeState(),
+    cameraActions: ShellMapCameraActions = ShellMapCameraActions(),
+    attributionActions: ShellAttributionActions = ShellAttributionActions(),
     isRecordingActive: Boolean = false,
     mapOverlays: ShellMapOverlays = ShellMapOverlays(),
     placesRuntime: ShellPlacesRuntime = ShellPlacesRuntime(),
@@ -294,6 +319,7 @@ internal fun OpenHikesShellContent(
     weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
+    myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState(),
     activityCapsuleDialogs: ShellActivityCapsuleDialogsState = ShellActivityCapsuleDialogsState(),
     activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks = ShellActivityCapsuleDialogCallbacks(),
     walkSession: TrailWalkSessionState = TrailWalkSessionState(),
@@ -323,7 +349,7 @@ internal fun OpenHikesShellContent(
         onSyncBackStack = onSyncBackStack,
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch,
-        onDismissAttributionDialog = onDismissAttributionDialog,
+        onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
         homeContent = homeContent
     )
     OpenHikesShellStage(
@@ -347,19 +373,14 @@ internal fun OpenHikesShellContent(
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
             activityChrome = activityChrome,
-            tipChrome = tipChrome
+            tipChrome = tipChrome,
+            myLocationChrome = myLocationChrome,
+            cameraChrome = cameraChrome
         ),
         activityCapsuleDialogs = activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = activityCapsuleDialogCallbacks,
-        cameraActions = ShellMapCameraActions(
-            onZoomIn,
-            onZoomOut,
-            onResetNorth,
-            onCameraChanged,
-            onMapTap,
-            onCameraCommandHandled
-        ),
-        attributionActions = ShellAttributionActions(onOpenAttributionDialog, onDismissAttributionDialog, onOpenUrl),
+        cameraActions = cameraActions,
+        attributionActions = attributionActions,
         modifier = modifier
     )
     ShellWalkDialogs(walkSession, walkDialogs, navHostState.onProceedToRecording)
@@ -377,7 +398,9 @@ private fun buildFloatingChromeBundle(
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
     activityChrome: MapActivityChromeState,
-    tipChrome: MapTipChromeState
+    tipChrome: MapTipChromeState,
+    myLocationChrome: MapMyLocationChromeState,
+    cameraChrome: MapCameraChromeState
 ): ShellFloatingChromeBundle = ShellFloatingChromeBundle(
     walkChrome = MapWalkChromeState(
         session = walkSession,
@@ -395,7 +418,9 @@ private fun buildFloatingChromeBundle(
         hikeOnTop = navHostState.topHikeId,
         onOpenActivity = navHostState.onOpenActivity
     ),
-    tipChrome = tipChrome
+    tipChrome = tipChrome,
+    myLocationChrome = myLocationChrome,
+    cameraChrome = cameraChrome
 )
 
 private fun createExternalNavRequests(
@@ -431,23 +456,6 @@ private fun defaultHomeContent(
         onDismissCommunityTabTip = { tipChrome.onDismissTip(FirstRunTip.COMMUNITY_TAB) }
     )
 }
-
-@Immutable
-private data class ShellMapCameraActions(
-    val onZoomIn: () -> Unit,
-    val onZoomOut: () -> Unit,
-    val onResetNorth: () -> Unit,
-    val onCameraChanged: (MapCameraState) -> Unit,
-    val onMapTap: (GeoCoordinate) -> Unit,
-    val onCameraCommandHandled: (Long) -> Unit
-)
-
-@Immutable
-private data class ShellAttributionActions(
-    val onOpenAttributionDialog: () -> Unit,
-    val onDismissAttributionDialog: () -> Unit,
-    val onOpenUrl: (String) -> Unit
-)
 
 @Composable
 private fun ShellWalkDialogs(
@@ -509,11 +517,13 @@ private fun OpenHikesShellStage(
             viewportPadding = metrics.viewportPadding,
             interactions = MapInteractionEvents(
                 onCameraChanged = cameraActions.onCameraChanged,
-                onMapTap = cameraActions.onMapTap
+                onMapTap = cameraActions.onMapTap,
+                onUserCameraGesture = cameraActions.onUserCameraGesture
             ),
             onCameraCommandHandled = cameraActions.onCameraCommandHandled,
             routeHighlightState = routeHighlightState,
-            mapOverlays = mapOverlays
+            mapOverlays = mapOverlays,
+            cameraChrome = chromeBundle.cameraChrome
         )
         if (!navHostState.fillsEntireWindow) {
             ShellFloatingControlsOverlay(
@@ -524,12 +534,12 @@ private fun OpenHikesShellStage(
                 chromeUiState = chromeUiState,
                 isRecordingActive = isRecordingActive,
                 chromeBundle = chromeBundle,
-                cameraActions = cameraActions,
                 attributionActions = attributionActions
             )
         }
         AdaptiveChromeHost(
             shellLayout = shellLayout,
+            sheetContextActions = shellSheetContextActions(navHostState, chromeBundle),
             sheetDetent = navHostState.sheetDetent,
             fillsEntireWindow = navHostState.fillsEntireWindow,
             fillsWindowInSidePanel = navHostState.isPhotoViewerCoveringMap,
@@ -554,7 +564,6 @@ private fun ShellFloatingControlsOverlay(
     chromeUiState: MapChromeUiState,
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
-    cameraActions: ShellMapCameraActions,
     attributionActions: ShellAttributionActions
 ) {
     MapFloatingControls(
@@ -567,13 +576,14 @@ private fun ShellFloatingControlsOverlay(
         isMapModesOpen = navHostState.isMapModesOpen,
         isRecordingActive = isRecordingActive,
         showTrailMakerButton = navHostState.showTrailMakerButton,
+        cameraChrome = chromeBundle.cameraChrome,
         walkChrome = chromeBundle.walkChrome,
-        placesChrome = shellPlacesChrome(navHostState, chromeBundle.searchAreaPill, chromeBundle.tipChrome),
-        photosChrome = chromeBundle.photosChrome,
+        placesChrome = MapPlacesChromeState(searchAreaPill = chromeBundle.searchAreaPill),
         communityChrome = chromeBundle.communityChrome,
         weatherChrome = chromeBundle.weatherChrome,
         activityChrome = chromeBundle.activityChrome,
         tipChrome = chromeBundle.tipChrome,
+        myLocationChrome = chromeBundle.myLocationChrome,
         onOpenRecording = {
             chromeBundle.tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
             navHostState.onOpenRecording()
@@ -583,29 +593,44 @@ private fun ShellFloatingControlsOverlay(
             navHostState.onOpenTrailMaker()
         },
         onOpenMapModes = navHostState.onOpenMapModes,
-        onZoomIn = cameraActions.onZoomIn,
-        onZoomOut = cameraActions.onZoomOut,
-        onResetNorth = cameraActions.onResetNorth,
         onOpenAttributionDialog = attributionActions.onOpenAttributionDialog,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
         onOpenUrl = attributionActions.onOpenUrl
     )
 }
 
-private fun shellPlacesChrome(
+/**
+ * Map actions offered to the screen on top of the sheet: photo capture and Add Place where a
+ * hike or recording is showing, and the junction warnings toggle on the trail being followed.
+ */
+private fun shellSheetContextActions(
     navHostState: ShellNavigationHostState,
-    searchAreaPill: MapSearchAreaPillState?,
-    tipChrome: MapTipChromeState
-): MapPlacesChromeState = MapPlacesChromeState(
-    showAddPlaceButton = navHostState.showAddPlaceButton,
-    onAddPlace = {
-        if (navHostState.isRecordingOnTop) {
-            tipChrome.onTipUsed(FirstRunTip.ADD_PLACE)
+    chromeBundle: ShellFloatingChromeBundle
+): SheetContextActions {
+    val walkChrome = chromeBundle.walkChrome
+    val isFollowedTrailOnTop = navHostState.topHikeId != null &&
+        navHostState.topHikeId == walkChrome.session.walkedHikeId
+    return SheetContextActions(
+        showPhotoActions = chromeBundle.photosChrome.showPhotoButtons,
+        onTakePhoto = chromeBundle.photosChrome.onTakePhoto,
+        onAddPhotosFromLibrary = chromeBundle.photosChrome.onAddFromLibrary,
+        showAddPlace = navHostState.showAddPlaceButton,
+        onAddPlace = {
+            if (navHostState.isRecordingOnTop) {
+                chromeBundle.tipChrome.onTipUsed(FirstRunTip.ADD_PLACE)
+            }
+            navHostState.onAddPlace()
+        },
+        junctionWarnings = if (walkChrome.session.isJunctionWarningsOffered && isFollowedTrailOnTop) {
+            JunctionWarningsAction(
+                isEnabled = walkChrome.session.isJunctionWarningsEnabled,
+                onToggle = walkChrome.onToggleJunctionWarnings
+            )
+        } else {
+            null
         }
-        navHostState.onAddPlace()
-    },
-    searchAreaPill = searchAreaPill
-)
+    )
+}
 
 @Composable
 private fun ShellTrailMap(
@@ -617,10 +642,12 @@ private fun ShellTrailMap(
     interactions: MapInteractionEvents,
     onCameraCommandHandled: (Long) -> Unit,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
-    mapOverlays: ShellMapOverlays
+    mapOverlays: ShellMapOverlays,
+    cameraChrome: MapCameraChromeState
 ) {
     TrailMapHost(
         renderer = trailMapRenderer,
+        modifier = Modifier.mapCameraAccessibilityActions(cameraChrome),
         cameraState = initialCameraState,
         cameraCommand = pendingCameraCommand,
         overlayState = overlayState,
@@ -639,8 +666,38 @@ private fun ShellTrailMap(
         trailPhotosOverlayState = mapOverlays.trailPhotosOverlayState,
         trailPhotosHandlerProvider = mapOverlays.trailPhotosHandlerProvider,
         communityOverlayState = mapOverlays.communityOverlayState,
-        communityHandlerProvider = mapOverlays.communityHandlerProvider
+        communityHandlerProvider = mapOverlays.communityHandlerProvider,
+        hikerPositionState = mapOverlays.hikerPositionState,
+        hikerTrackingModeState = mapOverlays.hikerTrackingModeState
     )
+}
+
+/**
+ * Offers zoom and north-up as accessibility actions on the map itself. Phones have no zoom
+ * buttons, so this is how TalkBack and Switch Access users change the camera without multi-finger
+ * gestures.
+ */
+@Composable
+private fun Modifier.mapCameraAccessibilityActions(cameraChrome: MapCameraChromeState): Modifier {
+    val zoomInLabel = stringResource(R.string.map_zoom_in_description)
+    val zoomOutLabel = stringResource(R.string.map_zoom_out_description)
+    val resetNorthLabel = stringResource(R.string.map_reset_north_description)
+    return semantics {
+        customActions = listOf(
+            CustomAccessibilityAction(zoomInLabel) {
+                cameraChrome.onZoomIn()
+                true
+            },
+            CustomAccessibilityAction(zoomOutLabel) {
+                cameraChrome.onZoomOut()
+                true
+            },
+            CustomAccessibilityAction(resetNorthLabel) {
+                cameraChrome.onResetNorth()
+                true
+            }
+        )
+    }
 }
 
 @Composable
@@ -679,6 +736,7 @@ private fun rememberViewportChromeMetrics(
 @Composable
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
+    sheetContextActions: SheetContextActions,
     sheetDetent: SheetDetent,
     fillsEntireWindow: Boolean,
     fillsWindowInSidePanel: Boolean,
@@ -687,20 +745,23 @@ private fun AdaptiveChromeHost(
     onPanelEdgeChanged: (Dp) -> Unit,
     navigationContent: @Composable () -> Unit
 ) {
-    when {
-        fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { navigationContent() }
-        shellLayout == ShellLayout.SIDE_PANEL -> MapSidePanel(
-            fillsWindow = fillsWindowInSidePanel,
-            onPanelEdgeChanged = onPanelEdgeChanged
-        ) {
+    val sheetContent: @Composable () -> Unit = {
+        CompositionLocalProvider(LocalSheetContextActions provides sheetContextActions) {
             navigationContent()
         }
+    }
+    when {
+        fillsEntireWindow -> Box(modifier = Modifier.fillMaxSize()) { sheetContent() }
+        shellLayout == ShellLayout.SIDE_PANEL -> MapSidePanel(
+            fillsWindow = fillsWindowInSidePanel,
+            onPanelEdgeChanged = onPanelEdgeChanged,
+            content = sheetContent
+        )
         else -> MapBottomSheet(
             detent = sheetDetent,
             onDetentChange = onDetentChange,
-            onSheetTopOffsetChange = onSheetTopOffsetChange
-        ) {
-            navigationContent()
-        }
+            onSheetTopOffsetChange = onSheetTopOffsetChange,
+            content = sheetContent
+        )
     }
 }

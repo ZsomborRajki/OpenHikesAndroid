@@ -49,6 +49,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.ui.components.RoutePatternSwatch
+import app.openhikes.core.ui.components.SheetContextActionRow
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -65,6 +66,11 @@ private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
 private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
 
+/**
+ * Pinned header of the hike sheet: back, title, and the trail-following toggle, with the shell's
+ * contextual map actions (photos, Add Place, junction warnings) on a chip row directly beneath so
+ * they stay reachable at every sheet height.
+ */
 @Composable
 internal fun HikeDetailTopBar(
     title: String,
@@ -72,37 +78,40 @@ internal fun HikeDetailTopBar(
     modifier: Modifier = Modifier,
     trailingAction: @Composable () -> Unit = {}
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = onBack,
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.HIKE_DETAIL_BACK)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.hike_detail_back_description)
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
+                    .testTag(OpenHikesTestTags.HIKE_DETAIL_BACK)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.ArrowBack),
+                    contentDescription = stringResource(R.string.hike_detail_back_description)
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() }
+                    .testTag(OpenHikesTestTags.HIKE_DETAIL_TITLE)
             )
+            Spacer(modifier = Modifier.width(8.dp))
+            trailingAction()
         }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-                .testTag(OpenHikesTestTags.HIKE_DETAIL_TITLE)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        trailingAction()
+        SheetContextActionRow()
     }
 }
 

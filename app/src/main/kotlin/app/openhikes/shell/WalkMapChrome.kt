@@ -12,8 +12,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -28,7 +26,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,14 +44,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * Floating map controls chrome specific to Places (Add Place toolbar button & Search This Area pill).
+ * Floating map controls chrome specific to Places (the *Search This Area* pill).
  */
 @Immutable
-data class MapPlacesChromeState(
-    val showAddPlaceButton: Boolean = false,
-    val onAddPlace: () -> Unit = {},
-    val searchAreaPill: MapSearchAreaPillState? = null
-)
+data class MapPlacesChromeState(val searchAreaPill: MapSearchAreaPillState? = null)
 
 private val WalkChromeTouchMin = 48.dp
 private val WalkPillElevation = 3.dp
@@ -72,33 +65,6 @@ data class MapWalkChromeState(
     val onOpenWalkedHike: (HikeId) -> Unit = {},
     val onDismissStartNotice: () -> Unit = {}
 )
-
-/**
- * Toolbar toggle button enabling or muting spoken junction warnings during an active walk.
- */
-@Composable
-internal fun JunctionWarningsToolbarButton(enabled: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.map_junction_warnings_description)
-    IconToggleButton(
-        checked = enabled,
-        onCheckedChange = { onToggle() },
-        colors = IconButtonDefaults.iconToggleButtonColors(
-            checkedContentColor = MaterialTheme.colorScheme.primary
-        ),
-        modifier = modifier
-            .defaultMinSize(minWidth = WalkChromeTouchMin, minHeight = WalkChromeTouchMin)
-            .semantics {
-                selected = enabled
-                contentDescription = label
-            }
-            .testTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
-    ) {
-        Icon(
-            painter = painterResource(if (enabled) OpenHikesIcons.VolumeUp else OpenHikesIcons.VolumeOff),
-            contentDescription = null
-        )
-    }
-}
 
 /**
  * Dismissible map pill announced when movement along a trail starts a walk automatically.

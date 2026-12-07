@@ -1,5 +1,6 @@
 package app.openhikes
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -105,16 +106,25 @@ class OpenHikesAdaptiveShellTest {
         val fakeRenderer = trailMapRenderer as FakeTrailMapRenderer
         val initialZoom = fakeRenderer.lastCameraState.value.zoom
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ZOOM_IN_BUTTON).performClick()
+        // Phones carry no zoom buttons; the map offers zoom as accessibility actions instead.
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ZOOM_IN_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ZOOM_OUT_BUTTON).assertDoesNotExist()
+        performMapAccessibilityAction("Zoom in")
         composeRule.waitForIdle()
         assertThat(fakeRenderer.lastCameraState.value.zoom).isGreaterThan(initialZoom)
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ZOOM_OUT_BUTTON).performClick()
+        performMapAccessibilityAction("Zoom out")
         composeRule.waitForIdle()
         assertThat(fakeRenderer.lastCameraState.value.zoom).isWithin(0.01).of(initialZoom)
 
+        // The compass is offered only while the map is turned away from north.
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON).assertDoesNotExist()
+        composeRule.runOnIdle {
+            fakeRenderer.simulateCameraMove(fakeRenderer.lastCameraState.value.copy(bearing = 45.0))
+        }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON))
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON).performClick()
-        composeRule.waitForIdle()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON))
         assertThat(fakeRenderer.lastCameraState.value.bearing).isEqualTo(0.0)
 
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
@@ -174,5 +184,31 @@ class OpenHikesAdaptiveShellTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).performScrollTo().assertIsDisplayed()
         val versionBounds = composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).getUnclippedBoundsInRoot()
         assertThat(versionBounds.bottom).isAtMost(rootBounds.bottom)
+    }
+
+    @Test
+    fun widePanelLayoutKeepsZoomButtonsBesideTheMap() {
+        RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
+        val fakeRenderer = trailMapRenderer as FakeTrailMapRenderer
+        val initialZoom = fakeRenderer.lastCameraState.value.zoom
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ZOOM_IN_BUTTON).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertThat(fakeRenderer.lastCameraState.value.zoom).isGreaterThan(initialZoom)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ZOOM_OUT_BUTTON).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        assertThat(fakeRenderer.lastCameraState.value.zoom).isWithin(0.01).of(initialZoom)
+    }
+
+    private fun performMapAccessibilityAction(label: String) {
+        val actions = composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAP)
+            .fetchSemanticsNode()
+            .config[SemanticsActions.CustomActions]
+        composeRule.runOnIdle {
+            assertThat(actions.first { it.label == label }.action()).isTrue()
+        }
     }
 }

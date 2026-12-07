@@ -1,5 +1,9 @@
 <resources>
     <string name="hike_row_delete_description">Delete %1$s</string>
+    <string name="sheet_action_take_photo">Take Photo</string>
+    <string name="sheet_action_add_photos">Add Photos</string>
+    <string name="sheet_action_add_place">Add Place</string>
+    <string name="sheet_action_junction_warnings">Junction Warnings</string>
     <string name="elevation_chart_content_description">Elevation profile</string>
     <string name="elevation_chart_step_forward">Step forward along trail</string>
     <string name="elevation_chart_step_backward">Step backward along trail</string>
