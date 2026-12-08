@@ -22,7 +22,6 @@ import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
-import app.openhikes.core.ui.navigation.TrailMakerRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 
@@ -212,12 +211,6 @@ internal fun ShellNavControllers.openTotals(exitSearch: () -> Unit, clearFocus: 
     if (isSearchActive) exitSearch()
     clearFocus()
     navigateHalfSheetIfPeek(LibraryTotalsRoute)
-}
-
-internal fun ShellNavControllers.openTrailMaker(exitSearch: () -> Unit, clearFocus: () -> Unit) {
-    if (isSearchActive) exitSearch()
-    clearFocus()
-    navigateHalfSheetIfPeek(TrailMakerRoute)
 }
 
 internal fun ShellNavControllers.toggleMapModesRoute(exitSearch: () -> Unit, clearFocus: () -> Unit) {

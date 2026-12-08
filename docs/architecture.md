@@ -208,9 +208,12 @@ decision diverges them:
     under the search pill over the map, flat `FilterChip` / `AssistChip` under
     the docked field in the side panel. The *Community trails* selection is
     shell state (`ShellNavControllers`), so it survives pushed routes, and both
-    hosts read it from `ShellHomeScope.chips`. The first-run tips explaining a
-    chip sit directly beneath the row; `HomeChipTips` (`:core:model`) picks the
-    tip for both hosts.
+    hosts read it from `ShellHomeScope.chips`. The first-run tip explaining a
+    chip sits directly beneath the row: over the map, or at the top of the
+    sheet in the side panel and while the compact sheet is fully expanded (it
+    then stops beneath the chips). `HomeChipTips` (`:core:model`) picks the tip
+    and its host. *Make a trail* and *Offline maps* always open at the half
+    detent, because both are used by tapping the map.
   - `SheetHeader` (`:core:ui`) on every sheet screen: one-line title, optional
     subtitle, the screen’s own actions, and its `SheetContextActionRow`. Photo
     viewers, the walk share editor, and the weather sheet keep their own bars,
@@ -224,8 +227,8 @@ decision diverges them:
   - A scale bar (`MapScaleBarSlot`) that floats above the attribution pill and
     activity capsule while the hiker zooms and fades 1.5 s later, taking no
     layout space so the credits are never squeezed. `MapScaleBarPolicy`
-    (`:core:model`) picks the round distance; the bar is the only collector of
-    the per-frame camera scale.
+    (`:core:model`) picks the round distance that fits the room the slot is
+    given; the bar is the only collector of the per-frame camera scale.
   - Wavy progress indicators / `LoadingIndicator` for downloads and routing.
   - **Material Symbols** vector drawables — never copied SF Symbols.
 - **Copy & formatting:** Keep user-visible copy to 1–2 crisp sentences, American

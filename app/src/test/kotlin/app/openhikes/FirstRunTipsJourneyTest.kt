@@ -3,10 +3,13 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -29,6 +32,7 @@ import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.launch.LaunchConfigReader
+import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -135,6 +139,45 @@ class FirstRunTipsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertIsDisplayed()
             composeRule.onNodeWithText("Record a Hike", substring = true).assertDoesNotExist()
             composeRule.onNodeWithText("Make a Trail", substring = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun findTrailsTipMovesIntoTheExpandedSheetWhereItCanStillBeDismissed() {
+        ActivityScenario.launch<MainActivity>(
+            buildIntent(
+                showsTips = true,
+                communityScenario = CommunityScenarios.CURATED,
+                seedHikes = 1
+            )
+        ).use {
+            composeRule.waitUntilAtLeastOneExists(hasText("Find Trails", substring = true), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertIsDisplayed()
+
+            // Fully expanded, the sheet covers the tip's spot over the map and stops beneath the
+            // chips, so the tip moves to the top of the sheet instead of disappearing.
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_TIP), WAIT_TIMEOUT_MILLIS)
+            val tipTag = OpenHikesTestTags.firstRunTip(FirstRunTip.COMMUNITY_TAB.stableId)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(tipTag), WAIT_TIMEOUT_MILLIS)
+            val chip = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+            val tip = composeRule.onNodeWithTag(tipTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertThat(tip.top.value).isAtLeast(sheet.top.value)
+            assertThat(tip.top.value).isAtLeast(chip.bottom.value)
+            composeRule.onAllNodesWithText("Find Trails", substring = true).assertCountEquals(1)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.firstRunTipClose(FirstRunTip.COMMUNITY_TAB.stableId))
+                .performClick()
+            composeRule.waitUntilDoesNotExist(hasText("Find Trails", substring = true), WAIT_TIMEOUT_MILLIS)
+
+            // Lowering the sheet does not bring the dismissed tip back over the map.
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("Find Trails", substring = true).assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertDoesNotExist()
         }
     }
 

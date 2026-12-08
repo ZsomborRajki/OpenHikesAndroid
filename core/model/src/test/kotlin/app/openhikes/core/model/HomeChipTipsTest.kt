@@ -1,6 +1,7 @@
 package app.openhikes.core.model
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import org.junit.Test
 
 class HomeChipTipsTest {
@@ -24,6 +25,37 @@ class HomeChipTipsTest {
         val otherTips = FirstRunTip.entries - setOf(FirstRunTip.MAKE_TRAIL, FirstRunTip.COMMUNITY_TAB)
         (otherTips + null).forEach { tip ->
             assertThat(due(tip, isCommunityChipOffered = true)).isNull()
+        }
+    }
+
+    @Test
+    fun tipMovesIntoTheSheetInTheSidePanelAndWhileTheCompactSheetCoversTheMap() {
+        assertThat(HomeChipTips.showsInSheet(chipsDockInSidePanel = true, isSheetCoveringMap = false)).isTrue()
+        assertThat(HomeChipTips.showsInSheet(chipsDockInSidePanel = false, isSheetCoveringMap = true)).isTrue()
+        assertThat(HomeChipTips.showsInSheet(chipsDockInSidePanel = false, isSheetCoveringMap = false)).isFalse()
+    }
+
+    @Test
+    fun aDueChipTipHasExactlyOneHomeAtEverySheetHeight() {
+        // (side panel, sheet covering the map): only the compact sheet can cover the map.
+        val layouts = listOf(true to false, false to false, false to true)
+        listOf(FirstRunTip.MAKE_TRAIL, FirstRunTip.COMMUNITY_TAB).forEach { tip ->
+            layouts.forEach { (sidePanel, sheetCoversMap) ->
+                val overMap = MapTipPlacement.resolve(
+                    dueMainTip = tip,
+                    creationTipsAreWanted = true,
+                    isOnRoot = true,
+                    isRecordButtonOffered = true,
+                    areaSearchIsIdle = false,
+                    isSheetCoveringMap = sheetCoversMap,
+                    areHomeChipsOverMap = !sidePanel,
+                    isCommunityChipOffered = true
+                ) == MapTipPlacement.UnderHomeChips(tip)
+                val inSheet = HomeChipTips.showsInSheet(sidePanel, sheetCoversMap)
+                assertWithMessage("$tip, side panel $sidePanel, sheet covers map $sheetCoversMap")
+                    .that(overMap xor inSheet)
+                    .isTrue()
+            }
         }
     }
 

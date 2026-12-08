@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -89,6 +90,31 @@ class MapScaleBarTest {
     }
 
     @Test
+    fun onANarrowMapTheBarPicksADistanceThatFitsTheRoomItIsGiven() {
+        // 2.2 m/dp: the usual 96dp bar would stand for 200 m, but this slot leaves 76dp of line.
+        val readings = MutableStateFlow(MapScaleReading(zoom = 12.0, metersPerDp = 2.2))
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.width(NARROW_SLOT_WIDTH_DP.dp)) {
+                    MapScaleBarSlot(readingFlow = readings, distanceUnit = DistanceUnit.METRIC)
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+
+        readings.value = MapScaleReading(zoom = 12.5, metersPerDp = 2.2)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        val bounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Map scale: 100 m")
+            .getUnclippedBoundsInRoot()
+        // A 100 m line at 2.2 m/dp, plus 8dp of padding on each side, drawn uncut.
+        assertThat(bounds.width.value).isWithin(0.5f).of(100f / 2.2f + 16f)
+        assertThat(bounds.width.value).isAtMost(NARROW_SLOT_WIDTH_DP)
+    }
+
+    @Test
     fun indicatorDrawsItsLineAsWideAsTheDistanceIsOnTheMap() {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -162,5 +188,6 @@ class MapScaleBarTest {
     private companion object {
         const val SETTLE_MILLIS = 500L
         const val FADE_MILLIS = 1_000L
+        const val NARROW_SLOT_WIDTH_DP = 92f
     }
 }

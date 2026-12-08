@@ -106,6 +106,9 @@ data class MapCommunityChromeState(
  *
  * When the window widens while the hiker is searching in the compact bar, the docked field takes
  * the search over and is focused, so its results stay on screen instead of waiting for a tap.
+ *
+ * The tip explaining a home chip sits beneath the chips: in the docked header on wide windows, and
+ * at the top of the compact sheet while it is fully expanded and covers the map tip's spot.
  */
 @Composable
 internal fun HomeSheetHost(
@@ -140,6 +143,8 @@ internal fun HomeSheetHost(
                 },
                 searchFocusRequester = searchFocusRequester
             )
+        } else {
+            ExpandedSheetChipTipSlot(scope = scope, tipsStateFlow = tipsStateFlow, onDismissTip = onDismissTip)
         }
         if (isSearching) {
             MapSearchResultsPane(
@@ -263,7 +268,9 @@ private fun HomeDockedHeader(
 private fun HomeChipTipSlot(
     tipsStateFlow: StateFlow<FirstRunTipsState>,
     showsCommunityChip: Boolean,
-    onDismissTip: (FirstRunTip) -> Unit
+    onDismissTip: (FirstRunTip) -> Unit,
+    modifier: Modifier = Modifier,
+    bottomGap: Dp = 0.dp
 ) {
     val tipsState by tipsStateFlow.collectAsStateWithLifecycle()
     val tip = HomeChipTips.dueTip(
@@ -271,8 +278,37 @@ private fun HomeChipTipSlot(
         creationTipsAreWanted = tipsState.audience.wantsTips,
         isCommunityChipOffered = showsCommunityChip
     ) ?: return
-    Spacer(modifier = Modifier.height(HomeChipTipGap))
-    FirstRunTipCard(tip = tip, onDismiss = { onDismissTip(tip) })
+    FirstRunTipCard(
+        tip = tip,
+        onDismiss = { onDismissTip(tip) },
+        modifier = modifier.padding(top = HomeChipTipGap, bottom = bottomGap)
+    )
+}
+
+/**
+ * Isolated leaf showing the home-chip tip at the top of the compact sheet while it is fully
+ * expanded. That sheet stops just beneath the floating chips and covers the spot the tip has over
+ * the map, so the tip moves in here rather than disappearing until the sheet is lowered. It reads
+ * the sheet's detent itself, so raising or lowering the sheet never recomposes the list below.
+ */
+@Composable
+private fun ExpandedSheetChipTipSlot(
+    scope: ShellHomeScope,
+    tipsStateFlow: StateFlow<FirstRunTipsState>,
+    onDismissTip: (FirstRunTip) -> Unit
+) {
+    val showsInSheet = HomeChipTips.showsInSheet(
+        chipsDockInSidePanel = scope.showsInlineSearch,
+        isSheetCoveringMap = scope.isSheetCoveringMapState.value
+    )
+    if (!showsInSheet) return
+    HomeChipTipSlot(
+        tipsStateFlow = tipsStateFlow,
+        showsCommunityChip = scope.chips.showsCommunityChip,
+        onDismissTip = onDismissTip,
+        modifier = Modifier.padding(horizontal = HomeHorizontalPadding),
+        bottomGap = HomeSectionGap
+    )
 }
 
 @Composable

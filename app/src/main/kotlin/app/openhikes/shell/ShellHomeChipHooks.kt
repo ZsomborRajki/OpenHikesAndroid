@@ -8,6 +8,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
+import app.openhikes.core.ui.navigation.OpenHikesRoute
+import app.openhikes.core.ui.navigation.TrailMakerRoute
 
 /**
  * What the home chips need from outside the navigation host: whether community browsing is
@@ -74,7 +76,24 @@ internal fun rememberHomeChips(
 internal fun ShellNavControllers.openOfflineMaps(exitSearch: () -> Unit, clearFocus: () -> Unit) {
     if (isSearchActive) exitSearch()
     clearFocus()
-    navigateHalfSheetIfPeek(OfflineMapsRoute(overMap = true))
+    navigateWithMapShowing(OfflineMapsRoute(overMap = true))
+}
+
+/** Opens Trail Maker over the live map, where route points are placed by tapping it. */
+internal fun ShellNavControllers.openTrailMaker(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    navigateWithMapShowing(TrailMakerRoute)
+}
+
+/**
+ * Opens [route] with the sheet at its half detent, lowering a fully expanded sheet as well as
+ * raising a peeking one, for screens used by tapping the map (placing route points, picking
+ * countries) that would otherwise open with the map all but covered.
+ */
+private fun ShellNavControllers.navigateWithMapShowing(route: OpenHikesRoute) {
+    sheetDetent = SheetDetent.HALF
+    if (backStack.lastOrNull() != route) navigator.navigate(route)
 }
 
 /**

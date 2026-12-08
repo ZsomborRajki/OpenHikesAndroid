@@ -178,6 +178,40 @@ fun PlaceDetailLargeFontPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Edit Place Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun HikePlaceEditDarkPreview() {
+    OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+        Surface {
+            HikePlaceDetailScreen(
+                uiState = HikePlaceDetailUiState(
+                    row = sampleOsmPlaceRow(),
+                    isLoaded = true,
+                    isEditing = true,
+                    editName = "Boathouse",
+                    editSymbol = TrailPlaceSymbol.SHELTER,
+                    editNote = "Rowing boats in summer"
+                ),
+                onBack = {},
+                onShowOnMap = {},
+                onShare = {},
+                onStartEdit = {},
+                onEditNameChange = {},
+                onEditSymbolChange = {},
+                onEditNoteChange = {},
+                onSaveEdit = {},
+                onCancelEdit = {},
+                onRequestRemove = {},
+                onConfirmRemove = {},
+                onCancelRemove = {},
+                onDismissSaveRefusal = {},
+                onOpenUrl = {}
+            )
+        }
+    }
+}
+
+@PreviewTest
 @Preview(name = "Add Place Light", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
 fun AddHikePlaceLightPreview() {

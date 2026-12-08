@@ -6,10 +6,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,7 +18,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -28,15 +25,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -44,6 +38,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val DiscoveryTouchTarget = 48.dp
@@ -183,34 +180,19 @@ fun PhotoDiscoveryScreen(
     }
 }
 
+/**
+ * Picking photos to add is a step with its own outcome, so the screen leaves by a Back arrow at the
+ * leading edge, well away from *Add* at the trailing edge, as on the new-place form.
+ */
 @Composable
 private fun PhotoDiscoveryTopBar(phase: PhotoDiscoveryPhase, onDone: () -> Unit, onAddSelected: () -> Unit) {
     val results = phase as? PhotoDiscoveryPhase.Results
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+    SheetHeader(
+        title = stringResource(R.string.photo_discovery_title),
+        navigation = SheetHeaderNavigation.BACK,
+        onNavigate = onDone,
+        navigationTestTag = OpenHikesTestTags.PHOTO_DISCOVERY_DONE_BUTTON
     ) {
-        TextButton(
-            onClick = onDone,
-            modifier = Modifier
-                .defaultMinSize(minHeight = DiscoveryTouchTarget)
-                .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_DONE_BUTTON)
-        ) {
-            Text(text = stringResource(R.string.photo_discovery_done))
-        }
-        Text(
-            text = stringResource(R.string.photo_discovery_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-        )
         if (results != null && results.matches.isNotEmpty()) {
             val count = results.selectedCount
             val label = if (count > 0) {
@@ -227,6 +209,7 @@ private fun PhotoDiscoveryTopBar(phase: PhotoDiscoveryPhase, onDone: () -> Unit,
                 onClick = onAddSelected,
                 enabled = count > 0,
                 modifier = Modifier
+                    .padding(end = SheetHeaderFilledActionEndPadding)
                     .defaultMinSize(minHeight = DiscoveryTouchTarget)
                     .semantics { contentDescription = spoken }
                     .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON)
