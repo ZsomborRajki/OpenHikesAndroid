@@ -13,11 +13,16 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikerPosition
+import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeHikerPositionFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
@@ -50,8 +55,14 @@ class DroppedPinJourneyTest {
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
 
+    @Inject
+    lateinit var hikerPositionFeed: HikerPositionFeed
+
     private val renderer: FakeTrailMapRenderer
         get() = trailMapRenderer as FakeTrailMapRenderer
+
+    private val positionFeed: FakeHikerPositionFeed
+        get() = hikerPositionFeed as FakeHikerPositionFeed
 
     @Before
     fun setUp() {
@@ -63,6 +74,7 @@ class DroppedPinJourneyTest {
         ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
             val peekTop = sheetTop()
+            val homeTopInset = viewportTopInset()
 
             composeRule.runOnIdle { renderer.simulateMapLongPress(PRESSED) }
 
@@ -76,6 +88,9 @@ class DroppedPinJourneyTest {
             composeRule.waitForIdle()
             assertThat(sheetTop()).isEqualTo(peekTop)
             assertThat(renderer.handledCommands.value).isEmpty()
+            // The search bar leaves but the map keeps its inset, so the pin stays under the finger.
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertDoesNotExist()
+            assertThat(viewportTopInset()).isEqualTo(homeTopInset)
 
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_CLOSE).performClick()
 
@@ -100,6 +115,32 @@ class DroppedPinJourneyTest {
         }
     }
 
+    @Test
+    fun droppingAPinStopsTheMapFollowingTheHiker() {
+        ActivityScenario.launch<MainActivity>(homeIntent()).use { _ ->
+            positionFeed.emit(HikerPosition(coordinate = HIKER, accuracyMeters = 8.0))
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_HIKER_POSITION), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
+            composeRule.waitUntil(WAIT_MILLIS) {
+                renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW &&
+                    renderer.lastCameraState.value.center == HIKER
+            }
+
+            composeRule.runOnIdle { renderer.simulateMapLongPress(PRESSED) }
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
+            composeRule.waitUntil(WAIT_MILLIS) { renderer.lastHikerTrackingMode.value == HikerTrackingMode.FREE }
+
+            positionFeed.emit(HikerPosition(coordinate = HIKER_LATER, accuracyMeters = 8.0))
+            composeRule.waitUntil(WAIT_MILLIS) { renderer.lastHikerPosition.value?.coordinate == HIKER_LATER }
+            composeRule.waitForIdle()
+
+            assertThat(renderer.lastCameraState.value.center).isEqualTo(HIKER)
+            composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN).assertIsDisplayed()
+        }
+    }
+
+    private fun viewportTopInset(): Dp = checkNotNull(renderer.lastViewportPadding.value).calculateTopPadding()
+
     private fun sheetTop(): Float =
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot().top.value
 
@@ -116,5 +157,7 @@ class DroppedPinJourneyTest {
     private companion object {
         const val WAIT_MILLIS = 5_000L
         val PRESSED = GeoCoordinate(latitude = 47.80, longitude = 12.70)
+        val HIKER = GeoCoordinate(latitude = 47.71842, longitude = 12.83177)
+        val HIKER_LATER = GeoCoordinate(latitude = 47.7201, longitude = 12.8362)
     }
 }
