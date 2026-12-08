@@ -68,6 +68,12 @@ internal fun HikerPositionLayers(hikerPositionState: StateFlow<HikerPosition?>) 
  * The feeds are collected only while the screen is started. The map stays composed in the
  * background, so collecting for as long as it is composed would keep the GPS and compass
  * listeners registered after the hiker leaves the app.
+ *
+ * Moves are keyed on [MyLocationPolicy.cameraSubject], so a compass tick restarts the camera only
+ * while heading-up, and a move counts as applied only once its animation finishes. A first move
+ * cut short by the next fix therefore keeps its one-off zoom-in (or return to north-up) for the
+ * next one instead of stopping partway. A heading-up move is the exception: it turns the map as
+ * soon as it starts, so it counts at once and leaving heading-up always turns the map back.
  */
 @Composable
 internal fun HikerTrackingEffect(
@@ -89,10 +95,13 @@ internal fun HikerTrackingEffect(
     LaunchedEffect(mapState, hikerPositionState, hikerTrackingModeState, lifecycle) {
         var lastAppliedMode = HikerTrackingMode.FREE
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            combine(hikerTrackingModeState, hikerPositionState) { mode, position -> mode to position }
-                .collectLatest { (mode, position) ->
+            combine(hikerTrackingModeState, hikerPositionState) { mode, position ->
+                mode to position?.let { MyLocationPolicy.cameraSubject(mode, it) }
+            }
+                .distinctUntilChanged()
+                .collectLatest { (mode, subject) ->
                     if (mode == HikerTrackingMode.FREE) lastAppliedMode = HikerTrackingMode.FREE
-                    val target = position?.let {
+                    val target = subject?.let {
                         MyLocationPolicy.cameraTarget(
                             mode = mode,
                             lastAppliedMode = lastAppliedMode,
@@ -100,8 +109,9 @@ internal fun HikerTrackingEffect(
                             currentZoom = mapState.cameraPosition.zoom
                         )
                     } ?: return@collectLatest
-                    lastAppliedMode = mode
+                    if (mode == HikerTrackingMode.FOLLOW_HEADING) lastAppliedMode = mode
                     mapState.animateCamera(update = target.toCameraUpdate(), animation = CameraAnimation.Ease.Standard)
+                    lastAppliedMode = mode
                 }
         }
     }

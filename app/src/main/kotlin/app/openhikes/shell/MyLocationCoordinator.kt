@@ -30,7 +30,8 @@ import kotlinx.coroutines.launch
  * foreground instead of running for as long as the ViewModel lives.
  *
  * A camera command that frames something else (a searched place, a selected hike) releases
- * tracking; otherwise the next fix would pull the camera straight back to the hiker. Turning the
+ * tracking; otherwise the next fix would pull the camera straight back to the hiker. The recording
+ * screen's moves onto each new point follow the hiker too, so they keep tracking. Turning the
  * map north-up with the compass leaves heading-up for the same reason: the next compass update
  * would turn it back.
  */
@@ -47,7 +48,9 @@ internal class MyLocationCoordinator(
 
     val hikerPosition: StateFlow<HikerPosition?> = hikerPositionFeed.position.stateIn(
         scope = scope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        // Forget the last position once the feed stops, so returning to the app never draws or
+        // follows a dot from before the hiker left; the feed decides afresh what is current.
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS, replayExpirationMillis = 0L),
         initialValue = null
     )
 
@@ -72,8 +75,9 @@ internal class MyLocationCoordinator(
         scope.launch {
             pendingCameraCommand.collect { command ->
                 when (command) {
-                    is MapCameraCommand.MoveTo, is MapCameraCommand.FitBounds ->
-                        requestedModeState.value = HikerTrackingMode.FREE
+                    is MapCameraCommand.MoveTo ->
+                        if (!command.followsHiker) requestedModeState.value = HikerTrackingMode.FREE
+                    is MapCameraCommand.FitBounds -> requestedModeState.value = HikerTrackingMode.FREE
                     is MapCameraCommand.ResetNorth -> requestedModeState.update(MyLocationPolicy::onResetNorth)
                     is MapCameraCommand.ZoomIn, is MapCameraCommand.ZoomOut, null -> Unit
                 }
