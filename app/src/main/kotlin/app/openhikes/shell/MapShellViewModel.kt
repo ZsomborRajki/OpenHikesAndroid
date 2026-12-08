@@ -988,8 +988,13 @@ class MapShellViewModel internal constructor(
         onPinDropped = ::onPinDropped
     )
 
-    /** The hiker dropped a pin by long-pressing the map; the weather follows it like a searched place. */
+    /**
+     * The hiker dropped a pin by long-pressing the map. Like any hand on the map it stops the camera
+     * following them, which would carry the pinned spot away, and the weather follows the pin like
+     * a searched place.
+     */
     fun onPinDropped(coordinate: GeoCoordinate, name: String) {
+        myLocationCoordinator.onUserCameraGesture()
         weatherRepository.focusOnPlace(coordinate = coordinate, name = name)
     }
 
