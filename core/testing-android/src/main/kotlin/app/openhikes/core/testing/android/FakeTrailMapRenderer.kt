@@ -17,11 +17,13 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -81,6 +83,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val viewportPaddingFlow = MutableStateFlow<PaddingValues?>(null)
     private val cameraFocusPaddingFlow = MutableStateFlow<PaddingValues?>(null)
     private val commandFocusPaddingsFlow = MutableStateFlow<Map<Long, PaddingValues>>(emptyMap())
+    private val appliedCameraPaddingFlow = MutableStateFlow<PaddingValues?>(null)
     private val handledCommandsFlow = MutableStateFlow<List<MapCameraCommand>>(emptyList())
     private val hikerPositionFlow = MutableStateFlow<HikerPosition?>(null)
     private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
@@ -102,6 +105,13 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     /** The focus padding each handled camera command was applied with, by command id. */
     val commandFocusPaddings: StateFlow<Map<Long, PaddingValues>> = commandFocusPaddingsFlow.asStateFlow()
+
+    /**
+     * The padding the camera currently holds, as MapLibre keeps it: set by framing commands and
+     * tracking moves, and re-applied from the current focus padding whenever the map changes size.
+     * Survives recreation, like MapLibre's saved camera state.
+     */
+    val appliedCameraPadding: StateFlow<PaddingValues?> = appliedCameraPaddingFlow.asStateFlow()
     val handledCommands: StateFlow<List<MapCameraCommand>> = handledCommandsFlow.asStateFlow()
     val lastHikerPosition: StateFlow<HikerPosition?> = hikerPositionFlow.asStateFlow()
     val lastHikerTrackingMode: StateFlow<HikerTrackingMode> = hikerTrackingModeFlow.asStateFlow()
@@ -289,7 +299,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             communityOverlayState = communityOverlayState,
             communityHandlerProvider = communityHandlerProvider,
             hikerPositionState = hikerPositionState,
-            modifier = modifier
+            modifier = modifier.onSizeChanged { size ->
+                if (size != IntSize.Zero) appliedCameraPaddingFlow.value = focusPadding.value
+            }
         )
     }
 
@@ -323,6 +335,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                             MyLocationPolicy.cameraTarget(mode, lastAppliedMode, it, current.zoom)
                         } ?: return@collect
                         lastAppliedMode = mode
+                        appliedCameraPaddingFlow.value = focusPadding.value
                         val next = current.copy(
                             center = target.center,
                             zoom = target.zoom ?: current.zoom,
@@ -445,6 +458,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             cameraStateFlow.value = nextCamera
             handledCommandsFlow.value = handledCommandsFlow.value + command
             commandFocusPaddingsFlow.value = commandFocusPaddingsFlow.value + (command.id to focusPadding.value)
+            if (command is MapCameraCommand.MoveTo || command is MapCameraCommand.FitBounds) {
+                appliedCameraPaddingFlow.value = focusPadding.value
+            }
             interactions.onCameraChanged(nextCamera)
             onCameraCommandHandled(command.id)
         }

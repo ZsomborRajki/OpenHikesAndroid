@@ -36,6 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
@@ -133,6 +134,20 @@ class SheetCameraFramingJourneyTest {
     }
 
     @Test
+    fun turningIntoTheSidePanelDropsThePaddingAFitForTheHalfSheetLeftOnTheCamera() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false, importGpx = true)).use { scenario ->
+            openThumseeFromSearch()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { appliedBottom() > 0.dp }
+
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            scenario.recreate()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), 5_000L)
+            composeRule.waitUntil(timeoutMillis = 5_000L) { appliedBottom() == 0.dp }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w800dp-h400dp-land")
     fun theSidePanelAlreadyLeavesTheMapOutOfTheViewportSoMovesNeedNoExtraRoom() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
@@ -142,6 +157,22 @@ class SheetCameraFramingJourneyTest {
     }
 
     private fun focusBottom(): Dp = renderer.lastCameraFocusPadding.value?.calculateBottomPadding() ?: 0.dp
+
+    private fun appliedBottom(): Dp = renderer.appliedCameraPadding.value?.calculateBottomPadding() ?: 0.dp
+
+    private fun openThumseeFromSearch() {
+        composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), 5_000L)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Thumsee")
+        composeRule.waitUntilAtLeastOneExists(hasTestTag(OpenHikesTestTags.HIKE_SEARCH_SECTION_HEADER))
+        composeRule.onNode(
+            hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE) and
+                hasAnyAncestor(hasTestTag(OpenHikesTestTags.MAP_SEARCH_RESULTS))
+        ).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
+        }
+    }
 
     private fun viewportBottom(): Dp? = renderer.lastViewportPadding.value?.calculateBottomPadding()
 
