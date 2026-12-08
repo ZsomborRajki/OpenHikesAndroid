@@ -42,10 +42,10 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
     private var isListening = false
 
     @Volatile
-    private var latestFixCoordinate: GeoCoordinate? = null
+    private var latestFix: Location? = null
 
     private val listener = LocationListener { location ->
-        location.toValidCoordinate()?.let { latestFixCoordinate = it }
+        if (location.toValidCoordinate() != null) latestFix = location
         fixesFlow.tryEmit(location.toLocationFix())
     }
 
@@ -102,20 +102,34 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
         activeProfileState.value = null
     }
 
+    override fun lastKnownCoordinate(): GeoCoordinate? = lastKnownLocation()?.toValidCoordinate()
+
+    override fun freshLastKnownCoordinate(): GeoCoordinate? = lastKnownLocation(onlyFresh = true)?.toValidCoordinate()
+
     @SuppressLint("MissingPermission")
-    override fun lastKnownCoordinate(): GeoCoordinate? {
+    private fun lastKnownLocation(onlyFresh: Boolean = false): Location? {
         refreshPermissionStatus()
         val status = permissionStatusState.value
         val manager = locationManager
+        val usable: (Location?) -> Location? = { location ->
+            location?.takeIf { it.toValidCoordinate() != null && (!onlyFresh || LocationFreshness.isFresh(it)) }
+        }
         return when {
             status == LocationPermissionStatus.DENIED -> null
-            manager == null -> latestFixCoordinate
+            manager == null -> usable(latestFix)
             else -> lastKnownProvidersFor(status).firstNotNullOfOrNull { provider ->
-                runCatching { manager.getLastKnownLocation(provider) }
-                    .getOrNull()
-                    ?.toValidCoordinate()
-            } ?: latestFixCoordinate
+                usable(runCatching { manager.getLastKnownLocation(provider) }.getOrNull())
+            } ?: usable(latestFix)
         }
+    }
+
+    override suspend fun requestFreshCoordinate(): GeoCoordinate? = freshLastKnownCoordinate() ?: fetchFreshFix()
+
+    private suspend fun fetchFreshFix(): GeoCoordinate? {
+        val status = permissionStatusState.value
+        val manager = locationManager?.takeIf { status != LocationPermissionStatus.DENIED }
+        val provider = manager?.let { resolveOneShotProvider(it, status) }
+        return if (manager != null && provider != null) fetchSingleFix(manager, provider) else null
     }
 
     @SuppressLint("MissingPermission")
@@ -143,7 +157,7 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
             val started = runCatching {
                 manager.getCurrentLocation(provider, signal, context.mainExecutor) { location ->
                     val coord = location?.toValidCoordinate()
-                    if (coord != null) latestFixCoordinate = coord
+                    if (coord != null) latestFix = location
                     if (continuation.isActive) continuation.resume(coord)
                 }
             }
@@ -151,29 +165,6 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
                 continuation.resume(null)
             }
         }
-
-    private fun lastKnownProvidersFor(status: LocationPermissionStatus): List<String> = when (status) {
-        LocationPermissionStatus.GRANTED_FINE -> listOf(
-            LocationManager.FUSED_PROVIDER,
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER
-        )
-        LocationPermissionStatus.GRANTED_COARSE -> listOf(
-            LocationManager.FUSED_PROVIDER,
-            LocationManager.NETWORK_PROVIDER
-        )
-        LocationPermissionStatus.DENIED -> emptyList()
-    }
-
-    private fun resolveOneShotProvider(manager: LocationManager, status: LocationPermissionStatus): String? {
-        val candidates = lastKnownProvidersFor(status)
-        val available = manager.allProviders
-        return candidates.firstOrNull {
-            it in available &&
-                runCatching { manager.isProviderEnabled(it) }.getOrDefault(false)
-        }
-            ?: candidates.firstOrNull { it in available }
-    }
 
     private fun readPermissionStatus(): LocationPermissionStatus {
         val hasFine = ContextCompat.checkSelfPermission(
@@ -196,9 +187,6 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
         else -> null
     }
 
-    private fun Location.toValidCoordinate(): GeoCoordinate? = takeIf { latitude.isFinite() && longitude.isFinite() }
-        ?.let { loc -> runCatching { GeoCoordinate(loc.latitude, loc.longitude) }.getOrNull() }
-
     private fun Location.toLocationFix(): LocationFix = LocationFix(
         latitude = latitude,
         longitude = longitude,
@@ -216,3 +204,29 @@ internal class AndroidLocationFeed @Inject constructor(@ApplicationContext priva
         const val ACTIVE_MIN_DISTANCE_METERS = 0f
     }
 }
+
+private fun lastKnownProvidersFor(status: LocationPermissionStatus): List<String> = when (status) {
+    LocationPermissionStatus.GRANTED_FINE -> listOf(
+        LocationManager.FUSED_PROVIDER,
+        LocationManager.GPS_PROVIDER,
+        LocationManager.NETWORK_PROVIDER
+    )
+    LocationPermissionStatus.GRANTED_COARSE -> listOf(
+        LocationManager.FUSED_PROVIDER,
+        LocationManager.NETWORK_PROVIDER
+    )
+    LocationPermissionStatus.DENIED -> emptyList()
+}
+
+private fun resolveOneShotProvider(manager: LocationManager, status: LocationPermissionStatus): String? {
+    val candidates = lastKnownProvidersFor(status)
+    val available = manager.allProviders
+    return candidates.firstOrNull {
+        it in available &&
+            runCatching { manager.isProviderEnabled(it) }.getOrDefault(false)
+    }
+        ?: candidates.firstOrNull { it in available }
+}
+
+private fun Location.toValidCoordinate(): GeoCoordinate? = takeIf { latitude.isFinite() && longitude.isFinite() }
+    ?.let { loc -> runCatching { GeoCoordinate(loc.latitude, loc.longitude) }.getOrNull() }

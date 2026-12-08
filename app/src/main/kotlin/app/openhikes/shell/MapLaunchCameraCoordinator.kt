@@ -17,7 +17,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -29,7 +28,7 @@ import kotlinx.coroutines.launch
  * last left, else the default spot.
  *
  * [initialCamera] stays `null` until that is known. It is known at once for a named start, a
- * [knownHikerCoordinate], or a launch with nothing saved to read; otherwise only after the saved
+ * fresh [knownHikerCoordinate], or a launch with nothing saved to read; otherwise only after the saved
  * spot is read from disk, a few milliseconds the map waits for rather than opening on the default
  * spot and jumping.
  *
@@ -124,8 +123,9 @@ internal class MapLaunchCameraCoordinator(
         val repository = mapViewpointRepository?.takeIf { remembersViewpoint } ?: return
         scope.launch {
             initialCamera.filterNotNull().first()
+            // The opening itself counts: a map opened on the hiker and left untouched is where the
+            // next launch should open when it cannot find the hiker.
             cameraStates
-                .drop(1)
                 .map { MapViewpoint(center = it.center, zoom = it.zoom) }
                 .distinctUntilChanged()
                 .debounce(VIEWPOINT_SAVE_DEBOUNCE_MILLIS)

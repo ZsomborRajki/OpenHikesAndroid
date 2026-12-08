@@ -543,6 +543,36 @@ class MapShellViewModelTest {
     }
 
     @Test
+    fun aStaleCachedPositionNeitherOpensTheMapThereNorStopsAFreshLookup() = runTest {
+        val stale = GeoCoordinate(46.5, 11.3)
+        val fresh = GeoCoordinate(47.674, 13.019)
+        val claimCoordinator = MapClaimCoordinator()
+        val weatherRepo = FakeWeatherRepository()
+        val locationFeed = FakeLocationFeed().apply {
+            lastKnownCoordinateOverride = stale
+            lastKnownIsFresh = false
+            currentCoordinateProvider = { fresh }
+        }
+
+        val shellVm = createShellViewModel(
+            hikes = emptyList(),
+            claimCoordinator = claimCoordinator,
+            editOverlayState = RouteEditOverlayState(),
+            weatherRepository = weatherRepo,
+            locationFeed = locationFeed
+        )
+        advanceUntilIdle()
+
+        assertThat(shellVm.initialCameraState.value?.center).isNotEqualTo(stale)
+        val glide = claimCoordinator.pendingCameraCommand.value as MapCameraCommand.MoveTo
+        assertThat(glide.center).isEqualTo(fresh)
+        assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(1)
+        // The badge may start from the old position, and moves once the fresh fix arrives.
+        assertThat(weatherRepo.defaultHikerCoordinates).containsExactly(stale)
+        assertThat(weatherRepo.movedHikerCoordinates).contains(fresh)
+    }
+
+    @Test
     fun aCachedPositionOpensTheMapOnTheHiker() = runTest {
         val cached = GeoCoordinate(47.674, 13.019)
         val claimCoordinator = MapClaimCoordinator()

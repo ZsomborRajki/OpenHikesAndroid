@@ -38,6 +38,9 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
 
     var lastKnownCoordinateOverride: GeoCoordinate? = null
 
+    /** Whether [lastKnownCoordinateOverride] still counts as where the hiker is now. */
+    var lastKnownIsFresh: Boolean = true
+
     var currentCoordinateProvider: (suspend () -> GeoCoordinate?)? = null
 
     var currentCoordinateRequestCount: Int = 0
@@ -48,6 +51,13 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     override suspend fun requestCurrentCoordinate(): GeoCoordinate? {
         currentCoordinateRequestCount += 1
         return currentCoordinateProvider?.invoke() ?: lastKnownCoordinateOverride
+    }
+
+    override fun freshLastKnownCoordinate(): GeoCoordinate? = lastKnownCoordinateOverride?.takeIf { lastKnownIsFresh }
+
+    override suspend fun requestFreshCoordinate(): GeoCoordinate? {
+        currentCoordinateRequestCount += 1
+        return currentCoordinateProvider?.invoke() ?: freshLastKnownCoordinate()
     }
 
     fun setPermission(status: LocationPermissionStatus) {
