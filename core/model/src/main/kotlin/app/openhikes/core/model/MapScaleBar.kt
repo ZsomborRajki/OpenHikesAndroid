@@ -71,20 +71,25 @@ object MapScaleBarPolicy {
 
     private data class Candidate(val value: Int, val unit: MapScaleUnit, val meters: Double)
 
+    // Built once: resolve runs on every camera frame, which must not allocate.
+    private val metricCandidates: List<Candidate> =
+        roundValues(LARGEST_SMALL_UNIT_EXPONENT)
+            .filter { it < METERS_PER_KILOMETER }
+            .map { Candidate(it, MapScaleUnit.METERS, it.toDouble()) } +
+            roundValues(LARGEST_LARGE_UNIT_EXPONENT)
+                .map { Candidate(it, MapScaleUnit.KILOMETERS, it * METERS_PER_KILOMETER) }
+
+    private val imperialCandidates: List<Candidate> =
+        roundValues(LARGEST_SMALL_UNIT_EXPONENT)
+            .filter { it <= LARGEST_FEET_VALUE }
+            .map { Candidate(it, MapScaleUnit.FEET, it * METERS_PER_FOOT) } +
+            roundValues(LARGEST_LARGE_UNIT_EXPONENT)
+                .map { Candidate(it, MapScaleUnit.MILES, it * METERS_PER_MILE) }
+
     /** Round distances in ascending order of ground length. */
     private fun candidates(unit: DistanceUnit): List<Candidate> = when (unit) {
-        DistanceUnit.METRIC ->
-            roundValues(LARGEST_SMALL_UNIT_EXPONENT)
-                .filter { it < METERS_PER_KILOMETER }
-                .map { Candidate(it, MapScaleUnit.METERS, it.toDouble()) } +
-                roundValues(LARGEST_LARGE_UNIT_EXPONENT)
-                    .map { Candidate(it, MapScaleUnit.KILOMETERS, it * METERS_PER_KILOMETER) }
-        DistanceUnit.IMPERIAL ->
-            roundValues(LARGEST_SMALL_UNIT_EXPONENT)
-                .filter { it <= LARGEST_FEET_VALUE }
-                .map { Candidate(it, MapScaleUnit.FEET, it * METERS_PER_FOOT) } +
-                roundValues(LARGEST_LARGE_UNIT_EXPONENT)
-                    .map { Candidate(it, MapScaleUnit.MILES, it * METERS_PER_MILE) }
+        DistanceUnit.METRIC -> metricCandidates
+        DistanceUnit.IMPERIAL -> imperialCandidates
     }
 
     /** 1, 2, 5, 10, 20, 50, … up to 5 × 10^[largestExponent]. */

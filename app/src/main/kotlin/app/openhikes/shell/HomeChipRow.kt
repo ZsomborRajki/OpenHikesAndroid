@@ -69,6 +69,9 @@ data class HomeChipsState(
  * Horizontally scrolling row of [chips], shown under the search field the way Google Maps shows
  * its category chips: floating over the map on compact windows ([floatsOverMap]), or flat inside
  * the side panel on wide ones.
+ *
+ * Over the map the row is only as wide as its chips (and scrolls once they overflow), so taps and
+ * pans beside the last chip reach the map instead of the row's scroll handling.
  */
 @Composable
 internal fun HomeChipRow(
@@ -80,7 +83,7 @@ internal fun HomeChipRow(
     Row(
         horizontalArrangement = Arrangement.spacedBy(HomeChipSpacing),
         modifier = modifier
-            .fillMaxWidth()
+            .then(if (floatsOverMap) Modifier else Modifier.fillMaxWidth())
             .horizontalScroll(rememberScrollState())
             .padding(contentPadding)
     ) {
