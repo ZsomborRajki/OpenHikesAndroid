@@ -17,7 +17,6 @@
     <string name="hikes_reorder_hint">Use the arrows to arrange your library.</string>
     <string name="hikes_totals_button">Totals</string>
     <string name="library_totals_title">Totals</string>
-    <string name="library_totals_back_description">Back to library</string>
     <string name="library_totals_all_time">All Time</string>
     <string name="library_totals_records">Records</string>
     <string name="library_totals_stat_distance">Distance</string>
@@ -66,7 +65,6 @@
     <string name="hikes_export_failed_error">Couldn’t export this GPX file. Please try again.</string>
     <string name="hikes_export_success_message">Saved GPX file.</string>
 
-    <string name="hike_detail_back_description">Back to library</string>
     <string name="hike_detail_not_found">This hike is no longer in your library.</string>
     <string name="hike_detail_zoom_to_route">Zoom to Route</string>
     <string name="hike_detail_export_gpx">Export GPX</string>
@@ -141,7 +139,6 @@
     <string name="hike_detail_delete_hike">Delete Hike</string>
 
     <string name="route_style_title">Route Style</string>
-    <string name="route_style_back_description">Back to hike details</string>
     <string name="route_style_section_colors">Colors</string>
     <string name="route_style_line_color">Line Color</string>
     <string name="route_style_border_color">Border</string>

@@ -47,6 +47,8 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.TrailWalkEndReason
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -128,34 +130,12 @@ fun WalkSummaryScreen(
 
 @Composable
 private fun WalkSummaryTopBar(canShare: Boolean, onBack: () -> Unit, onShare: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+    SheetHeader(
+        title = stringResource(R.string.walk_summary_title),
+        navigation = SheetHeaderNavigation.CLOSE,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.WALK_SUMMARY_BACK
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.WALK_SUMMARY_BACK)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.walk_summary_back_description)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.walk_summary_title),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-        )
         IconButton(
             onClick = onShare,
             enabled = canShare,

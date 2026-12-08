@@ -1,5 +1,7 @@
 <resources>
     <string name="hike_row_delete_description">Delete %1$s</string>
+    <string name="sheet_header_close">Close</string>
+    <string name="sheet_header_back">Back</string>
     <string name="sheet_action_take_photo">Take Photo</string>
     <string name="sheet_action_add_photos">Add Photos</string>
     <string name="sheet_action_add_place">Add Place</string>

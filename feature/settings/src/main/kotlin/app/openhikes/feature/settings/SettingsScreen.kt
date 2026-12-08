@@ -22,7 +22,6 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -51,6 +50,8 @@ import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.StorageSizeFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -202,31 +203,12 @@ private fun SettingsPreferenceList(
 
 @Composable
 private fun SettingsTopBar(onClose: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = ScreenHorizontalPadding, vertical = RowVerticalPadding),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Text(
-            text = stringResource(R.string.settings_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() }
-        )
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.SETTINGS_CLOSE)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Close),
-                contentDescription = stringResource(R.string.settings_close_content_description)
-            )
-        }
-    }
+    SheetHeader(
+        title = stringResource(R.string.settings_title),
+        navigation = SheetHeaderNavigation.CLOSE,
+        onNavigate = onClose,
+        navigationTestTag = OpenHikesTestTags.SETTINGS_CLOSE
+    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

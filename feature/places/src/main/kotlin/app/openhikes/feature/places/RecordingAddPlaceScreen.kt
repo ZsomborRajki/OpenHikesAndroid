@@ -36,6 +36,8 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.ui.components.FirstRunTipCard
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceRowContent
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -98,10 +100,11 @@ fun RecordingAddPlaceScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.RECORDING_PLACE_SHEET)
     ) {
-        PlaceTopBar(
+        SheetHeader(
             title = stringResource(R.string.places_screen_title_add_place),
-            backTestTag = OpenHikesTestTags.HIKE_PLACE_BACK,
-            onBack = onBack
+            navigation = SheetHeaderNavigation.BACK,
+            onNavigate = onBack,
+            navigationTestTag = OpenHikesTestTags.HIKE_PLACE_BACK
         )
         LazyColumn(
             contentPadding = PaddingValues(PlaceScreenPadding),

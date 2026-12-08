@@ -1,6 +1,5 @@
 <resources>
     <string name="walk_summary_title">Hike Summary</string>
-    <string name="walk_summary_back_description">Back to hike</string>
     <string name="walk_summary_not_found">This hike summary is no longer available.</string>
     <string name="walk_summary_reason_reached_end">Completed</string>
     <string name="walk_summary_reason_abandoned">Left open</string>

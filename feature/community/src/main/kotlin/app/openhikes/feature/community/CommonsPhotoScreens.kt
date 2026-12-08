@@ -30,7 +30,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -55,7 +54,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
@@ -71,6 +69,8 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.assisted.Assisted
@@ -671,35 +671,12 @@ private fun CommonsGroupPhotoTile(photo: CommonsTrailPhoto, index: Int, onClick:
 
 @Composable
 private fun CommonsSimpleTopBar(title: String, backTestTag: String, onBack: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp)
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = DetailTouchTarget, minHeight = DetailTouchTarget)
-                .testTag(backTestTag)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.community_preview_back)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-        )
-    }
+    SheetHeader(
+        title = title,
+        navigation = SheetHeaderNavigation.CLOSE,
+        onNavigate = onBack,
+        navigationTestTag = backTestTag
+    )
 }
 
 private fun formatGroupYearSubtitle(photos: List<CommonsTrailPhoto>, sourceName: String): String {

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="offline_maps_title">Offline Maps</string>
-    <string name="offline_maps_back_description">Navigate back</string>
     <string name="offline_maps_search_placeholder">Search</string>
     <string name="offline_maps_clear_search_description">Clear search</string>
     <string name="offline_maps_sort_description">Sort offline maps</string>

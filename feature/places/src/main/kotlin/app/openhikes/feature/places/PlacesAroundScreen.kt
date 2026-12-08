@@ -45,6 +45,8 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceAroundEntry
 import app.openhikes.core.model.TrailPlaceReach
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -171,10 +173,11 @@ private fun PlacesAroundListContent(
     onAddPlace: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        PlaceTopBar(
+        SheetHeader(
             title = stringResource(R.string.places_screen_title_around),
-            backTestTag = OpenHikesTestTags.PLACES_AROUND_BACK,
-            onBack = onBack
+            navigation = SheetHeaderNavigation.CLOSE,
+            onNavigate = onBack,
+            navigationTestTag = OpenHikesTestTags.PLACES_AROUND_BACK
         )
         LazyColumn(
             contentPadding = PaddingValues(PlaceScreenPadding),

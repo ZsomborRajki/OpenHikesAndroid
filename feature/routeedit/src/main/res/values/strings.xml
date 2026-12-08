@@ -1,6 +1,5 @@
 <resources>
     <string name="route_edit_title">Edit Route</string>
-    <string name="route_edit_back_description">Back to hike details</string>
     <string name="route_edit_save">Save</string>
     <string name="route_edit_footnote">Drag either end of the route to cut it off, or hold the line on the map and pull it onto another path. The original is kept.</string>
     <string name="route_edit_loading">Measuring route…</string>
