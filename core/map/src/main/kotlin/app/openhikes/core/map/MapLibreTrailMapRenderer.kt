@@ -33,11 +33,14 @@ import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.time.Duration
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.filterNotNull
 import org.maplibre.compose.camera.CameraAnimation
 import org.maplibre.compose.camera.CameraPosition
+import org.maplibre.compose.camera.CameraUpdate
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.interaction.ClickResult
 import org.maplibre.compose.interaction.MapInteractions
@@ -439,6 +442,22 @@ private fun BindTrailMapEffects(
             .collect { currentInteractions().onCameraChanged(it) }
     }
 
+    // A framed move's padding is persistent MapLibre camera state, restored with the map's saved
+    // state too. When the window changes shape (rotation, a resize, a fold) the padding applied for
+    // the old layout no longer fits, so the current focus padding replaces it and what was framed
+    // stays framed. Sheet moves alone never reach here: the map keeps its size when the sheet moves.
+    LaunchedEffect(mapState) {
+        snapshotFlow { mapState.viewport?.size }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect {
+                val target = focusPadding.value
+                if (mapState.cameraPosition.padding != target) {
+                    mapState.animateCamera(update = CameraUpdate(padding = target), animation = ApplyAtOnce)
+                }
+            }
+    }
+
     LaunchedEffect(cameraCommand?.id) {
         val command = cameraCommand ?: return@LaunchedEffect
         executeCameraCommand(mapState, command, focusPadding.value)
@@ -465,6 +484,8 @@ private suspend fun executeCameraCommand(mapState: MapState, command: MapCameraC
         animation = CameraAnimation.Ease.Standard
     )
 }
+
+private val ApplyAtOnce = CameraAnimation.Ease { duration = Duration.ZERO }
 
 internal const val OPENFREEMAP_LIBERTY_STYLE_URL = MapStyleCatalog.OPENFREEMAP_LIBERTY_STYLE_URL
 internal const val WAYMARKED_HIKING_TILES_URL = "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png"
