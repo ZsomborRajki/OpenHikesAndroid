@@ -122,9 +122,8 @@ class BareMapTapJourneyTest {
         composeRule.runOnIdle { renderer.simulateMapTap(BARE_MAP) }
     }
 
-    private fun sheetTop(): Float =
-        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot().top.value
+    private fun sheetTop(): Float = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET, useUnmergedTree = true)
+        .getUnclippedBoundsInRoot().top.value
 
     private fun rootBottom(): Float =
         composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot().bottom.value
