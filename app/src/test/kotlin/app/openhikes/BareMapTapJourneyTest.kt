@@ -8,6 +8,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
@@ -105,6 +106,23 @@ class BareMapTapJourneyTest {
     }
 
     @Test
+    fun talkBackGetsTheSameStepsAsAnActionOnTheMap() {
+        ActivityScenario.launch<MainActivity>(homeIntent(expandedSheet = true)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            val halfTop = sheetTop()
+
+            mapNode().performCustomAccessibilityActionWithLabel("Collapse sheet")
+            composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) { sheetTop() > halfTop }
+
+            mapNode().performCustomAccessibilityActionWithLabel("Hide map controls")
+            CHROME_TAGS.forEach { tag -> composeRule.waitUntilDoesNotExist(hasTestTag(tag), WAIT_MILLIS) }
+
+            mapNode().performCustomAccessibilityActionWithLabel("Show map controls")
+            CHROME_TAGS.forEach { tag -> composeRule.waitUntilExactlyOneExists(hasTestTag(tag), WAIT_MILLIS) }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w800dp-h400dp-land")
     fun theSidePanelStaysPutWhenTheMapIsTapped() {
         ActivityScenario.launch<MainActivity>(homeIntent(expandedSheet = true)).use { _ ->
@@ -117,6 +135,8 @@ class BareMapTapJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).assertIsDisplayed()
         }
     }
+
+    private fun mapNode() = composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAP)
 
     private fun tapBareMap() {
         composeRule.runOnIdle { renderer.simulateMapTap(BARE_MAP) }
