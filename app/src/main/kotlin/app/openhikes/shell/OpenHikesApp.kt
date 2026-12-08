@@ -189,7 +189,7 @@ fun OpenHikesApp(
         chromeUiState = state.chromeUiState,
         searchQueryState = state.searchQueryState,
         topSearch = rememberShellTopSearch(shellViewModel, searchViewModel),
-        initialCameraState = shellViewModel.initialCameraState,
+        initialCameraState = state.initialCameraState,
         pendingCameraCommand = state.pendingCameraCommand,
         routeHighlightState = shellViewModel.routeHighlight,
         isRecordingActive = state.isRecordingActive,
@@ -243,6 +243,7 @@ private fun rememberShellTopSearch(
 private data class CollectedShellAppState(
     val chromeUiState: MapChromeUiState,
     val searchQueryState: State<String>,
+    val initialCameraState: MapCameraState?,
     val pendingCameraCommand: MapCameraCommand?,
     val isRecordingActive: Boolean,
     val walkSession: TrailWalkSessionState,
@@ -265,6 +266,7 @@ private data class CollectedShellAppState(
 private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedShellAppState = CollectedShellAppState(
     chromeUiState = shellViewModel.chromeUiState.collectAsStateWithLifecycle().value,
     searchQueryState = shellViewModel.searchQuery.collectAsStateWithLifecycle(),
+    initialCameraState = shellViewModel.initialCameraState.collectAsStateWithLifecycle().value,
     pendingCameraCommand = shellViewModel.pendingCameraCommand.collectAsStateWithLifecycle().value,
     isRecordingActive = shellViewModel.isRecordingActive.collectAsStateWithLifecycle().value,
     walkSession = shellViewModel.walkSession.collectAsStateWithLifecycle().value,
@@ -295,7 +297,7 @@ internal fun OpenHikesShellContent(
     windowSizeClass: WindowSizeClass,
     chromeUiState: MapChromeUiState,
     searchQueryState: State<String>,
-    initialCameraState: MapCameraState,
+    initialCameraState: MapCameraState?,
     pendingCameraCommand: MapCameraCommand?,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     onSyncBackStack: (List<Any>) -> Unit,

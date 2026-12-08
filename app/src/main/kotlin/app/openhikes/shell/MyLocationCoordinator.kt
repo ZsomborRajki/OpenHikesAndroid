@@ -67,6 +67,10 @@ internal class MyLocationCoordinator(
         initialValue = HikerTrackingMode.FREE
     )
 
+    /** Whether the hiker has asked the camera to follow them, whatever the feed has delivered yet. */
+    val isFollowing: Boolean
+        get() = requestedModeState.value != HikerTrackingMode.FREE
+
     /** Token of a permission prompt waiting to be shown, consumed by [onPermissionPromptShown]. */
     val permissionRequest: StateFlow<Long?> = permissionRequestState.asStateFlow()
     val showDeniedNotice: StateFlow<Boolean> = showDeniedNoticeState.asStateFlow()

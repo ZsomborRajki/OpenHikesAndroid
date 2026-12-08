@@ -8,6 +8,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.PhotoMetadataCodec
 import app.openhikes.core.data.UserSettingsRepository
@@ -168,7 +169,8 @@ class MapShellViewModel internal constructor(
     private val clock: OpenHikesClock,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null
+    private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null,
+    mapViewpointRepository: MapViewpointRepository? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -197,6 +199,7 @@ class MapShellViewModel internal constructor(
         clock: OpenHikesClock,
         launchConfigHolder: LaunchConfigHolder,
         trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator,
+        mapViewpointRepository: MapViewpointRepository,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -224,7 +227,8 @@ class MapShellViewModel internal constructor(
         clock = clock,
         launchConfigHolder = launchConfigHolder,
         defaultDispatcher = defaultDispatcher,
-        trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?
+        trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?,
+        mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val showEndWalkForRecordingDialogState = MutableStateFlow(false)
@@ -241,9 +245,19 @@ class MapShellViewModel internal constructor(
         pendingCameraCommand = mapClaimCoordinator.pendingCameraCommand,
         scope = viewModelScope
     )
-    private val cameraStateFlow = MutableStateFlow(
-        MapCameraState(center = launchConfigHolder.current.value.mapStart ?: MapCameraState.DEFAULT_CENTER)
+    private val usesHikerPosition = launchConfigHolder.current.value.let {
+        !it.isUiTesting || it.enableSimulatedLocation
+    }
+    private val knownHikerCoordinate = if (usesHikerPosition) locationFeed.lastKnownCoordinate() else null
+    private val launchCamera = MapLaunchCameraCoordinator(
+        launchConfig = launchConfigHolder.current.value,
+        knownHikerCoordinate = knownHikerCoordinate,
+        mapViewpointRepository = mapViewpointRepository,
+        mapClaimCoordinator = mapClaimCoordinator,
+        isFollowingHiker = { myLocationCoordinator.isFollowing },
+        scope = viewModelScope
     )
+    private val cameraStateFlow = MutableStateFlow(launchCamera.initialCamera.value ?: MapCameraState())
 
     @Volatile
     private var hasCameraMoved = false
@@ -257,7 +271,8 @@ class MapShellViewModel internal constructor(
     @Volatile
     private var latestSelectedRouteLines: List<LibraryLine> = emptyList()
 
-    val initialCameraState: MapCameraState = cameraStateFlow.value
+    /** Where the map opens, or `null` while that is still being read from disk. */
+    val initialCameraState: StateFlow<MapCameraState?> = launchCamera.initialCamera
     val latestCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
     val isMapRotated: StateFlow<Boolean> = cameraStateFlow
         .map { it.isRotatedOrTilted }
@@ -408,7 +423,14 @@ class MapShellViewModel internal constructor(
         )
 
     init {
-        mapCameraTracker.update(initialCameraState)
+        viewModelScope.launch {
+            val opening = launchCamera.initialCamera.filterNotNull().first()
+            if (!hasCameraMoved) {
+                cameraStateFlow.value = opening
+                mapCameraTracker.update(opening)
+            }
+        }
+        launchCamera.rememberViewpoints(cameraStateFlow)
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
             launch { observeFirstRunTipsLibrary() }
@@ -443,25 +465,36 @@ class MapShellViewModel internal constructor(
 
     private fun startWeatherCoordination() {
         val config = launchConfigHolder.current.value
-        if (config.isUiTesting && config.weatherScenarioName == null) return
-        weatherRepository.start()
-        if (!config.isUiTesting || config.enableSimulatedLocation) {
-            val cached = locationFeed.lastKnownCoordinate()
-            if (cached != null) {
-                weatherRepository.defaultToHiker(cached)
-            } else {
-                viewModelScope.launch {
-                    val coord = locationFeed.permissionStatus
-                        .filter { it != LocationPermissionStatus.DENIED }
-                        .map { locationFeed.requestCurrentCoordinate() }
-                        .filterNotNull()
-                        .first()
-                    weatherRepository.defaultToHiker(coord)
-                }
-            }
+        val runsWeather = !config.isUiTesting || config.weatherScenarioName != null
+        if (runsWeather) weatherRepository.start()
+        locateHikerAtLaunch(feedsWeather = runsWeather)
+        if (runsWeather) {
+            observeWeatherLocationAndRecording()
+            observeWeatherTrailAndSession()
         }
-        observeWeatherLocationAndRecording()
-        observeWeatherTrailAndSession()
+    }
+
+    /**
+     * Finds the hiker once at launch, for the weather badge and for the map's opening: their cached
+     * position when there is one, else a single fix as soon as location access is granted. Never
+     * prompts for access.
+     */
+    private fun locateHikerAtLaunch(feedsWeather: Boolean) {
+        if (!usesHikerPosition) return
+        val cached = knownHikerCoordinate
+        if (cached != null) {
+            if (feedsWeather) weatherRepository.defaultToHiker(cached)
+            return
+        }
+        viewModelScope.launch {
+            val coord = locationFeed.permissionStatus
+                .filter { it != LocationPermissionStatus.DENIED }
+                .map { locationFeed.requestCurrentCoordinate() }
+                .filterNotNull()
+                .first()
+            if (feedsWeather) weatherRepository.defaultToHiker(coord)
+            launchCamera.onHikerLocated(coord)
+        }
     }
 
     private fun observeWeatherLocationAndRecording() {
@@ -903,6 +936,7 @@ class MapShellViewModel internal constructor(
 
     fun onUserCameraGesture() {
         myLocationCoordinator.onUserCameraGesture()
+        launchCamera.onHikerMovedMap()
     }
 
     internal fun createCameraChrome(): MapCameraChromeState = MapCameraChromeState(

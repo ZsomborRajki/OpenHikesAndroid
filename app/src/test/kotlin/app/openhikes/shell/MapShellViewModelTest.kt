@@ -5,6 +5,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaim
@@ -23,6 +24,7 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapLaunchCamera
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.RecordingPhase
@@ -514,6 +516,52 @@ class MapShellViewModelTest {
 
         assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(1)
         assertThat(weatherRepo.defaultHikerCoordinates).containsExactly(fetchedFix)
+    }
+
+    @Test
+    fun theLaunchFixAlsoGlidesTheMapToTheHikerWithoutASecondLookup() = runTest {
+        val fetchedFix = GeoCoordinate(47.674, 13.019)
+        val claimCoordinator = MapClaimCoordinator()
+        val locationFeed = FakeLocationFeed().apply {
+            lastKnownCoordinateOverride = null
+            currentCoordinateProvider = { fetchedFix }
+        }
+
+        val shellVm = createShellViewModel(
+            hikes = emptyList(),
+            claimCoordinator = claimCoordinator,
+            editOverlayState = RouteEditOverlayState(),
+            weatherRepository = FakeWeatherRepository(),
+            locationFeed = locationFeed
+        )
+        advanceUntilIdle()
+
+        assertThat(shellVm.initialCameraState.value).isEqualTo(MapCameraState())
+        val glide = claimCoordinator.pendingCameraCommand.value as MapCameraCommand.MoveTo
+        assertThat(glide.center).isEqualTo(fetchedFix)
+        assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aCachedPositionOpensTheMapOnTheHiker() = runTest {
+        val cached = GeoCoordinate(47.674, 13.019)
+        val claimCoordinator = MapClaimCoordinator()
+        val locationFeed = FakeLocationFeed().apply { lastKnownCoordinateOverride = cached }
+
+        val shellVm = createShellViewModel(
+            hikes = emptyList(),
+            claimCoordinator = claimCoordinator,
+            editOverlayState = RouteEditOverlayState(),
+            weatherRepository = FakeWeatherRepository(),
+            locationFeed = locationFeed
+        )
+        advanceUntilIdle()
+
+        assertThat(shellVm.initialCameraState.value)
+            .isEqualTo(MapCameraState(center = cached, zoom = MapLaunchCamera.HIKER_ZOOM))
+        assertThat(shellVm.latestCameraState.value.center).isEqualTo(cached)
+        assertThat(claimCoordinator.pendingCameraCommand.value).isNull()
+        assertThat(locationFeed.currentCoordinateRequestCount).isEqualTo(0)
     }
 
     @Test
