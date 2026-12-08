@@ -27,8 +27,9 @@ private val ControlTouchTarget = 48.dp
 /**
  * Short vertical toolbar of secondary map controls at the top trailing edge.
  *
- * Map Modes is always offered. The compass appears only while the map is turned or tilted, and
- * zoom buttons are added on wide windows, where a mouse or trackpad is likely. On phones pinch and
+ * Map Modes is always offered. The compass appears only while the map is turned or tilted, its
+ * needle pointing north, and zoom buttons are added on wide windows, where a mouse or trackpad is
+ * likely. On phones pinch and
  * double-tap zoom the map, and the map itself offers zoom as accessibility actions, so the buttons
  * would only cover trail.
  */
@@ -49,12 +50,7 @@ internal fun MapSecondaryToolbar(
     ) {
         MapModesToolbarButton(isOpen = isMapModesOpen, onClick = onOpenMapModes)
         if (isMapRotated) {
-            MapToolbarIconButton(
-                iconRes = OpenHikesIcons.Explore,
-                contentDescription = stringResource(R.string.map_reset_north_description),
-                testTag = OpenHikesTestTags.MAP_RESET_NORTH_BUTTON,
-                onClick = cameraChrome.onResetNorth
-            )
+            MapCompassButton(bearingFlow = cameraChrome.bearingFlow, onResetNorth = cameraChrome.onResetNorth)
         }
         if (showZoomButtons) {
             MapZoomToolbarButtons(onZoomIn = cameraChrome.onZoomIn, onZoomOut = cameraChrome.onZoomOut)
