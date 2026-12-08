@@ -221,8 +221,9 @@ decision diverges them:
     the shell, which knows where the map is looking, through
     `AddPlaceRequestRelay` (`:core:map`) so `:feature:*` stays independent of
     `:app`.
-  - A scale bar (`MapScaleBarSlot`) that appears beside the attribution pill
-    while the hiker zooms and fades 1.5 s later. `MapScaleBarPolicy`
+  - A scale bar (`MapScaleBarSlot`) that floats above the attribution pill and
+    activity capsule while the hiker zooms and fades 1.5 s later, taking no
+    layout space so the credits are never squeezed. `MapScaleBarPolicy`
     (`:core:model`) picks the round distance; the bar is the only collector of
     the per-frame camera scale.
   - Wavy progress indicators / `LoadingIndicator` for downloads and routing.
