@@ -156,7 +156,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
         hikerTrackingModeState: StateFlow<HikerTrackingMode>,
-        cameraFocusPadding: PaddingValues
+        cameraFocusPadding: PaddingValues,
+        placeMarkerState: StateFlow<MapPlaceMarker?>
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
@@ -216,6 +217,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             trailPhotosHandlerProvider = trailPhotosHandlerProvider,
             communityOverlayState = communityOverlayState,
             communityHandlerProvider = communityHandlerProvider,
+            placeMarkerState = placeMarkerState,
             onPanLockChanged = { locked -> isPanLocked = locked },
             modifier = modifier
         )
@@ -238,6 +240,7 @@ private fun TrailMapCanvas(
     trailPhotosHandlerProvider: () -> TrailPhotosMapInteractionHandler?,
     communityOverlayState: StateFlow<MapCommunityOverlay?>,
     communityHandlerProvider: () -> CommunityMapInteractionHandler?,
+    placeMarkerState: StateFlow<MapPlaceMarker?>,
     onPanLockChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -277,6 +280,7 @@ private fun TrailMapCanvas(
                 trailPhotosOverlayState = trailPhotosOverlayState,
                 interactionHandlerProvider = trailPhotosHandlerProvider
             )
+            PlaceMarkerOverlay(placeMarkerState = placeMarkerState)
         }
     )
 }

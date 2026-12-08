@@ -16,6 +16,7 @@ data class MapTapEvent(val id: Long, val coordinate: GeoCoordinate)
 
 /**
  * Overlay, selection, outline, and camera claim owned by a route entry on the Navigation 3 back stack.
+ * [placeMarker] pins a looked-up place for as long as the route owns the map.
  */
 data class MapClaim(
     val routeKey: Any,
@@ -24,7 +25,8 @@ data class MapClaim(
     val cameraCommand: MapCameraCommand? = null,
     val selectedHikeId: HikeId? = null,
     val hiddenRouteHikeId: HikeId? = null,
-    val countryOutlines: List<MapCountryOutline>? = null
+    val countryOutlines: List<MapCountryOutline>? = null,
+    val placeMarker: MapPlaceMarker? = null
 )
 
 /**

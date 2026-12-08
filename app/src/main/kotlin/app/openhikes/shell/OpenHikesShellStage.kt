@@ -330,7 +330,8 @@ private fun ShellTrailMap(
         communityHandlerProvider = mapOverlays.communityHandlerProvider,
         hikerPositionState = mapOverlays.hikerPositionState,
         hikerTrackingModeState = mapOverlays.hikerTrackingModeState,
-        cameraFocusPadding = cameraFocusPadding
+        cameraFocusPadding = cameraFocusPadding,
+        placeMarkerState = mapOverlays.placeMarkerState
     )
 }
 

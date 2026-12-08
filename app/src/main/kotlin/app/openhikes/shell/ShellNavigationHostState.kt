@@ -28,6 +28,7 @@ import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
+import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
@@ -39,8 +40,10 @@ import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
+import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WalkShareRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
+import app.openhikes.feature.map.SearchedPlaceRoute
 
 @Immutable
 internal data class ShellNavigationHostState(
@@ -72,11 +75,11 @@ private data class ShellNavActions(
     val exitSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,
     val onTopSearchExpandedChange: (Boolean) -> Unit,
-    val onRevealMapForSearch: () -> Unit,
     val onDismissSearchFocus: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit,
     val onOpenHike: (HikeId) -> Unit,
+    val onOpenPlace: (MapPlaceSuggestion) -> Unit,
     val onOpenCommunityPreview: (String) -> Unit,
     val onOpenRecording: () -> Unit,
     val onOpenActivity: (MapActivity) -> Unit,
@@ -287,7 +290,8 @@ internal fun rememberShellNavigationHost(
         onConsumeActivityEndingEvent = externalRequests.onConsumeActivityEndingEvent,
         onSyncBackStack = onSyncBackStack,
         onDismissAttributionDialog = onDismissAttributionDialog,
-        onExitSearch = actions.exitSearch
+        onExitSearch = actions.exitSearch,
+        onClearSearch = onClearSearch
     )
     val isSheetCoveringMapState = remember(controllers, shellLayout) {
         derivedStateOf { shellLayout == ShellLayout.BOTTOM_SHEET && controllers.sheetDetent == SheetDetent.EXPANDED }
@@ -305,6 +309,7 @@ internal fun rememberShellNavigationHost(
         navigator = controllers.navigator,
         entryProviderInstallers = entryProviderInstallers,
         homeScope = homeScope,
+        onOpenWeather = actions.onOpenWeather,
         homeContent = homeContent
     )
     return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, homeScope, navigationContent)
@@ -326,10 +331,10 @@ private fun ShellNavActions.toHomeScope(
     onSearchFocusChanged = onSearchFocusChanged,
     showsInlineSearch = showsInlineSearch,
     onTopSearchExpandedChange = onTopSearchExpandedChange,
-    onRevealMapForSearch = onRevealMapForSearch,
     onOpenSettings = onOpenSettings,
     onOpenTotals = onOpenTotals,
     onOpenHike = onOpenHike,
+    onOpenPlace = onOpenPlace,
     onOpenCommunityPreview = onOpenCommunityPreview,
     onOpenRecording = onOpenRecording,
     onHikeDeleted = onHikeDeleted
@@ -415,11 +420,11 @@ private fun rememberShellNavActions(
         exitSearch = exitSearch,
         onSearchFocusChanged = { focused -> controllers.updateSearchFocus(focused, currentSearchQuery) },
         onTopSearchExpandedChange = { expanded -> controllers.isSearchActive = expanded },
-        onRevealMapForSearch = { controllers.revealMapForSearch(clearFocus) },
         onDismissSearchFocus = { controllers.dismissSearchFocus(clearFocus) },
         onOpenSettings = { controllers.openSettings(exitSearch) },
         onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
         onOpenHike = { hikeId -> controllers.openRouteFromSearch(HikeDetailRoute(hikeId), clearFocus) },
+        onOpenPlace = { place -> controllers.openRouteFromSearch(place.toRoute(), clearFocus) },
         onOpenCommunityPreview = { id -> controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus) },
         onOpenRecording = {
             if (!currentIsRecordingActive && currentIsWalkActive) {
@@ -457,14 +462,6 @@ internal fun ShellNavControllers.updateSearchFocus(focused: Boolean, currentSear
         sheetDetent = SheetDetent.EXPANDED
     } else if (currentSearchQuery.isBlank()) {
         isSearchActive = false
-    }
-}
-
-internal fun ShellNavControllers.revealMapForSearch(clearFocus: () -> Unit) {
-    isSearchActive = false
-    clearFocus()
-    if (sheetDetent == SheetDetent.EXPANDED) {
-        sheetDetent = SheetDetent.HALF
     }
 }
 
@@ -527,9 +524,11 @@ private fun CoordinateShellNavigation(
     onConsumeActivityEndingEvent: (Long) -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
     onDismissAttributionDialog: () -> Unit,
-    onExitSearch: () -> Unit
+    onExitSearch: () -> Unit,
+    onClearSearch: () -> Unit
 ) {
     KeepPlacementSheetHalfDetent(controllers)
+    ClearSearchWhenPlaceCloses(controllers = controllers, onClearSearch = onClearSearch)
     HandleExternalNavigationRequests(
         controllers = controllers,
         openRecordingRequestCount = openRecordingRequestCount,
@@ -562,10 +561,12 @@ private fun rememberNavigationContent(
     navigator: OpenHikesNavigator,
     entryProviderInstallers: Set<EntryProviderInstaller>,
     homeScope: ShellHomeScope,
+    onOpenWeather: () -> Unit,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): @Composable () -> Unit {
     val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
+    val currentOnOpenWeather by rememberUpdatedState(onOpenWeather)
 
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf {
@@ -578,6 +579,12 @@ private fun rememberNavigationContent(
                 ),
                 entryProvider = entryProvider<NavKey> {
                     entry<MapHomeRoute> { currentHomeContent(currentHomeScope) }
+                    entry<SearchedPlaceRoute> { route ->
+                        SearchedPlaceRoute(
+                            route = route,
+                            actions = searchedPlaceActions(navigator, currentHomeScope.chips, currentOnOpenWeather)
+                        )
+                    }
                     entryProviderInstallers.forEach { install -> install(navigator) }
                 }
             )

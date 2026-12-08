@@ -245,16 +245,16 @@ private fun ReportTopSearchExpansion(
 
 /**
  * Closes the full-screen search before any result takes the hiker somewhere else, so the
- * destination (a hike, a preview, or the framed map) is what they see next.
+ * destination (a hike, a preview, or a place) is what they see next.
  */
 private fun ShellHomeScope.collapsingOnNavigation(collapse: () -> Unit): ShellHomeScope = copy(
-    onRevealMapForSearch = {
-        collapse()
-        onRevealMapForSearch()
-    },
     onOpenHike = { hikeId ->
         collapse()
         onOpenHike(hikeId)
+    },
+    onOpenPlace = { place ->
+        collapse()
+        onOpenPlace(place)
     },
     onOpenCommunityPreview = { listingId ->
         collapse()

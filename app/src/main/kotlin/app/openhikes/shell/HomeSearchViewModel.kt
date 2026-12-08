@@ -234,7 +234,14 @@ class HomeSearchViewModel @Inject constructor(
         }
     }
 
-    fun onSelectPlace(place: MapPlaceSuggestion, onUpdateSearchText: (String) -> Unit, onPlaceFramed: () -> Unit) {
+    /**
+     * Frames [place] on the map and hands it to [onPlaceFramed], which opens its sheet and pin.
+     */
+    fun onSelectPlace(
+        place: MapPlaceSuggestion,
+        onUpdateSearchText: (String) -> Unit,
+        onPlaceFramed: (MapPlaceSuggestion) -> Unit
+    ) {
         cancelPlaceTasks()
         queryPolicy.commit(place.title)
         queryFlow.value = place.title
@@ -243,10 +250,14 @@ class HomeSearchViewModel @Inject constructor(
         onUpdateSearchText(place.title)
         framePlaceOnMap(place)
         focusWeatherOnPlace(place, fallbackName = place.title)
-        onPlaceFramed()
+        onPlaceFramed(place)
     }
 
-    fun onSubmitQuery(query: String, onPlaceFramed: () -> Unit) {
+    /**
+     * Resolves [query] to a single place, frames it, and hands it to [onPlaceFramed]; a place the
+     * geocoder left unnamed takes the hiker's own words as its name.
+     */
+    fun onSubmitQuery(query: String, onPlaceFramed: (MapPlaceSuggestion) -> Unit) {
         val trimmed = query.trim()
         if (trimmed.isEmpty()) return
         queryFlow.value = query
@@ -271,7 +282,7 @@ class HomeSearchViewModel @Inject constructor(
                 is MapSearchResult.Found -> {
                     framePlaceOnMap(result.place)
                     focusWeatherOnPlace(result.place, fallbackName = trimmed)
-                    onPlaceFramed()
+                    onPlaceFramed(result.place.copy(title = result.place.title.trim().ifEmpty { trimmed }))
                 }
                 is MapSearchResult.Failed -> {
                     searchFailureFlow.value = result.failure

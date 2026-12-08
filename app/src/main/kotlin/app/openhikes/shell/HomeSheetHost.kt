@@ -186,7 +186,7 @@ private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): FocusReques
 }
 
 internal fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
-    onSubmitQuery(query = scope.searchQueryState.value, onPlaceFramed = scope.onRevealMapForSearch)
+    onSubmitQuery(query = scope.searchQueryState.value, onPlaceFramed = scope.onOpenPlace)
 }
 
 internal fun HomeSearchViewModel.clearSearch(scope: ShellHomeScope) {
@@ -215,7 +215,7 @@ internal fun HomeSearchViewModel.selectPlace(place: MapPlaceSuggestion, scope: S
     onSelectPlace(
         place = place,
         onUpdateSearchText = scope.onSearchQueryChange,
-        onPlaceFramed = scope.onRevealMapForSearch
+        onPlaceFramed = scope.onOpenPlace
     )
 }
 

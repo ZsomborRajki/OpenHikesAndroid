@@ -35,4 +35,7 @@
     <string name="map_search_error_throttled_body">The map search service is busy. Try again in a moment.</string>
     <string name="map_search_error_unavailable_body">Try again in a moment.</string>
     <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Weather</string>
+    <string name="searched_place_trails_nearby">Trails nearby</string>
+    <string name="searched_place_coordinates_label">Coordinates</string>
 </resources>

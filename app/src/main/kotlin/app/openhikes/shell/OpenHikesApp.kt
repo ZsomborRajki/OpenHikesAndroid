@@ -21,6 +21,7 @@ import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCommunityOverlay
+import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapRouteOverlay
@@ -40,6 +41,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
+import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,6 +56,7 @@ private val EmptyTrailPhotosOverlayFlow: StateFlow<MapTrailPhotosOverlay?> = Mut
 private val EmptyCommunityOverlayFlow: StateFlow<MapCommunityOverlay?> = MutableStateFlow(null)
 private val EmptyHikerPositionFlow: StateFlow<HikerPosition?> = MutableStateFlow(null)
 private val EmptyHikerTrackingModeFlow: StateFlow<HikerTrackingMode> = MutableStateFlow(HikerTrackingMode.FREE)
+private val EmptyPlaceMarkerFlow: StateFlow<MapPlaceMarker?> = MutableStateFlow(null)
 
 @Immutable
 internal data class ShellFloatingChromeBundle(
@@ -92,7 +95,8 @@ internal data class ShellMapOverlays(
     val communityOverlayState: StateFlow<MapCommunityOverlay?> = EmptyCommunityOverlayFlow,
     val communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null },
     val hikerPositionState: StateFlow<HikerPosition?> = EmptyHikerPositionFlow,
-    val hikerTrackingModeState: StateFlow<HikerTrackingMode> = EmptyHikerTrackingModeFlow
+    val hikerTrackingModeState: StateFlow<HikerTrackingMode> = EmptyHikerTrackingModeFlow,
+    val placeMarkerState: StateFlow<MapPlaceMarker?> = EmptyPlaceMarkerFlow
 )
 
 @Immutable
@@ -139,10 +143,10 @@ data class ShellHomeScope(
     val showsInlineSearch: Boolean = true,
     val chips: HomeChipsState = HomeChipsState(),
     val onTopSearchExpandedChange: (Boolean) -> Unit = {},
-    val onRevealMapForSearch: () -> Unit = {},
     val onOpenSettings: () -> Unit,
     val onOpenTotals: () -> Unit = {},
     val onOpenHike: (HikeId) -> Unit,
+    val onOpenPlace: (MapPlaceSuggestion) -> Unit = {},
     val onOpenCommunityPreview: (String) -> Unit = {},
     val onOpenRecording: () -> Unit = {},
     val onHikeDeleted: (HikeId) -> Unit

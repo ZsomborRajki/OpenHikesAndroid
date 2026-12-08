@@ -173,6 +173,14 @@ data class CommonsPhotoDetailRoute(val photoId: String) : OpenHikesRoute
 data class CommonsPhotoGroupRoute(val groupId: String) : OpenHikesRoute
 
 /**
+ * A place the hiker looked up in map search: a pin on the map and a sheet naming it. The place
+ * travels in the key itself, since search results are not stored anywhere.
+ */
+@Serializable
+data class SearchedPlaceRoute(val title: String, val subtitle: String, val latitude: Double, val longitude: Double) :
+    OpenHikesRoute
+
+/**
  * Full-detail weather forecast sheet pushed over any screen when tapping the map's weather badge.
  */
 @Serializable
