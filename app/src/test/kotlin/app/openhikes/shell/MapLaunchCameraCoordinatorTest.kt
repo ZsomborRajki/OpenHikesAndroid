@@ -158,6 +158,20 @@ class MapLaunchCameraCoordinatorTest {
         assertThat(repository.saved).containsExactly(MapViewpoint(KOENIGSSEE, 13.0))
     }
 
+    @Test
+    fun aMapOpenedOnTheHikerAndLeftUntouchedIsWhereTheNextLaunchOpens() = runTest {
+        val repository = FakeMapViewpointRepository(stored = SAVED)
+        val coordinator = coordinator(repository, knownHiker = THUMSEE)
+        val opening = checkNotNull(initialCamera)
+        coordinator.rememberViewpoints(MutableStateFlow(opening))
+        runCurrent()
+
+        advanceTimeBy(2_000L)
+        runCurrent()
+
+        assertThat(repository.saved).containsExactly(MapViewpoint(THUMSEE, MapLaunchCamera.HIKER_ZOOM))
+    }
+
     private fun TestScope.coordinator(
         repository: FakeMapViewpointRepository,
         knownHiker: GeoCoordinate? = null,

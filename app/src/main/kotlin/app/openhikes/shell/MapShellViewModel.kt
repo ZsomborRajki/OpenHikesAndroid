@@ -248,10 +248,13 @@ class MapShellViewModel internal constructor(
     private val usesHikerPosition = launchConfigHolder.current.value.let {
         !it.isUiTesting || it.enableSimulatedLocation
     }
-    private val knownHikerCoordinate = if (usesHikerPosition) locationFeed.lastKnownCoordinate() else null
+
+    // Only a fix that still says where the hiker is now may decide where the map opens: an hours-old
+    // cache would open it on the last trailhead instead.
+    private val freshHikerCoordinate = if (usesHikerPosition) locationFeed.freshLastKnownCoordinate() else null
     private val launchCamera = MapLaunchCameraCoordinator(
         launchConfig = launchConfigHolder.current.value,
-        knownHikerCoordinate = knownHikerCoordinate,
+        knownHikerCoordinate = freshHikerCoordinate,
         mapViewpointRepository = mapViewpointRepository,
         mapClaimCoordinator = mapClaimCoordinator,
         isFollowingHiker = { myLocationCoordinator.isFollowing },
@@ -475,24 +478,26 @@ class MapShellViewModel internal constructor(
     }
 
     /**
-     * Finds the hiker once at launch, for the weather badge and for the map's opening: their cached
-     * position when there is one, else a single fix as soon as location access is granted. Never
-     * prompts for access.
+     * Finds the hiker once at launch, for the weather badge and for the map's opening. A fresh
+     * cached fix serves both. Otherwise the badge may start from an older cached position while a
+     * single fresh fix is requested as soon as location access is granted, which then moves the
+     * badge and may glide the map. Never prompts for access.
      */
     private fun locateHikerAtLaunch(feedsWeather: Boolean) {
         if (!usesHikerPosition) return
-        val cached = knownHikerCoordinate
-        if (cached != null) {
-            if (feedsWeather) weatherRepository.defaultToHiker(cached)
-            return
-        }
+        // The weather badge may start from an older cached position; the map may not.
+        val cached = freshHikerCoordinate ?: locationFeed.lastKnownCoordinate()
+        if (feedsWeather && cached != null) weatherRepository.defaultToHiker(cached)
+        if (freshHikerCoordinate != null) return
         viewModelScope.launch {
             val coord = locationFeed.permissionStatus
                 .filter { it != LocationPermissionStatus.DENIED }
-                .map { locationFeed.requestCurrentCoordinate() }
+                .map { locationFeed.requestFreshCoordinate() }
                 .filterNotNull()
                 .first()
-            if (feedsWeather) weatherRepository.defaultToHiker(coord)
+            if (feedsWeather) {
+                if (cached == null) weatherRepository.defaultToHiker(coord) else weatherRepository.hikerMoved(coord)
+            }
             launchCamera.onHikerLocated(coord)
         }
     }

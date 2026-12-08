@@ -45,7 +45,7 @@ import kotlinx.coroutines.flow.map
  * leaves GNSS off and positions from Wi-Fi and cell towers only, which a trail rarely has: on
  * such a request the fused provider delivered no fix at all in emulator testing.
  *
- * Only fixes younger than [MAX_FIX_AGE_MILLIS] are drawn. The platform's last known location can be
+ * Only fixes younger than [LocationFreshness.MAX_FIX_AGE_MILLIS] are drawn. The platform's last known location can be
  * hours old, and drawing it as live would put the dot, its small accuracy ring, and the followed
  * camera where the hiker stood long ago while GNSS is still locking. A stale fix leaves the dot
  * hidden until a fresh one arrives.
@@ -135,11 +135,7 @@ internal class AndroidHikerPositionFeed @Inject constructor(
         LocationPermissionStatus.DENIED -> emptyList()
     }
 
-    /**
-     * Age is measured on the elapsed-realtime clock the fix was stamped with, which a wall-clock
-     * change or a time-zone switch on the trail cannot move.
-     */
-    private fun Location.isFresh(): Boolean = elapsedRealtimeAgeMillis <= MAX_FIX_AGE_MILLIS
+    private fun Location.isFresh(): Boolean = LocationFreshness.isFresh(this)
 
     private fun Location.toFixSample(): FixSample? {
         val coordinate = takeIf { latitude.isFinite() && longitude.isFinite() }
@@ -221,11 +217,6 @@ internal class AndroidHikerPositionFeed @Inject constructor(
     private companion object {
         const val UPDATE_INTERVAL_MILLIS = 2_000L
 
-        /**
-         * Oldest fix still drawn as the hiker's position: at walking pace about 40 m, inside the
-         * accuracy ring of a typical fused fix.
-         */
-        const val MAX_FIX_AGE_MILLIS = 30_000L
         const val MINIMUM_HEADING_CHANGE_DEGREES = 3.0
         const val ROTATION_MATRIX_SIZE = 9
         const val ORIENTATION_SIZE = 3

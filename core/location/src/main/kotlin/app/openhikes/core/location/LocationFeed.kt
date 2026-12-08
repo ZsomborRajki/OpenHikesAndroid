@@ -44,4 +44,17 @@ interface LocationFeed {
      * no provider is available, or no fix can be obtained.
      */
     suspend fun requestCurrentCoordinate(): GeoCoordinate? = lastKnownCoordinate()
+
+    /**
+     * [lastKnownCoordinate], but only while the cached fix still says where the hiker is now, for
+     * decisions such as where the map opens. `null` when the cache is stale, empty, or access is
+     * denied.
+     */
+    fun freshLastKnownCoordinate(): GeoCoordinate? = null
+
+    /**
+     * Like [requestCurrentCoordinate], except that a stale cached fix never answers: the platform
+     * is asked for a fresh one instead.
+     */
+    suspend fun requestFreshCoordinate(): GeoCoordinate? = freshLastKnownCoordinate()
 }
