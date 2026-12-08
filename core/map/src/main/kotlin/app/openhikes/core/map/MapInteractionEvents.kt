@@ -15,5 +15,7 @@ data class MapInteractionEvents(
      * The hiker moved the camera by hand (pan, zoom, rotate, or tilt). Never fired for camera
      * commands or for the camera following the hiker, so it is safe to release tracking on it.
      */
-    val onUserCameraGesture: () -> Unit = {}
+    val onUserCameraGesture: () -> Unit = {},
+    /** A long press (or secondary click) on the map, at the pressed spot. */
+    val onMapLongPress: (GeoCoordinate) -> Unit = {}
 )

@@ -202,7 +202,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             mapState = mapState,
             viewportPadding = viewportPadding,
             isPanLocked = isPanLocked,
-            onMapTap = { currentInteractions.onMapTap(it) },
+            interactions = { currentInteractions },
             routeEditOverlayState = routeEditOverlayState,
             routeEditHandlerProvider = routeEditHandlerProvider,
             trailDraftOverlayState = trailDraftOverlayState,
@@ -225,7 +225,7 @@ private fun TrailMapCanvas(
     mapState: MapState,
     viewportPadding: PaddingValues,
     isPanLocked: Boolean,
-    onMapTap: (GeoCoordinate) -> Unit,
+    interactions: () -> MapInteractionEvents,
     routeEditOverlayState: StateFlow<MapRouteEditOverlay?>,
     routeEditHandlerProvider: () -> RouteEditMapInteractionHandler?,
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
@@ -248,7 +248,11 @@ private fun TrailMapCanvas(
             .testTag(OpenHikesTestTags.TRAIL_MAP),
         state = mapState,
         viewportInsets = viewportPadding,
-        interactions = createMapInteractions(isPanEnabled = !isPanLocked, onMapTap = onMapTap),
+        interactions = createMapInteractions(
+            isPanEnabled = !isPanLocked,
+            onMapTap = { interactions().onMapTap(it) },
+            onMapLongPress = { interactions().onMapLongPress(it) }
+        ),
         overlay = {
             CommunityInteractiveOverlay(
                 communityOverlayState = communityOverlayState,
@@ -502,22 +506,31 @@ private const val MAX_LATITUDE = 90.0
 private const val MIN_LONGITUDE = -180.0
 private const val MAX_LONGITUDE = 180.0
 
-private fun createMapInteractions(isPanEnabled: Boolean, onMapTap: (GeoCoordinate) -> Unit): MapInteractions =
-    MapInteractions {
-        camera {
-            pan {
-                enabled = isPanEnabled
+private fun createMapInteractions(
+    isPanEnabled: Boolean,
+    onMapTap: (GeoCoordinate) -> Unit,
+    onMapLongPress: (GeoCoordinate) -> Unit
+): MapInteractions = MapInteractions {
+    camera {
+        pan {
+            enabled = isPanEnabled
+        }
+    }
+    callbacks {
+        click {
+            onEvent { event ->
+                event.position?.toGeoCoordinateOrNull()?.let(onMapTap)
+                ClickResult.Pass
             }
         }
-        callbacks {
-            click {
-                onEvent { event ->
-                    event.position?.toGeoCoordinateOrNull()?.let(onMapTap)
-                    ClickResult.Pass
-                }
+        longClick {
+            onEvent { event ->
+                event.position?.toGeoCoordinateOrNull()?.let(onMapLongPress)
+                ClickResult.Pass
             }
         }
     }
+}
 
 private fun MapCameraState.toMapLibreCameraPosition(): CameraPosition = CameraPosition(
     center = Position(longitude = center.longitude, latitude = center.latitude),

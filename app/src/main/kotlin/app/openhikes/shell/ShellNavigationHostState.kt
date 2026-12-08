@@ -68,6 +68,7 @@ internal data class ShellNavigationHostState(
     val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
+    val onDropPin: (MapPlaceSuggestion) -> Unit,
     val navigationContent: @Composable () -> Unit
 )
 
@@ -91,6 +92,7 @@ private data class ShellNavActions(
     val onOpenTotals: () -> Unit,
     val onOpenHike: (HikeId) -> Unit,
     val onOpenPlace: (MapPlaceSuggestion) -> Unit,
+    val onDropPin: (MapPlaceSuggestion) -> Unit,
     val onOpenCommunityPreview: (String) -> Unit,
     val onOpenRecording: () -> Unit,
     val onOpenActivity: (MapActivity) -> Unit,
@@ -391,6 +393,7 @@ private fun buildShellNavigationHostState(
         onProceedToRecording = actions.onProceedToRecording,
         onOpenMapModes = actions.onOpenMapModes,
         onOpenWeather = actions.onOpenWeather,
+        onDropPin = actions.onDropPin,
         navigationContent = navigationContent
     )
 }
@@ -436,6 +439,7 @@ private fun rememberShellNavActions(
         onOpenTotals = { controllers.openTotals(exitSearch, clearFocus) },
         onOpenHike = { hikeId -> controllers.openRouteFromSearch(HikeDetailRoute(hikeId), clearFocus) },
         onOpenPlace = { place -> controllers.openRouteFromSearch(place.toRoute(), clearFocus) },
+        onDropPin = { pin -> controllers.dropPin(pin.toRoute(), clearFocus) },
         onOpenCommunityPreview = { id -> controllers.openRouteFromSearch(CommunityTrailPreviewRoute(id), clearFocus) },
         onOpenRecording = {
             if (!currentIsRecordingActive && currentIsWalkActive) {

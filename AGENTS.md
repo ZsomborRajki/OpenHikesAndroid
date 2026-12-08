@@ -270,6 +270,8 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     its peek, then hides the sheet and floating chrome until the next tap or
     Back. The map credits and an activity under way stay, and the camera never
     moves.
+  - A **long press** on the home map drops a pin there and opens the same sheet
+    a searched place gets, without raising the sheet.
   - Location permission is requested when the hiker first taps My Location or
     starts an activity, never at launch.
 - **Deepest screen claims the map:** A map-claim coordinator gives camera/overlay

@@ -14,7 +14,8 @@ internal data class ShellMapCameraActions(
     val onCameraChanged: (MapCameraState) -> Unit = {},
     val onMapTap: (GeoCoordinate) -> Boolean = { false },
     val onCameraCommandHandled: (Long) -> Unit = {},
-    val onUserCameraGesture: () -> Unit = {}
+    val onUserCameraGesture: () -> Unit = {},
+    val onPinDropped: (coordinate: GeoCoordinate, name: String) -> Unit = { _, _ -> }
 )
 
 /**
