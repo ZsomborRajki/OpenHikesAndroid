@@ -4,7 +4,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.anchoredDraggable
 import androidx.compose.foundation.gestures.animateTo
 import androidx.compose.foundation.layout.Box
@@ -34,6 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -43,6 +49,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -62,6 +69,10 @@ private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
 /**
  * Persistent Material 3 Expressive 3-detent bottom sheet (`PEEK`, `HALF`, `EXPANDED`)
  * hosting the shared Navigation 3 content over the full-bleed map.
+ *
+ * Scrolling content moves the sheet before it scrolls itself, as Google Maps' sheet does: swiping
+ * up on a list raises the sheet to full height first and only then scrolls the list, and swiping
+ * down on a list already at its top lowers the sheet. See [SheetNestedScrollConnection].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -177,6 +188,10 @@ private fun MapBottomSheetSurface(
         positionalThreshold = { distance -> distance * DRAG_POSITIONAL_THRESHOLD },
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
     )
+    val currentFlingBehavior by rememberUpdatedState(flingBehavior)
+    val nestedScrollConnection = remember(draggableState) {
+        SheetNestedScrollConnection(state = draggableState, flingBehavior = { currentFlingBehavior })
+    }
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -186,6 +201,7 @@ private fun MapBottomSheetSurface(
             .fillMaxWidth()
             .height(sheetHeight)
             .offset { IntOffset(0, offsetProvider().roundToInt()) }
+            .nestedScroll(nestedScrollConnection)
             .anchoredDraggable(
                 state = draggableState,
                 orientation = Orientation.Vertical,
@@ -218,6 +234,65 @@ private fun MapBottomSheetSurface(
                 )
                 Box(modifier = Modifier.weight(1f)) { content() }
             }
+        }
+    }
+}
+
+/**
+ * Hands vertical scrolling in the sheet's content to the sheet first while it can still rise, and
+ * whatever the content leaves over afterwards, so lists inside the sheet raise and lower it.
+ *
+ * Only the hiker's own drags and flings move the sheet. A list scrolling itself (a fling coasting,
+ * an animated scroll) never does. Flings end on a detent through the sheet's [FlingBehavior], so a
+ * swipe that moved the sheet settles exactly as a drag on the sheet itself would.
+ */
+internal class SheetNestedScrollConnection(
+    private val state: AnchoredDraggableState<SheetDetent>,
+    private val flingBehavior: () -> FlingBehavior
+) : NestedScrollConnection {
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        val delta = available.y
+        return if (delta < 0f && source == NestedScrollSource.UserInput) {
+            Offset(x = 0f, y = state.dispatchRawDelta(delta))
+        } else {
+            Offset.Zero
+        }
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (source == NestedScrollSource.UserInput) {
+            Offset(x = 0f, y = state.dispatchRawDelta(available.y))
+        } else {
+            Offset.Zero
+        }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        val velocity = available.y
+        val offset = state.offset
+        val isBelowTop = !offset.isNaN() && offset > state.anchors.minPosition()
+        return if (velocity < 0f && isBelowTop) {
+            settle(velocity)
+            available
+        } else {
+            Velocity.Zero
+        }
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        settle(available.y)
+        return available
+    }
+
+    private suspend fun settle(velocity: Float) {
+        state.anchoredDrag {
+            val sheetScroll = object : ScrollScope {
+                override fun scrollBy(pixels: Float): Float {
+                    val before = state.requireOffset()
+                    dragTo(before + pixels)
+                    return state.requireOffset() - before
+                }
+            }
+            with(flingBehavior()) { sheetScroll.performFling(velocity) }
         }
     }
 }
