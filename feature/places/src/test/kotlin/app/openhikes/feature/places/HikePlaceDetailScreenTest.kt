@@ -1,7 +1,9 @@
 package app.openhikes.feature.places
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,7 +29,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class HikePlaceDetailScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
     fun ownPlaceShowsEditNoteAndRemoveWhileOmittingOsmLink() {
@@ -76,6 +78,58 @@ class HikePlaceDetailScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_REMOVE).performScrollTo().performClick()
         assertThat(removeClicked).isTrue()
+    }
+
+    @Test
+    fun editingUsesTheSharedHeaderWhoseArrowAndSystemBackBothCancelTheEdit() {
+        var cancelCount = 0
+        var saveCount = 0
+        var backCount = 0
+        val ownRow = TrailPlaceRow(
+            place = TrailPoint(
+                id = "own-1",
+                hikeId = HikeId("h1"),
+                coordinate = GeoCoordinate(47.7185, 12.8318),
+                name = "Boathouse",
+                symbol = TrailPlaceSymbol.SHELTER.rawValue
+            ),
+            anchor = TrailPlaceAnchor(distanceAlongRouteMeters = 250.0, offRouteMeters = 5.0)
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikePlaceDetailScreen(
+                    uiState = HikePlaceDetailUiState(row = ownRow, isLoaded = true, isEditing = true),
+                    onBack = { backCount++ },
+                    onShowOnMap = {},
+                    onShare = {},
+                    onStartEdit = {},
+                    onEditNameChange = {},
+                    onEditSymbolChange = {},
+                    onEditNoteChange = {},
+                    onSaveEdit = { saveCount++ },
+                    onCancelEdit = { cancelCount++ },
+                    onRequestRemove = {},
+                    onConfirmRemove = {},
+                    onCancelRemove = {},
+                    onDismissSaveRefusal = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Edit Place").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT_CANCEL, useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Cancel").performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SAVE).performClick()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+
+        composeRule.runOnIdle {
+            assertThat(cancelCount).isEqualTo(2)
+            assertThat(saveCount).isEqualTo(1)
+            assertThat(backCount).isEqualTo(0)
+        }
     }
 
     @Test

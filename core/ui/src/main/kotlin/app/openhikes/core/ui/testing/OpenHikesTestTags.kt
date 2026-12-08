@@ -283,6 +283,7 @@ object OpenHikesTestTags {
     const val HIKE_PLACE_NAME_FIELD = "hike-place-name-field"
     const val HIKE_PLACE_NOTE_FIELD = "hike-place-note-field"
     const val HIKE_PLACE_SAVE = "hike-place-save"
+    const val HIKE_PLACE_EDIT_CANCEL = "hike-place-edit-cancel"
     const val HIKE_PLACE_ADDER = "hike-place-adder"
     const val HIKE_PLACE_ADDER_TITLE = "hike-place-adder-title"
     const val HIKE_PLACE_ADDER_NAME = "hike-place-adder-name"

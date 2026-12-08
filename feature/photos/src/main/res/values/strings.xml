@@ -35,7 +35,6 @@
     <string name="photos_delete_failed">Couldn’t delete this photo right now.</string>
 
     <string name="photo_discovery_title">Photos of This Hike</string>
-    <string name="photo_discovery_done">Done</string>
     <string name="photo_discovery_add">Add</string>
     <string name="photo_discovery_add_count">Add %1$d</string>
     <string name="photo_discovery_add_label_compact">+ %1$d</string>

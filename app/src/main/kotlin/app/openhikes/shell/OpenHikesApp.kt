@@ -125,11 +125,14 @@ internal data class ShellWalkDialogCallbacks(
  * [chips] are the home shortcut chips. On compact windows the shell floats them over the map under
  * the search pill; on wide windows the home content shows them under its docked search field.
  * Either way the home content lists community trails while [HomeChipsState.browsesCommunity].
+ * [isSheetCoveringMapState] is whether the compact sheet is fully expanded over the map, stopping
+ * just beneath the floating chips, so the home content takes over the tip that explains one.
  */
 @Immutable
 data class ShellHomeScope(
     val searchQueryState: State<String>,
     val isSearchActiveState: State<Boolean>,
+    val isSheetCoveringMapState: State<Boolean>,
     val onSearchQueryChange: (String) -> Unit,
     val onClearSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,

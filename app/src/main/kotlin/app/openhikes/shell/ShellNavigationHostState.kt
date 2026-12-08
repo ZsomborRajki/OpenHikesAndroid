@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -288,9 +289,13 @@ internal fun rememberShellNavigationHost(
         onDismissAttributionDialog = onDismissAttributionDialog,
         onExitSearch = actions.exitSearch
     )
+    val isSheetCoveringMapState = remember(controllers, shellLayout) {
+        derivedStateOf { shellLayout == ShellLayout.BOTTOM_SHEET && controllers.sheetDetent == SheetDetent.EXPANDED }
+    }
     val homeScope = actions.toHomeScope(
         searchQueryState = searchQueryState,
         isSearchActiveState = controllers.isSearchActiveState,
+        isSheetCoveringMapState = isSheetCoveringMapState,
         showsInlineSearch = shellLayout == ShellLayout.SIDE_PANEL,
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch
@@ -308,12 +313,14 @@ internal fun rememberShellNavigationHost(
 private fun ShellNavActions.toHomeScope(
     searchQueryState: State<String>,
     isSearchActiveState: State<Boolean>,
+    isSheetCoveringMapState: State<Boolean>,
     showsInlineSearch: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit
 ): ShellHomeScope = ShellHomeScope(
     searchQueryState = searchQueryState,
     isSearchActiveState = isSearchActiveState,
+    isSheetCoveringMapState = isSheetCoveringMapState,
     onSearchQueryChange = onSearchQueryChange,
     onClearSearch = onClearSearch,
     onSearchFocusChanged = onSearchFocusChanged,

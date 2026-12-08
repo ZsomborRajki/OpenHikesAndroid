@@ -150,6 +150,22 @@ class HomeChipsJourneyTest {
     }
 
     @Test
+    fun offlineMapsChipLowersAFullyExpandedSheetSoCountriesCanBeTapped() {
+        assertShortcutOpensAtHalfSheetFromExpanded(
+            chipTag = OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP,
+            screenTag = OpenHikesTestTags.OFFLINE_MAPS_SCREEN
+        )
+    }
+
+    @Test
+    fun makeATrailChipLowersAFullyExpandedSheetSoRoutePointsCanBePlaced() {
+        assertShortcutOpensAtHalfSheetFromExpanded(
+            chipTag = OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON,
+            screenTag = OpenHikesTestTags.TRAIL_MAKER_SCREEN
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w800dp-h400dp-land")
     fun onWideWindowsTheChipsDockInTheSidePanelUnderTheSearchField() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false)).use { _ ->
@@ -172,6 +188,26 @@ class HomeChipsJourneyTest {
                 WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertIsSelected()
+        }
+    }
+
+    private fun assertShortcutOpensAtHalfSheetFromExpanded(chipTag: String, screenTag: String) {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(chipTag), WAIT_MILLIS)
+            composeRule.waitForIdle()
+            val halfSheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+            composeRule.waitForIdle()
+            val expandedSheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+            assertThat(expandedSheet.top.value).isLessThan(halfSheet.top.value)
+
+            // Both screens are used by tapping the map, so they must not open over a covered map.
+            composeRule.onNodeWithTag(chipTag).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(screenTag), WAIT_MILLIS)
+            composeRule.waitForIdle()
+            val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+            assertThat(sheet.top.value).isWithin(1f).of(halfSheet.top.value)
         }
     }
 

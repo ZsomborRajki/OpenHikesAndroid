@@ -23,4 +23,15 @@ object HomeChipTips {
         FirstRunTip.COMMUNITY_TAB -> dueMainTip.takeIf { isCommunityChipOffered }
         else -> null
     }
+
+    /**
+     * Whether the tip is shown at the top of the home sheet instead of over the map: always in the
+     * side panel, whose chips sit inside it, and on compact windows while the fully expanded sheet
+     * covers the map, since that sheet stops directly beneath the floating chips.
+     *
+     * [MapTipPlacement.resolve] offers the tip over the map only when neither holds, so a due tip
+     * never vanishes just because the sheet was raised, and is never shown twice.
+     */
+    fun showsInSheet(chipsDockInSidePanel: Boolean, isSheetCoveringMap: Boolean): Boolean =
+        chipsDockInSidePanel || isSheetCoveringMap
 }

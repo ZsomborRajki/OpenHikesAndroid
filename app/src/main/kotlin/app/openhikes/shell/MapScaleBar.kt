@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -53,12 +54,17 @@ internal const val MAP_SCALE_BAR_LINGER_MILLIS = 1_500L
 /** Zoom is compared in hundredths of a level, so float noise while panning does not count. */
 private const val ZOOM_STEPS_PER_LEVEL = 100
 private val ScaleBarCorner = 8.dp
+private val ScaleBarHorizontalPadding = 8.dp
+private val ScaleBarVerticalPadding = 4.dp
 private val ScaleBarLineHeight = 6.dp
 private val ScaleBarStroke = 1.5.dp
 
 /**
  * Scale bar that appears while the hiker zooms the map and fades out shortly after, the way it
  * does in Google Maps, so it informs a zoom without costing map the rest of the time.
+ *
+ * The round distance is chosen for the room the slot is given, not only the bar's usual width, so
+ * on a narrow map beside the side panel the label still matches the line that is drawn.
  *
  * Isolated leaf: it alone collects [readingFlow], which changes on every camera frame, so zooming
  * and panning never recompose the map chrome around it.
@@ -82,18 +88,24 @@ internal fun MapScaleBarSlot(
                 isZooming = false
             }
     }
-    val bar = MapScaleBarPolicy.resolve(reading.metersPerDp, SCALE_BAR_MAX_WIDTH_DP, distanceUnit)
     // Keeps the last bar on screen while it fades, even if the scale has become unknown.
     var lastBar by remember { mutableStateOf<MapScaleBar?>(null) }
-    if (bar != null) lastBar = bar
+    BoxWithConstraints(modifier = modifier) {
+        val lineRoomDp = if (constraints.hasBoundedWidth) {
+            (maxWidth - ScaleBarHorizontalPadding * 2).value.toDouble()
+        } else {
+            SCALE_BAR_MAX_WIDTH_DP
+        }
+        val bar = MapScaleBarPolicy.resolve(
+            metersPerDp = reading.metersPerDp,
+            maxWidthDp = minOf(SCALE_BAR_MAX_WIDTH_DP, lineRoomDp),
+            unit = distanceUnit
+        )
+        if (bar != null) lastBar = bar
 
-    AnimatedVisibility(
-        visible = isZooming && bar != null,
-        enter = fadeIn(),
-        exit = fadeOut(),
-        modifier = modifier
-    ) {
-        lastBar?.let { shownBar -> MapScaleBarIndicator(bar = shownBar) }
+        AnimatedVisibility(visible = isZooming && bar != null, enter = fadeIn(), exit = fadeOut()) {
+            lastBar?.let { shownBar -> MapScaleBarIndicator(bar = shownBar) }
+        }
     }
 }
 
@@ -114,7 +126,9 @@ internal fun MapScaleBarIndicator(bar: MapScaleBar, modifier: Modifier = Modifie
             .testTag(OpenHikesTestTags.MAP_SCALE_BAR)
             .semantics(mergeDescendants = true) { contentDescription = description }
     ) {
-        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = ScaleBarHorizontalPadding, vertical = ScaleBarVerticalPadding)
+        ) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,

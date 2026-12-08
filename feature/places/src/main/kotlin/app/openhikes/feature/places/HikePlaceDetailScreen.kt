@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,6 +43,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberDisplayName
@@ -431,6 +433,8 @@ private fun HikePlaceEditContent(
         stringResource(app.openhikes.core.ui.R.string.place_unnamed_fallback)
     }
 
+    // System back leaves the edit the way the header's arrow does, rather than closing the place.
+    BackHandler(onBack = onCancel)
     Column(modifier = Modifier.fillMaxSize()) {
         HikePlaceEditTopBar(onCancel = onCancel, onSave = onSave)
         Column(
@@ -473,29 +477,23 @@ private fun HikePlaceEditContent(
     }
 }
 
+/**
+ * Editing a place is a step with its own outcome, so it leaves by a Back arrow, still announced as
+ * *Cancel* because it discards the edit, with *Save* at the trailing edge, as on the new-place form.
+ */
 @Composable
 private fun HikePlaceEditTopBar(onCancel: () -> Unit, onSave: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+    SheetHeader(
+        title = stringResource(R.string.places_screen_title_edit_place),
+        navigation = SheetHeaderNavigation.BACK,
+        onNavigate = onCancel,
+        navigationTestTag = OpenHikesTestTags.HIKE_PLACE_EDIT_CANCEL,
+        navigationDescription = stringResource(R.string.places_action_cancel)
     ) {
-        TextButton(
-            onClick = onCancel,
-            modifier = Modifier.defaultMinSize(minHeight = PlaceRowMinHeight)
-        ) {
-            Text(text = stringResource(R.string.places_action_cancel))
-        }
-        Text(
-            text = stringResource(R.string.places_screen_title_edit_place),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
         Button(
             onClick = onSave,
             modifier = Modifier
+                .padding(end = SheetHeaderFilledActionEndPadding)
                 .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_SAVE)
         ) {
