@@ -13,11 +13,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.DistanceUnit
@@ -37,9 +37,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
 import org.maplibre.compose.camera.CameraAnimation
-import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraPosition
-import org.maplibre.compose.camera.CameraUpdate
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.interaction.ClickResult
 import org.maplibre.compose.interaction.MapInteractions
@@ -53,6 +51,7 @@ import org.maplibre.compose.resource.MapConnectivity
 import org.maplibre.compose.sources.rememberRasterTileSource
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.compose.util.DpPadding
+import org.maplibre.compose.util.toDpPadding
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
 
@@ -153,7 +152,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
-        hikerTrackingModeState: StateFlow<HikerTrackingMode>
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+        cameraFocusPadding: PaddingValues
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
@@ -192,6 +192,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             allowRemoteRequests = allowRemoteRequests,
             hikerPositionState = hikerPositionState,
             hikerTrackingModeState = hikerTrackingModeState,
+            cameraFocusPadding = cameraFocusPadding,
             onRemoteStyleLoaded = { hasLoadedRemoteStyle = true },
             interactions = { currentInteractions },
             onCameraCommandHandled = onCameraCommandHandled
@@ -401,6 +402,7 @@ private fun BindTrailMapEffects(
     allowRemoteRequests: Boolean,
     hikerPositionState: StateFlow<HikerPosition?>,
     hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+    cameraFocusPadding: PaddingValues,
     onRemoteStyleLoaded: () -> Unit,
     interactions: () -> MapInteractionEvents,
     onCameraCommandHandled: (Long) -> Unit
@@ -408,11 +410,15 @@ private fun BindTrailMapEffects(
     val currentAllowRemote by rememberUpdatedState(allowRemoteRequests)
     val currentOnRemoteStyleLoaded by rememberUpdatedState(onRemoteStyleLoaded)
     val currentInteractions by rememberUpdatedState(interactions)
+    // Read when a move starts rather than captured with the command, because the sheet usually
+    // settles at its new height in the same frame a route asks to be framed.
+    val focusPadding = rememberUpdatedState(cameraFocusPadding.toDpPadding(LocalLayoutDirection.current))
 
     HikerTrackingEffect(
         mapState = mapState,
         hikerPositionState = hikerPositionState,
         hikerTrackingModeState = hikerTrackingModeState,
+        focusPaddingState = focusPadding,
         onUserCameraGesture = { currentInteractions().onUserCameraGesture() }
     )
 
@@ -435,45 +441,27 @@ private fun BindTrailMapEffects(
 
     LaunchedEffect(cameraCommand?.id) {
         val command = cameraCommand ?: return@LaunchedEffect
-        executeCameraCommand(mapState, command)
+        executeCameraCommand(mapState, command, focusPadding.value)
         onCameraCommandHandled(command.id)
     }
 }
 
-private suspend fun executeCameraCommand(mapState: MapState, command: MapCameraCommand) {
-    if (command is MapCameraCommand.FitBounds) {
-        if (command.bounds.isSinglePoint) {
-            val center = command.bounds.center
-            mapState.animateCamera(
-                update = CameraUpdate(
-                    center = Position(longitude = center.longitude, latitude = center.latitude),
-                    zoom = FIT_SINGLE_POINT_ZOOM
-                ),
-                animation = CameraAnimation.Ease.Standard
-            )
-        } else {
-            mapState.fitCameraToBounds(
-                boundingBox = BoundingBox(
-                    west = command.bounds.westLon,
-                    south = command.bounds.southLat,
-                    east = command.bounds.eastLon,
-                    north = command.bounds.northLat
-                ),
-                fit = CameraFit(
-                    fitPadding = DpPadding(
-                        left = FIT_BOUNDS_PADDING_DP.dp,
-                        top = FIT_BOUNDS_PADDING_DP.dp,
-                        right = FIT_BOUNDS_PADDING_DP.dp,
-                        bottom = FIT_BOUNDS_PADDING_DP.dp
-                    )
-                )
-            )
-        }
+private suspend fun executeCameraCommand(mapState: MapState, command: MapCameraCommand, focusPadding: DpPadding) {
+    if (command is MapCameraCommand.FitBounds && !command.bounds.isSinglePoint) {
+        mapState.fitCameraToBounds(
+            boundingBox = BoundingBox(
+                west = command.bounds.westLon,
+                south = command.bounds.southLat,
+                east = command.bounds.eastLon,
+                north = command.bounds.northLat
+            ),
+            fit = fitInsideFocus(focusPadding)
+        )
         return
     }
 
     mapState.animateCamera(
-        update = command.toCameraUpdate(mapState.cameraPosition),
+        update = command.toCameraUpdate(mapState.cameraPosition, focusPadding),
         animation = CameraAnimation.Ease.Standard
     )
 }
@@ -489,8 +477,6 @@ private const val WAYMARKED_TILE_SIZE = 256
 private const val WAYMARKED_MIN_ZOOM = 0
 private const val WAYMARKED_MAX_ZOOM = 18
 private const val HIKING_ROUTES_OPACITY = 0.85f
-private const val FIT_BOUNDS_PADDING_DP = 32
-private const val FIT_SINGLE_POINT_ZOOM = 14.0
 
 private const val FULL_CIRCLE_DEGREES = 360.0
 private const val MIN_LATITUDE = -90.0
@@ -541,27 +527,4 @@ private fun normalizeLongitude(longitude: Double): Double {
     if (lon < 0.0) lon += FULL_CIRCLE_DEGREES
     lon += MIN_LONGITUDE
     return lon.coerceIn(MIN_LONGITUDE, MAX_LONGITUDE)
-}
-
-private fun MapCameraCommand.toCameraUpdate(current: CameraPosition): CameraUpdate = when (this) {
-    is MapCameraCommand.MoveTo -> CameraUpdate(
-        center = Position(longitude = center.longitude, latitude = center.latitude),
-        zoom = (zoom ?: current.zoom).coerceIn(MapCameraState.MIN_ZOOM, MapCameraState.MAX_ZOOM),
-        bearing = bearing ?: current.bearing,
-        pitch = pitch ?: current.pitch
-    )
-
-    is MapCameraCommand.FitBounds -> CameraUpdate(
-        center = Position(longitude = bounds.center.longitude, latitude = bounds.center.latitude)
-    )
-
-    is MapCameraCommand.ZoomIn -> CameraUpdate(
-        zoom = (current.zoom + delta).coerceIn(MapCameraState.MIN_ZOOM, MapCameraState.MAX_ZOOM)
-    )
-
-    is MapCameraCommand.ZoomOut -> CameraUpdate(
-        zoom = (current.zoom - delta).coerceIn(MapCameraState.MIN_ZOOM, MapCameraState.MAX_ZOOM)
-    )
-
-    is MapCameraCommand.ResetNorth -> CameraUpdate(bearing = 0.0, pitch = 0.0)
 }

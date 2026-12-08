@@ -258,7 +258,8 @@ private object TipScreenshotPreviewMapRenderer : TrailMapRenderer {
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
-        hikerTrackingModeState: StateFlow<HikerTrackingMode>
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+        cameraFocusPadding: PaddingValues
     ) {
         Box(
             modifier = modifier

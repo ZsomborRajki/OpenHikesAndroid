@@ -53,11 +53,16 @@ private val SheetBelowSearchGap = 8.dp
  * Layout measurements shared by the map viewport and the chrome around it. [topChromeInset] is
  * the height of the top search bar and the home chips when they are showing, and
  * [sheetExpandedTop] is where the fully expanded sheet stops so both stay usable above it.
+ *
+ * [viewportPadding] covers what hides the map for good: the top chrome, the side panel, and the
+ * peeking sheet. [cameraFocusPadding] is the rest of a sheet raised above its peek, which camera
+ * moves that frame something keep clear but the viewport does not; see [TrailMapHost].
  */
 @Immutable
 private data class ViewportChromeMetrics(
     val sidePanelEdge: Dp,
     val viewportPadding: PaddingValues,
+    val cameraFocusPadding: PaddingValues,
     val topChromeInset: Dp,
     val sheetExpandedTop: Dp
 )
@@ -206,6 +211,7 @@ private fun ShellMapLayer(
         pendingCameraCommand = pendingCameraCommand,
         overlayState = chromeUiState.overlayState,
         viewportPadding = metrics.viewportPadding,
+        cameraFocusPadding = metrics.cameraFocusPadding,
         cameraActions = cameraActions,
         routeHighlightState = routeHighlightState,
         mapOverlays = mapOverlays,
@@ -285,6 +291,7 @@ private fun ShellTrailMap(
     pendingCameraCommand: MapCameraCommand?,
     overlayState: MapOverlayState,
     viewportPadding: PaddingValues,
+    cameraFocusPadding: PaddingValues,
     cameraActions: ShellMapCameraActions,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
@@ -317,7 +324,8 @@ private fun ShellTrailMap(
         communityOverlayState = mapOverlays.communityOverlayState,
         communityHandlerProvider = mapOverlays.communityHandlerProvider,
         hikerPositionState = mapOverlays.hikerPositionState,
-        hikerTrackingModeState = mapOverlays.hikerTrackingModeState
+        hikerTrackingModeState = mapOverlays.hikerTrackingModeState,
+        cameraFocusPadding = cameraFocusPadding
     )
 }
 
@@ -370,23 +378,60 @@ private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
     val effectivePanelEdge = (measuredPanelEdge ?: calculatedPanelEdge).coerceAtMost(availableWidth)
 
     val viewportTop = safeTop + topChromeInset
-    val viewportPadding = if (shellLayout == ShellLayout.SIDE_PANEL) {
-        PaddingValues(start = effectivePanelEdge, top = viewportTop, end = safeEnd, bottom = safeBottom)
+    val sheetInsets = if (shellLayout == ShellLayout.SIDE_PANEL) {
+        SheetCameraInsets(viewportBottom = safeBottom, focusBottom = 0.dp)
     } else {
-        val peekBottom = SheetPeekViewportInset + safeBottom
-        val bottomInset = if (navHostState.isCenterPlacementActive && navHostState.sheetDetent != SheetDetent.PEEK) {
-            (availableHeight * (1f - SHEET_HALF_SCREEN_TOP_FRACTION)).coerceAtLeast(peekBottom)
-        } else {
-            peekBottom
-        }
-        PaddingValues(start = safeStart, top = viewportTop, end = safeEnd, bottom = bottomInset)
+        sheetCameraInsets(
+            sheetDetent = navHostState.sheetDetent,
+            isCenterPlacementActive = navHostState.isCenterPlacementActive,
+            peekBottom = SheetPeekViewportInset + safeBottom,
+            halfBottom = availableHeight * (1f - SHEET_HALF_SCREEN_TOP_FRACTION)
+        )
+    }
+    val viewportPadding = if (shellLayout == ShellLayout.SIDE_PANEL) {
+        PaddingValues(start = effectivePanelEdge, top = viewportTop, end = safeEnd, bottom = sheetInsets.viewportBottom)
+    } else {
+        PaddingValues(start = safeStart, top = viewportTop, end = safeEnd, bottom = sheetInsets.viewportBottom)
     }
     return ViewportChromeMetrics(
         sidePanelEdge = effectivePanelEdge,
         viewportPadding = viewportPadding,
+        cameraFocusPadding = PaddingValues(bottom = sheetInsets.focusBottom),
         topChromeInset = topChromeInset,
         sheetExpandedTop = if (topChromeInset > 0.dp) viewportTop + SheetBelowSearchGap else SheetTopSafeMargin
     )
+}
+
+/**
+ * How much of the map's bottom edge the compact sheet hides, split into what the viewport always
+ * leaves out ([viewportBottom]) and what camera moves framing something also keep clear
+ * ([focusBottom]).
+ */
+@Immutable
+internal data class SheetCameraInsets(val viewportBottom: Dp, val focusBottom: Dp)
+
+/**
+ * The viewport always leaves out the peeking sheet, so dragging the sheet never shifts a map the
+ * hiker is browsing. Above its peek the sheet is framed around instead: centering on the hiker,
+ * fitting a hike, or framing a place keeps the half-height sheet clear, so what was asked for lands
+ * in the part of the map still showing. The fully expanded sheet counts as half height, the map
+ * the hiker will see when they lower it.
+ *
+ * Placing a place pins its marker to the center of the viewport itself, so while that screen holds
+ * the sheet up the viewport stops at the half sheet and moves need no extra room.
+ */
+internal fun sheetCameraInsets(
+    sheetDetent: SheetDetent,
+    isCenterPlacementActive: Boolean,
+    peekBottom: Dp,
+    halfBottom: Dp
+): SheetCameraInsets {
+    val raisedBottom = halfBottom.coerceAtLeast(peekBottom)
+    return when {
+        sheetDetent == SheetDetent.PEEK -> SheetCameraInsets(viewportBottom = peekBottom, focusBottom = 0.dp)
+        isCenterPlacementActive -> SheetCameraInsets(viewportBottom = raisedBottom, focusBottom = 0.dp)
+        else -> SheetCameraInsets(viewportBottom = peekBottom, focusBottom = raisedBottom - peekBottom)
+    }
 }
 
 @Composable
