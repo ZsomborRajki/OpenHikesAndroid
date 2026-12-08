@@ -11,7 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -76,6 +79,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val trailPhotosOverlayFlow = MutableStateFlow<MapTrailPhotosOverlay?>(null)
     private val communityOverlayFlow = MutableStateFlow<MapCommunityOverlay?>(null)
     private val viewportPaddingFlow = MutableStateFlow<PaddingValues?>(null)
+    private val cameraFocusPaddingFlow = MutableStateFlow<PaddingValues?>(null)
+    private val commandFocusPaddingsFlow = MutableStateFlow<Map<Long, PaddingValues>>(emptyMap())
     private val handledCommandsFlow = MutableStateFlow<List<MapCameraCommand>>(emptyList())
     private val hikerPositionFlow = MutableStateFlow<HikerPosition?>(null)
     private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
@@ -91,6 +96,12 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     val lastTrailPhotosOverlay: StateFlow<MapTrailPhotosOverlay?> = trailPhotosOverlayFlow.asStateFlow()
     val lastCommunityOverlay: StateFlow<MapCommunityOverlay?> = communityOverlayFlow.asStateFlow()
     val lastViewportPadding: StateFlow<PaddingValues?> = viewportPaddingFlow.asStateFlow()
+
+    /** The extra room camera moves were last asked to keep clear, beyond [lastViewportPadding]. */
+    val lastCameraFocusPadding: StateFlow<PaddingValues?> = cameraFocusPaddingFlow.asStateFlow()
+
+    /** The focus padding each handled camera command was applied with, by command id. */
+    val commandFocusPaddings: StateFlow<Map<Long, PaddingValues>> = commandFocusPaddingsFlow.asStateFlow()
     val handledCommands: StateFlow<List<MapCameraCommand>> = handledCommandsFlow.asStateFlow()
     val lastHikerPosition: StateFlow<HikerPosition?> = hikerPositionFlow.asStateFlow()
     val lastHikerTrackingMode: StateFlow<HikerTrackingMode> = hikerTrackingModeFlow.asStateFlow()
@@ -229,7 +240,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
-        hikerTrackingModeState: StateFlow<HikerTrackingMode>
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+        cameraFocusPadding: PaddingValues
     ) {
         latestOnMapTap = interactions.onMapTap
         latestOnCameraChanged = interactions.onCameraChanged
@@ -240,9 +252,12 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestTrailPhotosHandlerProvider = trailPhotosHandlerProvider
         latestCommunityHandlerProvider = communityHandlerProvider
 
+        val focusPadding = rememberUpdatedState(cameraFocusPadding)
+        LaunchedEffect(cameraFocusPadding) { cameraFocusPaddingFlow.value = cameraFocusPadding }
         ObserveOverlayFlows(
             cameraState = cameraState,
             cameraCommand = cameraCommand,
+            focusPadding = focusPadding,
             overlayState = overlayState,
             viewportPadding = viewportPadding,
             interactions = interactions,
@@ -258,7 +273,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         )
         ObserveHikerTracking(
             hikerPositionState = hikerPositionState,
-            hikerTrackingModeState = hikerTrackingModeState
+            hikerTrackingModeState = hikerTrackingModeState,
+            focusPadding = focusPadding
         )
 
         FakeOverlaySurface(
@@ -279,19 +295,25 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     /**
      * Mirrors the production renderer's tracking: records the dot and, while a tracking mode is
-     * active, moves the fake camera with the same [MyLocationPolicy.cameraTarget] rules. Like the
-     * production renderer it collects only while the screen is started.
+     * active, moves the fake camera with the same [MyLocationPolicy.cameraTarget] rules, again when
+     * the focus padding changes. Like the production renderer it collects only while the screen is
+     * started.
      */
     @Composable
     private fun ObserveHikerTracking(
         hikerPositionState: StateFlow<HikerPosition?>,
-        hikerTrackingModeState: StateFlow<HikerTrackingMode>
+        hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+        focusPadding: State<PaddingValues>
     ) {
         val lifecycle = LocalLifecycleOwner.current.lifecycle
-        LaunchedEffect(hikerPositionState, hikerTrackingModeState, lifecycle) {
+        LaunchedEffect(hikerPositionState, hikerTrackingModeState, focusPadding, lifecycle) {
             var lastAppliedMode = HikerTrackingMode.FREE
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(hikerTrackingModeState, hikerPositionState) { mode, position -> mode to position }
+                combine(
+                    hikerTrackingModeState,
+                    hikerPositionState,
+                    snapshotFlow { focusPadding.value }
+                ) { mode, position, _ -> mode to position }
                     .collect { (mode, position) ->
                         hikerTrackingModeFlow.value = mode
                         hikerPositionFlow.value = position
@@ -379,6 +401,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private fun ObserveOverlayFlows(
         cameraState: MapCameraState,
         cameraCommand: MapCameraCommand?,
+        focusPadding: State<PaddingValues>,
         overlayState: MapOverlayState,
         viewportPadding: PaddingValues,
         interactions: MapInteractionEvents,
@@ -421,6 +444,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             val nextCamera = applyCommand(cameraStateFlow.value, command)
             cameraStateFlow.value = nextCamera
             handledCommandsFlow.value = handledCommandsFlow.value + command
+            commandFocusPaddingsFlow.value = commandFocusPaddingsFlow.value + (command.id to focusPadding.value)
             interactions.onCameraChanged(nextCamera)
             onCameraCommandHandled(command.id)
         }

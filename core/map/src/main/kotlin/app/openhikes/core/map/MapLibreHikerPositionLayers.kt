@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -27,6 +28,7 @@ import org.maplibre.compose.layers.LocationIndicatorDefaults
 import org.maplibre.compose.layers.LocationIndicatorLayer
 import org.maplibre.compose.map.MapState
 import org.maplibre.compose.style.TransitionOptions
+import org.maplibre.compose.util.DpPadding
 import org.maplibre.compose.util.MaplibreComposable
 import org.maplibre.spatialk.geojson.Position
 import org.maplibre.spatialk.units.Bearing
@@ -69,6 +71,10 @@ internal fun HikerPositionLayers(hikerPositionState: StateFlow<HikerPosition?>) 
  * background, so collecting for as long as it is composed would keep the GPS and compass
  * listeners registered after the hiker leaves the app.
  *
+ * Each move keeps [focusPaddingState] clear, so the hiker stays in view above a raised sheet. A
+ * change to it (the sheet settling at another height) re-centers the camera while following, and
+ * does nothing while the camera is free.
+ *
  * Moves are keyed on [MyLocationPolicy.cameraSubject], so a compass tick restarts the camera only
  * while heading-up, and a move counts as applied only once its animation finishes. A first move
  * cut short by the next fix therefore keeps its one-off zoom-in (or return to north-up) for the
@@ -80,6 +86,7 @@ internal fun HikerTrackingEffect(
     mapState: MapState,
     hikerPositionState: StateFlow<HikerPosition?>,
     hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+    focusPaddingState: State<DpPadding>,
     onUserCameraGesture: () -> Unit
 ) {
     val currentOnUserCameraGesture by rememberUpdatedState(onUserCameraGesture)
@@ -92,14 +99,18 @@ internal fun HikerTrackingEffect(
             .collect { currentOnUserCameraGesture() }
     }
 
-    LaunchedEffect(mapState, hikerPositionState, hikerTrackingModeState, lifecycle) {
+    LaunchedEffect(mapState, hikerPositionState, hikerTrackingModeState, focusPaddingState, lifecycle) {
         var lastAppliedMode = HikerTrackingMode.FREE
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            combine(hikerTrackingModeState, hikerPositionState) { mode, position ->
-                mode to position?.let { MyLocationPolicy.cameraSubject(mode, it) }
+            combine(
+                hikerTrackingModeState,
+                hikerPositionState,
+                snapshotFlow { focusPaddingState.value }
+            ) { mode, position, focusPadding ->
+                TrackingMove(mode, position?.let { MyLocationPolicy.cameraSubject(mode, it) }, focusPadding)
             }
                 .distinctUntilChanged()
-                .collectLatest { (mode, subject) ->
+                .collectLatest { (mode, subject, focusPadding) ->
                     if (mode == HikerTrackingMode.FREE) lastAppliedMode = HikerTrackingMode.FREE
                     val target = subject?.let {
                         MyLocationPolicy.cameraTarget(
@@ -110,17 +121,23 @@ internal fun HikerTrackingEffect(
                         )
                     } ?: return@collectLatest
                     if (mode == HikerTrackingMode.FOLLOW_HEADING) lastAppliedMode = mode
-                    mapState.animateCamera(update = target.toCameraUpdate(), animation = CameraAnimation.Ease.Standard)
+                    mapState.animateCamera(
+                        update = target.toCameraUpdate(focusPadding),
+                        animation = CameraAnimation.Ease.Standard
+                    )
                     lastAppliedMode = mode
                 }
         }
     }
 }
 
-private fun HikerCameraTarget.toCameraUpdate(): CameraUpdate = CameraUpdate(
+private data class TrackingMove(val mode: HikerTrackingMode, val subject: HikerPosition?, val focusPadding: DpPadding)
+
+private fun HikerCameraTarget.toCameraUpdate(focusPadding: DpPadding): CameraUpdate = CameraUpdate(
     center = Position(longitude = center.longitude, latitude = center.latitude),
     zoom = zoom?.coerceIn(MapCameraState.MIN_ZOOM, MapCameraState.MAX_ZOOM),
-    bearing = bearing
+    bearing = bearing,
+    padding = focusPadding
 )
 
 private val HikerDotColor = Color(0xFF1A73E8)

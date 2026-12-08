@@ -112,7 +112,8 @@ private fun ShellPreviewHost(
                 communityOverlayState: StateFlow<app.openhikes.core.map.MapCommunityOverlay?>,
                 communityHandlerProvider: () -> app.openhikes.core.map.CommunityMapInteractionHandler?,
                 hikerPositionState: StateFlow<HikerPosition?>,
-                hikerTrackingModeState: StateFlow<HikerTrackingMode>
+                hikerTrackingModeState: StateFlow<HikerTrackingMode>,
+                cameraFocusPadding: PaddingValues
             ) {
                 Box(
                     modifier = modifier

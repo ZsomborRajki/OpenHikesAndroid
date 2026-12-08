@@ -11,6 +11,12 @@ import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Single public map surface entry point hosted permanently underneath adaptive sheets/panels.
+ *
+ * [viewportPadding] is the part of the map that chrome covers for good: the top search bar, a docked
+ * side panel, the peeking sheet. [cameraFocusPadding] is extra room that only camera moves framing
+ * something keep clear, such as a bottom sheet raised above its peek height. Camera commands and
+ * following the hiker apply it with each move instead of to the viewport, so raising or lowering
+ * the sheet never shifts a map the hiker is just browsing.
  */
 @Composable
 fun TrailMapHost(
@@ -36,7 +42,8 @@ fun TrailMapHost(
     communityOverlayState: StateFlow<MapCommunityOverlay?> = remember { MutableStateFlow(null) },
     communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null },
     hikerPositionState: StateFlow<HikerPosition?> = remember { MutableStateFlow(null) },
-    hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) }
+    hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) },
+    cameraFocusPadding: PaddingValues = NoCameraFocusPadding
 ) {
     renderer.Render(
         cameraState = cameraState,
@@ -60,6 +67,7 @@ fun TrailMapHost(
         communityOverlayState = communityOverlayState,
         communityHandlerProvider = communityHandlerProvider,
         hikerPositionState = hikerPositionState,
-        hikerTrackingModeState = hikerTrackingModeState
+        hikerTrackingModeState = hikerTrackingModeState,
+        cameraFocusPadding = cameraFocusPadding
     )
 }
