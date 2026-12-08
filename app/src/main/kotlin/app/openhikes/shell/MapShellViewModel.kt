@@ -990,11 +990,11 @@ class MapShellViewModel internal constructor(
 
     /**
      * The hiker dropped a pin by long-pressing the map. Like any hand on the map it stops the camera
-     * following them, which would carry the pinned spot away, and the weather follows the pin like
-     * a searched place.
+     * following them and spends the launch glide so a late fix cannot carry the pinned spot away,
+     * and the weather follows the pin like a searched place.
      */
     fun onPinDropped(coordinate: GeoCoordinate, name: String) {
-        myLocationCoordinator.onUserCameraGesture()
+        onUserCameraGesture()
         weatherRepository.focusOnPlace(coordinate = coordinate, name = name)
     }
 

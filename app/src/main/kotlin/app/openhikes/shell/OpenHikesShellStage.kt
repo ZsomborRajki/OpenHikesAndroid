@@ -115,13 +115,7 @@ internal fun OpenHikesShellStage(
     // Updated during composition, so a bar disposed by this same recomposition reads the new state.
     val isHomeCoveredByRoute by rememberUpdatedState(navHostState.coversHome)
     val showTopSearch = shellLayout.showsTopSearch(navHostState)
-    val topChromeInset = if (showTopSearch) topSearchExtent + homeChipsExtent else 0.dp
     val bareMapTaps = rememberBareMapTaps(shellLayout, navHostState, cameraActions)
-    val chromeHidden = bareMapTaps.isChromeHidden
-    // A place's sheet keeps the home screen's map inset although the search bar leaves: dropping
-    // the inset would shift the map, and a pin dropped with a long press would leave the finger.
-    val holdsHomeInset = shellLayout == ShellLayout.BOTTOM_SHEET && navHostState.isPlaceOnTop
-    val viewportTopInset = if (holdsHomeInset) topSearchExtent + homeChipsExtent else topChromeInset
     SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
     BoxWithConstraints(
@@ -131,13 +125,8 @@ internal fun OpenHikesShellStage(
             .testTag(OpenHikesTestTags.APP_ROOT)
     ) {
         var measuredPanelEdge by remember(maxWidth, shellLayout) { mutableStateOf<Dp?>(null) }
-        val metrics = rememberViewportChromeMetrics(
-            shellLayout = shellLayout,
-            navHostState = navHostState,
-            measuredPanelEdge = measuredPanelEdge,
-            topChromeInset = topChromeInset,
-            viewportTopInset = viewportTopInset
-        )
+        val homeTopInset = topSearchExtent + homeChipsExtent
+        val metrics = rememberViewportChromeMetrics(shellLayout, navHostState, measuredPanelEdge, homeTopInset)
 
         ShellMapLayer(
             trailMapRenderer = trailMapRenderer,
@@ -158,14 +147,14 @@ internal fun OpenHikesShellStage(
         AdaptiveChromeHost(
             shellLayout = shellLayout,
             navHostState = navHostState,
-            isSheetHidden = chromeHidden,
+            isSheetHidden = bareMapTaps.isChromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
             onSheetTopOffsetChange = { sheetTopOffsetProvider = it },
             onPanelEdgeChanged = { measuredPanelEdge = it }
         )
         if (showTopSearch) {
             SlidingHomeTopChrome(
-                isVisible = !chromeHidden,
+                isVisible = !bareMapTaps.isChromeHidden,
                 navHostState = navHostState,
                 topSearch = topSearch,
                 isCoveredByRoute = { isHomeCoveredByRoute },
@@ -476,8 +465,7 @@ private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
     shellLayout: ShellLayout,
     navHostState: ShellNavigationHostState,
     measuredPanelEdge: Dp?,
-    topChromeInset: Dp,
-    viewportTopInset: Dp
+    homeTopInset: Dp
 ): ViewportChromeMetrics {
     val availableWidth = maxWidth
     val availableHeight = maxHeight
@@ -492,7 +480,11 @@ private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
     val calculatedPanelEdge = safeStart + SidePanelOuterPadding + calculateSidePanelWidth(panelAvailableWidth)
     val effectivePanelEdge = (measuredPanelEdge ?: calculatedPanelEdge).coerceAtMost(availableWidth)
 
-    val viewportTop = safeTop + viewportTopInset
+    val topChromeInset = if (shellLayout.showsTopSearch(navHostState)) homeTopInset else 0.dp
+    // A place's sheet keeps the home screen's map inset although the search bar leaves: dropping
+    // the inset would shift the map, and a pin dropped with a long press would leave the finger.
+    val holdsHomeInset = shellLayout == ShellLayout.BOTTOM_SHEET && navHostState.isPlaceOnTop
+    val viewportTop = safeTop + if (holdsHomeInset) homeTopInset else topChromeInset
     val sheetInsets = if (shellLayout == ShellLayout.SIDE_PANEL) {
         SheetCameraInsets(viewportBottom = safeBottom, focusBottom = 0.dp)
     } else {
@@ -508,18 +500,13 @@ private fun BoxWithConstraintsScope.rememberViewportChromeMetrics(
     } else {
         PaddingValues(start = safeStart, top = viewportTop, end = safeEnd, bottom = sheetInsets.viewportBottom)
     }
+    val expandedTop = if (topChromeInset > 0.dp) safeTop + topChromeInset + SheetBelowSearchGap else SheetTopSafeMargin
     return ViewportChromeMetrics(
         sidePanelEdge = effectivePanelEdge,
         viewportPadding = viewportPadding,
         cameraFocusPadding = PaddingValues(bottom = sheetInsets.focusBottom),
         topChromeInset = topChromeInset,
-        sheetExpandedTop = if (topChromeInset >
-            0.dp
-        ) {
-            safeTop + topChromeInset + SheetBelowSearchGap
-        } else {
-            SheetTopSafeMargin
-        }
+        sheetExpandedTop = expandedTop
     )
 }
 

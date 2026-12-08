@@ -85,6 +85,7 @@ internal fun MapPlaceSuggestion.toRoute(): SearchedPlaceRoute = SearchedPlaceRou
  * the hiker is looking at the very spot they pressed, and raising the sheet could cover it.
  */
 internal fun ShellNavControllers.dropPin(route: OpenHikesRoute, clearFocus: () -> Unit) {
+    isSearchActive = false
     clearFocus()
     if (backStack.lastOrNull() != route) navigator.navigate(route)
 }
