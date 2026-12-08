@@ -204,6 +204,14 @@ class MapTipOverlayTest {
     }
 
     @Test
+    fun chipTipClearsLeadingChromeEvenBeforeItIsFirstMeasured() {
+        assertThat(leadingChromeClearance(hasLeadingChrome = false, measuredHeight = 52.dp)).isEqualTo(0.dp)
+        assertThat(leadingChromeClearance(hasLeadingChrome = true, measuredHeight = 52.dp)).isEqualTo(52.dp)
+        // The badge has just appeared and has no measured height yet.
+        assertThat(leadingChromeClearance(hasLeadingChrome = true, measuredHeight = 0.dp)).isEqualTo(48.dp)
+    }
+
+    @Test
     fun communityTipIsShownUnderTheChipsOnlyWhileItsChipIsOffered() {
         val tipsFlow = MutableStateFlow(
             FirstRunTipsState(

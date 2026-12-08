@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -69,13 +68,12 @@ internal fun AttributionPill(compactText: String, onClick: () -> Unit, modifier:
             .semantics { contentDescription = accessibilityText }
             .testTag(OpenHikesTestTags.MAP_ATTRIBUTION)
     ) {
+        // The ripple sits on the content, which the Surface clips to its shape. Clipping the
+        // Surface itself would also cut away the shadow it draws outside that shape.
         Surface(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            shadowElevation = AttributionPillElevation,
-            modifier = Modifier
-                .clip(CircleShape)
-                .indication(interactionSource, ripple())
+            shadowElevation = AttributionPillElevation
         ) {
             Text(
                 text = compactText,
@@ -83,10 +81,12 @@ internal fun AttributionPill(compactText: String, onClick: () -> Unit, modifier:
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(
-                    horizontal = AttributionInnerPaddingHorizontal,
-                    vertical = AttributionInnerPaddingVertical
-                )
+                modifier = Modifier
+                    .indication(interactionSource, ripple())
+                    .padding(
+                        horizontal = AttributionInnerPaddingHorizontal,
+                        vertical = AttributionInnerPaddingVertical
+                    )
             )
         }
     }

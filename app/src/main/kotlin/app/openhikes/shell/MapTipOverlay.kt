@@ -42,6 +42,9 @@ private val MapTipSearchPillClearance = 56.dp
 private val MapTipWeatherClearance = 56.dp
 private val MapTipNoticeClearance = 60.dp
 private val MapTipChromeVerticalGap = 4.dp
+
+/** Clearance for the weather badge or a walk notice in the frame before it is first measured. */
+private val MapTipLeadingChromeFallbackHeight = 48.dp
 private val EmptyFirstRunTipsFlow: StateFlow<FirstRunTipsState> = MutableStateFlow(FirstRunTipsState.Disabled)
 
 /**
@@ -178,7 +181,10 @@ internal fun BoxScope.MapTipOverlaySlot(
             MapTipPlacement.BesideRecordButton -> Unit
             is MapTipPlacement.UnderHomeChips -> HomeChipMapTipOverlay(
                 tip = placement.tip,
-                leadingChromeHeight = if (hasLeadingChrome) anchorsState.value.leadingChromeHeight else 0.dp,
+                leadingChromeHeight = leadingChromeClearance(
+                    hasLeadingChrome = hasLeadingChrome,
+                    measuredHeight = anchorsState.value.leadingChromeHeight
+                ),
                 containerWidth = maxWidth,
                 minBubbleWidth = minBubbleWidth,
                 topStartPadding = topStartPadding,
@@ -196,6 +202,17 @@ internal fun BoxScope.MapTipOverlaySlot(
             )
         }
     }
+}
+
+/**
+ * How far a tip under the home chips must drop to clear the weather badge and walk notices: their
+ * measured height, or a typical badge height in the frame after they appear and before they are
+ * first measured, so the tip never lands on top of them even briefly.
+ */
+internal fun leadingChromeClearance(hasLeadingChrome: Boolean, measuredHeight: Dp): Dp = when {
+    !hasLeadingChrome -> 0.dp
+    measuredHeight > 0.dp -> measuredHeight
+    else -> MapTipLeadingChromeFallbackHeight
 }
 
 /**
