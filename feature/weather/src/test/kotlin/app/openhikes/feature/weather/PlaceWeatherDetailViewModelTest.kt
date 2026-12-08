@@ -69,10 +69,16 @@ class PlaceWeatherDetailViewModelTest {
         assertThat(viewModel.uiState.value.badgeState).isEqualTo(WeatherBadgeState.Unavailable(place))
 
         failing = false
+        weatherRepo.placeDescription = WeatherPlaceDescription(
+            cityName = "Budapest V.",
+            timeZoneId = "Europe/Budapest"
+        )
         viewModel.onRetry()
         runCurrent()
 
         assertThat(viewModel.uiState.value.badgeState).isEqualTo(WeatherBadgeState.Reading(snapshot, place))
+        assertThat(viewModel.uiState.value.displayPlaceName).isEqualTo("Budapest V.")
+        assertThat(viewModel.uiState.value.forecastTimeZoneId).isEqualTo("Europe/Budapest")
         assertThat(weatherRepo.placeForecastRequests).containsExactly(place, place)
         assertThat(weatherRepo.refreshCalls).isEqualTo(0)
         collector.cancel()

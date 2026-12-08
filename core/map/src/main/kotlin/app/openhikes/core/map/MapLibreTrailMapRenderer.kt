@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.OfflineTileArchiveSource
-import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
@@ -172,14 +171,11 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         val stylePlan = resolveMapStylePlan(overlayState, allowRemoteRequests, hasLoadedRemoteStyle, mapProviderKeys)
         val mapState = rememberTrailMapState(
             stylePlan = stylePlan,
-            distanceUnit = overlayState.distanceUnit,
+            overlayState = overlayState,
             basemapProvider = basemapTileProvider,
             extrasProvider = extrasTileProvider,
             contourTileProviderFactory = contourTileProviderFactory,
             sourceSpec = sourceSpec,
-            countryOutlines = overlayState.countryOutlines,
-            libraryLines = overlayState.libraryLines,
-            routes = overlayState.routes,
             highlightState = highlightState,
             liveRecordingOverlayState = liveRecordingOverlayState,
             walkCoverageOverlayState = walkCoverageOverlayState,
@@ -329,14 +325,11 @@ private fun rememberOpenHikesVectorSourceSpec(
 @Composable
 private fun rememberTrailMapState(
     stylePlan: MapStylePlan,
-    distanceUnit: DistanceUnit,
+    overlayState: MapOverlayState,
     basemapProvider: OpenHikesBasemapTileProvider,
     extrasProvider: OpenHikesExtrasTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
-    countryOutlines: List<MapCountryOutline>,
-    libraryLines: List<MapLibraryLineOverlay>,
-    routes: List<MapRouteOverlay>,
     highlightState: StateFlow<MapRouteHighlight?>,
     liveRecordingOverlayState: StateFlow<MapRouteOverlay?>,
     walkCoverageOverlayState: StateFlow<MapWalkCoverageOverlay?>,
@@ -353,7 +346,7 @@ private fun rememberTrailMapState(
         OpenHikesVectorBaseLayers(
             paletteId = stylePlan.openHikesVectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
             reliefStyle = stylePlan.reliefStyle,
-            distanceUnit = distanceUnit,
+            distanceUnit = overlayState.distanceUnit,
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             contourTileProviderFactory = contourTileProviderFactory,
@@ -389,11 +382,11 @@ private fun rememberTrailMapState(
             opacity = const(HIKING_ROUTES_OPACITY)
         )
     }
-    CountryOutlineLayers(outlines = countryOutlines)
+    CountryOutlineLayers(outlines = overlayState.countryOutlines)
     CommunityFadedRouteLayers(communityOverlayState = communityOverlayState)
-    LibraryLineOverlayLayers(libraryLines = libraryLines)
+    LibraryLineOverlayLayers(libraryLines = overlayState.libraryLines)
     CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState)
-    RouteOverlayLayers(routes = routes)
+    RouteOverlayLayers(routes = overlayState.routes)
     RouteEditOverlayLayers(routeEditOverlayState = routeEditOverlayState)
     TrailDraftOverlayLayers(trailDraftOverlayState = trailDraftOverlayState)
     WalkCoverageOverlayLayers(walkCoverageState = walkCoverageOverlayState)
