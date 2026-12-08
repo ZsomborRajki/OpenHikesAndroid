@@ -136,11 +136,13 @@ beta/experimental Jetpack APIs directly.
   - `compileSdk = 37` (Android 17)
   - `targetSdk = 37` (Android 17 — enforces adaptive resizability at `sw >= 600dp`
     with no opt-out)
-  - `minSdk = 36` (Android 16 — edge-to-edge, predictive back,
-    `Notification.ProgressStyle`, modern Photo Picker, zero legacy fallbacks).
-    *If a physical test device requires Android 15, `minSdk` may be lowered to
-    `35` in `libs.versions.toml` with a single wrapper around Live Updates; never
-    drop below 35.*
+  - `minSdk = 35` (Android 15 — edge-to-edge, predictive back via
+    `android:enableOnBackInvokedCallback="true"`, modern Photo Picker). Lowered
+    from 36 so Android 15 physical test devices can install the app. Android
+    16-only APIs stay behind a single wrapper: Live Updates promotion goes
+    through `NotificationCompat` / `NotificationManagerCompat`, so Android 15
+    shows the regular ongoing foreground-service notification. Never drop below
+    35.
 - **Build system & runtime:**
   - **Gradle 9.6+** + **Android Gradle Plugin (AGP) 9.5+** (AGP 9.5.0 requires
     Gradle 9.6.0+; uses built-in Kotlin — **never** apply the legacy
