@@ -96,18 +96,18 @@ class HomeSearchViewModelTest {
         val suggestCountBeforePick = harness.placeSource.suggestRequests.size
 
         var updatedText = ""
-        var framed = false
+        var framed: MapPlaceSuggestion? = null
         harness.viewModel.onSelectPlace(
             place = berchtesgaden,
             onUpdateSearchText = { updatedText = it },
-            onPlaceFramed = { framed = true }
+            onPlaceFramed = { framed = it }
         )
         // Echo from writing the tapped place's title back into the search field must not re-query.
         harness.viewModel.onQueryChanged(updatedText)
         harness.advanceAll(CommunityTitleSearchController.DEFAULT_QUIET_PERIOD_MILLIS + 10L)
 
         assertThat(updatedText).isEqualTo("Berchtesgaden")
-        assertThat(framed).isTrue()
+        assertThat(framed).isEqualTo(berchtesgaden)
         assertThat(harness.placeSource.suggestRequests.size).isEqualTo(suggestCountBeforePick)
         assertThat(harness.claimCoordinator.pendingCameraCommand.value)
             .isInstanceOf(MapCameraCommand.FitBounds::class.java)
@@ -121,11 +121,12 @@ class HomeSearchViewModelTest {
         val harness = createHarness(places = listOf(watzmann))
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
 
-        var framed = false
-        harness.viewModel.onSubmitQuery("Watzmann", onPlaceFramed = { framed = true })
+        var framed: MapPlaceSuggestion? = null
+        harness.viewModel.onSubmitQuery("Watzmann", onPlaceFramed = { framed = it })
         harness.advanceAll(50L)
 
-        assertThat(framed).isTrue()
+        assertThat(framed?.title).isEqualTo("Watzmann")
+        assertThat(framed?.coordinate).isEqualTo(watzmann.coordinate)
         val cameraCommand = harness.claimCoordinator.pendingCameraCommand.value
         assertThat(cameraCommand).isInstanceOf(MapCameraCommand.MoveTo::class.java)
         assertThat((cameraCommand as MapCameraCommand.MoveTo).center).isEqualTo(watzmann.coordinate)

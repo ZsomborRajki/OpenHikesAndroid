@@ -35,6 +35,7 @@ import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCommunityOverlay
 import app.openhikes.core.map.MapInteractionEvents
 import app.openhikes.core.map.MapOverlayState
+import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapRouteOverlay
@@ -87,6 +88,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val handledCommandsFlow = MutableStateFlow<List<MapCameraCommand>>(emptyList())
     private val hikerPositionFlow = MutableStateFlow<HikerPosition?>(null)
     private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
+    private val placeMarkerFlow = MutableStateFlow<MapPlaceMarker?>(null)
 
     val lastCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
     val lastOverlayState: StateFlow<MapOverlayState?> = overlayStateFlow.asStateFlow()
@@ -115,6 +117,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     val handledCommands: StateFlow<List<MapCameraCommand>> = handledCommandsFlow.asStateFlow()
     val lastHikerPosition: StateFlow<HikerPosition?> = hikerPositionFlow.asStateFlow()
     val lastHikerTrackingMode: StateFlow<HikerTrackingMode> = hikerTrackingModeFlow.asStateFlow()
+    val lastPlaceMarker: StateFlow<MapPlaceMarker?> = placeMarkerFlow.asStateFlow()
 
     @Volatile
     private var latestOnMapTap: ((GeoCoordinate) -> Unit)? = null
@@ -251,7 +254,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
         hikerTrackingModeState: StateFlow<HikerTrackingMode>,
-        cameraFocusPadding: PaddingValues
+        cameraFocusPadding: PaddingValues,
+        placeMarkerState: StateFlow<MapPlaceMarker?>
     ) {
         latestOnMapTap = interactions.onMapTap
         latestOnCameraChanged = interactions.onCameraChanged
@@ -299,6 +303,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             communityOverlayState = communityOverlayState,
             communityHandlerProvider = communityHandlerProvider,
             hikerPositionState = hikerPositionState,
+            placeMarkerState = placeMarkerState,
             modifier = modifier.onSizeChanged { size ->
                 if (size != IntSize.Zero) appliedCameraPaddingFlow.value = focusPadding.value
             }
@@ -361,6 +366,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         communityOverlayState: StateFlow<MapCommunityOverlay?>,
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
+        placeMarkerState: StateFlow<MapPlaceMarker?>,
         modifier: Modifier = Modifier
     ) {
         val editOverlay by routeEditOverlayState.collectAsStateWithLifecycle()
@@ -376,6 +382,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 .testTag(OpenHikesTestTags.TRAIL_MAP)
         ) {
             FakeHikerPositionDot(hikerPositionState = hikerPositionState)
+            FakePlaceMarker(placeMarkerState = placeMarkerState)
             if (editOverlay != null) {
                 FakeRouteEditHandles(
                     isSelectingStretch = editOverlay?.isSelectingStretch == true,
@@ -475,6 +482,19 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 .size(48.dp)
                 .semantics { contentDescription = "Your location" }
                 .testTag(OpenHikesTestTags.MAP_HIKER_POSITION)
+        )
+    }
+
+    @Composable
+    private fun FakePlaceMarker(placeMarkerState: StateFlow<MapPlaceMarker?>) {
+        val marker by placeMarkerState.collectAsStateWithLifecycle()
+        LaunchedEffect(marker) { placeMarkerFlow.value = marker }
+        val current = marker ?: return
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .semantics { contentDescription = current.title }
+                .testTag(OpenHikesTestTags.MAP_PLACE_MARKER)
         )
     }
 

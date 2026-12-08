@@ -27,6 +27,7 @@ import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapInteractionEvents
 import app.openhikes.core.map.MapOverlayState
+import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapRouteOverlay
 import app.openhikes.core.map.MapWalkCoverageOverlay
@@ -113,7 +114,8 @@ private fun ShellPreviewHost(
                 communityHandlerProvider: () -> app.openhikes.core.map.CommunityMapInteractionHandler?,
                 hikerPositionState: StateFlow<HikerPosition?>,
                 hikerTrackingModeState: StateFlow<HikerTrackingMode>,
-                cameraFocusPadding: PaddingValues
+                cameraFocusPadding: PaddingValues,
+                placeMarkerState: StateFlow<MapPlaceMarker?>
             ) {
                 Box(
                     modifier = modifier

@@ -97,7 +97,7 @@ class TopSearchJourneyTest {
     }
 
     @Test
-    fun backingOutDiscardsWhatWasTypedWhileAChosenPlaceStaysInThePill() {
+    fun backingOutDiscardsWhatWasTypedWhileAChosenPlaceOpensItsSheet() {
         ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
 
@@ -107,16 +107,18 @@ class TopSearchJourneyTest {
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
 
-            // Choosing a place closes search onto the map and leaves its name in the pill.
+            // Choosing a place closes search onto the place's own sheet.
             openSearchAndType("Konigssee")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.mapPlaceSuggestion(0)).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK), WAIT_MILLIS)
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertTextContains("Königssee")
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
+            composeRule.onNodeWithText("Königssee").assertIsDisplayed()
 
-            // The pill's clear button empties it without opening search.
-            composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).performClick()
-            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON), WAIT_MILLIS)
+            // Closing the place returns to an empty pill without opening search.
+            composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_CLOSE).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).assertDoesNotExist()
         }
     }

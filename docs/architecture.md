@@ -213,6 +213,12 @@ decision diverges them:
   - Material 3 `SearchBar` + `ExpandedFullScreenSearchBar` floating over the
     map on the compact home screen; a docked search field at the top of the
     side panel on wide windows. Both share one `HomeSearchViewModel`.
+  - A place picked from search opens `SearchedPlaceRoute` (`:feature:map`):
+    `SheetHeader` with the place’s name and address, *Weather* and *Trails
+    nearby* chips, and its coordinates. Its ViewModel pins the place through
+    `MapClaim.placeMarker`, so the pin lives exactly as long as the route owns
+    the map, and the shell clears the search once the route leaves the back
+    stack.
   - `ElevatedFilterChip` / `ElevatedAssistChip` home chips (`HomeChipRow`)
     under the search pill over the map, flat `FilterChip` / `AssistChip` under
     the docked field in the side panel. The *Community trails* selection is

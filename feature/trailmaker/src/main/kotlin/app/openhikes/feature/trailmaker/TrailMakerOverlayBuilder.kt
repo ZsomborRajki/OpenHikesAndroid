@@ -13,16 +13,15 @@ import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.ui.format.CoordinateFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.util.Locale
-import kotlin.math.abs
 
 /**
  * Pure helper mapping [TrailDraftEngine] geometry and active drag state into [MapTrailDraftOverlay]
  * and formatted coordinates for the place card.
  */
 internal object TrailMakerOverlayBuilder {
-    private const val COORDINATE_DECIMALS = 5
     private const val HALF = 2.0
 
     fun build(
@@ -111,13 +110,8 @@ internal object TrailMakerOverlayBuilder {
             )
         }
 
-    fun formatCoordinates(coordinate: GeoCoordinate, locale: Locale = Locale.getDefault()): String {
-        val northSouth = if (coordinate.latitude >= 0.0) "N" else "S"
-        val eastWest = if (coordinate.longitude >= 0.0) "E" else "W"
-        val lat = String.format(locale, "%.${COORDINATE_DECIMALS}f", abs(coordinate.latitude))
-        val lon = String.format(locale, "%.${COORDINATE_DECIMALS}f", abs(coordinate.longitude))
-        return "$lat° $northSouth, $lon° $eastWest"
-    }
+    fun formatCoordinates(coordinate: GeoCoordinate, locale: Locale = Locale.getDefault()): String =
+        CoordinateFormatter.toDisplayText(coordinate, locale)
 
     fun roleFallbackLabel(role: TrailStopRole): String = when (role) {
         TrailStopRole.Start -> "Start"

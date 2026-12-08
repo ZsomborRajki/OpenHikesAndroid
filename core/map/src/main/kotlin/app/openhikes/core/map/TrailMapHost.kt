@@ -43,7 +43,8 @@ fun TrailMapHost(
     communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null },
     hikerPositionState: StateFlow<HikerPosition?> = remember { MutableStateFlow(null) },
     hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) },
-    cameraFocusPadding: PaddingValues = NoCameraFocusPadding
+    cameraFocusPadding: PaddingValues = NoCameraFocusPadding,
+    placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) }
 ) {
     renderer.Render(
         cameraState = cameraState,
@@ -68,6 +69,7 @@ fun TrailMapHost(
         communityHandlerProvider = communityHandlerProvider,
         hikerPositionState = hikerPositionState,
         hikerTrackingModeState = hikerTrackingModeState,
-        cameraFocusPadding = cameraFocusPadding
+        cameraFocusPadding = cameraFocusPadding,
+        placeMarkerState = placeMarkerState
     )
 }

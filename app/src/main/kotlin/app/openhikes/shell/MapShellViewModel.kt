@@ -34,6 +34,7 @@ import app.openhikes.core.map.MapCommunityOverlay
 import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.map.MapLibraryLineOverlay
 import app.openhikes.core.map.MapOverlayState
+import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.MapRouteOverlay
@@ -312,6 +313,16 @@ class MapShellViewModel internal constructor(
     val pendingCameraCommand: StateFlow<MapCameraCommand?> = mapClaimCoordinator.pendingCameraCommand
     val routeHighlight: StateFlow<MapRouteHighlight?> = routeHighlightState.highlight
     val walkCoverageOverlay: StateFlow<MapWalkCoverageOverlay?> = walkOverlayState.coverageOverlay
+
+    /** The looked-up place pinned by the route that owns the map, if it pins one. */
+    val placeMarker: StateFlow<MapPlaceMarker?> = mapClaimCoordinator.activeClaim
+        .map { it?.placeMarker }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = null
+        )
     val routeEditOverlay: StateFlow<MapRouteEditOverlay?> = combine(
         routeEditOverlayState.overlay,
         mapClaimCoordinator.activeClaim
@@ -934,7 +945,8 @@ class MapShellViewModel internal constructor(
             communityOverlayState = communityOverlay,
             communityHandlerProvider = ::communityHandler,
             hikerPositionState = myLocationCoordinator.hikerPosition,
-            hikerTrackingModeState = myLocationCoordinator.trackingMode
+            hikerTrackingModeState = myLocationCoordinator.trackingMode,
+            placeMarkerState = placeMarker
         )
     }
 
