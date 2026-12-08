@@ -295,7 +295,8 @@ class RecordingViewModel @Inject constructor(
                         command = MapCameraCommand.MoveTo(
                             id = mapClaimCoordinator.nextCommandId(),
                             center = coordinate,
-                            zoom = FOLLOW_ZOOM
+                            zoom = FOLLOW_ZOOM,
+                            followsHiker = true
                         )
                     )
                 }

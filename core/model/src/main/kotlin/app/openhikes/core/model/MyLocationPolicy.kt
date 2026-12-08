@@ -84,6 +84,17 @@ object MyLocationPolicy {
     fun zoomForFollow(currentZoom: Double): Double = maxOf(currentZoom, FOLLOW_MINIMUM_ZOOM)
 
     /**
+     * The part of [position] the camera follows in [mode]: where the hiker stands, plus their
+     * heading only while heading-up. Camera moves are keyed on it, so compass ticks and accuracy
+     * changes that would not move the camera never restart, and so never cut short, a camera
+     * animation already under way.
+     */
+    fun cameraSubject(mode: HikerTrackingMode, position: HikerPosition): HikerPosition = HikerPosition(
+        coordinate = position.coordinate,
+        headingDegrees = position.headingDegrees.takeIf { mode == HikerTrackingMode.FOLLOW_HEADING }
+    )
+
+    /**
      * Camera move that keeps [position] tracked in [mode], or `null` when the camera is free.
      *
      * [lastAppliedMode] is the mode of the previous move this function produced, or

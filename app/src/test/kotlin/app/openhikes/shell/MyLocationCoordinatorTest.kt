@@ -109,6 +109,27 @@ class MyLocationCoordinatorTest {
     }
 
     @Test
+    fun theRecordingScreenFollowingEachNewPointKeepsHeadingUpTracking() = runTest {
+        val coordinator = coordinator()
+        observe(coordinator)
+        positionFeed.emit(hiker(headingDegrees = 120.0))
+        runCurrent()
+        coordinator.onButtonTap()
+        coordinator.onButtonTap()
+        runCurrent()
+
+        cameraCommands.value = MapCameraCommand.MoveTo(
+            id = 1L,
+            center = GeoCoordinate(latitude = 47.7215, longitude = 12.825),
+            zoom = 16.0,
+            followsHiker = true
+        )
+        runCurrent()
+
+        assertThat(coordinator.trackingMode.value).isEqualTo(HikerTrackingMode.FOLLOW_HEADING)
+    }
+
+    @Test
     fun tappingTheCompassWhileHeadingUpKeepsTheMapNorthUp() = runTest {
         val coordinator = coordinator()
         observe(coordinator)
@@ -174,14 +195,19 @@ class MyLocationCoordinatorTest {
 
         val observer = observe(coordinator)
         assertThat(positionFeed.activeCollectorCount).isEqualTo(1)
+        positionFeed.emit(hiker(headingDegrees = 90.0))
+        runCurrent()
 
         observer.cancel()
         runCurrent()
         assertThat(positionFeed.activeCollectorCount).isEqualTo(1)
+        assertThat(coordinator.hikerPosition.value).isNotNull()
         advanceTimeBy(STOP_TIMEOUT_MILLIS + 1L)
         runCurrent()
 
         assertThat(positionFeed.activeCollectorCount).isEqualTo(0)
+        // The position from before the map left is not replayed when it comes back.
+        assertThat(coordinator.hikerPosition.value).isNull()
     }
 
     private fun TestScope.coordinator(): MyLocationCoordinator = MyLocationCoordinator(

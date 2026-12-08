@@ -38,6 +38,23 @@ class MyLocationPolicyTest {
     }
 
     @Test
+    fun theCameraFollowsTheHeadingOnlyWhileHeadingUp() {
+        val position = HikerPosition(
+            coordinate = GeoCoordinate(latitude = 47.71842, longitude = 12.83177),
+            accuracyMeters = 6.0,
+            headingDegrees = 120.0
+        )
+
+        assertThat(MyLocationPolicy.cameraSubject(HikerTrackingMode.FOLLOW, position))
+            .isEqualTo(HikerPosition(coordinate = position.coordinate))
+        assertThat(MyLocationPolicy.cameraSubject(HikerTrackingMode.FOLLOW_HEADING, position))
+            .isEqualTo(HikerPosition(coordinate = position.coordinate, headingDegrees = 120.0))
+        // A compass tick while following north-up leaves the subject, and so the camera, unchanged.
+        assertThat(MyLocationPolicy.cameraSubject(HikerTrackingMode.FOLLOW, position.copy(headingDegrees = 150.0)))
+            .isEqualTo(MyLocationPolicy.cameraSubject(HikerTrackingMode.FOLLOW, position))
+    }
+
+    @Test
     fun tappingTheCompassLeavesHeadingUpButKeepsFollowing() {
         assertThat(MyLocationPolicy.onResetNorth(HikerTrackingMode.FOLLOW_HEADING)).isEqualTo(HikerTrackingMode.FOLLOW)
         assertThat(MyLocationPolicy.onResetNorth(HikerTrackingMode.FOLLOW)).isEqualTo(HikerTrackingMode.FOLLOW)

@@ -75,6 +75,8 @@ class RecordingViewModelTest {
         advanceUntilIdle()
         val command = coordinator.pendingCameraCommand.value as? MapCameraCommand.MoveTo
         assertThat(command?.center).isEqualTo(GeoCoordinate(47.71842, 12.83177))
+        // Following each new point keeps the camera on the hiker, so My Location keeps tracking.
+        assertThat(command?.followsHiker).isTrue()
 
         store.clear()
         assertThat(coordinator.activeClaim.value).isNull()
