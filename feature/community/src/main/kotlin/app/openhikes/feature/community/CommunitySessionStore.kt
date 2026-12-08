@@ -27,6 +27,7 @@ import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailSource
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.RouteCoordinate
@@ -204,7 +205,16 @@ class CommunitySessionStore @Inject constructor(
         val tooWide = CommunityQueryPolicy.searchArea(region) == null
         snapshotFlow.update { it.copy(isBrowsing = true, isZoomTooWide = tooWide) }
         publishOverlay()
-        when (val action = CommunityQueryPolicy.onBrowseOpened(region, current.searchedArea)) {
+        // A search already under way (such as Trails nearby on a looked-up place) is what browsing
+        // opens on; starting another for the camera would cancel it.
+        val isSearching =
+            current.phase == CommunityBrowsePhase.LOADING || current.phase == CommunityBrowsePhase.REFRESHING
+        val action = if (isSearching) {
+            CommunityQueryAction.Stay
+        } else {
+            CommunityQueryPolicy.onBrowseOpened(region, current.searchedArea)
+        }
+        when (action) {
             is CommunityQueryAction.Fetch -> fetchArea(action.area)
             CommunityQueryAction.ZoomIn -> {
                 snapshotFlow.update { it.copy(isZoomTooWide = true) }
@@ -250,6 +260,17 @@ class CommunitySessionStore @Inject constructor(
             }
             CommunityQueryAction.Stay -> Unit
         }
+    }
+
+    /**
+     * Searches for trails around [center] at the map's current zoom, replacing whatever area was
+     * searched before: what *Trails nearby* on a looked-up place asks for, even when community
+     * trails were already listed somewhere else. Zoomed out too far for an area search, it falls
+     * back to the 25–50 km circle a typed trail search uses.
+     */
+    fun searchAround(center: GeoCoordinate) {
+        val region = mapCameraTracker.currentCommunityRegion().copy(center = center)
+        fetchArea(CommunityQueryPolicy.searchArea(region) ?: CommunityQueryPolicy.titleSearchArea(region))
     }
 
     fun retrySearch() {

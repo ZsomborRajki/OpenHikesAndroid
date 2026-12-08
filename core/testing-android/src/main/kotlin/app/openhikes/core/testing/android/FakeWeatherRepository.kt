@@ -10,9 +10,13 @@ import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherSubject
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 
 /**
  * Deterministic [WeatherRepository] fake for ViewModel and shell tests.
@@ -85,6 +89,21 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
 
     override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? =
         walkDaylightProvider(hikeId, coordinate)
+
+    /** Places a forecast sheet asked for, in order. */
+    val placeForecastRequests = mutableListOf<WeatherSubject.Place>()
+
+    /** What [placeForecast] answers for a place; unavailable unless a test sets it. */
+    var placeForecastAnswer: (WeatherSubject.Place) -> WeatherBadgeState = { WeatherBadgeState.Unavailable(it) }
+
+    var placeDescription: WeatherPlaceDescription? = null
+
+    override fun placeForecast(place: WeatherSubject.Place): Flow<WeatherBadgeState> = flow {
+        placeForecastRequests += place
+        emit(placeForecastAnswer(place))
+    }
+
+    override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? = placeDescription
 }
 
 /**

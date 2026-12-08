@@ -7,6 +7,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalFocusManager
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
@@ -21,7 +22,8 @@ internal data class ShellHomeChipHooks(
     val showsCommunityChip: Boolean = false,
     val onCommunitySelected: () -> Unit = {},
     val onStopCommunityBrowsing: () -> Unit = {},
-    val onTrailMakerOpened: () -> Unit = {}
+    val onTrailMakerOpened: () -> Unit = {},
+    val onBrowseTrailsAround: (GeoCoordinate) -> Unit = {}
 )
 
 /**
@@ -36,6 +38,7 @@ internal fun shellHomeChipHooks(
     showsCommunityChip = !launchConfig.isUiTesting || launchConfig.communityScenarioName != null,
     onCommunitySelected = communityChrome.onBrowsingSelected,
     onStopCommunityBrowsing = communityChrome.onStopBrowsing,
+    onBrowseTrailsAround = communityChrome.onBrowseTrailsAround,
     onTrailMakerOpened = { tipChrome.onCreationPillUsed(FirstRunTip.MAKE_TRAIL) }
 )
 

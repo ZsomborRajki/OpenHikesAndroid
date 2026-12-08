@@ -7,7 +7,9 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,12 +23,14 @@ import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.launch.LaunchConfigReader
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
+import kotlin.math.abs
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -51,6 +55,9 @@ class SearchedPlaceJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var communitySessionStore: CommunitySessionStore
 
     private val renderer: FakeTrailMapRenderer
         get() = trailMapRenderer as FakeTrailMapRenderer
@@ -109,6 +116,12 @@ class SearchedPlaceJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_WEATHER).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN), WAIT_MILLIS)
+            // The forecast is the place's own, whatever the map's weather badge is about.
+            composeRule.waitUntilAtLeastOneExists(
+                hasText("Königssee", substring = true) and
+                    hasAnyAncestor(hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)),
+                WAIT_MILLIS
+            )
             Espresso.pressBack()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
 
@@ -122,6 +135,27 @@ class SearchedPlaceJourneyTest {
     }
 
     @Test
+    fun trailsNearbySearchesAroundThePlaceWhenTrailsAreListedElsewhere() {
+        ActivityScenario.launch<MainActivity>(searchIntent(communityScenario = CommunityScenarios.CURATED)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
+            composeRule.waitUntil(WAIT_MILLIS) { searchedLatitude() != null }
+            val firstLatitude = checkNotNull(searchedLatitude())
+            assertThat(firstLatitude).isNotWithin(LATITUDE_TOLERANCE).of(KOENIGSSEE_LATITUDE)
+
+            pickKoenigssee()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_TRAILS_NEARBY).performClick()
+
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
+            composeRule.waitUntil(WAIT_MILLIS) {
+                searchedLatitude()?.let { abs(it - KOENIGSSEE_LATITUDE) < LATITUDE_TOLERANCE } == true
+            }
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertIsSelected()
+        }
+    }
+
+    @Test
     fun withoutCommunityTrailsThePlaceOffersOnlyItsWeather() {
         ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
             pickKoenigssee()
@@ -131,6 +165,8 @@ class SearchedPlaceJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_TRAILS_NEARBY).assertDoesNotExist()
         }
     }
+
+    private fun searchedLatitude(): Double? = communitySessionStore.snapshot.value.searchedArea?.center?.latitude
 
     private fun pickKoenigssee() {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
@@ -155,5 +191,6 @@ class SearchedPlaceJourneyTest {
     private companion object {
         const val WAIT_MILLIS = 5_000L
         const val KOENIGSSEE_LATITUDE = 47.55
+        const val LATITUDE_TOLERANCE = 0.01
     }
 }

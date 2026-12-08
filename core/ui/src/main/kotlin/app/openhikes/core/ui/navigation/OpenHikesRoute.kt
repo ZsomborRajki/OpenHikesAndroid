@@ -181,6 +181,13 @@ data class SearchedPlaceRoute(val title: String, val subtitle: String, val latit
     OpenHikesRoute
 
 /**
+ * The forecast sheet for one given place, pushed from a looked-up place's sheet. It shows that
+ * place whatever the map's weather badge is about, and carries the place so it survives recreation.
+ */
+@Serializable
+data class PlaceWeatherRoute(val name: String, val latitude: Double, val longitude: Double) : OpenHikesRoute
+
+/**
  * Full-detail weather forecast sheet pushed over any screen when tapping the map's weather badge.
  */
 @Serializable

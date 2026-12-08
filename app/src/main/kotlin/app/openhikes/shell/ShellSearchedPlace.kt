@@ -5,8 +5,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
+import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.feature.map.SearchedPlaceActions
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -14,18 +16,23 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 
 /**
- * What a looked-up place's sheet offers. *Trails nearby* closes the place and lists the community
- * trails around it, which the map is already framing; it is left out where community trails are not.
+ * What a looked-up place's sheet offers. *Weather* opens the forecast for this place itself, not
+ * whatever the map's weather badge is about. *Trails nearby* searches for community trails around
+ * the place, closes it, and lists them; it is left out where community trails are not.
  */
 internal fun searchedPlaceActions(
+    route: SearchedPlaceRoute,
     navigator: OpenHikesNavigator,
     chips: HomeChipsState,
-    onOpenWeather: () -> Unit
+    callbacks: SearchedPlaceCallbacks
 ): SearchedPlaceActions = SearchedPlaceActions(
     onClose = { navigator.pop() },
-    onOpenWeather = onOpenWeather,
+    onOpenWeather = {
+        callbacks.onOpenWeather(PlaceWeatherRoute(route.title, route.latitude, route.longitude))
+    },
     onShowTrailsNearby = if (chips.showsCommunityChip) {
         {
+            callbacks.onBrowseTrailsAround(GeoCoordinate(latitude = route.latitude, longitude = route.longitude))
             navigator.pop()
             if (!chips.isCommunitySelected) chips.onToggleCommunity()
         }
@@ -50,6 +57,20 @@ internal fun ClearSearchWhenPlaceCloses(controllers: ShellNavControllers, onClea
             .collect { currentOnClearSearch() }
     }
 }
+
+/**
+ * Opens a place's forecast full height, like the weather badge's forecast, remembering the sheet's
+ * height so leaving the forecast restores it.
+ */
+private fun ShellNavControllers.openPlaceWeather(route: PlaceWeatherRoute) {
+    if (detentBeforeWeather == null) detentBeforeWeather = sheetDetent
+    sheetDetent = SheetDetent.EXPANDED
+    if (backStack.lastOrNull() != route) navigator.navigate(route)
+}
+
+/** The place sheet's reach outside the navigator, from the shell's controllers and chip hooks. */
+internal fun ShellNavControllers.searchedPlaceCallbacks(hooks: ShellHomeChipHooks): SearchedPlaceCallbacks =
+    SearchedPlaceCallbacks(onOpenWeather = ::openPlaceWeather, onBrowseTrailsAround = hooks.onBrowseTrailsAround)
 
 internal fun MapPlaceSuggestion.toRoute(): SearchedPlaceRoute = SearchedPlaceRoute(
     title = title,

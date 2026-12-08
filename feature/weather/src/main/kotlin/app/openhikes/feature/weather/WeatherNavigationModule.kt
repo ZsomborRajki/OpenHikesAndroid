@@ -1,6 +1,9 @@
 package app.openhikes.feature.weather
 
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
+import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 import dagger.Module
 import dagger.Provides
@@ -19,6 +22,15 @@ object WeatherNavigationModule {
     fun provideWeatherEntryProvider(): EntryProviderInstaller = { navigator ->
         entry<WeatherDetailRoute> {
             WeatherDetailRoute(
+                onClose = { navigator.pop() }
+            )
+        }
+        entry<PlaceWeatherRoute> { route ->
+            PlaceWeatherDetailRoute(
+                place = WeatherSubject.Place(
+                    coordinate = GeoCoordinate(latitude = route.latitude, longitude = route.longitude),
+                    name = route.name
+                ),
                 onClose = { navigator.pop() }
             )
         }

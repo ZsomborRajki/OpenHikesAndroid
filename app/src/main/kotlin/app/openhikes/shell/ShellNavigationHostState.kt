@@ -39,6 +39,7 @@ import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
 import app.openhikes.core.ui.navigation.OpenHikesRoute
+import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.navigation.WalkShareRoute
@@ -68,6 +69,16 @@ internal data class ShellNavigationHostState(
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
     val navigationContent: @Composable () -> Unit
+)
+
+/**
+ * What a looked-up place's sheet reaches outside the navigator: the forecast for the place, and a
+ * community trail search around it.
+ */
+@Immutable
+internal data class SearchedPlaceCallbacks(
+    val onOpenWeather: (PlaceWeatherRoute) -> Unit = {},
+    val onBrowseTrailsAround: (GeoCoordinate) -> Unit = {}
 )
 
 @Immutable
@@ -309,7 +320,7 @@ internal fun rememberShellNavigationHost(
         navigator = controllers.navigator,
         entryProviderInstallers = entryProviderInstallers,
         homeScope = homeScope,
-        onOpenWeather = actions.onOpenWeather,
+        placeCallbacks = controllers.searchedPlaceCallbacks(homeChipHooks),
         homeContent = homeContent
     )
     return buildShellNavigationHostState(controllers, activeRecordingHikeId, actions, homeScope, navigationContent)
@@ -353,7 +364,7 @@ private fun buildShellNavigationHostState(
     return ShellNavigationHostState(
         sheetDetent = controllers.sheetDetent,
         isMapModesOpen = topRoute == MapModesRoute,
-        isWeatherDetailOpen = topRoute == WeatherDetailRoute,
+        isWeatherDetailOpen = topRoute == WeatherDetailRoute || topRoute is PlaceWeatherRoute,
         isRecordingOnTop = topRoute == RecordingRoute,
         topHikeId = (topRoute as? HikeDetailRoute)?.hikeId,
         isCenterPlacementActive = topRoute is AddHikePlaceRoute,
@@ -561,12 +572,12 @@ private fun rememberNavigationContent(
     navigator: OpenHikesNavigator,
     entryProviderInstallers: Set<EntryProviderInstaller>,
     homeScope: ShellHomeScope,
-    onOpenWeather: () -> Unit,
+    placeCallbacks: SearchedPlaceCallbacks,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): @Composable () -> Unit {
     val currentHomeScope by rememberUpdatedState(homeScope)
     val currentHomeContent by rememberUpdatedState(homeContent)
-    val currentOnOpenWeather by rememberUpdatedState(onOpenWeather)
+    val currentPlaceCallbacks by rememberUpdatedState(placeCallbacks)
 
     return remember(backStack, navigator, entryProviderInstallers) {
         movableContentOf {
@@ -582,7 +593,12 @@ private fun rememberNavigationContent(
                     entry<SearchedPlaceRoute> { route ->
                         SearchedPlaceRoute(
                             route = route,
-                            actions = searchedPlaceActions(navigator, currentHomeScope.chips, currentOnOpenWeather)
+                            actions = searchedPlaceActions(
+                                route = route,
+                                navigator = navigator,
+                                chips = currentHomeScope.chips,
+                                callbacks = currentPlaceCallbacks
+                            )
                         )
                     }
                     entryProviderInstallers.forEach { install -> install(navigator) }
