@@ -1,5 +1,11 @@
 package app.openhikes.shell
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
@@ -16,10 +22,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +82,11 @@ private data class ViewportChromeMetrics(
  *
  * The map itself waits for [initialCameraState], which is `null` for the few milliseconds it takes
  * to read where the map was left, so it opens there instead of on the default spot and jumping.
+ *
+ * On the compact home screen a tap on bare map clears the way to it, as in Google Maps: a raised
+ * sheet drops to its peek, and once it is down a tap hides the sheet and the floating chrome
+ * until the next tap or Back. The map credits and an activity under way stay on screen, and the
+ * map itself never moves.
  */
 @Composable
 internal fun OpenHikesShellStage(
@@ -101,6 +114,8 @@ internal fun OpenHikesShellStage(
     val isHomeCoveredByRoute by rememberUpdatedState(navHostState.coversHome)
     val showTopSearch = shellLayout.showsTopSearch(navHostState)
     val topChromeInset = if (showTopSearch) topSearchExtent + homeChipsExtent else 0.dp
+    val bareMapTaps = rememberBareMapTaps(shellLayout, navHostState, cameraActions)
+    val chromeHidden = bareMapTaps.isChromeHidden
     SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
     BoxWithConstraints(
@@ -123,20 +138,23 @@ internal fun OpenHikesShellStage(
             mapOverlays = mapOverlays,
             isRecordingActive = isRecordingActive,
             chromeBundle = chromeBundle,
-            cameraActions = cameraActions,
+            cameraActions = bareMapTaps.cameraActions,
             attributionActions = attributionActions,
             metrics = metrics,
-            sheetTopOffsetProvider = sheetTopOffsetProvider
+            sheetTopOffsetProvider = sheetTopOffsetProvider,
+            isChromeHidden = chromeHidden
         )
         AdaptiveChromeHost(
             shellLayout = shellLayout,
             navHostState = navHostState,
+            isSheetHidden = chromeHidden,
             sheetExpandedTop = metrics.sheetExpandedTop,
             onSheetTopOffsetChange = { sheetTopOffsetProvider = it },
             onPanelEdgeChanged = { measuredPanelEdge = it }
         )
         if (showTopSearch) {
-            MapHomeTopChrome(
+            SlidingHomeTopChrome(
+                isVisible = !chromeHidden,
                 navHostState = navHostState,
                 topSearch = topSearch,
                 isCoveredByRoute = { isHomeCoveredByRoute },
@@ -146,6 +164,36 @@ internal fun OpenHikesShellStage(
             )
         }
         ShellActivityCapsuleDialogs(activityCapsuleDialogs, activityCapsuleDialogCallbacks)
+    }
+}
+
+/**
+ * [MapHomeTopChrome] sliding up out of the way while the hiker looks at the bare map. It keeps its
+ * last measured height meanwhile, so the map's viewport, and with it the map, never moves.
+ */
+@Composable
+private fun SlidingHomeTopChrome(
+    isVisible: Boolean,
+    navHostState: ShellNavigationHostState,
+    topSearch: ShellTopSearch,
+    isCoveredByRoute: () -> Boolean,
+    onSearchExtentChanged: (Dp) -> Unit,
+    onChipsExtentChanged: (Dp) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = isVisible,
+        enter = fadeIn() + slideInVertically { height -> -height },
+        exit = fadeOut() + slideOutVertically { height -> -height },
+        modifier = modifier
+    ) {
+        MapHomeTopChrome(
+            navHostState = navHostState,
+            topSearch = topSearch,
+            isCoveredByRoute = isCoveredByRoute,
+            onSearchExtentChanged = onSearchExtentChanged,
+            onChipsExtentChanged = onChipsExtentChanged
+        )
     }
 }
 
@@ -206,7 +254,8 @@ private fun ShellMapLayer(
     cameraActions: ShellMapCameraActions,
     attributionActions: ShellAttributionActions,
     metrics: ViewportChromeMetrics,
-    sheetTopOffsetProvider: () -> Float
+    sheetTopOffsetProvider: () -> Float,
+    isChromeHidden: Boolean
 ) {
     if (initialCameraState != null) {
         ShellTrailMap(
@@ -231,7 +280,8 @@ private fun ShellMapLayer(
             chromeUiState = chromeUiState,
             isRecordingActive = isRecordingActive,
             chromeBundle = chromeBundle,
-            attributionActions = attributionActions
+            attributionActions = attributionActions,
+            isChromeHidden = isChromeHidden
         )
     }
 }
@@ -256,7 +306,8 @@ private fun ShellFloatingControlsOverlay(
     chromeUiState: MapChromeUiState,
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
-    attributionActions: ShellAttributionActions
+    attributionActions: ShellAttributionActions,
+    isChromeHidden: Boolean
 ) {
     MapFloatingControls(
         shellLayout = shellLayout,
@@ -283,6 +334,7 @@ private fun ShellFloatingControlsOverlay(
             navHostState.onOpenRecording()
         },
         onOpenMapModes = navHostState.onOpenMapModes,
+        isChromeHidden = isChromeHidden,
         onOpenAttributionDialog = attributionActions.onOpenAttributionDialog,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
         onOpenUrl = attributionActions.onOpenUrl
@@ -311,7 +363,7 @@ private fun ShellTrailMap(
         viewportPadding = viewportPadding,
         interactions = MapInteractionEvents(
             onCameraChanged = cameraActions.onCameraChanged,
-            onMapTap = cameraActions.onMapTap,
+            onMapTap = { coordinate -> cameraActions.onMapTap(coordinate) },
             onUserCameraGesture = cameraActions.onUserCameraGesture
         ),
         onCameraCommandHandled = cameraActions.onCameraCommandHandled,
@@ -440,10 +492,73 @@ internal fun sheetCameraInsets(
     }
 }
 
+/**
+ * The camera actions with taps on bare map wired up, and whether the chrome is hidden right now.
+ */
+@Immutable
+private data class BareMapTaps(val cameraActions: ShellMapCameraActions, val isChromeHidden: Boolean)
+
+/**
+ * Lets a tap on bare map clear the way to it on the compact home screen; see [bareMapTapOutcome].
+ * The hidden chrome returns on its own as soon as it could not be hidden (a route opens, search
+ * starts, the window widens), and Back brings it back before doing anything else.
+ */
+@Composable
+private fun rememberBareMapTaps(
+    shellLayout: ShellLayout,
+    navHostState: ShellNavigationHostState,
+    cameraActions: ShellMapCameraActions
+): BareMapTaps {
+    val canHideChrome = shellLayout == ShellLayout.BOTTOM_SHEET &&
+        navHostState.isHomeOnTop &&
+        !navHostState.fillsEntireWindow &&
+        !navHostState.isSearchActive
+    var isChromeHidden by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(canHideChrome) { if (!canHideChrome) isChromeHidden = false }
+    BackHandler(enabled = isChromeHidden && canHideChrome) { isChromeHidden = false }
+    val currentCanHideChrome by rememberUpdatedState(canHideChrome)
+    val currentNavHostState by rememberUpdatedState(navHostState)
+    val tapAwareActions = remember(cameraActions) {
+        cameraActions.copy(
+            onMapTap = { coordinate ->
+                val usedTap = cameraActions.onMapTap(coordinate)
+                if (!usedTap && currentCanHideChrome) {
+                    when (val outcome = bareMapTapOutcome(currentNavHostState.sheetDetent, isChromeHidden)) {
+                        BareMapTapOutcome.LowerSheet -> currentNavHostState.onDetentChange(SheetDetent.PEEK)
+                        is BareMapTapOutcome.SetChromeHidden -> isChromeHidden = outcome.hidden
+                    }
+                }
+                usedTap
+            }
+        )
+    }
+    return BareMapTaps(cameraActions = tapAwareActions, isChromeHidden = isChromeHidden && canHideChrome)
+}
+
+/** What a tap on bare map does on the compact home screen. */
+internal sealed interface BareMapTapOutcome {
+    /** The sheet is raised over the map; lower it to its peek first. */
+    data object LowerSheet : BareMapTapOutcome
+
+    /** Show or hide the sheet and the floating chrome. */
+    data class SetChromeHidden(val hidden: Boolean) : BareMapTapOutcome
+}
+
+/**
+ * A raised sheet gives the map back before anything hides, so a tap at half height lowers the
+ * sheet and only a tap with the sheet down hides the chrome. A tap while hidden always shows it.
+ */
+internal fun bareMapTapOutcome(sheetDetent: SheetDetent, isChromeHidden: Boolean): BareMapTapOutcome = when {
+    isChromeHidden -> BareMapTapOutcome.SetChromeHidden(hidden = false)
+    sheetDetent != SheetDetent.PEEK -> BareMapTapOutcome.LowerSheet
+    else -> BareMapTapOutcome.SetChromeHidden(hidden = true)
+}
+
 @Composable
 private fun AdaptiveChromeHost(
     shellLayout: ShellLayout,
     navHostState: ShellNavigationHostState,
+    isSheetHidden: Boolean,
     sheetExpandedTop: Dp,
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     onPanelEdgeChanged: (Dp) -> Unit
@@ -461,6 +576,7 @@ private fun AdaptiveChromeHost(
             onDetentChange = navHostState.onDetentChange,
             onSheetTopOffsetChange = onSheetTopOffsetChange,
             expandedTop = sheetExpandedTop,
+            isHidden = isSheetHidden,
             content = sheetContent
         )
     }

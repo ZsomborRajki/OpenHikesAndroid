@@ -1,5 +1,6 @@
 package app.openhikes.shell
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -48,12 +49,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
 import app.openhikes.R
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
@@ -80,6 +83,10 @@ private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
  * Scrolling content moves the sheet before it scrolls itself, as Google Maps' sheet does: swiping
  * up on a list raises the sheet to full height first and only then scrolls the list, and swiping
  * down on a list already at its top lowers the sheet. See [SheetNestedScrollConnection].
+ *
+ * [isHidden] slides the sheet below the window, keeping its detent and content, while the hiker
+ * looks at the bare map. The top edge it reports for docking map chrome then rests on the
+ * navigation bar, so the map credits sit at the window's bottom instead of on the vanished sheet.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -89,6 +96,7 @@ fun MapBottomSheet(
     onSheetTopOffsetChange: (() -> Float) -> Unit,
     modifier: Modifier = Modifier,
     expandedTop: Dp = SheetTopSafeMargin,
+    isHidden: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
@@ -110,13 +118,25 @@ fun MapBottomSheet(
             onDetentChange = currentOnDetentChange
         )
 
-        val currentTopPx: () -> Float = remember(draggableState, anchors, detent) {
+        val restingTopPx: () -> Float = remember(draggableState, anchors, detent) {
             {
                 val offset = draggableState.offset
                 if (offset.isNaN()) anchors.positionOf(detent) else offset
             }
         }
-        LaunchedEffect(currentTopPx) { onSheetTopOffsetChange(currentTopPx) }
+        val hideFraction = animateFloatAsState(
+            targetValue = if (isHidden) 1f else 0f,
+            animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+            label = "sheetHide"
+        )
+        // Read while placing only, so sliding the sheet away never recomposes it or map chrome.
+        val currentTopPx: () -> Float = remember(restingTopPx, hideFraction, fullHeightPx) {
+            { lerp(restingTopPx(), fullHeightPx, hideFraction.value) }
+        }
+        val dockTopPx: () -> Float = remember(restingTopPx, hideFraction, fullHeightPx, bottomInsetPx) {
+            { lerp(restingTopPx(), fullHeightPx - bottomInsetPx, hideFraction.value) }
+        }
+        LaunchedEffect(dockTopPx) { onSheetTopOffsetChange(dockTopPx) }
 
         val sheetHeightDp = with(density) { (fullHeightPx - expandedTopPx).coerceAtLeast(0f).toDp() }
 
@@ -128,6 +148,7 @@ fun MapBottomSheet(
             bottomPadding = bottomPadding,
             offsetProvider = currentTopPx,
             onDetentChange = onDetentChange,
+            isHidden = isHidden,
             content = content
         )
     }
@@ -188,6 +209,7 @@ private fun MapBottomSheetSurface(
     bottomPadding: Dp,
     offsetProvider: () -> Float,
     onDetentChange: (SheetDetent) -> Unit,
+    isHidden: Boolean,
     content: @Composable () -> Unit
 ) {
     val flingBehavior = AnchoredDraggableDefaults.flingBehavior(
@@ -209,9 +231,12 @@ private fun MapBottomSheetSurface(
             .anchoredDraggable(
                 state = draggableState,
                 orientation = Orientation.Vertical,
+                enabled = !isHidden,
                 flingBehavior = flingBehavior
             )
             .testTag(OpenHikesTestTags.MAP_SHEET)
+            // Off screen, the sheet's content must not stay reachable to TalkBack.
+            .then(if (isHidden) Modifier.clearAndSetSemantics {} else Modifier)
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
