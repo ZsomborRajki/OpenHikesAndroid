@@ -9,19 +9,16 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
@@ -41,7 +38,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -57,6 +53,8 @@ import app.openhikes.core.model.RouteTint
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.RouteColoringPicker
 import app.openhikes.core.ui.components.RoutePatternSwatch
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import kotlin.math.roundToInt
@@ -165,31 +163,12 @@ fun RouteStyleScreen(
 
 @Composable
 private fun RouteStyleTopBar(onBack: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.ROUTE_STYLE_BACK)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.route_style_back_description)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.route_style_title),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() }
-        )
-    }
+    SheetHeader(
+        title = stringResource(R.string.route_style_title),
+        navigation = SheetHeaderNavigation.BACK,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.ROUTE_STYLE_BACK
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)

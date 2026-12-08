@@ -41,6 +41,8 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.rememberDisplayName
 import app.openhikes.core.ui.format.HikeMetricsFormatter
@@ -190,26 +192,26 @@ fun HikePlaceDetailScreen(
 
 @Composable
 private fun PlaceDetailTopBar(canEdit: Boolean, onBack: () -> Unit, onStartEdit: () -> Unit) {
-    PlaceTopBar(
+    SheetHeader(
         title = stringResource(R.string.places_screen_title_place),
-        backTestTag = OpenHikesTestTags.HIKE_PLACE_BACK,
-        onBack = onBack,
-        trailing = {
-            if (canEdit) {
-                IconButton(
-                    onClick = onStartEdit,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = PlaceRowMinHeight, minHeight = PlaceRowMinHeight)
-                        .testTag(OpenHikesTestTags.HIKE_PLACE_EDIT)
-                ) {
-                    Icon(
-                        painter = painterResource(OpenHikesIcons.Edit),
-                        contentDescription = stringResource(R.string.places_action_edit)
-                    )
-                }
+        navigation = SheetHeaderNavigation.CLOSE,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.HIKE_PLACE_BACK
+    ) {
+        if (canEdit) {
+            IconButton(
+                onClick = onStartEdit,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = PlaceRowMinHeight, minHeight = PlaceRowMinHeight)
+                    .testTag(OpenHikesTestTags.HIKE_PLACE_EDIT)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.Edit),
+                    contentDescription = stringResource(R.string.places_action_edit)
+                )
             }
         }
-    )
+    }
 }
 
 @Composable

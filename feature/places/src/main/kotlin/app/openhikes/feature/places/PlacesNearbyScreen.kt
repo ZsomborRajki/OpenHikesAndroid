@@ -38,6 +38,8 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Composable
@@ -161,10 +163,11 @@ private fun PlacesNearbyListContent(
     onAddPlace: (String) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
-        PlaceTopBar(
+        SheetHeader(
             title = stringResource(R.string.places_screen_title_nearby),
-            backTestTag = OpenHikesTestTags.PLACES_NEARBY_BACK,
-            onBack = onBack
+            navigation = SheetHeaderNavigation.CLOSE,
+            onNavigate = onBack,
+            navigationTestTag = OpenHikesTestTags.PLACES_NEARBY_BACK
         )
         LazyColumn(
             contentPadding = PaddingValues(PlaceScreenPadding),

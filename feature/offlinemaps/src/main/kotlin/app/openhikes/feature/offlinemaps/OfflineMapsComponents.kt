@@ -42,7 +42,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -61,31 +62,13 @@ private val GroupRowMinHeight = 56.dp
 
 @Composable
 internal fun OfflineMapsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
+    SheetHeader(
+        title = stringResource(R.string.offline_maps_title),
+        navigation = SheetHeaderNavigation.CLOSE,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.OFFLINE_MAPS_BACK,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.OFFLINE_MAPS_BACK)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.offline_maps_back_description)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.offline_maps_title),
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { heading() }
-        )
-    }
+    )
 }
 
 @Composable

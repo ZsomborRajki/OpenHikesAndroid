@@ -6,12 +6,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -21,7 +19,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,6 +44,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RouteEditRefusal
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.StateFlow
@@ -61,39 +61,18 @@ private const val DISABLED_ALPHA = 0.38f
 
 @Composable
 internal fun RouteEditTopBar(canSave: Boolean, onBack: () -> Unit, onSave: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
+    SheetHeader(
+        title = stringResource(R.string.route_edit_title),
+        navigation = SheetHeaderNavigation.BACK,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.ROUTE_EDIT_BACK,
         modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.ROUTE_EDIT_BACK)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.route_edit_back_description)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.route_edit_title),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-        )
-        Spacer(modifier = Modifier.width(8.dp))
         FilledTonalButton(
             onClick = onSave,
             enabled = canSave,
             modifier = Modifier
+                .padding(end = SheetHeaderFilledActionEndPadding)
                 .defaultMinSize(minHeight = TouchTargetMinSize)
                 .testTag(OpenHikesTestTags.ROUTE_TRIM_SAVE)
         ) {

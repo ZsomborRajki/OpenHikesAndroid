@@ -1,6 +1,5 @@
 <resources>
     <string name="recording_screen_title">Live Recording</string>
-    <string name="recording_back_description">Back to map</string>
 
     <string name="recording_phase_idle">Ready to record</string>
     <string name="recording_phase_recovering">Restoring session…</string>

@@ -1,6 +1,5 @@
 <resources>
     <string name="trail_maker_title">New Trail</string>
-    <string name="trail_maker_back_description">Back to library</string>
     <string name="trail_maker_save_description">Save trail</string>
     <string name="trail_maker_close_description">Close trail maker</string>
 

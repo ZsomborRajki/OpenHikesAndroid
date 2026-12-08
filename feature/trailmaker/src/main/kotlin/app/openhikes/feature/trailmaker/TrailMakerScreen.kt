@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -27,7 +25,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -37,6 +34,8 @@ import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.RouteColoringPicker
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -256,6 +255,10 @@ private fun TrailMakerOverlays(
     }
 }
 
+/**
+ * Leaves with a Back arrow, not Close: this screen's own Close button discards the draft, and
+ * the two must not be mistaken for each other.
+ */
 @Composable
 private fun TrailMakerTopBar(
     canBeSaved: Boolean,
@@ -264,33 +267,12 @@ private fun TrailMakerTopBar(
     onSaveClick: () -> Unit,
     onCloseClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = TopBarPaddingVertical, vertical = TopBarPaddingVertical),
-        verticalAlignment = Alignment.CenterVertically
+    SheetHeader(
+        title = stringResource(R.string.trail_maker_title),
+        navigation = SheetHeaderNavigation.BACK,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.TRAIL_MAKER_BACK
     ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = MinTouchTarget, minHeight = MinTouchTarget)
-                .testTag(OpenHikesTestTags.TRAIL_MAKER_BACK)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.trail_maker_back_description)
-            )
-        }
-        Text(
-            text = stringResource(R.string.trail_maker_title),
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = TopBarPaddingVertical)
-                .semantics { heading() }
-        )
         IconButton(
             onClick = onSaveClick,
             enabled = canBeSaved,

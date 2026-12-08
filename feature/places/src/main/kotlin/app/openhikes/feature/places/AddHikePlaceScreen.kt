@@ -5,7 +5,6 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +25,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -40,6 +38,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.io.File
@@ -365,33 +366,25 @@ private fun AddPlaceFormContent(
     }
 }
 
+/**
+ * Leaving this form discards the new place, so its arrow is announced as *Cancel* and is disabled
+ * while a save is under way.
+ */
 @Composable
 private fun AddPlaceTopBar(canAdd: Boolean, isSaving: Boolean, onCancel: () -> Unit, onAdd: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+    SheetHeader(
+        title = stringResource(R.string.places_screen_title_new_place),
+        navigation = SheetHeaderNavigation.BACK,
+        onNavigate = onCancel,
+        navigationTestTag = OpenHikesTestTags.HIKE_PLACE_ADDER_CANCEL,
+        navigationEnabled = !isSaving,
+        navigationDescription = stringResource(R.string.places_action_cancel)
     ) {
-        TextButton(
-            onClick = onCancel,
-            enabled = !isSaving,
-            modifier = Modifier
-                .defaultMinSize(minHeight = PlaceRowMinHeight)
-                .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_CANCEL)
-        ) {
-            Text(text = stringResource(R.string.places_action_cancel))
-        }
-        Text(
-            text = stringResource(R.string.places_screen_title_new_place),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
         Button(
             onClick = onAdd,
             enabled = canAdd,
             modifier = Modifier
+                .padding(end = SheetHeaderFilledActionEndPadding)
                 .defaultMinSize(minHeight = PlaceRowMinHeight)
                 .testTag(OpenHikesTestTags.HIKE_PLACE_ADDER_ADD)
         ) {

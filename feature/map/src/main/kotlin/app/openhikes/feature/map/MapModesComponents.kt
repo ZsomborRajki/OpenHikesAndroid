@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,8 +21,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +37,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -48,14 +44,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalMargin = 16.dp
-private val TopBarVerticalPadding = 6.dp
-private val TouchTargetMinSize = 48.dp
 private val ThumbnailBaseSide = 84.dp
 private val ThumbnailMaxSide = 120.dp
 private val ThumbnailCornerRadius = 14.dp
@@ -74,35 +69,14 @@ private const val SUMMARY_MIN_LINES = 2
 
 @Composable
 internal fun MapModesTopBar(onClose: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = HorizontalMargin, vertical = TopBarVerticalPadding),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Spacer(modifier = Modifier.size(TouchTargetMinSize))
-        Text(
-            text = stringResource(R.string.map_modes_title),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-                .testTag(OpenHikesTestTags.MAP_MODES_TITLE)
-        )
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.MAP_MODES_CLOSE)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Close),
-                contentDescription = stringResource(R.string.map_modes_close_description)
-            )
-        }
-    }
+    SheetHeader(
+        title = stringResource(R.string.map_modes_title),
+        navigation = SheetHeaderNavigation.CLOSE,
+        onNavigate = onClose,
+        navigationTestTag = OpenHikesTestTags.MAP_MODES_CLOSE,
+        modifier = modifier,
+        titleTestTag = OpenHikesTestTags.MAP_MODES_TITLE
+    )
 }
 
 @Composable

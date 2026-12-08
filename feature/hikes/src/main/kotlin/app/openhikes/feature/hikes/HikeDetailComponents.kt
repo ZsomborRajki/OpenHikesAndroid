@@ -21,7 +21,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -49,8 +48,9 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.ui.components.RoutePatternSwatch
-import app.openhikes.core.ui.components.SheetContextActionRow
 import app.openhikes.core.ui.components.SheetContextActions
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -68,7 +68,7 @@ private val RowVerticalPadding = 12.dp
 private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
 
 /**
- * Pinned header of the hike sheet: back, title, and the trail-following toggle, with the hike's
+ * Pinned header of the hike sheet: title, the trail-following toggle, and Close, with the hike's
  * map actions (photos, Add Place, junction warnings) on a chip row directly beneath so they stay
  * reachable at every sheet height.
  */
@@ -80,46 +80,22 @@ internal fun HikeDetailTopBar(
     onToggleWalk: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.HIKE_DETAIL_BACK)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.ArrowBack),
-                    contentDescription = stringResource(R.string.hike_detail_back_description)
-                )
-            }
-            Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = uiState.hike?.displayTitle.orEmpty(),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .semantics { heading() }
-                    .testTag(OpenHikesTestTags.HIKE_DETAIL_TITLE)
+    SheetHeader(
+        title = uiState.hike?.displayTitle.orEmpty(),
+        navigation = SheetHeaderNavigation.CLOSE,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.HIKE_DETAIL_BACK,
+        modifier = modifier,
+        titleTestTag = OpenHikesTestTags.HIKE_DETAIL_TITLE,
+        contextActions = sheetActions
+    ) {
+        if (uiState.hike != null) {
+            WalkToggleTopBarButton(
+                phase = if (uiState.isWalkingThisHike) uiState.walkSession.phase else null,
+                enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
+                onClick = onToggleWalk
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            if (uiState.hike != null) {
-                WalkToggleTopBarButton(
-                    phase = if (uiState.isWalkingThisHike) uiState.walkSession.phase else null,
-                    enabled = !uiState.isWalkingOtherHike && !uiState.isRecordingActive,
-                    onClick = onToggleWalk
-                )
-            }
         }
-        SheetContextActionRow(actions = sheetActions)
     }
 }
 

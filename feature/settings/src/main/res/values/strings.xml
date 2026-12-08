@@ -1,6 +1,5 @@
 <resources>
     <string name="settings_title">Settings</string>
-    <string name="settings_close_content_description">Close settings</string>
 
     <string name="settings_section_units">Units</string>
     <string name="settings_unit_metric">Metric</string>

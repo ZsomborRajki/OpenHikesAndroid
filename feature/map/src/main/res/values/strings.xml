@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="map_modes_title">Map Modes</string>
-    <string name="map_modes_close_description">Close Map Modes</string>
     <string name="map_modes_style_openhikes_summary">OpenStreetMap’s data, drawn by OpenHikes. Countries can be downloaded for offline use.</string>
     <string name="map_modes_style_openhikes_dark_summary">The OpenHikes map in dark colors. Countries you download are drawn on it too.</string>
     <string name="map_modes_style_openhikes_terrain_summary">The OpenHikes map with shaded hills and contour lines. Countries you download are drawn on it too.</string>

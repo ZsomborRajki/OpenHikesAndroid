@@ -17,7 +17,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,6 +51,10 @@ import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.TrailPlaceRow
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.ui.components.SheetContextActions
+import app.openhikes.core.ui.components.SheetHeader
+import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
+import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.TrailPlaceRowContent
 import app.openhikes.core.ui.components.trailDifficultyPresentation
 import app.openhikes.core.ui.components.trailSurfacePresentation
@@ -64,34 +67,27 @@ private val NoticeCornerRadius = 18.dp
 private val IconSize = 18.dp
 private const val STALE_TRAIL_ALPHA = 0.6f
 
+/**
+ * Pinned header of the recording sheet: the live phase under the title, the point count, and the
+ * recording's map actions on a chip row beneath.
+ *
+ * Leaves with a Back arrow, not Close: the recording carries on after the sheet is left, and a
+ * Close button here would read as ending it.
+ */
 @Composable
 internal fun RecordingHeaderBar(
     session: RecordingSessionState,
     statsFlow: StateFlow<RecordingStatsSnapshot>,
+    sheetActions: SheetContextActions,
     onBack: () -> Unit
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = TouchTargetMin, minHeight = TouchTargetMin)
-                .testTag(OpenHikesTestTags.RECORDING_BACK)
-        ) {
-            Icon(
-                painter = androidx.compose.ui.res.painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.recording_back_description)
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stringResource(R.string.recording_screen_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.semantics { heading() }
-            )
+    SheetHeader(
+        title = stringResource(R.string.recording_screen_title),
+        navigation = SheetHeaderNavigation.BACK,
+        onNavigate = onBack,
+        navigationTestTag = OpenHikesTestTags.RECORDING_BACK,
+        contextActions = sheetActions,
+        subtitle = {
             Text(
                 text = phaseLabel(session.phase, session.isAutoPaused),
                 style = MaterialTheme.typography.labelLarge,
@@ -101,17 +97,22 @@ internal fun RecordingHeaderBar(
                     .testTag(OpenHikesTestTags.RECORDING_PHASE)
             )
         }
-        RecordingPointBadge(statsFlow = statsFlow)
+    ) {
+        RecordingPointBadge(
+            statsFlow = statsFlow,
+            modifier = Modifier.padding(end = SheetHeaderFilledActionEndPadding)
+        )
     }
 }
 
 @Composable
-private fun RecordingPointBadge(statsFlow: StateFlow<RecordingStatsSnapshot>) {
+private fun RecordingPointBadge(statsFlow: StateFlow<RecordingStatsSnapshot>, modifier: Modifier = Modifier) {
     val stats by statsFlow.collectAsStateWithLifecycle()
     val count = stats.pointCount
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(16.dp),
+        modifier = modifier
     ) {
         Text(
             text = pluralStringResource(R.plurals.recording_points_badge, count, count),

@@ -1,5 +1,4 @@
 <resources>
-    <string name="places_nav_back">Back</string>
     <string name="places_screen_title_place">Place</string>
     <string name="places_screen_title_new_place">New Place</string>
     <string name="places_screen_title_edit_place">Edit Place</string>

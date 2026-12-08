@@ -46,7 +46,6 @@ import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RouteSegment
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.components.HikePhotoStrip
-import app.openhikes.core.ui.components.SheetContextActionRow
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -206,24 +205,33 @@ fun RecordingScreen(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.RECORDING_SCREEN)
     ) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            addRecordingCoreItems(
-                uiState = uiState,
+        Column(modifier = Modifier.fillMaxSize()) {
+            RecordingHeaderBar(
+                session = uiState.session,
                 statsFlow = statsFlow,
-                elapsedSecondsProvider = elapsedSecondsProvider,
-                onBack = onBack,
-                onAction = onAction
+                sheetActions = uiState.sheetContextActions(onAction),
+                onBack = onBack
             )
-            addRecordingKeepsakeItems(
-                uiState = uiState,
-                loadPhotoThumbnailBytes = loadPhotoThumbnailBytes,
-                onOpenPhoto = onOpenPhoto,
-                onOpenPlace = onOpenPlace
-            )
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                addRecordingCoreItems(
+                    uiState = uiState,
+                    statsFlow = statsFlow,
+                    elapsedSecondsProvider = elapsedSecondsProvider,
+                    onAction = onAction
+                )
+                addRecordingKeepsakeItems(
+                    uiState = uiState,
+                    loadPhotoThumbnailBytes = loadPhotoThumbnailBytes,
+                    onOpenPhoto = onOpenPhoto,
+                    onOpenPlace = onOpenPlace
+                )
+            }
         }
         RecordingDialogs(uiState = uiState, onAction = onAction)
     }
@@ -233,18 +241,10 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRecordingCoreItems
     uiState: RecordingUiState,
     statsFlow: StateFlow<RecordingStatsSnapshot>,
     elapsedSecondsProvider: () -> Double,
-    onBack: () -> Unit,
     onAction: (RecordingAction) -> Unit
 ) {
-    item(key = "header") {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            RecordingHeaderBar(session = uiState.session, statsFlow = statsFlow, onBack = onBack)
-            RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
-            SheetContextActionRow(
-                actions = uiState.sheetContextActions(onAction),
-                contentPadding = PaddingValues(top = 8.dp)
-            )
-        }
+    item(key = "trail_line") {
+        RecordingTrailLine(phase = uiState.session.phase, statsFlow = statsFlow)
     }
     item(key = "recovery") {
         RecordingRecoveryNotice(
