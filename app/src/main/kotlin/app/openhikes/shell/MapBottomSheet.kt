@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -54,6 +57,10 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val SheetPeekContentHeight = 112.dp
 
@@ -188,10 +195,7 @@ private fun MapBottomSheetSurface(
         positionalThreshold = { distance -> distance * DRAG_POSITIONAL_THRESHOLD },
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec()
     )
-    val currentFlingBehavior by rememberUpdatedState(flingBehavior)
-    val nestedScrollConnection = remember(draggableState) {
-        SheetNestedScrollConnection(state = draggableState, flingBehavior = { currentFlingBehavior })
-    }
+    val nestedScrollConnection = rememberSheetNestedScrollConnection(draggableState, flingBehavior)
 
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -201,7 +205,7 @@ private fun MapBottomSheetSurface(
             .fillMaxWidth()
             .height(sheetHeight)
             .offset { IntOffset(0, offsetProvider().roundToInt()) }
-            .nestedScroll(nestedScrollConnection)
+            .sheetNestedScroll(nestedScrollConnection)
             .anchoredDraggable(
                 state = draggableState,
                 orientation = Orientation.Vertical,
@@ -245,15 +249,25 @@ private fun MapBottomSheetSurface(
  * Only the hiker's own drags and flings move the sheet. A list scrolling itself (a fling coasting,
  * an animated scroll) never does. Flings end on a detent through the sheet's [FlingBehavior], so a
  * swipe that moved the sheet settles exactly as a drag on the sheet itself would.
+ *
+ * A mouse wheel or trackpad scroll moves the sheet with no pointer pressed and no fling to follow,
+ * so it would leave the sheet between detents. When the sheet moved that way it settles, once the
+ * scrolling pauses, on the next detent in the direction it was scrolled: one wheel tick at half
+ * height raises the sheet, and the next ones scroll the list. [isPointerDown] tells the two apart;
+ * the sheet surface keeps it current.
  */
 internal class SheetNestedScrollConnection(
     private val state: AnchoredDraggableState<SheetDetent>,
-    private val flingBehavior: () -> FlingBehavior
+    private val flingBehavior: () -> FlingBehavior,
+    private val settleScope: CoroutineScope
 ) : NestedScrollConnection {
+    var isPointerDown = false
+    private var pendingWheelSettle: Job? = null
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         val delta = available.y
         return if (delta < 0f && source == NestedScrollSource.UserInput) {
-            Offset(x = 0f, y = state.dispatchRawDelta(delta))
+            Offset(x = 0f, y = moveSheet(delta))
         } else {
             Offset.Zero
         }
@@ -261,12 +275,13 @@ internal class SheetNestedScrollConnection(
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
         if (source == NestedScrollSource.UserInput) {
-            Offset(x = 0f, y = state.dispatchRawDelta(available.y))
+            Offset(x = 0f, y = moveSheet(available.y))
         } else {
             Offset.Zero
         }
 
     override suspend fun onPreFling(available: Velocity): Velocity {
+        pendingWheelSettle?.cancel()
         val velocity = available.y
         val offset = state.offset
         val isBelowTop = !offset.isNaN() && offset > state.anchors.minPosition()
@@ -279,8 +294,21 @@ internal class SheetNestedScrollConnection(
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        pendingWheelSettle?.cancel()
         settle(available.y)
         return available
+    }
+
+    private fun moveSheet(delta: Float): Float {
+        val moved = state.dispatchRawDelta(delta)
+        if (moved != 0f && !isPointerDown) {
+            pendingWheelSettle?.cancel()
+            pendingWheelSettle = settleScope.launch {
+                delay(WHEEL_SETTLE_PAUSE_MILLIS)
+                settle(if (moved < 0f) -WHEEL_SETTLE_VELOCITY else WHEEL_SETTLE_VELOCITY)
+            }
+        }
+        return moved
     }
 
     private suspend fun settle(velocity: Float) {
@@ -296,6 +324,46 @@ internal class SheetNestedScrollConnection(
         }
     }
 }
+
+@Composable
+private fun rememberSheetNestedScrollConnection(
+    draggableState: AnchoredDraggableState<SheetDetent>,
+    flingBehavior: FlingBehavior
+): SheetNestedScrollConnection {
+    val currentFlingBehavior by rememberUpdatedState(flingBehavior)
+    val settleScope = rememberCoroutineScope()
+    return remember(draggableState, settleScope) {
+        SheetNestedScrollConnection(
+            state = draggableState,
+            flingBehavior = { currentFlingBehavior },
+            settleScope = settleScope
+        )
+    }
+}
+
+/**
+ * Hands the sheet's content scrolling to [connection], and keeps it told whether a pointer is
+ * pressed on the sheet, without consuming anything.
+ */
+private fun Modifier.sheetNestedScroll(connection: SheetNestedScrollConnection): Modifier = this
+    .nestedScroll(connection)
+    .pointerInput(connection) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                connection.isPointerDown = event.changes.any { it.pressed }
+            }
+        }
+    }
+
+/** How long a wheel or trackpad has to stop before a sheet it moved settles. */
+private const val WHEEL_SETTLE_PAUSE_MILLIS = 120L
+
+/**
+ * Fling speed, in pixels per second, that a wheel-moved sheet settles with: well above the speed
+ * at which the sheet's fling picks the next detent over the nearest one.
+ */
+private const val WHEEL_SETTLE_VELOCITY = 4_000f
 
 private fun Modifier.visibleSheetHeight(fullHeightPx: Float, offsetProvider: () -> Float): Modifier =
     layout { measurable, constraints ->

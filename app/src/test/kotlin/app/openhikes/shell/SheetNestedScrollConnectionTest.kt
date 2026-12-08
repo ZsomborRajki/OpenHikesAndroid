@@ -9,6 +9,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.Velocity
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -16,6 +20,7 @@ import org.junit.Test
  * The sheet takes vertical scrolling from its content first while it can rise, and settles on a
  * detent with the content's fling.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class SheetNestedScrollConnectionTest {
     private val flings = mutableListOf<Float>()
     private val recordingFling = object : FlingBehavior {
@@ -33,7 +38,12 @@ class SheetNestedScrollConnectionTest {
             }
         )
     }
-    private val connection = SheetNestedScrollConnection(state = state, flingBehavior = { recordingFling })
+    private val testScope = TestScope()
+    private val connection = SheetNestedScrollConnection(
+        state = state,
+        flingBehavior = { recordingFling },
+        settleScope = testScope
+    )
 
     @Test
     fun anUpwardSwipeRaisesTheSheetBeforeTheContentScrolls() {
@@ -44,7 +54,7 @@ class SheetNestedScrollConnectionTest {
     }
 
     @Test
-    fun anUpwardFlingBelowFullHeightSettlesTheSheetInsteadOfFlingingTheContent() = runTest {
+    fun anUpwardFlingBelowFullHeightSettlesTheSheetInsteadOfFlingingTheContent() = testScope.runTest {
         connection.onPreScroll(Offset(0f, -STEP_PX), NestedScrollSource.UserInput)
 
         val consumed = connection.onPreFling(Velocity(0f, -2_000f))
@@ -54,7 +64,7 @@ class SheetNestedScrollConnectionTest {
     }
 
     @Test
-    fun atFullHeightTheContentKeepsItsFlingAndOnlyTheLeftoverMovesTheSheet() = runTest {
+    fun atFullHeightTheContentKeepsItsFlingAndOnlyTheLeftoverMovesTheSheet() = testScope.runTest {
         state.snapTo(SheetDetent.EXPANDED)
 
         val preFlingConsumed = connection.onPreFling(Velocity(0f, -2_500f))
@@ -74,6 +84,35 @@ class SheetNestedScrollConnectionTest {
 
         assertThat(consumed).isEqualTo(Offset(0f, STEP_PX))
         assertThat(state.requireOffset()).isEqualTo(HALF_TOP + STEP_PX)
+    }
+
+    @Test
+    fun aWheelThatMovedTheSheetSettlesItOnTheNextDetentOnceTheScrollingPauses() = testScope.runTest {
+        connection.isPointerDown = false
+        connection.onPreScroll(Offset(0f, -STEP_PX), NestedScrollSource.UserInput)
+        advanceTimeBy(50L)
+        connection.onPreScroll(Offset(0f, -STEP_PX), NestedScrollSource.UserInput)
+        advanceTimeBy(50L)
+        runCurrent()
+        assertThat(flings).isEmpty()
+
+        advanceTimeBy(500L)
+        runCurrent()
+
+        assertThat(flings).hasSize(1)
+        assertThat(flings.single()).isLessThan(0f)
+    }
+
+    @Test
+    fun aFingerHoldingStillMidDragIsNeverSettledFromUnderIt() = testScope.runTest {
+        connection.isPointerDown = true
+        connection.onPreScroll(Offset(0f, -STEP_PX), NestedScrollSource.UserInput)
+
+        advanceTimeBy(2_000L)
+        runCurrent()
+
+        assertThat(flings).isEmpty()
+        assertThat(state.requireOffset()).isEqualTo(HALF_TOP - STEP_PX)
     }
 
     @Test
