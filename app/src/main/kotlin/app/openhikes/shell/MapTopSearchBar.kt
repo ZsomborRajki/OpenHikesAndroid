@@ -87,6 +87,12 @@ data class ShellTopSearchContent(
  *
  * [onExtentChanged] reports the height the pill takes below the status bar, top margin included,
  * so map chrome and the expanded sheet can start beneath it at any font scale.
+ *
+ * A search the hiker had open in the side panel's docked field reopens here, full screen, when the
+ * window narrows to the compact layout. [isCoveredByRoute] tells the bar, as it leaves, whether a
+ * route now covers the home screen, which ends the search. Any other exit (the window widening
+ * into the side panel, the activity being recreated) leaves the search open for whichever field
+ * shows next.
  */
 @Composable
 internal fun MapTopSearchBar(
@@ -95,10 +101,14 @@ internal fun MapTopSearchBar(
     currentQuery: () -> String,
     content: ShellTopSearchContent,
     modifier: Modifier = Modifier,
+    isCoveredByRoute: () -> Boolean = { true },
     onExtentChanged: (Dp) -> Unit = {}
 ) {
     val density = LocalDensity.current
-    val searchBarState = rememberSearchBarState()
+    val opensExpanded = remember { isSearchActive && currentQuery().isNotBlank() }
+    val searchBarState = rememberSearchBarState(
+        initialValue = if (opensExpanded) SearchBarValue.Expanded else SearchBarValue.Collapsed
+    )
     val textFieldState = rememberTextFieldState(initialText = currentQuery())
     val coroutineScope = rememberCoroutineScope()
     val session = remember { TopSearchSession() }
@@ -117,7 +127,7 @@ internal fun MapTopSearchBar(
     )
 
     SyncShellQueryIntoField(textFieldState, scope, currentQuery)
-    ReportTopSearchExpansion(searchBarState, session, scope, content)
+    ReportTopSearchExpansion(searchBarState, session, scope, content, isCoveredByRoute)
     // The shell can leave search on its own (system Back at the activity, a deep link). Follow it
     // so the full-screen search never stays open over a shell that has already moved on.
     LaunchedEffect(isSearchActive) {
@@ -202,13 +212,16 @@ private class TopSearchSession {
  * The query is cleared when the close *starts*, while the bar still counts as expanded. Material's
  * input field re-opens a collapsed, focused search bar whenever its text grows, so the query must
  * never change behind a bar that has already collapsed but not yet given up focus.
+ *
+ * Leaving composition ends the search only when a route has opened over the home screen.
  */
 @Composable
 private fun ReportTopSearchExpansion(
     searchBarState: SearchBarState,
     session: TopSearchSession,
     scope: ShellHomeScope,
-    content: ShellTopSearchContent
+    content: ShellTopSearchContent,
+    isCoveredByRoute: () -> Boolean
 ) {
     val latestScope by rememberUpdatedState(scope)
     val latestContent by rememberUpdatedState(content)
@@ -222,8 +235,11 @@ private fun ReportTopSearchExpansion(
     LaunchedEffect(isClosing) {
         if (isClosing && !session.keepsQueryOnClose) latestContent.onClear(latestScope)
     }
+    val latestIsCoveredByRoute by rememberUpdatedState(isCoveredByRoute)
     DisposableEffect(Unit) {
-        onDispose { latestScope.onTopSearchExpandedChange(false) }
+        onDispose {
+            if (latestIsCoveredByRoute()) latestScope.onTopSearchExpandedChange(false)
+        }
     }
 }
 

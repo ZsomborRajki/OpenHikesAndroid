@@ -8,11 +8,13 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.location.HikerPositionFeed
@@ -30,6 +32,7 @@ import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import org.junit.Before
 import org.junit.Rule
@@ -37,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -134,6 +138,50 @@ class MyLocationJourneyTest {
     }
 
     @Test
+    fun tappingTheCompassWhileHeadingUpKeepsTheMapNorthUpAsTheHikerTurns() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { _ ->
+            positionFeed.emit(hikerAt(THUMSEE, headingDegrees = 120.0))
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_HIKER_POSITION), 5_000L)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW
+            }
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { renderer.lastCameraState.value.bearing == 120.0 }
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON).performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW &&
+                    renderer.lastCameraState.value.bearing == 0.0
+            }
+
+            positionFeed.emit(hikerAt(SEEBICHL, headingDegrees = 125.0))
+            composeRule.waitUntil(timeoutMillis = 5_000L) { renderer.lastCameraState.value.center == SEEBICHL }
+            assertThat(renderer.lastCameraState.value.bearing).isEqualTo(0.0)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON)
+                .assert(hasStateDescription("Following your location"))
+        }
+    }
+
+    @Test
+    fun leavingTheAppStopsListeningForTheHikersPositionUntilItReturns() {
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { scenario ->
+            positionFeed.emit(hikerAt(THUMSEE))
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_HIKER_POSITION), 5_000L)
+            assertThat(positionFeed.activeCollectorCount).isEqualTo(1)
+
+            scenario.moveToState(Lifecycle.State.CREATED)
+            composeRule.waitForIdle()
+            // Past the coordinator's grace period, which only bridges configuration changes.
+            ShadowLooper.idleMainLooper(POSITION_STOP_TIMEOUT_SECONDS + 1L, TimeUnit.SECONDS)
+            assertThat(positionFeed.activeCollectorCount).isEqualTo(0)
+
+            scenario.moveToState(Lifecycle.State.RESUMED)
+            composeRule.waitUntil(timeoutMillis = 5_000L) { positionFeed.activeCollectorCount == 1 }
+        }
+    }
+
+    @Test
     fun buttonSitsAtTheTrailingEdgeJustAboveTheSheetAndKeepsAFullTouchTarget() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false)).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON), 5_000L)
@@ -146,6 +194,48 @@ class MyLocationJourneyTest {
             assertThat((button.bottom - button.top).value).isAtLeast(48f)
             assertThat(button.bottom.value).isAtMost(sheet.top.value)
             assertThat(button.left.value).isGreaterThan(root.right.value / 2f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h600dp-port")
+    fun onAShortPhoneTheButtonsAboveTheHalfSheetNeverCoverTheToolbar() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON), 5_000L)
+            val makeTrail = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+                .getUnclippedBoundsInRoot()
+            val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
+
+            // Both buttons no longer fit between the toolbar and the sheet, so Record stays alone.
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).assertIsNotDisplayed()
+            val record = composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertThat(record.top.value).isAtLeast(makeTrail.bottom.value)
+            assertThat(record.bottom.value).isAtMost(sheet.top.value)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN), 5_000L)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h600dp-port")
+    fun onAShortPhoneBothButtonsReturnOnceTheSheetIsLowered() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON), 5_000L)
+            val toolbarBottom = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+                .getUnclippedBoundsInRoot()
+                .bottom
+            val myLocation = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val record = composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            assertThat(myLocation.top.value).isAtLeast(toolbarBottom.value)
+            assertThat(record.top.value).isAtLeast(myLocation.bottom.value)
         }
     }
 
@@ -173,5 +263,6 @@ class MyLocationJourneyTest {
         val THUMSEE = GeoCoordinate(latitude = 47.71842, longitude = 12.83177)
         val SEEBICHL = GeoCoordinate(latitude = 47.7201, longitude = 12.8362)
         val KOENIGSSEE = GeoCoordinate(latitude = 47.5547, longitude = 12.9772)
+        const val POSITION_STOP_TIMEOUT_SECONDS = 5L
     }
 }

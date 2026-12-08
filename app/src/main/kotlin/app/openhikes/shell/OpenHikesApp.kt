@@ -119,10 +119,13 @@ internal data class ShellWalkDialogCallbacks(
  *
  * [showsInlineSearch] tells the home content whether it hosts the search field itself (docked at
  * the top of the side panel on wide windows) or the shell shows it as a pill over the map.
+ * [isSearchActiveState] is the shell's record of an open search session, which outlives either
+ * field so the session can move between them when the window changes size.
  */
 @Immutable
 data class ShellHomeScope(
     val searchQueryState: State<String>,
+    val isSearchActiveState: State<Boolean>,
     val onSearchQueryChange: (String) -> Unit,
     val onClearSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,

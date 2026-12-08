@@ -15,6 +15,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,8 @@ internal fun OpenHikesShellStage(
 ) {
     var sheetTopOffsetProvider by remember { mutableStateOf<() -> Float>({ 0f }) }
     var topSearchExtent by remember { mutableStateOf(MapTopSearchBarDefaultExtent) }
+    // Updated during composition, so a bar disposed by this same recomposition reads the new state.
+    val isHomeCoveredByRoute by rememberUpdatedState(navHostState.coversHome)
     val showTopSearch = shellLayout.showsTopSearch(navHostState)
     val topChromeInset = if (showTopSearch) topSearchExtent else 0.dp
     SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
@@ -123,6 +126,7 @@ internal fun OpenHikesShellStage(
                 currentQuery = topSearch.currentQuery,
                 content = topSearch.content,
                 modifier = Modifier.align(Alignment.TopCenter),
+                isCoveredByRoute = { isHomeCoveredByRoute },
                 onExtentChanged = { topSearchExtent = it }
             )
         }
@@ -181,7 +185,11 @@ private fun ShellMapLayer(
  * panel instead, and pushed routes keep the whole map for themselves.
  */
 private fun ShellLayout.showsTopSearch(navHostState: ShellNavigationHostState): Boolean =
-    this == ShellLayout.BOTTOM_SHEET && navHostState.showTrailMakerButton && !navHostState.fillsEntireWindow
+    this == ShellLayout.BOTTOM_SHEET && !navHostState.coversHome
+
+/** Whether a route has been opened over the home screen, taking the top search bar's place. */
+private val ShellNavigationHostState.coversHome: Boolean
+    get() = !showTrailMakerButton || fillsEntireWindow
 
 @Composable
 private fun ShellFloatingControlsOverlay(

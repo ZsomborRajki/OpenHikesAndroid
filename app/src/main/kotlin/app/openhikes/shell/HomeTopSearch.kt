@@ -23,10 +23,7 @@ internal fun rememberHomeTopSearchContent(searchViewModel: HomeSearchViewModel):
                 searchViewModel.onSearchFocusChanged(expanded, scope.searchQueryState.value)
             },
             onSubmit = { scope -> searchViewModel.submitCurrentQuery(scope) },
-            onClear = { scope ->
-                searchViewModel.onClearSearch()
-                scope.onClearSearch()
-            },
+            onClear = { scope -> searchViewModel.clearSearch(scope) },
             results = { scope -> HomeTopSearchResults(searchViewModel = searchViewModel, scope = scope) }
         )
     }
