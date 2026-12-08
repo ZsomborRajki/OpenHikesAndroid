@@ -49,6 +49,7 @@ import app.openhikes.core.model.WeatherDaySummary
 import app.openhikes.core.model.WeatherHourSummary
 import app.openhikes.core.model.WeatherSky
 import app.openhikes.core.model.WeatherSnapshot
+import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.model.WeatherToday
 import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -69,6 +70,31 @@ fun WeatherDetailRoute(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: WeatherDetailViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
+
+    WeatherDetailScreen(
+        uiState = uiState,
+        onClose = onClose,
+        onRetry = viewModel::onRetry,
+        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        modifier = modifier
+    )
+}
+
+/**
+ * Weather Detail destination for one given place, collecting [PlaceWeatherDetailViewModel] state.
+ */
+@Composable
+fun PlaceWeatherDetailRoute(
+    place: WeatherSubject.Place,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: PlaceWeatherDetailViewModel =
+        hiltViewModel<PlaceWeatherDetailViewModel, PlaceWeatherDetailViewModel.Factory>(key = place.key) { factory ->
+            factory.create(place)
+        }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current

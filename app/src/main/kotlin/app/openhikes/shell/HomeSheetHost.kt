@@ -56,6 +56,7 @@ import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
@@ -91,7 +92,8 @@ data class MapCommunityChromeState(
     val onSearchThisArea: () -> Unit = {},
     val onDismissNotice: () -> Unit = {},
     val onBrowsingSelected: () -> Unit = {},
-    val onStopBrowsing: () -> Unit = {}
+    val onStopBrowsing: () -> Unit = {},
+    val onBrowseTrailsAround: (GeoCoordinate) -> Unit = {}
 )
 
 /**

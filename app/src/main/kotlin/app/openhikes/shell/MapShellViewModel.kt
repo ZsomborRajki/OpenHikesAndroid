@@ -100,6 +100,7 @@ import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.TrailMakerRoute
+import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -171,7 +172,8 @@ class MapShellViewModel internal constructor(
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null,
-    mapViewpointRepository: MapViewpointRepository? = null
+    mapViewpointRepository: MapViewpointRepository? = null,
+    private val communitySessionStore: CommunitySessionStore? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -201,6 +203,7 @@ class MapShellViewModel internal constructor(
         launchConfigHolder: LaunchConfigHolder,
         trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator,
         mapViewpointRepository: MapViewpointRepository,
+        communitySessionStore: CommunitySessionStore,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -229,7 +232,8 @@ class MapShellViewModel internal constructor(
         launchConfigHolder = launchConfigHolder,
         defaultDispatcher = defaultDispatcher,
         trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?,
-        mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?
+        mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
+        communitySessionStore = communitySessionStore as CommunitySessionStore?
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private val showEndWalkForRecordingDialogState = MutableStateFlow(false)
@@ -858,7 +862,8 @@ class MapShellViewModel internal constructor(
             },
             onDismissNotice = { communityOverlayState.interactionHandler?.onDismissNotice() },
             onBrowsingSelected = ::onCommunityTabSelected,
-            onStopBrowsing = ::onStopCommunityBrowsing
+            onStopBrowsing = ::onStopCommunityBrowsing,
+            onBrowseTrailsAround = { center -> communitySessionStore?.searchAround(center) }
         )
 
     internal fun createWeatherChrome(): MapWeatherChromeState = MapWeatherChromeState(

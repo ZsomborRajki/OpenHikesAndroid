@@ -18,6 +18,7 @@ import app.openhikes.core.ui.navigation.LibraryTotalsRoute
 import app.openhikes.core.ui.navigation.MapHomeRoute
 import app.openhikes.core.ui.navigation.MapModesRoute
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
+import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
@@ -175,7 +176,7 @@ private fun reconcileMapModesDetent(controllers: ShellNavControllers, currentSta
 }
 
 private fun reconcileWeatherDetent(controllers: ShellNavControllers, currentStack: List<Any>) {
-    if (WeatherDetailRoute in currentStack) return
+    if (currentStack.any { it == WeatherDetailRoute || it is PlaceWeatherRoute }) return
     val previousDetent = controllers.detentBeforeWeather ?: return
     controllers.sheetDetent = previousDetent
     controllers.detentBeforeWeather = null

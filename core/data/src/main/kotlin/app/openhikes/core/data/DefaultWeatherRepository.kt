@@ -31,9 +31,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 
 /**
@@ -216,6 +218,35 @@ class DefaultWeatherRepository internal constructor(
         val done = CompletableDeferred<Unit>()
         commands.send(WeatherCommand.ResolvePlace(done))
         done.await()
+    }
+
+    override fun placeForecast(place: WeatherSubject.Place): Flow<WeatherBadgeState> = flow {
+        val cached = cacheSnapshot.lastOrNull { it.subject.key == place.key }
+        emit(cached?.let { WeatherBadgeState.Reading(it.snapshot, place) } ?: WeatherBadgeState.Loading(place))
+        val result = try {
+            Result.success(readingSource.fetchReading(place.coordinate))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
+            Result.failure(error)
+        }
+        // The reading joins the shared cache through the command loop, which publishes it only if
+        // the place is already what the badge shows.
+        start()
+        commands.trySend(WeatherCommand.Answered(place, result))
+        result.onSuccess { snapshot -> emit(WeatherBadgeState.Reading(snapshot, place)) }
+        if (result.isFailure && cached == null) emit(WeatherBadgeState.Unavailable(place))
+    }
+
+    override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? {
+        placesSnapshot[place.key]?.takeIf { it.source == place }?.let { return it.description }
+        return try {
+            placeNameSource.resolvePlace(place.coordinate)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
+            null
+        }
     }
 
     override fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight? = cacheSnapshot

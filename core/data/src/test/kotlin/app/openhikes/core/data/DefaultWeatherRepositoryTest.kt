@@ -22,6 +22,8 @@ import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -142,6 +144,59 @@ class DefaultWeatherRepositoryTest {
         assertThat((repo.badgeState.value as WeatherBadgeState.Reading).snapshot.temperatureCelsius)
             .isWithin(1e-6).of(25.0)
         assertThat(source.requestedCoordinates.size).isEqualTo(fetches)
+    }
+
+    @Test
+    fun aPlaceForecastShowsThePlaceWhileARecordingKeepsTheBadgeOnTheHiker() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        val source = FakeWeatherReadingSource { coord ->
+            WeatherTestFixtures.snapshot(temperatureCelsius = if (coord == budapest) 24.0 else 15.0)
+        }
+        val placeNames = FakeWeatherPlaceNameSource { WeatherPlaceDescription(timeZoneId = "Europe/Budapest") }
+        val repo = DefaultWeatherRepository(
+            readingSource = source,
+            placeNameSource = placeNames,
+            readingStore = InMemoryReadingStore(),
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+        repo.pinToHiker(thumsee)
+        runCurrent()
+        val place = WeatherSubject.Place(budapest, "Budapest")
+
+        val states = repo.placeForecast(place).toList()
+        runCurrent()
+
+        assertThat(states.first()).isEqualTo(WeatherBadgeState.Loading(place))
+        val reading = states.last() as WeatherBadgeState.Reading
+        assertThat(reading.subject).isEqualTo(place)
+        assertThat(reading.snapshot.temperatureCelsius).isWithin(1e-6).of(24.0)
+        assertThat(repo.badgeState.value.subject).isInstanceOf(WeatherSubject.Me::class.java)
+        assertThat(repo.describePlace(place)?.timeZoneId).isEqualTo("Europe/Budapest")
+
+        // Opened again, the place's forecast starts from the reading it already fetched.
+        assertThat(repo.placeForecast(place).first()).isEqualTo(reading)
+    }
+
+    @Test
+    fun aPlaceForecastThatCannotBeFetchedReportsThePlaceUnavailable() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        val repo = DefaultWeatherRepository(
+            readingSource = FakeWeatherReadingSource { throw IOException("offline") },
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = InMemoryReadingStore(),
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+        val place = WeatherSubject.Place(budapest, "Budapest")
+
+        assertThat(repo.placeForecast(place).toList().last()).isEqualTo(WeatherBadgeState.Unavailable(place))
     }
 
     @Test

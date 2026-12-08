@@ -195,6 +195,69 @@ class CommunityBrowseViewModelTest {
     }
 
     @Test
+    fun trailsAroundAPlaceReplaceTrailsListedElsewhere() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val areaACenter = GeoCoordinate(47.674, 13.019)
+        val placeCenter = GeoCoordinate(47.55, 12.98)
+        val curatedSource = FakeCuratedTrailSource(
+            trailsOutcome = CuratedTrailOutcome.Trails(listOf(CommunityTestFixtures.almbachklammTrail()))
+        )
+        val cameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = areaACenter, zoom = 12.5))
+        }
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val sessionStore =
+            createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
+        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+        viewModel.onStartBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+        sessionStore.stopBrowsing()
+
+        // Trails nearby on a looked-up place, then the Community trails list opening, while the
+        // camera has not yet arrived at the place.
+        cameraTracker.update(MapCameraState(center = GeoCoordinate(48.1, 11.5), zoom = 12.5))
+        sessionStore.searchAround(placeCenter)
+        viewModel.onStartBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+
+        assertThat(curatedSource.requestedAreas.map { it.center })
+            .containsExactly(areaACenter, placeCenter)
+            .inOrder()
+        assertThat(sessionStore.snapshot.value.searchedArea?.center).isEqualTo(placeCenter)
+        assertThat(viewModel.uiState.value.phase).isEqualTo(CommunityBrowsePhase.LOADED)
+        collector.cancel()
+    }
+
+    @Test
+    fun aFirstSearchAroundAPlaceIsNotReplacedByTheCamerasArea() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val placeCenter = GeoCoordinate(47.55, 12.98)
+        val curatedSource = FakeCuratedTrailSource(
+            trailsOutcome = CuratedTrailOutcome.Trails(listOf(CommunityTestFixtures.almbachklammTrail()))
+        )
+        val cameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = GeoCoordinate(48.1, 11.5), zoom = 12.5))
+        }
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val sessionStore =
+            createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
+        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val collector = backgroundScope.launch { viewModel.uiState.collect {} }
+
+        sessionStore.searchAround(placeCenter)
+        viewModel.onStartBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+
+        assertThat(curatedSource.requestedAreas.map { it.center }).containsExactly(placeCenter)
+        assertThat(viewModel.uiState.value.phase).isEqualTo(CommunityBrowsePhase.LOADED)
+        collector.cancel()
+    }
+
+    @Test
     fun cancellingPhotoRefreshOnStopBrowsingPreservesPreviousAreaPhotoPins() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val areaACenter = GeoCoordinate(47.674, 13.019)
