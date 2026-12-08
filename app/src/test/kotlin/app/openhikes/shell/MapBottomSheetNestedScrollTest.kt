@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -90,6 +91,21 @@ class MapBottomSheetNestedScrollTest {
         assertThat(listState.firstVisibleItemIndex).isLessThan(SCROLLED_INDEX)
     }
 
+    @Test
+    fun aMouseWheelTickAtHalfHeightSettlesTheSheetAtFullHeightInsteadOfBetweenDetents() {
+        showSheet(SheetDetent.HALF)
+
+        composeRule.onNodeWithTag(LIST_TAG).performMouseInput {
+            moveTo(center)
+            scroll(WHEEL_TICK)
+        }
+        composeRule.mainClock.advanceTimeBy(WHEEL_SETTLE_WAIT_MILLIS)
+        composeRule.waitForIdle()
+
+        assertThat(detent).isEqualTo(SheetDetent.EXPANDED)
+        assertThat(listState.firstVisibleItemIndex).isEqualTo(0)
+    }
+
     private fun showSheet(initial: SheetDetent) {
         detent = initial
         composeRule.setContent {
@@ -116,5 +132,7 @@ class MapBottomSheetNestedScrollTest {
         const val SCROLLED_INDEX = 30
         const val SHORT_SWIPE_PX = 150f
         const val SLOW_SWIPE_MILLIS = 1_500L
+        const val WHEEL_TICK = 1f
+        const val WHEEL_SETTLE_WAIT_MILLIS = 1_000L
     }
 }
