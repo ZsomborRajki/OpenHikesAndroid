@@ -14,6 +14,7 @@
     <string name="map_compass_southwest">southwest</string>
     <string name="map_compass_west">west</string>
     <string name="map_compass_northwest">northwest</string>
+    <string name="map_dropped_pin_title">Dropped pin</string>
     <string name="map_my_location_description">My location</string>
     <string name="map_my_location_state_free">Not following</string>
     <string name="map_my_location_state_follow">Following your location</string>

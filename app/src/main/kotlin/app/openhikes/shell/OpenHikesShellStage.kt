@@ -51,6 +51,8 @@ import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.TrailMapHost
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.StateFlow
 
@@ -256,6 +258,8 @@ private fun ShellMapLayer(
     sheetTopOffsetProvider: () -> Float
 ) {
     val isChromeHidden = bareMapTaps.isChromeHidden
+    val droppedPinTitle = stringResource(R.string.map_dropped_pin_title)
+    val currentNavHostState by rememberUpdatedState(navHostState)
     if (initialCameraState != null) {
         ShellTrailMap(
             trailMapRenderer = trailMapRenderer,
@@ -269,7 +273,14 @@ private fun ShellMapLayer(
             mapOverlays = mapOverlays,
             cameraChrome = chromeBundle.cameraChrome,
             bareMapOutcome = bareMapTaps.outcome,
-            onBareMapAction = bareMapTaps.onBareMapTap
+            onBareMapAction = bareMapTaps.onBareMapTap,
+            onMapLongPress = { coordinate ->
+                val host = currentNavHostState
+                if (host.isHomeOnTop && !host.fillsEntireWindow) {
+                    bareMapTaps.cameraActions.onPinDropped(coordinate, droppedPinTitle)
+                    host.onDropPin(droppedPin(coordinate, droppedPinTitle))
+                }
+            }
         )
     }
     if (!navHostState.fillsEntireWindow) {
@@ -355,7 +366,8 @@ private fun ShellTrailMap(
     mapOverlays: ShellMapOverlays,
     cameraChrome: MapCameraChromeState,
     bareMapOutcome: BareMapTapOutcome?,
-    onBareMapAction: () -> Unit
+    onBareMapAction: () -> Unit,
+    onMapLongPress: (GeoCoordinate) -> Unit
 ) {
     TrailMapHost(
         renderer = trailMapRenderer,
@@ -367,7 +379,8 @@ private fun ShellTrailMap(
         interactions = MapInteractionEvents(
             onCameraChanged = cameraActions.onCameraChanged,
             onMapTap = { coordinate -> cameraActions.onMapTap(coordinate) },
-            onUserCameraGesture = cameraActions.onUserCameraGesture
+            onUserCameraGesture = cameraActions.onUserCameraGesture,
+            onMapLongPress = onMapLongPress
         ),
         onCameraCommandHandled = cameraActions.onCameraCommandHandled,
         highlightState = routeHighlightState,
@@ -389,6 +402,18 @@ private fun ShellTrailMap(
         placeMarkerState = mapOverlays.placeMarkerState
     )
 }
+
+/**
+ * A pin the hiker dropped with a long press on the home map. It opens the same sheet as a searched
+ * place, named the way Google Maps names one, with its coordinates in the sheet.
+ */
+private fun droppedPin(coordinate: GeoCoordinate, title: String): MapPlaceSuggestion = MapPlaceSuggestion(
+    id = DROPPED_PIN_ID,
+    title = title,
+    coordinate = coordinate
+)
+
+private const val DROPPED_PIN_ID = "dropped-pin"
 
 /**
  * Offers zoom and north-up as accessibility actions on the map itself. Phones have no zoom

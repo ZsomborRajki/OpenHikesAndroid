@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.navigation.OpenHikesNavigator
+import app.openhikes.core.ui.navigation.OpenHikesRoute
 import app.openhikes.core.ui.navigation.PlaceWeatherRoute
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.feature.map.SearchedPlaceActions
@@ -78,3 +79,12 @@ internal fun MapPlaceSuggestion.toRoute(): SearchedPlaceRoute = SearchedPlaceRou
     latitude = coordinate.latitude,
     longitude = coordinate.longitude
 )
+
+/**
+ * Opens a dropped pin's sheet at whatever height the sheet already has. Unlike a searched place,
+ * the hiker is looking at the very spot they pressed, and raising the sheet could cover it.
+ */
+internal fun ShellNavControllers.dropPin(route: OpenHikesRoute, clearFocus: () -> Unit) {
+    clearFocus()
+    if (backStack.lastOrNull() != route) navigator.navigate(route)
+}

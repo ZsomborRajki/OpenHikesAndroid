@@ -984,8 +984,14 @@ class MapShellViewModel internal constructor(
         onCameraChanged = ::onCameraChanged,
         onMapTap = ::onMapTap,
         onCameraCommandHandled = ::onCameraCommandHandled,
-        onUserCameraGesture = ::onUserCameraGesture
+        onUserCameraGesture = ::onUserCameraGesture,
+        onPinDropped = ::onPinDropped
     )
+
+    /** The hiker dropped a pin by long-pressing the map; the weather follows it like a searched place. */
+    fun onPinDropped(coordinate: GeoCoordinate, name: String) {
+        weatherRepository.focusOnPlace(coordinate = coordinate, name = name)
+    }
 
     /**
      * [openUrl] may throw when no app can open the link; a credit link that goes nowhere must not

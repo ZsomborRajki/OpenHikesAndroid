@@ -123,6 +123,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private var latestOnMapTap: ((GeoCoordinate) -> Unit)? = null
 
     @Volatile
+    private var latestOnMapLongPress: ((GeoCoordinate) -> Unit)? = null
+
+    @Volatile
     private var latestOnCameraChanged: ((MapCameraState) -> Unit)? = null
 
     @Volatile
@@ -165,6 +168,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     fun simulateMapTap(coordinate: GeoCoordinate) {
         latestOnMapTap?.invoke(coordinate)
+    }
+
+    fun simulateMapLongPress(coordinate: GeoCoordinate) {
+        latestOnMapLongPress?.invoke(coordinate)
     }
 
     /**
@@ -258,6 +265,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         placeMarkerState: StateFlow<MapPlaceMarker?>
     ) {
         latestOnMapTap = interactions.onMapTap
+        latestOnMapLongPress = interactions.onMapLongPress
         latestOnCameraChanged = interactions.onCameraChanged
         latestOnUserCameraGesture = interactions.onUserCameraGesture
         latestRouteEditHandlerProvider = routeEditHandlerProvider
