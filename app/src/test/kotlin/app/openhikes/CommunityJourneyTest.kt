@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -147,7 +148,10 @@ class CommunityJourneyTest {
                 hasTestTag(OpenHikesTestTags.COMMUNITY_NEARBY_EMPTY),
                 timeoutMillis = 5_000L
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN).assertIsDisplayed()
+            // The empty state can exist a frame before the sheet has laid it out on screen.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN).isDisplayed()
+            }
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_CREDIT).assertDoesNotExist()
         }
     }

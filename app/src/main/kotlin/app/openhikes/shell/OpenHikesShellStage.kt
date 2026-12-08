@@ -138,11 +138,10 @@ internal fun OpenHikesShellStage(
             mapOverlays = mapOverlays,
             isRecordingActive = isRecordingActive,
             chromeBundle = chromeBundle,
-            cameraActions = bareMapTaps.cameraActions,
+            bareMapTaps = bareMapTaps,
             attributionActions = attributionActions,
             metrics = metrics,
-            sheetTopOffsetProvider = sheetTopOffsetProvider,
-            isChromeHidden = chromeHidden
+            sheetTopOffsetProvider = sheetTopOffsetProvider
         )
         AdaptiveChromeHost(
             shellLayout = shellLayout,
@@ -251,12 +250,12 @@ private fun ShellMapLayer(
     mapOverlays: ShellMapOverlays,
     isRecordingActive: Boolean,
     chromeBundle: ShellFloatingChromeBundle,
-    cameraActions: ShellMapCameraActions,
+    bareMapTaps: BareMapTaps,
     attributionActions: ShellAttributionActions,
     metrics: ViewportChromeMetrics,
-    sheetTopOffsetProvider: () -> Float,
-    isChromeHidden: Boolean
+    sheetTopOffsetProvider: () -> Float
 ) {
+    val isChromeHidden = bareMapTaps.isChromeHidden
     if (initialCameraState != null) {
         ShellTrailMap(
             trailMapRenderer = trailMapRenderer,
@@ -265,10 +264,12 @@ private fun ShellMapLayer(
             overlayState = chromeUiState.overlayState,
             viewportPadding = metrics.viewportPadding,
             cameraFocusPadding = metrics.cameraFocusPadding,
-            cameraActions = cameraActions,
+            cameraActions = bareMapTaps.cameraActions,
             routeHighlightState = routeHighlightState,
             mapOverlays = mapOverlays,
-            cameraChrome = chromeBundle.cameraChrome
+            cameraChrome = chromeBundle.cameraChrome,
+            bareMapOutcome = bareMapTaps.outcome,
+            onBareMapAction = bareMapTaps.onBareMapTap
         )
     }
     if (!navHostState.fillsEntireWindow) {
@@ -352,11 +353,13 @@ private fun ShellTrailMap(
     cameraActions: ShellMapCameraActions,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
-    cameraChrome: MapCameraChromeState
+    cameraChrome: MapCameraChromeState,
+    bareMapOutcome: BareMapTapOutcome?,
+    onBareMapAction: () -> Unit
 ) {
     TrailMapHost(
         renderer = trailMapRenderer,
-        modifier = Modifier.mapCameraAccessibilityActions(cameraChrome),
+        modifier = Modifier.mapCameraAccessibilityActions(cameraChrome, bareMapOutcome, onBareMapAction),
         cameraState = initialCameraState,
         cameraCommand = pendingCameraCommand,
         overlayState = overlayState,
@@ -393,12 +396,17 @@ private fun ShellTrailMap(
  * gestures.
  */
 @Composable
-private fun Modifier.mapCameraAccessibilityActions(cameraChrome: MapCameraChromeState): Modifier {
+private fun Modifier.mapCameraAccessibilityActions(
+    cameraChrome: MapCameraChromeState,
+    bareMapOutcome: BareMapTapOutcome?,
+    onBareMapAction: () -> Unit
+): Modifier {
     val zoomInLabel = stringResource(R.string.map_zoom_in_description)
     val zoomOutLabel = stringResource(R.string.map_zoom_out_description)
     val resetNorthLabel = stringResource(R.string.map_reset_north_description)
+    val bareMapLabel = bareMapOutcome?.let { stringResource(it.accessibilityLabelRes()) }
     return semantics {
-        customActions = listOf(
+        customActions = listOfNotNull(
             CustomAccessibilityAction(zoomInLabel) {
                 cameraChrome.onZoomIn()
                 true
@@ -410,9 +418,22 @@ private fun Modifier.mapCameraAccessibilityActions(cameraChrome: MapCameraChrome
             CustomAccessibilityAction(resetNorthLabel) {
                 cameraChrome.onResetNorth()
                 true
+            },
+            // What a tap on bare map does, for TalkBack and Switch Access, which cannot tap the map.
+            bareMapLabel?.let { label ->
+                CustomAccessibilityAction(label) {
+                    onBareMapAction()
+                    true
+                }
             }
         )
     }
+}
+
+private fun BareMapTapOutcome.accessibilityLabelRes(): Int = when (this) {
+    BareMapTapOutcome.LowerSheet -> R.string.map_sheet_collapse_action
+    is BareMapTapOutcome.SetChromeHidden ->
+        if (hidden) R.string.map_hide_controls_action else R.string.map_show_controls_action
 }
 
 @Composable
@@ -493,10 +514,17 @@ internal fun sheetCameraInsets(
 }
 
 /**
- * The camera actions with taps on bare map wired up, and whether the chrome is hidden right now.
+ * The camera actions with taps on bare map wired up, whether the chrome is hidden right now, and
+ * what [onBareMapTap] would do next ([outcome], `null` where bare-map mode is not offered), so
+ * accessibility services can offer the same step as an action.
  */
 @Immutable
-private data class BareMapTaps(val cameraActions: ShellMapCameraActions, val isChromeHidden: Boolean)
+private data class BareMapTaps(
+    val cameraActions: ShellMapCameraActions,
+    val isChromeHidden: Boolean,
+    val outcome: BareMapTapOutcome?,
+    val onBareMapTap: () -> Unit
+)
 
 /**
  * Lets a tap on bare map clear the way to it on the compact home screen; see [bareMapTapOutcome].
@@ -518,21 +546,31 @@ private fun rememberBareMapTaps(
     BackHandler(enabled = isChromeHidden && canHideChrome) { isChromeHidden = false }
     val currentCanHideChrome by rememberUpdatedState(canHideChrome)
     val currentNavHostState by rememberUpdatedState(navHostState)
+    val onBareMapTap: () -> Unit = remember {
+        {
+            if (currentCanHideChrome) {
+                when (val outcome = bareMapTapOutcome(currentNavHostState.sheetDetent, isChromeHidden)) {
+                    BareMapTapOutcome.LowerSheet -> currentNavHostState.onDetentChange(SheetDetent.PEEK)
+                    is BareMapTapOutcome.SetChromeHidden -> isChromeHidden = outcome.hidden
+                }
+            }
+        }
+    }
     val tapAwareActions = remember(cameraActions) {
         cameraActions.copy(
             onMapTap = { coordinate ->
                 val usedTap = cameraActions.onMapTap(coordinate)
-                if (!usedTap && currentCanHideChrome) {
-                    when (val outcome = bareMapTapOutcome(currentNavHostState.sheetDetent, isChromeHidden)) {
-                        BareMapTapOutcome.LowerSheet -> currentNavHostState.onDetentChange(SheetDetent.PEEK)
-                        is BareMapTapOutcome.SetChromeHidden -> isChromeHidden = outcome.hidden
-                    }
-                }
+                if (!usedTap) onBareMapTap()
                 usedTap
             }
         )
     }
-    return BareMapTaps(cameraActions = tapAwareActions, isChromeHidden = isChromeHidden && canHideChrome)
+    return BareMapTaps(
+        cameraActions = tapAwareActions,
+        isChromeHidden = isChromeHidden && canHideChrome,
+        outcome = if (canHideChrome) bareMapTapOutcome(navHostState.sheetDetent, isChromeHidden) else null,
+        onBareMapTap = onBareMapTap
+    )
 }
 
 /** What a tap on bare map does on the compact home screen. */
