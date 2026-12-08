@@ -123,6 +123,29 @@ class SheetNestedScrollConnectionTest {
         assertThat(state.requireOffset()).isEqualTo(HALF_TOP)
     }
 
+    @Test
+    fun flingsConsumeOnlyVerticalVelocity() = testScope.runTest {
+        val preConsumed = connection.onPreFling(Velocity(x = 600f, y = -2_000f))
+        val postConsumed = connection.onPostFling(consumed = Velocity.Zero, available = Velocity(x = 300f, y = 400f))
+
+        assertThat(preConsumed).isEqualTo(Velocity(x = 0f, y = -2_000f))
+        assertThat(postConsumed).isEqualTo(Velocity(x = 0f, y = 400f))
+    }
+
+    @Test
+    fun postFlingBeforeAnchorsAreReadyIsIgnoredSafely() = testScope.runTest {
+        val unanchored = SheetNestedScrollConnection(
+            state = AnchoredDraggableState(initialValue = SheetDetent.HALF),
+            flingBehavior = { recordingFling },
+            settleScope = this
+        )
+
+        val consumed = unanchored.onPostFling(consumed = Velocity.Zero, available = Velocity(0f, 400f))
+
+        assertThat(consumed).isEqualTo(Velocity.Zero)
+        assertThat(flings).isEmpty()
+    }
+
     private companion object {
         const val EXPANDED_TOP = 40f
         const val HALF_TOP = 1_150f
