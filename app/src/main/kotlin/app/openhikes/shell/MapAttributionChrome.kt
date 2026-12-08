@@ -1,6 +1,8 @@
 package app.openhikes.shell
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,9 +19,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -35,41 +40,53 @@ import app.openhikes.core.model.MapAttributionCredit
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val AttributionTouchTarget = 48.dp
-private val AttributionInnerPaddingHorizontal = 14.dp
-private val AttributionInnerPaddingVertical = 8.dp
-private val AttributionPillElevation = 3.dp
+private val AttributionInnerPaddingHorizontal = 10.dp
+private val AttributionInnerPaddingVertical = 4.dp
+private val AttributionPillElevation = 2.dp
 private val AttributionDialogIconSize = 18.dp
 private val AttributionDialogSpacing = 8.dp
 
 /**
  * Tappable pill crediting the visible map's data sources, required on every map style.
+ *
+ * Drawn slim, the way map credits usually are, so it costs little map; the tap target around it
+ * is still a full 48dp, with the pill resting on its bottom edge beside the other bottom chrome.
  */
 @Composable
 internal fun AttributionPill(compactText: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val accessibilityText = stringResource(R.string.map_attribution_button_description, compactText)
-    Surface(
-        onClick = onClick,
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = AttributionPillElevation,
+    val interactionSource = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.BottomStart,
         modifier = modifier
             .defaultMinSize(minHeight = AttributionTouchTarget)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
             .semantics { contentDescription = accessibilityText }
             .testTag(OpenHikesTestTags.MAP_ATTRIBUTION)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(
-                horizontal = AttributionInnerPaddingHorizontal,
-                vertical = AttributionInnerPaddingVertical
-            )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = AttributionPillElevation,
+            modifier = Modifier
+                .clip(CircleShape)
+                .indication(interactionSource, ripple())
         ) {
             Text(
                 text = compactText,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    horizontal = AttributionInnerPaddingHorizontal,
+                    vertical = AttributionInnerPaddingVertical
+                )
             )
         }
     }

@@ -3,13 +3,17 @@ package app.openhikes.shell
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxWithConstraintsScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -19,6 +23,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -45,8 +51,8 @@ private val SheetBelowSearchGap = 8.dp
 
 /**
  * Layout measurements shared by the map viewport and the chrome around it. [topChromeInset] is
- * the height of the top search bar when it is showing, and [sheetExpandedTop] is where the fully
- * expanded sheet stops so that bar stays usable above it.
+ * the height of the top search bar and the home chips when they are showing, and
+ * [sheetExpandedTop] is where the fully expanded sheet stops so both stay usable above it.
  */
 @Immutable
 private data class ViewportChromeMetrics(
@@ -58,7 +64,8 @@ private data class ViewportChromeMetrics(
 
 /**
  * The map-first stage: the permanent map and its floating controls, the adaptive sheet or side
- * panel hosting the shared back stack, and on the compact home screen the top search bar.
+ * panel hosting the shared back stack, and on the compact home screen the top search bar with the
+ * home chips beneath it.
  */
 @Composable
 internal fun OpenHikesShellStage(
@@ -81,10 +88,11 @@ internal fun OpenHikesShellStage(
 ) {
     var sheetTopOffsetProvider by remember { mutableStateOf<() -> Float>({ 0f }) }
     var topSearchExtent by remember { mutableStateOf(MapTopSearchBarDefaultExtent) }
+    var homeChipsExtent by remember { mutableStateOf(HomeChipRowDefaultExtent) }
     // Updated during composition, so a bar disposed by this same recomposition reads the new state.
     val isHomeCoveredByRoute by rememberUpdatedState(navHostState.coversHome)
     val showTopSearch = shellLayout.showsTopSearch(navHostState)
-    val topChromeInset = if (showTopSearch) topSearchExtent else 0.dp
+    val topChromeInset = if (showTopSearch) topSearchExtent + homeChipsExtent else 0.dp
     SyncMapStatusBarAppearance(chromeUiState.overlayState.mapStyleId, shellLayout, navHostState)
 
     BoxWithConstraints(
@@ -120,17 +128,54 @@ internal fun OpenHikesShellStage(
             onPanelEdgeChanged = { measuredPanelEdge = it }
         )
         if (showTopSearch) {
-            MapTopSearchBar(
-                scope = navHostState.homeScope,
-                isSearchActive = navHostState.isSearchActive,
-                currentQuery = topSearch.currentQuery,
-                content = topSearch.content,
-                modifier = Modifier.align(Alignment.TopCenter),
+            MapHomeTopChrome(
+                navHostState = navHostState,
+                topSearch = topSearch,
                 isCoveredByRoute = { isHomeCoveredByRoute },
-                onExtentChanged = { topSearchExtent = it }
+                onSearchExtentChanged = { topSearchExtent = it },
+                onChipsExtentChanged = { homeChipsExtent = it },
+                modifier = Modifier.align(Alignment.TopCenter)
             )
         }
         ShellActivityCapsuleDialogs(activityCapsuleDialogs, activityCapsuleDialogCallbacks)
+    }
+}
+
+/**
+ * Top chrome of the compact home screen: the search pill with the home chips beneath it, where
+ * Google Maps puts its category chips. The chips stay above the sheet at every detent, because
+ * *Community trails* decides what the sheet lists.
+ *
+ * Each part reports the height it takes below the status bar, so map chrome and the expanded
+ * sheet start beneath both at any font scale.
+ */
+@Composable
+private fun MapHomeTopChrome(
+    navHostState: ShellNavigationHostState,
+    topSearch: ShellTopSearch,
+    isCoveredByRoute: () -> Boolean,
+    onSearchExtentChanged: (Dp) -> Unit,
+    onChipsExtentChanged: (Dp) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    Column(modifier = modifier) {
+        MapTopSearchBar(
+            scope = navHostState.homeScope,
+            isSearchActive = navHostState.isSearchActive,
+            currentQuery = topSearch.currentQuery,
+            content = topSearch.content,
+            isCoveredByRoute = isCoveredByRoute,
+            onExtentChanged = onSearchExtentChanged
+        )
+        HomeChipRow(
+            chips = navHostState.homeScope.chips,
+            floatsOverMap = true,
+            contentPadding = HomeChipRowOverMapPadding,
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .onSizeChanged { size -> onChipsExtentChanged(with(density) { size.height.toDp() }) }
+        )
     }
 }
 
@@ -181,15 +226,15 @@ private fun ShellMapLayer(
 }
 
 /**
- * Search floats over the map only on the compact home screen. Wide windows dock it in the side
- * panel instead, and pushed routes keep the whole map for themselves.
+ * Search and the home chips float over the map only on the compact home screen. Wide windows
+ * dock them in the side panel instead, and pushed routes keep the whole map for themselves.
  */
 private fun ShellLayout.showsTopSearch(navHostState: ShellNavigationHostState): Boolean =
     this == ShellLayout.BOTTOM_SHEET && !navHostState.coversHome
 
 /** Whether a route has been opened over the home screen, taking the top search bar's place. */
 private val ShellNavigationHostState.coversHome: Boolean
-    get() = !showTrailMakerButton || fillsEntireWindow
+    get() = !isHomeOnTop || fillsEntireWindow
 
 @Composable
 private fun ShellFloatingControlsOverlay(
@@ -211,7 +256,8 @@ private fun ShellFloatingControlsOverlay(
         showAttributionDialog = chromeUiState.showAttributionDialog,
         isMapModesOpen = navHostState.isMapModesOpen,
         isRecordingActive = isRecordingActive,
-        showTrailMakerButton = navHostState.showTrailMakerButton,
+        isOnHome = navHostState.isHomeOnTop,
+        showsCommunityChip = navHostState.homeScope.chips.showsCommunityChip,
         topChromeInset = metrics.topChromeInset,
         cameraChrome = chromeBundle.cameraChrome,
         walkChrome = chromeBundle.walkChrome,
@@ -224,10 +270,6 @@ private fun ShellFloatingControlsOverlay(
         onOpenRecording = {
             chromeBundle.tipChrome.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
             navHostState.onOpenRecording()
-        },
-        onOpenTrailMaker = {
-            chromeBundle.tipChrome.onCreationPillUsed(FirstRunTip.MAKE_TRAIL)
-            navHostState.onOpenTrailMaker()
         },
         onOpenMapModes = navHostState.onOpenMapModes,
         onOpenAttributionDialog = attributionActions.onOpenAttributionDialog,

@@ -43,8 +43,13 @@
     <string name="home_search_clear_description">Clear search</string>
     <string name="home_search_close_description">Close search</string>
     <string name="home_settings_description">Settings</string>
-    <string name="home_tab_my_hikes">My Hikes</string>
-    <string name="home_tab_community">Community</string>
+    <string name="map_scale_meters">%1$s m</string>
+    <string name="map_scale_kilometers">%1$s km</string>
+    <string name="map_scale_feet">%1$s ft</string>
+    <string name="map_scale_miles">%1$s mi</string>
+    <string name="map_scale_description">Map scale: %1$s</string>
+    <string name="home_chip_community">Community trails</string>
+    <string name="home_chip_offline_maps">Offline maps</string>
     <string name="community_notice_dismiss_description">Dismiss notice</string>
     <string name="activity_capsule_stop_recording">Stop</string>
     <string name="activity_capsule_end_walk">End and Save Hike</string>

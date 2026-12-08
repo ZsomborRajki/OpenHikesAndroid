@@ -1,0 +1,180 @@
+package app.openhikes.shell
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.ElevatedAssistChip
+import androidx.compose.material3.ElevatedFilterChip
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import app.openhikes.R
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+
+private val HomeChipSpacing = 8.dp
+
+/** Chips are 32dp tall by default; hikers tap these with gloves, on the move. */
+private val HomeChipMinHeight = 48.dp
+private val HomeChipRowVerticalPadding = 4.dp
+
+/**
+ * Height the chip row takes at default font scale. Only a first-frame estimate: the row reports
+ * its measured height, because chips grow with the hiker's font scale.
+ */
+internal val HomeChipRowDefaultExtent = HomeChipMinHeight + HomeChipRowVerticalPadding * 2
+
+/** Insets of the chip row where it floats over the map, lined up with the search pill above. */
+internal val HomeChipRowOverMapPadding = PaddingValues(horizontal = 12.dp, vertical = HomeChipRowVerticalPadding)
+
+/**
+ * The home screen's shortcut chips: *Community trails* switches the sheet and the map between the
+ * hiker's own library and OpenStreetMap trails nearby, and *Make a trail* and *Offline maps* open
+ * their screens.
+ *
+ * [showsCommunityChip] is off in UI test launches that configure no community scenario, so those
+ * journeys never reach for the network.
+ */
+@Immutable
+data class HomeChipsState(
+    val showsCommunityChip: Boolean = false,
+    val isCommunitySelected: Boolean = false,
+    val onToggleCommunity: () -> Unit = {},
+    val onOpenTrailMaker: () -> Unit = {},
+    val onOpenOfflineMaps: () -> Unit = {}
+) {
+    /** Whether the sheet lists community trails instead of the hiker's own library. */
+    val browsesCommunity: Boolean
+        get() = showsCommunityChip && isCommunitySelected
+}
+
+/**
+ * Horizontally scrolling row of [chips], shown under the search field the way Google Maps shows
+ * its category chips: floating over the map on compact windows ([floatsOverMap]), or flat inside
+ * the side panel on wide ones.
+ */
+@Composable
+internal fun HomeChipRow(
+    chips: HomeChipsState,
+    floatsOverMap: Boolean,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(vertical = HomeChipRowVerticalPadding)
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(HomeChipSpacing),
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(contentPadding)
+    ) {
+        if (chips.showsCommunityChip) {
+            CommunityChip(
+                isSelected = chips.isCommunitySelected,
+                floatsOverMap = floatsOverMap,
+                onToggle = chips.onToggleCommunity
+            )
+        }
+        HomeShortcutChip(
+            iconRes = OpenHikesIcons.Route,
+            labelRes = R.string.action_make_trail,
+            testTag = OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON,
+            floatsOverMap = floatsOverMap,
+            onClick = chips.onOpenTrailMaker
+        )
+        HomeShortcutChip(
+            iconRes = OpenHikesIcons.Download,
+            labelRes = R.string.home_chip_offline_maps,
+            testTag = OpenHikesTestTags.HOME_OFFLINE_MAPS_CHIP,
+            floatsOverMap = floatsOverMap,
+            onClick = chips.onOpenOfflineMaps
+        )
+    }
+}
+
+@Composable
+private fun CommunityChip(isSelected: Boolean, floatsOverMap: Boolean, onToggle: () -> Unit) {
+    val label: @Composable () -> Unit = {
+        Text(text = stringResource(R.string.home_chip_community), maxLines = 1)
+    }
+    val leadingIcon: @Composable () -> Unit = {
+        Icon(
+            painter = painterResource(if (isSelected) OpenHikesIcons.Check else OpenHikesIcons.Hiking),
+            contentDescription = null,
+            modifier = Modifier.size(FilterChipDefaults.IconSize)
+        )
+    }
+    val chipModifier = Modifier
+        .defaultMinSize(minHeight = HomeChipMinHeight)
+        .testTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY)
+    if (floatsOverMap) {
+        ElevatedFilterChip(
+            selected = isSelected,
+            onClick = onToggle,
+            label = label,
+            leadingIcon = leadingIcon,
+            colors = FilterChipDefaults.elevatedFilterChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
+            modifier = chipModifier
+        )
+    } else {
+        FilterChip(
+            selected = isSelected,
+            onClick = onToggle,
+            label = label,
+            leadingIcon = leadingIcon,
+            modifier = chipModifier
+        )
+    }
+}
+
+@Composable
+private fun HomeShortcutChip(
+    iconRes: Int,
+    labelRes: Int,
+    testTag: String,
+    floatsOverMap: Boolean,
+    onClick: () -> Unit
+) {
+    val label: @Composable () -> Unit = { Text(text = stringResource(labelRes), maxLines = 1) }
+    val leadingIcon: @Composable () -> Unit = {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(AssistChipDefaults.IconSize)
+        )
+    }
+    val chipModifier = Modifier
+        .defaultMinSize(minHeight = HomeChipMinHeight)
+        .testTag(testTag)
+    if (floatsOverMap) {
+        ElevatedAssistChip(
+            onClick = onClick,
+            label = label,
+            leadingIcon = leadingIcon,
+            colors = AssistChipDefaults.elevatedAssistChipColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            ),
+            modifier = chipModifier
+        )
+    } else {
+        AssistChip(onClick = onClick, label = label, leadingIcon = leadingIcon, modifier = chipModifier)
+    }
+}

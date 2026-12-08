@@ -147,7 +147,7 @@ class MapTipOverlayTest {
     }
 
     @Test
-    fun makeTrailTipPointsAtTheToolbarButtonOnceTheRecordTipIsRetired() {
+    fun makeTrailTipSitsDirectlyUnderTheHomeChipsOnceTheRecordTipIsRetired() {
         val tipsFlow = MutableStateFlow(
             freshEmptyLibraryTipsState().copy(retiredTips = setOf(FirstRunTip.RECORD_HIKE))
         )
@@ -157,17 +157,97 @@ class MapTipOverlayTest {
         }
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithText("Make a Trail", substring = true).assertIsDisplayed()
         val tipBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val makeTrailBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+        val toolbarBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON)
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
-        val makeTrailCenterY = (makeTrailBounds.top.value + makeTrailBounds.bottom.value) / 2f
 
-        assertThat(tipBounds.right.value).isAtMost(makeTrailBounds.left.value)
-        assertThat(makeTrailCenterY).isAtLeast(tipBounds.top.value)
-        assertThat(makeTrailCenterY).isAtMost(tipBounds.bottom.value)
+        // Just beneath the chrome the shell draws above the controls, and beside the toolbar.
+        assertThat(tipBounds.top).isAtLeast(TOP_CHROME_INSET)
+        assertThat(tipBounds.top).isLessThan(TOP_CHROME_INSET + 24.dp)
+        assertThat(tipBounds.right.value).isAtMost(toolbarBounds.left.value)
+    }
+
+    @Test
+    fun chipTipDropsBelowTheWeatherBadgeInsteadOfCoveringIt() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val weatherFlow = MutableStateFlow<WeatherBadgeState>(
+            WeatherBadgeState.Reading(
+                snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = 18.0),
+                subject = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
+            )
+        )
+        val tipsFlow = MutableStateFlow(
+            freshEmptyLibraryTipsState().copy(retiredTips = setOf(FirstRunTip.RECORD_HIKE))
+        )
+
+        composeRule.setContent {
+            TipControlsHost(
+                width = 411.dp,
+                height = 891.dp,
+                tipsFlow = tipsFlow,
+                weatherChrome = MapWeatherChromeState(badgeStateFlow = weatherFlow, nowEpochMillisProvider = { now })
+            )
+        }
+        composeRule.waitForIdle()
+
+        val weatherBounds = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val tipBounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertThat(tipBounds.top.value).isAtLeast(weatherBounds.bottom.value)
+    }
+
+    @Test
+    fun communityTipIsShownUnderTheChipsOnlyWhileItsChipIsOffered() {
+        val tipsFlow = MutableStateFlow(
+            FirstRunTipsState(
+                isEnabled = true,
+                retiredTips = setOf(FirstRunTip.RECORD_HIKE, FirstRunTip.MAKE_TRAIL)
+            )
+        )
+        var showsCommunityChip by mutableStateOf(false)
+
+        composeRule.setContent {
+            TipControlsHost(
+                width = 411.dp,
+                height = 891.dp,
+                tipsFlow = tipsFlow,
+                showsCommunityChip = showsCommunityChip
+            )
+        }
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertDoesNotExist()
+
+        showsCommunityChip = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertIsDisplayed()
+        composeRule.onNodeWithText("Find Trails", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w800dp-h400dp-land")
+    fun chipTipsStayOffTheMapWhenTheChipsAreDockedInTheSidePanel() {
+        val tipsFlow = MutableStateFlow(
+            freshEmptyLibraryTipsState().copy(retiredTips = setOf(FirstRunTip.RECORD_HIKE))
+        )
+
+        composeRule.setContent {
+            TipControlsHost(
+                width = 800.dp,
+                height = 400.dp,
+                tipsFlow = tipsFlow,
+                shellLayout = ShellLayout.SIDE_PANEL,
+                sidePanelEdge = 338.dp
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertDoesNotExist()
     }
 
     @Test
@@ -204,6 +284,9 @@ class MapTipOverlayTest {
 
     private companion object {
         const val RECORD_POINTER_CENTER_ABOVE_CARD_BOTTOM = 28f
+
+        /** Height of the search bar and home chips the shell draws above the controls. */
+        val TOP_CHROME_INSET = 120.dp
     }
 
     private fun freshEmptyLibraryTipsState() = FirstRunTipsState(
@@ -219,7 +302,8 @@ class MapTipOverlayTest {
         shellLayout: ShellLayout = ShellLayout.BOTTOM_SHEET,
         sidePanelEdge: Dp = 0.dp,
         communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
-        weatherChrome: MapWeatherChromeState = MapWeatherChromeState()
+        weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
+        showsCommunityChip: Boolean = false
     ) {
         OpenHikesTheme(dynamicColor = false) {
             Box(modifier = Modifier.size(width = width, height = height)) {
@@ -230,7 +314,9 @@ class MapTipOverlayTest {
                     sidePanelEdge = sidePanelEdge,
                     overlayState = MapOverlayState(),
                     showAttributionDialog = false,
-                    showTrailMakerButton = true,
+                    isOnHome = true,
+                    showsCommunityChip = showsCommunityChip,
+                    topChromeInset = if (shellLayout == ShellLayout.BOTTOM_SHEET) TOP_CHROME_INSET else 0.dp,
                     communityChrome = communityChrome,
                     weatherChrome = weatherChrome,
                     tipChrome = MapTipChromeState(tipsStateFlow = tipsFlow),

@@ -121,6 +121,10 @@ internal data class ShellWalkDialogCallbacks(
  * the top of the side panel on wide windows) or the shell shows it as a pill over the map.
  * [isSearchActiveState] is the shell's record of an open search session, which outlives either
  * field so the session can move between them when the window changes size.
+ *
+ * [chips] are the home shortcut chips. On compact windows the shell floats them over the map under
+ * the search pill; on wide windows the home content shows them under its docked search field.
+ * Either way the home content lists community trails while [HomeChipsState.browsesCommunity].
  */
 @Immutable
 data class ShellHomeScope(
@@ -130,6 +134,7 @@ data class ShellHomeScope(
     val onClearSearch: () -> Unit,
     val onSearchFocusChanged: (Boolean) -> Unit,
     val showsInlineSearch: Boolean = true,
+    val chips: HomeChipsState = HomeChipsState(),
     val onTopSearchExpandedChange: (Boolean) -> Unit = {},
     val onRevealMapForSearch: () -> Unit = {},
     val onOpenSettings: () -> Unit,
@@ -164,13 +169,7 @@ fun OpenHikesApp(
     // One search ViewModel serves both the top search bar and the docked side-panel search, so a
     // query typed in one layout is not searched twice or lost when the window is resized.
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
-    val resolvedHomeContent = homeContent ?: defaultHomeContent(
-        launchConfig = launchConfig,
-        tipChrome = tipChrome,
-        searchViewModel = checkNotNull(searchViewModel),
-        onStopCommunityBrowsing = shellViewModel::onStopCommunityBrowsing,
-        onSelectCommunityTab = shellViewModel::onCommunityTabSelected
-    )
+    val resolvedHomeContent = homeContent ?: defaultHomeContent(tipChrome, checkNotNull(searchViewModel))
 
     PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
     MyLocationPermissionHost(
@@ -341,6 +340,7 @@ internal fun OpenHikesShellContent(
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,
+        homeChipHooks = shellHomeChipHooks(launchConfig, communityChrome, tipChrome),
         homeContent = homeContent
     )
     OpenHikesShellStage(
@@ -454,20 +454,14 @@ private fun createExternalNavRequests(
 )
 
 private fun defaultHomeContent(
-    launchConfig: LaunchConfig,
     tipChrome: MapTipChromeState,
-    searchViewModel: HomeSearchViewModel,
-    onStopCommunityBrowsing: () -> Unit,
-    onSelectCommunityTab: () -> Unit
+    searchViewModel: HomeSearchViewModel
 ): @Composable (ShellHomeScope) -> Unit = { scope ->
     HomeSheetHost(
         scope = scope,
-        launchConfig = launchConfig,
         searchViewModel = searchViewModel,
-        onStopCommunityBrowsing = onStopCommunityBrowsing,
         tipsStateFlow = tipChrome.tipsStateFlow,
-        onSelectCommunityTab = onSelectCommunityTab,
-        onDismissCommunityTabTip = { tipChrome.onDismissTip(FirstRunTip.COMMUNITY_TAB) }
+        onDismissTip = tipChrome.onDismissTip
     )
 }
 

@@ -66,14 +66,8 @@ private val TipInlineElevation = 0.dp
 private val TipMapElevation = 4.dp
 private val TipEndPointerTopPadding = 24.dp
 
-/** Minimum top padding keeping an end pointer below the card's rounded corner. */
-val FirstRunTipEndPointerMinTopPadding: Dp = TipCardCornerRadius
-
 /** Half of the pointer triangle base height, used to align the pointer center with a control. */
 val FirstRunTipEndPointerHalfBase: Dp = TipPointerBase / 2
-
-/** Default vertical distance from the card's top edge to the center of an end pointer. */
-val FirstRunTipEndPointerDefaultCenterOffset: Dp = TipEndPointerTopPadding + FirstRunTipEndPointerHalfBase
 
 /**
  * Presentation metadata tying each [FirstRunTip] to its localized copy and the exact Material

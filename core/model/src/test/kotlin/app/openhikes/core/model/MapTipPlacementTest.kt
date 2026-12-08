@@ -22,9 +22,29 @@ class MapTipPlacementTest {
                 creationTipsAreWanted = true,
                 isOnRoot = true,
                 isRecordButtonOffered = false,
-                areaSearchIsIdle = false
+                areaSearchIsIdle = false,
+                areHomeChipsOverMap = true
             )
-        ).isEqualTo(MapTipPlacement.ForToolbar(FirstRunTip.MAKE_TRAIL))
+        ).isEqualTo(MapTipPlacement.UnderHomeChips(FirstRunTip.MAKE_TRAIL))
+    }
+
+    @Test
+    fun communityTipPlacesUnderTheHomeChipsOnlyWhileItsChipIsOffered() {
+        assertThat(chipTip(FirstRunTip.COMMUNITY_TAB, isCommunityChipOffered = true))
+            .isEqualTo(MapTipPlacement.UnderHomeChips(FirstRunTip.COMMUNITY_TAB))
+        assertThat(chipTip(FirstRunTip.COMMUNITY_TAB, isCommunityChipOffered = false)).isNull()
+        // Unlike the trail tip, it is not a creation tip: hikers with a library still get it.
+        assertThat(chipTip(FirstRunTip.COMMUNITY_TAB, isCommunityChipOffered = true, creationTipsAreWanted = false))
+            .isEqualTo(MapTipPlacement.UnderHomeChips(FirstRunTip.COMMUNITY_TAB))
+    }
+
+    @Test
+    fun chipTipsLeaveTheMapWhenTheChipsAreInTheSidePanelOrARouteIsOpen() {
+        assertThat(chipTip(FirstRunTip.MAKE_TRAIL, areHomeChipsOverMap = false)).isNull()
+        assertThat(chipTip(FirstRunTip.COMMUNITY_TAB, isCommunityChipOffered = true, areHomeChipsOverMap = false))
+            .isNull()
+        assertThat(chipTip(FirstRunTip.MAKE_TRAIL, isOnRoot = false)).isNull()
+        assertThat(chipTip(FirstRunTip.COMMUNITY_TAB, isCommunityChipOffered = true, isOnRoot = false)).isNull()
     }
 
     @Test
@@ -45,9 +65,11 @@ class MapTipPlacementTest {
                 creationTipsAreWanted = true,
                 isOnRoot = false,
                 isRecordButtonOffered = true,
-                areaSearchIsIdle = true
+                areaSearchIsIdle = true,
+                areHomeChipsOverMap = true
             )
         ).isNull()
+        assertThat(chipTip(FirstRunTip.MAKE_TRAIL, creationTipsAreWanted = false)).isNull()
 
         assertThat(
             MapTipPlacement.resolve(
@@ -138,8 +160,12 @@ class MapTipPlacementTest {
                 isOnRoot = true,
                 isRecordButtonOffered = true,
                 areaSearchIsIdle = true,
-                hasVisibleTopSearchPill = true
+                hasVisibleTopSearchPill = true,
+                areHomeChipsOverMap = true
             )
+        ).isNull()
+        assertThat(
+            chipTip(FirstRunTip.COMMUNITY_TAB, isCommunityChipOffered = true, hasVisibleTopSearchPill = true)
         ).isNull()
 
         assertThat(
@@ -170,7 +196,6 @@ class MapTipPlacementTest {
     @Test
     fun nonMapTipsNeverResolveToMapPlacement() {
         val nonMapTips = listOf(
-            FirstRunTip.COMMUNITY_TAB,
             FirstRunTip.ADD_PLACE,
             FirstRunTip.PLACES_NEARBY,
             FirstRunTip.OFFLINE_MAPS,
@@ -185,9 +210,29 @@ class MapTipPlacementTest {
                     creationTipsAreWanted = true,
                     isOnRoot = true,
                     isRecordButtonOffered = true,
-                    areaSearchIsIdle = true
+                    areaSearchIsIdle = true,
+                    areHomeChipsOverMap = true,
+                    isCommunityChipOffered = true
                 )
             ).isNull()
         }
     }
+
+    private fun chipTip(
+        tip: FirstRunTip,
+        creationTipsAreWanted: Boolean = true,
+        isOnRoot: Boolean = true,
+        hasVisibleTopSearchPill: Boolean = false,
+        areHomeChipsOverMap: Boolean = true,
+        isCommunityChipOffered: Boolean = false
+    ): MapTipPlacement? = MapTipPlacement.resolve(
+        dueMainTip = tip,
+        creationTipsAreWanted = creationTipsAreWanted,
+        isOnRoot = isOnRoot,
+        isRecordButtonOffered = true,
+        areaSearchIsIdle = false,
+        hasVisibleTopSearchPill = hasVisibleTopSearchPill,
+        areHomeChipsOverMap = areHomeChipsOverMap,
+        isCommunityChipOffered = isCommunityChipOffered
+    )
 }

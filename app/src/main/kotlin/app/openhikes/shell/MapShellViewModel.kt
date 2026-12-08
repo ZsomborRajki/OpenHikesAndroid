@@ -68,6 +68,8 @@ import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapScaleBarPolicy
+import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopPromptState
@@ -264,6 +266,18 @@ class MapShellViewModel internal constructor(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = cameraStateFlow.value.isRotatedOrTilted
+        )
+
+    /** Changes on every camera frame; only the scale bar leaf may collect it. */
+    val mapScale: StateFlow<MapScaleReading> = cameraStateFlow
+        .map { MapScaleBarPolicy.reading(latitude = it.center.latitude, zoom = it.zoom) }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = MapScaleBarPolicy.reading(
+                latitude = cameraStateFlow.value.center.latitude,
+                zoom = cameraStateFlow.value.zoom
+            )
         )
     val searchQuery: StateFlow<String> = searchQueryState.asStateFlow()
     val openHikeFromMapRequest: StateFlow<Pair<Int, HikeId>?> = openHikeFromMapRequestState.asStateFlow()
@@ -783,7 +797,9 @@ class MapShellViewModel internal constructor(
                 firstRunTipsRepository.markUsed(FirstRunTip.SEARCH_THIS_AREA)
                 communityOverlayState.interactionHandler?.onTapSearchThisArea()
             },
-            onDismissNotice = { communityOverlayState.interactionHandler?.onDismissNotice() }
+            onDismissNotice = { communityOverlayState.interactionHandler?.onDismissNotice() },
+            onBrowsingSelected = ::onCommunityTabSelected,
+            onStopBrowsing = ::onStopCommunityBrowsing
         )
 
     internal fun createWeatherChrome(): MapWeatherChromeState = MapWeatherChromeState(
@@ -891,6 +907,7 @@ class MapShellViewModel internal constructor(
 
     internal fun createCameraChrome(): MapCameraChromeState = MapCameraChromeState(
         isRotatedFlow = isMapRotated,
+        scaleFlow = mapScale,
         onZoomIn = ::onZoomIn,
         onZoomOut = ::onZoomOut,
         onResetNorth = ::onResetNorth

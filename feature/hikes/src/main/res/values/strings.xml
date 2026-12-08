@@ -38,6 +38,7 @@
     <string name="library_totals_chart_description">Monthly hiking distance comparing %1$s and %2$s</string>
     <string name="library_totals_month_description">%1$s: %2$s %3$s, %4$s %5$s</string>
 
+    <string name="hikes_library_title">My Hikes</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d saved hike</item>
         <item quantity="other">%1$d saved hikes</item>
