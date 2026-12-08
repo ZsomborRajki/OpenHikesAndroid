@@ -173,12 +173,15 @@ decision diverges them:
     `Notification.ProgressStyle` (API `36.0`) / `NotificationCompat.ProgressStyle`
     and **never** custom `RemoteViews`.
   - Because platform `Notification.Builder.setRequestPromotedOngoing(boolean)`
-    was added in API `36.1` while `minSdk = 36` allows Android `16.0` (`36.0`)
-    devices, request promotion via
+    was added in API `36.1` while `minSdk = 35` allows Android 15 and Android
+    `16.0` (`36.0`) devices, request promotion via
     `NotificationCompat.Builder.setRequestPromotedOngoing(true)` (from
     `androidx.core:core` `1.17+`, or `Notification.EXTRA_REQUEST_PROMOTED_ONGOING`
     / a `Build.VERSION.SDK_INT_FULL` check for `36.1+`), keeping the regular
-    ongoing foreground-service notification fully functional on Android 16.0.
+    ongoing foreground-service notification fully functional on Android 15 and
+    16.0. On Android 15, `NotificationCompat.ProgressStyle` falls back to a
+    standard progress notification and `NotificationManagerCompat`
+    reports that promotion is unavailable.
   - Rate-limit notification updates and expose Pause/Resume actions only — never
     a one-tap destructive Stop from the lock screen.
 - **Energy discipline:** Stop GPS updates completely when paused with movement
