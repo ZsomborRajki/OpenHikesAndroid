@@ -286,6 +286,16 @@ class MapShellViewModel internal constructor(
             initialValue = cameraStateFlow.value.isRotatedOrTilted
         )
 
+    /** Changes on every camera frame; only the compass needle may collect it. */
+    val mapBearing: StateFlow<Double> = cameraStateFlow
+        .map { it.bearing }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = cameraStateFlow.value.bearing
+        )
+
     /** Changes on every camera frame; only the scale bar leaf may collect it. */
     val mapScale: StateFlow<MapScaleReading> = cameraStateFlow
         .map { MapScaleBarPolicy.reading(latitude = it.center.latitude, zoom = it.zoom) }
@@ -946,6 +956,7 @@ class MapShellViewModel internal constructor(
 
     internal fun createCameraChrome(): MapCameraChromeState = MapCameraChromeState(
         isRotatedFlow = isMapRotated,
+        bearingFlow = mapBearing,
         scaleFlow = mapScale,
         onZoomIn = ::onZoomIn,
         onZoomOut = ::onZoomOut,

@@ -202,7 +202,12 @@ decision diverges them:
 - **Expressive widgets:**
   - `VerticalFloatingToolbar` for secondary map controls (Map Modes, compass
     while rotated, zoom on side-panel layouts), and `FloatingActionButton`s for
-    My Location and the primary Record action docked above the sheet.
+    My Location and the primary Record action docked above the sheet. The
+    compass (`MapCompassButton`) is a drawn red-north needle turned against the
+    camera bearing in the draw phase, so rotating the map never recomposes it;
+    TalkBack hears which of eight points the map faces. In heading-up, My
+    Location shows a heading arrow rather than a compass, so the two never look
+    alike.
   - `SplitButton` and `ButtonGroup` / shape-morphing toggle buttons for primary
     actions (Record / Follow, Map Modes, route style swatches).
   - Material 3 `SearchBar` + `ExpandedFullScreenSearchBar` floating over the

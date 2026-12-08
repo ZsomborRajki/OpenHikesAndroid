@@ -76,6 +76,7 @@ internal val MapTrailingControlsClearance = 80.dp
 private val TopSearchPillClearance = 56.dp
 private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
 private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
+private val NorthUpBearingFlow: StateFlow<Double> = MutableStateFlow(0.0)
 private val DefaultMapScaleFlow: StateFlow<MapScaleReading> = MutableStateFlow(
     MapScaleBarPolicy.reading(latitude = MapCameraState.DEFAULT_CENTER.latitude, zoom = MapCameraState.DEFAULT_ZOOM)
 )
@@ -93,11 +94,13 @@ data class MapWeatherChromeState(
 /**
  * Camera controls offered over the map. [isRotatedFlow] is a coarse flag, not the live bearing, so
  * the compass can appear and disappear without recomposing chrome on every rotation tick.
- * [scaleFlow] does change with every camera frame, and is collected only by the scale bar leaf.
+ * [bearingFlow] and [scaleFlow] do change with every camera frame; only the compass needle and the
+ * scale bar leaf collect them.
  */
 @Immutable
 data class MapCameraChromeState(
     val isRotatedFlow: StateFlow<Boolean> = MapNotRotatedFlow,
+    val bearingFlow: StateFlow<Double> = NorthUpBearingFlow,
     val scaleFlow: StateFlow<MapScaleReading> = DefaultMapScaleFlow,
     val onZoomIn: () -> Unit = {},
     val onZoomOut: () -> Unit = {},

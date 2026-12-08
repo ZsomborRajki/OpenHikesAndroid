@@ -55,8 +55,9 @@ internal data class MyLocationPermissionCallbacks(
 
 /**
  * Floating button that centers the map on the hiker. Its icon tells the three tracking states
- * apart: an empty crosshair while the camera is free, a filled one while following, and a compass
- * while the map turns with the hiker's heading.
+ * apart: an empty crosshair while the camera is free, a filled one while following, and a heading
+ * arrow while the map turns with the hiker. The arrow is deliberately not a compass, so it never
+ * looks like the north-pointing compass the toolbar shows at the same time.
  */
 @Composable
 internal fun MyLocationButton(chrome: MapMyLocationChromeState, modifier: Modifier = Modifier) {
@@ -82,7 +83,7 @@ internal fun MyLocationButton(chrome: MapMyLocationChromeState, modifier: Modifi
                 when (mode) {
                     HikerTrackingMode.FREE -> OpenHikesIcons.LocationSearching
                     HikerTrackingMode.FOLLOW -> OpenHikesIcons.MyLocation
-                    HikerTrackingMode.FOLLOW_HEADING -> OpenHikesIcons.Explore
+                    HikerTrackingMode.FOLLOW_HEADING -> OpenHikesIcons.Navigation
                 }
             ),
             contentDescription = stringResource(R.string.map_my_location_description)
