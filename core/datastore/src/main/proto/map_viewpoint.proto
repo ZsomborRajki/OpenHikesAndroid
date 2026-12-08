@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+option java_package = "app.openhikes.core.datastore";
+option java_multiple_files = true;
+
+// Where the hiker last left the map, so it can open there again. Device-local: it says roughly
+// where the hiker has been, so it lives in noBackupFilesDir and never leaves the device.
+message MapViewpointPreferences {
+    bool has_viewpoint = 1;
+    double latitude = 2;
+    double longitude = 3;
+    double zoom = 4;
+}

@@ -71,6 +71,9 @@ private data class ViewportChromeMetrics(
  * The map-first stage: the permanent map and its floating controls, the adaptive sheet or side
  * panel hosting the shared back stack, and on the compact home screen the top search bar with the
  * home chips beneath it.
+ *
+ * The map itself waits for [initialCameraState], which is `null` for the few milliseconds it takes
+ * to read where the map was left, so it opens there instead of on the default spot and jumping.
  */
 @Composable
 internal fun OpenHikesShellStage(
@@ -78,7 +81,7 @@ internal fun OpenHikesShellStage(
     shellLayout: ShellLayout,
     navHostState: ShellNavigationHostState,
     chromeUiState: MapChromeUiState,
-    initialCameraState: MapCameraState,
+    initialCameraState: MapCameraState?,
     pendingCameraCommand: MapCameraCommand?,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
@@ -194,7 +197,7 @@ private fun ShellMapLayer(
     shellLayout: ShellLayout,
     navHostState: ShellNavigationHostState,
     chromeUiState: MapChromeUiState,
-    initialCameraState: MapCameraState,
+    initialCameraState: MapCameraState?,
     pendingCameraCommand: MapCameraCommand?,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
@@ -205,18 +208,20 @@ private fun ShellMapLayer(
     metrics: ViewportChromeMetrics,
     sheetTopOffsetProvider: () -> Float
 ) {
-    ShellTrailMap(
-        trailMapRenderer = trailMapRenderer,
-        initialCameraState = initialCameraState,
-        pendingCameraCommand = pendingCameraCommand,
-        overlayState = chromeUiState.overlayState,
-        viewportPadding = metrics.viewportPadding,
-        cameraFocusPadding = metrics.cameraFocusPadding,
-        cameraActions = cameraActions,
-        routeHighlightState = routeHighlightState,
-        mapOverlays = mapOverlays,
-        cameraChrome = chromeBundle.cameraChrome
-    )
+    if (initialCameraState != null) {
+        ShellTrailMap(
+            trailMapRenderer = trailMapRenderer,
+            initialCameraState = initialCameraState,
+            pendingCameraCommand = pendingCameraCommand,
+            overlayState = chromeUiState.overlayState,
+            viewportPadding = metrics.viewportPadding,
+            cameraFocusPadding = metrics.cameraFocusPadding,
+            cameraActions = cameraActions,
+            routeHighlightState = routeHighlightState,
+            mapOverlays = mapOverlays,
+            cameraChrome = chromeBundle.cameraChrome
+        )
+    }
     if (!navHostState.fillsEntireWindow) {
         ShellFloatingControlsOverlay(
             shellLayout = shellLayout,

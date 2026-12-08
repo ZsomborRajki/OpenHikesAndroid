@@ -85,9 +85,10 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   opted into local D2D transfer, isolate `HikeLocalState` in a separate Room
   database file excluded from `<device-transfer>`.
 - **No-backup directory:** Store non-transferable files (offline country PMTiles
-  archives, atomic offline index, `TrackJournal` files, tile/routing caches) in
-  `Context.noBackupFilesDir` (or cache dir where appropriate) as defense in
-  depth alongside `dataExtractionRules`.
+  archives, atomic offline index, `TrackJournal` files, tile/routing caches,
+  first-run tip retirement, and the map's last viewpoint, which says roughly
+  where the hiker has been) in `Context.noBackupFilesDir` (or cache dir where
+  appropriate) as defense in depth alongside `dataExtractionRules`.
 
 ---
 
