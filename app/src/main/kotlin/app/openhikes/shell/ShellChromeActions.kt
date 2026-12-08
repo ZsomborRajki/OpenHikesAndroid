@@ -6,12 +6,13 @@ import app.openhikes.core.model.GeoCoordinate
 
 /**
  * Map callbacks the shell forwards to its ViewModel, grouped so the shell composables take one
- * stable parameter instead of a lambda per event.
+ * stable parameter instead of a lambda per event. [onMapTap] answers whether the tap landed on
+ * something (a hike's line, a community trail) that it opened.
  */
 @Immutable
 internal data class ShellMapCameraActions(
     val onCameraChanged: (MapCameraState) -> Unit = {},
-    val onMapTap: (GeoCoordinate) -> Unit = {},
+    val onMapTap: (GeoCoordinate) -> Boolean = { false },
     val onCameraCommandHandled: (Long) -> Unit = {},
     val onUserCameraGesture: () -> Unit = {}
 )

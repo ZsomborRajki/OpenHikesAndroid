@@ -266,6 +266,10 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     a task with its own outcome (editing a route, drawing a trail, recording).
   - **Contextual actions** (photos, Add Place, junction warnings) live in a chip
     row under the sheet screen’s title, never in chrome floating over the map.
+  - A **tap on bare map** on the compact home screen lowers a raised sheet to
+    its peek, then hides the sheet and floating chrome until the next tap or
+    Back. The map credits and an activity under way stay, and the camera never
+    moves.
   - Location permission is requested when the hiker first taps My Location or
     starts an activity, never at launch.
 - **Deepest screen claims the map:** A map-claim coordinator gives camera/overlay

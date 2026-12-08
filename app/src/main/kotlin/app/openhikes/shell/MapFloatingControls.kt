@@ -1,5 +1,8 @@
 package app.openhikes.shell
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,6 +120,9 @@ data class MapCameraChromeState(
  * [topChromeInset] is the height taken by chrome the shell draws above these controls: the top
  * search bar and the home chips. [isOnHome] and [showsCommunityChip] say whether those chips are
  * on screen, which decides where the tips explaining them may go.
+ *
+ * [isChromeHidden] fades out everything but the map credits, the scale bar, and an activity under
+ * way, for the hiker who tapped the map to see it bare.
  */
 @Composable
 fun MapFloatingControls(
@@ -144,7 +150,8 @@ fun MapFloatingControls(
     weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
-    myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState()
+    myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState(),
+    isChromeHidden: Boolean = false
 ) {
     val chromeDarkTheme = MapStyleCatalog.style(overlayState.mapStyleId)
         .chrome
@@ -177,6 +184,7 @@ fun MapFloatingControls(
                 communityChrome = communityChrome
             ),
             myLocationChrome = myLocationChrome,
+            isChromeHidden = isChromeHidden,
             onOpenRecording = onOpenRecording,
             onOpenMapModes = onOpenMapModes,
             onOpenAttributionDialog = onOpenAttributionDialog,
@@ -211,6 +219,7 @@ private fun MapChromeLayers(
     activityChrome: MapActivityChromeState,
     tipSlot: MapTipSlotState,
     myLocationChrome: MapMyLocationChromeState,
+    isChromeHidden: Boolean,
     onOpenRecording: () -> Unit,
     onOpenMapModes: () -> Unit,
     onOpenAttributionDialog: () -> Unit,
@@ -225,7 +234,8 @@ private fun MapChromeLayers(
     val toolbarBottomPx = remember { mutableFloatStateOf(Float.NaN) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        MapTopLeadingOverlays(
+        MapTopChromeLayer(
+            isVisible = !isChromeHidden,
             walkChrome = walkChrome,
             weatherChrome = weatherChrome,
             placesChrome = placesChrome,
@@ -233,17 +243,21 @@ private fun MapChromeLayers(
             distanceUnit = overlayState.distanceUnit,
             topStartPadding = topStartPadding,
             topPadding = topPadding,
-            onLeadingChromePositioned = tipAnchors::onLeadingChromePositioned
-        )
-        MapSecondaryToolbar(
-            isMapModesOpen = isMapModesOpen,
-            showZoomButtons = shellLayout == ShellLayout.SIDE_PANEL,
-            cameraChrome = cameraChrome,
-            onOpenMapModes = onOpenMapModes,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = topPadding, end = trailingEdgePadding)
-                .onGloballyPositioned { toolbarBottomPx.floatValue = it.boundsInParent().bottom }
+            onLeadingChromePositioned = tipAnchors::onLeadingChromePositioned,
+            toolbar = {
+                MapToolbarAndTips(
+                    isMapModesOpen = isMapModesOpen,
+                    showZoomButtons = shellLayout == ShellLayout.SIDE_PANEL,
+                    cameraChrome = cameraChrome,
+                    onOpenMapModes = onOpenMapModes,
+                    insets = MapTopChromeInsets(start = topStartPadding, top = topPadding, end = trailingEdgePadding),
+                    onToolbarBottomChanged = { toolbarBottomPx.floatValue = it },
+                    tipSlot = tipSlot,
+                    tipAnchors = tipAnchors,
+                    walkChrome = walkChrome,
+                    weatherChrome = weatherChrome
+                )
+            }
         )
         MapBottomChrome(
             dock = MapBottomDock(
@@ -260,19 +274,93 @@ private fun MapChromeLayers(
             myLocationChrome = myLocationChrome,
             scaleFlow = cameraChrome.scaleFlow,
             tipSlot = tipSlot,
+            isChromeHidden = isChromeHidden,
             onOpenRecording = onOpenRecording,
             onOpenAttributionDialog = onOpenAttributionDialog
         )
-        MapTipOverlaySlot(
-            slot = tipSlot,
-            anchorsState = tipAnchors.metricsState,
-            walkChrome = walkChrome,
-            weatherChrome = weatherChrome,
-            topStartPadding = topStartPadding,
-            topPadding = topPadding
-        )
     }
 }
+
+/**
+ * The floating map chrome that steps aside for the bare map: the status badges at the top leading
+ * edge, and [toolbar] with whatever else [toolbar] places (the toolbar and the tips), faded out
+ * together while the hiker looks at the bare map.
+ */
+@Composable
+private fun BoxScope.MapTopChromeLayer(
+    isVisible: Boolean,
+    walkChrome: MapWalkChromeState,
+    weatherChrome: MapWeatherChromeState,
+    placesChrome: MapPlacesChromeState,
+    communityChrome: MapCommunityChromeState,
+    distanceUnit: DistanceUnit,
+    topStartPadding: Dp,
+    topPadding: Dp,
+    onLeadingChromePositioned: (LayoutCoordinates) -> Unit,
+    toolbar: @Composable BoxScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visible = isVisible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.matchParentSize()
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            MapTopLeadingOverlays(
+                walkChrome = walkChrome,
+                weatherChrome = weatherChrome,
+                placesChrome = placesChrome,
+                communityChrome = communityChrome,
+                distanceUnit = distanceUnit,
+                topStartPadding = topStartPadding,
+                topPadding = topPadding,
+                onLeadingChromePositioned = onLeadingChromePositioned
+            )
+            toolbar()
+        }
+    }
+}
+
+/**
+ * The secondary toolbar at the top trailing edge, reporting its bottom edge for the buttons below
+ * it, and the first-run tips anchored to the chrome around it.
+ */
+@Composable
+private fun BoxScope.MapToolbarAndTips(
+    isMapModesOpen: Boolean,
+    showZoomButtons: Boolean,
+    cameraChrome: MapCameraChromeState,
+    onOpenMapModes: () -> Unit,
+    insets: MapTopChromeInsets,
+    onToolbarBottomChanged: (Float) -> Unit,
+    tipSlot: MapTipSlotState,
+    tipAnchors: MapTipAnchorCollector,
+    walkChrome: MapWalkChromeState,
+    weatherChrome: MapWeatherChromeState
+) {
+    MapSecondaryToolbar(
+        isMapModesOpen = isMapModesOpen,
+        showZoomButtons = showZoomButtons,
+        cameraChrome = cameraChrome,
+        onOpenMapModes = onOpenMapModes,
+        modifier = Modifier
+            .align(Alignment.TopEnd)
+            .padding(top = insets.top, end = insets.end)
+            .onGloballyPositioned { onToolbarBottomChanged(it.boundsInParent().bottom) }
+    )
+    MapTipOverlaySlot(
+        slot = tipSlot,
+        anchorsState = tipAnchors.metricsState,
+        walkChrome = walkChrome,
+        weatherChrome = weatherChrome,
+        topStartPadding = insets.start,
+        topPadding = insets.top
+    )
+}
+
+/** Where the top map chrome starts: the leading inset, the top inset, and the trailing inset. */
+@Immutable
+private data class MapTopChromeInsets(val start: Dp, val top: Dp, val end: Dp)
 
 /** Leading inset of map chrome: beside the side panel when it is docked, else the safe area. */
 private fun leadingChromePadding(
@@ -368,6 +456,7 @@ private fun BoxScope.MapBottomChrome(
     myLocationChrome: MapMyLocationChromeState,
     scaleFlow: StateFlow<MapScaleReading>,
     tipSlot: MapTipSlotState,
+    isChromeHidden: Boolean,
     onOpenRecording: () -> Unit,
     onOpenAttributionDialog: () -> Unit
 ) {
@@ -398,7 +487,7 @@ private fun BoxScope.MapBottomChrome(
                         onClick = onOpenAttributionDialog
                     )
                 }
-                RecordTipSlot(slot = tipSlot)
+                if (!isChromeHidden) RecordTipSlot(slot = tipSlot)
             }
             MapScaleBarSlot(
                 readingFlow = scaleFlow,
@@ -412,15 +501,22 @@ private fun BoxScope.MapBottomChrome(
     } else {
         dock.safePadding.calculateBottomPadding() + ControlsEdgePadding
     }
-    MapTrailingActions(
-        dock = dock,
-        showRecordButton = !isRecordingActive,
-        myLocationChrome = myLocationChrome,
-        onOpenRecording = onOpenRecording,
-        modifier = Modifier
-            .matchParentSize()
-            .padding(end = endPadding, bottom = trailingBottomPadding)
-    )
+    AnimatedVisibility(
+        visible = !isChromeHidden,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.matchParentSize()
+    ) {
+        MapTrailingActions(
+            dock = dock,
+            showRecordButton = !isRecordingActive,
+            myLocationChrome = myLocationChrome,
+            onOpenRecording = onOpenRecording,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(end = endPadding, bottom = trailingBottomPadding)
+        )
+    }
 }
 
 /**

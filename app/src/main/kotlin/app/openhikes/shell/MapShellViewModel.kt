@@ -1183,15 +1183,21 @@ class MapShellViewModel internal constructor(
         mapCameraTracker.update(cameraState)
     }
 
-    fun onMapTap(coordinate: GeoCoordinate) {
+    /**
+     * Routes a tap on the map to whatever it landed on, and answers whether it landed on anything:
+     * a community trail's line or one of the hiker's own hikes. A tap on bare map returns `false`.
+     */
+    fun onMapTap(coordinate: GeoCoordinate): Boolean {
         mapClaimCoordinator.dispatchMapTap(coordinate)
-        hitCommunityRouteOnTap(coordinate)?.let { listingId ->
-            communityHandler()?.onTapCommunityRoute(listingId)
-            return
+        val communityListingId = hitCommunityRouteOnTap(coordinate)
+        val hitHikeId = if (communityListingId == null) hitLibraryLineOnTap(coordinate) else null
+        if (communityListingId != null) {
+            communityHandler()?.onTapCommunityRoute(communityListingId)
+        } else if (hitHikeId != null) {
+            val nextCount = (openHikeFromMapRequestState.value?.first ?: 0) + 1
+            openHikeFromMapRequestState.value = nextCount to hitHikeId
         }
-        val hitHikeId = hitLibraryLineOnTap(coordinate) ?: return
-        val nextCount = (openHikeFromMapRequestState.value?.first ?: 0) + 1
-        openHikeFromMapRequestState.value = nextCount to hitHikeId
+        return communityListingId != null || hitHikeId != null
     }
 
     private fun hitCommunityRouteOnTap(coordinate: GeoCoordinate): String? {
