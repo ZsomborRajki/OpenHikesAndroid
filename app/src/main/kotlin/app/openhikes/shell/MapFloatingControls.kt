@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -350,9 +349,9 @@ private data class MapBottomDock(
 
 /**
  * Bottom row of map chrome. The leading stack holds the active-activity capsule, the attribution
- * pill with the scale bar beside it while zooming, and the Record tip; the trailing stack holds My
- * Location above the primary Record button, where the thumb rests and where hikers coming from
- * Google Maps look for them.
+ * pill, and the Record tip, with the scale bar floating just above the stack while zooming; the
+ * trailing stack holds My Location above the primary Record button, where the thumb rests and
+ * where hikers coming from Google Maps look for them.
  *
  * Both stacks rest on the same baseline, so the Record tip at the bottom of the leading stack
  * lines up with the Record button without measuring either of them.
@@ -385,19 +384,24 @@ private fun BoxScope.MapBottomChrome(
         endPadding = endPadding,
         modifier = Modifier.matchParentSize()
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing),
-            modifier = Modifier.padding(end = MapTrailingControlsClearance - ControlsEdgePadding)
-        ) {
-            if (mayShowCapsule) {
-                MapActivityCapsuleSlot(activityChrome = activityChrome, distanceUnit = overlayState.distanceUnit)
+        Box(modifier = Modifier.padding(end = MapTrailingControlsClearance - ControlsEdgePadding)) {
+            Column(verticalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)) {
+                if (mayShowCapsule) {
+                    MapActivityCapsuleSlot(activityChrome = activityChrome, distanceUnit = overlayState.distanceUnit)
+                }
+                if (overlayState.attribution.credits.isNotEmpty()) {
+                    AttributionPill(
+                        compactText = overlayState.attribution.compactText,
+                        onClick = onOpenAttributionDialog
+                    )
+                }
+                RecordTipSlot(slot = tipSlot)
             }
-            MapAttributionAndScaleRow(
-                overlayState = overlayState,
-                scaleFlow = scaleFlow,
-                onOpenAttributionDialog = onOpenAttributionDialog
+            MapScaleBarSlot(
+                readingFlow = scaleFlow,
+                distanceUnit = overlayState.distanceUnit,
+                modifier = Modifier.floatAbove(gap = BottomStartStackSpacing)
             )
-            RecordTipSlot(slot = tipSlot)
         }
     }
     val trailingBottomPadding = if (dock.isAboveSheet) {
@@ -417,27 +421,15 @@ private fun BoxScope.MapBottomChrome(
 }
 
 /**
- * The attribution pill with the scale bar beside it. Sharing a row means the bar appearing and
- * fading never moves the capsule or the pill.
+ * Draws content directly above the spot it is laid out at, [gap] clear of it, while taking no
+ * height there. The scale bar uses it to appear over the map just above the leading stack: it
+ * comes and goes without moving the capsule or squeezing the attribution pill, whose credits
+ * must stay readable in full.
  */
-@Composable
-private fun MapAttributionAndScaleRow(
-    overlayState: MapOverlayState,
-    scaleFlow: StateFlow<MapScaleReading>,
-    onOpenAttributionDialog: () -> Unit
-) {
-    Row(
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)
-    ) {
-        if (overlayState.attribution.credits.isNotEmpty()) {
-            AttributionPill(
-                compactText = overlayState.attribution.compactText,
-                onClick = onOpenAttributionDialog,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-        }
-        MapScaleBarSlot(readingFlow = scaleFlow, distanceUnit = overlayState.distanceUnit)
+private fun Modifier.floatAbove(gap: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    layout(placeable.width, 0) {
+        placeable.placeRelative(x = 0, y = -placeable.height - gap.roundToPx())
     }
 }
 

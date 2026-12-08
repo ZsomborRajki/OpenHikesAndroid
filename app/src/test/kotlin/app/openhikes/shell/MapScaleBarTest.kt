@@ -1,12 +1,17 @@
 package app.openhikes.shell
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapScaleBar
 import app.openhikes.core.model.MapScaleBarPolicy
@@ -97,6 +102,49 @@ class MapScaleBarTest {
             .getUnclippedBoundsInRoot()
         // The 80dp line plus 8dp of padding on each side.
         assertThat(bounds.width.value).isWithin(0.5f).of(96f)
+    }
+
+    @Test
+    fun barFloatsAboveTheAttributionPillWithoutMovingOrSqueezingIt() {
+        val readings = MutableStateFlow(readingAt(zoom = 12.0))
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Box(modifier = Modifier.size(width = 411.dp, height = 891.dp)) {
+                    MapFloatingControls(
+                        shellLayout = ShellLayout.BOTTOM_SHEET,
+                        sheetDetent = SheetDetent.HALF,
+                        sheetTopOffsetProvider = { 440f },
+                        sidePanelEdge = 0.dp,
+                        overlayState = MapOverlayState(),
+                        showAttributionDialog = false,
+                        cameraChrome = MapCameraChromeState(scaleFlow = readings),
+                        onOpenMapModes = {},
+                        onOpenAttributionDialog = {},
+                        onDismissAttributionDialog = {},
+                        onOpenUrl = {}
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        val attributionAtRest = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        readings.value = readingAt(zoom = 13.0)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        val bar = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val attribution = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ATTRIBUTION).getUnclippedBoundsInRoot()
+        val record = composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).getUnclippedBoundsInRoot()
+
+        // The credits keep their place and their full width; the bar sits clear above them.
+        assertThat(attribution).isEqualTo(attributionAtRest)
+        assertThat(bar.bottom).isAtMost(attribution.top)
+        assertThat(bar.left).isEqualTo(attribution.left)
+        assertThat(bar.right).isLessThan(record.left)
     }
 
     private fun showSlot(readings: MutableStateFlow<MapScaleReading>, unit: DistanceUnit = DistanceUnit.METRIC) {
