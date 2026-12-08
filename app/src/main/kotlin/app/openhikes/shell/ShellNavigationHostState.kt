@@ -279,6 +279,7 @@ internal fun rememberShellNavigationHost(
     )
     val homeScope = actions.toHomeScope(
         searchQueryState = searchQueryState,
+        isSearchActiveState = controllers.isSearchActiveState,
         showsInlineSearch = shellLayout == ShellLayout.SIDE_PANEL,
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch
@@ -295,11 +296,13 @@ internal fun rememberShellNavigationHost(
 
 private fun ShellNavActions.toHomeScope(
     searchQueryState: State<String>,
+    isSearchActiveState: State<Boolean>,
     showsInlineSearch: Boolean,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit
 ): ShellHomeScope = ShellHomeScope(
     searchQueryState = searchQueryState,
+    isSearchActiveState = isSearchActiveState,
     onSearchQueryChange = onSearchQueryChange,
     onClearSearch = onClearSearch,
     onSearchFocusChanged = onSearchFocusChanged,

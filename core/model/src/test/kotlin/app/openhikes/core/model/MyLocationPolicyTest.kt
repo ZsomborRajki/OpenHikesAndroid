@@ -38,6 +38,13 @@ class MyLocationPolicyTest {
     }
 
     @Test
+    fun tappingTheCompassLeavesHeadingUpButKeepsFollowing() {
+        assertThat(MyLocationPolicy.onResetNorth(HikerTrackingMode.FOLLOW_HEADING)).isEqualTo(HikerTrackingMode.FOLLOW)
+        assertThat(MyLocationPolicy.onResetNorth(HikerTrackingMode.FOLLOW)).isEqualTo(HikerTrackingMode.FOLLOW)
+        assertThat(MyLocationPolicy.onResetNorth(HikerTrackingMode.FREE)).isEqualTo(HikerTrackingMode.FREE)
+    }
+
+    @Test
     fun permissionAnswerStartsFollowingOnlyWhenGranted() {
         assertThat(MyLocationPolicy.onPermissionResult(granted = true)).isEqualTo(HikerTrackingMode.FOLLOW)
         assertThat(MyLocationPolicy.onPermissionResult(granted = false)).isEqualTo(HikerTrackingMode.FREE)

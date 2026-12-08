@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -29,7 +30,9 @@ import kotlinx.coroutines.launch
  * foreground instead of running for as long as the ViewModel lives.
  *
  * A camera command that frames something else (a searched place, a selected hike) releases
- * tracking; otherwise the next fix would pull the camera straight back to the hiker.
+ * tracking; otherwise the next fix would pull the camera straight back to the hiker. Turning the
+ * map north-up with the compass leaves heading-up for the same reason: the next compass update
+ * would turn it back.
  */
 internal class MyLocationCoordinator(
     hikerPositionFeed: HikerPositionFeed,
@@ -68,8 +71,11 @@ internal class MyLocationCoordinator(
     init {
         scope.launch {
             pendingCameraCommand.collect { command ->
-                if (command is MapCameraCommand.MoveTo || command is MapCameraCommand.FitBounds) {
-                    requestedModeState.value = HikerTrackingMode.FREE
+                when (command) {
+                    is MapCameraCommand.MoveTo, is MapCameraCommand.FitBounds ->
+                        requestedModeState.value = HikerTrackingMode.FREE
+                    is MapCameraCommand.ResetNorth -> requestedModeState.update(MyLocationPolicy::onResetNorth)
+                    is MapCameraCommand.ZoomIn, is MapCameraCommand.ZoomOut, null -> Unit
                 }
             }
         }

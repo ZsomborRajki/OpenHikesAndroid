@@ -22,9 +22,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
@@ -34,6 +39,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -203,14 +209,11 @@ private fun MapChromeLayers(
 ) {
     val safePadding = WindowInsets.safeDrawing.asPaddingValues()
     val layoutDirection = LocalLayoutDirection.current
-    val topStartPadding = if (shellLayout == ShellLayout.SIDE_PANEL) {
-        sidePanelEdge + ControlsEdgePadding
-    } else {
-        safePadding.calculateStartPadding(layoutDirection) + ControlsEdgePadding
-    }
+    val topStartPadding = leadingChromePadding(shellLayout, sidePanelEdge, safePadding, layoutDirection)
     val topPadding = safePadding.calculateTopPadding() + ControlsEdgePadding + topChromeInset
     val trailingEdgePadding = safePadding.calculateEndPadding(layoutDirection) + ControlsEdgePadding
     val tipAnchors = rememberMapTipAnchorCollector()
+    val toolbarBottomPx = remember { mutableFloatStateOf(Float.NaN) }
 
     Box(modifier = modifier.fillMaxSize().onGloballyPositioned(tipAnchors::onContainerPositioned)) {
         MapTopLeadingOverlays(
@@ -231,10 +234,20 @@ private fun MapChromeLayers(
             onOpenMapModes = onOpenMapModes,
             onOpenTrailMaker = onOpenTrailMaker,
             onMakeTrailPositioned = tipAnchors::onMakeTrailPositioned,
-            modifier = Modifier.align(Alignment.TopEnd).padding(top = topPadding, end = trailingEdgePadding)
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = topPadding, end = trailingEdgePadding)
+                .onGloballyPositioned { toolbarBottomPx.floatValue = it.boundsInParent().bottom }
         )
         MapBottomChrome(
-            dock = MapBottomDock(shellLayout, sheetDetent, sheetTopOffsetProvider, topStartPadding, safePadding),
+            dock = MapBottomDock(
+                shellLayout = shellLayout,
+                sheetDetent = sheetDetent,
+                sheetTopOffsetProvider = sheetTopOffsetProvider,
+                toolbarBottomProvider = toolbarBottomPx::floatValue,
+                startPadding = topStartPadding,
+                safePadding = safePadding
+            ),
             overlayState = overlayState,
             isRecordingActive = isRecordingActive,
             activityChrome = activityChrome,
@@ -252,6 +265,18 @@ private fun MapChromeLayers(
             topPadding = topPadding
         )
     }
+}
+
+/** Leading inset of map chrome: beside the side panel when it is docked, else the safe area. */
+private fun leadingChromePadding(
+    shellLayout: ShellLayout,
+    sidePanelEdge: Dp,
+    safePadding: PaddingValues,
+    layoutDirection: LayoutDirection
+): Dp = if (shellLayout == ShellLayout.SIDE_PANEL) {
+    sidePanelEdge + ControlsEdgePadding
+} else {
+    safePadding.calculateStartPadding(layoutDirection) + ControlsEdgePadding
 }
 
 @Composable
@@ -296,17 +321,26 @@ private fun BoxScope.MapTopLeadingOverlays(
 /**
  * Where the bottom chrome rests: just above the bottom sheet's moving top edge on compact windows,
  * or along the window's bottom edge beside the side panel.
+ *
+ * [toolbarBottomProvider] reports the secondary toolbar's measured bottom edge, which the trailing
+ * buttons must stay below, or `NaN` before it is first placed. Like the sheet offset it is read
+ * only while placing, so the toolbar growing (the compass appearing, a larger font in the search
+ * bar above it) moves the buttons without recomposing map chrome.
  */
 @Immutable
 private data class MapBottomDock(
     val shellLayout: ShellLayout,
     val sheetDetent: SheetDetent,
     val sheetTopOffsetProvider: () -> Float,
+    val toolbarBottomProvider: () -> Float,
     val startPadding: Dp,
     val safePadding: PaddingValues
 ) {
     val isHiddenBySheet: Boolean
         get() = shellLayout == ShellLayout.BOTTOM_SHEET && sheetDetent == SheetDetent.EXPANDED
+
+    val isAboveSheet: Boolean
+        get() = shellLayout == ShellLayout.BOTTOM_SHEET
 }
 
 /**
@@ -340,7 +374,6 @@ private fun BoxScope.MapBottomChrome(
 
     MapBottomDockBox(
         dock = dock,
-        alignEnd = false,
         startPadding = dock.startPadding,
         endPadding = endPadding,
         modifier = Modifier.matchParentSize()
@@ -358,54 +391,128 @@ private fun BoxScope.MapBottomChrome(
             RecordTipSlot(slot = tipSlot)
         }
     }
-    MapBottomDockBox(
+    val trailingBottomPadding = if (dock.isAboveSheet) {
+        0.dp
+    } else {
+        dock.safePadding.calculateBottomPadding() + ControlsEdgePadding
+    }
+    MapTrailingActions(
         dock = dock,
-        alignEnd = true,
-        startPadding = 0.dp,
-        endPadding = endPadding,
-        modifier = Modifier.matchParentSize()
-    ) {
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(BottomEndStackSpacing)
-        ) {
+        showRecordButton = !isRecordingActive,
+        myLocationChrome = myLocationChrome,
+        onOpenRecording = onOpenRecording,
+        modifier = Modifier
+            .matchParentSize()
+            .padding(end = endPadding, bottom = trailingBottomPadding)
+    )
+}
+
+/**
+ * My Location above the primary Record button at the trailing edge, resting on the sheet's top
+ * edge (or the window's bottom edge beside the side panel) and never rising into the secondary
+ * toolbar above them.
+ *
+ * When the sheet climbs so high, or the window is so short, that both buttons no longer fit
+ * between the toolbar and that edge, only the one hikers came for stays: Record, or My Location
+ * while a recording is under way. When not even that fits, the buttons step aside entirely, as
+ * they do for the fully expanded sheet, rather than covering the toolbar or sliding under the
+ * sheet. The decision is made while placing, so dragging the sheet never recomposes map chrome.
+ */
+@Composable
+private fun MapTrailingActions(
+    dock: MapBottomDock,
+    showRecordButton: Boolean,
+    myLocationChrome: MapMyLocationChromeState,
+    onOpenRecording: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val sheetGapPx = with(density) { BottomDockSheetGap.toPx() }
+    val spacingPx = with(density) { BottomEndStackSpacing.roundToPx() }
+    Layout(
+        content = {
             MyLocationButton(chrome = myLocationChrome)
-            if (!isRecordingActive) {
+            if (showRecordButton) {
                 RecordFloatingButton(onOpenRecording = onOpenRecording)
+            }
+        },
+        modifier = modifier
+    ) { measurables, constraints ->
+        val looseConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+        val myLocation = measurables[0].measure(looseConstraints)
+        val record = measurables.getOrNull(1)?.measure(looseConstraints)
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val floorPx = if (dock.isAboveSheet) {
+                dock.sheetTopOffsetProvider() - sheetGapPx
+            } else {
+                constraints.maxHeight.toFloat()
+            }
+            val toolbarBottomPx = dock.toolbarBottomProvider()
+            val ceilingPx = if (toolbarBottomPx.isNaN()) 0f else toolbarBottomPx + sheetGapPx
+            val shown = trailingActionsThatFit(
+                availableHeightPx = floorPx - ceilingPx,
+                myLocation = myLocation,
+                record = record,
+                spacingPx = spacingPx
+            )
+            var bottomPx = floorPx.roundToInt()
+            shown.asReversed().forEach { placeable ->
+                bottomPx -= placeable.height
+                placeable.placeRelative(x = constraints.maxWidth - placeable.width, y = bottomPx)
+                bottomPx -= spacingPx
             }
         }
     }
 }
 
+/**
+ * The trailing buttons that fit in [availableHeightPx], top to bottom: both stacked, else the
+ * primary one alone ([record] when offered), else none.
+ */
+private fun trailingActionsThatFit(
+    availableHeightPx: Float,
+    myLocation: Placeable,
+    record: Placeable?,
+    spacingPx: Int
+): List<Placeable> {
+    val both = listOfNotNull(myLocation, record)
+    val primary = record ?: myLocation
+    return when {
+        both.sumOf { it.height } + spacingPx * (both.size - 1) <= availableHeightPx -> both
+        primary.height <= availableHeightPx -> listOf(primary)
+        else -> emptyList()
+    }
+}
+
+/**
+ * Hosts the bottom leading stack: just above the sheet on compact windows, or along the window's
+ * bottom edge beside the side panel.
+ */
 @Composable
 private fun MapBottomDockBox(
     dock: MapBottomDock,
-    alignEnd: Boolean,
     startPadding: Dp,
     endPadding: Dp,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    val isAboveSheet = dock.shellLayout == ShellLayout.BOTTOM_SHEET
-    val containerModifier = if (isAboveSheet) {
-        modifier
-            .padding(start = startPadding, end = endPadding)
-            .dockAboveSheet(sheetTopOffsetProvider = dock.sheetTopOffsetProvider, alignEnd = alignEnd)
+    if (dock.isAboveSheet) {
+        Box(
+            contentAlignment = Alignment.TopStart,
+            modifier = modifier
+                .padding(start = startPadding, end = endPadding)
+                .dockAboveSheet(sheetTopOffsetProvider = dock.sheetTopOffsetProvider)
+        ) { content() }
     } else {
-        modifier
-            .padding(
+        Box(
+            contentAlignment = Alignment.BottomStart,
+            modifier = modifier.padding(
                 start = startPadding,
                 end = endPadding,
                 bottom = dock.safePadding.calculateBottomPadding() + ControlsEdgePadding
             )
+        ) { content() }
     }
-    val alignment = when {
-        isAboveSheet && alignEnd -> Alignment.TopEnd
-        isAboveSheet -> Alignment.TopStart
-        alignEnd -> Alignment.BottomEnd
-        else -> Alignment.BottomStart
-    }
-    Box(contentAlignment = alignment, modifier = containerModifier) { content() }
 }
 
 /**
@@ -413,7 +520,7 @@ private fun MapBottomDockBox(
  * placement so dragging the sheet never recomposes map chrome.
  */
 @Composable
-private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float, alignEnd: Boolean): Modifier {
+private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float): Modifier {
     val density = LocalDensity.current
     val gapPx = with(density) { BottomDockSheetGap.toPx() }
     val minTopPx = with(density) { BottomDockMinTopClearance.toPx() }
@@ -421,8 +528,7 @@ private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float, alignEn
         val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
         layout(constraints.maxWidth, constraints.maxHeight) {
             val y = (sheetTopOffsetProvider() - gapPx - placeable.height).coerceAtLeast(minTopPx).roundToInt()
-            val x = if (alignEnd) constraints.maxWidth - placeable.width else 0
-            placeable.placeRelative(x, y)
+            placeable.placeRelative(0, y)
         }
     }
 }

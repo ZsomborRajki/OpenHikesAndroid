@@ -34,7 +34,8 @@ data class HikerCameraTarget(val center: GeoCoordinate, val zoom: Double? = null
 /**
  * Pure rules for the My Location button, mirroring the three states hikers know from Google Maps:
  * a first tap centers and follows, a second tap turns the map to the hiker's heading, and a third
- * returns to north-up following. Moving the map by hand always releases the camera.
+ * returns to north-up following. Moving the map by hand always releases the camera, and tapping
+ * the compass leaves heading-up for north-up following.
  */
 object MyLocationPolicy {
     /**
@@ -55,6 +56,14 @@ object MyLocationPolicy {
      * Mode after the hiker pans, zooms, or rotates the map by hand.
      */
     fun onMapGesture(): HikerTrackingMode = HikerTrackingMode.FREE
+
+    /**
+     * Mode after the hiker taps the compass to turn the map north-up. Heading-up would turn the map
+     * straight back on the next compass update, so it gives way to north-up following; the camera
+     * keeps following the hiker either way.
+     */
+    fun onResetNorth(current: HikerTrackingMode): HikerTrackingMode =
+        if (current == HikerTrackingMode.FOLLOW_HEADING) HikerTrackingMode.FOLLOW else current
 
     /**
      * Mode once the permission prompt is answered: following starts only when access was granted.

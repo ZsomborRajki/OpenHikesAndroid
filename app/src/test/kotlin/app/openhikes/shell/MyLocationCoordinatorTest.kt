@@ -109,6 +109,25 @@ class MyLocationCoordinatorTest {
     }
 
     @Test
+    fun tappingTheCompassWhileHeadingUpKeepsTheMapNorthUp() = runTest {
+        val coordinator = coordinator()
+        observe(coordinator)
+        positionFeed.emit(hiker(headingDegrees = 120.0))
+        runCurrent()
+        coordinator.onButtonTap()
+        coordinator.onButtonTap()
+        runCurrent()
+        assertThat(coordinator.trackingMode.value).isEqualTo(HikerTrackingMode.FOLLOW_HEADING)
+
+        cameraCommands.value = MapCameraCommand.ResetNorth(id = 1L)
+        runCurrent()
+        positionFeed.emit(hiker(headingDegrees = 125.0))
+        runCurrent()
+
+        assertThat(coordinator.trackingMode.value).isEqualTo(HikerTrackingMode.FOLLOW)
+    }
+
+    @Test
     fun tapWithoutAccessAsksOnceAndStartsFollowingWhenGranted() = runTest {
         locationFeed.setPermission(LocationPermissionStatus.DENIED)
         val coordinator = coordinator()

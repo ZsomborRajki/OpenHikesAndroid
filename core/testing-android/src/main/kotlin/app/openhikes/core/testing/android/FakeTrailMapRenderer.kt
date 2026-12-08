@@ -20,7 +20,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -276,33 +279,37 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     /**
      * Mirrors the production renderer's tracking: records the dot and, while a tracking mode is
-     * active, moves the fake camera with the same [MyLocationPolicy.cameraTarget] rules.
+     * active, moves the fake camera with the same [MyLocationPolicy.cameraTarget] rules. Like the
+     * production renderer it collects only while the screen is started.
      */
     @Composable
     private fun ObserveHikerTracking(
         hikerPositionState: StateFlow<HikerPosition?>,
         hikerTrackingModeState: StateFlow<HikerTrackingMode>
     ) {
-        LaunchedEffect(hikerPositionState, hikerTrackingModeState) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(hikerPositionState, hikerTrackingModeState, lifecycle) {
             var lastAppliedMode = HikerTrackingMode.FREE
-            combine(hikerTrackingModeState, hikerPositionState) { mode, position -> mode to position }
-                .collect { (mode, position) ->
-                    hikerTrackingModeFlow.value = mode
-                    hikerPositionFlow.value = position
-                    if (mode == HikerTrackingMode.FREE) lastAppliedMode = HikerTrackingMode.FREE
-                    val current = cameraStateFlow.value
-                    val target = position?.let {
-                        MyLocationPolicy.cameraTarget(mode, lastAppliedMode, it, current.zoom)
-                    } ?: return@collect
-                    lastAppliedMode = mode
-                    val next = current.copy(
-                        center = target.center,
-                        zoom = target.zoom ?: current.zoom,
-                        bearing = target.bearing ?: current.bearing
-                    )
-                    cameraStateFlow.value = next
-                    latestOnCameraChanged?.invoke(next)
-                }
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(hikerTrackingModeState, hikerPositionState) { mode, position -> mode to position }
+                    .collect { (mode, position) ->
+                        hikerTrackingModeFlow.value = mode
+                        hikerPositionFlow.value = position
+                        if (mode == HikerTrackingMode.FREE) lastAppliedMode = HikerTrackingMode.FREE
+                        val current = cameraStateFlow.value
+                        val target = position?.let {
+                            MyLocationPolicy.cameraTarget(mode, lastAppliedMode, it, current.zoom)
+                        } ?: return@collect
+                        lastAppliedMode = mode
+                        val next = current.copy(
+                            center = target.center,
+                            zoom = target.zoom ?: current.zoom,
+                            bearing = target.bearing ?: current.bearing
+                        )
+                        cameraStateFlow.value = next
+                        latestOnCameraChanged?.invoke(next)
+                    }
+            }
         }
     }
 

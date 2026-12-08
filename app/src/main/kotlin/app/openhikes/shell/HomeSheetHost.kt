@@ -38,6 +38,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -104,6 +106,9 @@ data class MapCommunityChromeState(
  * at the top of the side panel and lists its results (*Your Hikes*, *Community Hikes*, *Maps*,
  * fallback, and *Near Here*) in place. On compact windows the shell's top search bar owns both,
  * and [searchViewModel] must be the same instance that bar uses.
+ *
+ * When the window widens while the hiker is searching in the compact bar, the docked field takes
+ * the search over and is focused, so its results stay on screen instead of waiting for a tap.
  */
 @Composable
 internal fun HomeSheetHost(
@@ -119,6 +124,7 @@ internal fun HomeSheetHost(
     val showCommunityTab = !launchConfig.isUiTesting || launchConfig.communityScenarioName != null
     var selectedTab by rememberSaveable { mutableStateOf(HomeSheetTab.MY_HIKES) }
     var isSearchFocused by remember { mutableStateOf(false) }
+    val searchFocusRequester = rememberSearchTakeOverFromTopBar(scope)
     val searchQuery = scope.searchQueryState.value
     val isSearching = scope.showsInlineSearch && isSearchFocused && searchQuery.trim().isNotEmpty()
     val searchUiState by searchViewModel.uiState.collectAsStateWithLifecycle()
@@ -143,17 +149,15 @@ internal fun HomeSheetHost(
                 selectedTab = next
             },
             onSearchQueryChange = scope.onSearchQueryChange,
-            onClearSearch = {
-                searchViewModel.onClearSearch()
-                scope.onClearSearch()
-            },
+            onClearSearch = { searchViewModel.clearSearch(scope) },
             onSubmitSearch = submitQuery,
             onSearchFocusChanged = { focused ->
                 isSearchFocused = focused
                 scope.onSearchFocusChanged(focused)
                 searchViewModel.onSearchFocusChanged(focused, scope.searchQueryState.value)
             },
-            onOpenSettings = scope.onOpenSettings
+            onOpenSettings = scope.onOpenSettings,
+            searchFocusRequester = searchFocusRequester
         )
         if (isSearching) {
             MapSearchResultsPane(
@@ -178,8 +182,33 @@ internal fun HomeSheetHost(
     }
 }
 
+/**
+ * Returns the docked search field's [FocusRequester], and focuses that field when the window has
+ * just widened from the compact layout while a search was open in the top bar. The last layout is
+ * saved, so a resize that recreates the activity is recognized as well, while returning from a
+ * pushed route in the same layout is not.
+ */
+@Composable
+private fun rememberSearchTakeOverFromTopBar(scope: ShellHomeScope): FocusRequester {
+    val searchFocusRequester = remember { FocusRequester() }
+    var lastShowedInlineSearch by rememberSaveable { mutableStateOf(scope.showsInlineSearch) }
+    LaunchedEffect(scope.showsInlineSearch) {
+        val widenedIntoSidePanel = scope.showsInlineSearch && !lastShowedInlineSearch
+        lastShowedInlineSearch = scope.showsInlineSearch
+        if (widenedIntoSidePanel && scope.isSearchActiveState.value && scope.searchQueryState.value.isNotBlank()) {
+            searchFocusRequester.requestFocus()
+        }
+    }
+    return searchFocusRequester
+}
+
 internal fun HomeSearchViewModel.submitCurrentQuery(scope: ShellHomeScope) {
     onSubmitQuery(query = scope.searchQueryState.value, onPlaceFramed = scope.onRevealMapForSearch)
+}
+
+internal fun HomeSearchViewModel.clearSearch(scope: ShellHomeScope) {
+    onClearSearch()
+    scope.onClearSearch()
 }
 
 internal fun HomeSearchViewModel.selectHike(hikeId: HikeId, scope: ShellHomeScope) {
@@ -220,7 +249,8 @@ private fun HomeSearchHeaderColumn(
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    searchFocusRequester: FocusRequester
 ) {
     Column(
         modifier = Modifier
@@ -234,7 +264,8 @@ private fun HomeSearchHeaderColumn(
                 onClearSearch = onClearSearch,
                 onSubmitSearch = onSubmitSearch,
                 onSearchFocusChanged = onSearchFocusChanged,
-                onOpenSettings = onOpenSettings
+                onOpenSettings = onOpenSettings,
+                searchFocusRequester = searchFocusRequester
             )
             Spacer(modifier = Modifier.height(HomeSectionGap))
         }
@@ -330,7 +361,8 @@ private fun HomeSearchAndSettingsRow(
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    searchFocusRequester: FocusRequester
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -343,6 +375,7 @@ private fun HomeSearchAndSettingsRow(
             onClearSearch = onClearSearch,
             onSubmitSearch = onSubmitSearch,
             onSearchFocusChanged = onSearchFocusChanged,
+            searchFocusRequester = searchFocusRequester,
             modifier = Modifier.weight(1f)
         )
         FilledTonalIconButton(
@@ -369,6 +402,7 @@ private fun HomeSearchField(
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
+    searchFocusRequester: FocusRequester,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -419,6 +453,7 @@ private fun HomeSearchField(
             ),
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(searchFocusRequester)
                 .onFocusChanged { focusState -> onSearchFocusChanged(focusState.isFocused) }
                 .testTag(OpenHikesTestTags.MAP_SEARCH)
         )

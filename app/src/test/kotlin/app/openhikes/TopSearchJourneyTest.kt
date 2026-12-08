@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import app.openhikes.core.common.MapSearchLaunchScenarios
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -57,6 +59,7 @@ class TopSearchJourneyTest {
     fun tearDown() {
         communitySessionStore.stopBrowsing()
         communitySessionStore.clearTitleSearch()
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
     }
 
     @Test
@@ -155,6 +158,65 @@ class TopSearchJourneyTest {
             assertThat(results.right.value).isAtMost(panel.right.value)
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun anOpenSearchMovesBetweenTheTopBarAndTheSidePanelWhenTheWindowChangesSize() {
+        enterTouchMode()
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            openSearchAndType("Konigssee")
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), WAIT_MILLIS)
+
+            // Widening into the side panel hands the search to the docked field, results and all.
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+                .assertTextContains("Konigssee")
+                .assertIsFocused()
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).assertDoesNotExist()
+
+            // Narrowing again reopens it in the full-screen search over the map.
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK), WAIT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).assertTextContains("Konigssee")
+
+            // Backing out still ends the search and discards the query.
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_BACK).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_SEARCH_BACK), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.CLEAR_SEARCH_BUTTON).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun widenedLiveTheSidePanelKeepsShowingTheResultsOfTheOpenSearch() {
+        enterTouchMode()
+        ActivityScenario.launch<MainActivity>(searchIntent()).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH), WAIT_MILLIS)
+            openSearchAndType("Konigssee")
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), WAIT_MILLIS)
+
+            // Resized in place, as a desktop window or a split-screen divider does.
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), WAIT_MILLIS)
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.mapPlaceSuggestion(0)), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH)
+                .assertTextContains("Konigssee")
+                .assertIsFocused()
+        }
+    }
+
+    /**
+     * Phones run in touch mode, where a window regaining focus does not hand it to the first text
+     * field. Robolectric starts outside it, which would focus the docked field on its own.
+     */
+    private fun enterTouchMode() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
     }
 
     private fun openSearchAndType(text: String) {

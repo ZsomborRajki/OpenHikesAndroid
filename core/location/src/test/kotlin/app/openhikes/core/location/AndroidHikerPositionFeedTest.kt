@@ -100,6 +100,33 @@ class AndroidHikerPositionFeedTest {
     }
 
     @Test
+    fun anHoursOldCachedFixIsNotShownAsTheHikersPosition() = runTest {
+        shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 6f))
+        ShadowSystemClock.advanceBy(Duration.ofHours(2))
+        val (collected, job) = collectPositions()
+
+        ShadowLooper.idleMainLooper()
+        assertThat(collected).containsExactly(null)
+
+        shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 6f))
+        ShadowLooper.idleMainLooper()
+        assertThat(collected.last()?.coordinate).isEqualTo(THUMSEE)
+        job.cancel()
+    }
+
+    @Test
+    fun aCachedFixFromHalfAMinuteAgoStillShowsTheDot() = runTest {
+        shadowLocationManager.simulateLocation(locationAt(LocationManager.FUSED_PROVIDER, accuracyMeters = 12f))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        val (collected, job) = collectPositions()
+
+        ShadowLooper.idleMainLooper()
+
+        assertThat(collected.last()?.accuracyMeters).isEqualTo(12.0)
+        job.cancel()
+    }
+
+    @Test
     fun approximateAccessStillShowsTheHikerThroughTheNetworkProvider() = runTest {
         permissionFeed.setPermission(LocationPermissionStatus.GRANTED_COARSE)
         shadowLocationManager.setProviderEnabled(LocationManager.NETWORK_PROVIDER, true)

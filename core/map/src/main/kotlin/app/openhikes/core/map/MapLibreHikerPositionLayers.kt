@@ -6,7 +6,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.model.HikerCameraTarget
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
@@ -61,6 +64,10 @@ internal fun HikerPositionLayers(hikerPositionState: StateFlow<HikerPosition?>) 
  *
  * Tracking runs here, inside the renderer, instead of as shell camera commands: position and
  * compass updates are high-frequency and must not recompose the shell on every tick.
+ *
+ * The feeds are collected only while the screen is started. The map stays composed in the
+ * background, so collecting for as long as it is composed would keep the GPS and compass
+ * listeners registered after the hiker leaves the app.
  */
 @Composable
 internal fun HikerTrackingEffect(
@@ -70,6 +77,7 @@ internal fun HikerTrackingEffect(
     onUserCameraGesture: () -> Unit
 ) {
     val currentOnUserCameraGesture by rememberUpdatedState(onUserCameraGesture)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
 
     LaunchedEffect(mapState) {
         snapshotFlow { mapState.isCameraMoving && mapState.cameraMoveReason == CameraMoveReason.Gesture }
@@ -78,22 +86,24 @@ internal fun HikerTrackingEffect(
             .collect { currentOnUserCameraGesture() }
     }
 
-    LaunchedEffect(mapState, hikerPositionState, hikerTrackingModeState) {
+    LaunchedEffect(mapState, hikerPositionState, hikerTrackingModeState, lifecycle) {
         var lastAppliedMode = HikerTrackingMode.FREE
-        combine(hikerTrackingModeState, hikerPositionState) { mode, position -> mode to position }
-            .collectLatest { (mode, position) ->
-                if (mode == HikerTrackingMode.FREE) lastAppliedMode = HikerTrackingMode.FREE
-                val target = position?.let {
-                    MyLocationPolicy.cameraTarget(
-                        mode = mode,
-                        lastAppliedMode = lastAppliedMode,
-                        position = it,
-                        currentZoom = mapState.cameraPosition.zoom
-                    )
-                } ?: return@collectLatest
-                lastAppliedMode = mode
-                mapState.animateCamera(update = target.toCameraUpdate(), animation = CameraAnimation.Ease.Standard)
-            }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            combine(hikerTrackingModeState, hikerPositionState) { mode, position -> mode to position }
+                .collectLatest { (mode, position) ->
+                    if (mode == HikerTrackingMode.FREE) lastAppliedMode = HikerTrackingMode.FREE
+                    val target = position?.let {
+                        MyLocationPolicy.cameraTarget(
+                            mode = mode,
+                            lastAppliedMode = lastAppliedMode,
+                            position = it,
+                            currentZoom = mapState.cameraPosition.zoom
+                        )
+                    } ?: return@collectLatest
+                    lastAppliedMode = mode
+                    mapState.animateCamera(update = target.toCameraUpdate(), animation = CameraAnimation.Ease.Standard)
+                }
+        }
     }
 }
 
