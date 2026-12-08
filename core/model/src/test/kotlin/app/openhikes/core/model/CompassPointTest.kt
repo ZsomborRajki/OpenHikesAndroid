@@ -22,4 +22,11 @@ class CompassPointTest {
         assertThat(CompassPoint.facing(-1.0)).isEqualTo(CompassPoint.NORTH)
         assertThat(CompassPoint.facing(450.0)).isEqualTo(CompassPoint.EAST)
     }
+
+    @Test
+    fun nonFiniteBearingsDefaultToNorth() {
+        assertThat(CompassPoint.facing(Double.NaN)).isEqualTo(CompassPoint.NORTH)
+        assertThat(CompassPoint.facing(Double.POSITIVE_INFINITY)).isEqualTo(CompassPoint.NORTH)
+        assertThat(CompassPoint.facing(Double.NEGATIVE_INFINITY)).isEqualTo(CompassPoint.NORTH)
+    }
 }

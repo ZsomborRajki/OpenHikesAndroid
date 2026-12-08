@@ -26,6 +26,8 @@ class MapCompassTest {
         assertThat(compassNeedleRotation(0.0)).isZero()
         assertThat(compassNeedleRotation(90.0)).isEqualTo(-90f)
         assertThat(compassNeedleRotation(225.0)).isEqualTo(-225f)
+        assertThat(compassNeedleRotation(Double.NaN)).isZero()
+        assertThat(compassNeedleRotation(Double.POSITIVE_INFINITY)).isZero()
     }
 
     @Test

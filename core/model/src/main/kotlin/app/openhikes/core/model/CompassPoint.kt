@@ -23,6 +23,7 @@ enum class CompassPoint {
          * bearing is. Any angle works, negative or past a full turn.
          */
         fun facing(bearingDegrees: Double): CompassPoint {
+            if (!bearingDegrees.isFinite()) return NORTH
             val wrapped = ((bearingDegrees % FULL_TURN_DEGREES) + FULL_TURN_DEGREES) % FULL_TURN_DEGREES
             val index = ((wrapped + POINT_DEGREES / 2) / POINT_DEGREES).toInt() % entries.size
             return entries[index]

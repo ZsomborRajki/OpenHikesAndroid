@@ -1,6 +1,6 @@
 package app.openhikes.shell
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.IconButton
@@ -11,6 +11,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -68,34 +69,38 @@ internal fun MapCompassButton(bearingFlow: StateFlow<Double>, onResetNorth: () -
 }
 
 /** Degrees to turn the needle so it points north on a map turned to [bearingDegrees]. */
-internal fun compassNeedleRotation(bearingDegrees: Double): Float = -bearingDegrees.toFloat()
+internal fun compassNeedleRotation(bearingDegrees: Double): Float =
+    if (bearingDegrees.isFinite()) -bearingDegrees.toFloat() else 0f
 
 @Composable
 private fun CompassNeedle(bearing: State<Double>) {
     val southColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Canvas(
+    Spacer(
         modifier = Modifier
             .size(CompassNeedleSize)
             .graphicsLayer { rotationZ = compassNeedleRotation(bearing.value) }
-    ) {
-        val halfWidth = size.width * NEEDLE_HALF_WIDTH_FRACTION
-        val inset = size.height * NEEDLE_TIP_INSET_FRACTION
-        val center = Offset(size.width / 2f, size.height / 2f)
-        val north = Path().apply {
-            moveTo(center.x, inset)
-            lineTo(center.x + halfWidth, center.y)
-            lineTo(center.x - halfWidth, center.y)
-            close()
-        }
-        val south = Path().apply {
-            moveTo(center.x, size.height - inset)
-            lineTo(center.x - halfWidth, center.y)
-            lineTo(center.x + halfWidth, center.y)
-            close()
-        }
-        drawPath(path = north, color = CompassNorthRed)
-        drawPath(path = south, color = southColor)
-    }
+            .drawWithCache {
+                val halfWidth = size.width * NEEDLE_HALF_WIDTH_FRACTION
+                val inset = size.height * NEEDLE_TIP_INSET_FRACTION
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val north = Path().apply {
+                    moveTo(center.x, inset)
+                    lineTo(center.x + halfWidth, center.y)
+                    lineTo(center.x - halfWidth, center.y)
+                    close()
+                }
+                val south = Path().apply {
+                    moveTo(center.x, size.height - inset)
+                    lineTo(center.x - halfWidth, center.y)
+                    lineTo(center.x + halfWidth, center.y)
+                    close()
+                }
+                onDrawBehind {
+                    drawPath(path = north, color = CompassNorthRed)
+                    drawPath(path = south, color = southColor)
+                }
+            }
+    )
 }
 
 private fun CompassPoint.labelRes(): Int = when (this) {
