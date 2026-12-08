@@ -51,7 +51,7 @@ internal data class ShellNavigationHostState(
     val isCenterPlacementActive: Boolean,
     val isPhotoViewerCoveringMap: Boolean,
     val fillsEntireWindow: Boolean,
-    val showTrailMakerButton: Boolean,
+    val isHomeOnTop: Boolean,
     val showAddPlaceButton: Boolean,
     val isSearchActive: Boolean,
     val homeScope: ShellHomeScope,
@@ -59,7 +59,6 @@ internal data class ShellNavigationHostState(
     val onOpenHike: (HikeId) -> Unit,
     val onOpenRecording: () -> Unit,
     val onOpenActivity: (MapActivity) -> Unit,
-    val onOpenTrailMaker: () -> Unit,
     val onAddPlace: () -> Unit,
     val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
@@ -102,6 +101,7 @@ internal class ShellNavControllers(
     val detentMemory: SheetDetentMemory,
     val isPhotoViewerExpandedState: MutableState<Boolean>,
     val isSearchActiveState: MutableState<Boolean>,
+    val isCommunitySelectedState: MutableState<Boolean>,
     val backStack: NavBackStack<NavKey>,
     val navigator: OpenHikesNavigator
 ) {
@@ -146,6 +146,13 @@ internal class ShellNavControllers(
         set(value) {
             isSearchActiveState.value = value
         }
+
+    /** Whether the home sheet lists community trails instead of the hiker's own library. */
+    var isCommunitySelected: Boolean
+        get() = isCommunitySelectedState.value
+        set(value) {
+            isCommunitySelectedState.value = value
+        }
 }
 
 @Composable
@@ -159,6 +166,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
     val detentBeforePhotoViewerState = rememberSaveable { mutableStateOf<SheetDetent?>(null) }
     val isPhotoViewerExpandedState = rememberSaveable { mutableStateOf(true) }
     val isSearchActiveState = rememberSaveable { mutableStateOf(false) }
+    val isCommunitySelectedState = rememberSaveable { mutableStateOf(false) }
     val backStack = rememberNavBackStack(MapHomeRoute)
     val navigator = remember(backStack) {
         OpenHikesNavigator(
@@ -192,6 +200,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
         detentMemory,
         isPhotoViewerExpandedState,
         isSearchActiveState,
+        isCommunitySelectedState,
         backStack,
         navigator
     ) {
@@ -200,6 +209,7 @@ private fun rememberShellNavControllers(startsWithExpandedSheet: Boolean): Shell
             detentMemory = detentMemory,
             isPhotoViewerExpandedState = isPhotoViewerExpandedState,
             isSearchActiveState = isSearchActiveState,
+            isCommunitySelectedState = isCommunitySelectedState,
             backStack = backStack,
             navigator = navigator
         )
@@ -240,6 +250,7 @@ internal fun rememberShellNavigationHost(
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
+    homeChipHooks: ShellHomeChipHooks,
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
     val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet)
@@ -283,7 +294,7 @@ internal fun rememberShellNavigationHost(
         showsInlineSearch = shellLayout == ShellLayout.SIDE_PANEL,
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch
-    )
+    ).copy(chips = rememberHomeChips(controllers, homeChipHooks, actions.exitSearch, actions.onOpenTrailMaker))
     val navigationContent = rememberNavigationContent(
         backStack = controllers.backStack,
         navigator = controllers.navigator,
@@ -338,7 +349,7 @@ private fun buildShellNavigationHostState(
         (topRoute is HikePhotoViewerRoute || topRoute is CommunityPhotoViewerRoute) &&
             controllers.isPhotoViewerExpanded,
         fillsEntireWindow = topRoute is WalkShareRoute,
-        showTrailMakerButton = controllers.backStack.size <= 1,
+        isHomeOnTop = controllers.backStack.size <= 1,
         showAddPlaceButton = showAddPlaceButton,
         isSearchActive = controllers.isSearchActive,
         homeScope = homeScope,
@@ -353,7 +364,6 @@ private fun buildShellNavigationHostState(
         onOpenHike = actions.onOpenHike,
         onOpenRecording = actions.onOpenRecording,
         onOpenActivity = actions.onOpenActivity,
-        onOpenTrailMaker = actions.onOpenTrailMaker,
         onAddPlace = actions.onAddPlace,
         onProceedToRecording = actions.onProceedToRecording,
         onOpenMapModes = actions.onOpenMapModes,

@@ -399,6 +399,10 @@ private fun rememberLibraryListState(
     return listState
 }
 
+/**
+ * Title of the home sheet: what the sheet holds and how much of it, so the peeking sheet reads as
+ * *My Hikes* the way a Google Maps sheet names what it lists. Import sits beside it.
+ */
 @Composable
 private fun LibraryActionsHeader(totalCount: Int, isImporting: Boolean, onImportGpxClick: () -> Unit) {
     Row(
@@ -406,16 +410,27 @@ private fun LibraryActionsHeader(totalCount: Int, isImporting: Boolean, onImport
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(
-            text = if (isImporting) {
-                stringResource(R.string.hikes_importing)
-            } else {
-                pluralStringResource(R.plurals.hikes_library_count, totalCount, totalCount)
-            },
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = stringResource(R.string.hikes_library_title),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .semantics { heading() }
+                    .testTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE)
+            )
+            Text(
+                text = if (isImporting) {
+                    stringResource(R.string.hikes_importing)
+                } else {
+                    pluralStringResource(R.plurals.hikes_library_count, totalCount, totalCount)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         Spacer(modifier = Modifier.width(SearchChromeGap))
         FilledTonalButton(
             onClick = onImportGpxClick,

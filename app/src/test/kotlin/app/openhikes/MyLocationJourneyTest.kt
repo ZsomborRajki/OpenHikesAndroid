@@ -201,9 +201,8 @@ class MyLocationJourneyTest {
     @Config(qualifiers = "w360dp-h600dp-port")
     fun onAShortPhoneTheButtonsAboveTheHalfSheetNeverCoverTheToolbar() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON), 5_000L)
-            val makeTrail = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
-                .getUnclippedBoundsInRoot()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON), 5_000L)
+            val toolbar = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).getUnclippedBoundsInRoot()
             val sheet = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).getUnclippedBoundsInRoot()
 
             // Both buttons no longer fit between the toolbar and the sheet, so Record stays alone.
@@ -211,11 +210,11 @@ class MyLocationJourneyTest {
             val record = composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON)
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
-            assertThat(record.top.value).isAtLeast(makeTrail.bottom.value)
+            assertThat(record.top.value).isAtLeast(toolbar.bottom.value)
             assertThat(record.bottom.value).isAtMost(sheet.top.value)
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN), 5_000L)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN), 5_000L)
         }
     }
 
@@ -224,7 +223,7 @@ class MyLocationJourneyTest {
     fun onAShortPhoneBothButtonsReturnOnceTheSheetIsLowered() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false)).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON), 5_000L)
-            val toolbarBottom = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON)
+            val toolbarBottom = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON)
                 .getUnclippedBoundsInRoot()
                 .bottom
             val myLocation = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON)

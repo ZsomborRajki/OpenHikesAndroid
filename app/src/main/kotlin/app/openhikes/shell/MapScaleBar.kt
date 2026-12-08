@@ -1,0 +1,163 @@
+package app.openhikes.shell
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.R
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.MapScaleBar
+import app.openhikes.core.model.MapScaleBarPolicy
+import app.openhikes.core.model.MapScaleReading
+import app.openhikes.core.model.MapScaleUnit
+import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+
+/** Widest the bar may be drawn; the round distance it shows is chosen to fit. */
+private const val SCALE_BAR_MAX_WIDTH_DP = 96.0
+
+/** How long the bar stays after the last zoom change, as in Google Maps. */
+internal const val MAP_SCALE_BAR_LINGER_MILLIS = 1_500L
+
+/** Zoom is compared in hundredths of a level, so float noise while panning does not count. */
+private const val ZOOM_STEPS_PER_LEVEL = 100
+private val ScaleBarCorner = 8.dp
+private val ScaleBarLineHeight = 6.dp
+private val ScaleBarStroke = 1.5.dp
+
+/**
+ * Scale bar that appears while the hiker zooms the map and fades out shortly after, the way it
+ * does in Google Maps, so it informs a zoom without costing map the rest of the time.
+ *
+ * Isolated leaf: it alone collects [readingFlow], which changes on every camera frame, so zooming
+ * and panning never recompose the map chrome around it.
+ */
+@Composable
+internal fun MapScaleBarSlot(
+    readingFlow: StateFlow<MapScaleReading>,
+    distanceUnit: DistanceUnit,
+    modifier: Modifier = Modifier
+) {
+    val reading by readingFlow.collectAsStateWithLifecycle()
+    var isZooming by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        snapshotFlow { (reading.zoom * ZOOM_STEPS_PER_LEVEL).roundToInt() }
+            .distinctUntilChanged()
+            // The zoom the map starts at is not a zoom gesture.
+            .drop(1)
+            .collectLatest {
+                isZooming = true
+                delay(MAP_SCALE_BAR_LINGER_MILLIS)
+                isZooming = false
+            }
+    }
+    val bar = MapScaleBarPolicy.resolve(reading.metersPerDp, SCALE_BAR_MAX_WIDTH_DP, distanceUnit)
+    // Keeps the last bar on screen while it fades, even if the scale has become unknown.
+    var lastBar by remember { mutableStateOf<MapScaleBar?>(null) }
+    if (bar != null) lastBar = bar
+
+    AnimatedVisibility(
+        visible = isZooming && bar != null,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier
+    ) {
+        lastBar?.let { shownBar -> MapScaleBarIndicator(bar = shownBar) }
+    }
+}
+
+/**
+ * The bar itself: a round distance over a line of exactly that length on the map, on an opaque
+ * tonal surface so it stays legible over any map style.
+ */
+@Composable
+internal fun MapScaleBarIndicator(bar: MapScaleBar, modifier: Modifier = Modifier) {
+    val label = scaleLabel(bar)
+    val description = stringResource(R.string.map_scale_description, label)
+    val lineColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Surface(
+        shape = RoundedCornerShape(ScaleBarCorner),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shadowElevation = 2.dp,
+        modifier = modifier
+            .testTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .semantics(mergeDescendants = true) { contentDescription = description }
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                // The surface already announces the scale as one phrase.
+                modifier = Modifier.clearAndSetSemantics {}
+            )
+            Canvas(
+                modifier = Modifier
+                    .width(bar.widthDp.dp)
+                    .height(ScaleBarLineHeight)
+            ) {
+                val stroke = ScaleBarStroke.toPx()
+                val inset = stroke / 2f
+                val baseline = size.height - inset
+                drawLine(
+                    lineColor,
+                    Offset(inset, baseline),
+                    Offset(size.width - inset, baseline),
+                    stroke,
+                    StrokeCap.Round
+                )
+                drawLine(lineColor, Offset(inset, 0f), Offset(inset, baseline), stroke, StrokeCap.Round)
+                drawLine(
+                    lineColor,
+                    Offset(size.width - inset, 0f),
+                    Offset(size.width - inset, baseline),
+                    stroke,
+                    StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun scaleLabel(bar: MapScaleBar): String {
+    val unitRes = when (bar.unit) {
+        MapScaleUnit.METERS -> R.string.map_scale_meters
+        MapScaleUnit.KILOMETERS -> R.string.map_scale_kilometers
+        MapScaleUnit.FEET -> R.string.map_scale_feet
+        MapScaleUnit.MILES -> R.string.map_scale_miles
+    }
+    return stringResource(unitRes, HikeMetricsFormatter.formatCount(bar.value))
+}

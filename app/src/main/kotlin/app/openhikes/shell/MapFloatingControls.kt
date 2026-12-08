@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -44,10 +45,13 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.OpenHikesMapChromeTheme
+import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.MapActivityCapsulePolicy
+import app.openhikes.core.model.MapScaleBarPolicy
+import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -73,6 +77,9 @@ internal val MapTrailingControlsClearance = 80.dp
 private val TopSearchPillClearance = 56.dp
 private val EmptyWeatherBadgeFlow: StateFlow<WeatherBadgeState> = MutableStateFlow(WeatherBadgeState.Idle)
 private val MapNotRotatedFlow: StateFlow<Boolean> = MutableStateFlow(false)
+private val DefaultMapScaleFlow: StateFlow<MapScaleReading> = MutableStateFlow(
+    MapScaleBarPolicy.reading(latitude = MapCameraState.DEFAULT_CENTER.latitude, zoom = MapCameraState.DEFAULT_ZOOM)
+)
 
 /**
  * Isolated floating weather badge state and tap action hosted inside [MapFloatingControls].
@@ -87,10 +94,12 @@ data class MapWeatherChromeState(
 /**
  * Camera controls offered over the map. [isRotatedFlow] is a coarse flag, not the live bearing, so
  * the compass can appear and disappear without recomposing chrome on every rotation tick.
+ * [scaleFlow] does change with every camera frame, and is collected only by the scale bar leaf.
  */
 @Immutable
 data class MapCameraChromeState(
     val isRotatedFlow: StateFlow<Boolean> = MapNotRotatedFlow,
+    val scaleFlow: StateFlow<MapScaleReading> = DefaultMapScaleFlow,
     val onZoomIn: () -> Unit = {},
     val onZoomOut: () -> Unit = {},
     val onResetNorth: () -> Unit = {}
@@ -98,13 +107,14 @@ data class MapCameraChromeState(
 
 /**
  * Floating map chrome laid out the way hikers know it from Google Maps: status badges at the top
- * leading edge, a short secondary toolbar (map modes, trail maker, compass, and zoom on wide
- * windows) at the top trailing edge, and the My Location and Record buttons at the bottom trailing
- * edge just above the sheet. The clickable data attribution pill and the active-activity capsule
- * share the bottom leading edge.
+ * leading edge, a short secondary toolbar (map modes, compass, and zoom on wide windows) at the
+ * top trailing edge, and the My Location and Record buttons at the bottom trailing edge just above
+ * the sheet. The clickable data attribution pill and the active-activity capsule share the bottom
+ * leading edge.
  *
- * [topChromeInset] is the height taken by chrome the shell draws above these controls, such as
- * the top search bar.
+ * [topChromeInset] is the height taken by chrome the shell draws above these controls: the top
+ * search bar and the home chips. [isOnHome] and [showsCommunityChip] say whether those chips are
+ * on screen, which decides where the tips explaining them may go.
  */
 @Composable
 fun MapFloatingControls(
@@ -122,8 +132,8 @@ fun MapFloatingControls(
     isMapModesOpen: Boolean = false,
     isRecordingActive: Boolean = false,
     onOpenRecording: () -> Unit = {},
-    showTrailMakerButton: Boolean = false,
-    onOpenTrailMaker: () -> Unit = {},
+    isOnHome: Boolean = false,
+    showsCommunityChip: Boolean = false,
     topChromeInset: Dp = 0.dp,
     cameraChrome: MapCameraChromeState = MapCameraChromeState(),
     walkChrome: MapWalkChromeState = MapWalkChromeState(),
@@ -147,7 +157,6 @@ fun MapFloatingControls(
             overlayState = overlayState,
             isMapModesOpen = isMapModesOpen,
             isRecordingActive = isRecordingActive,
-            showTrailMakerButton = showTrailMakerButton,
             topChromeInset = topChromeInset,
             cameraChrome = cameraChrome,
             walkChrome = walkChrome,
@@ -159,14 +168,14 @@ fun MapFloatingControls(
                 tipChrome = tipChrome,
                 shellLayout = shellLayout,
                 sheetDetent = sheetDetent,
-                isOnRoot = showTrailMakerButton,
+                isOnRoot = isOnHome,
+                isCommunityChipOffered = showsCommunityChip,
                 isRecordingActive = isRecordingActive,
                 placesChrome = placesChrome,
                 communityChrome = communityChrome
             ),
             myLocationChrome = myLocationChrome,
             onOpenRecording = onOpenRecording,
-            onOpenTrailMaker = onOpenTrailMaker,
             onOpenMapModes = onOpenMapModes,
             onOpenAttributionDialog = onOpenAttributionDialog,
             modifier = modifier
@@ -191,7 +200,6 @@ private fun MapChromeLayers(
     overlayState: MapOverlayState,
     isMapModesOpen: Boolean,
     isRecordingActive: Boolean,
-    showTrailMakerButton: Boolean,
     topChromeInset: Dp,
     cameraChrome: MapCameraChromeState,
     walkChrome: MapWalkChromeState,
@@ -202,7 +210,6 @@ private fun MapChromeLayers(
     tipSlot: MapTipSlotState,
     myLocationChrome: MapMyLocationChromeState,
     onOpenRecording: () -> Unit,
-    onOpenTrailMaker: () -> Unit,
     onOpenMapModes: () -> Unit,
     onOpenAttributionDialog: () -> Unit,
     modifier: Modifier = Modifier
@@ -215,7 +222,7 @@ private fun MapChromeLayers(
     val tipAnchors = rememberMapTipAnchorCollector()
     val toolbarBottomPx = remember { mutableFloatStateOf(Float.NaN) }
 
-    Box(modifier = modifier.fillMaxSize().onGloballyPositioned(tipAnchors::onContainerPositioned)) {
+    Box(modifier = modifier.fillMaxSize()) {
         MapTopLeadingOverlays(
             walkChrome = walkChrome,
             weatherChrome = weatherChrome,
@@ -228,12 +235,9 @@ private fun MapChromeLayers(
         )
         MapSecondaryToolbar(
             isMapModesOpen = isMapModesOpen,
-            showTrailMakerButton = showTrailMakerButton,
             showZoomButtons = shellLayout == ShellLayout.SIDE_PANEL,
             cameraChrome = cameraChrome,
             onOpenMapModes = onOpenMapModes,
-            onOpenTrailMaker = onOpenTrailMaker,
-            onMakeTrailPositioned = tipAnchors::onMakeTrailPositioned,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = topPadding, end = trailingEdgePadding)
@@ -252,6 +256,7 @@ private fun MapChromeLayers(
             isRecordingActive = isRecordingActive,
             activityChrome = activityChrome,
             myLocationChrome = myLocationChrome,
+            scaleFlow = cameraChrome.scaleFlow,
             tipSlot = tipSlot,
             onOpenRecording = onOpenRecording,
             onOpenAttributionDialog = onOpenAttributionDialog
@@ -345,8 +350,9 @@ private data class MapBottomDock(
 
 /**
  * Bottom row of map chrome. The leading stack holds the active-activity capsule, the attribution
- * pill, and the Record tip; the trailing stack holds My Location above the primary Record button,
- * where the thumb rests and where hikers coming from Google Maps look for them.
+ * pill with the scale bar beside it while zooming, and the Record tip; the trailing stack holds My
+ * Location above the primary Record button, where the thumb rests and where hikers coming from
+ * Google Maps look for them.
  *
  * Both stacks rest on the same baseline, so the Record tip at the bottom of the leading stack
  * lines up with the Record button without measuring either of them.
@@ -358,6 +364,7 @@ private fun BoxScope.MapBottomChrome(
     isRecordingActive: Boolean,
     activityChrome: MapActivityChromeState,
     myLocationChrome: MapMyLocationChromeState,
+    scaleFlow: StateFlow<MapScaleReading>,
     tipSlot: MapTipSlotState,
     onOpenRecording: () -> Unit,
     onOpenAttributionDialog: () -> Unit
@@ -385,9 +392,11 @@ private fun BoxScope.MapBottomChrome(
             if (mayShowCapsule) {
                 MapActivityCapsuleSlot(activityChrome = activityChrome, distanceUnit = overlayState.distanceUnit)
             }
-            if (overlayState.attribution.credits.isNotEmpty()) {
-                AttributionPill(compactText = overlayState.attribution.compactText, onClick = onOpenAttributionDialog)
-            }
+            MapAttributionAndScaleRow(
+                overlayState = overlayState,
+                scaleFlow = scaleFlow,
+                onOpenAttributionDialog = onOpenAttributionDialog
+            )
             RecordTipSlot(slot = tipSlot)
         }
     }
@@ -405,6 +414,31 @@ private fun BoxScope.MapBottomChrome(
             .matchParentSize()
             .padding(end = endPadding, bottom = trailingBottomPadding)
     )
+}
+
+/**
+ * The attribution pill with the scale bar beside it. Sharing a row means the bar appearing and
+ * fading never moves the capsule or the pill.
+ */
+@Composable
+private fun MapAttributionAndScaleRow(
+    overlayState: MapOverlayState,
+    scaleFlow: StateFlow<MapScaleReading>,
+    onOpenAttributionDialog: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(BottomStartStackSpacing)
+    ) {
+        if (overlayState.attribution.credits.isNotEmpty()) {
+            AttributionPill(
+                compactText = overlayState.attribution.compactText,
+                onClick = onOpenAttributionDialog,
+                modifier = Modifier.weight(1f, fill = false)
+            )
+        }
+        MapScaleBarSlot(readingFlow = scaleFlow, distanceUnit = overlayState.distanceUnit)
+    }
 }
 
 /**

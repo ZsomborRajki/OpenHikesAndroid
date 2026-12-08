@@ -1,0 +1,118 @@
+package app.openhikes.shell
+
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.width
+import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.MapScaleBar
+import app.openhikes.core.model.MapScaleBarPolicy
+import app.openhikes.core.model.MapScaleReading
+import app.openhikes.core.model.MapScaleUnit
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-port")
+class MapScaleBarTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun barStaysHiddenUntilTheHikerZoomsThenFadesOnceTheZoomSettles() {
+        val readings = MutableStateFlow(readingAt(zoom = 12.0))
+        showSlot(readings)
+
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR).assertDoesNotExist()
+
+        readings.value = readingAt(zoom = 13.0)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Map scale: 500 m")
+
+        // A second zoom inside the linger keeps it up and restarts the wait.
+        readings.value = readingAt(zoom = 12.0)
+        composeRule.mainClock.advanceTimeBy(MAP_SCALE_BAR_LINGER_MILLIS - SETTLE_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Map scale: 1 km")
+
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS + FADE_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR).assertDoesNotExist()
+    }
+
+    @Test
+    fun panningAtTheSameZoomDoesNotBringTheBarUp() {
+        val readings = MutableStateFlow(readingAt(zoom = 12.0))
+        showSlot(readings)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+
+        readings.value = readingAt(zoom = 12.0, latitude = 47.9)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        readings.value = readingAt(zoom = 12.0004, latitude = 48.1)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR).assertDoesNotExist()
+    }
+
+    @Test
+    fun imperialMapsLabelTheBarInFeetAndMiles() {
+        val readings = MutableStateFlow(readingAt(zoom = 12.0))
+        showSlot(readings, unit = DistanceUnit.IMPERIAL)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+
+        readings.value = readingAt(zoom = 13.0)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .assertContentDescriptionEquals("Map scale: 2,000 ft")
+
+        readings.value = readingAt(zoom = 10.0)
+        composeRule.mainClock.advanceTimeBy(SETTLE_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .assertContentDescriptionEquals("Map scale: 2 mi")
+    }
+
+    @Test
+    fun indicatorDrawsItsLineAsWideAsTheDistanceIsOnTheMap() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapScaleBarIndicator(bar = MapScaleBar(value = 200, unit = MapScaleUnit.METERS, widthDp = 80.0))
+            }
+        }
+
+        val bounds = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SCALE_BAR)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Map scale: 200 m")
+            .getUnclippedBoundsInRoot()
+        // The 80dp line plus 8dp of padding on each side.
+        assertThat(bounds.width.value).isWithin(0.5f).of(96f)
+    }
+
+    private fun showSlot(readings: MutableStateFlow<MapScaleReading>, unit: DistanceUnit = DistanceUnit.METRIC) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapScaleBarSlot(readingFlow = readings, distanceUnit = unit)
+            }
+        }
+    }
+
+    private fun readingAt(zoom: Double, latitude: Double = 47.7215): MapScaleReading =
+        MapScaleBarPolicy.reading(latitude = latitude, zoom = zoom)
+
+    private companion object {
+        const val SETTLE_MILLIS = 500L
+        const val FADE_MILLIS = 1_000L
+    }
+}

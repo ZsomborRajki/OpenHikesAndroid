@@ -21,9 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
@@ -54,13 +51,13 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
-import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCommunitySearchPillState
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -75,6 +72,7 @@ import kotlinx.coroutines.flow.StateFlow
 private val HomeHorizontalPadding = 16.dp
 private val HomeChromeGap = 10.dp
 private val HomeSectionGap = 12.dp
+private val HomeChipTipGap = 4.dp
 private val HomeTouchTarget = 48.dp
 private val CommunityPillIconSize = 18.dp
 private val CommunityNoticeCorner = 16.dp
@@ -82,30 +80,29 @@ private val CommunityPillStackGap = 8.dp
 private val CommunityNoticeEndClearance = 76.dp
 private val EmptyHomeTipsFlow: StateFlow<FirstRunTipsState> = MutableStateFlow(FirstRunTipsState.Disabled)
 
-private enum class HomeSheetTab {
-    MY_HIKES,
-    COMMUNITY
-}
-
 /**
- * Floating map controls chrome specific to the Community tab (*Search This Area* pill and
- * dismissible outage/partial-coverage notice).
+ * Floating map controls chrome specific to community browsing (*Search This Area* pill and
+ * dismissible outage/partial-coverage notice), plus what choosing and leaving community browsing
+ * does outside the sheet.
  */
 @Immutable
 data class MapCommunityChromeState(
     val searchPill: MapCommunitySearchPillState? = null,
     val onSearchThisArea: () -> Unit = {},
-    val onDismissNotice: () -> Unit = {}
+    val onDismissNotice: () -> Unit = {},
+    val onBrowsingSelected: () -> Unit = {},
+    val onStopBrowsing: () -> Unit = {}
 )
 
 /**
- * Root home content inside the adaptive sheet / side panel: the Material 3 Expressive *My Hikes* /
- * *Community* segmented picker and the active list pane.
+ * Root home content inside the adaptive sheet / side panel: the hiker's own library, or community
+ * trails while the *Community trails* chip is on ([HomeChipsState.browsesCommunity]).
  *
  * On wide windows ([ShellHomeScope.showsInlineSearch]) it also docks the unified map search field
- * at the top of the side panel and lists its results (*Your Hikes*, *Community Hikes*, *Maps*,
- * fallback, and *Near Here*) in place. On compact windows the shell's top search bar owns both,
- * and [searchViewModel] must be the same instance that bar uses.
+ * and the home chips at the top of the side panel, and lists search results (*Your Hikes*,
+ * *Community Hikes*, *Maps*, fallback, and *Near Here*) in place. On compact windows the shell
+ * floats both over the map instead, and [searchViewModel] must be the same instance its search
+ * bar uses.
  *
  * When the window widens while the hiker is searching in the compact bar, the docked field takes
  * the search over and is focused, so its results stay on screen instead of waiting for a tap.
@@ -113,16 +110,11 @@ data class MapCommunityChromeState(
 @Composable
 internal fun HomeSheetHost(
     scope: ShellHomeScope,
-    launchConfig: LaunchConfig,
-    onStopCommunityBrowsing: () -> Unit,
     modifier: Modifier = Modifier,
     tipsStateFlow: StateFlow<FirstRunTipsState> = EmptyHomeTipsFlow,
-    onSelectCommunityTab: () -> Unit = {},
-    onDismissCommunityTabTip: () -> Unit = {},
+    onDismissTip: (FirstRunTip) -> Unit = {},
     searchViewModel: HomeSearchViewModel = hiltViewModel()
 ) {
-    val showCommunityTab = !launchConfig.isUiTesting || launchConfig.communityScenarioName != null
-    var selectedTab by rememberSaveable { mutableStateOf(HomeSheetTab.MY_HIKES) }
     var isSearchFocused by remember { mutableStateOf(false) }
     val searchFocusRequester = rememberSearchTakeOverFromTopBar(scope)
     val searchQuery = scope.searchQueryState.value
@@ -133,32 +125,22 @@ internal fun HomeSheetHost(
     LaunchedEffect(searchQuery) { searchViewModel.onQueryChanged(searchQuery) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        HomeSearchHeaderColumn(
-            searchQuery = searchQuery,
-            showSearchRow = scope.showsInlineSearch,
-            showTabPicker = showCommunityTab && !isSearching,
-            selectedTab = selectedTab,
-            tipsStateFlow = tipsStateFlow,
-            onDismissCommunityTabTip = onDismissCommunityTabTip,
-            onSelectTab = { next ->
-                if (next == HomeSheetTab.MY_HIKES && selectedTab == HomeSheetTab.COMMUNITY) {
-                    onStopCommunityBrowsing()
-                } else if (next == HomeSheetTab.COMMUNITY) {
-                    onSelectCommunityTab()
-                }
-                selectedTab = next
-            },
-            onSearchQueryChange = scope.onSearchQueryChange,
-            onClearSearch = { searchViewModel.clearSearch(scope) },
-            onSubmitSearch = submitQuery,
-            onSearchFocusChanged = { focused ->
-                isSearchFocused = focused
-                scope.onSearchFocusChanged(focused)
-                searchViewModel.onSearchFocusChanged(focused, scope.searchQueryState.value)
-            },
-            onOpenSettings = scope.onOpenSettings,
-            searchFocusRequester = searchFocusRequester
-        )
+        if (scope.showsInlineSearch) {
+            HomeDockedHeader(
+                scope = scope,
+                showChips = !isSearching,
+                tipsStateFlow = tipsStateFlow,
+                onDismissTip = onDismissTip,
+                onClearSearch = { searchViewModel.clearSearch(scope) },
+                onSubmitSearch = submitQuery,
+                onSearchFocusChanged = { focused ->
+                    isSearchFocused = focused
+                    scope.onSearchFocusChanged(focused)
+                    searchViewModel.onSearchFocusChanged(focused, scope.searchQueryState.value)
+                },
+                searchFocusRequester = searchFocusRequester
+            )
+        }
         if (isSearching) {
             MapSearchResultsPane(
                 uiState = searchUiState,
@@ -169,11 +151,7 @@ internal fun HomeSheetHost(
                 modifier = Modifier.weight(1f)
             )
         } else {
-            HomeBrowseTabPane(
-                selectedTab = if (showCommunityTab) selectedTab else HomeSheetTab.MY_HIKES,
-                scope = scope,
-                modifier = Modifier.weight(1f)
-            )
+            HomeBrowsePane(scope = scope, modifier = Modifier.weight(1f))
         }
     }
 
@@ -236,20 +214,19 @@ internal fun HomeSearchViewModel.selectPlace(place: MapPlaceSuggestion, scope: S
     )
 }
 
+/**
+ * Top of the side panel's home screen: the docked search field, then the home chips with the tip
+ * that explains one of them, both hidden while search results take the panel over.
+ */
 @Composable
-private fun HomeSearchHeaderColumn(
-    searchQuery: String,
-    showSearchRow: Boolean,
-    showTabPicker: Boolean,
-    selectedTab: HomeSheetTab,
+private fun HomeDockedHeader(
+    scope: ShellHomeScope,
+    showChips: Boolean,
     tipsStateFlow: StateFlow<FirstRunTipsState>,
-    onDismissCommunityTabTip: () -> Unit,
-    onSelectTab: (HomeSheetTab) -> Unit,
-    onSearchQueryChange: (String) -> Unit,
+    onDismissTip: (FirstRunTip) -> Unit,
     onClearSearch: () -> Unit,
     onSubmitSearch: () -> Unit,
     onSearchFocusChanged: (Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
     searchFocusRequester: FocusRequester
 ) {
     Column(
@@ -257,44 +234,59 @@ private fun HomeSearchHeaderColumn(
             .fillMaxWidth()
             .padding(horizontal = HomeHorizontalPadding)
     ) {
-        if (showSearchRow) {
-            HomeSearchAndSettingsRow(
-                searchQuery = searchQuery,
-                onSearchQueryChange = onSearchQueryChange,
-                onClearSearch = onClearSearch,
-                onSubmitSearch = onSubmitSearch,
-                onSearchFocusChanged = onSearchFocusChanged,
-                onOpenSettings = onOpenSettings,
-                searchFocusRequester = searchFocusRequester
-            )
-            Spacer(modifier = Modifier.height(HomeSectionGap))
-        }
-        if (showTabPicker) {
-            HomeTabPicker(selectedTab = selectedTab, onSelectTab = onSelectTab)
-            CommunityTabTipSlot(
+        HomeSearchAndSettingsRow(
+            searchQuery = scope.searchQueryState.value,
+            onSearchQueryChange = scope.onSearchQueryChange,
+            onClearSearch = onClearSearch,
+            onSubmitSearch = onSubmitSearch,
+            onSearchFocusChanged = onSearchFocusChanged,
+            onOpenSettings = scope.onOpenSettings,
+            searchFocusRequester = searchFocusRequester
+        )
+        if (showChips) {
+            HomeChipRow(chips = scope.chips, floatsOverMap = false)
+            HomeChipTipSlot(
                 tipsStateFlow = tipsStateFlow,
-                onDismiss = onDismissCommunityTabTip
+                showsCommunityChip = scope.chips.showsCommunityChip,
+                onDismissTip = onDismissTip
             )
-            Spacer(modifier = Modifier.height(HomeSectionGap))
         }
+        Spacer(modifier = Modifier.height(HomeSectionGap))
     }
 }
 
+/**
+ * Isolated leaf showing the first-run tip that explains a home chip directly beneath the chip row,
+ * so a tip appearing or being dismissed never recomposes the panel around it.
+ */
 @Composable
-private fun CommunityTabTipSlot(tipsStateFlow: StateFlow<FirstRunTipsState>, onDismiss: () -> Unit) {
+private fun HomeChipTipSlot(
+    tipsStateFlow: StateFlow<FirstRunTipsState>,
+    showsCommunityChip: Boolean,
+    onDismissTip: (FirstRunTip) -> Unit
+) {
     val tipsState by tipsStateFlow.collectAsStateWithLifecycle()
-    if (tipsState.currentMainTip != FirstRunTip.COMMUNITY_TAB) return
-    Spacer(modifier = Modifier.height(HomeSectionGap))
-    FirstRunTipCard(
-        tip = FirstRunTip.COMMUNITY_TAB,
-        onDismiss = onDismiss
-    )
+    val tip = HomeChipTips.dueTip(
+        dueMainTip = tipsState.currentMainTip,
+        creationTipsAreWanted = tipsState.audience.wantsTips,
+        isCommunityChipOffered = showsCommunityChip
+    ) ?: return
+    Spacer(modifier = Modifier.height(HomeChipTipGap))
+    FirstRunTipCard(tip = tip, onDismiss = { onDismissTip(tip) })
 }
 
 @Composable
-private fun HomeBrowseTabPane(selectedTab: HomeSheetTab, scope: ShellHomeScope, modifier: Modifier = Modifier) {
-    when (selectedTab) {
-        HomeSheetTab.MY_HIKES -> HikeLibraryRoute(
+private fun HomeBrowsePane(scope: ShellHomeScope, modifier: Modifier = Modifier) {
+    if (scope.chips.browsesCommunity) {
+        CommunityBrowseRoute(
+            searchQuery = "",
+            onOpenPreview = scope.onOpenCommunityPreview,
+            onOpenSavedHike = scope.onOpenHike,
+            onOpenRecording = scope.onOpenRecording,
+            modifier = modifier
+        )
+    } else {
+        HikeLibraryRoute(
             searchQuery = "",
             onSearchQueryChange = scope.onSearchQueryChange,
             onClearSearch = scope.onClearSearch,
@@ -306,51 +298,6 @@ private fun HomeBrowseTabPane(selectedTab: HomeSheetTab, scope: ShellHomeScope, 
             showSearchHeader = false,
             modifier = modifier
         )
-        HomeSheetTab.COMMUNITY -> CommunityBrowseRoute(
-            searchQuery = "",
-            onOpenPreview = scope.onOpenCommunityPreview,
-            onOpenSavedHike = scope.onOpenHike,
-            onOpenRecording = scope.onOpenRecording,
-            modifier = modifier
-        )
-    }
-}
-
-@Composable
-private fun HomeTabPicker(selectedTab: HomeSheetTab, onSelectTab: (HomeSheetTab) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(OpenHikesTestTags.HIKE_LIST_PICKER)
-    ) {
-        SegmentedButton(
-            selected = selectedTab == HomeSheetTab.MY_HIKES,
-            onClick = { onSelectTab(HomeSheetTab.MY_HIKES) },
-            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-            modifier = Modifier
-                .defaultMinSize(minHeight = HomeTouchTarget)
-                .testTag(OpenHikesTestTags.HIKE_LIST_TAB_MINE)
-        ) {
-            Text(
-                text = stringResource(R.string.home_tab_my_hikes),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        SegmentedButton(
-            selected = selectedTab == HomeSheetTab.COMMUNITY,
-            onClick = { onSelectTab(HomeSheetTab.COMMUNITY) },
-            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-            modifier = Modifier
-                .defaultMinSize(minHeight = HomeTouchTarget)
-                .testTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY)
-        ) {
-            Text(
-                text = stringResource(R.string.home_tab_community),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
     }
 }
 

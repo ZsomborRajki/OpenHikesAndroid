@@ -14,10 +14,10 @@ sealed interface MapTipPlacement {
     data object BesideRecordButton : MapTipPlacement
 
     /**
-     * Positioned beside the secondary map toolbar at the top trailing edge, pointing at the
-     * toolbar button that [tip] explains ([FirstRunTip.MAKE_TRAIL]).
+     * Positioned beneath the home chip row floating over the top of the map, explaining the chip
+     * that [tip] belongs to ([FirstRunTip.MAKE_TRAIL] or [FirstRunTip.COMMUNITY_TAB]).
      */
-    data class ForToolbar(val tip: FirstRunTip) : MapTipPlacement
+    data class UnderHomeChips(val tip: FirstRunTip) : MapTipPlacement
 
     /**
      * Positioned beneath the Community tab's *Search This Area* pill.
@@ -46,6 +46,9 @@ sealed interface MapTipPlacement {
         /**
          * Resolves the active map tip placement for the current shell state, or `null` when no tip
          * should be rendered over the map.
+         *
+         * [areHomeChipsOverMap] is whether the home chip row floats over the map (compact
+         * windows). On wide windows the chips, and their tips, live inside the side panel instead.
          */
         fun resolve(
             dueMainTip: FirstRunTip?,
@@ -54,27 +57,30 @@ sealed interface MapTipPlacement {
             isRecordButtonOffered: Boolean,
             areaSearchIsIdle: Boolean,
             isSheetCoveringMap: Boolean = false,
-            hasVisibleTopSearchPill: Boolean = false
+            hasVisibleTopSearchPill: Boolean = false,
+            areHomeChipsOverMap: Boolean = false,
+            isCommunityChipOffered: Boolean = false
         ): MapTipPlacement? {
             if (isSheetCoveringMap) return null
             val canOfferCreationTip = creationTipsAreWanted && isOnRoot && !hasVisibleTopSearchPill
+            val canOfferChipTip = areHomeChipsOverMap && isOnRoot && !hasVisibleTopSearchPill
             return when (dueMainTip) {
                 FirstRunTip.RECORD_HIKE -> if (canOfferCreationTip && isRecordButtonOffered) {
                     BesideRecordButton
                 } else {
                     null
                 }
-                FirstRunTip.MAKE_TRAIL -> if (canOfferCreationTip) {
-                    ForToolbar(FirstRunTip.MAKE_TRAIL)
-                } else {
-                    null
-                }
+                FirstRunTip.MAKE_TRAIL,
+                FirstRunTip.COMMUNITY_TAB ->
+                    HomeChipTips
+                        .dueTip(dueMainTip, creationTipsAreWanted, isCommunityChipOffered)
+                        ?.takeIf { canOfferChipTip }
+                        ?.let(::UnderHomeChips)
                 FirstRunTip.SEARCH_THIS_AREA -> if (areaSearchIsIdle && isOnRoot) {
                     UnderAreaSearch
                 } else {
                     null
                 }
-                FirstRunTip.COMMUNITY_TAB,
                 FirstRunTip.ADD_PLACE,
                 FirstRunTip.PLACES_NEARBY,
                 FirstRunTip.OFFLINE_MAPS,

@@ -13,8 +13,6 @@ import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -29,21 +27,18 @@ private val ControlTouchTarget = 48.dp
 /**
  * Short vertical toolbar of secondary map controls at the top trailing edge.
  *
- * Map Modes is always offered. Make a Trail joins it on the home screen, the compass appears only
- * while the map is turned or tilted, and zoom buttons are added on wide windows, where a mouse or
- * trackpad is likely. On phones pinch and double-tap zoom the map, and the map itself offers zoom
- * as accessibility actions, so the buttons would only cover trail.
+ * Map Modes is always offered. The compass appears only while the map is turned or tilted, and
+ * zoom buttons are added on wide windows, where a mouse or trackpad is likely. On phones pinch and
+ * double-tap zoom the map, and the map itself offers zoom as accessibility actions, so the buttons
+ * would only cover trail.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun MapSecondaryToolbar(
     isMapModesOpen: Boolean,
-    showTrailMakerButton: Boolean,
     showZoomButtons: Boolean,
     cameraChrome: MapCameraChromeState,
     onOpenMapModes: () -> Unit,
-    onOpenTrailMaker: () -> Unit,
-    onMakeTrailPositioned: (LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isMapRotated by cameraChrome.isRotatedFlow.collectAsStateWithLifecycle()
@@ -53,15 +48,6 @@ internal fun MapSecondaryToolbar(
         modifier = modifier
     ) {
         MapModesToolbarButton(isOpen = isMapModesOpen, onClick = onOpenMapModes)
-        if (showTrailMakerButton) {
-            MapToolbarIconButton(
-                iconRes = OpenHikesIcons.Route,
-                contentDescription = stringResource(R.string.action_make_trail),
-                testTag = OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON,
-                onClick = onOpenTrailMaker,
-                modifier = Modifier.onGloballyPositioned(onMakeTrailPositioned)
-            )
-        }
         if (isMapRotated) {
             MapToolbarIconButton(
                 iconRes = OpenHikesIcons.Explore,

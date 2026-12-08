@@ -66,10 +66,10 @@ class CommunityJourneyTest {
     }
 
     @Test
-    fun hidesCommunityPickerInUnrelatedUiTests() {
+    fun hidesCommunityChipInUnrelatedUiTests() {
         ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = null)).use { _ ->
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.APP_ROOT))
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_PICKER).assertDoesNotExist()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON))
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertDoesNotExist()
         }
     }
 

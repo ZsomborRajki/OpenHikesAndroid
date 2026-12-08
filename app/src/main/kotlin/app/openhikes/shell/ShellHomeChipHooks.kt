@@ -1,0 +1,91 @@
+package app.openhikes.shell
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalFocusManager
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.ui.navigation.OfflineMapsRoute
+
+/**
+ * What the home chips need from outside the navigation host: whether community browsing is
+ * offered at all, and the app-level effects of using a chip (first-run tips, clearing the
+ * community overlay from the map).
+ */
+@Immutable
+internal data class ShellHomeChipHooks(
+    val showsCommunityChip: Boolean = false,
+    val onCommunitySelected: () -> Unit = {},
+    val onStopCommunityBrowsing: () -> Unit = {},
+    val onTrailMakerOpened: () -> Unit = {}
+)
+
+/**
+ * Hooks for the production shell. UI test launches offer community browsing only when they
+ * configure a community scenario, so unrelated journeys never reach for the network.
+ */
+internal fun shellHomeChipHooks(
+    launchConfig: LaunchConfig,
+    communityChrome: MapCommunityChromeState,
+    tipChrome: MapTipChromeState
+): ShellHomeChipHooks = ShellHomeChipHooks(
+    showsCommunityChip = !launchConfig.isUiTesting || launchConfig.communityScenarioName != null,
+    onCommunitySelected = communityChrome.onBrowsingSelected,
+    onStopCommunityBrowsing = communityChrome.onStopBrowsing,
+    onTrailMakerOpened = { tipChrome.onCreationPillUsed(FirstRunTip.MAKE_TRAIL) }
+)
+
+/**
+ * The home chips' state and actions. The *Community trails* selection lives on [controllers], with
+ * the rest of the shell's saved navigation state, so it survives pushed routes, rotation, and the
+ * chips moving between the map and the side panel.
+ */
+@Composable
+internal fun rememberHomeChips(
+    controllers: ShellNavControllers,
+    hooks: ShellHomeChipHooks,
+    exitSearch: () -> Unit,
+    onOpenTrailMaker: () -> Unit
+): HomeChipsState {
+    val focusManager = LocalFocusManager.current
+    val currentHooks by rememberUpdatedState(hooks)
+    val currentExitSearch by rememberUpdatedState(exitSearch)
+    val currentOnOpenTrailMaker by rememberUpdatedState(onOpenTrailMaker)
+    return HomeChipsState(
+        showsCommunityChip = hooks.showsCommunityChip,
+        isCommunitySelected = controllers.isCommunitySelected,
+        onToggleCommunity = { controllers.toggleCommunityBrowsing(currentHooks) },
+        onOpenTrailMaker = {
+            currentHooks.onTrailMakerOpened()
+            currentOnOpenTrailMaker()
+        },
+        onOpenOfflineMaps = {
+            controllers.openOfflineMaps(currentExitSearch) { focusManager.clearFocus(force = true) }
+        }
+    )
+}
+
+/**
+ * Opens Offline Maps over the live map, the way the Map Modes shortcut does, so countries can be
+ * picked by tapping them.
+ */
+internal fun ShellNavControllers.openOfflineMaps(exitSearch: () -> Unit, clearFocus: () -> Unit) {
+    if (isSearchActive) exitSearch()
+    clearFocus()
+    navigateHalfSheetIfPeek(OfflineMapsRoute(overMap = true))
+}
+
+/**
+ * Switches the home sheet between the hiker's own library and community trails. Leaving community
+ * browsing also takes its trails off the map.
+ */
+internal fun ShellNavControllers.toggleCommunityBrowsing(hooks: ShellHomeChipHooks) {
+    if (isCommunitySelected) {
+        hooks.onStopCommunityBrowsing()
+    } else {
+        hooks.onCommunitySelected()
+    }
+    isCommunitySelected = !isCommunitySelected
+}

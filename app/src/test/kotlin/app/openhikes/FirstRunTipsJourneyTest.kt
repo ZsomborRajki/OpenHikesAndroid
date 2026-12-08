@@ -89,7 +89,7 @@ class FirstRunTipsJourneyTest {
     }
 
     @Test
-    fun mainScreenTipsComeOneAtATimeAcrossToolbarCommunityAndAreaSearch() {
+    fun mainScreenTipsComeOneAtATimeAcrossRecordChipsAndAreaSearch() {
         ActivityScenario.launch<MainActivity>(
             buildIntent(showsTips = true, communityScenario = CommunityScenarios.CURATED)
         ).use {
@@ -104,17 +104,12 @@ class FirstRunTipsJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.firstRunTipClose(FirstRunTip.MAKE_TRAIL.stableId))
                 .performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.firstRunTip(FirstRunTip.COMMUNITY_TAB.stableId)),
-                WAIT_TIMEOUT_MILLIS
-            )
-            composeRule.onNodeWithText("Find Trails", substring = true).assertIsDisplayed()
+            composeRule.waitUntilAtLeastOneExists(hasText("Find Trails", substring = true), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertIsDisplayed()
+            composeRule.onNodeWithText("Make a Trail", substring = true).assertDoesNotExist()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
-            composeRule.waitUntilDoesNotExist(
-                hasTestTag(OpenHikesTestTags.firstRunTip(FirstRunTip.COMMUNITY_TAB.stableId)),
-                WAIT_TIMEOUT_MILLIS
-            )
+            composeRule.waitUntilDoesNotExist(hasText("Find Trails", substring = true), WAIT_TIMEOUT_MILLIS)
 
             composeRule.waitUntilAtLeastOneExists(
                 hasText("Search Somewhere Else", substring = true),
@@ -136,19 +131,15 @@ class FirstRunTipsJourneyTest {
                 seedHikes = 1
             )
         ).use {
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.firstRunTip(FirstRunTip.COMMUNITY_TAB.stableId)),
-                WAIT_TIMEOUT_MILLIS
-            )
-            composeRule.onNodeWithText("Find Trails", substring = true).assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertDoesNotExist()
+            composeRule.waitUntilAtLeastOneExists(hasText("Find Trails", substring = true), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertIsDisplayed()
             composeRule.onNodeWithText("Record a Hike", substring = true).assertDoesNotExist()
             composeRule.onNodeWithText("Make a Trail", substring = true).assertDoesNotExist()
         }
     }
 
     @Test
-    fun recordTipUsedFromToolbarLeavesMakeATrailItsTurnAfterSavingFirstHike() {
+    fun recordTipUsedFromItsButtonLeavesMakeATrailItsTurnAfterSavingFirstHike() {
         ActivityScenario.launch<MainActivity>(
             buildIntent(showsTips = true, enableLocation = true)
         ).use {
@@ -331,10 +322,12 @@ class FirstRunTipsJourneyTest {
         ActivityScenario.launch<MainActivity>(
             buildIntent(showsTips = false, communityScenario = CommunityScenarios.CURATED)
         ).use {
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST_PICKER), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY),
+                WAIT_TIMEOUT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TIP).assertDoesNotExist()
-            composeRule.onNodeWithTag(OpenHikesTestTags.firstRunTip(FirstRunTip.COMMUNITY_TAB.stableId))
-                .assertDoesNotExist()
+            composeRule.onNodeWithText("Find Trails", substring = true).assertDoesNotExist()
         }
     }
 
