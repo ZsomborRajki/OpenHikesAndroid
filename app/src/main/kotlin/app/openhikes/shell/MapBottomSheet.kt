@@ -287,7 +287,7 @@ internal class SheetNestedScrollConnection(
         val isBelowTop = !offset.isNaN() && offset > state.anchors.minPosition()
         return if (velocity < 0f && isBelowTop) {
             settle(velocity)
-            available
+            Velocity(x = 0f, y = velocity)
         } else {
             Velocity.Zero
         }
@@ -295,8 +295,9 @@ internal class SheetNestedScrollConnection(
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         pendingWheelSettle?.cancel()
+        if (state.offset.isNaN()) return Velocity.Zero
         settle(available.y)
-        return available
+        return Velocity(x = 0f, y = available.y)
     }
 
     private fun moveSheet(delta: Float): Float {
@@ -312,6 +313,7 @@ internal class SheetNestedScrollConnection(
     }
 
     private suspend fun settle(velocity: Float) {
+        if (state.offset.isNaN()) return
         state.anchoredDrag {
             val sheetScroll = object : ScrollScope {
                 override fun scrollBy(pixels: Float): Float {
