@@ -543,6 +543,33 @@ class MapShellViewModelTest {
     }
 
     @Test
+    fun droppingAPinBeforeTheLaunchFixArrivesSpendsTheGlideToTheHiker() = runTest {
+        val fetchedFix = GeoCoordinate(47.674, 13.019)
+        val droppedSpot = GeoCoordinate(47.80, 12.70)
+        val claimCoordinator = MapClaimCoordinator()
+        val locationFeed = FakeLocationFeed().apply {
+            setPermission(LocationPermissionStatus.DENIED)
+            lastKnownCoordinateOverride = null
+            currentCoordinateProvider = { fetchedFix }
+        }
+
+        val shellVm = createShellViewModel(
+            hikes = emptyList(),
+            claimCoordinator = claimCoordinator,
+            editOverlayState = RouteEditOverlayState(),
+            weatherRepository = FakeWeatherRepository(),
+            locationFeed = locationFeed
+        )
+        advanceUntilIdle()
+
+        shellVm.onPinDropped(droppedSpot, "Dropped pin")
+        locationFeed.setPermission(LocationPermissionStatus.GRANTED_FINE)
+        advanceUntilIdle()
+
+        assertThat(claimCoordinator.pendingCameraCommand.value).isNull()
+    }
+
+    @Test
     fun aStaleCachedPositionNeitherOpensTheMapThereNorStopsAFreshLookup() = runTest {
         val stale = GeoCoordinate(46.5, 11.3)
         val fresh = GeoCoordinate(47.674, 13.019)
