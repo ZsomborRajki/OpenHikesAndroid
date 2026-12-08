@@ -247,13 +247,21 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
   - **Search** is a pill floating over the top of the map on the compact home
     screen that opens the Material 3 full-screen search; on side-panel layouts
     it docks at the top of the panel. Pushed routes keep the whole map.
+  - **Home chips** (Community trails, Make a trail, Offline maps) sit in one
+    row directly under search in both layouts. *Community trails* is a toggle
+    that switches the home sheet and the map between My Hikes and community
+    trails; the sheet itself has no tab picker.
   - **My Location** and the primary **Record** button sit at the bottom
     trailing edge, docked just above the sheet. My Location cycles free →
     follow → heading-up; any hand gesture on the map releases the camera.
-  - A short **secondary toolbar** at the top trailing edge holds Map Modes and
-    Make a Trail, the compass only while the map is turned or tilted, and zoom
-    buttons only on side-panel layouts (phones expose zoom as accessibility
-    actions on the map).
+  - A short **secondary toolbar** at the top trailing edge holds Map Modes, the
+    compass only while the map is turned or tilted, and zoom buttons only on
+    side-panel layouts (phones expose zoom as accessibility actions on the
+    map).
+  - **Sheet screens share one header** (`SheetHeader` in `:core:ui`), never a
+    hand-rolled one: a trailing Close button on sheets that show something (a
+    hike, a place, a list, settings), and a leading Back arrow on steps inside
+    a task with its own outcome (editing a route, drawing a trail, recording).
   - **Contextual actions** (photos, Add Place, junction warnings) live in a chip
     row under the sheet screen’s title, never in chrome floating over the map.
   - Location permission is requested when the hiker first taps My Location or

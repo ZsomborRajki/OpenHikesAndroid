@@ -196,21 +196,35 @@ decision diverges them:
   moss primary, warm trail-blaze tertiary, neutral stone surfaces) used when
   Dynamic Color is off and pinned in screenshot tests.
 - **Expressive widgets:**
-  - `VerticalFloatingToolbar` for secondary map controls (Map Modes, Make a
-    Trail, compass while rotated, zoom on side-panel layouts), and
-    `FloatingActionButton`s for My Location and the primary Record action
-    docked above the sheet.
+  - `VerticalFloatingToolbar` for secondary map controls (Map Modes, compass
+    while rotated, zoom on side-panel layouts), and `FloatingActionButton`s for
+    My Location and the primary Record action docked above the sheet.
   - `SplitButton` and `ButtonGroup` / shape-morphing toggle buttons for primary
     actions (Record / Follow, Map Modes, route style swatches).
   - Material 3 `SearchBar` + `ExpandedFullScreenSearchBar` floating over the
     map on the compact home screen; a docked search field at the top of the
     side panel on wide windows. Both share one `HomeSearchViewModel`.
+  - `ElevatedFilterChip` / `ElevatedAssistChip` home chips (`HomeChipRow`)
+    under the search pill over the map, flat `FilterChip` / `AssistChip` under
+    the docked field in the side panel. The *Community trails* selection is
+    shell state (`ShellNavControllers`), so it survives pushed routes, and both
+    hosts read it from `ShellHomeScope.chips`. The first-run tips explaining a
+    chip sit directly beneath the row; `HomeChipTips` (`:core:model`) picks the
+    tip for both hosts.
+  - `SheetHeader` (`:core:ui`) on every sheet screen: one-line title, optional
+    subtitle, the screen’s own actions, and its `SheetContextActionRow`. Photo
+    viewers, the walk share editor, and the weather sheet keep their own bars,
+    because they draw over a photo or a sky gradient instead of the sheet.
   - `AssistChip` / `FilterChip` action row (`SheetContextActionRow`) under a
     sheet screen’s title for contextual map actions. Each screen builds its
     `SheetContextActions` from its own state and ViewModel; *Add Place* reaches
     the shell, which knows where the map is looking, through
     `AddPlaceRequestRelay` (`:core:map`) so `:feature:*` stays independent of
     `:app`.
+  - A scale bar (`MapScaleBarSlot`) that appears beside the attribution pill
+    while the hiker zooms and fades 1.5 s later. `MapScaleBarPolicy`
+    (`:core:model`) picks the round distance; the bar is the only collector of
+    the per-frame camera scale.
   - Wavy progress indicators / `LoadingIndicator` for downloads and routing.
   - **Material Symbols** vector drawables — never copied SF Symbols.
 - **Copy & formatting:** Keep user-visible copy to 1–2 crisp sentences, American
