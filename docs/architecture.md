@@ -127,8 +127,29 @@ decision diverges them:
 
 - **Engine:** MapLibre Native / **MapLibre Compose** (`org.maplibre.compose`)
   renders OpenHikes’s PMTiles vector tiles, custom Carto/outdoor styles,
-  Waymarked-style hiking-route overlays, 3D terrain, and offline country
-  archives natively on GPU.
+  on-device shaded relief and contour overlays, Waymarked-style hiking-route
+  overlays, and offline country archives natively on GPU.
+- **Terrain styles (shaded relief & contours):** Android’s *OpenHikes Terrain*
+  and *OpenHikes Terrain Dark* styles do not raise a 3D terrain surface when
+  the camera pitches; the map remains flat. Instead, `OpenHikesVectorBaseLayers`
+  inserts `OpenHikesReliefLayers` strictly above ground fills and beneath water,
+  buildings, roads, paths, and POIs, compositing three 2D relief layers derived
+  on-device from Copernicus WorldDEM-30 elevation squares (`ReliefSquaresSource`,
+  online or from offline country archives):
+  - **Shaded relief overlay (`OpenHikesReliefShadingLayer`):** A `RasterLayer`
+    (`openhikes-relief-shading`, from z11 with source tiles up to z15) served
+    in-process over `openhikes-relief://shade/...` by
+    `OpenHikesReliefResourceProvider` and `OpenHikesReliefTileRenderer`.
+  - **Contour lines (`OpenHikesReliefContourLayers`):** Plain and index
+    `LineLayer`s (`openhikes-relief-contours-plain` and
+    `openhikes-relief-contours-index`, from z12 with canonical tiles up to z16)
+    backed by a `CustomGeometrySource` (`OpenHikesReliefContourTileProvider`)
+    in the active distance unit.
+  - **Contour labels (`OpenHikesReliefContourLabelsLayer`):** Zoom-pinned
+    `RasterLayer` bands (`openhikes-relief-contour-labels-z13`..`z16`, from z13
+    with canonical tiles up to z16) served in-process over
+    `openhikes-relief://labels/...`, drawing curved, haloed contour elevation
+    figures aligned with the contour line source.
 - **Seam:** Expose `MapCameraState`, `MapOverlayState`, `MapInteractionEvents`,
   and `TrailMapHost` from `:core:map`. In JVM/Robolectric UI tests,
   `:core:testing-android` binds a lightweight semantic fake exposing
