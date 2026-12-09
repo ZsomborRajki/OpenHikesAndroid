@@ -1,6 +1,6 @@
 # Privacy Policy — OpenHikes for Android
 
-*Last updated: November 2026*
+*Last updated: December 2026*
 
 OpenHikes for Android is designed to keep your hiking data private and on your device:
 
@@ -8,22 +8,85 @@ OpenHikes for Android is designed to keep your hiking data private and on your d
 
 - OpenHikes does not require an account or sign-in.
 - OpenHikes does not include advertising SDKs, behavioral analytics, or crash telemetry servers controlled by the developer.
-- Preferences (such as units, overlay toggles, and map settings) stay stored locally in app-private storage.
+- Saved hikes, recordings, places, photos, cached forecasts, and preferences (such as units, overlay toggles, and map settings) stay stored locally in app-private storage.
 - Automatic Android cloud backup (`android:allowBackup="false"`) and automatic device-to-device data extraction (`data_extraction_rules.xml`) are disabled for app data.
+- Location permission is requested only when you tap **My Location** or start recording or following a hike, never at launch.
 
-## 2. Online Map Tile & Style Requests
+## 2. Online Map Tiles, Styles & Pre-Built Map Data
 
-When you view maps online without Android Data Saver restricting metered background/foreground access, the app fetches map styles and vector/raster tiles directly from public map providers:
+When you use online map features and your device is online without Android Data Saver restricting metered access, the app fetches map styles, vector/raster tiles, and pre-built grid data directly from public providers:
 
-- **OpenHikes Tile Server (`tiles.openhikes.app`)** — serves the default OpenHikes vector basemap, hiking extras, and optional offline country downloads.
+- **OpenHikes Tile Server (`tiles.openhikes.app`)** — serves the default OpenHikes vector basemap, hiking extras, optional offline country downloads, and pre-built grid squares used by route elevation profiles and terrain shading (Copernicus DEM), Trail Maker / Edit Route path snapping and surface/difficulty analysis (routing-graph squares), OpenStreetMap hiking place lookup, and curated Community trail browsing.
 - **OpenFreeMap (`tiles.openfreemap.org`)** — serves the optional `Liberty` vector basemap style when selected in Map Modes.
 - **OpenStreetMap (`tile.openstreetmap.org`)** — serves the optional standard OpenStreetMap raster map when selected in Map Modes, and fixed-sample preview tiles when opening Map Modes online.
 - **Waymarked Trails (`tile.waymarkedtrails.org`)** — serves the optional marked hiking-routes tile overlay when Hiking Routes are enabled.
 
 Local debug builds configured with optional developer API keys may additionally contact **Stadia Maps (`tiles.stadiamaps.com`)** or **Thunderforest (`tile.thunderforest.com`)** when their styles are selected or previewed in Map Modes; distributed release builds do not embed these keys.
 
-Map viewing requests naturally include your IP address and the approximate geographic viewport (tile coordinates `z/x/y`) being displayed on screen, plus standard HTTP headers including the OpenHikes app `User-Agent`. Automatic Map Modes preview cards always sample a fixed Alpine valley rather than sending your device’s GPS location to third-party providers. OpenHikes does not attach user identifiers, account tokens, or advertising IDs to map requests. Requests are blocked when offline or when Android Data Saver restricts metered connections.
+These requests naturally include your IP address and the approximate geographic viewport or grid cell (tile coordinates `z/x/y` or square/cell coordinates) being displayed or analyzed, plus standard HTTP headers including the OpenHikes app `User-Agent`. Automatic Map Modes preview cards always sample a fixed Alpine valley rather than sending your device’s GPS location to third-party providers. OpenHikes does not attach user identifiers, account tokens, or advertising IDs to map requests. Requests are blocked when offline or when Android Data Saver restricts metered connections.
 
-## 3. Contact
+## 3. Weather Forecasts
+
+- **Destination:** **Open-Meteo** (`api.open-meteo.com/v1/forecast`).
+- **Inputs sent:** Requested `latitude` and `longitude` rounded to four decimal places, forecast field parameters (current conditions, 12-hour hourly, and 7-day daily forecasts), your IP address, and standard HTTP headers including the OpenHikes `User-Agent`. No place name, hike title, account token, or device identifier is sent.
+- **When requests happen:**
+  - **Your location:** If location permission has been granted, OpenHikes fetches a forecast for your cached or current location at launch when no other forecast subject is focused, and refreshes as you move (at least 500 m from the previous forecast anchor, throttled to at most once per minute) or every 15 minutes. During an **active hike recording**, the forecast is pinned to your live recording position and updates as you move rather than switching to browsed trails or places.
+  - **A selected saved trail:** When you select or open a saved hike (and are not actively recording), OpenHikes requests weather for the trail’s midpoint — or follows your position while you are within 25 km of the trail.
+  - **A searched place, dropped pin, or previewed community trail:** Selecting a place in Search Maps, long-pressing the map to drop a pin, previewing a community trail (using its route midpoint), or opening a place’s weather sheet requests a forecast for that location.
+  - **Manual refresh:** Tapping **Try Again** in a weather sheet requests a fresh forecast for its subject.
+- **Controls & storage:** Weather requests are skipped when offline or when Android Data Saver restricts metered connections. The latest forecast is cached locally in app-private no-backup storage (and mirrored into local no-backup widget snapshots when the home-screen widget is active).
+
+## 4. Search & Geocoding
+
+OpenHikes uses Android’s platform **`Geocoder`** service (`android.location.Geocoder`), which routes lookups — along with your device’s locale — to the geocoding provider configured on your device under your device and provider privacy terms.
+
+- **Forward place search:**
+  - **Home map search (Search Maps):** Typing a query (debounced for suggestions) or submitting a search sends your trimmed **search text** and, when available, the current **map viewport bounds** (`south`, `west`, `north`, `east`) to bias results to the visible area. If the viewport-biased lookup returns no matches, OpenHikes runs a second global lookup with only the search text. Home place searches are blocked when offline or when Android Data Saver restricts metered connections. *(Matching your own saved hikes runs entirely on-device; matching Community trail titles runs locally against downloaded offline countries, local cache, or pre-built trail cells from `tiles.openhikes.app` without sending your search text to `tiles.openhikes.app` or Overpass.)*
+  - **Trail Maker (New Trail):** Searching for a start, destination, or stop sends your typed **search text** (without viewport bounds) to the device’s `Geocoder`.
+- **Reverse geocoding (coordinates to place name or address):**
+  - **Trail Maker:** Automatically sends stop **coordinates** to label unnamed stops added on the map or via **My Location**, and sends a stop or dropped pin’s **coordinates** to look up an address when you inspect its detail card.
+  - **Weather detail sheet:** Opening a forecast sheet for a saved trail or a searched, pinned, or community place sends that forecast’s **coordinates** to resolve a town or locality name for the header (not called for the plain **My Location** forecast when no trail or place is focused, though a trail forecast may follow your position within 25 km).
+  - **Community trails & community photos:** Browsing Community trails sends the **center coordinate of the searched map area** to build the “Near …” area heading, and opening a Wikimedia Commons area photo detail sheet sends that **photo’s coordinates** to display a nearby place name.
+
+Trail Maker lookups, weather place-name lookups, and Community area/photo reverse lookups delegate directly to Android’s `Geocoder` when present on the device (without an extra in-app Data Saver gate).
+
+## 5. Trail & Place Discovery (Overpass API Fallback)
+
+OpenHikes answers trail and place discovery offline-first using installed offline country downloads, local disk cache, and pre-built grid squares on **`tiles.openhikes.app`**. When pre-built data does not cover an area or cannot be reached, OpenHikes can fall back to the public **OpenStreetMap Overpass API (`overpass-api.de/api/interpreter`)**:
+
+- **Community trail discovery:** Browsing Community trails, tapping **Search This Area**, tapping **Trails nearby** on a searched or pinned place, or opening a curated trail preview whose route geometry is not cached locally checks offline country archives and `tiles.openhikes.app` trail cells first. If cells are missing or incomplete and the search reach is within 40 km, OpenHikes sends an Overpass `POST` query containing the **searched area’s bounding box(es)** (coordinates formatted to six decimal places) to find `route=hiking` relations, and may send **OpenStreetMap relation IDs** to load full route geometry.
+- **Hiking place discovery (Places Around Trail, Places Nearby, and Add Place while recording):** Searching for mapped OpenStreetMap features (summits, water, shelters, viewpoints, campsites, parking) checks pre-built 1°×1° place squares on `tiles.openhikes.app` first. If squares do not cover the area or cannot be reached, OpenHikes sends an Overpass `POST` query containing the **search bounding box(es)** (formatted to six decimal places) and the **enabled place categories** — derived from the visible map area, the saved trail’s corridor, your active recording area in **Places Nearby**, or a 150 m radius around your recording position in **Add Place**.
+
+Both `tiles.openhikes.app` square/cell fetches and Overpass queries include your IP address and the OpenHikes `User-Agent`, attach no user or device identifiers, are blocked when offline or when Android Data Saver restricts metered connections, and cache results locally in app-private no-backup storage for up to 30 days.
+
+## 6. Community Photos & Place Descriptions (Wikimedia)
+
+When you use Community browsing or inspect OpenStreetMap places that link to Wikidata, OpenHikes contacts Wikimedia public APIs and image hosts. All requests below include your IP address and the OpenHikes `User-Agent`, attach no user or device identifiers, and are blocked when offline or when Android Data Saver restricts metered connections.
+
+- **Community photo discovery — Wikimedia Commons (`commons.wikimedia.org/w/api.php`, `upload.wikimedia.org`, `thumb.wikimedia.org`):**
+  - **Displayed map area:** Browsing Community trails or searching an area queries `commons.wikimedia.org` (`list=geosearch`) with the **center coordinate of the displayed map area** (formatted to six decimal places) and a **search radius** (up to 10 km), requests file and license metadata (`prop=imageinfo`) by Commons **page ID**, and downloads 960 px JPEG thumbnails for selected photos from Wikimedia’s HTTPS image hosts (`upload.wikimedia.org` or `thumb.wikimedia.org`). Reopening an area photo whose staged copy was cleared re-downloads its thumbnail.
+  - **Curated trail preview:** Opening a curated trail preview divides the route into up to 16 corridor circles (up to 10 km radius each), queries `commons.wikimedia.org` with each circle’s **center coordinate** (six decimal places) and **radius**, fetches metadata by **page ID**, and downloads thumbnails along the route.
+  - **Storage:** Commons photo metadata is cached locally in app-private no-backup storage for up to 30 days. Staged preview thumbnails are deleted when you close a preview (and staged area thumbnails are replaced on the next search or swept from app cache), unless you explicitly import the community trail into My Hikes, in which case copies stay inside OpenHikes’s app-private photo store.
+- **Place descriptions & photos — Wikidata, Wikipedia & Wikimedia Commons (`www.wikidata.org/w/api.php`, `<lang>.wikipedia.org/api/rest_v1/page/summary/...`, `commons.wikimedia.org/w/api.php`, `upload.wikimedia.org`, `thumb.wikimedia.org`):**
+  - **When requests happen:** Triggered on demand only when you open or select an OpenStreetMap place carrying a `wikidata` tag (in a saved place’s detail sheet, **Places Around Trail**, or **Places Nearby**).
+  - **Inputs sent:** The public **Wikidata item ID** (such as `Q…`) and your **device’s preferred language code** (plus English fallback) are sent to `www.wikidata.org`. If a matching Wikipedia article exists, its **article title** is requested from `<lang>.wikipedia.org`; if the entity links a primary image (`P18`), its **Commons file title** and thumbnail are requested from Wikimedia Commons. No GPS coordinates or typed search terms are sent in these lookups.
+  - **Storage:** Returned summaries and thumbnails stay strictly in memory for the current app session and are never written to disk.
+
+## 7. Device Photo Library & “Also Save to Photos”
+
+- **App-private by default:** Photos you take or attach to a hike are stored in OpenHikes’s app-private no-backup storage, excluded from Android cloud backup and device-to-device transfer.
+- **Optional “Also Save to Photos” (Settings → Offline Maps & Photos → Also Save to Photos):**
+  - This setting is **off by default**.
+  - When you turn it on, whenever you take a **new camera photo inside OpenHikes** (for a hike or a place on a hike), OpenHikes keeps the primary copy in app-private storage and also exports a JPEG copy (`OpenHikes-<timestamp>.jpg`) to your device’s shared photo library via Android `MediaStore` in **`Pictures/OpenHikes`**.
+  - Before writing the copy to `Pictures/OpenHikes`, OpenHikes stamps the capture timestamp (with timezone offset) and — when available — the photo’s resolved **GPS coordinates** (from your recording track or the tagged place) into the file’s EXIF metadata.
+  - Photos you pick from your existing gallery, photos matched through **Photos of This Hike**, and Wikimedia Commons photos imported with a community trail are **never** written to `Pictures/OpenHikes`.
+  - Once copied to `Pictures/OpenHikes`, that file lives in Android’s shared media library rather than app-private storage: it is visible to your gallery and other apps with photo access, may be backed up by your device’s cloud photo backup (such as Google Photos) according to your device settings, and is not removed if you later delete the photo inside OpenHikes.
+- **Reading from your device photo library:** Adding photos via Android’s system Photo Picker gives OpenHikes access only to the specific images you select. Opening **Photos of This Hike** requests photo-library permission (and optional media-location access to read EXIF GPS) to scan `MediaStore` locally for photos taken during that hike’s time window and match them on-device; nothing is uploaded and nothing is attached until you tap **Add**.
+
+## 8. External Links & Sharing
+
+Links in Settings, map attributions, weather alerts, and trail or place details (such as OpenStreetMap, Wikipedia, Wikimedia Commons, Open-Meteo, Copernicus DEM, or route websites) open in your device’s browser only when you tap them. Sharing a hike, route, place, or photo uses Android’s share sheet and sends only the item you choose to the app you select.
+
+## 9. Contact
 
 Questions or privacy reports can be submitted via the [OpenHikesAndroid GitHub repository](https://github.com/ZsomborRajki/OpenHikesAndroid/issues).
