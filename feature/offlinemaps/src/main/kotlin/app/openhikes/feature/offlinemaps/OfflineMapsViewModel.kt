@@ -80,21 +80,27 @@ class OfflineMapsViewModel @AssistedInject constructor(
     private val selectedCountryIdState = MutableStateFlow<String?>(null)
     private val expandedGroupsState = MutableStateFlow<Set<String>>(emptySet())
     private val scrollRevealState = MutableStateFlow<Pair<String?, Long>>(null to 0L)
+    private val retryingCatalogState = MutableStateFlow(false)
+
+    private val revealAndRetryState = combine(scrollRevealState, retryingCatalogState) { reveal, retrying ->
+        Triple(reveal.first, reveal.second, retrying)
+    }
 
     private val controlsState = combine(
         sortState,
         searchQueryState,
         selectedCountryIdState,
         expandedGroupsState,
-        scrollRevealState
-    ) { sort, query, selectedId, expanded, reveal ->
+        revealAndRetryState
+    ) { sort, query, selectedId, expanded, revealAndRetry ->
         OfflineControlsSnapshot(
             sort = sort,
             searchQuery = query,
             selectedCountryId = selectedId,
             expandedGroups = expanded,
-            scrollRevealCountryId = reveal.first,
-            scrollRevealTick = reveal.second
+            scrollRevealCountryId = revealAndRetry.first,
+            scrollRevealTick = revealAndRetry.second,
+            isRetryingCatalogRefresh = revealAndRetry.third
         )
     }
 
@@ -233,8 +239,14 @@ class OfflineMapsViewModel @AssistedInject constructor(
     }
 
     fun onRefresh() {
+        if (retryingCatalogState.value) return
+        retryingCatalogState.value = true
         viewModelScope.launch {
-            offlineCountryRepository.refreshCatalog()
+            try {
+                offlineCountryRepository.refreshCatalog()
+            } finally {
+                retryingCatalogState.value = false
+            }
         }
     }
 
@@ -295,7 +307,8 @@ private data class OfflineControlsSnapshot(
     val selectedCountryId: String?,
     val expandedGroups: Set<String>,
     val scrollRevealCountryId: String?,
-    val scrollRevealTick: Long
+    val scrollRevealTick: Long,
+    val isRetryingCatalogRefresh: Boolean
 )
 
 private fun buildOfflineMapsUiState(
@@ -332,6 +345,7 @@ private fun buildOfflineMapsUiState(
         isAvailable = repoState.isAvailable,
         isPrepared = repoState.isPrepared,
         listPhase = repoState.listPhase,
+        isRetryingCatalogRefresh = controls.isRetryingCatalogRefresh,
         sort = controls.sort,
         availableSorts = availableSorts,
         searchQuery = controls.searchQuery,

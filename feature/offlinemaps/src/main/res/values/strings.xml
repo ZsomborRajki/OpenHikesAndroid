@@ -24,6 +24,11 @@
     <string name="offline_maps_unavailable_body">This build can’t download countries right now.</string>
     <string name="offline_maps_error_title">Couldn’t Load Countries</string>
     <string name="offline_maps_error_body">Check your connection and try again.</string>
+    <string name="offline_maps_refresh_error_title">Couldn’t Refresh Countries</string>
+    <string name="offline_maps_refresh_error_body">New countries and updates may be missing. Check your connection and try again.</string>
+    <string name="offline_maps_refresh_retry_description">Try again to refresh countries</string>
+    <string name="offline_maps_refreshing">Refreshing…</string>
+    <string name="offline_maps_refreshing_description">Refreshing countries</string>
     <string name="offline_maps_try_again">Try Again</string>
     <string name="offline_maps_search_empty_title">No Results for “%1$s”</string>
     <string name="offline_maps_search_empty_body">Try searching by country or region name.</string>
