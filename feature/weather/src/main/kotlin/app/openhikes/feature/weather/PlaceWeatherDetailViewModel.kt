@@ -6,8 +6,10 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -22,10 +24,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,6 +47,12 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
     userSettingsRepository: UserSettingsRepository,
     private val clock: OpenHikesClock
 ) : ViewModel() {
+    private data class ForecastHistory(
+        val badgeState: WeatherBadgeState,
+        val refreshStatus: WeatherRefreshStatus,
+        val hasRefreshFailure: Boolean
+    )
+
     private val retryCount = MutableStateFlow(0)
     private val description = MutableStateFlow<WeatherPlaceDescription?>(null)
     private val manualClockRefresh = MutableStateFlow(clock.nowEpochMillis())
@@ -55,26 +65,51 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
         }
     }
 
+    private val forecastHistory: Flow<ForecastHistory> = retryCount
+        .flatMapLatest { weatherRepository.placeForecast(place) }
+        .runningFold<PlaceForecastState, ForecastHistory?>(null) { previous, next ->
+            val previousReading = previous?.badgeState as? WeatherBadgeState.Reading
+            val visibleBadgeState = if (next.badgeState is WeatherBadgeState.Reading || previousReading == null) {
+                next.badgeState
+            } else {
+                previousReading
+            }
+            val hasFailure = when (next.refreshStatus) {
+                WeatherRefreshStatus.FAILED -> true
+                WeatherRefreshStatus.IDLE -> false
+                WeatherRefreshStatus.REFRESHING -> previous?.hasRefreshFailure == true
+            }
+            ForecastHistory(
+                badgeState = visibleBadgeState,
+                refreshStatus = next.refreshStatus,
+                hasRefreshFailure = hasFailure
+            )
+        }
+        .filterNotNull()
+
     val uiState: StateFlow<WeatherDetailUiState> = combine(
-        retryCount.flatMapLatest { weatherRepository.placeForecast(place) },
+        forecastHistory,
         description,
         userSettingsRepository.userSettings.map { it.distanceUnit }.catch { emit(DistanceUnit.METRIC) },
         merge(clockTicks, manualClockRefresh)
-    ) { badgeState, placeDescription, distanceUnit, _ ->
+    ) { forecast, placeDescription, distanceUnit, _ ->
         WeatherDetailUiState(
-            badgeState = badgeState,
+            badgeState = forecast.badgeState,
             // Named like the badge's forecast: the town as the heading, the asked name above it.
             resolvedCityName = placeDescription?.cityName,
             forecastTimeZoneId = placeDescription?.timeZoneId,
             distanceUnit = distanceUnit,
-            nowEpochMillis = clock.nowEpochMillis()
+            nowEpochMillis = clock.nowEpochMillis(),
+            refreshStatus = forecast.refreshStatus,
+            hasRefreshFailure = forecast.hasRefreshFailure
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(WeatherDetailViewModel.STOP_TIMEOUT_MILLIS),
         initialValue = WeatherDetailUiState(
             badgeState = WeatherBadgeState.Loading(place),
-            nowEpochMillis = clock.nowEpochMillis()
+            nowEpochMillis = clock.nowEpochMillis(),
+            refreshStatus = WeatherRefreshStatus.REFRESHING
         )
     )
 

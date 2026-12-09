@@ -1,8 +1,10 @@
 package app.openhikes.feature.weather
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
@@ -95,6 +97,51 @@ class WeatherDetailViewModelTest {
         assertThat(updatedNow).isEqualTo(tenMinBeforeDusk + fortyFiveMinutes.toMillis())
         assertThat(viewModel.uiState.value.snapshot!!.isStale(updatedNow)).isTrue()
         assertThat(snapshot.daylight?.remainingLightSeconds(updatedNow)).isNull()
+        collector.cancel()
+    }
+
+    @Test
+    fun surfacesRefreshFailureWhileCachedTrailReadingRemainsVisibleAndClearsOnRetry() = runTest {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val trail = WeatherSubject.Trail(WeatherTestFixtures.THUMSEE_COORDINATE, HikeId("h-1"), "Thumsee Loop")
+        val cachedSnapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now,
+            capturedAtEpochMillis = now - Duration.ofMinutes(45).toMillis(),
+            temperatureCelsius = 11.0
+        )
+        val freshSnapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now,
+            capturedAtEpochMillis = now,
+            temperatureCelsius = 17.0
+        )
+        val weatherRepo = FakeWeatherRepository(WeatherBadgeState.Reading(cachedSnapshot, trail)).apply {
+            refreshStatusFlow.value = WeatherRefreshStatus.FAILED
+        }
+        val viewModel = WeatherDetailViewModel(
+            weatherRepository = weatherRepo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = TestClock(Instant.ofEpochMilli(now))
+        )
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        runCurrent()
+
+        assertThat(viewModel.uiState.value.snapshot).isEqualTo(cachedSnapshot)
+        assertThat(viewModel.uiState.value.refreshStatus).isEqualTo(WeatherRefreshStatus.FAILED)
+        assertThat(viewModel.uiState.value.showRefreshNotice).isTrue()
+
+        viewModel.onRetry()
+        weatherRepo.refreshStatusFlow.value = WeatherRefreshStatus.REFRESHING
+        runCurrent()
+        assertThat(weatherRepo.refreshCalls).isEqualTo(1)
+        assertThat(viewModel.uiState.value.showRefreshNotice).isTrue()
+
+        weatherRepo.badgeStateFlow.value = WeatherBadgeState.Reading(freshSnapshot, trail)
+        weatherRepo.refreshStatusFlow.value = WeatherRefreshStatus.IDLE
+        runCurrent()
+        assertThat(viewModel.uiState.value.snapshot).isEqualTo(freshSnapshot)
+        assertThat(viewModel.uiState.value.showRefreshNotice).isFalse()
         collector.cancel()
     }
 }
