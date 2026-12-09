@@ -108,4 +108,35 @@ class WidgetSnapshotsTest {
         assertThat(WeatherBadgeState.Idle.publishesToWidget).isTrue()
         assertThat(WeatherBadgeState.Idle.toSharedWeatherReading()).isNull()
     }
+
+    @Test
+    fun hasSameTrailContentIgnoresTimestampsAndLiveWalkStateWhileDetectingAllTrailChanges() {
+        val base = trailSnapshot(total = 10_000.0)
+        val walk = SharedTrailSnapshot.Walk(
+            state = SharedTrailSnapshot.Walk.State.ACTIVE,
+            coveredFraction = 0.35,
+            furthestDistanceMeters = 3_500.0,
+            activeSeconds = 1_200.0,
+            startedAtEpochMillis = 1_750_000_000_000L,
+            metersLeft = 6_500.0
+        )
+        val sameTrailDifferentRuntime = trailSnapshot(total = 10_000.0, along = 3_500.0, walk = walk)
+            .copy(updatedAtEpochMillis = 1_750_000_999_000L)
+
+        assertThat(base.hasSameTrailContent(sameTrailDifferentRuntime)).isTrue()
+        assertThat(base.hasSameTrailContent(base.copy(hikeId = HikeId("other")))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(title = "Renamed Loop"))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(tintHex = "#D85A17FF"))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(totalDistanceMeters = 9_500.0))).isFalse()
+        assertThat(
+            base.hasSameTrailContent(
+                base.copy(polyline = listOf(GeoCoordinate(47.63, 12.86), GeoCoordinate(47.65, 12.88)))
+            )
+        ).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(pauseIndices = listOf(1)))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(elevationLowMeters = 580.0))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(elevationHighMeters = 950.0))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(elevationGainMeters = 450.0))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(elevationLossMeters = 390.0))).isFalse()
+    }
 }

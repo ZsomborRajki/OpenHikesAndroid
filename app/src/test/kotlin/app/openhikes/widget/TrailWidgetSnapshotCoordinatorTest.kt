@@ -1,0 +1,445 @@
+package app.openhikes.widget
+
+import app.openhikes.core.location.RecordingWidgetSync
+import app.openhikes.core.location.TrailWalkWidgetSync
+import app.openhikes.core.model.EditedLine
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteBorder
+import app.openhikes.core.model.RouteBoundary
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteEdit
+import app.openhikes.core.model.RouteEditOutcome
+import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteHeightSamples
+import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.RouteStyleUpdate
+import app.openhikes.core.model.SharedRecordingSnapshot
+import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeRecordingController
+import app.openhikes.core.testing.android.FakeTrailWalkController
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
+import app.openhikes.core.testing.android.FakeWidgetUpdateDispatcher
+import com.google.common.truth.Truth.assertThat
+import java.time.Duration
+import java.time.Instant
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TrailWidgetSnapshotCoordinatorTest {
+    private val startInstant = Instant.ofEpochMilli(1_750_000_000_000L)
+
+    @Test
+    fun pinnedWidgetRefreshesWhenItsRouteChangesWhileAnotherHikeIsSelectedAndLibraryIdsAreUnchanged() = runTest {
+        val originalRouteA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.634, 12.864, elevationMeters = 610.0),
+            RouteCoordinate(47.638, 12.868, elevationMeters = 700.0)
+        )
+        val hikeA = sampleHike(id = "hike-a", title = "Thumsee Loop", tintHex = "#34C759FF", route = originalRouteA)
+        val hikeB = otherHike()
+        val harness = createHarness(listOf(hikeA, hikeB), StandardTestDispatcher(testScheduler), backgroundScope)
+        val initialPinned = SharedTrailSnapshot.fromHike(hikeA, updatedAtEpochMillis = harness.clock.nowEpochMillis())
+        harness.snapshotStore.savePinnedTrail(initialPinned)
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeB.id)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeB.id)
+        val updatesBeforeEdit = harness.updateDispatcher.trailWidgetUpdateCount
+
+        // Edit hike A's route while keeping its title, tint, and library membership {A, B} identical.
+        harness.clock.advanceBy(Duration.ofMinutes(5))
+        val editedRouteA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.636, 12.870, elevationMeters = 680.0),
+            RouteCoordinate(47.644, 12.880, elevationMeters = 920.0, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(47.650, 12.888, elevationMeters = 1_050.0)
+        )
+        assertThat(harness.repository.applyRouteEdit(hikeA.id, originalRouteA, editedLineFor(editedRouteA)))
+            .isInstanceOf(RouteEditOutcome.Saved::class.java)
+        runCurrent()
+
+        val expectedEdited = SharedTrailSnapshot.fromHike(
+            hike = hikeA.copy(route = editedRouteA, distanceMeters = RouteGeometry.routeLengthMeters(editedRouteA)),
+            updatedAtEpochMillis = harness.clock.nowEpochMillis()
+        )
+        val refreshedPinned = checkNotNull(harness.snapshotStore.loadPinnedTrail(hikeA.id))
+        assertThat(refreshedPinned).isEqualTo(expectedEdited)
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeB.id)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeEdit + 1)
+
+        // Reverting hike A's route edit while hike B stays selected also refreshes the pinned snapshot.
+        harness.clock.advanceBy(Duration.ofMinutes(2))
+        assertThat(harness.repository.revertRouteEdit(hikeA.id, editedRouteA))
+            .isInstanceOf(RouteEditOutcome.Saved::class.java)
+        runCurrent()
+
+        val revertedPinned = checkNotNull(harness.snapshotStore.loadPinnedTrail(hikeA.id))
+        assertThat(revertedPinned.hasSameTrailContent(initialPinned)).isTrue()
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeEdit + 2)
+    }
+
+    @Test
+    fun freshCoordinatorStartRefreshesStalePinnedSnapshotWhosePersistedRouteChanged() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val staleRouteA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.634, 12.864, elevationMeters = 600.0)
+        )
+        val persistedRouteA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.638, 12.872, elevationMeters = 740.0),
+            RouteCoordinate(47.646, 12.884, elevationMeters = 960.0)
+        )
+        val hikeAStale = sampleHike(id = "hike-a", title = "Thumsee Loop", tintHex = "#34C759FF", route = staleRouteA)
+        val hikeAPersisted = hikeAStale.copy(
+            route = persistedRouteA,
+            distanceMeters = RouteGeometry.routeLengthMeters(persistedRouteA)
+        )
+        val clock = TestClock(startInstant)
+        val snapshotStore = FakeWidgetSnapshotStore()
+        snapshotStore.savePinnedTrail(
+            SharedTrailSnapshot.fromHike(hikeAStale, updatedAtEpochMillis = clock.nowEpochMillis())
+        )
+        clock.advanceBy(Duration.ofHours(1))
+
+        val repository = FakeHikeRepository(listOf(hikeAPersisted, otherHike()))
+        val firstHarness = createHarness(
+            repository = repository,
+            snapshotStore = snapshotStore,
+            clock = clock,
+            dispatcher = dispatcher,
+            scope = backgroundScope
+        )
+        firstHarness.coordinator.start()
+        runCurrent()
+
+        val expectedPersisted = SharedTrailSnapshot.fromHike(
+            hike = hikeAPersisted,
+            updatedAtEpochMillis = clock.nowEpochMillis()
+        )
+        val refreshed = checkNotNull(snapshotStore.loadPinnedTrail(hikeAPersisted.id))
+        assertThat(refreshed).isEqualTo(expectedPersisted)
+        assertThat(firstHarness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(1)
+
+        // A second fresh coordinator start when the persisted pinned snapshot already matches is a no-op.
+        clock.advanceBy(Duration.ofMinutes(10))
+        val secondHarness = createHarness(
+            repository = repository,
+            snapshotStore = snapshotStore,
+            clock = clock,
+            dispatcher = dispatcher,
+            scope = backgroundScope
+        )
+        secondHarness.coordinator.start()
+        runCurrent()
+
+        assertThat(snapshotStore.loadPinnedTrail(hikeAPersisted.id)?.updatedAtEpochMillis)
+            .isEqualTo(refreshed.updatedAtEpochMillis)
+        assertThat(secondHarness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+    }
+
+    @Test
+    fun pinnedWidgetRefreshesOnElevationFillRenameAndTintChangeWhileAnotherHikeIsSelected() = runTest {
+        val flatRouteA = listOf(
+            RouteCoordinate(47.630, 12.860),
+            RouteCoordinate(47.635, 12.865),
+            RouteCoordinate(47.640, 12.870)
+        )
+        val hikeA = sampleHike(id = "hike-a", title = "Thumsee Loop", tintHex = "#34C759FF", route = flatRouteA)
+        val hikeB = otherHike()
+        val harness = createHarness(listOf(hikeA, hikeB), StandardTestDispatcher(testScheduler), backgroundScope)
+        harness.snapshotStore.savePinnedTrail(
+            SharedTrailSnapshot.fromHike(hikeA, updatedAtEpochMillis = harness.clock.nowEpochMillis())
+        )
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeB.id)
+        runCurrent()
+        val baselineUpdates = harness.updateDispatcher.trailWidgetUpdateCount
+
+        // 1. Elevation fill changes only elevations (title, tint, distance, lat/lon, and library IDs stay identical).
+        val samples = RouteHeightSamples(
+            routePointCount = flatRouteA.size,
+            indexes = listOf(0, 2),
+            coordinates = listOf(flatRouteA[0], flatRouteA[2]),
+            heights = listOf(520.0, 820.0),
+            routeRevision = TrailWalkRecord.routeRevision(flatRouteA)
+        )
+        assertThat(harness.repository.fillHikeElevation(hikeA.id, samples).getOrThrow()).isTrue()
+        runCurrent()
+        val afterElevation = checkNotNull(harness.snapshotStore.loadPinnedTrail(hikeA.id))
+        assertThat(afterElevation.elevationLowMeters).isWithin(1e-6).of(520.0)
+        assertThat(afterElevation.elevationHighMeters).isWithin(1e-6).of(820.0)
+        assertThat(afterElevation.elevationGainMeters).isGreaterThan(200.0)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(baselineUpdates + 1)
+
+        // 2. Rename and tint updates while hike B stays selected.
+        assertThat(harness.repository.renameHike(hikeA.id, "Morning Thumsee").isSuccess).isTrue()
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)?.title).isEqualTo("Morning Thumsee")
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(baselineUpdates + 2)
+
+        val style = RouteStyleUpdate("#D85A17FF", RouteBorder.NONE_HEX, 3.0, RouteLinePattern.SOLID)
+        assertThat(harness.repository.updateRouteStyle(hikeA.id, style).isSuccess).isTrue()
+        runCurrent()
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)?.tintHex).isEqualTo("#D85A17FF")
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(baselineUpdates + 3)
+
+        // 3. Non-widget metadata (adding a trail place) does not trigger a redundant pinned widget redraw.
+        val place = TrailPoint("place-1", hikeA.id, GeoCoordinate(47.635, 12.865), name = "Lookout")
+        assertThat(harness.repository.addPlace(hikeA.id, place).getOrThrow()).isTrue()
+        runCurrent()
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(baselineUpdates + 3)
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeB.id)
+    }
+
+    @Test
+    fun hikePinnedAfterCoordinatorStartTracksEditsAndPrunesOnDelete() = runTest {
+        val routeA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.634, 12.864, elevationMeters = 610.0)
+        )
+        val hikeA = sampleHike(id = "hike-a", title = "Thumsee Loop", tintHex = "#34C759FF", route = routeA)
+        val hikeB = otherHike()
+        val harness = createHarness(listOf(hikeA, hikeB), StandardTestDispatcher(testScheduler), backgroundScope)
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeB.id)
+        runCurrent()
+
+        // Pin hike A after startup (just like TrailWidgetConfigActivity does).
+        harness.snapshotStore.savePinnedTrail(
+            SharedTrailSnapshot.fromHike(hikeA, updatedAtEpochMillis = harness.clock.nowEpochMillis())
+        )
+        runCurrent()
+        val updatesBeforeEdit = harness.updateDispatcher.trailWidgetUpdateCount
+
+        val longerRouteA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.638, 12.872, elevationMeters = 780.0),
+            RouteCoordinate(47.648, 12.888, elevationMeters = 990.0)
+        )
+        assertThat(harness.repository.applyRouteEdit(hikeA.id, routeA, editedLineFor(longerRouteA)))
+            .isInstanceOf(RouteEditOutcome.Saved::class.java)
+        runCurrent()
+
+        val updatedPinned = checkNotNull(harness.snapshotStore.loadPinnedTrail(hikeA.id))
+        assertThat(updatedPinned.totalDistanceMeters)
+            .isWithin(1e-6)
+            .of(RouteGeometry.routeLengthMeters(longerRouteA))
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeEdit + 1)
+
+        // Deleting hike A prunes its pinned snapshot without affecting selected hike B.
+        assertThat(harness.repository.deleteHike(hikeA.id).isSuccess).isTrue()
+        runCurrent()
+
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)).isNull()
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeB.id)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeEdit + 2)
+    }
+
+    @Test
+    fun pinnedRouteRefreshDuringActiveRecordingPersistsSnapshotWhileSuppressingWidgetRedraw() = runTest {
+        val routeA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.634, 12.864, elevationMeters = 610.0)
+        )
+        val hikeA = sampleHike(id = "hike-a", title = "Thumsee Loop", tintHex = "#34C759FF", route = routeA)
+        val hikeB = otherHike()
+        val harness = createHarness(listOf(hikeA, hikeB), StandardTestDispatcher(testScheduler), backgroundScope)
+        val now = harness.clock.nowEpochMillis()
+        harness.snapshotStore.savePinnedTrail(SharedTrailSnapshot.fromHike(hikeA, updatedAtEpochMillis = now))
+        harness.snapshotStore.saveRecording(
+            SharedRecordingSnapshot(
+                sessionId = "rec-live",
+                startedAtEpochMillis = now,
+                distanceMeters = 500.0,
+                pointCount = 10,
+                polyline = listOf(GeoCoordinate(47.630, 12.860)),
+                updatedAtEpochMillis = now
+            )
+        )
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeB.id)
+        runCurrent()
+        harness.updateDispatcher.reset()
+
+        val editedRouteA = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.640, 12.875, elevationMeters = 840.0)
+        )
+        assertThat(harness.repository.applyRouteEdit(hikeA.id, routeA, editedLineFor(editedRouteA)))
+            .isInstanceOf(RouteEditOutcome.Saved::class.java)
+        runCurrent()
+
+        val refreshed = checkNotNull(harness.snapshotStore.loadPinnedTrail(hikeA.id))
+        assertThat(refreshed.totalDistanceMeters).isWithin(1e-6).of(RouteGeometry.routeLengthMeters(editedRouteA))
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(0)
+        assertThat(harness.updateDispatcher.suppressedTrailUpdateCount).isEqualTo(1)
+    }
+
+    @Test
+    fun pinnedHikeContinuesRefreshingAcrossSelectionHandoffsBetweenPinnedAndOtherHike() = runTest {
+        val routeV1 = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.634, 12.864, elevationMeters = 610.0)
+        )
+        val hikeA = sampleHike(id = "hike-a", title = "Thumsee Loop", tintHex = "#34C759FF", route = routeV1)
+        val hikeB = otherHike()
+        val harness = createHarness(listOf(hikeA, hikeB), StandardTestDispatcher(testScheduler), backgroundScope)
+        harness.snapshotStore.savePinnedTrail(
+            SharedTrailSnapshot.fromHike(hikeA, updatedAtEpochMillis = harness.clock.nowEpochMillis())
+        )
+        harness.coordinator.start()
+        harness.coordinator.onHikeSelected(hikeA.id)
+        runCurrent()
+
+        // Switch selection from pinned hike A to hike B, then edit A's route.
+        harness.coordinator.onHikeSelected(hikeB.id)
+        runCurrent()
+        val updatesBeforeAwayEdit = harness.updateDispatcher.trailWidgetUpdateCount
+
+        val routeV2 = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.638, 12.872, elevationMeters = 750.0)
+        )
+        assertThat(harness.repository.applyRouteEdit(hikeA.id, routeV1, editedLineFor(routeV2)))
+            .isInstanceOf(RouteEditOutcome.Saved::class.java)
+        runCurrent()
+
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)?.totalDistanceMeters)
+            .isWithin(1e-6)
+            .of(RouteGeometry.routeLengthMeters(routeV2))
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.hikeId).isEqualTo(hikeB.id)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeAwayEdit + 1)
+
+        // Switch selection back to hike A and edit A again: both selected and pinned refresh with one redraw.
+        harness.coordinator.onHikeSelected(hikeA.id)
+        runCurrent()
+        val updatesBeforeSelectedEdit = harness.updateDispatcher.trailWidgetUpdateCount
+
+        val routeV3 = listOf(
+            RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+            RouteCoordinate(47.644, 12.882, elevationMeters = 910.0)
+        )
+        assertThat(harness.repository.applyRouteEdit(hikeA.id, routeV2, editedLineFor(routeV3)))
+            .isInstanceOf(RouteEditOutcome.Saved::class.java)
+        runCurrent()
+
+        val expectedLengthV3 = RouteGeometry.routeLengthMeters(routeV3)
+        assertThat(harness.snapshotStore.loadSelectedTrail()?.totalDistanceMeters).isWithin(1e-6).of(expectedLengthV3)
+        assertThat(harness.snapshotStore.loadPinnedTrail(hikeA.id)?.totalDistanceMeters)
+            .isWithin(1e-6)
+            .of(expectedLengthV3)
+        assertThat(harness.updateDispatcher.trailWidgetUpdateCount).isEqualTo(updatesBeforeSelectedEdit + 1)
+    }
+
+    private fun createHarness(
+        hikes: List<Hike>,
+        dispatcher: TestDispatcher,
+        scope: CoroutineScope
+    ): CoordinatorHarness = createHarness(
+        repository = FakeHikeRepository(hikes),
+        snapshotStore = FakeWidgetSnapshotStore(),
+        clock = TestClock(startInstant),
+        dispatcher = dispatcher,
+        scope = scope
+    )
+
+    private fun createHarness(
+        repository: FakeHikeRepository,
+        snapshotStore: FakeWidgetSnapshotStore,
+        clock: TestClock,
+        dispatcher: TestDispatcher,
+        scope: CoroutineScope
+    ): CoordinatorHarness {
+        val updateDispatcher = FakeWidgetUpdateDispatcher(snapshotStore)
+        val recordingSync = RecordingWidgetSync(
+            recordingController = FakeRecordingController(),
+            snapshotStore = snapshotStore,
+            updateDispatcher = updateDispatcher,
+            clock = clock,
+            defaultDispatcher = dispatcher,
+            applicationScope = scope
+        )
+        val walkSync = TrailWalkWidgetSync(
+            trailWalkController = FakeTrailWalkController(),
+            hikeRepository = repository,
+            snapshotStore = snapshotStore,
+            updateDispatcher = updateDispatcher,
+            clock = clock,
+            defaultDispatcher = dispatcher,
+            applicationScope = scope
+        )
+        val coordinator = TrailWidgetSnapshotCoordinator(
+            recordingWidgetSync = recordingSync,
+            trailWalkWidgetSync = walkSync,
+            hikeRepository = repository,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            snapshotStore = snapshotStore,
+            updateDispatcher = updateDispatcher,
+            clock = clock,
+            defaultDispatcher = dispatcher,
+            applicationScope = scope
+        )
+        return CoordinatorHarness(
+            repository = repository,
+            snapshotStore = snapshotStore,
+            updateDispatcher = updateDispatcher,
+            clock = clock,
+            coordinator = coordinator
+        )
+    }
+
+    private fun otherHike(): Hike = sampleHike(
+        id = "hike-b",
+        title = "Alpine Ridge",
+        tintHex = "#0A84FFFF",
+        route = listOf(
+            RouteCoordinate(47.700, 12.900, elevationMeters = 800.0),
+            RouteCoordinate(47.705, 12.906, elevationMeters = 920.0)
+        )
+    )
+
+    private fun sampleHike(id: String, title: String, tintHex: String, route: List<RouteCoordinate>): Hike = Hike(
+        id = HikeId(id),
+        title = title,
+        distanceMeters = RouteGeometry.routeLengthMeters(route),
+        dateEpochMillis = startInstant.toEpochMilli(),
+        tintHex = tintHex,
+        route = route
+    )
+
+    private fun editedLineFor(route: List<RouteCoordinate>): EditedLine = EditedLine(
+        route = route,
+        lengthMeters = RouteGeometry.routeLengthMeters(route),
+        removedMeters = 0.0,
+        removedSeconds = 0.0,
+        revision = TrailWalkRecord.routeRevision(route),
+        start = EditedLine.ClockEnd.Unchanged,
+        end = EditedLine.ClockEnd.Unchanged,
+        cuts = EditedLine.Cuts(range = null),
+        steps = emptyList(),
+        notOnFoot = RouteEdit.NotOnFoot(isChecked = true)
+    )
+
+    private data class CoordinatorHarness(
+        val repository: FakeHikeRepository,
+        val snapshotStore: FakeWidgetSnapshotStore,
+        val updateDispatcher: FakeWidgetUpdateDispatcher,
+        val clock: TestClock,
+        val coordinator: TrailWidgetSnapshotCoordinator
+    )
+}

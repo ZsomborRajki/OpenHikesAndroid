@@ -19,8 +19,15 @@ import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.RouteEdit
+import app.openhikes.core.model.RouteEditOutcome
+import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.SharedTrailSnapshot
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -98,6 +105,7 @@ class TrailWidgetJourneyTest {
         trailWalkController.endWalk()
         recordingController.discard()
         widgetSnapshotStore.clearSelectedTrail()
+        widgetSnapshotStore.prunePinnedTrails(emptySet())
         widgetSnapshotStore.clearRecording()
         widgetSnapshotStore.clearWeather()
         journalDir.deleteRecursively()
@@ -249,6 +257,80 @@ class TrailWidgetJourneyTest {
             assertThat(pinned?.polyline).isNotEmpty()
         }
     }
+
+    @Test
+    fun pinnedTrailSnapshotRefreshesWhenItsSavedRouteChangesWhileAnotherHikeIsSelected() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
+            val routeA = listOf(
+                RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+                RouteCoordinate(47.634, 12.864, elevationMeters = 610.0)
+            )
+            val routeB = listOf(
+                RouteCoordinate(47.700, 12.900, elevationMeters = 800.0),
+                RouteCoordinate(47.706, 12.908, elevationMeters = 940.0)
+            )
+            val (hikeA, hikeB) = runBlocking {
+                val savedA = saveDrawnHike("Pinned Meadow Trail", routeA, clock.nowEpochMillis())
+                val savedB = saveDrawnHike("Selected Ridge Trail", routeB, clock.nowEpochMillis() + 1_000L)
+                widgetSnapshotStore.savePinnedTrail(
+                    SharedTrailSnapshot.fromHike(savedA, updatedAtEpochMillis = clock.nowEpochMillis())
+                )
+                savedA to savedB
+            }
+
+            val deepLinkB = Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).apply {
+                putExtra(EXTRA_WIDGET_DEEP_LINK, TrailWidgetDeepLink.hikeUri(hikeB.id))
+            }
+            scenario.onActivity { activity -> activity.deliverNewIntent(deepLinkB) }
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+                runBlocking { widgetSnapshotStore.loadSelectedTrail()?.hikeId == hikeB.id }
+            }
+
+            // Edit hike A's route in Room while hike B is selected and title, tint, and library IDs stay unchanged.
+            val editedRouteA = listOf(
+                RouteCoordinate(47.630, 12.860, elevationMeters = 520.0),
+                RouteCoordinate(47.638, 12.874, elevationMeters = 780.0),
+                RouteCoordinate(47.646, 12.888, elevationMeters = 960.0)
+            )
+            val editedLine = editedLineFor(editedRouteA)
+            val outcome = runBlocking { hikeRepository.applyRouteEdit(hikeA.id, routeA, editedLine) }
+            assertThat(outcome).isInstanceOf(RouteEditOutcome.Saved::class.java)
+
+            val expectedSnapshot = SharedTrailSnapshot.fromHike(
+                hike = hikeA.copy(route = editedRouteA, distanceMeters = editedLine.lengthMeters),
+                updatedAtEpochMillis = clock.nowEpochMillis()
+            )
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+                runBlocking {
+                    widgetSnapshotStore.loadPinnedTrail(hikeA.id)?.polyline == expectedSnapshot.polyline
+                }
+            }
+            val refreshedPinned = checkNotNull(runBlocking { widgetSnapshotStore.loadPinnedTrail(hikeA.id) })
+            assertThat(refreshedPinned.hasSameTrailContent(expectedSnapshot)).isTrue()
+            assertThat(runBlocking { widgetSnapshotStore.loadSelectedTrail()?.hikeId }).isEqualTo(hikeB.id)
+        }
+    }
+
+    private suspend fun saveDrawnHike(title: String, route: List<RouteCoordinate>, madeOnEpochMillis: Long) =
+        hikeRepository.saveDrawnTrail(
+            title = title,
+            distanceMeters = RouteGeometry.routeLengthMeters(route),
+            route = route,
+            madeOnEpochMillis = madeOnEpochMillis
+        ).getOrThrow()
+
+    private fun editedLineFor(route: List<RouteCoordinate>): EditedLine = EditedLine(
+        route = route,
+        lengthMeters = RouteGeometry.routeLengthMeters(route),
+        removedMeters = 0.0,
+        removedSeconds = 0.0,
+        revision = TrailWalkRecord.routeRevision(route),
+        start = EditedLine.ClockEnd.Unchanged,
+        end = EditedLine.ClockEnd.Unchanged,
+        cuts = EditedLine.Cuts(range = null),
+        steps = emptyList(),
+        notOnFoot = RouteEdit.NotOnFoot(isChecked = true)
+    )
 
     private fun launchQuickSettingsTrampoline(command: QuickSettingsCommand) {
         val trampolineIntent = QuickSettingsCommandActivity.createIntent(
