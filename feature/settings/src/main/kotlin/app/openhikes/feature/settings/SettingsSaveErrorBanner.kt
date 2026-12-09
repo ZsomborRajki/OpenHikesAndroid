@@ -1,5 +1,6 @@
 package app.openhikes.feature.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,6 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -27,7 +29,12 @@ private val ErrorBannerVerticalPadding = 12.dp
 private val ErrorBannerTouchTargetMinSize = 48.dp
 
 @Composable
-internal fun SettingsSaveErrorBanner(onRetry: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SettingsSaveErrorBanner(
+    saveError: SettingsSaveError,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(ErrorBannerCornerRadius),
@@ -43,7 +50,7 @@ internal fun SettingsSaveErrorBanner(onRetry: () -> Unit, onDismiss: () -> Unit,
             )
         ) {
             Text(
-                text = stringResource(R.string.settings_save_error_message),
+                text = saveErrorMessage(saveError),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
@@ -74,4 +81,33 @@ internal fun SettingsSaveErrorBanner(onRetry: () -> Unit, onDismiss: () -> Unit,
             }
         }
     }
+}
+
+@Composable
+private fun saveErrorMessage(saveError: SettingsSaveError): String {
+    val failedPreferences = saveError.failedPreferences
+    val singlePreference = failedPreferences.singleOrNull()
+    return when {
+        failedPreferences.isEmpty() -> stringResource(R.string.settings_save_error_message)
+        singlePreference != null -> stringResource(
+            R.string.settings_save_error_single_message,
+            stringResource(singlePreference.titleResId())
+        )
+        else -> pluralStringResource(
+            R.plurals.settings_save_error_multiple_message,
+            failedPreferences.size,
+            failedPreferences.size
+        )
+    }
+}
+
+@StringRes
+private fun SettingsPreference.titleResId(): Int = when (this) {
+    SettingsPreference.DISTANCE_UNIT -> R.string.settings_section_units
+    SettingsPreference.AUTO_PAUSE -> R.string.settings_auto_pause_title
+    SettingsPreference.HIKE_REMINDERS -> R.string.settings_hike_reminders_title
+    SettingsPreference.LIVE_UPDATES -> R.string.settings_live_updates_title
+    SettingsPreference.KEEP_SCREEN_AWAKE -> R.string.settings_keep_screen_awake_title
+    SettingsPreference.AUTO_SAVE_TILES -> R.string.settings_auto_save_tiles_title
+    SettingsPreference.SAVE_PHOTOS_TO_LIBRARY -> R.string.settings_save_photos_title
 }

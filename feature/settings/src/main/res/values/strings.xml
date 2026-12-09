@@ -38,6 +38,11 @@
     <string name="settings_about_footer">Share feedback or report an issue on GitHub. Please include the version above.</string>
 
     <string name="settings_save_error_message">Couldn’t save setting. Check available storage and try again.</string>
+    <string name="settings_save_error_single_message">Couldn’t save “%1$s”. Check available storage and try again.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Couldn’t save %1$d setting. Check available storage and try again.</item>
+        <item quantity="other">Couldn’t save %1$d settings. Check available storage and try again.</item>
+    </plurals>
     <string name="settings_save_error_retry">Retry</string>
     <string name="settings_save_error_dismiss">Dismiss</string>
 </resources>

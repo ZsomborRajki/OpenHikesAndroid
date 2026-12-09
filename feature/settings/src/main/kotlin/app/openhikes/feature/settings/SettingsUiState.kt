@@ -4,10 +4,24 @@ import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.UserSettings
 
 /**
- * Recoverable settings persistence failure shown in [SettingsScreen] until retried or dismissed.
+ * Identifies an individual user preference persisted from [SettingsScreen].
+ */
+enum class SettingsPreference {
+    DISTANCE_UNIT,
+    AUTO_PAUSE,
+    HIKE_REMINDERS,
+    LIVE_UPDATES,
+    KEEP_SCREEN_AWAKE,
+    AUTO_SAVE_TILES,
+    SAVE_PHOTOS_TO_LIBRARY
+}
+
+/**
+ * Recoverable settings persistence failure shown in [SettingsScreen] until retried, superseded,
+ * or dismissed.
  */
 @Immutable
-data class SettingsSaveError(val id: Long)
+data class SettingsSaveError(val id: Long, val failedPreferences: Set<SettingsPreference> = emptySet())
 
 /**
  * Immutable UI state rendered by [SettingsScreen].
