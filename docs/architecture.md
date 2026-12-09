@@ -45,19 +45,32 @@ OpenHikesAndroid/
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
 │                                #   & Compose UI helpers (depends on :core:testing)
 └── feature/
-    ├── map/                     # Map controls, map modes sheet, hiking-routes toggle
-    ├── hikes/                   # Library sheet list, search, hike detail, rename/
-    │                            #   delete, stats/elevation, route style, GPX import
-    ├── recording/               # Active recording card/screen, pause/resume/stop/
-    │                            #   discard flows, auto-pause UI
-    ├── offlinemaps/             # Country/region catalog, Extra Detail toggle,
-    │                            #   download state & storage management
-    └── settings/                # App settings, units, auto-save, About
+    ├── community/               # Community trail browse/search, trail preview &
+    │                            #   import, Wikimedia Commons area photos & viewer
+    ├── hikes/                   # Hike library (list, sort, search, GPX import),
+    │                            #   hike detail (stats, rename/delete, walk
+    │                            #   controls, export), route style, library totals
+    ├── map/                     # Map Modes sheet (styles, hiking-routes toggle),
+    │                            #   map search results pane, searched-place sheet
+    ├── offlinemaps/             # Country/region catalog, Extra Detail & Elevation
+    │                            #   Data toggles, download & storage management
+    ├── photos/                  # Full-screen hike photo viewer, device-library
+    │                            #   photo discovery & import
+    ├── places/                  # Trail place detail & creator, Places Around
+    │                            #   Trail, Places Nearby, recording place picker
+    ├── recording/               # Live hike recording screen, pause/resume/stop/
+    │                            #   discard flows, auto-pause UI, live places/photos
+    ├── routeedit/               # Route trimmer chart, stretch edits (snap/reverse/
+    │                            #   loop/revert), trail-matching review checks
+    ├── settings/                # App settings (units, recording & Live Updates,
+    │                            #   offline/photo storage, auto-save, About)
+    ├── trailmaker/              # Interactive trail planner (stop search & list,
+    │                            #   path-snapping routing, elevation/coloring, save)
+    ├── walks/                   # Finished walk summary, shareable walk photo card
+    │                            #   picker, editor & exporter
+    └── weather/                 # Floating map weather badge, hike & place forecast
+                                 #   detail (hourly, daily, wind, daylight, alerts)
 ```
-
-Additional `:feature:*` modules (e.g., `:feature:walks`, `:feature:trailmaker`,
-`:feature:routeedit`, `:feature:places`, `:feature:photos`, `:feature:community`)
-join only when their vertical slice begins — never add empty placeholder modules.
 
 ---
 
