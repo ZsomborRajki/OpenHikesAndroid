@@ -1,14 +1,22 @@
 package app.openhikes.feature.offlinemaps
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.offline.OfflineCountryManifestParser
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.InstalledCountryRecord
@@ -424,6 +432,162 @@ class OfflineMapsScreenTest {
         }
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL).assertIsOff()
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_ELEVATION_DATA).assertIsOff()
+    }
+
+    @Test
+    fun rendersCatalogRefreshFailureAlongsideInstalledAndCachedRowsAndRecoversAfterRetry() {
+        val slovenia = seededCountries.first { it.id == "SI" }
+        val sloveniaUpdated = slovenia.copy(build = "20261201")
+        val austria = seededCountries.first { it.id == "AT" }
+        val germany = seededCountries.first { it.id == "DE" }
+        val installed = mapOf("SI" to InstalledCountryRecord(slovenia, installedAtEpochMillis = 1_000L))
+        var uiState by mutableStateOf(
+            buildCatalogState(OfflineListPhase.FAILED, offered = listOf(slovenia, austria), installed = installed)
+        )
+        val recoveredUiState = buildCatalogState(
+            OfflineListPhase.LOADED,
+            offered = listOf(sloveniaUpdated, austria, germany),
+            installed = installed
+        )
+        val clickedActions = mutableListOf<String>()
+
+        setOfflineMapsContent(
+            uiStateProvider = { uiState },
+            onSelectCountry = { clickedActions.add("select:$it") },
+            onDelete = { clickedActions.add("delete:$it") },
+            onRefresh = {
+                clickedActions.add("refresh")
+                uiState = recoveredUiState
+            }
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_LOAD_ERROR).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE).assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn’t Refresh Countries").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "New countries and updates may be missing. Check your connection and try again."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN)
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals("Try again to refresh countries")
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
+        composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryDelete("SI")).assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")
+        composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("catalog-refresh-failure")
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
+        composeRule.onNodeWithText("Update available", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-DE")
+        composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("DE")).assertIsDisplayed()
+
+        assertThat(clickedActions).containsExactly("select:SI", "delete:SI", "refresh").inOrder()
+    }
+
+    @Test
+    fun rendersCatalogRefreshFailureWhileSearchingCachedCountries() {
+        val slovenia = seededCountries.first { it.id == "SI" }
+        val baseState = buildCatalogState(
+            listPhase = OfflineListPhase.FAILED,
+            offered = emptyList(),
+            installed = mapOf("SI" to InstalledCountryRecord(slovenia, installedAtEpochMillis = 1_000L))
+        ).copy(searchQuery = "Atlantis", searchResults = emptyList())
+        var retried = false
+
+        setOfflineMapsContent(uiStateProvider = { baseState }, onRefresh = { retried = true })
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_EMPTY_SEARCH).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
+        assertThat(retried).isTrue()
+    }
+
+    @Test
+    fun keepsRefreshBannerVisibleAndDisablesRetryButtonWhileRetrying() {
+        val slovenia = seededCountries.first { it.id == "SI" }
+        val retryingState = buildCatalogState(
+            listPhase = OfflineListPhase.LOADING,
+            offered = emptyList(),
+            installed = mapOf("SI" to InstalledCountryRecord(slovenia, installedAtEpochMillis = 1_000L))
+        ).copy(isRetryingCatalogRefresh = true)
+
+        setOfflineMapsContent(uiStateProvider = { retryingState })
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN)
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertContentDescriptionEquals("Refreshing countries")
+        composeRule.onNodeWithText("Refreshing…").assertIsDisplayed()
+    }
+
+    private fun setOfflineMapsContent(
+        uiStateProvider: () -> OfflineMapsUiState,
+        onSelectCountry: (String) -> Unit = {},
+        onDelete: (String) -> Unit = {},
+        onRefresh: () -> Unit = {}
+    ) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                OfflineMapsScreen(
+                    uiState = uiStateProvider(),
+                    onBack = {},
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSortChange = {},
+                    onToggleGroup = {},
+                    onSelectCountry = onSelectCountry,
+                    onSetIncludesDetail = {},
+                    onSetIncludesElevation = {},
+                    onUseOpenHikesMap = {},
+                    onDownload = {},
+                    onRetry = {},
+                    onRepair = {},
+                    onCancel = {},
+                    onDelete = onDelete,
+                    onExtend = {},
+                    onTrim = {},
+                    onRefresh = onRefresh
+                )
+            }
+        }
+    }
+
+    private fun buildCatalogState(
+        listPhase: OfflineListPhase,
+        offered: List<OfflineCountry>,
+        installed: Map<String, InstalledCountryRecord>
+    ): OfflineMapsUiState {
+        val repoState = OfflineCountriesState(
+            isPrepared = true,
+            listPhase = listPhase,
+            offered = offered,
+            installed = installed
+        )
+        val directory = OfflineCountryDirectoryBuilder.build(
+            state = repoState,
+            sort = OfflineCountrySort.NAME,
+            locale = Locale.US
+        )
+        return OfflineMapsUiState(
+            isAvailable = true,
+            isPrepared = true,
+            listPhase = listPhase,
+            sort = OfflineCountrySort.NAME,
+            availableSorts = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
+            unfinished = directory.unfinished,
+            downloaded = directory.downloaded,
+            sections = directory.sections,
+            installed = repoState.installed
+        )
     }
 
     private fun withElevation(country: OfflineCountry, bytes: Long): OfflineCountry = country.copy(

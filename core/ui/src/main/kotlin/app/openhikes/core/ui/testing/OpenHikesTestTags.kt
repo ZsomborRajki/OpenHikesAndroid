@@ -185,6 +185,7 @@ object OpenHikesTestTags {
     const val OFFLINE_MAPS_USE_OPENHIKES_MAP = "offline-maps-use-openhikes-map"
     const val OFFLINE_MAPS_EMPTY_SEARCH = "offline-maps-empty-search"
     const val OFFLINE_MAPS_LOAD_ERROR = "offline-maps-load-error"
+    const val OFFLINE_MAPS_REFRESH_FAILURE = "offline-maps-refresh-failure"
     const val OFFLINE_MAPS_TRY_AGAIN = "offline-maps-try-again"
     const val OFFLINE_MAPS_UNAVAILABLE = "offline-maps-unavailable"
     const val OFFLINE_COUNTRY_BUTTON = "offline-country-button"

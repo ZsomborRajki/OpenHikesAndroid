@@ -56,6 +56,20 @@ fun OfflineMapsLoadErrorLightPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Offline Maps Refresh Error Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun OfflineMapsRefreshErrorLightPreview() {
+    OfflineMapsPreviewHost(darkTheme = false, uiState = sampleRefreshErrorUiState())
+}
+
+@PreviewTest
+@Preview(name = "Offline Maps Refresh Error Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun OfflineMapsRefreshErrorDarkPreview() {
+    OfflineMapsPreviewHost(darkTheme = true, uiState = sampleRefreshErrorUiState())
+}
+
+@PreviewTest
 @Preview(name = "Offline Maps Large Font 200", showBackground = true, widthDp = 411, heightDp = 891, fontScale = 2.0f)
 @Composable
 fun OfflineMapsLargeFontPreview() {
@@ -209,6 +223,39 @@ private fun sampleOffersUiState(): OfflineMapsUiState {
         installed = state.installed,
         additions = mapOf("SI" to requireNotNull(state.addition("SI"))),
         removals = mapOf("SI" to requireNotNull(state.removal("SI")))
+    )
+}
+
+private fun sampleRefreshErrorUiState(): OfflineMapsUiState {
+    val countries = sampleCountries()
+    val slovenia = countries[3]
+    val state = OfflineCountriesState(
+        isPrepared = true,
+        listPhase = OfflineListPhase.FAILED,
+        offered = listOf(countries[0], slovenia),
+        installed = mapOf(
+            "SI" to InstalledCountryRecord(
+                country = slovenia,
+                installedAtEpochMillis = 1_000L,
+                hasDetail = true,
+                hasElevation = true
+            )
+        ),
+        includesDetail = true,
+        includesElevation = true
+    )
+    val dir = OfflineCountryDirectoryBuilder.build(state, OfflineCountrySort.NAME, locale = Locale.US)
+    return OfflineMapsUiState(
+        isAvailable = true,
+        isPrepared = true,
+        listPhase = OfflineListPhase.FAILED,
+        sort = OfflineCountrySort.NAME,
+        availableSorts = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
+        includesDetail = true,
+        includesElevation = true,
+        downloaded = dir.downloaded,
+        sections = dir.sections,
+        installed = state.installed
     )
 }
 

@@ -19,9 +19,12 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -51,6 +54,12 @@ class OfflineMapsJourneyTest {
 
     @Inject
     lateinit var trailMapRenderer: TrailMapRenderer
+
+    @Inject
+    lateinit var offlineCountryRepository: OfflineCountryRepository
+
+    @Inject
+    lateinit var launchConfigHolder: LaunchConfigHolder
 
     @Before
     fun setUp() {
@@ -273,6 +282,45 @@ class OfflineMapsJourneyTest {
             )
             composeRule.onNodeWithText("Couldn’t Load Countries").assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun downloadedCountryWithRefusedRefreshShowsRetryAndRecoversWhenRestored() {
+        ActivityScenario.launch<MainActivity>(seededIntent(scenario = "downloaded")).use { _ ->
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                "SI" in offlineCountryRepository.state.value.installed
+            }
+
+            // Simulate the manifest host becoming unreachable before opening Offline Maps.
+            launchConfigHolder.mergeWith { it.copy(offlineCountriesScenarioName = "refused") }
+            openOfflineMapsFromToolbar()
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE),
+                timeoutMillis = 5_000
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_LOAD_ERROR).assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsDisplayed()
+
+            // Installed Slovenia remains visible and selectable while catalog refresh is failed.
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
+            composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsDisplayed().performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsSelected()
+
+            // Restore connectivity and retry directly from the open Offline Maps screen.
+            launchConfigHolder.mergeWith { it.copy(offlineCountriesScenarioName = "seeded") }
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN)
+                .performScrollToKey("catalog-refresh-failure")
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
+
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE),
+                timeoutMillis = 5_000
+            )
+            assertThat(offlineCountryRepository.state.value.listPhase).isEqualTo(OfflineListPhase.LOADED)
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")
+            composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsDisplayed()
         }
     }
 

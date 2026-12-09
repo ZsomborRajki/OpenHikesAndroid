@@ -41,6 +41,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 private val HorizontalPadding = 16.dp
 private val ItemSpacing = 10.dp
 private val ListBottomPadding = 24.dp
+private const val CATALOG_REFRESH_FAILURE_KEY = "catalog-refresh-failure"
 
 /**
  * Stateful Offline Maps route scoped to [overMap] via assisted Hilt ViewModel injection.
@@ -222,6 +223,7 @@ private fun OfflineMapsBody(
             onDelete = onDelete,
             onExtend = onExtend,
             onTrim = onTrim,
+            onRefresh = onRefresh,
             modifier = modifier
         )
     }
@@ -242,6 +244,7 @@ private fun OfflineCountriesLazyList(
     onDelete: (String) -> Unit,
     onExtend: (String) -> Unit,
     onTrim: (String) -> Unit,
+    onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -278,6 +281,14 @@ private fun OfflineCountriesLazyList(
         ),
         verticalArrangement = Arrangement.spacedBy(ItemSpacing)
     ) {
+        if (uiState.showCatalogRefreshFailure) {
+            item(key = CATALOG_REFRESH_FAILURE_KEY) {
+                OfflineMapsRefreshFailureBanner(
+                    isRetrying = uiState.isRetryingCatalogRefresh,
+                    onRetry = onRefresh
+                )
+            }
+        }
         if (uiState.isSearching) {
             addSearchItems(uiState = uiState, actions = actions)
         } else {
@@ -474,27 +485,32 @@ private fun SectionHeading(title: String) {
 }
 
 private fun findRevealIndex(uiState: OfflineMapsUiState, targetId: String): Int? {
-    val itemCountryIds = if (uiState.isSearching) {
-        uiState.searchResults.map { it.country.id }
-    } else {
-        flattenBrowseCountryIds(uiState)
+    val itemCountryIds = buildList {
+        if (uiState.showCatalogRefreshFailure) {
+            add(null)
+        }
+        if (uiState.isSearching) {
+            uiState.searchResults.forEach { add(it.country.id) }
+        } else {
+            appendBrowseCountryIds(uiState, this)
+        }
     }
     return itemCountryIds.indexOf(targetId).takeIf { it >= 0 }
 }
 
-private fun flattenBrowseCountryIds(uiState: OfflineMapsUiState): List<String?> = buildList {
-    add(null) // head
+private fun appendBrowseCountryIds(uiState: OfflineMapsUiState, out: MutableList<String?>) {
+    out.add(null) // head
     if (uiState.unfinished.isNotEmpty()) {
-        add(null)
-        uiState.unfinished.forEach { add(it.country.id) }
+        out.add(null)
+        uiState.unfinished.forEach { out.add(it.country.id) }
     }
     if (uiState.downloaded.isNotEmpty()) {
-        add(null)
-        uiState.downloaded.forEach { add(it.country.id) }
+        out.add(null)
+        uiState.downloaded.forEach { out.add(it.country.id) }
     }
     uiState.sections.forEach { section ->
-        add(null)
-        appendSectionCountryIds(section, uiState.expandedGroups, this)
+        out.add(null)
+        appendSectionCountryIds(section, uiState.expandedGroups, out)
     }
 }
 

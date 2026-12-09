@@ -18,6 +18,7 @@ data class OfflineMapsUiState(
     val isAvailable: Boolean = true,
     val isPrepared: Boolean = false,
     val listPhase: OfflineListPhase = OfflineListPhase.IDLE,
+    val isRetryingCatalogRefresh: Boolean = false,
     val sort: OfflineCountrySort = OfflineCountrySort.NAME,
     val availableSorts: List<OfflineCountrySort> = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
     val searchQuery: String = "",
@@ -45,4 +46,13 @@ data class OfflineMapsUiState(
 
     val hasAnyEntries: Boolean
         get() = unfinished.isNotEmpty() || downloaded.isNotEmpty() || sections.isNotEmpty()
+
+    val showCatalogRefreshFailure: Boolean
+        get() = isAvailable &&
+            isPrepared &&
+            hasAnyEntries &&
+            (
+                listPhase == OfflineListPhase.FAILED ||
+                    (isRetryingCatalogRefresh && listPhase == OfflineListPhase.LOADING)
+                )
 }

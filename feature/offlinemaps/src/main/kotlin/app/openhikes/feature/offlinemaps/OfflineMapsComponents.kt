@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -40,8 +41,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -59,6 +62,11 @@ private val TouchTargetMinSize = 48.dp
 private val CardPadding = 16.dp
 private val IconSize = 22.dp
 private val GroupRowMinHeight = 56.dp
+private val BannerContentSpacing = 10.dp
+private val BannerTextSpacing = 4.dp
+private val BannerHeaderSpacing = 8.dp
+private val BannerProgressStrokeWidth = 2.dp
+private const val DISABLED_RETRY_CONTAINER_ALPHA = 0.72f
 
 @Composable
 internal fun OfflineMapsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -472,5 +480,96 @@ internal fun OfflineMapsStatusCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+internal fun OfflineMapsRefreshFailureBanner(isRetrying: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(CardCornerRadius),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(CardPadding),
+            verticalArrangement = Arrangement.spacedBy(BannerContentSpacing)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(BannerTextSpacing),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .testTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(BannerHeaderSpacing)
+                ) {
+                    Icon(
+                        painter = painterResource(OpenHikesIcons.WifiOff),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.size(IconSize)
+                    )
+                    Text(
+                        text = stringResource(R.string.offline_maps_refresh_error_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.offline_maps_refresh_error_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+            CatalogRefreshRetryButton(isRetrying = isRetrying, onRetry = onRetry)
+        }
+    }
+}
+
+@Composable
+private fun CatalogRefreshRetryButton(isRetrying: Boolean, onRetry: () -> Unit) {
+    val retryDescription = stringResource(
+        if (isRetrying) {
+            R.string.offline_maps_refreshing_description
+        } else {
+            R.string.offline_maps_refresh_retry_description
+        }
+    )
+    FilledTonalButton(
+        onClick = onRetry,
+        enabled = !isRetrying,
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            disabledContainerColor = MaterialTheme.colorScheme.surface.copy(
+                alpha = DISABLED_RETRY_CONTAINER_ALPHA
+            ),
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+        ),
+        modifier = Modifier
+            .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
+            .semantics { contentDescription = retryDescription }
+            .testTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN)
+    ) {
+        if (isRetrying) {
+            CircularProgressIndicator(
+                strokeWidth = BannerProgressStrokeWidth,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+        } else {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Refresh),
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+        }
+        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+        Text(
+            text = stringResource(
+                if (isRetrying) R.string.offline_maps_refreshing else R.string.offline_maps_try_again
+            )
+        )
     }
 }
