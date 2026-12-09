@@ -186,11 +186,46 @@ class LiveUpdateNotificationControllerTest {
         assertThat(actions).containsExactly("Pause")
     }
 
+    @Test
+    fun disablingLiveUpdatesOrUnavailablePromotionKeepsRegularOngoingNotificationWithMetrics() {
+        controller.onRecordingUpdate(
+            LiveUpdatePayload(
+                kind = LiveUpdateKind.RECORDING,
+                sessionId = "rec-promo-1",
+                title = "Ridge Loop",
+                runState = LiveUpdateRunState.RECORDING,
+                distanceMeters = 1_250.0,
+                elevationGainMeters = 140.0,
+                timerStartEpochMillis = clock.now().toEpochMilli()
+            )
+        )
+        val initial = poster.posted.last().second
+        assertThat(initial.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING)).isTrue()
+
+        controller.onPreferencesChanged(liveUpdatesEnabled = false, distanceUnit = DistanceUnit.METRIC)
+        val regularWhenOff = poster.posted.last().second
+        assertThat(poster.cancelCount).isEqualTo(0)
+        assertThat(regularWhenOff.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING)).isFalse()
+        assertThat(regularWhenOff.flags and Notification.FLAG_ONGOING_EVENT).isNotEqualTo(0)
+        assertThat(regularWhenOff.extras.getCharSequence(Notification.EXTRA_TEXT).toString()).contains("1.2 km")
+
+        poster.canPostPromoted = false
+        controller.onPreferencesChanged(liveUpdatesEnabled = true, distanceUnit = DistanceUnit.METRIC)
+        val regularWhenUnsupported = poster.posted.last().second
+        assertThat(poster.cancelCount).isEqualTo(0)
+        assertThat(regularWhenUnsupported.extras.getBoolean(NotificationCompat.EXTRA_REQUEST_PROMOTED_ONGOING))
+            .isFalse()
+        assertThat(regularWhenUnsupported.flags and Notification.FLAG_ONGOING_EVENT).isNotEqualTo(0)
+        assertThat(regularWhenUnsupported.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .contains("1.2 km")
+    }
+
     private class RecordingTestPoster : NotificationPoster {
         val posted = mutableListOf<Pair<Int, Notification>>()
         var cancelCount = 0
+        var canPostPromoted: Boolean = true
 
-        override fun canPostPromotedNotifications(): Boolean = true
+        override fun canPostPromotedNotifications(): Boolean = canPostPromoted
 
         override fun post(notificationId: Int, notification: Notification) {
             posted.add(notificationId to notification)
