@@ -1,8 +1,10 @@
 package app.openhikes.feature.settings
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -164,5 +166,47 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithText("Dismiss").performClick()
         assertThat(dismissed).isTrue()
+    }
+
+    @Test
+    fun liveUpdatesRowExplainsPromotionAndRegularOngoingNotification() {
+        var liveUpdatesChanged: Boolean? = null
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SettingsScreen(
+                    uiState = SettingsUiState(
+                        settings = UserSettings(liveUpdatesEnabled = true),
+                        appVersion = "0.1.0 (1)",
+                        isLoaded = true
+                    ),
+                    onClose = {},
+                    onDistanceUnitChange = {},
+                    onAutoPauseChange = {},
+                    onHikeRemindersChange = {},
+                    onLiveUpdatesChange = { liveUpdatesChanged = it },
+                    onKeepScreenAwakeChange = {},
+                    onAutoSaveTilesChange = {},
+                    onSavePhotosToLibraryChange = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIVE_UPDATES_TOGGLE)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsOn()
+            .assert(hasText("Live Updates"))
+            .assert(
+                hasText(
+                    "Asks Android 16+ to promote your hike notification to the status bar and lock screen " +
+                        "while recording or following. When turned off or unavailable, a regular ongoing " +
+                        "notification still shows distance, time, and progress."
+                )
+            )
+            .performClick()
+
+        assertThat(liveUpdatesChanged).isFalse()
     }
 }
