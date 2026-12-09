@@ -247,6 +247,7 @@ private fun WeatherDetailBody(
             uiState = uiState,
             clock = clock,
             palette = palette,
+            onRetry = onRetry,
             onOpenUrl = onOpenUrl
         )
         uiState.badgeState is WeatherBadgeState.Loading -> {
@@ -273,6 +274,7 @@ private fun WeatherReadingPanels(
     uiState: WeatherDetailUiState,
     clock: WeatherForecastClock,
     palette: WeatherSkyPalette,
+    onRetry: () -> Unit,
     onOpenUrl: (String) -> Unit
 ) {
     val nowEpochMillis = uiState.nowEpochMillis
@@ -295,6 +297,15 @@ private fun WeatherReadingPanels(
         distanceUnit = distanceUnit,
         palette = palette
     )
+    if (uiState.showRefreshNotice) {
+        WeatherRefreshNoticeCard(
+            snapshot = snapshot,
+            nowEpochMillis = nowEpochMillis,
+            refreshStatus = uiState.refreshStatus,
+            palette = palette,
+            onRetry = onRetry
+        )
+    }
     WeatherForecastPanels(
         snapshot = snapshot,
         upcomingHours = upcomingHours,

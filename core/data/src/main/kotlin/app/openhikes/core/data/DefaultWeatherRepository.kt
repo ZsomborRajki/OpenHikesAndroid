@@ -5,6 +5,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
@@ -16,6 +17,7 @@ import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherPlaceNameSource
 import app.openhikes.core.model.WeatherPollingPolicy
 import app.openhikes.core.model.WeatherReadingSource
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherRequestReason
 import app.openhikes.core.model.WeatherRequestState
 import app.openhikes.core.model.WeatherSnapshot
@@ -106,6 +108,7 @@ class DefaultWeatherRepository internal constructor(
     private val pendingWidgetStates = Channel<WeatherBadgeState>(Channel.CONFLATED)
 
     private val badgeStateFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
+    private val refreshStatusFlow = MutableStateFlow(WeatherRefreshStatus.IDLE)
     private val resolvedCityNameFlow = MutableStateFlow<String?>(null)
     private val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
 
@@ -127,6 +130,7 @@ class DefaultWeatherRepository internal constructor(
     private var placesSnapshot: Map<String, KnownPlace> = emptyMap()
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
+    override val refreshStatus: StateFlow<WeatherRefreshStatus> = refreshStatusFlow.asStateFlow()
     override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
     override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
 
@@ -220,9 +224,11 @@ class DefaultWeatherRepository internal constructor(
         done.await()
     }
 
-    override fun placeForecast(place: WeatherSubject.Place): Flow<WeatherBadgeState> = flow {
+    override fun placeForecast(place: WeatherSubject.Place): Flow<PlaceForecastState> = flow {
         val cached = cacheSnapshot.lastOrNull { it.subject.key == place.key }
-        emit(cached?.let { WeatherBadgeState.Reading(it.snapshot, place) } ?: WeatherBadgeState.Loading(place))
+        val initialBadgeState = cached?.let { WeatherBadgeState.Reading(it.snapshot, place) }
+            ?: WeatherBadgeState.Loading(place)
+        emit(PlaceForecastState(badgeState = initialBadgeState, refreshStatus = WeatherRefreshStatus.REFRESHING))
         val result = try {
             Result.success(readingSource.fetchReading(place.coordinate))
         } catch (cancelled: CancellationException) {
@@ -234,8 +240,25 @@ class DefaultWeatherRepository internal constructor(
         // the place is already what the badge shows.
         start()
         commands.trySend(WeatherCommand.Answered(place, result))
-        result.onSuccess { snapshot -> emit(WeatherBadgeState.Reading(snapshot, place)) }
-        if (result.isFailure && cached == null) emit(WeatherBadgeState.Unavailable(place))
+        result.fold(
+            onSuccess = { snapshot ->
+                emit(
+                    PlaceForecastState(
+                        badgeState = WeatherBadgeState.Reading(snapshot, place),
+                        refreshStatus = WeatherRefreshStatus.IDLE
+                    )
+                )
+            },
+            onFailure = { _ ->
+                emit(
+                    PlaceForecastState(
+                        badgeState = cached?.let { reading -> WeatherBadgeState.Reading(reading.snapshot, place) }
+                            ?: WeatherBadgeState.Unavailable(place),
+                        refreshStatus = WeatherRefreshStatus.FAILED
+                    )
+                )
+            }
+        )
     }
 
     override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? {
@@ -371,6 +394,7 @@ class DefaultWeatherRepository internal constructor(
             if (focusState.isPinnedToHiker) {
                 publish(WeatherBadgeState.Idle)
             }
+            syncRefreshStatus()
             dueJob?.cancel()
             dueJob = null
             return
@@ -388,6 +412,7 @@ class DefaultWeatherRepository internal constructor(
         if (willRequest) {
             launchFetch(subject, loopScope)
         }
+        syncRefreshStatus()
         announceStandingAlerts(loopScope)
         rearmDueTimer(loopScope)
     }
@@ -442,8 +467,19 @@ class DefaultWeatherRepository internal constructor(
                 }
             }
         }
+        syncRefreshStatus()
         announceStandingAlerts(loopScope)
         rearmDueTimer(loopScope)
+    }
+
+    private fun syncRefreshStatus() {
+        val key = focusState.subject?.key
+        refreshStatusFlow.value = when {
+            key == null -> WeatherRefreshStatus.IDLE
+            key in askingKeys -> WeatherRefreshStatus.REFRESHING
+            requestState.hasPendingFailure(key) -> WeatherRefreshStatus.FAILED
+            else -> WeatherRefreshStatus.IDLE
+        }
     }
 
     private fun handleResolvePlace(completion: CompletableDeferred<Unit>, loopScope: CoroutineScope) {

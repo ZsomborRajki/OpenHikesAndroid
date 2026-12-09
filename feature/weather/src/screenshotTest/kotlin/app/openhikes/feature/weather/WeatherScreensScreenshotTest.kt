@@ -24,6 +24,7 @@ import app.openhikes.core.model.WeatherDaySummary
 import app.openhikes.core.model.WeatherHourSummary
 import app.openhikes.core.model.WeatherHourlyPolicy
 import app.openhikes.core.model.WeatherIcon
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.model.WeatherUvCategory
@@ -159,6 +160,31 @@ fun WeatherDetailStormNightAlertsImperialPreview() {
                 forecastTimeZoneId = PREVIEW_ZONE,
                 distanceUnit = DistanceUnit.IMPERIAL,
                 nowEpochMillis = PREVIEW_NOW_MILLIS
+            ),
+            onClose = {},
+            onRetry = {},
+            onOpenUrl = {},
+            locale = Locale.US,
+            readerZoneId = ZoneId.of(PREVIEW_ZONE)
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "Weather Detail Stale Refresh Failed", showBackground = true, widthDp = 411, heightDp = 900)
+@Composable
+fun WeatherDetailStaleRefreshFailedPreview() {
+    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+        WeatherDetailScreen(
+            uiState = WeatherDetailUiState(
+                badgeState = WeatherBadgeState.Reading(
+                    previewSnapshot(capturedAtMillis = PREVIEW_NOW_MILLIS - 45L * 60L * 1_000L),
+                    WeatherSubject.Place(PREVIEW_COORD, "Budapest")
+                ),
+                forecastTimeZoneId = PREVIEW_ZONE,
+                distanceUnit = DistanceUnit.METRIC,
+                nowEpochMillis = PREVIEW_NOW_MILLIS,
+                refreshStatus = WeatherRefreshStatus.FAILED
             ),
             onClose = {},
             onRetry = {},

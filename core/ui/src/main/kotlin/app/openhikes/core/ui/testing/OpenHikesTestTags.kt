@@ -425,6 +425,7 @@ object OpenHikesTestTags {
     const val WEATHER_DETAIL_CONDITIONS = "weather-detail-conditions"
     const val WEATHER_DETAIL_UNAVAILABLE = "weather-detail-unavailable"
     const val WEATHER_DETAIL_RETRY = "weather-detail-retry"
+    const val WEATHER_DETAIL_REFRESH_STATUS = "weather-detail-refresh-status"
     const val WEATHER_DETAIL_ALERT = "weather-detail-alert"
     const val WEATHER_DETAIL_HOURLY = "weather-detail-hourly"
     const val WEATHER_DETAIL_DAY = "weather-detail-day"

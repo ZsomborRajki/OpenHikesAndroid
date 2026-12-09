@@ -5,17 +5,20 @@ import app.openhikes.core.data.WeatherReadingStore
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 
 /**
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.flow
  */
 class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeState.Idle) : WeatherRepository {
     val badgeStateFlow = MutableStateFlow(initialBadgeState)
+    val refreshStatusFlow = MutableStateFlow(WeatherRefreshStatus.IDLE)
     val resolvedCityNameFlow = MutableStateFlow<String?>(null)
     val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
 
@@ -40,6 +44,7 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
     var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WalkDaylight? = { _, _ -> null }
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
+    override val refreshStatus: StateFlow<WeatherRefreshStatus> = refreshStatusFlow.asStateFlow()
     override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
     override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
 
@@ -93,14 +98,27 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
     /** Places a forecast sheet asked for, in order. */
     val placeForecastRequests = mutableListOf<WeatherSubject.Place>()
 
-    /** What [placeForecast] answers for a place; unavailable unless a test sets it. */
-    var placeForecastAnswer: (WeatherSubject.Place) -> WeatherBadgeState = { WeatherBadgeState.Unavailable(it) }
+    /** Single-emission answer for [placeForecast]; unavailable unless a test sets it or [placeForecastFlow]. */
+    var placeForecastAnswer: (WeatherSubject.Place) -> PlaceForecastState = {
+        PlaceForecastState(
+            badgeState = WeatherBadgeState.Unavailable(it),
+            refreshStatus = WeatherRefreshStatus.FAILED
+        )
+    }
+
+    /** Optional multi-emission stream for [placeForecast]. */
+    var placeForecastFlow: ((WeatherSubject.Place) -> Flow<PlaceForecastState>)? = null
 
     var placeDescription: WeatherPlaceDescription? = null
 
-    override fun placeForecast(place: WeatherSubject.Place): Flow<WeatherBadgeState> = flow {
+    override fun placeForecast(place: WeatherSubject.Place): Flow<PlaceForecastState> = flow {
         placeForecastRequests += place
-        emit(placeForecastAnswer(place))
+        val customFlow = placeForecastFlow
+        if (customFlow != null) {
+            emitAll(customFlow(place))
+        } else {
+            emit(placeForecastAnswer(place))
+        }
     }
 
     override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? = placeDescription

@@ -134,6 +134,12 @@ class WeatherRequestState {
     }
 
     /**
+     * Returns whether the most recent request attempt for [key] failed without a subsequent
+     * success or manual backoff clear.
+     */
+    fun hasPendingFailure(key: String): Boolean = (entries[key]?.failureCount ?: 0) > 0
+
+    /**
      * Non-mutating query for when [key] next becomes eligible for refresh without touching LRU order.
      */
     fun nextEligibleEpochMillis(key: String, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Long? {

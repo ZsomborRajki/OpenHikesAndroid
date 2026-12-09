@@ -100,6 +100,25 @@ sealed interface WeatherBadgeState {
 }
 
 /**
+ * Refresh status for a weather forecast alongside any cached reading already on screen.
+ */
+enum class WeatherRefreshStatus {
+    IDLE,
+    REFRESHING,
+    FAILED
+}
+
+/**
+ * State emitted by an independent place forecast stream, pairing the visible [badgeState] with
+ * its live [refreshStatus] so a failed refresh preserves any cached reading without hiding the
+ * failure.
+ */
+data class PlaceForecastState(
+    val badgeState: WeatherBadgeState,
+    val refreshStatus: WeatherRefreshStatus = WeatherRefreshStatus.IDLE
+)
+
+/**
  * Snapshot paired with the original subject it was fetched for so moving focus never relocates
  * a cached forecast's coordinates.
  */

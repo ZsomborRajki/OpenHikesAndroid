@@ -174,6 +174,8 @@ class WeatherJourneyTest {
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
                 timeoutMillis = 5_000L
             )
+            composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_REFRESH_STATUS).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE)
                 .performScrollTo()
                 .assertIsDisplayed()

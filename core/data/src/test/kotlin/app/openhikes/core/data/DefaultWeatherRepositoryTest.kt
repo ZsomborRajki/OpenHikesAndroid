@@ -4,6 +4,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSummary
@@ -11,6 +12,7 @@ import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherPollingPolicy
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.FakeWeatherPlaceNameSource
 import app.openhikes.core.testing.FakeWeatherReadingSource
@@ -170,15 +172,23 @@ class DefaultWeatherRepositoryTest {
         val states = repo.placeForecast(place).toList()
         runCurrent()
 
-        assertThat(states.first()).isEqualTo(WeatherBadgeState.Loading(place))
-        val reading = states.last() as WeatherBadgeState.Reading
+        assertThat(states.first()).isEqualTo(
+            PlaceForecastState(
+                badgeState = WeatherBadgeState.Loading(place),
+                refreshStatus = WeatherRefreshStatus.REFRESHING
+            )
+        )
+        assertThat(states.last().refreshStatus).isEqualTo(WeatherRefreshStatus.IDLE)
+        val reading = states.last().badgeState as WeatherBadgeState.Reading
         assertThat(reading.subject).isEqualTo(place)
         assertThat(reading.snapshot.temperatureCelsius).isWithin(1e-6).of(24.0)
         assertThat(repo.badgeState.value.subject).isInstanceOf(WeatherSubject.Me::class.java)
         assertThat(repo.describePlace(place)?.timeZoneId).isEqualTo("Europe/Budapest")
 
-        // Opened again, the place's forecast starts from the reading it already fetched.
-        assertThat(repo.placeForecast(place).first()).isEqualTo(reading)
+        // Opened again, the place's forecast starts from the reading it already fetched while refreshing.
+        assertThat(repo.placeForecast(place).first()).isEqualTo(
+            PlaceForecastState(badgeState = reading, refreshStatus = WeatherRefreshStatus.REFRESHING)
+        )
     }
 
     @Test
@@ -196,7 +206,115 @@ class DefaultWeatherRepositoryTest {
         )
         val place = WeatherSubject.Place(budapest, "Budapest")
 
-        assertThat(repo.placeForecast(place).toList().last()).isEqualTo(WeatherBadgeState.Unavailable(place))
+        assertThat(repo.placeForecast(place).toList().last()).isEqualTo(
+            PlaceForecastState(
+                badgeState = WeatherBadgeState.Unavailable(place),
+                refreshStatus = WeatherRefreshStatus.FAILED
+            )
+        )
+    }
+
+    @Test
+    fun aPlaceForecastWithStaleCachedReadingReportsFailureWithoutHidingCacheAndRefreshesOnRetry() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        var shouldFail = false
+        var placeTemperature = 12.0
+        val source = FakeWeatherReadingSource { coord ->
+            if (coord == budapest && shouldFail) throw IOException("offline")
+            val temp = if (coord == budapest) placeTemperature else 15.0
+            WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis(), temperatureCelsius = temp)
+        }
+        val repo = DefaultWeatherRepository(
+            readingSource = source,
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = InMemoryReadingStore(),
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+        repo.pinToHiker(thumsee)
+        runCurrent()
+        val place = WeatherSubject.Place(budapest, "Budapest")
+
+        val initialStates = repo.placeForecast(place).toList()
+        runCurrent()
+        val cachedReading = initialStates.last().badgeState as WeatherBadgeState.Reading
+        assertThat(cachedReading.snapshot.temperatureCelsius).isWithin(1e-6).of(12.0)
+
+        // Advance past staleness while offline and reopen the place forecast.
+        clock.advanceBy(Duration.ofMinutes(45))
+        shouldFail = true
+        val failedStates = repo.placeForecast(place).toList()
+        runCurrent()
+
+        assertThat(failedStates).containsExactly(
+            PlaceForecastState(badgeState = cachedReading, refreshStatus = WeatherRefreshStatus.REFRESHING),
+            PlaceForecastState(badgeState = cachedReading, refreshStatus = WeatherRefreshStatus.FAILED)
+        ).inOrder()
+        assertThat(cachedReading.snapshot.isStale(clock.nowEpochMillis())).isTrue()
+        assertThat(repo.badgeState.value.subject).isInstanceOf(WeatherSubject.Me::class.java)
+
+        // Restore connectivity and retry the place forecast.
+        shouldFail = false
+        placeTemperature = 22.0
+        val recoveredStates = repo.placeForecast(place).toList()
+        runCurrent()
+
+        assertThat(recoveredStates.first()).isEqualTo(
+            PlaceForecastState(badgeState = cachedReading, refreshStatus = WeatherRefreshStatus.REFRESHING)
+        )
+        val refreshedState = recoveredStates.last()
+        assertThat(refreshedState.refreshStatus).isEqualTo(WeatherRefreshStatus.IDLE)
+        val refreshedReading = refreshedState.badgeState as WeatherBadgeState.Reading
+        assertThat(refreshedReading.snapshot.temperatureCelsius).isWithin(1e-6).of(22.0)
+        assertThat(refreshedReading.snapshot.isStale(clock.nowEpochMillis())).isFalse()
+    }
+
+    @Test
+    fun badgeRefreshStatusTracksFailedCachedRefreshAndClearsOnManualRetry() = runTest {
+        val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        var shouldFail = false
+        var temp = 12.0
+        val source = FakeWeatherReadingSource {
+            if (shouldFail) throw IOException("offline")
+            WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis(), temperatureCelsius = temp)
+        }
+        val repo = DefaultWeatherRepository(
+            readingSource = source,
+            placeNameSource = FakeWeatherPlaceNameSource(),
+            readingStore = InMemoryReadingStore(),
+            alertNotifier = RecordingAlertNotifier(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            appScope = backgroundScope,
+            policy = WeatherPollingPolicy.Standard
+        )
+
+        repo.focusOnTrail(HikeId("h-1"), "Thumsee Loop", listOf(thumsee))
+        runCurrent()
+        assertThat(repo.refreshStatus.value).isEqualTo(WeatherRefreshStatus.IDLE)
+        assertThat((repo.badgeState.value as WeatherBadgeState.Reading).snapshot.temperatureCelsius)
+            .isWithin(1e-6).of(12.0)
+
+        // Refresh fails after freshness expires -> cached reading stays visible and status marks failure.
+        shouldFail = true
+        clock.advanceBy(Duration.ofSeconds(WeatherPollingPolicy.Standard.freshnessSeconds))
+        advanceTimeBy(WeatherPollingPolicy.Standard.freshnessMillis)
+        runCurrent()
+        assertThat((repo.badgeState.value as WeatherBadgeState.Reading).snapshot.temperatureCelsius)
+            .isWithin(1e-6).of(12.0)
+        assertThat(repo.refreshStatus.value).isEqualTo(WeatherRefreshStatus.FAILED)
+
+        // Connectivity returns and hiker taps Retry -> recovers and clears failure status.
+        shouldFail = false
+        temp = 19.0
+        repo.refreshNow()
+        runCurrent()
+        assertThat((repo.badgeState.value as WeatherBadgeState.Reading).snapshot.temperatureCelsius)
+            .isWithin(1e-6).of(19.0)
+        assertThat(repo.refreshStatus.value).isEqualTo(WeatherRefreshStatus.IDLE)
     }
 
     @Test
