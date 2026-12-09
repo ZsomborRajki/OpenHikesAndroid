@@ -5,14 +5,18 @@ import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.offline.OfflineCountryManifestParser
+import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineCountriesState
+import app.openhikes.core.model.OfflineCountryExtra
 import app.openhikes.core.model.OfflineCountrySort
+import app.openhikes.core.model.OfflineDirectoryItem
 import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
@@ -21,6 +25,7 @@ import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -213,6 +218,154 @@ class OfflineMapsViewModelTest {
         assertThat(tipsRepo.state.value.isDue(FirstRunTip.OFFLINE_MAPS)).isFalse()
     }
 
+    @Test
+    fun failedRefreshWithInstalledCountryKeepsMapUsableAndRecoversOnRetry() = runTest {
+        val sloveniaInstalled = seededCountries.first { it.id == "SI" }
+        val sloveniaUpdated = sloveniaInstalled.copy(build = "20261201")
+        val austria = seededCountries.first { it.id == "AT" }
+        val repo = FakeOfflineCountryRepository(
+            OfflineCountriesState(
+                isPrepared = true,
+                offered = emptyList(),
+                installed = mapOf(
+                    "SI" to InstalledCountryRecord(
+                        country = sloveniaInstalled,
+                        installedAtEpochMillis = 1_000L,
+                        hasDetail = true,
+                        hasElevation = false
+                    )
+                )
+            )
+        ).apply {
+            failNextRefresh = true
+        }
+        val coordinator = MapClaimCoordinator()
+        val viewModel = createViewModel(overMap = true, repo = repo, coordinator = coordinator)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val failed = expectMostRecentItem()
+            assertThat(repo.refreshCount).isEqualTo(1)
+            assertThat(failed.listPhase).isEqualTo(OfflineListPhase.FAILED)
+            assertThat(failed.showCatalogRefreshFailure).isTrue()
+            assertThat(failed.downloaded.map { it.country.id }).containsExactly("SI")
+            assertThat(failed.sections).isEmpty()
+            assertThat(coordinator.activeClaim.value?.countryOutlines?.map { it.countryId }).containsExactly("SI")
+
+            // Installed country remains usable while catalog refresh is failed.
+            viewModel.onSelectCountry("SI")
+            viewModel.onSetIncludesDetail(false)
+            advanceUntilIdle()
+            val usableWhileFailed = expectMostRecentItem()
+            assertThat(usableWhileFailed.selectedCountryId).isEqualTo("SI")
+            assertThat(usableWhileFailed.removals["SI"]?.extras).containsExactly(OfflineCountryExtra.DETAIL)
+            assertThat(coordinator.pendingCameraCommand.value).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+
+            // Restoring connection and retrying loads new countries and updates and clears the banner.
+            repo.failNextRefresh = false
+            repo.nextCatalogRefreshOverride = listOf(sloveniaUpdated, austria)
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            val recovered = expectMostRecentItem()
+            assertThat(repo.refreshCount).isEqualTo(2)
+            assertThat(recovered.listPhase).isEqualTo(OfflineListPhase.LOADED)
+            assertThat(recovered.showCatalogRefreshFailure).isFalse()
+            assertThat(recovered.downloaded.single().country.build).isEqualTo(sloveniaUpdated.build)
+            val sectionCountryIds = recovered.sections
+                .flatMap { it.items }
+                .filterIsInstance<OfflineDirectoryItem.CountryItem>()
+                .map { it.entry.country.id }
+            assertThat(sectionCountryIds).containsExactly("AT")
+            assertThat(coordinator.activeClaim.value?.countryOutlines?.map { it.countryId })
+                .containsExactly("SI", "AT")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun failedRefreshWithCachedCatalogOnlyExposesRefreshFailureAndClearsOnRetry() = runTest {
+        val austria = seededCountries.first { it.id == "AT" }
+        val repo = FakeOfflineCountryRepository(
+            OfflineCountriesState(
+                isPrepared = true,
+                offered = listOf(austria)
+            )
+        ).apply {
+            failNextRefresh = true
+        }
+        val viewModel = createViewModel(overMap = false, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val failed = expectMostRecentItem()
+            assertThat(failed.listPhase).isEqualTo(OfflineListPhase.FAILED)
+            assertThat(failed.showCatalogRefreshFailure).isTrue()
+            val cachedIds = failed.sections
+                .flatMap { it.items }
+                .filterIsInstance<OfflineDirectoryItem.CountryItem>()
+                .map { it.entry.country.id }
+            assertThat(cachedIds).containsExactly("AT")
+
+            repo.failNextRefresh = false
+            repo.nextCatalogRefreshOverride = seededCountries
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            val recovered = expectMostRecentItem()
+            assertThat(repo.refreshCount).isEqualTo(2)
+            assertThat(recovered.listPhase).isEqualTo(OfflineListPhase.LOADED)
+            assertThat(recovered.showCatalogRefreshFailure).isFalse()
+            assertThat(recovered.sections.size).isGreaterThan(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun retryKeepsFailureBannerVisibleWhileInFlightAndIgnoresDuplicateTaps() = runTest {
+        val slovenia = seededCountries.first { it.id == "SI" }
+        val baseRepo = FakeOfflineCountryRepository(
+            OfflineCountriesState(
+                isPrepared = true,
+                offered = emptyList(),
+                installed = mapOf("SI" to InstalledCountryRecord(slovenia, installedAtEpochMillis = 1_000L))
+            )
+        ).apply {
+            failNextRefresh = true
+        }
+        val gatedRepo = GatedRefreshRepository(baseRepo)
+        val viewModel = createViewModel(overMap = false, repo = gatedRepo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showCatalogRefreshFailure).isTrue()
+
+            val retryGate = CompletableDeferred<Unit>()
+            baseRepo.failNextRefresh = false
+            baseRepo.nextCatalogRefreshOverride = seededCountries
+            gatedRepo.nextRefreshGate = retryGate
+
+            viewModel.onRefresh()
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            val inFlight = expectMostRecentItem()
+            assertThat(inFlight.listPhase).isEqualTo(OfflineListPhase.LOADING)
+            assertThat(inFlight.isRetryingCatalogRefresh).isTrue()
+            assertThat(inFlight.showCatalogRefreshFailure).isTrue()
+            assertThat(baseRepo.refreshCount).isEqualTo(1)
+
+            retryGate.complete(Unit)
+            advanceUntilIdle()
+            val finished = expectMostRecentItem()
+            assertThat(baseRepo.refreshCount).isEqualTo(2)
+            assertThat(finished.listPhase).isEqualTo(OfflineListPhase.LOADED)
+            assertThat(finished.isRetryingCatalogRefresh).isFalse()
+            assertThat(finished.showCatalogRefreshFailure).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private fun sloveniaWithElevation() = seededCountries.first { it.id == "SI" }.let { base ->
         base.copy(
             files = base.files + app.openhikes.core.model.OfflineCountryFile(
@@ -228,17 +381,33 @@ class OfflineMapsViewModelTest {
 
     private fun createViewModel(
         overMap: Boolean,
-        repo: FakeOfflineCountryRepository,
-        tipsRepo: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository()
+        repo: OfflineCountryRepository,
+        tipsRepo: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
+        coordinator: MapClaimCoordinator = MapClaimCoordinator()
     ): OfflineMapsViewModel = OfflineMapsViewModel(
         overMap = overMap,
         offlineCountryRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
         firstRunTipsRepository = tipsRepo,
-        mapClaimCoordinator = MapClaimCoordinator(),
+        mapClaimCoordinator = coordinator,
         mapProviderKeys = MapProviderKeys.Empty,
         locationFeed = FakeLocationFeed(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
+
+    private class GatedRefreshRepository(private val delegate: FakeOfflineCountryRepository) :
+        OfflineCountryRepository by delegate {
+        var nextRefreshGate: CompletableDeferred<Unit>? = null
+
+        override suspend fun refreshCatalog() {
+            val gate = nextRefreshGate
+            if (gate != null) {
+                nextRefreshGate = null
+                delegate.setState(delegate.state.value.copy(listPhase = OfflineListPhase.LOADING))
+                gate.await()
+            }
+            delegate.refreshCatalog()
+        }
+    }
 }

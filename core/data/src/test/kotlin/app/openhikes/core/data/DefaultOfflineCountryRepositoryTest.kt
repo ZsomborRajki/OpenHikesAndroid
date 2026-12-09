@@ -27,6 +27,7 @@ import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -220,6 +221,48 @@ class DefaultOfflineCountryRepositoryTest {
         harness.repository.refreshCatalog()
         assertThat(harness.repository.state.value.listPhase).isEqualTo(OfflineListPhase.FAILED)
         assertThat(harness.repository.state.value.offered).containsExactly(austria)
+        harness.archives.close()
+    }
+
+    @Test
+    fun failedRefreshPreservesInstalledCountryAndLoadsUpdatesAfterRetry() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val basemapTile = "austria-z14-mvt".encodeToByteArray()
+        val basemapArchive = PMTilesWriter.buildArchive(
+            tiles = listOf(PMTilesWriter.TileSpec(z = 14, x = 8_770, y = 5_710, payload = basemapTile))
+        )
+        val detailArchive = buildSampleArchive(z = 15, x = 17_540, y = 11_420, payload = "detail")
+        val austriaOld = buildCountry("AT", "20261117", basemapArchive, detailArchive)
+        val austriaNew = buildCountry("AT", "20261126", basemapArchive, detailArchive)
+        val switzerland = buildCountry("CH", "20261126", basemapArchive, detailArchive)
+        val server = InMemoryCountryServer(
+            manifest = OfflineCountryManifest(version = 1, countries = listOf(austriaOld)),
+            payloads = mapOf(
+                "AT-20261117.pmtiles" to basemapArchive,
+                "AT-detail-20261117.pmtiles" to detailArchive
+            )
+        )
+        val harness = createHarness(server, dispatcher)
+        harness.repository.refreshCatalog()
+        harness.repository.downloadCountry("AT")
+        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+
+        // Simulate reopening Offline Maps when the manifest host is unreachable.
+        server.nextManifestError = IOException("Host unreachable")
+        val reopenedRepo = harness.newRepository()
+        reopenedRepo.refreshCatalog()
+        assertThat(reopenedRepo.state.value.listPhase).isEqualTo(OfflineListPhase.FAILED)
+        assertThat(reopenedRepo.state.value.installed.keys).containsExactly("AT")
+        assertThat(reopenedRepo.state.value.offered).containsExactly(austriaOld)
+        assertThat(harness.archives.readBasemapTile(TileAddress(14, 8_770, 5_710))).isEqualTo(basemapTile)
+
+        // Restore connection with an update for Austria and a newly added country.
+        server.manifest = OfflineCountryManifest(version = 1, countries = listOf(austriaNew, switzerland))
+        reopenedRepo.refreshCatalog()
+        assertThat(reopenedRepo.state.value.listPhase).isEqualTo(OfflineListPhase.LOADED)
+        assertThat(reopenedRepo.state.value.offered).containsExactly(austriaNew, switzerland).inOrder()
+        assertThat(reopenedRepo.state.value.hasUpdate(austriaNew)).isTrue()
+        assertThat(reopenedRepo.state.value.installed.keys).containsExactly("AT")
         harness.archives.close()
     }
 
