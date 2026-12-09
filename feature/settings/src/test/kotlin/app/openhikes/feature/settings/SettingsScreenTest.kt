@@ -1,8 +1,12 @@
 package app.openhikes.feature.settings
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -10,12 +14,17 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -164,5 +173,125 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithText("Dismiss").performClick()
         assertThat(dismissed).isTrue()
+    }
+
+    @Test
+    fun displaysNamedSettingForSingleSaveError() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SettingsScreen(
+                    uiState = SettingsUiState(
+                        settings = UserSettings(),
+                        appVersion = "0.1.0 (1)",
+                        isLoaded = true,
+                        saveError = SettingsSaveError(
+                            id = 1L,
+                            failedPreferences = setOf(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+                        )
+                    ),
+                    onClose = {},
+                    onDistanceUnitChange = {},
+                    onAutoPauseChange = {},
+                    onHikeRemindersChange = {},
+                    onLiveUpdatesChange = {},
+                    onKeepScreenAwakeChange = {},
+                    onAutoSaveTilesChange = {},
+                    onSavePhotosToLibraryChange = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR).assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn’t save “Also Save to Photos”. Check available storage and try again.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun displaysPluralCountForMultipleSaveErrors() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SettingsScreen(
+                    uiState = SettingsUiState(
+                        settings = UserSettings(),
+                        appVersion = "0.1.0 (1)",
+                        isLoaded = true,
+                        saveError = SettingsSaveError(
+                            id = 2L,
+                            failedPreferences = setOf(
+                                SettingsPreference.SAVE_PHOTOS_TO_LIBRARY,
+                                SettingsPreference.AUTO_PAUSE
+                            )
+                        )
+                    ),
+                    onClose = {},
+                    onDistanceUnitChange = {},
+                    onAutoPauseChange = {},
+                    onHikeRemindersChange = {},
+                    onLiveUpdatesChange = {},
+                    onKeepScreenAwakeChange = {},
+                    onAutoSaveTilesChange = {},
+                    onSavePhotosToLibraryChange = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR).assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn’t save 2 settings. Check available storage and try again.")
+            .assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun keepsFailedWriteBannerAndRetryWorkingAfterDifferentPreferenceSaves() {
+        val repository = FakeUserSettingsRepository().apply {
+            nextWriteFailure = IOException("Disk full")
+        }
+        val viewModel = SettingsViewModel(
+            userSettingsRepository = repository,
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            hikeRepository = FakeHikeRepository(),
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                val uiState by viewModel.uiState.collectAsState()
+                SettingsScreen(
+                    uiState = uiState,
+                    onClose = {},
+                    onDistanceUnitChange = viewModel::onDistanceUnitChange,
+                    onAutoPauseChange = viewModel::onAutoPauseChange,
+                    onHikeRemindersChange = viewModel::onHikeRemindersChange,
+                    onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
+                    onKeepScreenAwakeChange = viewModel::onKeepScreenAwakeChange,
+                    onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
+                    onSavePhotosToLibraryChange = viewModel::onSavePhotosToLibraryChange,
+                    onRetrySave = viewModel::onRetrySave,
+                    onDismissSaveError = viewModel::onDismissSaveError,
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR))
+        composeRule.onNodeWithText("Couldn’t save “Also Save to Photos”. Check available storage and try again.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).assertIsOff()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("recording")
+        composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).performScrollTo().performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).assertIsOff()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RETRY_SAVE).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.SETTINGS_SAVE_ERROR))
+        composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_PAUSE_TOGGLE).assertIsOff()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().assertIsOn()
     }
 }

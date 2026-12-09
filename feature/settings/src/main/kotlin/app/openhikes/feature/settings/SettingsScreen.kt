@@ -119,8 +119,10 @@ fun SettingsScreen(
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
-        if (uiState.saveError != null) {
+        val saveError = uiState.saveError
+        if (saveError != null) {
             SettingsSaveErrorBanner(
+                saveError = saveError,
                 onRetry = onRetrySave,
                 onDismiss = onDismissSaveError,
                 modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = RowVerticalPadding)

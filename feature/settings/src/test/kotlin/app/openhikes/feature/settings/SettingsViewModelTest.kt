@@ -1,6 +1,7 @@
 package app.openhikes.feature.settings
 
 import app.cash.turbine.test
+import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.UserSettings
@@ -10,11 +11,14 @@ import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
@@ -22,12 +26,7 @@ class SettingsViewModelTest {
     @Test
     fun emitsInitialSettingsAndPersistsEveryPreferenceUpdate() = runTest {
         val repository = FakeUserSettingsRepository()
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = repository,
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            hikeRepository = FakeHikeRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
-        )
+        val viewModel = createViewModel(repository)
 
         viewModel.uiState.test {
             val loading = awaitItem()
@@ -69,12 +68,7 @@ class SettingsViewModelTest {
     fun surfacesWriteIoExceptionAndRetriesFailedPreferenceSave() = runTest {
         val repository = FakeUserSettingsRepository()
         repository.nextWriteFailure = IOException("Disk full")
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = repository,
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            hikeRepository = FakeHikeRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
-        )
+        val viewModel = createViewModel(repository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -84,7 +78,8 @@ class SettingsViewModelTest {
 
             viewModel.onSavePhotosToLibraryChange(true)
             val errored = awaitItem()
-            assertThat(errored.saveError).isNotNull()
+            assertThat(errored.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
             assertThat(errored.settings.savePhotosToLibrary).isFalse()
 
             viewModel.onRetrySave()
@@ -98,16 +93,329 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun keepsFailedPreferenceRetryableAfterDifferentPreferenceSaves() = runTest {
+        val repository = FakeUserSettingsRepository()
+        repository.nextWriteFailure = IOException("Disk full")
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onSavePhotosToLibraryChange(true)
+            val errored = awaitItem()
+            assertThat(errored.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+            assertThat(errored.settings.savePhotosToLibrary).isFalse()
+
+            viewModel.onAutoPauseChange(false)
+            val afterOtherSave = awaitItem()
+            assertThat(afterOtherSave.settings.autoPauseEnabled).isFalse()
+            assertThat(afterOtherSave.settings.savePhotosToLibrary).isFalse()
+            assertThat(afterOtherSave.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+
+            viewModel.onRetrySave()
+            val retried = awaitItem()
+            assertThat(retried.settings.savePhotosToLibrary).isTrue()
+            assertThat(retried.settings.autoPauseEnabled).isFalse()
+            val cleared = if (retried.saveError == null) retried else awaitItem()
+            assertThat(cleared.saveError).isNull()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun tracksConcurrentFailuresAcrossDifferentPreferencesWithoutOverwritingRetryCallbacks() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        val savePhotosGate = repository.enqueueGate(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+        val autoPauseGate = repository.enqueueGate(SettingsPreference.AUTO_PAUSE)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onSavePhotosToLibraryChange(true)
+            viewModel.onAutoPauseChange(false)
+            advanceUntilIdle()
+
+            autoPauseGate.complete(IOException("Auto-pause failed"))
+            val afterFirstFailure = awaitItem()
+            assertThat(afterFirstFailure.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.AUTO_PAUSE)
+
+            savePhotosGate.complete(IOException("Photos failed"))
+            val afterSecondFailure = awaitItem()
+            assertThat(afterSecondFailure.saveError?.failedPreferences).containsExactly(
+                SettingsPreference.AUTO_PAUSE,
+                SettingsPreference.SAVE_PHOTOS_TO_LIBRARY
+            )
+
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+            val settled = expectMostRecentItem()
+            assertThat(settled.saveError).isNull()
+            assertThat(settled.settings.autoPauseEnabled).isFalse()
+            assertThat(settled.settings.savePhotosToLibrary).isTrue()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun partialRetrySuccessClearsOnlySucceededPreferenceAndKeepsOtherRetryable() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+        repository.enqueueFailure(SettingsPreference.AUTO_PAUSE)
+        repository.enqueueFailure(SettingsPreference.AUTO_PAUSE)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onSavePhotosToLibraryChange(true)
+            awaitItem()
+            viewModel.onAutoPauseChange(false)
+            val bothFailed = awaitItem()
+            val initialError = requireNotNull(bothFailed.saveError)
+            assertThat(initialError.failedPreferences).containsExactly(
+                SettingsPreference.SAVE_PHOTOS_TO_LIBRARY,
+                SettingsPreference.AUTO_PAUSE
+            )
+
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+            val afterPartialRetry = expectMostRecentItem()
+            assertThat(afterPartialRetry.settings.savePhotosToLibrary).isTrue()
+            assertThat(afterPartialRetry.settings.autoPauseEnabled).isTrue()
+            val remainingError = requireNotNull(afterPartialRetry.saveError)
+            assertThat(remainingError.failedPreferences)
+                .containsExactly(SettingsPreference.AUTO_PAUSE)
+            assertThat(remainingError.id).isGreaterThan(initialError.id)
+
+            val historyBeforeSecondRetry = repository.writeHistory.size
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+            val afterSecondRetry = expectMostRecentItem()
+            assertThat(afterSecondRetry.settings.autoPauseEnabled).isFalse()
+            assertThat(afterSecondRetry.saveError).isNull()
+            assertThat(repository.writeHistory.drop(historyBeforeSecondRetry))
+                .containsExactly(SettingsPreference.AUTO_PAUSE)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun supersedingFailedPreferenceClearsOnlyThatPreferenceError() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        repository.enqueueFailure(SettingsPreference.AUTO_PAUSE)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            awaitItem()
+            viewModel.onAutoPauseChange(false)
+            val bothFailed = awaitItem()
+            assertThat(bothFailed.saveError?.failedPreferences).containsExactly(
+                SettingsPreference.DISTANCE_UNIT,
+                SettingsPreference.AUTO_PAUSE
+            )
+
+            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            advanceUntilIdle()
+            val afterSupersede = expectMostRecentItem()
+            assertThat(afterSupersede.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.AUTO_PAUSE)
+
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+            val settled = expectMostRecentItem()
+            assertThat(settled.saveError).isNull()
+            assertThat(settled.settings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+            assertThat(settled.settings.autoPauseEnabled).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun supersedingFailedPreferenceWithAnotherFailureReplacesItsRetryTarget() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            val firstFailure = awaitItem()
+            val firstErrorId = requireNotNull(firstFailure.saveError).id
+
+            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            advanceUntilIdle()
+            val secondFailure = expectMostRecentItem()
+            assertThat(secondFailure.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+            assertThat(requireNotNull(secondFailure.saveError).id).isGreaterThan(firstErrorId)
+
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+            val settled = expectMostRecentItem()
+            assertThat(settled.saveError).isNull()
+            assertThat(settled.settings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun staleSlowWriteCompletionDoesNotOverwriteNewerPreferenceState() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        val slowDistanceGate = repository.enqueueGate(SettingsPreference.DISTANCE_UNIT)
+        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        val slowAutoPauseGate = repository.enqueueGate(SettingsPreference.AUTO_PAUSE)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            advanceUntilIdle()
+            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+
+            slowDistanceGate.complete(null)
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+
+            viewModel.onAutoPauseChange(false)
+            advanceUntilIdle()
+            viewModel.onAutoPauseChange(true)
+            advanceUntilIdle()
+            slowAutoPauseGate.complete(IOException("Stale failure"))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun dismissingSaveErrorClearsFailuresAndPreservesUnrelatedInFlightWrite() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+        val autoPauseGate = repository.enqueueGate(SettingsPreference.AUTO_PAUSE)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onSavePhotosToLibraryChange(true)
+            awaitItem()
+
+            viewModel.onAutoPauseChange(false)
+            advanceUntilIdle()
+
+            viewModel.onDismissSaveError()
+            assertThat(awaitItem().saveError).isNull()
+
+            val historyAfterDismiss = repository.writeHistory.size
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+            assertThat(repository.writeHistory).hasSize(historyAfterDismiss)
+
+            autoPauseGate.complete(IOException("Unrelated in-flight failure"))
+            val afterInFlightFailure = awaitItem()
+            assertThat(afterInFlightFailure.saveError?.failedPreferences)
+                .containsExactly(SettingsPreference.AUTO_PAUSE)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun dismissingErrorDuringInFlightRetryPreventsLateFailureFromReappearing() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onSavePhotosToLibraryChange(true)
+            awaitItem()
+
+            val retryGate = repository.enqueueGate(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+
+            viewModel.onDismissSaveError()
+            assertThat(awaitItem().saveError).isNull()
+
+            retryGate.complete(IOException("Retry failed after dismiss"))
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.saveError).isNull()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun repeatedRetryWhileInFlightDoesNotDuplicatePreferenceWrite() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        repository.enqueueFailure(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onSavePhotosToLibraryChange(true)
+            awaitItem()
+
+            val retryGate = repository.enqueueGate(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY)
+            viewModel.onRetrySave()
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+
+            assertThat(repository.writeHistory).containsExactly(
+                SettingsPreference.SAVE_PHOTOS_TO_LIBRARY,
+                SettingsPreference.SAVE_PHOTOS_TO_LIBRARY
+            )
+
+            retryGate.complete(null)
+            advanceUntilIdle()
+            val settled = expectMostRecentItem()
+            assertThat(settled.saveError).isNull()
+            assertThat(settled.settings.savePhotosToLibrary).isTrue()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun fallsBackToDefaultSettingsWhenReadStreamThrowsIoException() = runTest {
         val failingRepository = FakeUserSettingsRepository(
             settingsFlowOverride = flow { throw IOException("Unreadable preferences file") }
         )
-        val viewModel = SettingsViewModel(
-            userSettingsRepository = failingRepository,
-            offlineCountryRepository = FakeOfflineCountryRepository(),
-            hikeRepository = FakeHikeRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
-        )
+        val viewModel = createViewModel(failingRepository)
 
         viewModel.uiState.test {
             awaitItem() // loading
@@ -118,4 +426,11 @@ class SettingsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    private fun createViewModel(repository: UserSettingsRepository): SettingsViewModel = SettingsViewModel(
+        userSettingsRepository = repository,
+        offlineCountryRepository = FakeOfflineCountryRepository(),
+        hikeRepository = FakeHikeRepository(),
+        appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
+    )
 }

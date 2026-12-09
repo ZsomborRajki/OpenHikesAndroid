@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -33,9 +34,9 @@ class SettingsViewModel @Inject constructor(
     appBuildInfo: AppBuildInfo
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
-    private val saveErrorState = MutableStateFlow<SettingsSaveError?>(null)
+    private val writeTokenGenerator = AtomicLong(0L)
+    private val writeTrackerState = MutableStateFlow(WriteTrackerState())
     private val photoStorageBytesState = MutableStateFlow<Long?>(null)
-    private var lastFailedUpdate: (suspend () -> Unit)? = null
 
     init {
         viewModelScope.launch {
@@ -55,7 +56,7 @@ class SettingsViewModel @Inject constructor(
         },
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         photoStorageBytesState,
-        saveErrorState
+        writeTrackerState.map { it.toSaveError() }.distinctUntilChanged()
     ) { settings, offlineInstalledBytes, photoStorageBytes, saveError ->
         SettingsUiState(
             settings = settings,
@@ -72,53 +73,187 @@ class SettingsViewModel @Inject constructor(
     )
 
     fun onDistanceUnitChange(unit: DistanceUnit) {
-        persistPreference { userSettingsRepository.setDistanceUnit(unit) }
+        persistPreference(SettingsPreference.DISTANCE_UNIT) {
+            userSettingsRepository.setDistanceUnit(unit)
+        }
     }
 
     fun onAutoPauseChange(enabled: Boolean) {
-        persistPreference { userSettingsRepository.setAutoPauseEnabled(enabled) }
+        persistPreference(SettingsPreference.AUTO_PAUSE) {
+            userSettingsRepository.setAutoPauseEnabled(enabled)
+        }
     }
 
     fun onHikeRemindersChange(enabled: Boolean) {
-        persistPreference { userSettingsRepository.setHikeRemindersEnabled(enabled) }
+        persistPreference(SettingsPreference.HIKE_REMINDERS) {
+            userSettingsRepository.setHikeRemindersEnabled(enabled)
+        }
     }
 
     fun onLiveUpdatesChange(enabled: Boolean) {
-        persistPreference { userSettingsRepository.setLiveUpdatesEnabled(enabled) }
+        persistPreference(SettingsPreference.LIVE_UPDATES) {
+            userSettingsRepository.setLiveUpdatesEnabled(enabled)
+        }
     }
 
     fun onKeepScreenAwakeChange(enabled: Boolean) {
-        persistPreference { userSettingsRepository.setKeepScreenAwake(enabled) }
+        persistPreference(SettingsPreference.KEEP_SCREEN_AWAKE) {
+            userSettingsRepository.setKeepScreenAwake(enabled)
+        }
     }
 
     fun onAutoSaveTilesChange(enabled: Boolean) {
-        persistPreference { userSettingsRepository.setAutoSaveTilesEnabled(enabled) }
+        persistPreference(SettingsPreference.AUTO_SAVE_TILES) {
+            userSettingsRepository.setAutoSaveTilesEnabled(enabled)
+        }
     }
 
     fun onSavePhotosToLibraryChange(enabled: Boolean) {
-        persistPreference { userSettingsRepository.setSavePhotosToLibrary(enabled) }
+        persistPreference(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY) {
+            userSettingsRepository.setSavePhotosToLibrary(enabled)
+        }
     }
 
     fun onRetrySave() {
-        val pendingRetry = lastFailedUpdate ?: return
-        persistPreference(pendingRetry)
+        var retriesToLaunch: List<FailedPreferenceWrite> = emptyList()
+        writeTrackerState.update { current ->
+            val planned = mutableListOf<FailedPreferenceWrite>()
+            var nextLatestTokens = current.latestTokens
+            var nextRetryingPreferences = current.retryingPreferences
+            for (failed in current.failedWrites.values) {
+                if (failed.preference in current.retryingPreferences) continue
+                val retryToken = writeTokenGenerator.incrementAndGet()
+                nextLatestTokens = nextLatestTokens + (failed.preference to retryToken)
+                nextRetryingPreferences = nextRetryingPreferences + failed.preference
+                planned += failed.copy(token = retryToken)
+            }
+            retriesToLaunch = planned
+            if (planned.isEmpty()) {
+                current
+            } else {
+                current.copy(
+                    latestTokens = nextLatestTokens,
+                    retryingPreferences = nextRetryingPreferences
+                )
+            }
+        }
+        for (retry in retriesToLaunch) {
+            viewModelScope.launch {
+                executeWrite(
+                    preference = retry.preference,
+                    token = retry.token,
+                    persist = retry.persist
+                )
+            }
+        }
     }
 
     fun onDismissSaveError() {
-        saveErrorState.value = null
-        lastFailedUpdate = null
+        writeTrackerState.update { current ->
+            if (current.failedWrites.isEmpty() && current.retryingPreferences.isEmpty()) {
+                current
+            } else {
+                var nextLatestTokens = current.latestTokens
+                for (preference in current.retryingPreferences) {
+                    nextLatestTokens = nextLatestTokens + (preference to writeTokenGenerator.incrementAndGet())
+                }
+                current.copy(
+                    latestTokens = nextLatestTokens,
+                    failedWrites = emptyMap(),
+                    retryingPreferences = emptySet()
+                )
+            }
+        }
     }
 
-    private fun persistPreference(update: suspend () -> Unit) {
+    private fun persistPreference(preference: SettingsPreference, persist: suspend () -> Unit) {
+        var assignedToken = 0L
+        writeTrackerState.update { current ->
+            val token = writeTokenGenerator.incrementAndGet()
+            assignedToken = token
+            current.withoutFailure(
+                preference = preference,
+                nextErrorId = errorIdGenerator::incrementAndGet,
+                nextToken = token
+            )
+        }
         viewModelScope.launch {
-            try {
-                update()
-                lastFailedUpdate = null
-                saveErrorState.value = null
-            } catch (_: IOException) {
-                lastFailedUpdate = update
-                saveErrorState.value = SettingsSaveError(id = errorIdGenerator.incrementAndGet())
+            executeWrite(preference = preference, token = assignedToken, persist = persist)
+        }
+    }
+
+    private suspend fun executeWrite(preference: SettingsPreference, token: Long, persist: suspend () -> Unit) {
+        if (writeTrackerState.value.latestTokens[preference] != token) return
+        try {
+            persist()
+            writeTrackerState.update { current ->
+                if (current.latestTokens[preference] != token) {
+                    current
+                } else {
+                    current.withoutFailure(
+                        preference = preference,
+                        nextErrorId = errorIdGenerator::incrementAndGet
+                    )
+                }
             }
+        } catch (_: IOException) {
+            writeTrackerState.update { current ->
+                if (current.latestTokens[preference] != token) {
+                    current
+                } else {
+                    val failed = FailedPreferenceWrite(
+                        preference = preference,
+                        token = token,
+                        persist = persist
+                    )
+                    current.copy(
+                        failedWrites = current.failedWrites + (preference to failed),
+                        retryingPreferences = current.retryingPreferences - preference,
+                        errorId = errorIdGenerator.incrementAndGet()
+                    )
+                }
+            }
+        }
+    }
+
+    private data class FailedPreferenceWrite(
+        val preference: SettingsPreference,
+        val token: Long,
+        val persist: suspend () -> Unit
+    )
+
+    private data class WriteTrackerState(
+        val latestTokens: Map<SettingsPreference, Long> = emptyMap(),
+        val failedWrites: Map<SettingsPreference, FailedPreferenceWrite> = emptyMap(),
+        val retryingPreferences: Set<SettingsPreference> = emptySet(),
+        val errorId: Long = 0L
+    ) {
+        fun toSaveError(): SettingsSaveError? = if (failedWrites.isEmpty()) {
+            null
+        } else {
+            SettingsSaveError(
+                id = errorId,
+                failedPreferences = failedWrites.keys.toSet()
+            )
+        }
+
+        fun withoutFailure(
+            preference: SettingsPreference,
+            nextErrorId: () -> Long,
+            nextToken: Long? = null
+        ): WriteTrackerState {
+            val nextFailedWrites = failedWrites - preference
+            val updatedErrorId = if (nextFailedWrites.size != failedWrites.size && nextFailedWrites.isNotEmpty()) {
+                nextErrorId()
+            } else {
+                errorId
+            }
+            return copy(
+                latestTokens = if (nextToken != null) latestTokens + (preference to nextToken) else latestTokens,
+                failedWrites = nextFailedWrites,
+                retryingPreferences = retryingPreferences - preference,
+                errorId = updatedErrorId
+            )
         }
     }
 
