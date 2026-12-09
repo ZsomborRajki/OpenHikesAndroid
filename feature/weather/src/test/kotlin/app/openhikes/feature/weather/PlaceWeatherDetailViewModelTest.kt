@@ -1,5 +1,6 @@
 package app.openhikes.feature.weather
 
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
@@ -84,10 +85,75 @@ class PlaceWeatherDetailViewModelTest {
         collector.cancel()
     }
 
-    private fun viewModel(weatherRepo: FakeWeatherRepository) = PlaceWeatherDetailViewModel(
-        place = place,
+    @Test
+    fun fallsBackToSnapshotTimeZoneWhenGeocoderReturnsNullTimeZone() = runTest {
+        // 2025-06-15T15:30Z is Monday 00:30 in Tokyo and Sunday 08:30 in Los Angeles.
+        val now = Instant.parse("2025-06-15T15:30:00Z")
+        val tokyo = WeatherSubject.Place(GeoCoordinate(latitude = 35.6762, longitude = 139.6503), "Tokyo")
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now.toEpochMilli(),
+            zoneIdString = "Asia/Tokyo"
+        )
+        val weatherRepo = FakeWeatherRepository().apply {
+            placeForecastAnswer = { WeatherBadgeState.Reading(snapshot, it) }
+            // Production Android Geocoder returns a city name with a null time zone.
+            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = null)
+        }
+        val viewModel = viewModel(weatherRepo = weatherRepo, subject = tokyo, now = now)
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        runCurrent()
+
+        val state = viewModel.uiState.value
+        assertThat(state.badgeState.subject).isEqualTo(tokyo)
+        assertThat(state.displayPlaceName).isEqualTo("Shinjuku")
+        assertThat(state.eyebrow).isEqualTo("Tokyo")
+        assertThat(state.forecastTimeZoneId).isEqualTo("Asia/Tokyo")
+        collector.cancel()
+    }
+
+    @Test
+    fun fallsBackToSnapshotTimeZoneWhenGeocoderReturnsNullOrBlankZone() = runTest {
+        val now = Instant.parse("2025-06-15T15:30:00Z")
+        val tokyo = WeatherSubject.Place(GeoCoordinate(latitude = 35.6762, longitude = 139.6503), "Tokyo")
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now.toEpochMilli(),
+            zoneIdString = "Asia/Tokyo"
+        )
+        val nullDescriptionRepo = FakeWeatherRepository().apply {
+            placeForecastAnswer = { WeatherBadgeState.Reading(snapshot, it) }
+            placeDescription = null
+        }
+        val nullViewModel = viewModel(weatherRepo = nullDescriptionRepo, subject = tokyo, now = now)
+        val nullCollector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            nullViewModel.uiState.collect {}
+        }
+        runCurrent()
+        assertThat(nullViewModel.uiState.value.forecastTimeZoneId).isEqualTo("Asia/Tokyo")
+        nullCollector.cancel()
+
+        val blankZoneRepo = FakeWeatherRepository().apply {
+            placeForecastAnswer = { WeatherBadgeState.Reading(snapshot, it) }
+            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = "   ")
+        }
+        val blankViewModel = viewModel(weatherRepo = blankZoneRepo, subject = tokyo, now = now)
+        val blankCollector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            blankViewModel.uiState.collect {}
+        }
+        runCurrent()
+        assertThat(blankViewModel.uiState.value.forecastTimeZoneId).isEqualTo("Asia/Tokyo")
+        blankCollector.cancel()
+    }
+
+    private fun viewModel(
+        weatherRepo: FakeWeatherRepository,
+        subject: WeatherSubject.Place = place,
+        now: Instant = Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS)
+    ) = PlaceWeatherDetailViewModel(
+        place = subject,
         weatherRepository = weatherRepo,
         userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
-        clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+        clock = TestClock(now)
     )
 }
