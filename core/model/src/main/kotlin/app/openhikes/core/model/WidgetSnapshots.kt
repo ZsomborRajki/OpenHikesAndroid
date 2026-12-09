@@ -90,6 +90,21 @@ data class SharedTrailSnapshot(
     val progressFraction: Double?
         get() = walk?.coveredFraction?.takeIf { it.isFinite() }?.coerceIn(0.0, 1.0) ?: fractionComplete
 
+    /**
+     * Whether this snapshot carries the same persisted trail content (identity, title, tint,
+     * distance, decimated polyline, pause breaks, elevation metrics, and schema version) as
+     * [other], ignoring live walk state and snapshot write timestamps.
+     */
+    fun hasSameTrailContent(other: SharedTrailSnapshot): Boolean = copy(
+        liveFix = null,
+        walk = null,
+        updatedAtEpochMillis = 0L
+    ) == other.copy(
+        liveFix = null,
+        walk = null,
+        updatedAtEpochMillis = 0L
+    )
+
     companion object {
         const val CURRENT_SCHEMA_VERSION = 1
 

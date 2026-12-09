@@ -9,6 +9,7 @@ import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.core.location.RecordingWidgetSync
 import app.openhikes.core.location.TrailWalkWidgetSync
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedTrailSnapshot
 import java.io.IOException
@@ -18,15 +19,20 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -48,6 +54,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope
 ) {
     private val started = AtomicBoolean(false)
+    private val snapshotMutex = Mutex()
     private val selectedHikeIdState = MutableStateFlow<HikeId?>(null)
 
     fun start() {
@@ -55,6 +62,7 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         recordingWidgetSync.start()
         trailWalkWidgetSync.start()
         observeSelectedHike()
+        observePinnedHikes()
         observeLibraryChanges()
         observeDistanceUnit()
     }
@@ -68,12 +76,48 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
             selectedHikeIdState
                 .filterNotNull()
                 .distinctUntilChanged()
-                .flatMapLatest { hikeId -> hikeRepository.observeHike(hikeId) }
-                .collect { hike ->
-                    if (hike == null || hike.isRecording) return@collect
-                    publishTrailSnapshot(hike = hike, updateSelected = true)
+                .flatMapLatest { hikeId -> hikeRepository.observeHike(hikeId).distinctUntilChanged() }
+                .collectLatest { hike ->
+                    if (hike == null || hike.isRecording) return@collectLatest
+                    publishSelectedTrailSnapshot(hike)
                 }
         }
+    }
+
+    private fun observePinnedHikes() {
+        applicationScope.launch {
+            val observerScope = this
+            val activeObservers = HashMap<HikeId, Job>()
+            combine(
+                snapshotStore.snapshotVersion
+                    .mapLatest { snapshotStore.listPinnedHikeIds() }
+                    .distinctUntilChanged(),
+                selectedHikeIdState
+            ) { pinnedIds, selectedId ->
+                if (selectedId != null) pinnedIds - selectedId else pinnedIds
+            }
+                .distinctUntilChanged()
+                .collect { targetIds ->
+                    val removed = activeObservers.keys - targetIds
+                    for (hikeId in removed) {
+                        activeObservers.remove(hikeId)?.cancel()
+                    }
+                    for (hikeId in targetIds) {
+                        if (hikeId !in activeObservers) {
+                            activeObservers[hikeId] = launchPinnedHikeObserver(observerScope, hikeId)
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun launchPinnedHikeObserver(scope: CoroutineScope, hikeId: HikeId): Job = scope.launch {
+        hikeRepository.observeHike(hikeId)
+            .distinctUntilChanged()
+            .collectLatest { hike ->
+                if (hike == null || hike.isRecording) return@collectLatest
+                refreshPinnedTrailSnapshot(hike)
+            }
     }
 
     private fun observeLibraryChanges() {
@@ -100,63 +144,103 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun publishTrailSnapshot(hike: app.openhikes.core.model.Hike, updateSelected: Boolean) {
-        val existingSelected = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hike.id }
-        val existingPinned = snapshotStore.loadPinnedTrail(hike.id)
-        val preserved = existingSelected ?: existingPinned
+    private suspend fun buildTrailSnapshot(
+        hike: Hike,
+        preserved: SharedTrailSnapshot?,
+        nowEpochMillis: Long
+    ): SharedTrailSnapshot = withContext(defaultDispatcher) {
+        trailWalkWidgetSync.buildSnapshotIfActiveWalk(hike = hike, nowEpochMillis = nowEpochMillis)
+            ?: SharedTrailSnapshot.fromHike(
+                hike = hike,
+                updatedAtEpochMillis = nowEpochMillis,
+                liveFix = preserved?.liveFix,
+                walk = preserved?.walk
+            )
+    }
+
+    private suspend fun publishSelectedTrailSnapshot(hike: Hike) {
+        val initialPreserved = snapshotMutex.withLock {
+            val existingSelected = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hike.id }
+            val existingPinned = snapshotStore.loadPinnedTrail(hike.id)
+            existingSelected ?: existingPinned
+        }
         val now = clock.nowEpochMillis()
-        val snapshot = withContext(defaultDispatcher) {
-            trailWalkWidgetSync.buildSnapshotIfActiveWalk(hike = hike, nowEpochMillis = now)
-                ?: SharedTrailSnapshot.fromHike(
-                    hike = hike,
-                    updatedAtEpochMillis = now,
-                    liveFix = preserved?.liveFix,
-                    walk = preserved?.walk
-                )
+        val candidate = buildTrailSnapshot(hike = hike, preserved = initialPreserved, nowEpochMillis = now)
+        val updated = snapshotMutex.withLock {
+            if (selectedHikeIdState.value != hike.id) return@withLock false
+            val existingSelected = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hike.id }
+            val existingPinned = snapshotStore.loadPinnedTrail(hike.id)
+            val latestPreserved = existingSelected ?: existingPinned
+            val snapshot = candidate.preservingConcurrentWalkState(
+                before = initialPreserved,
+                latest = latestPreserved
+            )
+            val selectedNeedsSave = existingSelected == null || !existingSelected.hasSameTrailContent(snapshot)
+            val pinnedNeedsSave = existingPinned != null && !existingPinned.hasSameTrailContent(snapshot)
+            if (selectedNeedsSave) {
+                snapshotStore.saveSelectedTrail(snapshot)
+            }
+            if (pinnedNeedsSave) {
+                snapshotStore.savePinnedTrail(snapshot)
+            }
+            selectedNeedsSave || pinnedNeedsSave
         }
-        if (updateSelected) {
-            snapshotStore.saveSelectedTrail(snapshot)
+        if (updated) {
+            updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
         }
-        if (existingPinned != null) {
+    }
+
+    private suspend fun refreshPinnedTrailSnapshot(hike: Hike) {
+        val existingBefore = snapshotMutex.withLock {
+            snapshotStore.loadPinnedTrail(hike.id)
+        } ?: return
+        val now = clock.nowEpochMillis()
+        val candidate = buildTrailSnapshot(hike = hike, preserved = existingBefore, nowEpochMillis = now)
+        val updated = snapshotMutex.withLock {
+            val existingPinned = snapshotStore.loadPinnedTrail(hike.id) ?: return@withLock false
+            if (existingPinned.hasSameTrailContent(candidate)) return@withLock false
+            val snapshot = candidate.preservingConcurrentWalkState(
+                before = existingBefore,
+                latest = existingPinned
+            )
             snapshotStore.savePinnedTrail(snapshot)
+            true
         }
-        updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+        if (updated) {
+            updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+        }
     }
 
     private suspend fun pruneDeletedSnapshots(validIds: Set<HikeId>) {
-        var changed = false
-        val selected = snapshotStore.loadSelectedTrail()
-        if (selected != null && selected.hikeId !in validIds) {
-            snapshotStore.clearSelectedTrail()
-            if (selectedHikeIdState.value == selected.hikeId) {
-                selectedHikeIdState.value = null
+        val changed = snapshotMutex.withLock {
+            var removedAny = false
+            val selected = snapshotStore.loadSelectedTrail()
+            if (selected != null && selected.hikeId !in validIds) {
+                snapshotStore.clearSelectedTrail()
+                if (selectedHikeIdState.value == selected.hikeId) {
+                    selectedHikeIdState.value = null
+                }
+                removedAny = true
             }
-            changed = true
-        }
-        val pinnedBefore = snapshotStore.listPinnedHikeIds()
-        val stalePinned = pinnedBefore - validIds
-        if (stalePinned.isNotEmpty()) {
-            snapshotStore.prunePinnedTrails(validIds)
-            changed = true
-        }
-        // Refresh surviving pinned snapshots in case a route or title was updated while another hike was open.
-        for (pinnedId in pinnedBefore intersect validIds) {
-            refreshPinnedSnapshotIfChanged(pinnedId)
+            val pinnedBefore = snapshotStore.listPinnedHikeIds()
+            val stalePinned = pinnedBefore - validIds
+            if (stalePinned.isNotEmpty()) {
+                snapshotStore.prunePinnedTrails(validIds)
+                removedAny = true
+            }
+            removedAny
         }
         if (changed) {
             updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
         }
     }
 
-    private suspend fun refreshPinnedSnapshotIfChanged(pinnedId: HikeId) {
-        if (pinnedId == selectedHikeIdState.value) return
-        val hike = hikeRepository.observeHike(pinnedId).first()
-        val existing = snapshotStore.loadPinnedTrail(pinnedId)
-        if (hike != null && existing != null && existing.hasStaleMetadata(hike)) {
-            publishTrailSnapshot(hike = hike, updateSelected = false)
-        }
+    private fun SharedTrailSnapshot.preservingConcurrentWalkState(
+        before: SharedTrailSnapshot?,
+        latest: SharedTrailSnapshot?
+    ): SharedTrailSnapshot = if (latest?.liveFix != before?.liveFix || latest?.walk != before?.walk) {
+        copy(liveFix = latest?.liveFix, walk = latest?.walk)
+    } else {
+        this
     }
-
-    private fun SharedTrailSnapshot.hasStaleMetadata(hike: app.openhikes.core.model.Hike): Boolean =
-        title != hike.displayTitle || tintHex != hike.tintHex
 }
