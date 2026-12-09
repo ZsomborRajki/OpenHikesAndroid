@@ -65,7 +65,8 @@ class PlaceWeatherDetailViewModel @AssistedInject constructor(
             badgeState = badgeState,
             // Named like the badge's forecast: the town as the heading, the asked name above it.
             resolvedCityName = placeDescription?.cityName,
-            forecastTimeZoneId = placeDescription?.timeZoneId,
+            forecastTimeZoneId = placeDescription?.timeZoneId?.takeIf { it.isNotBlank() }
+                ?: badgeState.snapshot?.forecastTimeZoneId?.takeIf { it.isNotBlank() },
             distanceUnit = distanceUnit,
             nowEpochMillis = clock.nowEpochMillis()
         )

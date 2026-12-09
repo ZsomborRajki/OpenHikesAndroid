@@ -1,24 +1,39 @@
 package app.openhikes.feature.weather
 
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherAlertSeverity
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.WeatherTestFixtures
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWeatherRepository
+import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
+import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import org.junit.Rule
@@ -165,5 +180,157 @@ class WeatherDetailScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DONE).performClick()
         assertThat(retries).isEqualTo(1)
         assertThat(closes).isEqualTo(1)
+    }
+
+    @Test
+    fun searchedPlaceUsesDestinationTimeZoneAroundMidnightWhenGeocoderZoneIsNull() {
+        // Captured Sun 23:50 in Tokyo (Sun 07:50 in LA); viewed Mon 00:30 in Tokyo (Sun 08:30 in LA).
+        val capturedAt = Instant.parse("2025-06-15T14:50:00Z")
+        val now = Instant.parse("2025-06-15T15:30:00Z")
+        val tokyoZone = ZoneId.of("Asia/Tokyo")
+        val losAngelesZone = ZoneId.of("America/Los_Angeles")
+        val tokyo = WeatherSubject.Place(GeoCoordinate(latitude = 35.6762, longitude = 139.6503), "Tokyo")
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = capturedAt.toEpochMilli(),
+            capturedAtEpochMillis = capturedAt.toEpochMilli(),
+            zoneIdString = tokyoZone.id
+        )
+        val weatherRepo = FakeWeatherRepository().apply {
+            placeForecastAnswer = { WeatherBadgeState.Reading(snapshot, it) }
+            // Production Android Geocoder supplies a locality with a null time zone.
+            placeDescription = WeatherPlaceDescription(cityName = "Shinjuku", timeZoneId = null)
+        }
+        val viewModel = PlaceWeatherDetailViewModel(
+            place = tokyo,
+            weatherRepository = weatherRepo,
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings()),
+            clock = TestClock(now)
+        )
+
+        composeRule.setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = uiState,
+                    onClose = {},
+                    onRetry = viewModel::onRetry,
+                    onOpenUrl = {},
+                    locale = Locale.US,
+                    readerZoneId = losAngelesZone
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tokyo's Sunday ended at Tokyo midnight, leaving Mon (Today) through Sat.
+        composeRule.onNodeWithText("Shinjuku").assertIsDisplayed()
+        assertTokyoMidnightForecastTimes(snapshot = snapshot, tokyoZone = tokyoZone, readerZone = losAngelesZone)
+    }
+
+    private fun assertTokyoMidnightForecastTimes(snapshot: WeatherSnapshot, tokyoZone: ZoneId, readerZone: ZoneId) {
+        val dayNodes = composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAY)
+        dayNodes.assertCountEquals(6)
+        dayNodes[0].assertContentDescriptionEquals("Today")
+        dayNodes[1].assertContentDescriptionEquals("Tuesday")
+        dayNodes[2].assertContentDescriptionEquals("Wednesday")
+
+        // Hourly strip uses Tokyo's clock (Now = 00:00, 1 AM, 2 AM), not Los Angeles (8 AM..6 PM).
+        val hourlyStrip = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY)
+        hourlyStrip.performScrollTo().assertIsDisplayed()
+        hourlyStrip.onChildren()[0].assertContentDescriptionEquals("Now")
+        hourlyStrip.onChildren()[1].assertContentDescriptionEquals("1 AM")
+        hourlyStrip.onChildren()[2].assertContentDescriptionEquals("2 AM")
+        composeRule.onNodeWithContentDescription("12 PM").assertDoesNotExist()
+
+        // Daylight card uses Tokyo's clock (6:00 AM / 8:00 PM), not Los Angeles (2:00 PM / 4:00 AM).
+        val tokyoClock = WeatherForecastClock(forecastZoneId = tokyoZone, locale = Locale.US, readerZoneId = readerZone)
+        val monday = snapshot.days[1]
+        val expectedSunrise = tokyoClock.formatTime(requireNotNull(monday.sunriseEpochMillis))
+        val expectedSunset = tokyoClock.formatTime(requireNotNull(monday.sunsetEpochMillis))
+        assertThat(expectedSunrise.replace('\u202F', ' ')).isEqualTo("6:00 AM")
+        assertThat(expectedSunset.replace('\u202F', ' ')).isEqualTo("8:00 PM")
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNRISE)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(expectedSunrise)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_SUNSET)
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains(expectedSunset)
+    }
+
+    @Test
+    fun screenFallsBackToSnapshotZoneWhenUiStateZoneIsNull() {
+        val now = Instant.parse("2025-06-15T15:30:00Z")
+        val tokyoZone = ZoneId.of("Asia/Tokyo")
+        val losAngelesZone = ZoneId.of("America/Los_Angeles")
+        val tokyo = WeatherSubject.Place(GeoCoordinate(latitude = 35.6762, longitude = 139.6503), "Tokyo")
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now.toEpochMilli(),
+            zoneIdString = tokyoZone.id
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = WeatherDetailUiState(
+                        badgeState = WeatherBadgeState.Reading(snapshot, tokyo),
+                        forecastTimeZoneId = null,
+                        distanceUnit = DistanceUnit.METRIC,
+                        nowEpochMillis = now.toEpochMilli()
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onOpenUrl = {},
+                    locale = Locale.US,
+                    readerZoneId = losAngelesZone
+                )
+            }
+        }
+
+        val dayNodes = composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_DAY)
+        dayNodes.assertCountEquals(7)
+        dayNodes[0].assertContentDescriptionEquals("Today")
+        dayNodes[1].assertContentDescriptionEquals("Tuesday")
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("1 AM").assertIsDisplayed()
+    }
+
+    @Test
+    fun fallsBackToReaderZoneWhenNeitherUiStateNorSnapshotProvidesZone() {
+        val now = Instant.parse("2025-06-15T15:30:00Z")
+        val tokyoZone = ZoneId.of("Asia/Tokyo")
+        val losAngelesZone = ZoneId.of("America/Los_Angeles")
+        val tokyo = WeatherSubject.Place(GeoCoordinate(latitude = 35.6762, longitude = 139.6503), "Tokyo")
+        val snapshotWithoutZone = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now.toEpochMilli(),
+            zoneIdString = tokyoZone.id
+        ).copy(forecastTimeZoneId = null)
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = WeatherDetailUiState(
+                        badgeState = WeatherBadgeState.Reading(snapshotWithoutZone, tokyo),
+                        forecastTimeZoneId = null,
+                        distanceUnit = DistanceUnit.METRIC,
+                        nowEpochMillis = now.toEpochMilli()
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onOpenUrl = {},
+                    locale = Locale.US,
+                    readerZoneId = losAngelesZone
+                )
+            }
+        }
+
+        // With neither place description nor snapshot providing a zone, readerZoneId is preserved.
+        val hourlyStrip = composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_HOURLY)
+        hourlyStrip.performScrollTo().assertIsDisplayed()
+        hourlyStrip.onChildren()[0].assertContentDescriptionEquals("Now")
+        hourlyStrip.onChildren()[1].assertContentDescriptionEquals("9 AM")
+        composeRule.onNodeWithContentDescription("1 AM").assertDoesNotExist()
     }
 }

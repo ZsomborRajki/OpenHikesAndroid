@@ -131,8 +131,8 @@ fun WeatherDetailScreen(
     val showBarTitle by remember(scrollState, foldPx) {
         derivedStateOf { scrollState.value > foldPx }
     }
-    val forecastZone = remember(uiState.forecastTimeZoneId, readerZoneId) {
-        WeatherForecastClock.resolveZoneId(uiState.forecastTimeZoneId, fallback = readerZoneId)
+    val forecastZone = remember(uiState.forecastTimeZoneId, uiState.snapshot?.forecastTimeZoneId, readerZoneId) {
+        resolveForecastZone(uiState.forecastTimeZoneId, uiState.snapshot?.forecastTimeZoneId, readerZoneId)
     }
     val clock = remember(forecastZone, locale, readerZoneId) {
         WeatherForecastClock(
@@ -385,4 +385,13 @@ private fun WeatherConditionsPanels(
     }
     WeatherContextTiles(conditions = snapshot.conditions, distanceUnit = distanceUnit, palette = palette)
     WeatherStandingCard(snapshot = snapshot, nowEpochMillis = nowEpochMillis, clock = clock, palette = palette)
+}
+
+private fun resolveForecastZone(
+    preferredTimeZoneId: String?,
+    snapshotTimeZoneId: String?,
+    readerZoneId: ZoneId
+): ZoneId {
+    val snapshotZone = WeatherForecastClock.resolveZoneId(snapshotTimeZoneId, fallback = readerZoneId)
+    return WeatherForecastClock.resolveZoneId(preferredTimeZoneId, fallback = snapshotZone)
 }
