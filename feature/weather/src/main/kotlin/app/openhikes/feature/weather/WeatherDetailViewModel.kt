@@ -6,6 +6,8 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherRefreshStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.delay
@@ -15,9 +17,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,6 +35,12 @@ class WeatherDetailViewModel @Inject constructor(
     userSettingsRepository: UserSettingsRepository,
     private val clock: OpenHikesClock
 ) : ViewModel() {
+    private data class BadgeRefreshRecord(
+        val badgeState: WeatherBadgeState,
+        val refreshStatus: WeatherRefreshStatus,
+        val hasRefreshFailure: Boolean
+    )
+
     private val manualClockRefresh = MutableStateFlow(clock.nowEpochMillis())
 
     private val periodicClockTicks: Flow<Long> = flow {
@@ -41,21 +51,43 @@ class WeatherDetailViewModel @Inject constructor(
         }
     }
 
-    val uiState: StateFlow<WeatherDetailUiState> = combine(
+    private val badgeAndRefresh: Flow<BadgeRefreshRecord> = combine(
         weatherRepository.badgeState,
+        weatherRepository.refreshStatus
+    ) { badgeState, refreshStatus ->
+        badgeState to refreshStatus
+    }.runningFold<Pair<WeatherBadgeState, WeatherRefreshStatus>, BadgeRefreshRecord?>(null) { previous, current ->
+        val (badgeState, refreshStatus) = current
+        val sameSubject = previous?.badgeState?.subject?.key == badgeState.subject?.key
+        val hasFailure = when (refreshStatus) {
+            WeatherRefreshStatus.FAILED -> true
+            WeatherRefreshStatus.IDLE -> false
+            WeatherRefreshStatus.REFRESHING -> sameSubject && previous?.hasRefreshFailure == true
+        }
+        BadgeRefreshRecord(
+            badgeState = badgeState,
+            refreshStatus = refreshStatus,
+            hasRefreshFailure = hasFailure
+        )
+    }.filterNotNull()
+
+    val uiState: StateFlow<WeatherDetailUiState> = combine(
+        badgeAndRefresh,
         weatherRepository.resolvedCityName,
         weatherRepository.forecastTimeZoneId,
         userSettingsRepository.userSettings
             .map { it.distanceUnit }
             .catch { emit(DistanceUnit.METRIC) },
         merge(periodicClockTicks, manualClockRefresh)
-    ) { badgeState, cityName, timeZoneId, distanceUnit, _ ->
+    ) { badgeAndStatus, cityName, timeZoneId, distanceUnit, _ ->
         WeatherDetailUiState(
-            badgeState = badgeState,
+            badgeState = badgeAndStatus.badgeState,
             resolvedCityName = cityName,
             forecastTimeZoneId = timeZoneId,
             distanceUnit = distanceUnit,
-            nowEpochMillis = clock.nowEpochMillis()
+            nowEpochMillis = clock.nowEpochMillis(),
+            refreshStatus = badgeAndStatus.refreshStatus,
+            hasRefreshFailure = badgeAndStatus.hasRefreshFailure
         )
     }.stateIn(
         scope = viewModelScope,
@@ -64,7 +96,8 @@ class WeatherDetailViewModel @Inject constructor(
             badgeState = weatherRepository.badgeState.value,
             resolvedCityName = weatherRepository.resolvedCityName.value,
             forecastTimeZoneId = weatherRepository.forecastTimeZoneId.value,
-            nowEpochMillis = clock.nowEpochMillis()
+            nowEpochMillis = clock.nowEpochMillis(),
+            refreshStatus = weatherRepository.refreshStatus.value
         )
     )
 

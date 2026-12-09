@@ -25,6 +25,12 @@
     <string name="weather_unavailable_title_place">No forecast for %1$s</string>
     <string name="weather_unavailable_body">OpenHikes couldn’t reach Open-Meteo. It will try again automatically.</string>
     <string name="weather_retry_button">Try Again</string>
+    <string name="weather_refresh_button">Refresh</string>
+    <string name="weather_refreshing_button">Refreshing…</string>
+    <string name="weather_refresh_failed_title">Couldn’t refresh forecast</string>
+    <string name="weather_refreshing_title">Refreshing forecast…</string>
+    <string name="weather_stale_title">Forecast may be out of date</string>
+    <string name="weather_last_updated_ago">Last updated %1$s ago</string>
 
     <string name="weather_section_warnings">Weather Warnings</string>
     <string name="weather_warning_issued_by">Issued by %1$s</string>
