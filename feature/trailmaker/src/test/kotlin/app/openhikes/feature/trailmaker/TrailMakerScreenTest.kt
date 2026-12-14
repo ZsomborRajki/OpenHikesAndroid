@@ -1,5 +1,12 @@
 package app.openhikes.feature.trailmaker
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -121,6 +128,35 @@ class TrailMakerScreenTest {
             TrailMakerAction.RetryRefusedLegs,
             TrailMakerAction.ToggleSnapToPaths(false)
         )
+    }
+
+    @Test
+    fun coloringCardExplainsAColoringChoiceThatCouldNotBeSaved() {
+        var uiState by mutableStateOf(sampleFilledUiState().copy(showsColoringSection = true))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onSharePlace = { _, _ -> },
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("on_map")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_COLORING).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_COLORING_SAVE_ERROR).assertDoesNotExist()
+
+        uiState = uiState.copy(hasColoringSaveError = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("on_map")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_COLORING_SAVE_ERROR)
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     private fun sampleFilledUiState(): TrailMakerUiState = TrailMakerUiState(

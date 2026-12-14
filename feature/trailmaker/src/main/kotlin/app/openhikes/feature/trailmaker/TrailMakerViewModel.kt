@@ -80,6 +80,9 @@ class TrailMakerViewModel @Inject constructor(
 
     private var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     private var routeColoring: RouteColoring = RouteColoring.Default
+    private var savedRouteColoring: RouteColoring = RouteColoring.Default
+    private var routeColoringWrite: Long = 0L
+    private var hasColoringSaveError: Boolean = false
     private var currentMakerTip: FirstRunTip? = firstRunTipsRepository.state.value.currentMakerTip
     private var recentStops: List<TrailStopRecent> = emptyList()
     private var droppedPin: TrailDraftDroppedPin? = null
@@ -391,6 +394,7 @@ class TrailMakerViewModel @Inject constructor(
                 .collect { settings ->
                     distanceUnit = settings.distanceUnit
                     val coloringChanged = routeColoring != settings.routeColoring
+                    savedRouteColoring = settings.routeColoring
                     routeColoring = settings.routeColoring
                     if (coloringChanged) {
                         publishAll()
@@ -466,14 +470,30 @@ class TrailMakerViewModel @Inject constructor(
         commitLineAndRoute()
     }
 
+    /**
+     * Applies [coloring] at once and handles a failed save right here: the settings repository
+     * lets DataStore's [IOException] propagate and the settings flow emits nothing for a failed
+     * write, so this puts back the last saved choice and flags the error. Only the newest
+     * choice's outcome counts, so an earlier write that finishes late never undoes a newer one.
+     */
     private fun selectRouteColoring(coloring: RouteColoring) {
         routeColoring = coloring
+        val write = ++routeColoringWrite
         publishAll()
         viewModelScope.launch {
-            try {
+            val saved = try {
                 userSettingsRepository.setRouteColoring(coloring)
+                true
             } catch (_: IOException) {
-                // Keep UI responsive; settings store surfaces its own persistence state.
+                false
+            }
+            if (write != routeColoringWrite) return@launch
+            hasColoringSaveError = !saved
+            if (saved) {
+                publishUiState()
+            } else {
+                routeColoring = savedRouteColoring
+                publishAll()
             }
         }
     }
@@ -835,6 +855,7 @@ class TrailMakerViewModel @Inject constructor(
                 engine = engine,
                 distanceUnit = distanceUnit,
                 routeColoring = routeColoring,
+                hasColoringSaveError = hasColoringSaveError,
                 hasOfferedShading = shadingController.hasOffered,
                 isElevationAvailable = routeElevationSource.isAvailable,
                 elevationSummary = elevationController.summary,

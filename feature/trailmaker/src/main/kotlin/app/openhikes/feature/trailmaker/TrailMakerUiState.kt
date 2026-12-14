@@ -119,6 +119,7 @@ data class TrailMakerUiState(
     val routeColoring: RouteColoring = RouteColoring.Default,
     val showsColoringSection: Boolean = false,
     val isElevationColoringAvailable: Boolean = false,
+    val hasColoringSaveError: Boolean = false,
     val isRouting: Boolean = false,
     val hasRetryableLegs: Boolean = false,
     val worstLegSnap: TrailLegSnap? = null,

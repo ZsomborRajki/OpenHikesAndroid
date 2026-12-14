@@ -23,7 +23,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -180,6 +182,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
                 TrailMapColoringCard(
                     routeColoring = uiState.routeColoring,
                     isElevationAvailable = uiState.isElevationColoringAvailable,
+                    hasSaveError = uiState.hasColoringSaveError,
                     onSelectColoring = { onAction(TrailMakerAction.SelectRouteColoring(it)) }
                 )
             }
@@ -191,6 +194,7 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
 private fun TrailMapColoringCard(
     routeColoring: RouteColoring,
     isElevationAvailable: Boolean,
+    hasSaveError: Boolean,
     onSelectColoring: (RouteColoring) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -220,6 +224,16 @@ private fun TrailMapColoringCard(
                     stringResource(CoreUiR.string.route_coloring_trail_maker_elevation_note)
                 }
             )
+            if (hasSaveError) {
+                Text(
+                    text = stringResource(R.string.trail_maker_coloring_save_error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .testTag(OpenHikesTestTags.TRAIL_DRAFT_COLORING_SAVE_ERROR)
+                )
+            }
         }
     }
 }

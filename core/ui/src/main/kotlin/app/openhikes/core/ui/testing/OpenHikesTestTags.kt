@@ -109,6 +109,7 @@ object OpenHikesTestTags {
     const val ROUTE_COLORING_PICKER = "route-coloring-picker"
     const val ROUTE_SHADE_KEY = "route-shade-key"
     const val TRAIL_DRAFT_COLORING = "trail-draft-coloring"
+    const val TRAIL_DRAFT_COLORING_SAVE_ERROR = "trail-draft-coloring-save-error"
     const val SURFACE_BAR = "surface-bar"
     const val DIFFICULTY_BAR = "difficulty-bar"
     const val HIKE_EDIT_ROUTE = "hike-edit-route"
