@@ -15,4 +15,10 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.play.services.basement)
     implementation(libs.play.services.wearable)
+
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(libs.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.truth)
 }
