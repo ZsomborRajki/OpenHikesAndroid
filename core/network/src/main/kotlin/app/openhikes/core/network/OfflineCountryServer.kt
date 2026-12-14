@@ -2,6 +2,7 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.OfflineCountriesLaunchScenarios
 import app.openhikes.core.common.offline.OfflineCountryManifestParser
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineCountryManifest
@@ -245,8 +246,8 @@ internal class HttpOfflineCountryServer @Inject constructor(
 
 /**
  * Delegates offline country requests to deterministic bundled fixtures when a debug launch
- * specifies `offlineCountriesScenarioName` (`"seeded"`, `"downloaded"`, or `"refused"`), and to
- * [HttpOfflineCountryServer] in production.
+ * specifies an [OfflineCountriesLaunchScenarios] name (refusing the catalog under `"refused"` and
+ * `"no_signal"`), and to [HttpOfflineCountryServer] in production.
  */
 @Singleton
 internal class LaunchAwareOfflineCountryServer @Inject constructor(
@@ -256,7 +257,7 @@ internal class LaunchAwareOfflineCountryServer @Inject constructor(
 ) : OfflineCountryServer {
     override suspend fun fetchManifest(): OfflineCountryManifest = when (currentScenario()) {
         SCENARIO_SEEDED, SCENARIO_DOWNLOADED -> withContext(ioDispatcher) { loadSeededManifest() }
-        SCENARIO_REFUSED -> throw IOException("Simulated refused offline country catalog")
+        SCENARIO_REFUSED, SCENARIO_NO_SIGNAL -> throw IOException("Simulated refused offline country catalog")
         else -> httpServer.fetchManifest()
     }
 
@@ -301,9 +302,10 @@ internal class LaunchAwareOfflineCountryServer @Inject constructor(
     }
 
     companion object {
-        const val SCENARIO_SEEDED = "seeded"
-        const val SCENARIO_DOWNLOADED = "downloaded"
-        const val SCENARIO_REFUSED = "refused"
+        const val SCENARIO_SEEDED = OfflineCountriesLaunchScenarios.SEEDED
+        const val SCENARIO_DOWNLOADED = OfflineCountriesLaunchScenarios.DOWNLOADED
+        const val SCENARIO_REFUSED = OfflineCountriesLaunchScenarios.REFUSED
+        const val SCENARIO_NO_SIGNAL = OfflineCountriesLaunchScenarios.NO_SIGNAL
         private const val SEEDED_MANIFEST_RESOURCE = "/manifests/OfflineCountriesSeed.json"
     }
 }

@@ -1,5 +1,6 @@
 package app.openhikes.core.network
 
+import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
@@ -45,7 +46,7 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
     override val isAvailable: Boolean
         get() {
             val config = launchConfigHolder.current.value
-            return !config.isUiTesting || config.trailPointsScenarioName != null
+            return !config.keepsPlacesDormant || config.trailPointsScenarioName != null
         }
 
     override suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {
@@ -55,7 +56,7 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
                 SEEDED_PLACES.filter { place -> place.symbolKind?.let { it in symbols } ?: true }
             )
             SCENARIO_REFUSED -> TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE)
-            null -> if (config.isUiTesting) {
+            null -> if (config.keepsPlacesDormant) {
                 TrailPointSearchResult.Places(emptyList())
             } else {
                 queryLive(area, symbols)
@@ -66,7 +67,7 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
 
     override suspend fun cachedPlaces(area: PlaceSearchArea, limit: Int): List<TrailPoint> {
         val config = launchConfigHolder.current.value
-        if (config.isUiTesting || limit <= 0) return emptyList()
+        if (config.keepsPlacesDormant || limit <= 0) return emptyList()
         val boxes = TrailPointQuery.searchBoxes(area)
         val fromSquares = placeSquareDataSource.cachedPlacesInBoxes(boxes, TrailPlaceSymbol.entries.toSet())
             .filter { area.contains(it.coordinate) }
@@ -96,6 +97,14 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
             is PlaceSquaresAnswer.Unreachable -> overpassPlaceDataSource.queryPlaces(boxes, symbols)
         }
     }
+
+    /**
+     * UI tests leave place search dormant unless they name a scenario or run the no-signal offline
+     * countries scenario, whose live path is answered by the downloaded areas a test wrote, the
+     * network being refused.
+     */
+    private val LaunchConfig.keepsPlacesDormant: Boolean
+        get() = isUiTesting && !readsDownloadedAreasWithNoSignal
 
     companion object {
         const val SCENARIO_SEEDED = "seeded"

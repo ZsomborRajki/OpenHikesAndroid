@@ -151,6 +151,12 @@ decision diverges them:
   - `countries/manifest.json` and per-country/region PMTiles archives (ISO 3166
     area codes; US/CA/RU split by state/province/region; z14 base + z15 *Extra
     Detail*; verified by byte length + SHA-256 before atomic move into place).
+    Every download also takes the area's day hikes (`trails`), trail graph
+    (`routing`), and places (`places`) squares with no switch, and *Elevation
+    Data* adds its heights (`elevation`); the routing-graph, place, trail-cell,
+    and elevation sources read those squares before their disk caches and the
+    server, and an installed area brings a file its same build gains at the next
+    catalog read.
   - `routing` PMTiles graph archives (`TrailGraphSquareFile` format).
   - Standard GPX 1.1 import/export (one hike per track, places as waypoints,
     `<trkseg>` preserved as `RouteBoundary`).

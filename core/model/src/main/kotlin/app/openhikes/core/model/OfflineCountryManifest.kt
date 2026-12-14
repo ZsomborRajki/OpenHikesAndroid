@@ -184,7 +184,8 @@ data class OfflineCountryFile(
     val maximumZoom: Int
 ) {
     /**
-     * Terminal file name used under the device offline directory (`<area>[-detail][-extras]-<yyyymmdd>.pmtiles`).
+     * Terminal file name used under the device offline directory: `<area>[-detail][-extras]-<yyyymmdd>.pmtiles`
+     * for map tiles, or `<area>-<trails|elevation|routing|places>-<yyyymmdd>.pmtiles` for pre-built squares.
      */
     val fileName: String
         get() = path.substringAfterLast('/', missingDelimiterValue = path)
@@ -200,7 +201,7 @@ data class OfflineCountryFile(
             if (parts.size < 2) return false
             val build = parts.removeAt(parts.lastIndex)
             if (build.length != BUILD_DATE_LENGTH || !build.all { it in '0'..'9' }) return false
-            if (parts.lastOrNull() == ROLE_TRAILS_SEGMENT || parts.lastOrNull() == ROLE_ELEVATION_SEGMENT) {
+            if (parts.lastOrNull() in SQUARE_ROLE_SEGMENTS) {
                 parts.removeAt(parts.lastIndex)
             } else {
                 if (parts.lastOrNull() == ROLE_EXTRAS_SEGMENT) parts.removeAt(parts.lastIndex)
@@ -214,8 +215,9 @@ data class OfflineCountryFile(
         private const val BUILD_DATE_LENGTH = 8
         private const val ROLE_EXTRAS_SEGMENT = "extras"
         private const val ROLE_DETAIL_SEGMENT = "detail"
-        private const val ROLE_TRAILS_SEGMENT = "trails"
-        private const val ROLE_ELEVATION_SEGMENT = "elevation"
+
+        /** Infixes naming an archive of pre-built squares rather than map tiles: `<area>-<infix>-<yyyymmdd>`. */
+        private val SQUARE_ROLE_SEGMENTS = setOf("trails", "elevation", "routing", "places")
     }
 }
 
@@ -240,7 +242,24 @@ enum class OfflineFileRole(val wireName: String) {
     ELEVATION("elevation"),
 
     @SerialName("trails")
-    TRAILS("trails");
+    TRAILS("trails"),
+
+    /**
+     * The trail graph's z12 regions (`OHGS`) of the area and a few kilometres round it, copied out of
+     * the routing archive the tile server lists, so a recording is matched, a walk warns of its
+     * junctions, and Trail Maker routes there with no signal. Every region the file covers is a tile
+     * of it, an empty one included, so a region it has no tile for is one it says nothing about.
+     */
+    @SerialName("routing")
+    ROUTING("routing"),
+
+    /**
+     * The places' 1° squares (`OHPS`) of the area and a margin as wide as a place search reaches past
+     * the map, copied out of the places archive the tile server lists, so *Search This Area*, *Places
+     * Around Trail*, and *Places Nearby* answer there with no signal. Empty squares are tiles too.
+     */
+    @SerialName("places")
+    PLACES("places");
 
     val isDetail: Boolean
         get() = this == DETAIL || this == DETAIL_EXTRAS

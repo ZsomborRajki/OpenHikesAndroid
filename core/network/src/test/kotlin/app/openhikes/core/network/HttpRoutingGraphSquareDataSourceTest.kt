@@ -112,6 +112,62 @@ class HttpRoutingGraphSquareDataSourceTest {
     }
 
     @Test
+    fun downloadedAreaAnswersRegionsItHoldsWithTheNetworkRefused() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        val emptyRegion = TrailGraphRegion(zoom = 12, x = region.x + 1, y = region.y)
+        val beyondRegion = TrailGraphRegion(zoom = 12, x = region.x + 2, y = region.y)
+        val harness = createDataSource(
+            allowsNetwork = false,
+            downloaded = mutableMapOf(
+                region to sampleSquareBytes(),
+                emptyRegion to TrailGraphSquareFile(emptyList()).encode()
+            ),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val downloaded = harness.dataSource.readRegion(region) as RoutingSquareReadResult.Graph
+        assertThat(downloaded.graph.edges.map { it.name }).containsExactly("Ridge Path")
+        assertThat(harness.dataSource.readCachedRegion(region)?.edges?.map { it.name }).containsExactly("Ridge Path")
+        assertThat(harness.dataSource.readRegion(emptyRegion))
+            .isEqualTo(RoutingSquareReadResult.Graph(TrailGraph.Empty))
+        assertThat(harness.dataSource.readCachedRegion(emptyRegion)).isEqualTo(TrailGraph.Empty)
+
+        assertThat(harness.dataSource.readRegion(beyondRegion))
+            .isEqualTo(RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE))
+        assertThat(harness.dataSource.readCachedRegion(beyondRegion)).isNull()
+        assertThat(server.requestCount).isEqualTo(0)
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun downloadedRegionOutranksAKeptCopyAndUnreadableBytesFallBackToTheCache() = runTest {
+        val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
+        val downloads = mutableMapOf<TrailGraphRegion, ByteArray>()
+        val harness = createDataSource(
+            allowsNetwork = true,
+            downloaded = downloads,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        assertThat(harness.dataSource.readRegion(region)).isInstanceOf(RoutingSquareReadResult.Graph::class.java)
+        assertThat(server.requestCount).isEqualTo(1)
+
+        // An area downloaded after the server's copy was kept answers from the download.
+        downloads[region] = sampleSquareBytes(name = "Lakeshore Path")
+        val fromDownload = harness.dataSource.readRegion(region) as RoutingSquareReadResult.Graph
+        assertThat(fromDownload.graph.edges.map { it.name }).containsExactly("Lakeshore Path")
+        assertThat(harness.dataSource.readCachedRegion(region)?.edges?.map { it.name })
+            .containsExactly("Lakeshore Path")
+
+        // Bytes this build cannot read are passed over for the kept copy, as if no area held them.
+        downloads[region] = "not a square".encodeToByteArray()
+        val fromCache = harness.dataSource.readRegion(region) as RoutingSquareReadResult.Graph
+        assertThat(fromCache.graph.edges.map { it.name }).containsExactly("Ridge Path")
+        assertThat(server.requestCount).isEqualTo(1)
+        harness.scope.cancel()
+    }
+
+    @Test
     fun speculativeReadBlockedOnMeteredWithoutPoisoningInteractiveAndServesCache() = runTest {
         val region = TrailGraphSquareGrid.regionContaining(GeoCoordinate(47.7185, 12.8317))
         server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(sampleSquareBytes())).build())
@@ -206,12 +262,12 @@ class HttpRoutingGraphSquareDataSourceTest {
         }
     }
 
-    private fun sampleSquareBytes(): ByteArray = TrailGraphSquareFile(
+    private fun sampleSquareBytes(name: String = "Ridge Path"): ByteArray = TrailGraphSquareFile(
         ways = listOf(
             TrailGraphSquareFile.Way(
                 id = 10L,
                 highway = "path",
-                tags = mapOf(TrailGraphSquareFile.Tag.NAME to "Ridge Path"),
+                tags = mapOf(TrailGraphSquareFile.Tag.NAME to name),
                 nodes = listOf(
                     TrailGraphSquareFile.Node(1L, 47_718_350, 12_831_700),
                     TrailGraphSquareFile.Node(2L, 47_718_900, 12_831_700)
@@ -229,6 +285,7 @@ class HttpRoutingGraphSquareDataSourceTest {
     private fun createDataSource(
         allowsNetwork: Boolean = true,
         conditions: TileNetworkConditions = TileNetworkConditions(isOnline = allowsNetwork),
+        downloaded: Map<TrailGraphRegion, ByteArray> = emptyMap(),
         ioDispatcher: CoroutineDispatcher
     ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
@@ -264,6 +321,7 @@ class HttpRoutingGraphSquareDataSourceTest {
             tileNetworkPolicy = policy,
             clock = clock,
             cacheDir = File(tempDir, "squares"),
+            downloadedSquares = { region -> downloaded[region] },
             ioDispatcher = ioDispatcher,
             applicationScope = scope
         )

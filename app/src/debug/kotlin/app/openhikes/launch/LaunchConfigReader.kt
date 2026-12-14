@@ -2,6 +2,7 @@ package app.openhikes.launch
 
 import android.content.Intent
 import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.OfflineCountriesLaunchScenarios
 import app.openhikes.core.model.GeoCoordinate
 
 /**
@@ -50,15 +51,18 @@ object LaunchConfigReader {
         val isUiTesting = arguments[EXTRA_UI_TESTING]?.toBooleanStrictOrNull() == true
         if (!isUiTesting) return LaunchConfig.Production
 
+        val offlineCountriesScenario = sanitizeFixtureName(arguments[EXTRA_OFFLINE_COUNTRIES])
         return LaunchConfig(
             isUiTesting = true,
             startsWithExpandedSheet = arguments.boolFlag(EXTRA_EXPANDED_SHEET),
             useIsolatedDataStore = arguments.boolFlag(EXTRA_ISOLATED_DATASTORE),
             useInMemoryDatabase = arguments.boolFlag(EXTRA_IN_MEMORY_DB),
-            simulatesOffline = arguments.boolFlag(EXTRA_OFFLINE),
+            // A no-signal launch runs the live square sources, so it is always offline.
+            simulatesOffline = arguments.boolFlag(EXTRA_OFFLINE) ||
+                offlineCountriesScenario == OfflineCountriesLaunchScenarios.NO_SIGNAL,
             mapStart = parseMapStart(arguments[EXTRA_MAP_START]),
             importedGpxFixtureName = sanitizeFixtureName(arguments[EXTRA_IMPORT_GPX]),
-            offlineCountriesScenarioName = sanitizeFixtureName(arguments[EXTRA_OFFLINE_COUNTRIES]),
+            offlineCountriesScenarioName = offlineCountriesScenario,
             failsFirstSave = arguments.boolFlag(EXTRA_FAIL_FIRST_SAVE),
             refusesHikeDeletion = arguments.boolFlag(EXTRA_REFUSE_HIKE_DELETION),
             enableSimulatedLocation = arguments.boolFlag(EXTRA_ENABLE_LOCATION),

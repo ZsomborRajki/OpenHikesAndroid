@@ -42,8 +42,10 @@ import app.openhikes.core.data.MediaStorePhotoLibraryMirror
 import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineCountryDownloadScheduler
 import app.openhikes.core.data.OfflineCountryElevationSquares
+import app.openhikes.core.data.OfflineCountryPlaceSquares
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.OfflineCountryTrailCells
+import app.openhikes.core.data.OfflineCountryTrailGraphSquares
 import app.openhikes.core.data.OfflineFirstHikeRepository
 import app.openhikes.core.data.OfflineFirstTrailDraftRepository
 import app.openhikes.core.data.OfflineFirstUserSettingsRepository
@@ -71,6 +73,8 @@ import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegRouter
 import app.openhikes.core.model.WeatherPlaceNameSource
 import app.openhikes.core.model.WeatherReadingSource
+import app.openhikes.core.network.DownloadedPlaceSquares
+import app.openhikes.core.network.DownloadedTrailGraphSquares
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -126,6 +130,16 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindDownloadedTrailCells(impl: OfflineCountryTrailCells): DownloadedTrailCells
+
+    @Binds
+    @Singleton
+    internal abstract fun bindDownloadedTrailGraphSquares(
+        impl: OfflineCountryTrailGraphSquares
+    ): DownloadedTrailGraphSquares
+
+    @Binds
+    @Singleton
+    internal abstract fun bindDownloadedPlaceSquares(impl: OfflineCountryPlaceSquares): DownloadedPlaceSquares
 
     @Binds
     @Singleton

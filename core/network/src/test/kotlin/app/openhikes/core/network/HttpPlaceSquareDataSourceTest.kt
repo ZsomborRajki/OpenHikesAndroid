@@ -3,6 +3,8 @@ package app.openhikes.core.network
 import app.openhikes.core.common.places.PlaceSquareFile
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSearchOutage
+import app.openhikes.core.model.PlaceSquare
+import app.openhikes.core.model.PlaceSquareGrid
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
@@ -81,6 +83,52 @@ class HttpPlaceSquareDataSourceTest {
     }
 
     @Test
+    fun downloadedSquaresAnswerTheSearchWithTheNetworkRefused() = runTest {
+        val box = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 12.90)
+        val thumsee = PlaceSquareGrid.squaresCovering(box).single()
+        val harness = createDataSource(
+            allowsNetwork = false,
+            downloaded = mapOf(thumsee to sampleSquareBytes()),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val answer = harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+        val cached = harness.dataSource.cachedPlacesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+
+        assertThat((answer as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Thumsee Kopf")
+        assertThat(cached.map { it.name }).containsExactly("Thumsee Kopf")
+        assertThat(server.requestCount).isEqualTo(0)
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun serverAnswersOnlyTheSquaresNoDownloadHoldsAndUnreadableDownloadsFallThrough() = runTest {
+        val straddling = PlaceSearchBox(south = 47.70, west = 12.90, north = 47.75, east = 13.10)
+        val (west, east) = PlaceSquareGrid.squaresCovering(straddling)
+        server.enqueue(MockResponse.Builder().code(204).build())
+        val downloads = mutableMapOf(west to sampleSquareBytes())
+        val harness = createDataSource(
+            allowsNetwork = true,
+            downloaded = downloads,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val partly = harness.dataSource.placesInBoxes(listOf(straddling), TrailPlaceSymbol.entries.toSet())
+        assertThat(partly).isInstanceOf(PlaceSquaresAnswer.Places::class.java)
+        assertThat(server.requestCount).isEqualTo(1)
+        assertThat(server.takeRequest().target).contains("/9/${east.column}/${east.row}.bin")
+
+        // A download whose bytes this build cannot read is left to the server, as if none held it.
+        downloads[west] = "not a square".encodeToByteArray()
+        server.enqueue(MockResponse.Builder().code(204).build())
+        val unreadable = harness.dataSource.placesInBoxes(listOf(straddling), TrailPlaceSymbol.entries.toSet())
+        assertThat(unreadable).isEqualTo(PlaceSquaresAnswer.Places(emptyList()))
+        assertThat(server.requestCount).isEqualTo(2)
+        assertThat(server.takeRequest().target).contains("/9/${west.column}/${west.row}.bin")
+        harness.scope.cancel()
+    }
+
+    @Test
     fun handlesHttp204EmptyAndHttp429RateLimitCooldown() = runTest {
         val cachedBox = PlaceSearchBox(south = 47.70, west = 12.80, north = 47.75, east = 12.90)
         val emptyBox = PlaceSearchBox(south = 46.10, west = 10.10, north = 46.20, east = 10.20)
@@ -137,7 +185,11 @@ class HttpPlaceSquareDataSourceTest {
         val scope: CoroutineScope
     )
 
-    private fun createDataSource(allowsNetwork: Boolean, ioDispatcher: CoroutineDispatcher): Harness {
+    private fun createDataSource(
+        allowsNetwork: Boolean,
+        downloaded: Map<PlaceSquare, ByteArray> = emptyMap(),
+        ioDispatcher: CoroutineDispatcher
+    ): Harness {
         val baseUrl = server.url("/").toString().trimEnd('/')
         val conditions = TileNetworkConditions(isOnline = allowsNetwork)
         val policy = object : TileNetworkPolicy {
@@ -172,6 +224,7 @@ class HttpPlaceSquareDataSourceTest {
             tileNetworkPolicy = policy,
             clock = clock,
             cacheDir = File(tempDir, "place_squares"),
+            downloadedSquares = { squares -> downloaded.filterKeys { it in squares } },
             ioDispatcher = ioDispatcher,
             applicationScope = scope
         )

@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.OfflineCountriesLaunchScenarios
 import app.openhikes.core.common.offline.OfflineCountryStore
 import app.openhikes.core.common.offline.OfflineStoreList
 import app.openhikes.core.model.InstalledCountryRecord
@@ -252,12 +253,18 @@ internal class OfflineCountryReconciler @Inject constructor(
         )
     }
 
-    private fun reopenArchives(records: List<InstalledCountryRecord>): Map<String, Set<OfflineFileRole>> =
-        if (launchConfigHolder.current.value.offlineCountriesScenarioName != null) {
-            emptyMap()
-        } else {
+    /**
+     * Opens [records]' files for the map and the square sources. Seeded UI scenarios record areas
+     * with no files on disk and skip it; the no-signal scenario opens the areas a test wrote for real.
+     */
+    private fun reopenArchives(records: List<InstalledCountryRecord>): Map<String, Set<OfflineFileRole>> {
+        val config = launchConfigHolder.current.value
+        return if (config.offlineCountriesScenarioName == null || config.readsDownloadedAreasWithNoSignal) {
             archives.reopen(records, store)
+        } else {
+            emptyMap()
         }
+    }
 
     private fun isAlreadyInstalled(
         item: PendingCountryDownload,
@@ -312,7 +319,7 @@ internal class OfflineCountryReconciler @Inject constructor(
     }
 
     companion object {
-        const val SCENARIO_DOWNLOADED = "downloaded"
+        const val SCENARIO_DOWNLOADED = OfflineCountriesLaunchScenarios.DOWNLOADED
         const val SEEDED_DOWNLOADED_COUNTRY_ID = "SI"
     }
 }

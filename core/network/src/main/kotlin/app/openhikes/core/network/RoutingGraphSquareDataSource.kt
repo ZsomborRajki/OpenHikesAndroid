@@ -40,9 +40,10 @@ sealed interface RoutingSquareReadResult {
 }
 
 /**
- * Fetches and caches pre-built `OHGS` OSM routing squares (`routing-<build>/12/<x>/<y>.bin`)
- * from `tiles.openhikes.app`, handling HTTP `410` archive retirement, shared HTTP `429` backoff,
- * and caller-independent coalescing of in-flight reads.
+ * Reads pre-built `OHGS` OSM routing squares from a downloaded offline area first, then from its
+ * disk cache, then fetches and caches them (`routing-<build>/12/<x>/<y>.bin`) from
+ * `tiles.openhikes.app`, handling HTTP `410` archive retirement, shared HTTP `429` backoff, and
+ * caller-independent coalescing of in-flight reads.
  */
 interface RoutingGraphSquareDataSource {
     suspend fun readRegion(
@@ -51,8 +52,8 @@ interface RoutingGraphSquareDataSource {
     ): RoutingSquareReadResult
 
     /**
-     * Reads [region] from the on-disk square cache only, returning `null` when absent or expired
-     * without issuing any network request.
+     * Reads [region] from a downloaded offline area or the on-disk square cache only, returning
+     * `null` when neither holds it (or the cached copy expired) without issuing any network request.
      */
     suspend fun readCachedRegion(region: TrailGraphRegion): TrailGraph? = null
 }
@@ -65,6 +66,7 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
     @RoutingSquaresDir private val cacheDir: File,
+    private val downloadedSquares: DownloadedTrailGraphSquares,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : RoutingGraphSquareDataSource {
@@ -75,11 +77,11 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
         if (region.zoom != TrailGraphSquareGrid.REGION_ZOOM) {
             return RoutingSquareReadResult.Graph(TrailGraph.Empty)
         }
-        val cached = withContext(ioDispatcher) {
-            readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
+        val held = withContext(ioDispatcher) {
+            readDownloadedGraph(region) ?: readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
         }
         return when {
-            cached != null -> RoutingSquareReadResult.Graph(cached)
+            held != null -> RoutingSquareReadResult.Graph(held)
             !tileNetworkPolicy.decide(purpose).isAllowed ->
                 RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
             else -> joinOrStartFetch(region, purpose).await()
@@ -111,7 +113,18 @@ internal class HttpRoutingGraphSquareDataSource @Inject constructor(
 
     override suspend fun readCachedRegion(region: TrailGraphRegion): TrailGraph? = withContext(ioDispatcher) {
         if (region.zoom != TrailGraphSquareGrid.REGION_ZOOM) return@withContext null
-        readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
+        readDownloadedGraph(region) ?: readCachedGraph(TrailGraphSquareGrid.squareName(region), region)
+    }
+
+    /**
+     * The region out of a downloaded area, or `null` where none holds it or its bytes are not a
+     * square this build reads, which the cache and the server then answer as without a download.
+     */
+    private suspend fun readDownloadedGraph(region: TrailGraphRegion): TrailGraph? {
+        val square = downloadedSquares.trailGraphSquare(region)?.let { bytes ->
+            runCatching { TrailGraphSquareFile.decode(bytes) }.getOrNull()
+        }
+        return square?.toTrailGraphCrossing(region.toGeoBoundingBox())
     }
 
     private suspend fun loadOrFetch(region: TrailGraphRegion, purpose: TileNetworkPurpose): RoutingSquareReadResult {

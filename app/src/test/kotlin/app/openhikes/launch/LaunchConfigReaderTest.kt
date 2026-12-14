@@ -1,6 +1,7 @@
 package app.openhikes.launch
 
 import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.OfflineCountriesLaunchScenarios
 import app.openhikes.core.model.GeoCoordinate
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
@@ -48,6 +49,27 @@ class LaunchConfigReaderTest {
             )
         )
         assertThat(invalidCoords.mapStart).isNull()
+    }
+
+    @Test
+    fun noSignalOfflineCountriesScenarioIsAlwaysOffline() {
+        val config = LaunchConfigReader.fromArguments(
+            mapOf(
+                LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                LaunchConfigReader.EXTRA_OFFLINE_COUNTRIES to OfflineCountriesLaunchScenarios.NO_SIGNAL
+            )
+        )
+
+        assertThat(config.simulatesOffline).isTrue()
+        assertThat(config.readsDownloadedAreasWithNoSignal).isTrue()
+        assertThat(
+            LaunchConfigReader.fromArguments(
+                mapOf(
+                    LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                    LaunchConfigReader.EXTRA_OFFLINE_COUNTRIES to OfflineCountriesLaunchScenarios.SEEDED
+                )
+            ).simulatesOffline
+        ).isFalse()
     }
 
     @Test

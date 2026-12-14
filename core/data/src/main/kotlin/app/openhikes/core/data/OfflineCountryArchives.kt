@@ -7,9 +7,13 @@ import app.openhikes.core.model.ElevationSquareGrid
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.PlaceSquare
+import app.openhikes.core.model.PlaceSquareGrid
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TrailCell
 import app.openhikes.core.model.TrailCellGrid
+import app.openhikes.core.model.TrailGraphRegion
+import app.openhikes.core.model.TrailGraphSquareGrid
 import java.io.Closeable
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -76,7 +80,9 @@ class OfflineCountryArchives @Inject constructor() :
                         detail = archivesByRole[OfflineFileRole.DETAIL],
                         detailExtras = archivesByRole[OfflineFileRole.DETAIL_EXTRAS],
                         elevation = archivesByRole[OfflineFileRole.ELEVATION],
-                        trails = archivesByRole[OfflineFileRole.TRAILS]
+                        trails = archivesByRole[OfflineFileRole.TRAILS],
+                        routing = archivesByRole[OfflineFileRole.ROUTING],
+                        places = archivesByRole[OfflineFileRole.PLACES]
                     )
                 )
             } else {
@@ -123,70 +129,62 @@ class OfflineCountryArchives @Inject constructor() :
         }
     }
 
-    fun elevationSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ByteArray> {
-        if (squares.isEmpty()) return emptyMap()
+    fun elevationSquares(squares: List<ElevationSquare>): Map<ElevationSquare, ByteArray> =
+        readSquares(squares, archiveOf = { it.elevation }) { square ->
+            TileAddress(z = ElevationSquareGrid.ARCHIVE_ZOOM, x = square.column, y = square.row)
+        }
+
+    fun trailCells(cells: List<TrailCell>): Map<TrailCell, ByteArray> =
+        readSquares(cells, archiveOf = { it.trails }) { cell ->
+            TileAddress(z = TrailCellGrid.ARCHIVE_ZOOM, x = cell.column, y = cell.row)
+        }
+
+    /**
+     * Raw `OHGS` bytes of the z12 trail graph [region] where an installed area's routing archive
+     * holds it, an empty region included, or `null` where none does. Whether an area holds a region
+     * is its routing file's to say, never its map bounds, which are cut with a narrower margin.
+     */
+    fun trailGraphSquare(region: TrailGraphRegion): ByteArray? {
+        if (region.zoom != TrailGraphSquareGrid.REGION_ZOOM) return null
+        return readSquares(listOf(region), archiveOf = { it.routing }, tileOf = TrailGraphRegion::toTileAddress)[region]
+    }
+
+    /**
+     * Raw `OHPS` bytes of each of [squares] an installed area's places archive holds, an empty
+     * square included. A square missing from the answer is one no downloaded area covers.
+     */
+    fun placeSquares(squares: List<PlaceSquare>): Map<PlaceSquare, ByteArray> =
+        readSquares(squares, archiveOf = { it.places }) { square ->
+            TileAddress(z = PlaceSquareGrid.ARCHIVE_ZOOM, x = square.column, y = square.row)
+        }
+
+    /**
+     * Reads each of [keys] out of the first area whose [archiveOf] file holds it, newest build first,
+     * so the seam between two areas downloaded a refresh apart reads as the newer one has it.
+     */
+    private fun <K> readSquares(
+        keys: List<K>,
+        archiveOf: (OpenedCountry) -> PMTilesArchive?,
+        tileOf: (K) -> TileAddress
+    ): Map<K, ByteArray> {
+        if (keys.isEmpty()) return emptyMap()
         return synchronized(lock) {
-            val candidates = openedCountries
-                .filter { it.elevation != null }
+            val archives = openedCountries
                 .sortedByDescending { it.build }
-            if (candidates.isEmpty()) return@synchronized emptyMap()
-            val found = LinkedHashMap<ElevationSquare, ByteArray>()
-            for (square in squares.distinct()) {
-                val bytes = readElevationSquare(square, candidates)
+                .mapNotNull(archiveOf)
+            if (archives.isEmpty()) return@synchronized emptyMap()
+            val found = LinkedHashMap<K, ByteArray>()
+            for (key in keys.distinct()) {
+                val tile = tileOf(key)
+                val bytes = archives.firstNotNullOfOrNull { archive ->
+                    runCatching { archive.tile(z = tile.z, x = tile.x, y = tile.y) }.getOrNull()
+                }
                 if (bytes != null) {
-                    found[square] = bytes
+                    found[key] = bytes
                 }
             }
             found
         }
-    }
-
-    private fun readElevationSquare(square: ElevationSquare, candidates: List<OpenedCountry>): ByteArray? {
-        for (country in candidates) {
-            val archive = country.elevation ?: continue
-            val bytes = runCatching {
-                archive.tile(
-                    z = ElevationSquareGrid.ARCHIVE_ZOOM,
-                    x = square.column,
-                    y = square.row
-                )
-            }.getOrNull()
-            if (bytes != null) return bytes
-        }
-        return null
-    }
-
-    fun trailCells(cells: List<TrailCell>): Map<TrailCell, ByteArray> {
-        if (cells.isEmpty()) return emptyMap()
-        return synchronized(lock) {
-            val candidates = openedCountries
-                .filter { it.trails != null }
-                .sortedByDescending { it.build }
-            if (candidates.isEmpty()) return@synchronized emptyMap()
-            val found = LinkedHashMap<TrailCell, ByteArray>()
-            for (cell in cells.distinct()) {
-                val bytes = readTrailCell(cell, candidates)
-                if (bytes != null) {
-                    found[cell] = bytes
-                }
-            }
-            found
-        }
-    }
-
-    private fun readTrailCell(cell: TrailCell, candidates: List<OpenedCountry>): ByteArray? {
-        for (country in candidates) {
-            val archive = country.trails ?: continue
-            val bytes = runCatching {
-                archive.tile(
-                    z = TrailCellGrid.ARCHIVE_ZOOM,
-                    x = cell.column,
-                    y = cell.row
-                )
-            }.getOrNull()
-            if (bytes != null) return bytes
-        }
-        return null
     }
 
     override fun close() {
@@ -243,7 +241,9 @@ class OfflineCountryArchives @Inject constructor() :
         val detail: PMTilesArchive?,
         val detailExtras: PMTilesArchive?,
         val elevation: PMTilesArchive?,
-        val trails: PMTilesArchive?
+        val trails: PMTilesArchive?,
+        val routing: PMTilesArchive?,
+        val places: PMTilesArchive?
     ) : Closeable {
         override fun close() {
             runCatching { basemap.close() }
@@ -252,6 +252,8 @@ class OfflineCountryArchives @Inject constructor() :
             runCatching { detailExtras?.close() }
             runCatching { elevation?.close() }
             runCatching { trails?.close() }
+            runCatching { routing?.close() }
+            runCatching { places?.close() }
         }
     }
 }

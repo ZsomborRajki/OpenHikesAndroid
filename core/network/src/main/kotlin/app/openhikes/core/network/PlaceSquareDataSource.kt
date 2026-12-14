@@ -45,8 +45,8 @@ sealed interface PlaceSquaresAnswer {
 }
 
 /**
- * Fetches and caches pre-built `OHPS` v2 places squares (`places-<build>/9/<col>/<row>.bin`)
- * from `tiles.openhikes.app`.
+ * Reads pre-built `OHPS` v2 places squares from a downloaded offline area first, then from its disk
+ * cache, then fetches and caches them (`places-<build>/9/<col>/<row>.bin`) from `tiles.openhikes.app`.
  */
 interface PlaceSquareDataSource {
     suspend fun placesInBoxes(boxes: List<PlaceSearchBox>, symbols: Set<TrailPlaceSymbol>): PlaceSquaresAnswer
@@ -62,6 +62,7 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
     private val tileNetworkPolicy: TileNetworkPolicy,
     private val clock: OpenHikesClock,
     @PlaceSquaresDir private val cacheDir: File,
+    private val downloadedSquares: DownloadedPlaceSquares,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : PlaceSquareDataSource {
@@ -73,17 +74,14 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         symbols: Set<TrailPlaceSymbol>
     ): PlaceSquaresAnswer {
         val squares = boxes.flatMap(PlaceSquareGrid::squaresCovering).distinct()
-        val decoded = ArrayList<PlaceSquareFile>(squares.size)
-        var failure: PlaceSquaresAnswer? = if (
-            squares.isEmpty() || squares.size > TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH
-        ) {
-            PlaceSquaresAnswer.Uncovered
-        } else {
-            null
-        }
+        val searchable = squares.isNotEmpty() && squares.size <= TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH
+        val downloaded = if (searchable) readDownloadedSquares(squares) else emptyMap()
+        val decoded = ArrayList<PlaceSquareFile>(squares.size).apply { addAll(downloaded.values) }
+        val remaining = squares.filter { it !in downloaded }
+        var failure: PlaceSquaresAnswer? = if (searchable) null else PlaceSquaresAnswer.Uncovered
         var index = 0
-        while (failure == null && index < squares.size) {
-            when (val result = readSquare(squares[index])) {
+        while (failure == null && index < remaining.size) {
+            when (val result = readSquare(remaining[index])) {
                 is SingleSquareResult.Loaded -> decoded.add(result.file)
                 SingleSquareResult.Uncovered -> failure = PlaceSquaresAnswer.Uncovered
                 is SingleSquareResult.Failed -> failure = PlaceSquaresAnswer.Unreachable(result.outage)
@@ -105,10 +103,26 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         if (squares.isEmpty() || squares.size > TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH) {
             return@withContext emptyList()
         }
-        val files = squares.mapNotNull { square -> readCachedSquare(PlaceSquareGrid.recordName(square)) }
+        val downloaded = readDownloadedSquares(squares)
+        val files = squares.mapNotNull { square ->
+            downloaded[square] ?: readCachedSquare(PlaceSquareGrid.recordName(square))
+        }
         PlaceSquareFile.extractPlaces(files, symbols) { _, ground ->
             boxes.any { box -> box.overlaps(ground) }
         }
+    }
+
+    /**
+     * The squares a downloaded area holds, decoded; a square whose bytes this build cannot read is
+     * left to the cache and the server as if no download held it.
+     */
+    private suspend fun readDownloadedSquares(squares: List<PlaceSquare>): Map<PlaceSquare, PlaceSquareFile> {
+        val raw = withContext(ioDispatcher) { downloadedSquares.placeSquares(squares) }
+        val decoded = LinkedHashMap<PlaceSquare, PlaceSquareFile>(raw.size)
+        for ((square, bytes) in raw) {
+            runCatching { PlaceSquareFile.decode(bytes) }.getOrNull()?.let { decoded[square] = it }
+        }
+        return decoded
     }
 
     private suspend fun readSquare(square: PlaceSquare): SingleSquareResult {

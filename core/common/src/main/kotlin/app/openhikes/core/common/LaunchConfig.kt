@@ -37,9 +37,38 @@ data class LaunchConfig(
     val mapSearchScenarioName: String? = null,
     val showsTips: Boolean = false
 ) {
+    /**
+     * Whether a UI test runs the trail graph and place sources' live paths against the downloaded
+     * areas the device holds, with the network refused ([OfflineCountriesLaunchScenarios.NO_SIGNAL]).
+     */
+    val readsDownloadedAreasWithNoSignal: Boolean
+        get() = offlineCountriesScenarioName == OfflineCountriesLaunchScenarios.NO_SIGNAL
+
     companion object {
         val Production = LaunchConfig()
     }
+}
+
+/**
+ * Deterministic `ui_test_offline_countries` launch scenarios shared across `:core:network`,
+ * `:core:data`, and `:app` tests.
+ */
+object OfflineCountriesLaunchScenarios {
+    /** The bundled catalog is offered and nothing is installed. */
+    const val SEEDED = "seeded"
+
+    /** The bundled catalog is offered and Slovenia is recorded as installed, with no files on disk. */
+    const val DOWNLOADED = "downloaded"
+
+    /** The tile server refuses the catalog. */
+    const val REFUSED = "refused"
+
+    /**
+     * No signal: the launch is offline and the tile server refuses the catalog and every file, while
+     * the areas a test wrote into the store open for real and the trail graph and place sources run
+     * their live paths, so routing and place searches are answered from those downloads alone.
+     */
+    const val NO_SIGNAL = "no_signal"
 }
 
 /**

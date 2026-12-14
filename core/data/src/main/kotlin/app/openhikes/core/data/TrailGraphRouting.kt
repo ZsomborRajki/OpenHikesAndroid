@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import android.content.Context
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
@@ -60,8 +61,8 @@ internal class AssetBundledTrailGraphFixtureSource @Inject constructor(
 }
 
 /**
- * Assembles OSM trail graphs covering a corridor from either a bundled test fixture or
- * `tiles.openhikes.app` pre-built z12 routing squares.
+ * Assembles OSM trail graphs covering a corridor from either a bundled test fixture or pre-built
+ * z12 routing squares, read from downloaded offline areas before the cache and `tiles.openhikes.app`.
  */
 @Singleton
 internal class ArchiveTrailGraphProvider @Inject constructor(
@@ -76,7 +77,7 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
     override val isAvailable: Boolean
         get() {
             val config = launchConfigHolder.current.value
-            return !config.isUiTesting || config.trailGraphFixtureName != null
+            return !config.keepsTrailGraphDormant || config.trailGraphFixtureName != null
         }
 
     override suspend fun assembledGraph(covering: List<GeoCoordinate>): AssembledTrailGraph =
@@ -94,7 +95,7 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
                 outage = null,
                 isComplete = true
             )
-            config.isUiTesting -> AssembledTrailGraph(graph = null, outage = null, isComplete = false)
+            config.keepsTrailGraphDormant -> AssembledTrailGraph(graph = null, outage = null, isComplete = false)
             else -> assembleFromNetworkSquares(runs, marginMeters)
         }
     }
@@ -107,7 +108,7 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         val fixtureName = config.trailGraphFixtureName
         return when {
             fixtureName != null -> loadFixture(fixtureName)
-            config.isUiTesting -> null
+            config.keepsTrailGraphDormant -> null
             else -> assembleCachedOnly(runs, marginMeters)
         }
     }
@@ -116,7 +117,7 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         val config = launchConfigHolder.current.value
         return when {
             config.trailGraphFixtureName != null -> true
-            config.isUiTesting -> false
+            config.keepsTrailGraphDormant -> false
             else -> {
                 val region = TrailGraphSquareGrid.regionContaining(coordinate)
                 val cached = routingSquareDataSource.readCachedRegion(region) != null
@@ -178,6 +179,13 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
             cachedFixtureGraph
         }
     }
+
+    /**
+     * UI tests leave the graph dormant unless they bundle a fixture or run the no-signal scenario,
+     * whose live path is answered by the downloaded areas a test wrote, the network being refused.
+     */
+    private val LaunchConfig.keepsTrailGraphDormant: Boolean
+        get() = isUiTesting && !readsDownloadedAreasWithNoSignal
 
     private companion object {
         const val MAX_CORRIDOR_REGIONS = 24
