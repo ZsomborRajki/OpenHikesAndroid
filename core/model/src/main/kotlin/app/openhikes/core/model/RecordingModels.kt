@@ -109,6 +109,12 @@ sealed interface RecordingFailure {
     data class Storage(val detail: String) : RecordingFailure
 
     data class Save(val detail: String) : RecordingFailure
+
+    /**
+     * A discard that could not delete the session’s journal or draft. The session keeps its id so
+     * the same discard can be retried, and is never reported as discarded until both are gone.
+     */
+    data class Discard(val detail: String) : RecordingFailure
 }
 
 /**

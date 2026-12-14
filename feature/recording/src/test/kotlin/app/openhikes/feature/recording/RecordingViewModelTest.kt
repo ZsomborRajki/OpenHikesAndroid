@@ -302,6 +302,62 @@ class RecordingViewModelTest {
     }
 
     @Test
+    fun failedDiscardKeepsTheRecordingAndTryAgainRetriesTheDiscard() = runTest {
+        val controller = FakeRecordingController()
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = RecordingEntryCoordinator(),
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.onAction(RecordingAction.Start)
+            advanceUntilIdle()
+            val sessionId = checkNotNull(controller.state.value.sessionId)
+            controller.emitStats(RecordingStatsSnapshot(distanceMeters = 120.0, pointCount = 2))
+            controller.emitTrace(
+                RecordingTraceSnapshot(
+                    hikeId = HikeId(sessionId),
+                    points = listOf(RouteCoordinate(47.71842, 12.83177), RouteCoordinate(47.71920, 12.83090))
+                )
+            )
+            viewModel.onAction(RecordingAction.Stop)
+            advanceUntilIdle()
+            viewModel.onAction(RecordingAction.ConfirmStopDiscard)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showDiscardDialog).isTrue()
+
+            controller.nextDiscardFailure = IOException("Database is locked")
+            viewModel.onAction(RecordingAction.ConfirmDiscard)
+            advanceUntilIdle()
+            val failed = expectMostRecentItem()
+            assertThat(failed.discardCompleted).isFalse()
+            assertThat(failed.session.phase).isEqualTo(RecordingPhase.FAILED)
+            assertThat(failed.session.failure).isInstanceOf(RecordingFailure.Discard::class.java)
+            assertThat(failed.session.sessionId).isEqualTo(sessionId)
+
+            // Try again finishes the discard the hiker already confirmed instead of resuming it.
+            viewModel.onAction(RecordingAction.TryAgain)
+            advanceUntilIdle()
+            val discarded = expectMostRecentItem()
+            assertThat(discarded.discardCompleted).isTrue()
+            assertThat(discarded.discardedHikeId).isEqualTo(HikeId(sessionId))
+            assertThat(controller.resumeCount).isEqualTo(0)
+            assertThat(controller.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun stopFlowGuardsReplacementRecordingAcrossSettlingAndControllerLocks() = runTest {
         val controller = FakeRecordingController()
         val viewModel = RecordingViewModel(

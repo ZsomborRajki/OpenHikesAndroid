@@ -321,12 +321,7 @@ internal class DefaultRecordingController @Inject constructor(
 
     override suspend fun discardSession(expectedSessionId: String): Boolean = applicationScope.async {
         engineMutex.withLock {
-            if (runtime.stateFlow.value.sessionId != expectedSessionId) {
-                false
-            } else {
-                lifecycleSupport.discard()
-                runtime.stateFlow.value.phase == RecordingPhase.IDLE
-            }
+            runtime.stateFlow.value.sessionId == expectedSessionId && lifecycleSupport.discard()
         }
     }.await()
 
@@ -337,13 +332,10 @@ internal class DefaultRecordingController @Inject constructor(
                 when {
                     decision == null -> EmptySessionDiscardResult.StaleOrBusy
                     decision.step != RecordingStopStep.END_EMPTY -> EmptySessionDiscardResult.NotEmpty(decision.step)
-                    else -> {
-                        lifecycleSupport.discard()
-                        if (runtime.stateFlow.value.phase == RecordingPhase.IDLE) {
-                            EmptySessionDiscardResult.Discarded
-                        } else {
-                            EmptySessionDiscardResult.StaleOrBusy
-                        }
+                    else -> if (lifecycleSupport.discard()) {
+                        EmptySessionDiscardResult.Discarded
+                    } else {
+                        EmptySessionDiscardResult.StaleOrBusy
                     }
                 }
             }

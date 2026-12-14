@@ -96,6 +96,11 @@ interface RecordingController {
 
     suspend fun discard()
 
+    /**
+     * Discards [expectedSessionId] and returns `true` only once its journal and draft are both gone.
+     * A failed cleanup keeps the session as [RecordingFailure.Discard], and calling this again
+     * finishes it.
+     */
     suspend fun discardSession(expectedSessionId: String): Boolean
 
     /**

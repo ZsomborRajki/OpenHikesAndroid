@@ -307,6 +307,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
     private val hikesState = MutableStateFlow<List<Hike>>(emptyList())
     private val localStateMap = MutableStateFlow<Map<HikeId, HikeLocalState>>(emptyMap())
     var nextFinalizeFailure: Throwable? = null
+    var nextDeleteRecordingDraftFailure: Throwable? = null
     var finalizeGate: CompletableDeferred<Unit>? = null
     var lastFinalizedPrepared: PreparedRecording? = null
 
@@ -519,6 +520,10 @@ internal class LocalFakeHikeRepository : HikeRepository {
     }
 
     override suspend fun deleteRecordingDraft(hikeId: HikeId): Result<Unit> {
+        nextDeleteRecordingDraftFailure?.let { failure ->
+            nextDeleteRecordingDraftFailure = null
+            return Result.failure(failure)
+        }
         hikesState.update { it.filterNot { h -> h.id == hikeId && h.isRecording } }
         return Result.success(Unit)
     }

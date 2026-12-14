@@ -530,6 +530,7 @@ private fun failureMessage(failure: RecordingFailure): String = when (failure) {
     RecordingFailure.StorageUnavailable -> stringResource(R.string.recording_failure_storage_unavailable)
     is RecordingFailure.Storage -> stringResource(R.string.recording_failure_storage_generic, failure.detail)
     is RecordingFailure.Save -> stringResource(R.string.recording_failure_save_generic)
+    is RecordingFailure.Discard -> stringResource(R.string.recording_failure_discard)
 }
 
 @Composable

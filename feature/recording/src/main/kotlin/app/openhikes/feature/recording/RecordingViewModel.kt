@@ -30,6 +30,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PhotoMapPin
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
@@ -265,15 +266,7 @@ class RecordingViewModel @Inject constructor(
                 it.copy(showDiscardDialog = false, askedStopSessionId = null)
             }
             RecordingAction.RetrySave -> retrySave()
-            RecordingAction.TryAgain -> {
-                val hasExistingSession = recordingController.state.value.sessionId != null
-                recordingController.dismissFailure()
-                if (hasExistingSession) {
-                    viewModelScope.launch { recordingController.resume() }
-                } else {
-                    dispatchStart()
-                }
-            }
+            RecordingAction.TryAgain -> tryAgain()
             RecordingAction.DismissFailure -> recordingController.dismissFailure()
             RecordingAction.DismissRecoveryNotice -> recordingController.dismissRecoveryNotice()
             RecordingAction.DismissAddPlaceTip -> firstRunTipsRepository.dismiss(FirstRunTip.ADD_PLACE)
@@ -497,6 +490,10 @@ class RecordingViewModel @Inject constructor(
         val expectedSessionId = current.askedStopSessionId
         dialogState.update { it.copy(stopDialogStep = null, showDiscardDialog = false, askedStopSessionId = null) }
         if (expectedSessionId == null || expectedSessionId != recordingController.state.value.sessionId) return
+        discardSession(expectedSessionId)
+    }
+
+    private fun discardSession(expectedSessionId: String) {
         if (pendingSaveSessionId == expectedSessionId) {
             pendingSaveSessionId = null
         }
@@ -505,6 +502,23 @@ class RecordingViewModel @Inject constructor(
                 dialogState.update {
                     it.copy(discardCompleted = true, discardedHikeId = HikeId(expectedSessionId))
                 }
+            }
+        }
+    }
+
+    private fun tryAgain() {
+        val current = recordingController.state.value
+        val sessionId = current.sessionId
+        when {
+            sessionId == null -> {
+                recordingController.dismissFailure()
+                dispatchStart()
+            }
+            // The hiker already confirmed this discard; finish it rather than resume the recording.
+            current.failure is RecordingFailure.Discard -> discardSession(sessionId)
+            else -> {
+                recordingController.dismissFailure()
+                viewModelScope.launch { recordingController.resume() }
             }
         }
     }

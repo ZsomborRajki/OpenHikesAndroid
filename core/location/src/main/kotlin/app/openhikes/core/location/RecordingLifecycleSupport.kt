@@ -338,7 +338,13 @@ internal class RecordingLifecycleSupport(
         return persistPreparedSave(pending)
     }
 
-    suspend fun discard() {
+    /**
+     * Ends the session and deletes its journal, then its draft, returning `true` only once both
+     * are gone. The journal goes first: if the draft then fails, a relaunch finds no session to
+     * restore and sweeps the owned draft as an orphan. Any failure keeps the session, with its id,
+     * as [RecordingFailure.Discard] so the hiker is told and the same discard can be retried.
+     */
+    suspend fun discard(): Boolean {
         runtime.activeActivationId = null
         runtime.startRequested = false
         val sessionId = runtime.stateFlow.value.sessionId
@@ -350,11 +356,24 @@ internal class RecordingLifecycleSupport(
         motionFeed.stop()
         barometerFeed.stop()
         journalQueue.drain()
-        runCatching { journal.discard() }
-        if (sessionId != null) {
-            runCatching { hikeRepository.deleteRecordingDraft(HikeId(sessionId)) }
+        val failure = deleteStoredSession(sessionId)
+        return if (failure == null) {
+            runtime.resetSession()
+            true
+        } else {
+            runtime.fail(
+                RecordingFailure.Discard(failure.message ?: "Unable to discard recording"),
+                endLocationUpdates = false
+            )
+            false
         }
-        runtime.resetSession()
+    }
+
+    private suspend fun deleteStoredSession(sessionId: String?): Throwable? = try {
+        journal.discard()
+        sessionId?.let { hikeRepository.deleteRecordingDraft(HikeId(it)).exceptionOrNull() }
+    } catch (error: TrackJournalException) {
+        error
     }
 
     suspend fun finishPreparedSession(session: TrackJournalSession, customName: String?): Result<Hike> {

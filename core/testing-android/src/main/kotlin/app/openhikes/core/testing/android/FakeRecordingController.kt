@@ -62,6 +62,7 @@ class FakeRecordingController(
     var holdsKeepsakesForStop: Boolean = false
     var nextStopStepOverride: RecordingStopStep? = null
     var nextStopFailure: Throwable? = null
+    var nextDiscardFailure: Throwable? = null
     var stopGate: CompletableDeferred<Unit>? = null
     var settledStopGate: CompletableDeferred<Unit>? = null
     var preStopGate: CompletableDeferred<Unit>? = null
@@ -274,6 +275,16 @@ class FakeRecordingController(
 
     override suspend fun discard() {
         discardCount += 1
+        val injectedError = nextDiscardFailure
+        if (injectedError != null) {
+            nextDiscardFailure = null
+            stateFlow.value = stateFlow.value.copy(
+                phase = RecordingPhase.FAILED,
+                isAutoPaused = false,
+                failure = RecordingFailure.Discard(injectedError.message ?: "Discard failed")
+            )
+            return
+        }
         resetState(preserveCompletedSave = false)
     }
 

@@ -51,6 +51,10 @@ sealed interface EmptySessionDiscardResult {
 
     data class NotEmpty(val currentStep: RecordingStopStep) : EmptySessionDiscardResult
 
+    /**
+     * Nothing was discarded: the session changed, was busy, or its cleanup failed and it now
+     * waits as [RecordingFailure.Discard] for a retry.
+     */
     data object StaleOrBusy : EmptySessionDiscardResult
 }
 
