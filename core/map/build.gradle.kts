@@ -2,6 +2,7 @@ plugins {
     id("openhikes.android.library.compose")
     id("openhikes.hilt")
     id("openhikes.lint")
+    id("openhikes.android.screenshot")
 }
 
 android {

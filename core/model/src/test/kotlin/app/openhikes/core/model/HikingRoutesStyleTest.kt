@@ -98,7 +98,7 @@ class HikingRoutesStyleTest {
     }
 
     @Test
-    fun aSignIsFramedInItsNetworksColour() {
+    fun aSignIsFramedInItsNetworksColor() {
         assertThat(HikingRoutesStyle.signFrame(RouteNetwork.INTERNATIONAL)).isEqualTo(0xFFB20303)
         assertThat(HikingRoutesStyle.signFrame(RouteNetwork.OTHER))
             .isEqualTo(HikingRoutesStyle.signFrame(RouteNetwork.LOCAL))

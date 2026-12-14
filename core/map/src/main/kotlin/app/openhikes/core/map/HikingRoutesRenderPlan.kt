@@ -94,6 +94,5 @@ internal object HikingRoutesRenderPlan {
 
     private fun cameraZoom(slippyZoom: Int): Float = (slippyZoom - SLIPPY_ZOOM_OFFSET).toFloat()
 
-    private fun cameraZoomAfter(band: IntRange): Float =
-        minOf(cameraZoom(band.last + 1), MAX_LAYER_ZOOM)
+    private fun cameraZoomAfter(band: IntRange): Float = minOf(cameraZoom(band.last + 1), MAX_LAYER_ZOOM)
 }

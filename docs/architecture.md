@@ -178,6 +178,10 @@ decision diverges them:
     server, and an installed area brings a file its same build gains at the next
     catalog read.
   - `routing` PMTiles graph archives (`TrailGraphSquareFile` format).
+  - `routes` PMTiles hiking-routes archives (`RouteSquareFile`, `OHRS` v1):
+    four levels of squares (4°, 1°, 0.5° and 0.25°, archive zooms 7, 9, 10
+    and 11), each a tile at its own row and column, listed under `routes` in
+    the tile server’s `manifest.json`. Never part of an offline country.
   - Standard GPX 1.1 import/export (one hike per track, places as waypoints,
     `<trkseg>` preserved as `RouteBoundary`).
   - Single-hike `<stem>.zip` archive shared with photos (iOS `HikeArchive`):
@@ -219,6 +223,12 @@ decision diverges them:
     with canonical tiles up to z16) served in-process over
     `openhikes-relief://labels/...`, drawing curved, haloed contour elevation
     figures aligned with the contour line source.
+- **Hiking Routes:** drawn by the app from the `routes` squares as MapLibre
+  line and symbol layers (a `CustomGeometrySource` whose tiles wait for every
+  square they overlap), in Waymarked Trails’ look figure for figure, over
+  whichever map is chosen and under the OpenHikes maps’ points of interest.
+  Squares are kept in the app’s cache directory and drawn offline once seen;
+  the layer is never auto-saved or downloaded with a country.
 - **Seam:** Expose `MapCameraState`, `MapOverlayState`, `MapInteractionEvents`,
   and `TrailMapHost` from `:core:map`. In JVM/Robolectric UI tests,
   `:core:testing-android` binds a lightweight semantic fake exposing

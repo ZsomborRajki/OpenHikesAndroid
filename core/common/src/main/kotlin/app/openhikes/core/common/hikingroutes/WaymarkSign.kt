@@ -8,7 +8,7 @@ import java.util.Locale
 
 /**
  * The small sign the hiking-routes layer draws along a route: the route's number, or what stands
- * in for one (see [reference]), in a white box framed in the colour of the route's [network], as
+ * in for one (see [reference]), in a white box framed in the color of the route's [network], as
  * Waymarked Trails frames one.
  *
  * [network] is never [RouteNetwork.OTHER]: a route outside OpenStreetMap's scheme is a local one

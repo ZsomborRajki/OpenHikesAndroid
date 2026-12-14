@@ -139,7 +139,7 @@ object HikingRoutesStyle {
         LOCAL_ZOOM until Int.MAX_VALUE
     )
 
-    /** The ARGB colour that frames a route's sign: its network's. */
+    /** The ARGB color that frames a route's sign: its network's. */
     fun signFrame(network: RouteNetwork): Long = when (network) {
         RouteNetwork.INTERNATIONAL -> INTERNATIONAL_FRAME
         RouteNetwork.NATIONAL -> NATIONAL_FRAME

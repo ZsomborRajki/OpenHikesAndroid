@@ -16,10 +16,9 @@ OpenHikes for Android is designed to keep your hiking data private and on your d
 
 When you use online map features and your device is online without Android Data Saver restricting metered access, the app fetches map styles, vector/raster tiles, and pre-built grid data directly from public providers:
 
-- **OpenHikes Tile Server (`tiles.openhikes.app`)** — serves the default OpenHikes vector basemap, hiking extras, optional offline country downloads, and pre-built grid squares used by route elevation profiles and terrain shading (Copernicus DEM), Trail Maker / Edit Route path snapping and surface/difficulty analysis (routing-graph squares), OpenStreetMap hiking place lookup, and curated Community trail browsing.
+- **OpenHikes Tile Server (`tiles.openhikes.app`)** — serves the default OpenHikes vector basemap, hiking extras, the OpenStreetMap hiking routes drawn when Hiking Routes are on (fetched by map square for the area on screen and kept on the device), optional offline country downloads, and pre-built grid squares used by route elevation profiles and terrain shading (Copernicus DEM), Trail Maker / Edit Route path snapping and surface/difficulty analysis (routing-graph squares), OpenStreetMap hiking place lookup, and curated Community trail browsing.
 - **OpenFreeMap (`tiles.openfreemap.org`)** — serves the optional `Liberty` vector basemap style when selected in Map Modes.
 - **OpenStreetMap (`tile.openstreetmap.org`)** — serves the optional standard OpenStreetMap raster map when selected in Map Modes, and fixed-sample preview tiles when opening Map Modes online.
-- **Waymarked Trails (`tile.waymarkedtrails.org`)** — serves the optional marked hiking-routes tile overlay when Hiking Routes are enabled.
 
 Local debug builds configured with optional developer API keys may additionally contact **Stadia Maps (`tiles.stadiamaps.com`)** or **Thunderforest (`tile.thunderforest.com`)** when their styles are selected or previewed in Map Modes; distributed release builds do not embed these keys.
 

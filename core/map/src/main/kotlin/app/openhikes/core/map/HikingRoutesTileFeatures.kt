@@ -2,6 +2,7 @@ package app.openhikes.core.map
 
 import app.openhikes.core.common.hikingroutes.DrawnRouteSquare
 import app.openhikes.core.model.Mercator
+import app.openhikes.core.model.RouteNetwork
 import app.openhikes.core.model.RouteSquare
 import app.openhikes.core.model.RouteSquareGrid
 import app.openhikes.core.model.RouteSquareLevel
@@ -68,12 +69,18 @@ internal object HikingRoutesTileFeatures {
         return FeatureCollection(features)
     }
 
+    /** The signs [line] shows where routes of [threshold] and up are signed, or `null` for none. */
+    fun signRow(square: DrawnRouteSquare, line: DrawnRouteSquare.Line, threshold: RouteNetwork): HikingRouteSignRow? =
+        line.signs.map { square.signs[it] }
+            .filter { it.network >= threshold }
+            .takeIf { it.isNotEmpty() }
+            ?.let(::HikingRouteSignRow)
+
     private fun properties(square: DrawnRouteSquare, line: DrawnRouteSquare.Line): JsonObject = buildJsonObject {
         put(HikingRoutesRenderPlan.NETWORKS_PROPERTY, JsonPrimitive(line.networks.bits))
         for (threshold in HikingRoutesRenderPlan.signThresholds) {
-            val shown = line.signs.map { square.signs[it] }.filter { it.network >= threshold }
-            if (shown.isNotEmpty()) {
-                put(HikingRoutesRenderPlan.signsProperty(threshold), JsonPrimitive(HikingRouteSignRow(shown).imageId))
+            signRow(square, line, threshold)?.let { row ->
+                put(HikingRoutesRenderPlan.signsProperty(threshold), JsonPrimitive(row.imageId))
             }
         }
     }
