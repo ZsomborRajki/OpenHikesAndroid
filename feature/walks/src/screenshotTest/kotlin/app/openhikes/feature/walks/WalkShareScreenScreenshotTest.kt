@@ -6,10 +6,8 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Shader
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.graphics.createBitmap
@@ -19,6 +17,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePoint
@@ -29,106 +28,121 @@ import com.android.tools.screenshot.PreviewTest
 import java.time.ZoneId
 
 @PreviewTest
-@Preview(name = "Walk Share Picker Light", showBackground = true, widthDp = 411, heightDp = 891)
+@Preview(name = "Walk Share Story Light", showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun WalkSharePickerLightPreview() {
-    WalkSharePickerPreviewHost(darkTheme = false)
+fun WalkShareStoryLightPreview() {
+    WalkSharePreviewHost(darkTheme = false)
 }
 
 @PreviewTest
-@Preview(name = "Walk Share Picker Dark", showBackground = true, widthDp = 411, heightDp = 891)
+@Preview(name = "Walk Share Story Dark", showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun WalkSharePickerDarkPreview() {
-    WalkSharePickerPreviewHost(darkTheme = true)
+fun WalkShareStoryDarkPreview() {
+    WalkSharePreviewHost(darkTheme = true)
 }
 
 @PreviewTest
-@Preview(name = "Walk Share Editor Standard", showBackground = true, widthDp = 411, heightDp = 891)
+@Preview(name = "Walk Share Portrait Stats Controls", showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun WalkShareEditorStandardPreview() {
-    WalkShareEditorPreviewHost(selectedWidget = null, layout = WalkShareLayout.Standard)
-}
-
-@PreviewTest
-@Preview(name = "Walk Share Editor Stats Controls", showBackground = true, widthDp = 411, heightDp = 891)
-@Composable
-fun WalkShareEditorStatsControlsPreview() {
-    WalkShareEditorPreviewHost(
-        selectedWidget = WalkShareWidget.STATS,
-        layout = WalkShareLayout.Standard
+fun WalkSharePortraitStatsControlsPreview() {
+    WalkSharePreviewHost(
+        layout = WalkShareLayout.Standard.copy(format = WalkShareFormat.PORTRAIT),
+        selectedWidget = WalkShareWidget.STATS
     )
 }
 
 @PreviewTest
-@Preview(name = "Walk Share Editor Route Controls", showBackground = true, widthDp = 411, heightDp = 891)
+@Preview(name = "Walk Share Square Route Controls", showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun WalkShareEditorRouteControlsPreview() {
-    WalkShareEditorPreviewHost(
-        selectedWidget = WalkShareWidget.ROUTE,
+fun WalkShareSquareRouteControlsPreview() {
+    WalkSharePreviewHost(
         layout = WalkShareLayout.Standard.copy(
-            statsStyle = WalkShareBoxStyle.BARE,
+            format = WalkShareFormat.SQUARE,
+            statsStyle = WalkShareBoxStyle.CARD,
             routeStyle = WalkShareBoxStyle.CARD,
             lineColor = WalkShareLineColor.TRAIL
-        )
+        ),
+        selectedWidget = WalkShareWidget.ROUTE
     )
 }
 
 @PreviewTest
-@Preview(name = "Walk Share Editor Landscape", showBackground = true, widthDp = 891, heightDp = 411)
+@Preview(name = "Walk Share Map", showBackground = true, widthDp = 411, heightDp = 891)
 @Composable
-fun WalkShareEditorLandscapePreview() {
-    WalkShareEditorPreviewHost(
-        selectedWidget = null,
-        layout = WalkShareLayout.Standard,
-        canvasSize = WalkShareSize(width = 891.0, height = 411.0)
-    )
+fun WalkShareMapPreview() {
+    WalkSharePreviewHost(onMap = true)
 }
 
+@PreviewTest
+@Preview(name = "Walk Share Landscape", showBackground = true, widthDp = 891, heightDp = 411)
 @Composable
-private fun WalkSharePickerPreviewHost(darkTheme: Boolean) {
-    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
-        Surface {
-            WalkSharePickerScreen(
-                uiState = WalkShareUiState(
-                    hikeId = HikeId("preview-thumsee"),
-                    walkId = "preview-walk",
-                    hikeTitle = "Thumsee Loop",
-                    isRouteReady = true,
-                    offeredPhotos = listOf(
-                        HikePhoto(id = "p1", hikeId = HikeId("preview-thumsee"), capturedAtEpochMillis = 1_767_269_000_000L),
-                        HikePhoto(id = "p2", hikeId = HikeId("preview-thumsee"), capturedAtEpochMillis = 1_767_270_000_000L),
-                        HikePhoto(id = "p3", hikeId = HikeId("preview-thumsee"), capturedAtEpochMillis = 1_767_271_000_000L)
-                    )
-                ),
-                loadThumbnailBytes = { null },
-                onPickFromLibrary = {},
-                onSelectPhoto = {},
-                onDismissLoadError = {},
-                onClose = {}
-            )
+fun WalkShareLandscapePreview() {
+    WalkSharePreviewHost()
+}
+
+@PreviewTest
+@Preview(name = "Walk Share Large Font 200%", showBackground = true, widthDp = 411, heightDp = 891, fontScale = 2f)
+@Composable
+fun WalkShareLargeFontPreview() {
+    WalkSharePreviewHost(selectedWidget = WalkShareWidget.ROUTE)
+}
+
+private val PreviewShape = WalkShareRouteShape(
+    trail = listOf(
+        listOf(
+            WalkSharePoint(0.10, 0.85),
+            WalkSharePoint(0.28, 0.55),
+            WalkSharePoint(0.55, 0.20),
+            WalkSharePoint(0.85, 0.45),
+            WalkSharePoint(0.70, 0.82),
+            WalkSharePoint(0.15, 0.88)
+        )
+    ),
+    walked = listOf(
+        listOf(
+            WalkSharePoint(0.10, 0.85),
+            WalkSharePoint(0.28, 0.55),
+            WalkSharePoint(0.55, 0.20),
+            WalkSharePoint(0.85, 0.45)
+        )
+    )
+)
+
+private const val PREVIEW_TINT_ARGB = 0xFF2E7D32.toInt()
+
+@Composable
+private fun WalkSharePreviewHost(
+    darkTheme: Boolean = false,
+    layout: WalkShareLayout = WalkShareLayout.Standard,
+    selectedWidget: WalkShareWidget? = null,
+    onMap: Boolean = false
+) {
+    val picture = remember(onMap, layout.format) {
+        if (onMap) {
+            WalkShareMapPosterRenderer.render(PreviewShape, PREVIEW_TINT_ARGB, layout.format)
+        } else {
+            createPreviewMountainPhoto()
         }
     }
-}
-
-@Composable
-private fun WalkShareEditorPreviewHost(
-    selectedWidget: WalkShareWidget?,
-    layout: WalkShareLayout,
-    canvasSize: WalkShareSize = WalkShareSize(width = 411.0, height = 891.0)
-) {
-    val backdrop = remember { createPreviewMountainPhoto() }
-    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
-        WalkShareEditorScreen(
+    val hikeId = HikeId("preview-thumsee")
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
+        WalkShareScreen(
             uiState = WalkShareUiState(
-                hikeId = HikeId("preview-thumsee"),
+                hikeId = hikeId,
                 walkId = "preview-walk",
                 hikeTitle = "Thumsee Loop",
                 tintHex = "#2E7D32",
                 distanceUnit = DistanceUnit.METRIC,
                 isRouteReady = true,
-                stage = WalkShareStage.EDITOR,
-                editorPhoto = backdrop,
-                editorPhotoSize = WalkShareSize(width = 600.0, height = 800.0),
+                offeredPhotos = listOf(
+                    HikePhoto(id = "p1", hikeId = hikeId, capturedAtEpochMillis = 1_767_269_000_000L),
+                    HikePhoto(id = "p2", hikeId = hikeId, capturedAtEpochMillis = 1_767_270_000_000L),
+                    HikePhoto(id = "p3", hikeId = hikeId, capturedAtEpochMillis = 1_767_271_000_000L)
+                ),
+                picture = picture.asImageBitmap(),
+                pictureSize = WalkShareSize(width = picture.width.toDouble(), height = picture.height.toDouble()),
+                pictureSource = if (onMap) WalkSharePictureSource.Map else WalkSharePictureSource.Photo("p1"),
+                mapFormat = if (onMap) layout.format else null,
                 figures = WalkShareFigures(
                     title = "Thumsee Loop",
                     walkedMeters = 5_420.0,
@@ -138,37 +152,20 @@ private fun WalkShareEditorPreviewHost(
                     completion = 0.68,
                     startedAtEpochMillis = 1_767_268_800_000L
                 ),
-                shape = WalkShareRouteShape(
-                    trail = listOf(
-                        listOf(
-                            WalkSharePoint(0.10, 0.85),
-                            WalkSharePoint(0.28, 0.55),
-                            WalkSharePoint(0.55, 0.20),
-                            WalkSharePoint(0.85, 0.45),
-                            WalkSharePoint(0.70, 0.82),
-                            WalkSharePoint(0.15, 0.88)
-                        )
-                    ),
-                    walked = listOf(
-                        listOf(
-                            WalkSharePoint(0.10, 0.85),
-                            WalkSharePoint(0.28, 0.55),
-                            WalkSharePoint(0.55, 0.20),
-                            WalkSharePoint(0.85, 0.45)
-                        )
-                    )
-                ),
+                shape = PreviewShape,
                 layout = layout,
-                selectedWidget = selectedWidget,
-                canvasSize = canvasSize
+                selectedWidget = selectedWidget
             ),
+            loadThumbnailBytes = { null },
+            onPickFromLibrary = {},
             onAction = {},
+            onClose = {},
             zoneId = ZoneId.of("UTC")
         )
     }
 }
 
-private fun createPreviewMountainPhoto(): ImageBitmap {
+private fun createPreviewMountainPhoto(): Bitmap {
     val width = 600
     val height = 800
     val bitmap = createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -208,5 +205,5 @@ private fun createPreviewMountainPhoto(): ImageBitmap {
         close()
     }
     canvas.drawPath(nearRidge, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1D3528.toInt() })
-    return bitmap.asImageBitmap()
+    return bitmap
 }
