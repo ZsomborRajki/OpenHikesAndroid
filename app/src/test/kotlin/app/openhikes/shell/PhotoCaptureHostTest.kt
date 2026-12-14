@@ -19,6 +19,7 @@ import app.openhikes.core.map.PhotoCaptureRequest
 import app.openhikes.core.map.PhotoCaptureRequestKind
 import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.testing.android.FileProviderRootsRule
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Rule
@@ -33,6 +34,9 @@ import org.robolectric.annotation.Config
 class PhotoCaptureHostTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val fileProviderRoots = FileProviderRootsRule()
 
     @Test
     fun cameraCaptureResultDeliversToSavedTargetAfterStateRestorationAndDeletesTempFile() {

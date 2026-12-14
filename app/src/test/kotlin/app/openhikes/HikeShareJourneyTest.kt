@@ -18,6 +18,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FileProviderRootsRule
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import com.google.common.truth.Truth.assertThat
@@ -52,6 +53,9 @@ class HikeShareJourneyTest {
     @get:Rule(order = 1)
     val composeRule = createEmptyComposeRule()
 
+    @get:Rule(order = 2)
+    val fileProviderRoots = FileProviderRootsRule()
+
     @Inject
     lateinit var hikeRepository: HikeRepository
 
@@ -63,11 +67,6 @@ class HikeShareJourneyTest {
         hiltRule.inject()
     }
 
-    /**
-     * One journey rather than a test per file: `FileProvider` keeps the folders it serves for the
-     * life of the process, and Robolectric gives each test a cache folder of its own, so a second
-     * test in the same process could not be handed a URI.
-     */
     @Test
     fun sharingHandsAnotherAppTheGpxOrTheArchiveAsAReadOnlyFileNamedForTheHike() {
         // OpenHikes opens GPX files shared to it, yet never offers itself its own hike.
