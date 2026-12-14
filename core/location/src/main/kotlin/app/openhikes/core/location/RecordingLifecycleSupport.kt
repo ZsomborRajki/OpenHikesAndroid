@@ -258,10 +258,7 @@ internal class RecordingLifecycleSupport(
 
     private suspend fun resolveSettledStopStepLocked(sessionId: String): RecordingStopStep {
         val hasLiveDrawableLeg = RecordingPreparation.hasDrawableRouteLeg(runtime.tracePoints)
-        val holdsKeepsakes = runCatching {
-            val hike = hikeRepository.observeHike(HikeId(sessionId)).first()
-            hike != null && (hike.places.isNotEmpty() || hike.hasPhotos)
-        }.getOrDefault(false)
+        val holdsKeepsakes = mayHoldKeepsakes(sessionId)
         return if (hasLiveDrawableLeg) {
             RecordingStopStep.resolve(hasDrawableLeg = true, holdsKeepsakes = holdsKeepsakes)
         } else {
@@ -277,6 +274,20 @@ internal class RecordingLifecycleSupport(
                 onFailure = { RecordingStopStep.CONFIRM_DISCARD }
             )
         }
+    }
+
+    /**
+     * Whether the recording draft may hold photos or places. A draft that cannot be read counts as
+     * holding them: only a positively read, empty draft may end without asking, so a failed lookup
+     * leads Stop to confirm the discard, keeping the journal and draft until the hiker retries Stop
+     * or confirms.
+     */
+    private suspend fun mayHoldKeepsakes(sessionId: String): Boolean = runCatching {
+        val hike = hikeRepository.observeHike(HikeId(sessionId)).first()
+        hike != null && (hike.places.isNotEmpty() || hike.hasPhotos)
+    }.getOrElse { error ->
+        if (error is CancellationException) throw error
+        true
     }
 
     suspend fun stop(customName: String?, offeredTitle: String?, expectedSessionId: String? = null): Result<Hike> {

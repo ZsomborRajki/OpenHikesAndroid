@@ -34,6 +34,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -43,6 +44,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -311,6 +314,9 @@ internal class LocalFakeHikeRepository : HikeRepository {
     var finalizeGate: CompletableDeferred<Unit>? = null
     var lastFinalizedPrepared: PreparedRecording? = null
 
+    /** Number of upcoming [observeHike] reads that fail as an unreadable database would. */
+    var failingHikeLookups: Int = 0
+
     override val hikes: Flow<List<HikeSummary>> = hikesState.map { list ->
         list.filterNot { it.isRecording }.map { it.toSummary() }
     }
@@ -322,8 +328,12 @@ internal class LocalFakeHikeRepository : HikeRepository {
         localStateMap.update { it + (localState.hikeId to localState) }
     }
 
-    override fun observeHike(hikeId: HikeId): Flow<Hike?> = hikesState.map { list ->
-        list.firstOrNull { it.id == hikeId }
+    override fun observeHike(hikeId: HikeId): Flow<Hike?> = flow {
+        if (failingHikeLookups > 0) {
+            failingHikeLookups--
+            throw IOException("Hike lookup failed")
+        }
+        emitAll(hikesState.map { list -> list.firstOrNull { it.id == hikeId } })
     }
     override fun observeLocalState(hikeId: HikeId): Flow<HikeLocalState?> = localStateMap.map { it[hikeId] }
     override fun observeWalks(hikeId: HikeId): Flow<List<app.openhikes.core.model.HikeWalk>> =
