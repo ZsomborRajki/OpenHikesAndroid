@@ -61,3 +61,7 @@ annotation class CommonsPhotoMetaDir
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class WeatherEndpointUrl
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class HikingRouteSquaresDir

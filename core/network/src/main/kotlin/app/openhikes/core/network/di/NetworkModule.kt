@@ -10,8 +10,11 @@ import app.openhikes.core.network.CommonsPhotoMetaDir
 import app.openhikes.core.network.DownloadOkHttpClient
 import app.openhikes.core.network.ElevationSquareDataSource
 import app.openhikes.core.network.ElevationSquaresDir
+import app.openhikes.core.network.HikingRouteSquareDataSource
+import app.openhikes.core.network.HikingRouteSquaresDir
 import app.openhikes.core.network.HttpCommonsPhotoSource
 import app.openhikes.core.network.HttpElevationSquareDataSource
+import app.openhikes.core.network.HttpHikingRouteSquareDataSource
 import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
 import app.openhikes.core.network.HttpOverpassCuratedTrailDataSource
 import app.openhikes.core.network.HttpOverpassPlaceDataSource
@@ -93,6 +96,12 @@ abstract class NetworkBindingsModule {
 
     @Binds
     @Singleton
+    internal abstract fun bindHikingRouteSquareDataSource(
+        impl: HttpHikingRouteSquareDataSource
+    ): HikingRouteSquareDataSource
+
+    @Binds
+    @Singleton
     internal abstract fun bindTrailCellDataSource(impl: HttpTrailCellDataSource): TrailCellDataSource
 
     @Binds
@@ -154,6 +163,13 @@ object NetworkProvidesModule {
     @ElevationSquaresDir
     fun provideElevationSquaresDir(@ApplicationContext context: Context): File =
         File(context.noBackupFilesDir, HttpElevationSquareDataSource.CACHE_DIR_NAME)
+
+    /** The app's cache directory, which Android may clear: every square is OpenStreetMap's and comes back. */
+    @Provides
+    @Singleton
+    @HikingRouteSquaresDir
+    fun provideHikingRouteSquaresDir(@ApplicationContext context: Context): File =
+        File(context.cacheDir, HttpHikingRouteSquareDataSource.CACHE_DIR_NAME)
 
     @Provides
     @Singleton
