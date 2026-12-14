@@ -15,14 +15,22 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import javax.inject.Inject
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +43,9 @@ class WalkInstrumentedTest {
 
     @get:Rule(order = 1)
     val composeRule = createEmptyComposeRule()
+
+    @Inject
+    lateinit var hikeRepository: HikeRepository
 
     @Before
     fun setUp() {
@@ -67,13 +78,21 @@ class WalkInstrumentedTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_CONTROLS), WAIT_TIMEOUT_MILLIS)
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
+            val seededWalk = awaitSeededHalfLoopWalk()
+            assertThat(seededWalk.endReason).isEqualTo(TrailWalkEndReason.ENDED)
+            assertThat(seededWalk.coveredFraction).isWithin(FRACTION_TOLERANCE).of(HALF_LOOP_FRACTION)
+
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SEGMENT_HISTORY).performClick()
-            val rowMatcher = SemanticsMatcher("walk row") { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag)
-                    ?.startsWith("${OpenHikesTestTags.WALK_ROW}-") == true
-            }
-            composeRule.waitUntilExactlyOneExists(rowMatcher, WAIT_TIMEOUT_MILLIS)
-            composeRule.onNode(rowMatcher).performClick()
+            // The active walk card sits above the history and the list is lazy, so on a phone's
+            // half-height sheet the walk's row is not composed until the list scrolls to it.
+            val detailList = hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+            composeRule.waitUntilExactlyOneExists(detailList and hasLazyItemKey(seededWalk.id), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNode(detailList).performScrollToKey(seededWalk.id)
+            val walkRow = hasTestTag(OpenHikesTestTags.walkRow(seededWalk.id))
+            composeRule.waitUntilExactlyOneExists(walkRow, WAIT_TIMEOUT_MILLIS)
+            composeRule.onNode(walkRow and hasText("50%", substring = true)).assertIsDisplayed()
+            composeRule.onRoot().tryPerformAccessibilityChecks()
+            composeRule.onNode(walkRow).performClick()
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN),
@@ -86,7 +105,28 @@ class WalkInstrumentedTest {
         }
     }
 
+    /**
+     * Reads the walk the HalfLoop fixture seeds, so a seeding failure fails here rather than as a
+     * missing history row.
+     */
+    private fun awaitSeededHalfLoopWalk(): HikeWalk {
+        val hikeId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.single().id }
+        var walks = emptyList<HikeWalk>()
+        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            walks = runBlocking { hikeRepository.observeWalks(hikeId).first() }
+            walks.isNotEmpty()
+        }
+        return walks.single()
+    }
+
+    private fun hasLazyItemKey(key: Any): SemanticsMatcher = SemanticsMatcher("has lazy item key $key") { node ->
+        val indexForKey = node.config.getOrNull(SemanticsProperties.IndexForKey)
+        indexForKey != null && indexForKey(key) >= 0
+    }
+
     private companion object {
         const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val HALF_LOOP_FRACTION = 0.5
+        const val FRACTION_TOLERANCE = 0.001
     }
 }
