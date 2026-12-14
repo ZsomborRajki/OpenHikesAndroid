@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Gravação ao Vivo</string>
+    <string name="recording_phase_idle">Pronto para gravar</string>
+    <string name="recording_phase_recovering">Restaurando sessão…</string>
+    <string name="recording_phase_waiting_for_fix">Buscando GPS…</string>
+    <string name="recording_phase_recording">Gravando</string>
+    <string name="recording_phase_paused">Pausada</string>
+    <string name="recording_phase_auto_paused">Pausada automaticamente</string>
+    <string name="recording_phase_saving">Salvando trilha…</string>
+    <string name="recording_phase_failed">Requer Atenção</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d ponto</item>
+        <item quantity="many">%1$d pontos</item>
+        <item quantity="other">%1$d pontos</item>
+    </plurals>
+    <string name="recording_action_start">Iniciar gravação</string>
+    <string name="recording_action_pause">Pausar</string>
+    <string name="recording_action_resume">Retomar</string>
+    <string name="recording_action_stop">Parar</string>
+    <string name="recording_action_discard">Descartar</string>
+    <string name="recording_action_retry_save">Tentar Salvar Novamente</string>
+    <string name="recording_action_try_again">Tentar Novamente</string>
+    <string name="recording_action_dismiss">Fechar</string>
+    <string name="recording_waiting_hint">Obtendo uma posição GPS precisa antes de registrar sua trilha…</string>
+    <string name="recording_stat_distance">Distância</string>
+    <string name="recording_stat_duration">Duração</string>
+    <string name="recording_stat_moving_time">Tempo em Movimento</string>
+    <string name="recording_stat_climb">Ganho de Elevação</string>
+    <string name="recording_stat_descent">Perda de Elevação</string>
+    <string name="recording_stat_avg_speed">Vel. Média</string>
+    <string name="recording_stat_current_speed">Velocidade Atual</string>
+    <string name="recording_stat_accuracy">Precisão do GPS</string>
+    <string name="recording_stat_points">Pontos</string>
+    <string name="recording_recovery_resumed_title">Gravação retomada após reiniciar</string>
+    <string name="recording_recovery_resumed_body">O diário da sua trilha em andamento foi restaurado automaticamente.</string>
+    <string name="recording_recovery_decision_title">Gravação inacabada encontrada</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">%1$s (%2$d ponto GPS) restaurados da sua sessão anterior. Retome a gravação ou pare para salvar.</item>
+        <item quantity="many">%1$s (%2$d pontos GPS) restaurados da sua sessão anterior. Retome a gravação ou pare para salvar.</item>
+        <item quantity="other">%1$s (%2$d pontos GPS) restaurados da sua sessão anterior. Retome a gravação ou pare para salvar.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">A Economia de bateria e a temperatura alta estão limitando as atualizações do GPS.</string>
+    <string name="recording_notice_low_power">A Economia de bateria está limitando as atualizações do GPS.</string>
+    <string name="recording_notice_thermal">A temperatura alta do dispositivo está limitando as atualizações do GPS.</string>
+    <string name="recording_notice_stationary">Ainda na trilha — reduzindo a frequência do GPS para economizar bateria.</string>
+    <string name="recording_notice_auto_paused">Pausada automaticamente enquanto você está parado. A gravação é retomada sozinha quando você volta a andar.</string>
+    <string name="recording_failure_location_denied">É preciso permissão de localização para gravar uma trilha.</string>
+    <string name="recording_failure_precise_required">É preciso acesso à localização precisa para traçar trilhas exatas.</string>
+    <string name="recording_failure_too_short">Grave pelo menos dois pontos GPS antes de salvar uma trilha.</string>
+    <string name="recording_failure_storage_unavailable">O armazenamento não está disponível neste dispositivo agora.</string>
+    <string name="recording_failure_storage_generic">Falha ao armazenar o diário: %1$s</string>
+    <string name="recording_failure_save_generic">Ainda não foi possível salvar esta trilha. Seu traçado está seguro no diário local — tente novamente quando quiser.</string>
+    <string name="recording_places_section_title">Lugares</string>
+    <string name="recording_photos_section_title">Fotos</string>
+    <string name="recording_on_mapped_trail">Em uma trilha mapeada</string>
+    <string name="recording_followed_trail">Trilha seguida: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Em %1$s</string>
+</resources>

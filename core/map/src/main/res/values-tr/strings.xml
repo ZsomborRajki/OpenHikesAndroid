@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trail_map_content_description">Parkur haritası</string>
+    <string name="route_edit_start_handle_description">Rotanın başı</string>
+    <string name="route_edit_end_handle_description">Rotanın sonu</string>
+    <string name="route_edit_stretch_start_handle_description">Kesimin başı</string>
+    <string name="route_edit_stretch_end_handle_description">Kesimin sonu</string>
+    <string name="route_edit_handle_move_forward">İleri taşı</string>
+    <string name="route_edit_handle_move_backward">Geri taşı</string>
+    <string name="trail_draft_dropped_pin_description">Eklenmiş İğne</string>
+    <string name="trail_draft_stop_pin_open_action">Durak ayrıntılarını göster</string>
+    <string name="trail_place_placeholder_description">Yeni yerin konumu</string>
+</resources>

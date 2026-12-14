@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Режимы карт</string>
+    <string name="map_modes_style_openhikes_summary">Данные OpenStreetMap, нарисованные приложением OpenHikes. Страны можно загрузить для использования офлайн.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Карта OpenHikes в темных цветах. Загруженные страны рисуются и на ней.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Карта OpenHikes с отмывкой рельефа и горизонталями. Загруженные страны рисуются и на ней.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Карта OpenHikes в темных цветах, с отмывкой рельефа и горизонталями. Загруженные страны рисуются и на ней.</string>
+    <string name="map_modes_style_openfreemap_summary">Векторная карта улиц и природы от OpenFreeMap. Требует подключения и не сохраняется для работы офлайн.</string>
+    <string name="map_modes_style_osm_raster_summary">Стандартная карта в том виде, в каком ее рисует openstreetmap.org. Для загрузки тайлов нужно подключение.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Топографическая туристическая карта с горизонталями и тропами.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Отмывка рельефа в естественных цветах.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Топографическая карта с четкой детализацией троп вблизи.</string>
+    <string name="map_modes_needs_api_key">Нужен ключ API</string>
+    <string name="map_modes_clean_map">Чистая карта</string>
+    <string name="map_modes_hiking_routes">Пешие маршруты</string>
+    <string name="map_modes_hiking_routes_caption">Маркированные тропы из OpenStreetMap, нарисованные поверх любой карты в стиле Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Офлайн-карты</string>
+    <string name="map_modes_offline_maps_empty_summary">Загрузите страну, чтобы пользоваться картой OpenHikes без сигнала.</string>
+    <string name="map_modes_missing_api_key_note">Карты с пометкой «Нужен ключ API» недоступны в этой сборке.</string>
+    <string name="map_modes_save_error_message">Не удалось сохранить выбор карты.</string>
+    <string name="map_modes_save_error_dismiss">Закрыть</string>
+    <string name="map_modes_open_credit_action">Открыть %1$s</string>
+    <string name="map_search_section_your_hikes">Ваши походы</string>
+    <string name="map_search_section_community">Походы сообщества</string>
+    <string name="map_search_section_maps">Карты</string>
+    <string name="map_search_section_near_here">Поблизости</string>
+    <string name="map_search_fallback_title">Искать «%1$s» в Картах</string>
+    <string name="map_search_osm_credit">Пешие маршруты от участников OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Сохранено</string>
+    <string name="map_search_error_no_results_title">По этому запросу места не найдены.</string>
+    <string name="map_search_error_no_results_body">Попробуйте другое название или ближайший город.</string>
+    <string name="map_search_error_failed_title">Не удалось выполнить поиск мест.</string>
+    <string name="map_search_error_offline_body">Похоже, вы не в сети. Сохраненные походы и загруженные карты по-прежнему работают.</string>
+    <string name="map_search_error_throttled_body">Сервис поиска по карте перегружен. Повторите попытку чуть позже.</string>
+    <string name="map_search_error_unavailable_body">Повторите попытку чуть позже.</string>
+    <string name="map_search_error_dismiss">ОК</string>
+    <string name="searched_place_weather">Погода</string>
+    <string name="searched_place_trails_nearby">Тропы поблизости</string>
+    <string name="searched_place_coordinates_label">Координаты</string>
+</resources>

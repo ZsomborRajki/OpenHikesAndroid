@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Настройки</string>
+    <string name="settings_section_units">Единицы</string>
+    <string name="settings_unit_metric">Метрические</string>
+    <string name="settings_unit_imperial">Имперские</string>
+    <string name="settings_section_recording">Запись и тропа</string>
+    <string name="settings_auto_pause_title">Автопауза</string>
+    <string name="settings_auto_pause_summary">Ставит запись на паузу, когда вы останавливаетесь на пять минут, и возобновляет ее, когда вы идете дальше.</string>
+    <string name="settings_hike_reminders_title">Напоминания в походе</string>
+    <string name="settings_hike_reminders_summary">Уведомляет, когда вы трогаетесь в путь, пока поход на паузе, стоите на месте 15 минут во время записи или 30 минут на автопаузе, сходите с тропы, по которой идете, или можете не успеть закончить до темноты.</string>
+    <string name="settings_live_updates_title">Обновления в реальном времени</string>
+    <string name="settings_live_updates_summary">Показывает расстояние, время и прогресс на тропе в постоянном уведомлении во время записи или движения по тропе.</string>
+    <string name="settings_keep_screen_awake_title">Не выключать экран</string>
+    <string name="settings_keep_screen_awake_summary">Не дает экрану погаснуть, пока поход активен на переднем плане. Расходует больше заряда.</string>
+    <string name="settings_section_offline_photos">Офлайн-карты и фото</string>
+    <string name="settings_offline_maps_title">Офлайн-карты</string>
+    <string name="settings_offline_maps_empty">Нет загрузок</string>
+    <string name="settings_photos_storage_title">Фото</string>
+    <string name="settings_auto_save_tiles_title">Автосохранение тайлов</string>
+    <string name="settings_auto_save_tiles_summary">Сохраняет тайлы карты вдоль выбранного похода, пока вы ее просматриваете. Загрузки стран от этого не зависят.</string>
+    <string name="settings_save_photos_title">Сохранять также в Фото</string>
+    <string name="settings_save_photos_summary">Фото в любом случае остаются в каждом походе. Включите, чтобы также экспортировать копию в галерею устройства.</string>
+    <string name="settings_section_about">Сведения</string>
+    <string name="settings_privacy_policy">Политика конфиденциальности</string>
+    <string name="settings_terms">Положения и условия</string>
+    <string name="settings_elevation_data">Данные о высоте</string>
+    <string name="settings_weather_data">Данные о погоде</string>
+    <string name="settings_github">Проект на GitHub</string>
+    <string name="settings_open_external_link">Откроется в браузере</string>
+    <string name="settings_version_label">Версия</string>
+    <string name="settings_about_footer">Оставьте отзыв или сообщите о проблеме на GitHub. Пожалуйста, укажите версию, приведенную выше.</string>
+    <string name="settings_save_error_message">Не удалось сохранить настройку. Проверьте свободное место и повторите попытку.</string>
+    <string name="settings_save_error_retry">Повторить</string>
+    <string name="settings_save_error_dismiss">Закрыть</string>
+</resources>

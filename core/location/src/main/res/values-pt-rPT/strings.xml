@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Gravação do trilho em direto</string>
+    <string name="recording_notification_channel_description">Mostra o tempo decorrido, a distância e os controlos de pausa e retoma enquanto uma caminhada é gravada.</string>
+    <string name="recording_notification_state_finding_gps">A procurar GPS…</string>
+    <string name="recording_notification_state_recording">A gravar</string>
+    <string name="recording_notification_state_auto_paused">Em pausa automática</string>
+    <string name="recording_notification_state_paused">Em pausa</string>
+    <string name="recording_notification_state_saving">A guardar a caminhada…</string>
+    <string name="recording_notification_state_following">A seguir o trilho</string>
+    <string name="recording_notification_chip_paused">Em pausa</string>
+    <string name="recording_notification_chip_saving">A guardar</string>
+    <string name="recording_notification_action_pause">Pausar</string>
+    <string name="recording_notification_action_resume">Retomar</string>
+    <string name="following_notification_metrics_line">Faltam %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Faltam %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Alertas de segurança no trilho</string>
+    <string name="reminder_channel_safety_description">Alertas prioritários quando sai de um trilho que está a seguir ou pode terminar depois de escurecer.</string>
+    <string name="reminder_channel_activity_name">Lembretes de caminhada</string>
+    <string name="reminder_channel_activity_description">Lembretes para retomar uma caminhada em pausa ou pôr em pausa uma gravação parada.</string>
+    <string name="reminder_resume_recording_title">Ainda a caminhar?</string>
+    <string name="reminder_resume_recording_body">A sua gravação está em pausa há %1$s e deslocou-se %2$s desde então. Retome para colocar o resto da caminhada no traçado.</string>
+    <string name="reminder_resume_walk_title">Ainda no trilho?</string>
+    <string name="reminder_resume_walk_body">%1$s está em pausa, mas percorreu %2$s desde então. Retome para manter o seu progresso.</string>
+    <string name="reminder_resume_walk_fallback_subject">A sua caminhada</string>
+    <string name="reminder_left_trail_title">Fora do trilho</string>
+    <string name="reminder_left_trail_body">%2$s está a cerca de %1$s de si.</string>
+    <string name="reminder_trail_fallback_subject">O trilho</string>
+    <string name="reminder_after_dark_title">Chegada depois de escurecer</string>
+    <string name="reminder_after_dark_body">%1$s termina por volta de %2$s ao seu ritmo, e escurece a partir de %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Terminou a sua caminhada?</string>
+    <string name="reminder_long_auto_pause_body">A sua gravação está em pausa automática há %1$s e continua a usar a localização. Se a sua caminhada terminou, pare a gravação.</string>
+    <string name="reminder_pause_recording_title">A fazer uma pausa?</string>
+    <string name="reminder_pause_recording_body">Não se mexe há %1$s. Pause a gravação para que a paragem não conte no seu tempo em movimento.</string>
+</resources>

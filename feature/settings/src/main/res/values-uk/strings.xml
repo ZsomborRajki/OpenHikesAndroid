@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Налаштування</string>
+    <string name="settings_section_units">Одиниці</string>
+    <string name="settings_unit_metric">Метричні</string>
+    <string name="settings_unit_imperial">Імперські</string>
+    <string name="settings_section_recording">Запис і стежка</string>
+    <string name="settings_auto_pause_title">Автопауза</string>
+    <string name="settings_auto_pause_summary">Ставить запис на паузу, коли ви зупиняєтеся на п’ять хвилин, і поновлює його, коли ви йдете далі.</string>
+    <string name="settings_hike_reminders_title">Нагадування в поході</string>
+    <string name="settings_hike_reminders_summary">Сповіщає, коли ви рушаєте в дорогу під час призупиненого походу, стоїте на місці 15 хвилин під час запису або 30 хвилин на автопаузі, сходите зі стежки, якою йдете, або можете завершити похід уже після настання темряви.</string>
+    <string name="settings_live_updates_title">Оновлення в реальному часі</string>
+    <string name="settings_live_updates_summary">Показує відстань, час і поступ на стежці в постійному сповіщенні під час запису чи руху стежкою.</string>
+    <string name="settings_keep_screen_awake_title">Не вимикати екран</string>
+    <string name="settings_keep_screen_awake_summary">Не дає екрану згаснути, поки похід активний на передньому плані. Витрачає більше заряду.</string>
+    <string name="settings_section_offline_photos">Офлайн-карти й фото</string>
+    <string name="settings_offline_maps_title">Офлайн-карти</string>
+    <string name="settings_offline_maps_empty">Немає завантажень</string>
+    <string name="settings_photos_storage_title">Фото</string>
+    <string name="settings_auto_save_tiles_title">Автозбереження тайлів</string>
+    <string name="settings_auto_save_tiles_summary">Зберігає плитки карти вздовж вибраного походу, поки ви її переглядаєте. Завантаження країн від цього не залежать.</string>
+    <string name="settings_save_photos_title">Також зберігати до Фотографій</string>
+    <string name="settings_save_photos_summary">Фото в будь-якому разі залишаються в кожному поході. Увімкніть, щоб також експортувати копію в галерею пристрою.</string>
+    <string name="settings_section_about">Інформація</string>
+    <string name="settings_privacy_policy">Політика конфіденційності</string>
+    <string name="settings_terms">Умови та положення</string>
+    <string name="settings_elevation_data">Дані про висоту</string>
+    <string name="settings_weather_data">Дані про погоду</string>
+    <string name="settings_github">Проєкт на GitHub</string>
+    <string name="settings_open_external_link">Відкриється в браузері</string>
+    <string name="settings_version_label">Версія</string>
+    <string name="settings_about_footer">Залиште відгук або повідомте про проблему на GitHub. Укажіть, будь ласка, версію, наведену вище.</string>
+    <string name="settings_save_error_message">Не вдалося зберегти налаштування. Перевірте вільне місце й спробуйте ще раз.</string>
+    <string name="settings_save_error_retry">Повторити</string>
+    <string name="settings_save_error_dismiss">Закрити</string>
+</resources>

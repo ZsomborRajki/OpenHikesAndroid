@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Nagrywanie szlaku na żywo</string>
+    <string name="recording_notification_channel_description">Pokazuje czas, dystans oraz przyciski wstrzymania i wznowienia podczas nagrywania wędrówki.</string>
+    <string name="recording_notification_state_finding_gps">Szukanie GPS…</string>
+    <string name="recording_notification_state_recording">Trwa nagrywanie</string>
+    <string name="recording_notification_state_auto_paused">Autom. przerwa</string>
+    <string name="recording_notification_state_paused">Wstrzymano</string>
+    <string name="recording_notification_state_saving">Zapisywanie wędrówki…</string>
+    <string name="recording_notification_state_following">Na szlaku</string>
+    <string name="recording_notification_chip_paused">Wstrzymano</string>
+    <string name="recording_notification_chip_saving">Zapisywanie</string>
+    <string name="recording_notification_action_pause">Wstrzymaj</string>
+    <string name="recording_notification_action_resume">Wznów</string>
+    <string name="following_notification_metrics_line">Zostało %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Zostało %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Alerty bezpieczeństwa na szlaku</string>
+    <string name="reminder_channel_safety_description">Pilne alerty, gdy zejdziesz z wybranego szlaku lub możesz dotrzeć do celu po zmroku.</string>
+    <string name="reminder_channel_activity_name">Przypomnienia podczas wędrówki</string>
+    <string name="reminder_channel_activity_description">Przypomnienia o wznowieniu wstrzymanej wędrówki lub wstrzymaniu nagrywania podczas postoju.</string>
+    <string name="reminder_resume_recording_title">Nadal wędrujesz?</string>
+    <string name="reminder_resume_recording_body">Nagrywanie jest wstrzymane od %1$s, a od tego czasu przebyto %2$s. Wznów je, aby reszta wędrówki trafiła do śladu.</string>
+    <string name="reminder_resume_walk_title">Nadal na szlaku?</string>
+    <string name="reminder_resume_walk_body">%1$s: wstrzymano, ale od tego czasu przebyto %2$s. Wznów, aby zachować postęp.</string>
+    <string name="reminder_resume_walk_fallback_subject">Twoja wędrówka</string>
+    <string name="reminder_left_trail_title">Poza szlakiem</string>
+    <string name="reminder_left_trail_body">Jesteś około %1$s od szlaku „%2$s”.</string>
+    <string name="reminder_trail_fallback_subject">Bez nazwy</string>
+    <string name="reminder_after_dark_title">Dotrzesz po zmroku</string>
+    <string name="reminder_after_dark_body">W Twoim tempie dotrzesz do końca szlaku „%1$s” około %2$s, a od %3$s jest już ciemno.</string>
+    <string name="reminder_long_auto_pause_title">Koniec wędrówki?</string>
+    <string name="reminder_long_auto_pause_body">Nagrywanie jest automatycznie wstrzymane od %1$s i nadal używa położenia. Jeśli to koniec wędrówki, zatrzymaj nagrywanie.</string>
+    <string name="reminder_pause_recording_title">Robisz przerwę?</string>
+    <string name="reminder_pause_recording_body">Stoisz w miejscu od %1$s. Wstrzymaj nagrywanie, aby postój nie wliczał się do czasu w ruchu.</string>
+</resources>

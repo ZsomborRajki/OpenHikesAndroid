@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Live opname</string>
+    <string name="recording_phase_idle">Klaar om op te nemen</string>
+    <string name="recording_phase_recovering">Sessie herstellen…</string>
+    <string name="recording_phase_waiting_for_fix">GPS zoeken…</string>
+    <string name="recording_phase_recording">Opname</string>
+    <string name="recording_phase_paused">Gepauzeerd</string>
+    <string name="recording_phase_auto_paused">Automatisch gepauzeerd</string>
+    <string name="recording_phase_saving">Wandeling bewaren…</string>
+    <string name="recording_phase_failed">Vraagt aandacht</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d punt</item>
+        <item quantity="other">%1$d punten</item>
+    </plurals>
+    <string name="recording_action_start">Start opname</string>
+    <string name="recording_action_pause">Pauzeer</string>
+    <string name="recording_action_resume">Hervat</string>
+    <string name="recording_action_stop">Stop</string>
+    <string name="recording_action_discard">Verwijder</string>
+    <string name="recording_action_retry_save">Probeer opnieuw te bewaren</string>
+    <string name="recording_action_try_again">Probeer opnieuw</string>
+    <string name="recording_action_dismiss">Sluit</string>
+    <string name="recording_waiting_hint">Nauwkeurige GPS-positie bepalen voordat je pad wordt vastgelegd…</string>
+    <string name="recording_stat_distance">Afstand</string>
+    <string name="recording_stat_duration">Duur</string>
+    <string name="recording_stat_moving_time">Beweegtijd</string>
+    <string name="recording_stat_climb">Hoogtewinst</string>
+    <string name="recording_stat_descent">Hoogteverlies</string>
+    <string name="recording_stat_avg_speed">Gem. snelheid</string>
+    <string name="recording_stat_current_speed">Huidige snelheid</string>
+    <string name="recording_stat_accuracy">GPS-nauwkeurigheid</string>
+    <string name="recording_stat_points">Punten</string>
+    <string name="recording_recovery_resumed_title">Opname hervat na herstart</string>
+    <string name="recording_recovery_resumed_body">Je lopende padlogboek is automatisch hersteld.</string>
+    <string name="recording_recovery_decision_title">Onvoltooide opname gevonden</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">%1$s (%2$d GPS-punt) uit je vorige sessie hersteld. Hervat de opname of stop om te bewaren.</item>
+        <item quantity="other">%1$s (%2$d GPS-punten) uit je vorige sessie hersteld. Hervat de opname of stop om te bewaren.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Batterijbesparing en hoge temperatuur beperken de GPS-updates.</string>
+    <string name="recording_notice_low_power">Batterijbesparing beperkt de GPS-updates.</string>
+    <string name="recording_notice_thermal">De hoge temperatuur van het apparaat beperkt de GPS-updates.</string>
+    <string name="recording_notice_stationary">Nog op het pad – GPS minder vaak om batterij te sparen.</string>
+    <string name="recording_notice_auto_paused">Automatisch gepauzeerd tijdens stilstand. De opname gaat vanzelf verder als je weer gaat lopen.</string>
+    <string name="recording_failure_location_denied">Locatietoestemming is nodig om een wandeling op te nemen.</string>
+    <string name="recording_failure_precise_required">Toegang tot je exacte locatie is nodig om nauwkeurige paden vast te leggen.</string>
+    <string name="recording_failure_too_short">Neem minstens twee GPS-punten op voordat je een wandeling bewaart.</string>
+    <string name="recording_failure_storage_unavailable">Opslag is nu niet beschikbaar op dit apparaat.</string>
+    <string name="recording_failure_storage_generic">Opslaan van logboek mislukt: %1$s</string>
+    <string name="recording_failure_save_generic">Kon deze wandeling nog niet bewaren. Je pad is veilig in het lokale logboek – probeer het opnieuw wanneer je wilt.</string>
+    <string name="recording_places_section_title">Plaatsen</string>
+    <string name="recording_photos_section_title">Foto’s</string>
+    <string name="recording_on_mapped_trail">Op een in kaart gebracht pad</string>
+    <string name="recording_followed_trail">Gevolgd: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Op %1$s</string>
+</resources>

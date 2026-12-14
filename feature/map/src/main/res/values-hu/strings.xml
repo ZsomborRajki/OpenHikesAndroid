@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Térképmódok</string>
+    <string name="map_modes_style_openhikes_summary">Az OpenStreetMap adatai, az OpenHikes rajzolásában. Az országok offline használatra letölthetők.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Az OpenHikes térkép sötét színekben. A letöltött országok is megjelennek rajta.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Az OpenHikes térkép árnyékolt domborzattal és szintvonalakkal. A letöltött országok is megjelennek rajta.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Az OpenHikes térkép sötét színekben, árnyékolt domborzattal és szintvonalakkal. A letöltött országok is megjelennek rajta.</string>
+    <string name="map_modes_style_openfreemap_summary">Az OpenFreeMap vektoros utcai és szabadtéri térképe. Kapcsolat kell hozzá, és nem menthető offline használatra.</string>
+    <string name="map_modes_style_osm_raster_summary">A szabványos térkép, ahogyan az openstreetmap.org rajzolja. A csempék betöltéséhez kapcsolat kell.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Topográfiai túratérkép szintvonalakkal és útvonalakkal.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Árnyékolt domborzat természetes színekben.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Topográfiai térkép éles, közeli útvonalrészletekkel.</string>
+    <string name="map_modes_needs_api_key">API-kulcs szükséges</string>
+    <string name="map_modes_clean_map">Letisztult térkép</string>
+    <string name="map_modes_hiking_routes">Turistautak</string>
+    <string name="map_modes_hiking_routes_caption">Jelzett turistautak az OpenStreetMapből, bármely térkép fölé rajzolva a Waymarked Trails stílusában.</string>
+    <string name="map_modes_offline_maps_title">Offline térképek</string>
+    <string name="map_modes_offline_maps_empty_summary">Töltsön le egy országot, hogy térerő nélkül is használhassa az OpenHikes térképet.</string>
+    <string name="map_modes_missing_api_key_note">Az „API-kulcs szükséges” jelölésű térképek ebben a buildben nem érhetők el.</string>
+    <string name="map_modes_save_error_message">Nem sikerült menteni a térképbeállítást.</string>
+    <string name="map_modes_save_error_dismiss">Bezárás</string>
+    <string name="map_modes_open_credit_action">%1$s megnyitása</string>
+    <string name="map_search_section_your_hikes">Túrái</string>
+    <string name="map_search_section_community">Közösségi túrák</string>
+    <string name="map_search_section_maps">Térképek</string>
+    <string name="map_search_section_near_here">Itt a közelben</string>
+    <string name="map_search_fallback_title">„%1$s” keresése a Térképekben</string>
+    <string name="map_search_osm_credit">Túraútvonalak az OpenStreetMap közreműködőitől.</string>
+    <string name="map_search_saved_badge">Mentve</string>
+    <string name="map_search_error_no_results_title">Nincs a keresésnek megfelelő hely.</string>
+    <string name="map_search_error_no_results_body">Próbáljon másik nevet vagy egy közeli települést.</string>
+    <string name="map_search_error_failed_title">Nem sikerült helyeket keresni.</string>
+    <string name="map_search_error_offline_body">Úgy tűnik, offline van. A mentett túrák és a letöltött térképek továbbra is működnek.</string>
+    <string name="map_search_error_throttled_body">A térképes keresőszolgáltatás foglalt. Próbálja újra egy pillanat múlva.</string>
+    <string name="map_search_error_unavailable_body">Próbálja újra egy pillanat múlva.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Időjárás</string>
+    <string name="searched_place_trails_nearby">Közeli útvonalak</string>
+    <string name="searched_place_coordinates_label">Koordináták</string>
+</resources>

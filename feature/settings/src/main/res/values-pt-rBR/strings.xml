@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Configurações</string>
+    <string name="settings_section_units">Unidades</string>
+    <string name="settings_unit_metric">Métrico</string>
+    <string name="settings_unit_imperial">Imperial</string>
+    <string name="settings_section_recording">Gravação e Trilha</string>
+    <string name="settings_auto_pause_title">Pausa Automática</string>
+    <string name="settings_auto_pause_summary">Pausa uma gravação quando você para por cinco minutos e retoma quando você volta a andar.</string>
+    <string name="settings_hike_reminders_title">Lembretes de Trilha</string>
+    <string name="settings_hike_reminders_summary">Avisa quando você sai andando com a trilha em pausa, para por 15 minutos durante a gravação ou 30 minutos na Pausa Automática, sai da trilha que está seguindo ou pode terminar depois de escurecer.</string>
+    <string name="settings_live_updates_title">Atualizações ao Vivo</string>
+    <string name="settings_live_updates_summary">Mostra a distância, o tempo decorrido e o progresso na trilha em uma notificação contínua durante a gravação ou o acompanhamento.</string>
+    <string name="settings_keep_screen_awake_title">Manter a Tela Ligada</string>
+    <string name="settings_keep_screen_awake_summary">Mantém a tela ligada enquanto uma trilha está ativa em primeiro plano. Gasta mais bateria.</string>
+    <string name="settings_section_offline_photos">Mapas Off-line e Fotos</string>
+    <string name="settings_offline_maps_title">Mapas Off-line</string>
+    <string name="settings_offline_maps_empty">Nenhum download</string>
+    <string name="settings_photos_storage_title">Fotos</string>
+    <string name="settings_auto_save_tiles_title">Salvar Blocos Automaticamente</string>
+    <string name="settings_auto_save_tiles_summary">Guarda os blocos do mapa ao longo da trilha selecionada enquanto você navega. Os downloads de países são independentes.</string>
+    <string name="settings_save_photos_title">Também Salvar em Fotos</string>
+    <string name="settings_save_photos_summary">As fotos ficam com cada trilha de qualquer forma. Ative para também exportar uma cópia para a galeria do dispositivo.</string>
+    <string name="settings_section_about">Sobre</string>
+    <string name="settings_privacy_policy">Política de Privacidade</string>
+    <string name="settings_terms">Termos e Condições</string>
+    <string name="settings_elevation_data">Dados de Elevação</string>
+    <string name="settings_weather_data">Dados do Clima</string>
+    <string name="settings_github">Projeto no GitHub</string>
+    <string name="settings_open_external_link">Abre no navegador</string>
+    <string name="settings_version_label">Versão</string>
+    <string name="settings_about_footer">Envie comentários ou relate um problema no GitHub. Inclua a versão acima.</string>
+    <string name="settings_save_error_message">Não foi possível salvar o ajuste. Verifique o armazenamento disponível e tente novamente.</string>
+    <string name="settings_save_error_retry">Tentar Novamente</string>
+    <string name="settings_save_error_dismiss">Fechar</string>
+</resources>

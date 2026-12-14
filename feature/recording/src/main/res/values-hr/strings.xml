@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Snimanje uživo</string>
+    <string name="recording_phase_idle">Spremno za snimanje</string>
+    <string name="recording_phase_recovering">Vraćanje sesije…</string>
+    <string name="recording_phase_waiting_for_fix">Traženje GPS-a…</string>
+    <string name="recording_phase_recording">Snimanje</string>
+    <string name="recording_phase_paused">Pauzirano</string>
+    <string name="recording_phase_auto_paused">Automatski pauzirano</string>
+    <string name="recording_phase_saving">Spremanje ture…</string>
+    <string name="recording_phase_failed">Treba pozornost</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d točka</item>
+        <item quantity="few">%1$d točke</item>
+        <item quantity="other">%1$d točaka</item>
+    </plurals>
+    <string name="recording_action_start">Započni snimanje</string>
+    <string name="recording_action_pause">Pauziraj</string>
+    <string name="recording_action_resume">Nastavi</string>
+    <string name="recording_action_stop">Zaustavi</string>
+    <string name="recording_action_discard">Odbaci</string>
+    <string name="recording_action_retry_save">Ponovi spremanje</string>
+    <string name="recording_action_try_again">Pokušaj ponovno</string>
+    <string name="recording_action_dismiss">Odbaci</string>
+    <string name="recording_waiting_hint">Određivanje točnog GPS položaja prije bilježenja vaše staze…</string>
+    <string name="recording_stat_distance">Udaljenost</string>
+    <string name="recording_stat_duration">Trajanje</string>
+    <string name="recording_stat_moving_time">Vrijeme kretanja</string>
+    <string name="recording_stat_climb">Ukupni uspon</string>
+    <string name="recording_stat_descent">Ukupni spust</string>
+    <string name="recording_stat_avg_speed">Prosj. brzina</string>
+    <string name="recording_stat_current_speed">Trenutačna brzina</string>
+    <string name="recording_stat_accuracy">Točnost GPS-a</string>
+    <string name="recording_stat_points">Točke</string>
+    <string name="recording_recovery_resumed_title">Snimanje nastavljeno nakon ponovnog pokretanja</string>
+    <string name="recording_recovery_resumed_body">Dnevnik staze u tijeku automatski je vraćen.</string>
+    <string name="recording_recovery_decision_title">Pronađena je nedovršena snimka</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">Vraćeno je %1$s (%2$d GPS točka) iz prethodne sesije. Nastavite snimanje ili ga zaustavite kako biste spremili.</item>
+        <item quantity="few">Vraćeno je %1$s (%2$d GPS točke) iz prethodne sesije. Nastavite snimanje ili ga zaustavite kako biste spremili.</item>
+        <item quantity="other">Vraćeno je %1$s (%2$d GPS točaka) iz prethodne sesije. Nastavite snimanje ili ga zaustavite kako biste spremili.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Štednja baterije i visoka temperatura ograničavaju GPS ažuriranja.</string>
+    <string name="recording_notice_low_power">Štednja baterije ograničava GPS ažuriranja.</string>
+    <string name="recording_notice_thermal">Visoka temperatura uređaja ograničava GPS ažuriranja.</string>
+    <string name="recording_notice_stationary">Još ste na stazi – GPS se rjeđe očitava radi uštede baterije.</string>
+    <string name="recording_notice_auto_paused">Automatski pauzirano dok stojite. Snimanje se automatski nastavlja kad krenete dalje.</string>
+    <string name="recording_failure_location_denied">Za snimanje ture potrebno je dopuštenje za lokaciju.</string>
+    <string name="recording_failure_precise_required">Za bilježenje točnih staza potreban je pristup preciznoj lokaciji.</string>
+    <string name="recording_failure_too_short">Snimite barem dvije GPS točke prije spremanja ture.</string>
+    <string name="recording_failure_storage_unavailable">Pohrana trenutačno nije dostupna na ovom uređaju.</string>
+    <string name="recording_failure_storage_generic">Pohrana dnevnika nije uspjela: %1$s</string>
+    <string name="recording_failure_save_generic">Ovu turu još nije moguće spremiti. Vaša je staza sigurna u lokalnom dnevniku – pokušajte ponovno kad budete spremni.</string>
+    <string name="recording_places_section_title">Mjesta</string>
+    <string name="recording_photos_section_title">Fotografije</string>
+    <string name="recording_on_mapped_trail">Na ucrtanoj stazi</string>
+    <string name="recording_followed_trail">Praćeno: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Na stazi %1$s</string>
+</resources>

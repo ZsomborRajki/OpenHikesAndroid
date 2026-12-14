@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Živý záznam trasy</string>
+    <string name="recording_notification_channel_description">Během záznamu túry zobrazuje uplynulý čas, vzdálenost a ovládání pro pozastavení a pokračování.</string>
+    <string name="recording_notification_state_finding_gps">Hledání GPS…</string>
+    <string name="recording_notification_state_recording">Probíhá záznam</string>
+    <string name="recording_notification_state_auto_paused">Automaticky pozastaveno</string>
+    <string name="recording_notification_state_paused">Pozastaveno</string>
+    <string name="recording_notification_state_saving">Ukládání túry…</string>
+    <string name="recording_notification_state_following">Sledování trasy</string>
+    <string name="recording_notification_chip_paused">Pozastaveno</string>
+    <string name="recording_notification_chip_saving">Ukládání</string>
+    <string name="recording_notification_action_pause">Pozastavit</string>
+    <string name="recording_notification_action_resume">Pokračovat</string>
+    <string name="following_notification_metrics_line">Zbývá %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Zbývá %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Bezpečnostní upozornění na trase</string>
+    <string name="reminder_channel_safety_description">Důležitá upozornění, když opustíte sledovanou trasu nebo můžete dorazit až po setmění.</string>
+    <string name="reminder_channel_activity_name">Připomínky během túry</string>
+    <string name="reminder_channel_activity_description">Připomínky, abyste pokračovali v pozastavené túře nebo pozastavili záznam během zastávky.</string>
+    <string name="reminder_resume_recording_title">Pořád jdete?</string>
+    <string name="reminder_resume_recording_body">Záznam je pozastavený (%1$s) a od té doby jste ušli %2$s. Pokračujte, aby se zbytek túry dostal do stopy.</string>
+    <string name="reminder_resume_walk_title">Pořád na trase?</string>
+    <string name="reminder_resume_walk_body">%1$s: pozastaveno, ale od té doby jste ušli %2$s. Pokračujte, abyste o postup nepřišli.</string>
+    <string name="reminder_resume_walk_fallback_subject">Vaše túra</string>
+    <string name="reminder_left_trail_title">Mimo trasu</string>
+    <string name="reminder_left_trail_body">%2$s je asi %1$s od vás.</string>
+    <string name="reminder_trail_fallback_subject">Trasa</string>
+    <string name="reminder_after_dark_title">Dorazíte po setmění</string>
+    <string name="reminder_after_dark_body">%1$s: vaším tempem dojdete na konec kolem %2$s a tma bude od %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Máte túru za sebou?</string>
+    <string name="reminder_long_auto_pause_body">Záznam je automaticky pozastavený (%1$s) a stále využívá polohu. Pokud je túra u konce, záznam zastavte.</string>
+    <string name="reminder_pause_recording_title">Dáváte si pauzu?</string>
+    <string name="reminder_pause_recording_body">Bez pohybu: %1$s. Pozastavte záznam, aby se zastávka nezapočítala do času v pohybu.</string>
+</resources>

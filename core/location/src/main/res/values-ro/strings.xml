@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Înregistrare live a traseului</string>
+    <string name="recording_notification_channel_description">Afișează timpul scurs, distanța și comenzile de suspendare și continuare în timp ce se înregistrează o drumeție.</string>
+    <string name="recording_notification_state_finding_gps">Se caută GPS…</string>
+    <string name="recording_notification_state_recording">Înregistrare</string>
+    <string name="recording_notification_state_auto_paused">Suspendat automat</string>
+    <string name="recording_notification_state_paused">În pauză</string>
+    <string name="recording_notification_state_saving">Se salvează drumeția…</string>
+    <string name="recording_notification_state_following">Pe traseu</string>
+    <string name="recording_notification_chip_paused">În pauză</string>
+    <string name="recording_notification_chip_saving">Se salvează</string>
+    <string name="recording_notification_action_pause">Suspendați</string>
+    <string name="recording_notification_action_resume">Continuați</string>
+    <string name="following_notification_metrics_line">Mai sunt %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Mai sunt %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Alerte de siguranță pe traseu</string>
+    <string name="reminder_channel_safety_description">Alerte prioritare când părăsiți un traseu urmat sau riscați să terminați după lăsarea întunericului.</string>
+    <string name="reminder_channel_activity_name">Mementouri pentru drumeții</string>
+    <string name="reminder_channel_activity_description">Mementouri pentru a continua o drumeție suspendată sau a suspenda o înregistrare oprită.</string>
+    <string name="reminder_resume_recording_title">Încă sunteți în drumeție?</string>
+    <string name="reminder_resume_recording_body">Înregistrarea este suspendată de %1$s, iar de atunci v-ați deplasat %2$s. Continuați pentru a înregistra și restul drumeției.</string>
+    <string name="reminder_resume_walk_title">Încă sunteți pe traseu?</string>
+    <string name="reminder_resume_walk_body">%1$s este în pauză, dar de atunci ați mai parcurs %2$s. Continuați pentru a vă păstra progresul.</string>
+    <string name="reminder_resume_walk_fallback_subject">Drumeția dvs.</string>
+    <string name="reminder_left_trail_title">În afara traseului</string>
+    <string name="reminder_left_trail_body">Vă aflați la aproximativ %1$s de %2$s.</string>
+    <string name="reminder_trail_fallback_subject">acest traseu</string>
+    <string name="reminder_after_dark_title">Sosire după lăsarea întunericului</string>
+    <string name="reminder_after_dark_body">În ritmul dvs., veți termina %1$s în jurul orei %2$s, iar întunericul se lasă la %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Ați terminat drumeția?</string>
+    <string name="reminder_long_auto_pause_body">Înregistrarea este suspendată automat de %1$s și folosește în continuare localizarea. Dacă drumeția s-a încheiat, opriți înregistrarea.</string>
+    <string name="reminder_pause_recording_title">Faceți o pauză?</string>
+    <string name="reminder_pause_recording_body">Nu v-ați mișcat de %1$s. Suspendați înregistrarea pentru ca popasul să nu intre în timpul în mișcare.</string>
+</resources>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Impostazioni</string>
+    <string name="settings_section_units">Unità</string>
+    <string name="settings_unit_metric">Metrico</string>
+    <string name="settings_unit_imperial">Imperiale</string>
+    <string name="settings_section_recording">Registrazione e sentiero</string>
+    <string name="settings_auto_pause_title">Pausa automatica</string>
+    <string name="settings_auto_pause_summary">Mette in pausa una registrazione quando ti fermi per cinque minuti e la riprende quando riparti.</string>
+    <string name="settings_hike_reminders_title">Promemoria per le escursioni</string>
+    <string name="settings_hike_reminders_summary">Ti avvisa quando riparti mentre un’escursione è in pausa, quando ti fermi per 15 minuti durante una registrazione o per 30 in pausa automatica, quando lasci il sentiero che stai seguendo o quando potresti arrivare con il buio.</string>
+    <string name="settings_live_updates_title">Aggiornamenti in tempo reale</string>
+    <string name="settings_live_updates_summary">Mostra distanza, tempo trascorso e avanzamento sul sentiero in una notifica continua mentre registri o segui un sentiero.</string>
+    <string name="settings_keep_screen_awake_title">Mantieni lo schermo acceso</string>
+    <string name="settings_keep_screen_awake_summary">Mantiene acceso lo schermo mentre un’escursione è attiva in primo piano. Consuma più batteria.</string>
+    <string name="settings_section_offline_photos">Mappe offline e foto</string>
+    <string name="settings_offline_maps_title">Mappe offline</string>
+    <string name="settings_offline_maps_empty">Nessun download</string>
+    <string name="settings_photos_storage_title">Foto</string>
+    <string name="settings_auto_save_tiles_title">Salvataggio automatico dei tasselli</string>
+    <string name="settings_auto_save_tiles_summary">Conserva i riquadri della mappa lungo l’escursione selezionata mentre navighi. I download dei Paesi sono indipendenti.</string>
+    <string name="settings_save_photos_title">Salva anche in Foto</string>
+    <string name="settings_save_photos_summary">Le foto restano comunque con ogni escursione. Attiva questa opzione per esportarne anche una copia nella galleria del dispositivo.</string>
+    <string name="settings_section_about">Info</string>
+    <string name="settings_privacy_policy">Informativa sulla privacy</string>
+    <string name="settings_terms">Termini e condizioni</string>
+    <string name="settings_elevation_data">Dati altimetrici</string>
+    <string name="settings_weather_data">Dati meteo</string>
+    <string name="settings_github">Progetto su GitHub</string>
+    <string name="settings_open_external_link">Si apre nel browser</string>
+    <string name="settings_version_label">Versione</string>
+    <string name="settings_about_footer">Invia un feedback o segnala un problema su GitHub. Indica la versione riportata qui sopra.</string>
+    <string name="settings_save_error_message">Impossibile salvare l’impostazione. Controlla lo spazio di archiviazione disponibile e riprova.</string>
+    <string name="settings_save_error_retry">Riprova</string>
+    <string name="settings_save_error_dismiss">Chiudi</string>
+</resources>

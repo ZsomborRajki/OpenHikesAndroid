@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Kartenmodi</string>
+    <string name="map_modes_style_openhikes_summary">Die Daten von OpenStreetMap, gezeichnet von OpenHikes. Länder können für die Offlinenutzung heruntergeladen werden.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Die OpenHikes-Karte in dunklen Farben. Heruntergeladene Länder werden auch auf ihr gezeichnet.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Die OpenHikes-Karte mit schattiertem Gelände und Höhenlinien. Heruntergeladene Länder werden auch auf ihr gezeichnet.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Die OpenHikes-Karte in dunklen Farben, mit schattiertem Gelände und Höhenlinien. Heruntergeladene Länder werden auch auf ihr gezeichnet.</string>
+    <string name="map_modes_style_openfreemap_summary">Vektorkarte für Straßen und Natur von OpenFreeMap. Braucht eine Verbindung und kann nicht offline gespeichert werden.</string>
+    <string name="map_modes_style_osm_raster_summary">Die Standardkarte, wie openstreetmap.org sie zeichnet. Braucht eine Verbindung zum Laden der Kacheln.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Topografische Wanderkarte mit Höhenlinien und Wegen.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Schattiertes Gelände in natürlichen Farben.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Topografische Karte mit scharfen Wegdetails aus der Nähe.</string>
+    <string name="map_modes_needs_api_key">API-Schlüssel nötig</string>
+    <string name="map_modes_clean_map">Schlichte Karte</string>
+    <string name="map_modes_hiking_routes">Wanderrouten</string>
+    <string name="map_modes_hiking_routes_caption">Markierte Wege aus OpenStreetMap, im Stil von Waymarked Trails über jeder Karte eingezeichnet.</string>
+    <string name="map_modes_offline_maps_title">Offlinekarten</string>
+    <string name="map_modes_offline_maps_empty_summary">Lade ein Land herunter, um die OpenHikes-Karte ohne Empfang zu nutzen.</string>
+    <string name="map_modes_missing_api_key_note">Karten mit der Markierung „API-Schlüssel nötig“ sind in diesem Build nicht verfügbar.</string>
+    <string name="map_modes_save_error_message">Deine Karteneinstellung konnte nicht gespeichert werden.</string>
+    <string name="map_modes_save_error_dismiss">Schließen</string>
+    <string name="map_modes_open_credit_action">%1$s öffnen</string>
+    <string name="map_search_section_your_hikes">Deine Wanderungen</string>
+    <string name="map_search_section_community">Community-Wanderungen</string>
+    <string name="map_search_section_maps">Karten</string>
+    <string name="map_search_section_near_here">Hier in der Nähe</string>
+    <string name="map_search_fallback_title">In Karten nach „%1$s“ suchen</string>
+    <string name="map_search_osm_credit">Wegrouten von OpenStreetMap-Mitwirkenden.</string>
+    <string name="map_search_saved_badge">Gespeichert</string>
+    <string name="map_search_error_no_results_title">Keine Orte passen zu dieser Suche.</string>
+    <string name="map_search_error_no_results_body">Versuche einen anderen Namen oder einen Ort in der Nähe.</string>
+    <string name="map_search_error_failed_title">Orte konnten nicht gesucht werden.</string>
+    <string name="map_search_error_offline_body">Du scheinst offline zu sein. Gespeicherte Wanderungen und geladene Karten funktionieren weiterhin.</string>
+    <string name="map_search_error_throttled_body">Die Kartensuche ist ausgelastet. Versuche es gleich noch einmal.</string>
+    <string name="map_search_error_unavailable_body">Versuche es gleich noch einmal.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Wetter</string>
+    <string name="searched_place_trails_nearby">Wege in der Nähe</string>
+    <string name="searched_place_coordinates_label">Koordinaten</string>
+</resources>

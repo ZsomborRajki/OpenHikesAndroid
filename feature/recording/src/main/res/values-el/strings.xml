@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Ζωντανή εγγραφή</string>
+    <string name="recording_phase_idle">Έτοιμο για εγγραφή</string>
+    <string name="recording_phase_recovering">Επαναφορά συνεδρίας…</string>
+    <string name="recording_phase_waiting_for_fix">Αναζήτηση GPS…</string>
+    <string name="recording_phase_recording">Εγγραφή</string>
+    <string name="recording_phase_paused">Σε παύση</string>
+    <string name="recording_phase_auto_paused">Αυτόματη παύση</string>
+    <string name="recording_phase_saving">Αποθήκευση πεζοπορίας…</string>
+    <string name="recording_phase_failed">Θέλει προσοχή</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d σημείο</item>
+        <item quantity="other">%1$d σημεία</item>
+    </plurals>
+    <string name="recording_action_start">Έναρξη εγγραφής</string>
+    <string name="recording_action_pause">Παύση</string>
+    <string name="recording_action_resume">Συνέχιση</string>
+    <string name="recording_action_stop">Διακοπή</string>
+    <string name="recording_action_discard">Απόρριψη</string>
+    <string name="recording_action_retry_save">Νέα δοκιμή αποθήκευσης</string>
+    <string name="recording_action_try_again">Νέα δοκιμή</string>
+    <string name="recording_action_dismiss">Παράβλεψη</string>
+    <string name="recording_waiting_hint">Λήψη ακριβούς θέσης GPS πριν από την καταγραφή του μονοπατιού σας…</string>
+    <string name="recording_stat_distance">Απόσταση</string>
+    <string name="recording_stat_duration">Διάρκεια</string>
+    <string name="recording_stat_moving_time">Χρόνος σε κίνηση</string>
+    <string name="recording_stat_climb">Υψομετρικό κέρδος</string>
+    <string name="recording_stat_descent">Υψομετρική απώλεια</string>
+    <string name="recording_stat_avg_speed">Μέση ταχ.</string>
+    <string name="recording_stat_current_speed">Τρέχουσα ταχύτητα</string>
+    <string name="recording_stat_accuracy">Ακρίβεια GPS</string>
+    <string name="recording_stat_points">Σημεία</string>
+    <string name="recording_recovery_resumed_title">Η εγγραφή συνεχίστηκε μετά την επανεκκίνηση</string>
+    <string name="recording_recovery_resumed_body">Το ημερολόγιο του μονοπατιού σας σε εξέλιξη επαναφέρθηκε αυτόματα.</string>
+    <string name="recording_recovery_decision_title">Βρέθηκε ημιτελής εγγραφή</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">Επαναφέρθηκαν %1$s (%2$d σημείο GPS) από την προηγούμενη συνεδρία σας. Συνεχίστε την εγγραφή ή διακόψτε τη για αποθήκευση.</item>
+        <item quantity="other">Επαναφέρθηκαν %1$s (%2$d σημεία GPS) από την προηγούμενη συνεδρία σας. Συνεχίστε την εγγραφή ή διακόψτε τη για αποθήκευση.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Η Εξοικονόμηση μπαταρίας και η υψηλή θερμοκρασία περιορίζουν τις ενημερώσεις GPS.</string>
+    <string name="recording_notice_low_power">Η Εξοικονόμηση μπαταρίας περιορίζει τις ενημερώσεις GPS.</string>
+    <string name="recording_notice_thermal">Η υψηλή θερμοκρασία της συσκευής περιορίζει τις ενημερώσεις GPS.</string>
+    <string name="recording_notice_stationary">Ακόμη στο μονοπάτι – το GPS ελέγχεται λιγότερο συχνά για εξοικονόμηση μπαταρίας.</string>
+    <string name="recording_notice_auto_paused">Αυτόματη παύση ενώ είστε σταματημένοι. Η εγγραφή συνεχίζεται αυτόματα όταν ξεκινήσετε πάλι.</string>
+    <string name="recording_failure_location_denied">Για την εγγραφή πεζοπορίας απαιτείται άδεια τοποθεσίας.</string>
+    <string name="recording_failure_precise_required">Για ακριβή μονοπάτια απαιτείται πρόσβαση στην ακριβή τοποθεσία.</string>
+    <string name="recording_failure_too_short">Καταγράψτε τουλάχιστον δύο σημεία GPS πριν αποθηκεύσετε μια πεζοπορία.</string>
+    <string name="recording_failure_storage_unavailable">Ο αποθηκευτικός χώρος δεν είναι διαθέσιμος σε αυτήν τη συσκευή αυτήν τη στιγμή.</string>
+    <string name="recording_failure_storage_generic">Η αποθήκευση του ημερολογίου απέτυχε: %1$s</string>
+    <string name="recording_failure_save_generic">Αδυναμία αποθήκευσης αυτής της πεζοπορίας ακόμη. Το μονοπάτι σας είναι ασφαλές στο τοπικό ημερολόγιο – δοκιμάστε ξανά όταν είστε έτοιμοι.</string>
+    <string name="recording_places_section_title">Μέρη</string>
+    <string name="recording_photos_section_title">Φωτογραφίες</string>
+    <string name="recording_on_mapped_trail">Σε χαρτογραφημένο μονοπάτι</string>
+    <string name="recording_followed_trail">Ακολουθήθηκε: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Στο μονοπάτι «%1$s»</string>
+</resources>

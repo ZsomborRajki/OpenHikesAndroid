@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Režimy mapy</string>
+    <string name="map_modes_style_openhikes_summary">Data OpenStreetMap vykreslená aplikací OpenHikes. Země lze stáhnout pro použití offline.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Mapa OpenHikes v tmavých barvách. Vykreslují se na ní i země, které si stáhnete.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Mapa OpenHikes se stínovanými kopci a vrstevnicemi. Vykreslují se na ní i země, které si stáhnete.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Mapa OpenHikes v tmavých barvách se stínovanými kopci a vrstevnicemi. Vykreslují se na ní i země, které si stáhnete.</string>
+    <string name="map_modes_style_openfreemap_summary">Vektorová mapa ulic a přírody od OpenFreeMap. Potřebuje připojení a nelze ji uložit pro offline použití.</string>
+    <string name="map_modes_style_osm_raster_summary">Standardní mapa, jak ji kreslí openstreetmap.org. K načtení dlaždic potřebuje připojení.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Topografická turistická mapa s vrstevnicemi a trasami.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Stínovaný terén v přirozených barvách.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Topografická mapa s ostrými detaily tras zblízka.</string>
+    <string name="map_modes_needs_api_key">Vyžaduje klíč API</string>
+    <string name="map_modes_clean_map">Čistá mapa</string>
+    <string name="map_modes_hiking_routes">Turistické trasy</string>
+    <string name="map_modes_hiking_routes_caption">Značené trasy z OpenStreetMap, kreslené přes libovolnou mapu ve stylu Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Offline mapy</string>
+    <string name="map_modes_offline_maps_empty_summary">Stáhněte si zemi, abyste mohli mapu OpenHikes používat bez signálu.</string>
+    <string name="map_modes_missing_api_key_note">Mapy označené „Vyžaduje klíč API“ nejsou v tomto sestavení k dispozici.</string>
+    <string name="map_modes_save_error_message">Volbu mapy se nepodařilo uložit.</string>
+    <string name="map_modes_save_error_dismiss">Zavřít</string>
+    <string name="map_modes_open_credit_action">Otevřít %1$s</string>
+    <string name="map_search_section_your_hikes">Vaše túry</string>
+    <string name="map_search_section_community">Túry komunity</string>
+    <string name="map_search_section_maps">Mapy</string>
+    <string name="map_search_section_near_here">Tady poblíž</string>
+    <string name="map_search_fallback_title">Hledat „%1$s“ v Mapách</string>
+    <string name="map_search_osm_credit">Turistické trasy od přispěvatelů OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Uloženo</string>
+    <string name="map_search_error_no_results_title">Hledání neodpovídají žádná místa.</string>
+    <string name="map_search_error_no_results_body">Zkuste jiný název nebo nedaleké město.</string>
+    <string name="map_search_error_failed_title">Místa se nepodařilo vyhledat.</string>
+    <string name="map_search_error_offline_body">Zdá se, že jste offline. Uložené túry a stažené mapy dál fungují.</string>
+    <string name="map_search_error_throttled_body">Služba hledání na mapě je vytížená. Zkuste to za chvíli znovu.</string>
+    <string name="map_search_error_unavailable_body">Zkuste to za chvíli znovu.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Počasí</string>
+    <string name="searched_place_trails_nearby">Trasy v okolí</string>
+    <string name="searched_place_coordinates_label">Souřadnice</string>
+</resources>

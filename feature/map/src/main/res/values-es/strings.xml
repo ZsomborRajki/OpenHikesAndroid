@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Modos de mapa</string>
+    <string name="map_modes_style_openhikes_summary">Los datos de OpenStreetMap, dibujados por OpenHikes. Los países se pueden descargar para usarlos sin conexión.</string>
+    <string name="map_modes_style_openhikes_dark_summary">El mapa de OpenHikes en colores oscuros. Los países que descargues también se dibujan en él.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">El mapa de OpenHikes con relieve sombreado y curvas de nivel. Los países que descargues también se dibujan en él.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">El mapa de OpenHikes en colores oscuros, con relieve sombreado y curvas de nivel. Los países que descargues también se dibujan en él.</string>
+    <string name="map_modes_style_openfreemap_summary">Mapa vectorial de calles y naturaleza de OpenFreeMap. Necesita conexión y no se puede guardar para usarlo sin conexión.</string>
+    <string name="map_modes_style_osm_raster_summary">El mapa estándar tal como lo dibuja openstreetmap.org. Necesita conexión para cargar las teselas.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Mapa topográfico de senderismo con curvas de nivel y senderos.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Relieve sombreado en colores naturales.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Mapa topográfico con detalle nítido de los senderos de cerca.</string>
+    <string name="map_modes_needs_api_key">Necesita clave de API</string>
+    <string name="map_modes_clean_map">Mapa limpio</string>
+    <string name="map_modes_hiking_routes">Rutas de senderismo</string>
+    <string name="map_modes_hiking_routes_caption">Senderos señalizados de OpenStreetMap, dibujados sobre cualquier mapa al estilo de Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Mapas sin conexión</string>
+    <string name="map_modes_offline_maps_empty_summary">Descarga un país para usar el mapa de OpenHikes sin cobertura.</string>
+    <string name="map_modes_missing_api_key_note">Los mapas marcados como «Necesita clave de API» no están disponibles en esta versión.</string>
+    <string name="map_modes_save_error_message">No se ha podido guardar tu preferencia de mapa.</string>
+    <string name="map_modes_save_error_dismiss">Cerrar</string>
+    <string name="map_modes_open_credit_action">Abrir %1$s</string>
+    <string name="map_search_section_your_hikes">Tus excursiones</string>
+    <string name="map_search_section_community">Excursiones de la comunidad</string>
+    <string name="map_search_section_maps">Mapas</string>
+    <string name="map_search_section_near_here">Cerca de aquí</string>
+    <string name="map_search_fallback_title">Buscar «%1$s» en Mapas</string>
+    <string name="map_search_osm_credit">Rutas de senderismo de colaboradores de OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Guardado</string>
+    <string name="map_search_error_no_results_title">Ningún lugar coincide con esa búsqueda.</string>
+    <string name="map_search_error_no_results_body">Prueba con otro nombre o con una localidad cercana.</string>
+    <string name="map_search_error_failed_title">No se han podido buscar lugares.</string>
+    <string name="map_search_error_offline_body">Parece que no tienes conexión. Las excursiones guardadas y los mapas descargados siguen funcionando.</string>
+    <string name="map_search_error_throttled_body">El servicio de búsqueda del mapa está saturado. Vuelve a intentarlo dentro de un momento.</string>
+    <string name="map_search_error_unavailable_body">Vuelve a intentarlo dentro de un momento.</string>
+    <string name="map_search_error_dismiss">Aceptar</string>
+    <string name="searched_place_weather">Tiempo</string>
+    <string name="searched_place_trails_nearby">Senderos cercanos</string>
+    <string name="searched_place_coordinates_label">Coordenadas</string>
+</resources>

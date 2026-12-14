@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trail_map_content_description">Карта тропы</string>
+    <string name="route_edit_start_handle_description">Начало маршрута</string>
+    <string name="route_edit_end_handle_description">Конец маршрута</string>
+    <string name="route_edit_stretch_start_handle_description">Начало отрезка</string>
+    <string name="route_edit_stretch_end_handle_description">Конец отрезка</string>
+    <string name="route_edit_handle_move_forward">Сдвинуть вперед</string>
+    <string name="route_edit_handle_move_backward">Сдвинуть назад</string>
+    <string name="trail_draft_dropped_pin_description">Поставленная метка</string>
+    <string name="trail_draft_stop_pin_open_action">Показать сведения об остановке</string>
+    <string name="trail_place_placeholder_description">Расположение нового места</string>
+</resources>

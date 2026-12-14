@@ -5,15 +5,15 @@
     <string name="weather_badge_loading">Loading</string>
     <string name="weather_badge_unavailable">Not available</string>
     <string name="weather_badge_stale_value">%1$s, %2$s, last updated %3$s ago</string>
-    <string name="weather_badge_fresh_value">%1$s, %2$s</string>
+    <string name="weather_badge_fresh_value" translatable="false">%1$s, %2$s</string>
     <string name="weather_badge_click_label">Show forecast and weather details</string>
 
     <string name="weather_my_location">My Location</string>
     <string name="weather_done_description">Close forecast</string>
-    <string name="weather_provider_mark">Open-Meteo</string>
-    <string name="weather_legal_link_short">CC BY 4.0</string>
+    <string name="weather_provider_mark" translatable="false">Open-Meteo</string>
+    <string name="weather_legal_link_short" translatable="false">CC BY 4.0</string>
     <string name="weather_attribution_full">Weather data provided by Open-Meteo</string>
-    <string name="weather_legal_link_full">Open-Meteo.com (CC BY 4.0)</string>
+    <string name="weather_legal_link_full" translatable="false">Open-Meteo.com (CC BY 4.0)</string>
     <string name="weather_open_external_link">Opens external link</string>
 
     <string name="weather_conditions_here_label">Current conditions</string>

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Ayarlar</string>
+    <string name="settings_section_units">Birimler</string>
+    <string name="settings_unit_metric">Metrik</string>
+    <string name="settings_unit_imperial">Emperyal</string>
+    <string name="settings_section_recording">Kayıt ve Parkur</string>
+    <string name="settings_auto_pause_title">Otomatik Duraklatma</string>
+    <string name="settings_auto_pause_summary">Beş dakika durduğunuzda kaydı duraklatır, yürümeye devam ettiğinizde sürdürür.</string>
+    <string name="settings_hike_reminders_title">Yürüyüş Hatırlatmaları</string>
+    <string name="settings_hike_reminders_summary">Bir yürüyüş duraklatılmışken yola koyulduğunuzda, kayıt sırasında 15 dakika ya da Otomatik Duraklatma’dayken 30 dakika durduğunuzda, takip ettiğiniz parkurdan ayrıldığınızda ya da hava karardıktan sonra bitirebilecekseniz size bildirir.</string>
+    <string name="settings_live_updates_title">Canlı Güncellemeler</string>
+    <string name="settings_live_updates_summary">Kayıt veya takip sırasında mesafeyi, geçen süreyi ve parkur ilerlemesini sürekli bir bildirim olarak gösterir.</string>
+    <string name="settings_keep_screen_awake_title">Ekranı Açık Tut</string>
+    <string name="settings_keep_screen_awake_summary">Bir yürüyüş ön planda etkinken ekranı açık tutar. Daha fazla pil kullanır.</string>
+    <string name="settings_section_offline_photos">Çevrimdışı Haritalar ve Fotoğraflar</string>
+    <string name="settings_offline_maps_title">Çevrimdışı Haritalar</string>
+    <string name="settings_offline_maps_empty">İndirme yok</string>
+    <string name="settings_photos_storage_title">Fotoğraflar</string>
+    <string name="settings_auto_save_tiles_title">Karoları Otomatik Kaydet</string>
+    <string name="settings_auto_save_tiles_summary">Gezinirken seçili yürüyüş boyunca harita karolarını saklar. Ülke indirmeleri bundan bağımsızdır.</string>
+    <string name="settings_save_photos_title">Fotoğraflar’a da Kaydet</string>
+    <string name="settings_save_photos_summary">Fotoğraflar her durumda yürüyüşleriyle kalır. Aygıt galerinize de bir kopya aktarmak için bunu açın.</string>
+    <string name="settings_section_about">Hakkında</string>
+    <string name="settings_privacy_policy">Gizlilik Politikası</string>
+    <string name="settings_terms">Hüküm ve Koşullar</string>
+    <string name="settings_elevation_data">Yükseklik Verileri</string>
+    <string name="settings_weather_data">Hava Durumu Verileri</string>
+    <string name="settings_github">GitHub’daki proje</string>
+    <string name="settings_open_external_link">Tarayıcıda açılır</string>
+    <string name="settings_version_label">Sürüm</string>
+    <string name="settings_about_footer">GitHub’da geri bildirim paylaşın ya da sorun bildirin. Lütfen yukarıdaki sürümü ekleyin.</string>
+    <string name="settings_save_error_message">Ayar kaydedilemedi. Kullanılabilir saklama alanını denetleyip yeniden deneyin.</string>
+    <string name="settings_save_error_retry">Yeniden Dene</string>
+    <string name="settings_save_error_dismiss">Kapat</string>
+</resources>

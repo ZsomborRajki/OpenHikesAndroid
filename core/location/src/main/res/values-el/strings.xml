@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Ζωντανή εγγραφή μονοπατιού</string>
+    <string name="recording_notification_channel_description">Εμφανίζει τον χρόνο, την απόσταση και τα χειριστήρια παύσης και συνέχισης κατά την εγγραφή πεζοπορίας.</string>
+    <string name="recording_notification_state_finding_gps">Αναζήτηση GPS…</string>
+    <string name="recording_notification_state_recording">Εγγραφή</string>
+    <string name="recording_notification_state_auto_paused">Αυτόματη παύση</string>
+    <string name="recording_notification_state_paused">Σε παύση</string>
+    <string name="recording_notification_state_saving">Αποθήκευση πεζοπορίας…</string>
+    <string name="recording_notification_state_following">Ακολουθεί μονοπάτι</string>
+    <string name="recording_notification_chip_paused">Σε παύση</string>
+    <string name="recording_notification_chip_saving">Αποθήκευση</string>
+    <string name="recording_notification_action_pause">Παύση</string>
+    <string name="recording_notification_action_resume">Συνέχιση</string>
+    <string name="following_notification_metrics_line">Απομένουν %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Απομένουν %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Ειδοποιήσεις ασφάλειας στο μονοπάτι</string>
+    <string name="reminder_channel_safety_description">Ειδοποιήσεις υψηλής προτεραιότητας όταν αφήνετε ένα μονοπάτι που ακολουθείτε ή μπορεί να τελειώσετε μετά το σκοτάδι.</string>
+    <string name="reminder_channel_activity_name">Υπενθυμίσεις πεζοπορίας</string>
+    <string name="reminder_channel_activity_description">Υπενθυμίσεις για συνέχιση πεζοπορίας σε παύση ή παύση εγγραφής ενώ είστε σταματημένοι.</string>
+    <string name="reminder_resume_recording_title">Περπατάτε ακόμη;</string>
+    <string name="reminder_resume_recording_body">Η εγγραφή σας είναι σε παύση εδώ και %1$s και έχετε μετακινηθεί %2$s από τότε. Συνεχίστε την για να μπει το υπόλοιπο της πεζοπορίας στο ίχνος.</string>
+    <string name="reminder_resume_walk_title">Είστε ακόμη στο μονοπάτι;</string>
+    <string name="reminder_resume_walk_body">%1$s: σε παύση, αλλά έχετε διανύσει %2$s από τότε. Συνεχίστε για να μη χαθεί η πρόοδός σας.</string>
+    <string name="reminder_resume_walk_fallback_subject">Η πεζοπορία σας</string>
+    <string name="reminder_left_trail_title">Εκτός μονοπατιού</string>
+    <string name="reminder_left_trail_body">%2$s: βρίσκεστε περίπου %1$s μακριά.</string>
+    <string name="reminder_trail_fallback_subject">Το μονοπάτι</string>
+    <string name="reminder_after_dark_title">Τερματισμός μετά το σκοτάδι</string>
+    <string name="reminder_after_dark_body">%1$s: με τον ρυθμό σας θα φτάσετε στο τέλος γύρω στις %2$s, και σκοτεινιάζει από τις %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Ολοκληρώσατε την πεζοπορία σας;</string>
+    <string name="reminder_long_auto_pause_body">Η εγγραφή σας είναι σε αυτόματη παύση εδώ και %1$s και χρησιμοποιεί ακόμη την τοποθεσία. Αν η πεζοπορία σας τελείωσε, διακόψτε την εγγραφή.</string>
+    <string name="reminder_pause_recording_title">Κάνετε διάλειμμα;</string>
+    <string name="reminder_pause_recording_body">Δεν έχετε κινηθεί εδώ και %1$s. Θέστε την εγγραφή σε παύση για να μη μετρήσει η στάση στον χρόνο σε κίνηση.</string>
+</resources>

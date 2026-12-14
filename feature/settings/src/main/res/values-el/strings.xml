@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Ρυθμίσεις</string>
+    <string name="settings_section_units">Μονάδες</string>
+    <string name="settings_unit_metric">Μετρικό</string>
+    <string name="settings_unit_imperial">Αγγλοσαξονικό</string>
+    <string name="settings_section_recording">Εγγραφή και μονοπάτι</string>
+    <string name="settings_auto_pause_title">Αυτόματη παύση</string>
+    <string name="settings_auto_pause_summary">Θέτει την εγγραφή σε παύση όταν σταματάτε για πέντε λεπτά και τη συνεχίζει όταν ξεκινάτε πάλι.</string>
+    <string name="settings_hike_reminders_title">Υπενθυμίσεις πεζοπορίας</string>
+    <string name="settings_hike_reminders_summary">Σας ειδοποιεί όταν ξεκινάτε ενώ μια πεζοπορία είναι σε παύση, όταν σταματάτε για 15 λεπτά κατά την εγγραφή ή 30 λεπτά με Αυτόματη παύση, όταν βγαίνετε από το μονοπάτι που ακολουθείτε ή όταν μπορεί να τελειώσετε μετά το σκοτάδι.</string>
+    <string name="settings_live_updates_title">Ζωντανές ενημερώσεις</string>
+    <string name="settings_live_updates_summary">Εμφανίζει την απόσταση, τον χρόνο και την πρόοδο στο μονοπάτι σε συνεχή ειδοποίηση κατά την εγγραφή ή την ακολούθηση.</string>
+    <string name="settings_keep_screen_awake_title">Οθόνη πάντα ανοιχτή</string>
+    <string name="settings_keep_screen_awake_summary">Κρατά την οθόνη αναμμένη όσο μια πεζοπορία είναι ενεργή στο προσκήνιο. Καταναλώνει περισσότερη μπαταρία.</string>
+    <string name="settings_section_offline_photos">Χάρτες εκτός σύνδεσης και φωτογραφίες</string>
+    <string name="settings_offline_maps_title">Χάρτες εκτός σύνδεσης</string>
+    <string name="settings_offline_maps_empty">Καμία λήψη</string>
+    <string name="settings_photos_storage_title">Φωτογραφίες</string>
+    <string name="settings_auto_save_tiles_title">Αυτόματη αποθήκευση πλακιδίων</string>
+    <string name="settings_auto_save_tiles_summary">Κρατά πλακίδια χάρτη κατά μήκος της επιλεγμένης πεζοπορίας όσο περιηγείστε. Οι λήψεις χωρών είναι ανεξάρτητες.</string>
+    <string name="settings_save_photos_title">Αποθήκευση και στις Φωτογραφίες</string>
+    <string name="settings_save_photos_summary">Οι φωτογραφίες μένουν σε κάθε περίπτωση με την πεζοπορία τους. Ενεργοποιήστε το για να εξάγετε επίσης ένα αντίγραφο στη συλλογή της συσκευής.</string>
+    <string name="settings_section_about">Πληροφορίες</string>
+    <string name="settings_privacy_policy">Πολιτική απορρήτου</string>
+    <string name="settings_terms">Όροι και προϋποθέσεις</string>
+    <string name="settings_elevation_data">Δεδομένα υψομέτρου</string>
+    <string name="settings_weather_data">Δεδομένα καιρού</string>
+    <string name="settings_github">Το έργο στο GitHub</string>
+    <string name="settings_open_external_link">Ανοίγει στο πρόγραμμα περιήγησης</string>
+    <string name="settings_version_label">Έκδοση</string>
+    <string name="settings_about_footer">Μοιραστείτε σχόλια ή αναφέρετε ένα πρόβλημα στο GitHub. Συμπεριλάβετε την παραπάνω έκδοση.</string>
+    <string name="settings_save_error_message">Αδυναμία αποθήκευσης της ρύθμισης. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
+    <string name="settings_save_error_retry">Επανάληψη</string>
+    <string name="settings_save_error_dismiss">Παράβλεψη</string>
+</resources>

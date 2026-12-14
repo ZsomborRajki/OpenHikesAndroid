@@ -34,7 +34,7 @@
     <string name="recording_stat_current_speed">Current speed</string>
     <string name="recording_stat_accuracy">GPS accuracy</string>
     <string name="recording_stat_points">Points</string>
-    <string name="recording_stat_unavailable">—</string>
+    <string name="recording_stat_unavailable" translatable="false">—</string>
 
     <string name="recording_recovery_resumed_title">Recording resumed after restart</string>
     <string name="recording_recovery_resumed_body">Your in-progress trail journal was restored automatically.</string>
@@ -63,5 +63,5 @@
     <string name="recording_on_mapped_trail">On a mapped trail</string>
     <string name="recording_followed_trail">Followed: %1$s</string>
     <string name="recording_current_trail_spoken_named">On %1$s</string>
-    <string name="recording_current_trail_spoken_with_details">%1$s. %2$s</string>
+    <string name="recording_current_trail_spoken_with_details" translatable="false">%1$s. %2$s</string>
 </resources>

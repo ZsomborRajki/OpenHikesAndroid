@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Grabación en directo</string>
+    <string name="recording_phase_idle">Listo para grabar</string>
+    <string name="recording_phase_recovering">Restaurando sesión…</string>
+    <string name="recording_phase_waiting_for_fix">Buscando GPS…</string>
+    <string name="recording_phase_recording">Grabando</string>
+    <string name="recording_phase_paused">En pausa</string>
+    <string name="recording_phase_auto_paused">En pausa automática</string>
+    <string name="recording_phase_saving">Guardando excursión…</string>
+    <string name="recording_phase_failed">Requiere atención</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d punto</item>
+        <item quantity="many">%1$d puntos</item>
+        <item quantity="other">%1$d puntos</item>
+    </plurals>
+    <string name="recording_action_start">Empezar a grabar</string>
+    <string name="recording_action_pause">Pausar</string>
+    <string name="recording_action_resume">Reanudar</string>
+    <string name="recording_action_stop">Detener</string>
+    <string name="recording_action_discard">Descartar</string>
+    <string name="recording_action_retry_save">Reintentar guardar</string>
+    <string name="recording_action_try_again">Reintentar</string>
+    <string name="recording_action_dismiss">Cerrar</string>
+    <string name="recording_waiting_hint">Obteniendo una posición GPS precisa antes de registrar tu sendero…</string>
+    <string name="recording_stat_distance">Distancia</string>
+    <string name="recording_stat_duration">Duración</string>
+    <string name="recording_stat_moving_time">Tiempo en movimiento</string>
+    <string name="recording_stat_climb">Desnivel positivo</string>
+    <string name="recording_stat_descent">Desnivel negativo</string>
+    <string name="recording_stat_avg_speed">Vel. media</string>
+    <string name="recording_stat_current_speed">Velocidad actual</string>
+    <string name="recording_stat_accuracy">Precisión del GPS</string>
+    <string name="recording_stat_points">Puntos</string>
+    <string name="recording_recovery_resumed_title">Grabación reanudada tras reiniciar</string>
+    <string name="recording_recovery_resumed_body">El diario de tu sendero en curso se ha restaurado automáticamente.</string>
+    <string name="recording_recovery_decision_title">Se ha encontrado una grabación sin terminar</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">Se han restaurado %1$s (%2$d punto GPS) de tu sesión anterior. Reanuda la grabación o detenla para guardarla.</item>
+        <item quantity="many">Se han restaurado %1$s (%2$d puntos GPS) de tu sesión anterior. Reanuda la grabación o detenla para guardarla.</item>
+        <item quantity="other">Se han restaurado %1$s (%2$d puntos GPS) de tu sesión anterior. Reanuda la grabación o detenla para guardarla.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Ahorro de batería y la temperatura alta están limitando las actualizaciones del GPS.</string>
+    <string name="recording_notice_low_power">Ahorro de batería está limitando las actualizaciones del GPS.</string>
+    <string name="recording_notice_thermal">La temperatura alta del dispositivo está limitando las actualizaciones del GPS.</string>
+    <string name="recording_notice_stationary">Sigues en el sendero: se reduce la frecuencia del GPS para ahorrar batería.</string>
+    <string name="recording_notice_auto_paused">En pausa automática mientras estás parado. La grabación se reanuda sola cuando sigues andando.</string>
+    <string name="recording_failure_location_denied">Se necesita permiso de ubicación para grabar una excursión.</string>
+    <string name="recording_failure_precise_required">Se necesita acceso a la ubicación exacta para trazar senderos precisos.</string>
+    <string name="recording_failure_too_short">Graba al menos dos puntos GPS antes de guardar una excursión.</string>
+    <string name="recording_failure_storage_unavailable">El almacenamiento no está disponible en este dispositivo ahora mismo.</string>
+    <string name="recording_failure_storage_generic">Error al guardar el diario: %1$s</string>
+    <string name="recording_failure_save_generic">Aún no se ha podido guardar esta excursión. Tu sendero está a salvo en el diario local: vuelve a intentarlo cuando quieras.</string>
+    <string name="recording_places_section_title">Lugares</string>
+    <string name="recording_photos_section_title">Fotos</string>
+    <string name="recording_on_mapped_trail">En un sendero cartografiado</string>
+    <string name="recording_followed_trail">Sendero seguido: %1$s</string>
+    <string name="recording_current_trail_spoken_named">En %1$s</string>
+</resources>

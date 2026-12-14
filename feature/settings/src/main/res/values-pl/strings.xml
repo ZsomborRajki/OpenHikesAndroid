@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_section_units">Jednostki</string>
+    <string name="settings_unit_metric">Metryczne</string>
+    <string name="settings_unit_imperial">Imperialne</string>
+    <string name="settings_section_recording">Nagrywanie i szlak</string>
+    <string name="settings_auto_pause_title">Autom. przerwy</string>
+    <string name="settings_auto_pause_summary">Wstrzymuje nagrywanie, gdy zatrzymasz się na pięć minut, i wznawia je, gdy ruszysz dalej.</string>
+    <string name="settings_hike_reminders_title">Przypomnienia podczas wędrówki</string>
+    <string name="settings_hike_reminders_summary">Powiadamia, gdy ruszysz w drogę przy wstrzymanej wędrówce, zatrzymasz się na 15 minut podczas nagrywania lub na 30 minut przy automatycznej przerwie, zejdziesz ze szlaku, którym idziesz, albo gdy możesz skończyć po zmroku.</string>
+    <string name="settings_live_updates_title">Aktualizacje na żywo</string>
+    <string name="settings_live_updates_summary">Pokazuje dystans, czas i postęp na szlaku w stałym powiadomieniu podczas nagrywania lub podążania szlakiem.</string>
+    <string name="settings_keep_screen_awake_title">Nie wygaszaj ekranu</string>
+    <string name="settings_keep_screen_awake_summary">Nie wygasza ekranu, gdy wędrówka jest aktywna na pierwszym planie. Zużywa więcej baterii.</string>
+    <string name="settings_section_offline_photos">Mapy offline i zdjęcia</string>
+    <string name="settings_offline_maps_title">Mapy offline</string>
+    <string name="settings_offline_maps_empty">Brak pobranych</string>
+    <string name="settings_photos_storage_title">Zdjęcia</string>
+    <string name="settings_auto_save_tiles_title">Automatyczne zapisywanie kafelków</string>
+    <string name="settings_auto_save_tiles_summary">Zachowuje kafelki mapy wzdłuż wybranej wędrówki podczas przeglądania. Pobieranie krajów działa niezależnie.</string>
+    <string name="settings_save_photos_title">Zapisuj też w Zdjęciach</string>
+    <string name="settings_save_photos_summary">Zdjęcia i tak zostają przy każdej wędrówce. Włącz, aby dodatkowo eksportować kopię do galerii urządzenia.</string>
+    <string name="settings_section_about">Informacje</string>
+    <string name="settings_privacy_policy">Polityka prywatności</string>
+    <string name="settings_terms">Regulamin</string>
+    <string name="settings_elevation_data">Dane o wysokości</string>
+    <string name="settings_weather_data">Dane pogodowe</string>
+    <string name="settings_github">Projekt na GitHubie</string>
+    <string name="settings_open_external_link">Otwiera się w przeglądarce</string>
+    <string name="settings_version_label">Wersja</string>
+    <string name="settings_about_footer">Podziel się opinią lub zgłoś problem na GitHubie. Podaj przy tym wersję widoczną powyżej.</string>
+    <string name="settings_save_error_message">Nie udało się zapisać ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
+    <string name="settings_save_error_retry">Ponów</string>
+    <string name="settings_save_error_dismiss">Zamknij</string>
+</resources>

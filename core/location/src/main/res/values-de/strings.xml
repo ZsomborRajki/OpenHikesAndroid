@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Live-Aufzeichnung</string>
+    <string name="recording_notification_channel_description">Zeigt Dauer, Distanz und Steuerelemente zum Pausieren und Fortsetzen, während eine Wanderung aufgezeichnet wird.</string>
+    <string name="recording_notification_state_finding_gps">GPS wird gesucht …</string>
+    <string name="recording_notification_state_recording">Aufzeichnung</string>
+    <string name="recording_notification_state_auto_paused">Automatisch angehalten</string>
+    <string name="recording_notification_state_paused">Pausiert</string>
+    <string name="recording_notification_state_saving">Wanderung wird gespeichert …</string>
+    <string name="recording_notification_state_following">Weg wird gefolgt</string>
+    <string name="recording_notification_chip_paused">Pausiert</string>
+    <string name="recording_notification_chip_saving">Wird gespeichert</string>
+    <string name="recording_notification_action_pause">Pausieren</string>
+    <string name="recording_notification_action_resume">Fortsetzen</string>
+    <string name="following_notification_metrics_line">noch %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">noch %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Sicherheitshinweise unterwegs</string>
+    <string name="reminder_channel_safety_description">Wichtige Hinweise, wenn du einen gefolgten Weg verlässt oder erst nach Einbruch der Dunkelheit ankommen könntest.</string>
+    <string name="reminder_channel_activity_name">Erinnerungen beim Wandern</string>
+    <string name="reminder_channel_activity_description">Erinnerungen, eine pausierte Wanderung fortzusetzen oder eine Aufzeichnung im Stillstand zu pausieren.</string>
+    <string name="reminder_resume_recording_title">Noch unterwegs?</string>
+    <string name="reminder_resume_recording_body">Deine Aufzeichnung ist seit %1$s pausiert, und du hast dich seitdem %2$s bewegt. Setze fort, um den Rest der Wanderung in den Track aufzunehmen.</string>
+    <string name="reminder_resume_walk_title">Noch auf dem Weg?</string>
+    <string name="reminder_resume_walk_body">%1$s ist pausiert, aber du hast seitdem %2$s davon zurückgelegt. Setze fort, um deinen Fortschritt zu behalten.</string>
+    <string name="reminder_resume_walk_fallback_subject">Deine Wanderung</string>
+    <string name="reminder_left_trail_title">Abseits des Weges</string>
+    <string name="reminder_left_trail_body">Du bist etwa %1$s von %2$s entfernt.</string>
+    <string name="reminder_trail_fallback_subject">deinem Weg</string>
+    <string name="reminder_after_dark_title">Ankunft nach Einbruch der Dunkelheit</string>
+    <string name="reminder_after_dark_body">Bei deinem Tempo erreichst du das Ende von %1$s gegen %2$s, und ab %3$s ist es dunkel.</string>
+    <string name="reminder_long_auto_pause_title">Wanderung beendet?</string>
+    <string name="reminder_long_auto_pause_body">Deine Aufzeichnung ist seit %1$s automatisch angehalten und nutzt weiter deinen Standort. Wenn deine Wanderung vorbei ist, beende die Aufzeichnung.</string>
+    <string name="reminder_pause_recording_title">Machst du eine Pause?</string>
+    <string name="reminder_pause_recording_body">Du hast dich seit %1$s nicht bewegt. Pausiere die Aufzeichnung, damit der Halt nicht in deine Bewegungszeit einfließt.</string>
+</resources>

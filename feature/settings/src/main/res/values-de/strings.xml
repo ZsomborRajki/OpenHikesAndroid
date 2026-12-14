@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Einstellungen</string>
+    <string name="settings_section_units">Einheiten</string>
+    <string name="settings_unit_metric">Metrisch</string>
+    <string name="settings_unit_imperial">Imperial</string>
+    <string name="settings_section_recording">Aufzeichnung und Weg</string>
+    <string name="settings_auto_pause_title">Automatisch anhalten</string>
+    <string name="settings_auto_pause_summary">Pausiert eine Aufzeichnung, wenn du fünf Minuten stehen bleibst, und setzt sie fort, wenn du weitergehst.</string>
+    <string name="settings_hike_reminders_title">Erinnerungen beim Wandern</string>
+    <string name="settings_hike_reminders_summary">Benachrichtigt dich, wenn du bei einer pausierten Wanderung losgehst, beim Aufzeichnen 15 Minuten oder mit „Automatisch anhalten“ 30 Minuten stehen bleibst, den Weg verlässt, dem du folgst, oder erst nach Einbruch der Dunkelheit ankommen könntest.</string>
+    <string name="settings_live_updates_title">Live-Updates</string>
+    <string name="settings_live_updates_summary">Zeigt Distanz, Dauer und Fortschritt auf dem Weg als laufende Benachrichtigung, während du aufzeichnest oder einem Weg folgst.</string>
+    <string name="settings_keep_screen_awake_title">Bildschirm eingeschaltet lassen</string>
+    <string name="settings_keep_screen_awake_summary">Hält das Display an, während eine Wanderung im Vordergrund aktiv ist. Verbraucht mehr Akku.</string>
+    <string name="settings_section_offline_photos">Offlinekarten und Fotos</string>
+    <string name="settings_offline_maps_title">Offlinekarten</string>
+    <string name="settings_offline_maps_empty">Keine Downloads</string>
+    <string name="settings_photos_storage_title">Fotos</string>
+    <string name="settings_auto_save_tiles_title">Kacheln automatisch speichern</string>
+    <string name="settings_auto_save_tiles_summary">Speichert beim Stöbern Kartenkacheln entlang der ausgewählten Wanderung. Länder-Downloads sind davon unabhängig.</string>
+    <string name="settings_save_photos_title">Auch in Fotos speichern</string>
+    <string name="settings_save_photos_summary">Fotos bleiben in jedem Fall bei ihrer Wanderung. Aktiviere dies, um zusätzlich eine Kopie in die Mediathek deines Geräts zu exportieren.</string>
+    <string name="settings_section_about">Über</string>
+    <string name="settings_privacy_policy">Datenschutzerklärung</string>
+    <string name="settings_terms">Nutzungsbedingungen</string>
+    <string name="settings_elevation_data">Höhendaten</string>
+    <string name="settings_weather_data">Wetterdaten</string>
+    <string name="settings_github">Projekt auf GitHub</string>
+    <string name="settings_open_external_link">Wird im Browser geöffnet</string>
+    <string name="settings_version_label">Version</string>
+    <string name="settings_about_footer">Teile Feedback oder melde ein Problem auf GitHub. Gib dabei bitte die Version oben an.</string>
+    <string name="settings_save_error_message">Einstellung konnte nicht gespeichert werden. Prüfe den verfügbaren Speicher und versuche es erneut.</string>
+    <string name="settings_save_error_retry">Wiederholen</string>
+    <string name="settings_save_error_dismiss">Schließen</string>
+</resources>

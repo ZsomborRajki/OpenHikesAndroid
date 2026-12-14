@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Postavke</string>
+    <string name="settings_section_units">Jedinice</string>
+    <string name="settings_unit_metric">Metričke</string>
+    <string name="settings_unit_imperial">Imperijalne</string>
+    <string name="settings_section_recording">Snimanje i staza</string>
+    <string name="settings_auto_pause_title">Automatska pauza</string>
+    <string name="settings_auto_pause_summary">Pauzira snimanje kad stanete na pet minuta i nastavlja ga kad krenete dalje.</string>
+    <string name="settings_hike_reminders_title">Podsjetnici za ture</string>
+    <string name="settings_hike_reminders_summary">Obavještava vas kad krenete dok je tura pauzirana, kad stanete na 15 minuta tijekom snimanja ili na 30 minuta uz Automatsku pauzu, kad napustite stazu koju pratite ili kad biste mogli završiti po mraku.</string>
+    <string name="settings_live_updates_title">Ažuriranja uživo</string>
+    <string name="settings_live_updates_summary">Prikazuje udaljenost, proteklo vrijeme i napredak na stazi u stalnoj obavijesti tijekom snimanja ili praćenja.</string>
+    <string name="settings_keep_screen_awake_title">Drži zaslon uključenim</string>
+    <string name="settings_keep_screen_awake_summary">Drži zaslon uključenim dok je tura aktivna u prvom planu. Troši više baterije.</string>
+    <string name="settings_section_offline_photos">Izvanmrežne karte i fotografije</string>
+    <string name="settings_offline_maps_title">Izvanmrežne karte</string>
+    <string name="settings_offline_maps_empty">Nema preuzimanja</string>
+    <string name="settings_photos_storage_title">Fotografije</string>
+    <string name="settings_auto_save_tiles_title">Automatski spremaj pločice</string>
+    <string name="settings_auto_save_tiles_summary">Zadržava pločice karte uz odabranu turu dok pregledavate. Preuzimanja zemalja su neovisna.</string>
+    <string name="settings_save_photos_title">Spremi i u Foto</string>
+    <string name="settings_save_photos_summary">Fotografije u svakom slučaju ostaju uz svoju turu. Uključite ovo kako biste kopiju izvezli i u galeriju uređaja.</string>
+    <string name="settings_section_about">O aplikaciji</string>
+    <string name="settings_privacy_policy">Pravila privatnosti</string>
+    <string name="settings_terms">Odredbe i uvjeti</string>
+    <string name="settings_elevation_data">Podaci o visini</string>
+    <string name="settings_weather_data">Podaci o vremenu</string>
+    <string name="settings_github">Projekt na GitHubu</string>
+    <string name="settings_open_external_link">Otvara se u pregledniku</string>
+    <string name="settings_version_label">Verzija</string>
+    <string name="settings_about_footer">Podijelite povratne informacije ili prijavite problem na GitHubu. Navedite i verziju iznad.</string>
+    <string name="settings_save_error_message">Postavku nije moguće spremiti. Provjerite dostupnu pohranu i pokušajte ponovno.</string>
+    <string name="settings_save_error_retry">Pokušaj ponovno</string>
+    <string name="settings_save_error_dismiss">Odbaci</string>
+</resources>

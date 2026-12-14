@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trail_map_content_description">Mapa do trilho</string>
+    <string name="route_edit_start_handle_description">Início do percurso</string>
+    <string name="route_edit_end_handle_description">Fim do percurso</string>
+    <string name="route_edit_stretch_start_handle_description">Início do troço</string>
+    <string name="route_edit_stretch_end_handle_description">Fim do troço</string>
+    <string name="route_edit_handle_move_forward">Avançar</string>
+    <string name="route_edit_handle_move_backward">Recuar</string>
+    <string name="trail_draft_dropped_pin_description">Alfinete afixado</string>
+    <string name="trail_draft_stop_pin_open_action">Mostrar detalhes da paragem</string>
+    <string name="trail_place_placeholder_description">Localização do novo local</string>
+</resources>

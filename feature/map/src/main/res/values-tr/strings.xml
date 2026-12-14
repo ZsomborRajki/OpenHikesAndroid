@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Harita Modları</string>
+    <string name="map_modes_style_openhikes_summary">OpenStreetMap verileri, OpenHikes tarafından çizilir. Ülkeler çevrimdışı kullanım için indirilebilir.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Koyu renklerde OpenHikes haritası. İndirdiğiniz ülkeler de bunun üzerinde çizilir.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Gölgelendirilmiş arazi ve eş yükselti eğrileriyle OpenHikes haritası. İndirdiğiniz ülkeler de bunun üzerinde çizilir.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Koyu renklerde, gölgelendirilmiş arazi ve eş yükselti eğrileriyle OpenHikes haritası. İndirdiğiniz ülkeler de bunun üzerinde çizilir.</string>
+    <string name="map_modes_style_openfreemap_summary">OpenFreeMap destekli vektör sokak ve doğa haritası. Bağlantı gerektirir ve çevrimdışı kullanım için kaydedilemez.</string>
+    <string name="map_modes_style_osm_raster_summary">openstreetmap.org’un çizdiği standart harita. Karoları yüklemek için bağlantı gerekir.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Eş yükselti eğrileri ve parkurlar içeren topografik yürüyüş haritası.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Doğal renklerde gölgelendirilmiş arazi.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Yakından keskin parkur ayrıntıları sunan topografik harita.</string>
+    <string name="map_modes_needs_api_key">API anahtarı gerekli</string>
+    <string name="map_modes_clean_map">Sade Harita</string>
+    <string name="map_modes_hiking_routes">Yürüyüş Rotaları</string>
+    <string name="map_modes_hiking_routes_caption">OpenStreetMap’teki işaretli parkurlar; Waymarked Trails biçeminde, herhangi bir haritanın üzerine çizilir.</string>
+    <string name="map_modes_offline_maps_title">Çevrimdışı Haritalar</string>
+    <string name="map_modes_offline_maps_empty_summary">OpenHikes haritasını sinyal yokken kullanmak için bir ülke indirin.</string>
+    <string name="map_modes_missing_api_key_note">“API anahtarı gerekli” olarak işaretlenen haritalar bu derlemede kullanılamaz.</string>
+    <string name="map_modes_save_error_message">Harita tercihiniz kaydedilemedi.</string>
+    <string name="map_modes_save_error_dismiss">Kapat</string>
+    <string name="map_modes_open_credit_action">%1$s öğesini aç</string>
+    <string name="map_search_section_your_hikes">Yürüyüşleriniz</string>
+    <string name="map_search_section_community">Topluluk Yürüyüşleri</string>
+    <string name="map_search_section_maps">Haritalar</string>
+    <string name="map_search_section_near_here">Bu Yakınlarda</string>
+    <string name="map_search_fallback_title">Harita’da “%1$s” için ara</string>
+    <string name="map_search_osm_credit">OpenStreetMap katkıda bulunanlarından parkur rotaları.</string>
+    <string name="map_search_saved_badge">Kaydedildi</string>
+    <string name="map_search_error_no_results_title">Bu aramayla eşleşen yer yok.</string>
+    <string name="map_search_error_no_results_body">Başka bir ad ya da yakındaki bir kasabayı deneyin.</string>
+    <string name="map_search_error_failed_title">Yerler aranamadı.</string>
+    <string name="map_search_error_offline_body">Çevrimdışı görünüyorsunuz. Kayıtlı yürüyüşler ve indirilmiş haritalar yine çalışır.</string>
+    <string name="map_search_error_throttled_body">Harita arama hizmeti meşgul. Birazdan yeniden deneyin.</string>
+    <string name="map_search_error_unavailable_body">Birazdan yeniden deneyin.</string>
+    <string name="map_search_error_dismiss">Tamam</string>
+    <string name="searched_place_weather">Hava Durumu</string>
+    <string name="searched_place_trails_nearby">Yakındaki parkurlar</string>
+    <string name="searched_place_coordinates_label">Koordinatlar</string>
+</resources>

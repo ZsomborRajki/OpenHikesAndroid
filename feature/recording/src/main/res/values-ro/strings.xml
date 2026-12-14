@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Înregistrare live</string>
+    <string name="recording_phase_idle">Gata de înregistrare</string>
+    <string name="recording_phase_recovering">Se restabilește sesiunea…</string>
+    <string name="recording_phase_waiting_for_fix">Se caută GPS…</string>
+    <string name="recording_phase_recording">Înregistrare</string>
+    <string name="recording_phase_paused">În pauză</string>
+    <string name="recording_phase_auto_paused">Suspendat automat</string>
+    <string name="recording_phase_saving">Se salvează drumeția…</string>
+    <string name="recording_phase_failed">Necesită atenție</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d punct</item>
+        <item quantity="few">%1$d puncte</item>
+        <item quantity="other">%1$d de puncte</item>
+    </plurals>
+    <string name="recording_action_start">Începeți înregistrarea</string>
+    <string name="recording_action_pause">Suspendați</string>
+    <string name="recording_action_resume">Continuați</string>
+    <string name="recording_action_stop">Opriți</string>
+    <string name="recording_action_discard">Abandonați</string>
+    <string name="recording_action_retry_save">Reîncercați salvarea</string>
+    <string name="recording_action_try_again">Reîncercați</string>
+    <string name="recording_action_dismiss">Închideți</string>
+    <string name="recording_waiting_hint">Se obține o poziție GPS exactă înainte de a înregistra traseul…</string>
+    <string name="recording_stat_distance">Distanță</string>
+    <string name="recording_stat_duration">Durată</string>
+    <string name="recording_stat_moving_time">Timp în mișcare</string>
+    <string name="recording_stat_climb">Urcare totală</string>
+    <string name="recording_stat_descent">Coborâre totală</string>
+    <string name="recording_stat_avg_speed">Viteză medie</string>
+    <string name="recording_stat_current_speed">Viteză actuală</string>
+    <string name="recording_stat_accuracy">Precizie GPS</string>
+    <string name="recording_stat_points">Puncte</string>
+    <string name="recording_recovery_resumed_title">Înregistrarea a continuat după repornire</string>
+    <string name="recording_recovery_resumed_body">Jurnalul traseului în curs a fost restabilit automat.</string>
+    <string name="recording_recovery_decision_title">S-a găsit o înregistrare neterminată</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">S-au restabilit %1$s (%2$d punct GPS) din sesiunea anterioară. Continuați înregistrarea sau opriți-o pentru a o salva.</item>
+        <item quantity="few">S-au restabilit %1$s (%2$d puncte GPS) din sesiunea anterioară. Continuați înregistrarea sau opriți-o pentru a o salva.</item>
+        <item quantity="other">S-au restabilit %1$s (%2$d de puncte GPS) din sesiunea anterioară. Continuați înregistrarea sau opriți-o pentru a o salva.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Economisirea bateriei și temperatura ridicată limitează actualizările GPS.</string>
+    <string name="recording_notice_low_power">Economisirea bateriei limitează actualizările GPS.</string>
+    <string name="recording_notice_thermal">Temperatura ridicată a dispozitivului limitează actualizările GPS.</string>
+    <string name="recording_notice_stationary">Încă pe traseu – GPS mai rar pentru a economisi bateria.</string>
+    <string name="recording_notice_auto_paused">Suspendat automat cât stați pe loc. Înregistrarea continuă automat când porniți din nou.</string>
+    <string name="recording_failure_location_denied">Pentru a înregistra o drumeție este necesară permisiunea de localizare.</string>
+    <string name="recording_failure_precise_required">Pentru trasee exacte este necesar accesul la localizarea exactă.</string>
+    <string name="recording_failure_too_short">Înregistrați cel puțin două puncte GPS înainte de a salva o drumeție.</string>
+    <string name="recording_failure_storage_unavailable">Spațiul de stocare nu este disponibil pe acest dispozitiv acum.</string>
+    <string name="recording_failure_storage_generic">Stocarea jurnalului a eșuat: %1$s</string>
+    <string name="recording_failure_save_generic">Această drumeție nu a putut fi salvată încă. Traseul dvs. este în siguranță în jurnalul local – reîncercați când sunteți gata.</string>
+    <string name="recording_places_section_title">Locuri</string>
+    <string name="recording_photos_section_title">Poze</string>
+    <string name="recording_on_mapped_trail">Pe un traseu cartografiat</string>
+    <string name="recording_followed_trail">Traseu urmat: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Pe %1$s</string>
+</resources>

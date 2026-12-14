@@ -79,10 +79,10 @@
     <string name="route_edit_check_subtitle_snapped">Snapped to the trail · %1$s</string>
     <string name="route_edit_check_subtitle_gps">Keep the recorded line · %1$s</string>
     <string name="route_edit_check_subtitle_straight">Straight across the gap · %1$s</string>
-    <string name="route_edit_check_subtitle_alternative">%1$s · %2$s</string>
+    <string name="route_edit_check_subtitle_alternative" translatable="false">%1$s · %2$s</string>
     <string name="route_edit_check_spoken_snapped">Snapped to the trail, %1$s</string>
     <string name="route_edit_check_spoken_gps">Keep the recorded line, %1$s</string>
     <string name="route_edit_check_spoken_straight">Straight across the gap, %1$s</string>
-    <string name="route_edit_check_spoken_alternative">%1$s, %2$s</string>
+    <string name="route_edit_check_spoken_alternative" translatable="false">%1$s, %2$s</string>
     <string name="route_edit_check_unnamed_trail">Unnamed trail</string>
 </resources>

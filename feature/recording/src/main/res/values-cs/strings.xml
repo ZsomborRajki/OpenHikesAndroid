@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Živý záznam</string>
+    <string name="recording_phase_idle">Připraveno k záznamu</string>
+    <string name="recording_phase_recovering">Obnovování relace…</string>
+    <string name="recording_phase_waiting_for_fix">Hledání GPS…</string>
+    <string name="recording_phase_recording">Probíhá záznam</string>
+    <string name="recording_phase_paused">Pozastaveno</string>
+    <string name="recording_phase_auto_paused">Automaticky pozastaveno</string>
+    <string name="recording_phase_saving">Ukládání túry…</string>
+    <string name="recording_phase_failed">Vyžaduje pozornost</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d bod</item>
+        <item quantity="few">%1$d body</item>
+        <item quantity="many">%1$d bodu</item>
+        <item quantity="other">%1$d bodů</item>
+    </plurals>
+    <string name="recording_action_start">Spustit záznam</string>
+    <string name="recording_action_pause">Pozastavit</string>
+    <string name="recording_action_resume">Pokračovat</string>
+    <string name="recording_action_stop">Zastavit</string>
+    <string name="recording_action_discard">Zahodit</string>
+    <string name="recording_action_retry_save">Zkusit uložit znovu</string>
+    <string name="recording_action_try_again">Zkusit znovu</string>
+    <string name="recording_action_dismiss">Zavřít</string>
+    <string name="recording_waiting_hint">Zjišťuje se přesná poloha GPS, než se začne zaznamenávat vaše trasa…</string>
+    <string name="recording_stat_distance">Vzdálenost</string>
+    <string name="recording_stat_duration">Doba trvání</string>
+    <string name="recording_stat_moving_time">Čas v pohybu</string>
+    <string name="recording_stat_climb">Celkové stoupání</string>
+    <string name="recording_stat_descent">Celkové klesání</string>
+    <string name="recording_stat_avg_speed">Prům. rychlost</string>
+    <string name="recording_stat_current_speed">Aktuální rychlost</string>
+    <string name="recording_stat_accuracy">Přesnost GPS</string>
+    <string name="recording_stat_points">Body</string>
+    <string name="recording_recovery_resumed_title">Záznam pokračuje po restartu</string>
+    <string name="recording_recovery_resumed_body">Deník rozpracované trasy byl automaticky obnoven.</string>
+    <string name="recording_recovery_decision_title">Nalezen nedokončený záznam</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">Obnoveno %1$s (%2$d bod GPS) z předchozí relace. Pokračujte v záznamu, nebo ho zastavte a uložte.</item>
+        <item quantity="few">Obnoveno %1$s (%2$d body GPS) z předchozí relace. Pokračujte v záznamu, nebo ho zastavte a uložte.</item>
+        <item quantity="many">Obnoveno %1$s (%2$d bodu GPS) z předchozí relace. Pokračujte v záznamu, nebo ho zastavte a uložte.</item>
+        <item quantity="other">Obnoveno %1$s (%2$d bodů GPS) z předchozí relace. Pokračujte v záznamu, nebo ho zastavte a uložte.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Spořič baterie a vysoká teplota omezují aktualizace GPS.</string>
+    <string name="recording_notice_low_power">Spořič baterie omezuje aktualizace GPS.</string>
+    <string name="recording_notice_thermal">Vysoká teplota zařízení omezuje aktualizace GPS.</string>
+    <string name="recording_notice_stationary">Stále na trase – GPS se zjišťuje méně často, aby se šetřila baterie.</string>
+    <string name="recording_notice_auto_paused">Při zastavení automaticky pozastaveno. Záznam bude automaticky pokračovat, až vyrazíte dál.</string>
+    <string name="recording_failure_location_denied">Pro záznam túry je potřeba oprávnění k poloze.</string>
+    <string name="recording_failure_precise_required">Pro přesné trasy je potřeba přístup k přesné poloze.</string>
+    <string name="recording_failure_too_short">Před uložením túry zaznamenejte alespoň dva body GPS.</string>
+    <string name="recording_failure_storage_unavailable">Úložiště teď v tomto zařízení není k dispozici.</string>
+    <string name="recording_failure_storage_generic">Uložení deníku se nezdařilo: %1$s</string>
+    <string name="recording_failure_save_generic">Tuto túru se zatím nepodařilo uložit. Vaše trasa je v bezpečí v místním deníku – zkuste to znovu, až budete připraveni.</string>
+    <string name="recording_places_section_title">Místa</string>
+    <string name="recording_photos_section_title">Fotky</string>
+    <string name="recording_on_mapped_trail">Na zmapované cestě</string>
+    <string name="recording_followed_trail">Sledovaná trasa: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Na trase „%1$s“</string>
+</resources>

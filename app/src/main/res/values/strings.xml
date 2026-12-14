@@ -62,10 +62,10 @@
     <string name="home_search_clear_description">Clear search</string>
     <string name="home_search_close_description">Close search</string>
     <string name="home_settings_description">Settings</string>
-    <string name="map_scale_meters">%1$s m</string>
-    <string name="map_scale_kilometers">%1$s km</string>
-    <string name="map_scale_feet">%1$s ft</string>
-    <string name="map_scale_miles">%1$s mi</string>
+    <string name="map_scale_meters" translatable="false">%1$s m</string>
+    <string name="map_scale_kilometers" translatable="false">%1$s km</string>
+    <string name="map_scale_feet" translatable="false">%1$s ft</string>
+    <string name="map_scale_miles" translatable="false">%1$s mi</string>
     <string name="map_scale_description">Map scale: %1$s</string>
     <string name="home_chip_community">Community trails</string>
     <string name="home_chip_offline_maps">Offline maps</string>
@@ -86,8 +86,8 @@
     <string name="activity_capsule_recording_failed">Needs attention</string>
     <string name="activity_capsule_walk_active">Hike Active</string>
     <string name="activity_capsule_walk_paused">Hike Paused</string>
-    <string name="activity_capsule_figures_pair">%1$s · %2$s</string>
-    <string name="activity_capsule_spoken_figures_pair">%1$s, %2$s</string>
+    <string name="activity_capsule_figures_pair" translatable="false">%1$s · %2$s</string>
+    <string name="activity_capsule_spoken_figures_pair" translatable="false">%1$s, %2$s</string>
     <string name="trail_widget_name">Trail</string>
     <string name="trail_widget_description">Shows your selected trail or a hike currently being recorded.</string>
     <string name="trail_widget_empty_prompt">Select a trail in OpenHikes</string>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Запись трека в реальном времени</string>
+    <string name="recording_notification_channel_description">Показывает время, расстояние и кнопки паузы и возобновления во время записи похода.</string>
+    <string name="recording_notification_state_finding_gps">Поиск GPS…</string>
+    <string name="recording_notification_state_recording">Идет запись</string>
+    <string name="recording_notification_state_auto_paused">Автопауза</string>
+    <string name="recording_notification_state_paused">На паузе</string>
+    <string name="recording_notification_state_saving">Сохранение похода…</string>
+    <string name="recording_notification_state_following">Движение по тропе</string>
+    <string name="recording_notification_chip_paused">На паузе</string>
+    <string name="recording_notification_chip_saving">Сохранение</string>
+    <string name="recording_notification_action_pause">Пауза</string>
+    <string name="recording_notification_action_resume">Возобновить</string>
+    <string name="following_notification_metrics_line">Осталось %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Осталось %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Оповещения о безопасности на тропе</string>
+    <string name="reminder_channel_safety_description">Важные оповещения, когда вы сходите с выбранной тропы или можете закончить поход после темноты.</string>
+    <string name="reminder_channel_activity_name">Напоминания в походе</string>
+    <string name="reminder_channel_activity_description">Напоминания возобновить приостановленный поход или поставить на паузу запись во время остановки.</string>
+    <string name="reminder_resume_recording_title">Все еще в походе?</string>
+    <string name="reminder_resume_recording_body">Запись на паузе уже %1$s, и за это время вы прошли %2$s. Возобновите ее, чтобы остаток похода попал в трек.</string>
+    <string name="reminder_resume_walk_title">Все еще на тропе?</string>
+    <string name="reminder_resume_walk_body">%1$s на паузе, но с тех пор вы прошли еще %2$s. Возобновите, чтобы сохранить прогресс.</string>
+    <string name="reminder_resume_walk_fallback_subject">Ваш поход</string>
+    <string name="reminder_left_trail_title">Вне тропы</string>
+    <string name="reminder_left_trail_body">Вы примерно в %1$s от тропы «%2$s».</string>
+    <string name="reminder_trail_fallback_subject">Без названия</string>
+    <string name="reminder_after_dark_title">Финиш уже в темноте</string>
+    <string name="reminder_after_dark_body">В вашем темпе вы дойдете до конца тропы «%1$s» около %2$s, а с %3$s уже темно.</string>
+    <string name="reminder_long_auto_pause_title">Поход окончен?</string>
+    <string name="reminder_long_auto_pause_body">Запись на автопаузе уже %1$s и по-прежнему использует геопозицию. Если поход окончен, остановите запись.</string>
+    <string name="reminder_pause_recording_title">Устроили привал?</string>
+    <string name="reminder_pause_recording_body">Вы не двигаетесь уже %1$s. Приостановите запись, чтобы остановка не засчитывалась как время в движении.</string>
+</resources>

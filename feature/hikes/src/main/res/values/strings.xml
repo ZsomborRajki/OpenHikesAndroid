@@ -28,7 +28,7 @@
     <string name="library_totals_record_longest">Longest</string>
     <string name="library_totals_record_highest">Highest</string>
     <string name="library_totals_record_steepest">Steepest</string>
-    <string name="library_totals_record_value">%1$s · %2$s</string>
+    <string name="library_totals_record_value" translatable="false">%1$s · %2$s</string>
     <string name="library_totals_record_steepest_up">%1$s up</string>
     <string name="library_totals_footnote_counting">Recordings, GPX files with times, and hikes along saved trails count. A trail you drew or saved counts once you hike it.</string>
     <string name="library_totals_footnote_redrawn">Climb, Highest, and Steepest leave out activities along trails that have changed since you hiked them.</string>
@@ -36,7 +36,7 @@
     <string name="library_totals_error_body">Your library couldn’t be read just now.</string>
     <string name="library_totals_retry">Try Again</string>
     <string name="library_totals_chart_description">Monthly hiking distance comparing %1$s and %2$s</string>
-    <string name="library_totals_month_description">%1$s: %2$s %3$s, %4$s %5$s</string>
+    <string name="library_totals_month_description" translatable="false">%1$s: %2$s %3$s, %4$s %5$s</string>
 
     <string name="hikes_library_title">My Hikes</string>
     <plurals name="hikes_library_count">
@@ -185,9 +185,9 @@
         <item quantity="other">%1$d sections to check</item>
     </plurals>
     <string name="hike_route_check_not_on_foot">%1$s not on foot</string>
-    <string name="hike_route_check_summary_both">%1$s · %2$s</string>
-    <string name="hike_route_check_spoken_both">%1$s, %2$s</string>
-    <string name="hike_route_check_spoken_full">%1$s. %2$s</string>
+    <string name="hike_route_check_summary_both" translatable="false">%1$s · %2$s</string>
+    <string name="hike_route_check_spoken_both" translatable="false">%1$s, %2$s</string>
+    <string name="hike_route_check_spoken_full" translatable="false">%1$s. %2$s</string>
     <string name="hike_detail_rename_hike">Rename Hike</string>
     <string name="hike_detail_rename_label">Hike Title</string>
     <string name="hike_detail_rename_save">Save</string>
@@ -200,7 +200,7 @@
     <string name="route_style_border_color">Border</string>
     <string name="route_style_section_line">Line</string>
     <string name="route_style_line_width">Line Width</string>
-    <string name="route_style_width_value">%1$d dp</string>
+    <string name="route_style_width_value" translatable="false">%1$d dp</string>
     <string name="route_style_pattern_label">Pattern</string>
     <string name="route_style_color_swatch_description">Select route color %1$s</string>
     <string name="route_style_border_default">Default border</string>

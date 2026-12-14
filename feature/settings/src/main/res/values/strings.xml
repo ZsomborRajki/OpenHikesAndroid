@@ -3,9 +3,9 @@
 
     <string name="settings_section_units">Units</string>
     <string name="settings_unit_metric">Metric</string>
-    <string name="settings_unit_metric_detail">km, m</string>
+    <string name="settings_unit_metric_detail" translatable="false">km, m</string>
     <string name="settings_unit_imperial">Imperial</string>
-    <string name="settings_unit_imperial_detail">mi, ft</string>
+    <string name="settings_unit_imperial_detail" translatable="false">mi, ft</string>
 
     <string name="settings_section_recording">Recording &amp; Trail</string>
     <string name="settings_auto_pause_title">Auto-Pause</string>
@@ -28,7 +28,7 @@
     <string name="settings_offline_maps_title">Offline Maps</string>
     <string name="settings_offline_maps_empty">No downloads</string>
     <string name="settings_photos_storage_title">Photos</string>
-    <string name="settings_photos_storage_measuring">…</string>
+    <string name="settings_photos_storage_measuring" translatable="false">…</string>
     <string name="settings_section_storage">Storage</string>
     <string name="settings_storage_on_this_device">On This Device</string>
     <string name="settings_storage_measuring_description">Measuring</string>

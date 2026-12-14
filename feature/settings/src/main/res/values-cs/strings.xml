@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Nastavení</string>
+    <string name="settings_section_units">Jednotky</string>
+    <string name="settings_unit_metric">Metrické</string>
+    <string name="settings_unit_imperial">Imperiální</string>
+    <string name="settings_section_recording">Záznam a trasa</string>
+    <string name="settings_auto_pause_title">Automatické pozastavení</string>
+    <string name="settings_auto_pause_summary">Pozastaví záznam, když se na pět minut zastavíte, a pokračuje, když vyrazíte dál.</string>
+    <string name="settings_hike_reminders_title">Připomínky během túry</string>
+    <string name="settings_hike_reminders_summary">Upozorní vás, když vyrazíte při pozastavené túře, zastavíte se na 15 minut během záznamu nebo na 30 minut při automatickém pozastavení, opustíte sledovanou trasu nebo když hrozí, že dorazíte po setmění.</string>
+    <string name="settings_live_updates_title">Živé aktualizace</string>
+    <string name="settings_live_updates_summary">Během záznamu nebo sledování zobrazuje vzdálenost, uplynulý čas a postup na trase v trvalém oznámení.</string>
+    <string name="settings_keep_screen_awake_title">Nechat obrazovku zapnutou</string>
+    <string name="settings_keep_screen_awake_summary">Nechá displej zapnutý, dokud je túra aktivní v popředí. Spotřebovává více baterie.</string>
+    <string name="settings_section_offline_photos">Offline mapy a fotky</string>
+    <string name="settings_offline_maps_title">Offline mapy</string>
+    <string name="settings_offline_maps_empty">Žádná stažení</string>
+    <string name="settings_photos_storage_title">Fotky</string>
+    <string name="settings_auto_save_tiles_title">Automaticky ukládat dlaždice</string>
+    <string name="settings_auto_save_tiles_summary">Při procházení uchovává mapové dlaždice podél vybrané túry. Stahování zemí je na tom nezávislé.</string>
+    <string name="settings_save_photos_title">Ukládat i do Fotek</string>
+    <string name="settings_save_photos_summary">Fotky v každém případě zůstávají u své túry. Zapněte, chcete-li kopii exportovat i do galerie zařízení.</string>
+    <string name="settings_section_about">Informace</string>
+    <string name="settings_privacy_policy">Zásady ochrany osobních údajů</string>
+    <string name="settings_terms">Smluvní podmínky</string>
+    <string name="settings_elevation_data">Výšková data</string>
+    <string name="settings_weather_data">Data o počasí</string>
+    <string name="settings_github">Projekt na GitHubu</string>
+    <string name="settings_open_external_link">Otevře se v prohlížeči</string>
+    <string name="settings_version_label">Verze</string>
+    <string name="settings_about_footer">Pošlete zpětnou vazbu nebo nahlaste problém na GitHubu. Uveďte prosím verzi zobrazenou výše.</string>
+    <string name="settings_save_error_message">Nastavení se nepodařilo uložit. Zkontrolujte dostupné úložiště a zkuste to znovu.</string>
+    <string name="settings_save_error_retry">Opakovat</string>
+    <string name="settings_save_error_dismiss">Zavřít</string>
+</resources>

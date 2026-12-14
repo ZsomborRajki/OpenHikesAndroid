@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Λειτουργίες χάρτη</string>
+    <string name="map_modes_style_openhikes_summary">Τα δεδομένα του OpenStreetMap, σχεδιασμένα από το OpenHikes. Μπορείτε να κάνετε λήψη χωρών για χρήση εκτός σύνδεσης.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Ο χάρτης OpenHikes σε σκούρα χρώματα. Οι χώρες που λαμβάνετε σχεδιάζονται και σε αυτόν.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Ο χάρτης OpenHikes με σκίαση αναγλύφου και ισοϋψείς καμπύλες. Οι χώρες που λαμβάνετε σχεδιάζονται και σε αυτόν.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Ο χάρτης OpenHikes σε σκούρα χρώματα, με σκίαση αναγλύφου και ισοϋψείς καμπύλες. Οι χώρες που λαμβάνετε σχεδιάζονται και σε αυτόν.</string>
+    <string name="map_modes_style_openfreemap_summary">Διανυσματικός χάρτης δρόμων και φύσης από το OpenFreeMap. Χρειάζεται σύνδεση και δεν μπορεί να αποθηκευτεί για χρήση εκτός σύνδεσης.</string>
+    <string name="map_modes_style_osm_raster_summary">Ο τυπικός χάρτης όπως τον σχεδιάζει το openstreetmap.org. Χρειάζεται σύνδεση για τη φόρτωση πλακιδίων.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Τοπογραφικός χάρτης πεζοπορίας με ισοϋψείς καμπύλες και μονοπάτια.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Σκιασμένο ανάγλυφο σε φυσικά χρώματα.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Τοπογραφικός χάρτης με ευκρινείς λεπτομέρειες μονοπατιών από κοντά.</string>
+    <string name="map_modes_needs_api_key">Χρειάζεται κλειδί API</string>
+    <string name="map_modes_clean_map">Απλός χάρτης</string>
+    <string name="map_modes_hiking_routes">Πεζοπορικές διαδρομές</string>
+    <string name="map_modes_hiking_routes_caption">Σηματοδοτημένα μονοπάτια από το OpenStreetMap, σχεδιασμένα πάνω σε οποιονδήποτε χάρτη στο στυλ του Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Χάρτες εκτός σύνδεσης</string>
+    <string name="map_modes_offline_maps_empty_summary">Κάντε λήψη μιας χώρας για να χρησιμοποιείτε τον χάρτη OpenHikes χωρίς σήμα.</string>
+    <string name="map_modes_missing_api_key_note">Οι χάρτες με την ένδειξη «Χρειάζεται κλειδί API» δεν είναι διαθέσιμοι σε αυτήν την έκδοση.</string>
+    <string name="map_modes_save_error_message">Αδυναμία αποθήκευσης της προτίμησης χάρτη.</string>
+    <string name="map_modes_save_error_dismiss">Παράβλεψη</string>
+    <string name="map_modes_open_credit_action">Άνοιγμα %1$s</string>
+    <string name="map_search_section_your_hikes">Οι πεζοπορίες σας</string>
+    <string name="map_search_section_community">Πεζοπορίες κοινότητας</string>
+    <string name="map_search_section_maps">Χάρτες</string>
+    <string name="map_search_section_near_here">Εδώ κοντά</string>
+    <string name="map_search_fallback_title">Αναζήτηση «%1$s» στους Χάρτες</string>
+    <string name="map_search_osm_credit">Διαδρομές μονοπατιών από τους συντελεστές του OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Αποθηκεύτηκε</string>
+    <string name="map_search_error_no_results_title">Κανένα μέρος δεν ταίριαξε με αυτήν την αναζήτηση.</string>
+    <string name="map_search_error_no_results_body">Δοκιμάστε άλλο όνομα ή μια κοντινή πόλη.</string>
+    <string name="map_search_error_failed_title">Δεν ήταν δυνατή η αναζήτηση μερών.</string>
+    <string name="map_search_error_offline_body">Φαίνεται ότι είστε εκτός σύνδεσης. Οι αποθηκευμένες πεζοπορίες και οι χάρτες που έχετε λάβει εξακολουθούν να λειτουργούν.</string>
+    <string name="map_search_error_throttled_body">Η υπηρεσία αναζήτησης χαρτών είναι απασχολημένη. Δοκιμάστε ξανά σε λίγο.</string>
+    <string name="map_search_error_unavailable_body">Δοκιμάστε ξανά σε λίγο.</string>
+    <string name="map_search_error_dismiss">ΟΚ</string>
+    <string name="searched_place_weather">Καιρός</string>
+    <string name="searched_place_trails_nearby">Μονοπάτια κοντά</string>
+    <string name="searched_place_coordinates_label">Συντεταγμένες</string>
+</resources>

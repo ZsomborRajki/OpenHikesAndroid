@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Enregistrement en direct</string>
+    <string name="recording_notification_channel_description">Affiche la durée, la distance et les commandes de pause et de reprise pendant l’enregistrement d’une randonnée.</string>
+    <string name="recording_notification_state_finding_gps">Recherche du GPS…</string>
+    <string name="recording_notification_state_recording">Enregistrement</string>
+    <string name="recording_notification_state_auto_paused">Pause automatique</string>
+    <string name="recording_notification_state_paused">En pause</string>
+    <string name="recording_notification_state_saving">Enregistrement de la randonnée…</string>
+    <string name="recording_notification_state_following">Suivi du sentier</string>
+    <string name="recording_notification_chip_paused">En pause</string>
+    <string name="recording_notification_chip_saving">Sauvegarde en cours</string>
+    <string name="recording_notification_action_pause">Pause</string>
+    <string name="recording_notification_action_resume">Reprendre</string>
+    <string name="following_notification_metrics_line">%1$s restants · %2$s</string>
+    <string name="following_notification_metrics_with_eta">%1$s restants · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Alertes de sécurité sur le sentier</string>
+    <string name="reminder_channel_safety_description">Alertes prioritaires quand vous quittez un sentier suivi ou risquez d’arriver après la nuit tombée.</string>
+    <string name="reminder_channel_activity_name">Rappels de randonnée</string>
+    <string name="reminder_channel_activity_description">Rappels pour reprendre une randonnée en pause ou mettre en pause un enregistrement à l’arrêt.</string>
+    <string name="reminder_resume_recording_title">Toujours en randonnée ?</string>
+    <string name="reminder_resume_recording_body">Votre enregistrement est en pause depuis %1$s et vous avez parcouru %2$s depuis. Reprenez pour ajouter le reste de la randonnée à la trace.</string>
+    <string name="reminder_resume_walk_title">Toujours sur le sentier ?</string>
+    <string name="reminder_resume_walk_body">%1$s est en pause, mais vous en avez parcouru %2$s depuis. Reprenez pour conserver votre progression.</string>
+    <string name="reminder_resume_walk_fallback_subject">Votre randonnée</string>
+    <string name="reminder_left_trail_title">Hors du sentier</string>
+    <string name="reminder_left_trail_body">Vous êtes à environ %1$s de %2$s.</string>
+    <string name="reminder_trail_fallback_subject">votre sentier</string>
+    <string name="reminder_after_dark_title">Arrivée après la tombée de la nuit</string>
+    <string name="reminder_after_dark_body">À votre rythme, vous atteindrez la fin de %1$s vers %2$s, et il fait nuit dès %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Randonnée terminée ?</string>
+    <string name="reminder_long_auto_pause_body">Votre enregistrement est en pause auto depuis %1$s et utilise toujours votre position. Si votre randonnée est terminée, arrêtez l’enregistrement.</string>
+    <string name="reminder_pause_recording_title">Vous faites une pause ?</string>
+    <string name="reminder_pause_recording_body">Vous n’avez pas bougé depuis %1$s. Mettez l’enregistrement en pause pour que cet arrêt ne compte pas dans votre temps en mouvement.</string>
+</resources>

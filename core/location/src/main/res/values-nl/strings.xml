@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Live opname van pad</string>
+    <string name="recording_notification_channel_description">Toont verstreken tijd, afstand en bediening voor pauzeren en hervatten terwijl een wandeling wordt opgenomen.</string>
+    <string name="recording_notification_state_finding_gps">GPS zoeken…</string>
+    <string name="recording_notification_state_recording">Opname</string>
+    <string name="recording_notification_state_auto_paused">Automatisch gepauzeerd</string>
+    <string name="recording_notification_state_paused">Gepauzeerd</string>
+    <string name="recording_notification_state_saving">Wandeling bewaren…</string>
+    <string name="recording_notification_state_following">Pad volgen</string>
+    <string name="recording_notification_chip_paused">Gepauzeerd</string>
+    <string name="recording_notification_chip_saving">Bewaren</string>
+    <string name="recording_notification_action_pause">Pauzeer</string>
+    <string name="recording_notification_action_resume">Hervat</string>
+    <string name="following_notification_metrics_line">Nog %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Nog %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Veiligheidsmeldingen onderweg</string>
+    <string name="reminder_channel_safety_description">Belangrijke meldingen als je een gevolgd pad verlaat of pas na het donker aankomt.</string>
+    <string name="reminder_channel_activity_name">Wandelherinneringen</string>
+    <string name="reminder_channel_activity_description">Herinneringen om een gepauzeerde wandeling te hervatten of een stilstaande opname te pauzeren.</string>
+    <string name="reminder_resume_recording_title">Nog aan het wandelen?</string>
+    <string name="reminder_resume_recording_body">Je opname is al %1$s gepauzeerd en je hebt sindsdien %2$s afgelegd. Hervat om de rest van de wandeling in de track op te nemen.</string>
+    <string name="reminder_resume_walk_title">Nog op het pad?</string>
+    <string name="reminder_resume_walk_body">%1$s is gepauzeerd, maar je hebt er sindsdien %2$s van afgelegd. Hervat om je voortgang te behouden.</string>
+    <string name="reminder_resume_walk_fallback_subject">Je wandeling</string>
+    <string name="reminder_left_trail_title">Buiten het pad</string>
+    <string name="reminder_left_trail_body">Je bent ongeveer %1$s van %2$s verwijderd.</string>
+    <string name="reminder_trail_fallback_subject">het pad</string>
+    <string name="reminder_after_dark_title">Aankomst na donker</string>
+    <string name="reminder_after_dark_body">In jouw tempo bereik je het einde van %1$s rond %2$s, en het is donker vanaf %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Klaar met je wandeling?</string>
+    <string name="reminder_long_auto_pause_body">Je opname is al %1$s automatisch gepauzeerd en gebruikt nog steeds je locatie. Als je wandeling voorbij is, stop dan de opname.</string>
+    <string name="reminder_pause_recording_title">Even pauze?</string>
+    <string name="reminder_pause_recording_body">Je hebt al %1$s niet bewogen. Pauzeer de opname om deze stop buiten je beweegtijd te houden.</string>
+</resources>

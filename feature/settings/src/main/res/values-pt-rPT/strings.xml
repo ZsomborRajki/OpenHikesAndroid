@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Definições</string>
+    <string name="settings_section_units">Unidades</string>
+    <string name="settings_unit_metric">Métrico</string>
+    <string name="settings_unit_imperial">Imperial</string>
+    <string name="settings_section_recording">Gravação e trilho</string>
+    <string name="settings_auto_pause_title">Pausa automática</string>
+    <string name="settings_auto_pause_summary">Põe uma gravação em pausa quando para durante cinco minutos e retoma-a quando volta a andar.</string>
+    <string name="settings_hike_reminders_title">Lembretes de caminhada</string>
+    <string name="settings_hike_reminders_summary">Avisa quando começa a andar com a caminhada em pausa, para durante 15 minutos a gravar ou 30 minutos em pausa automática, sai do trilho que está a seguir ou pode terminar depois de escurecer.</string>
+    <string name="settings_live_updates_title">Atualizações em direto</string>
+    <string name="settings_live_updates_summary">Mostra a distância, o tempo decorrido e o progresso no trilho numa notificação contínua durante a gravação ou o seguimento.</string>
+    <string name="settings_keep_screen_awake_title">Manter o ecrã ligado</string>
+    <string name="settings_keep_screen_awake_summary">Mantém o ecrã ligado enquanto uma caminhada está ativa em primeiro plano. Gasta mais bateria.</string>
+    <string name="settings_section_offline_photos">Mapas offline e fotografias</string>
+    <string name="settings_offline_maps_title">Mapas offline</string>
+    <string name="settings_offline_maps_empty">Sem transferências</string>
+    <string name="settings_photos_storage_title">Fotografias</string>
+    <string name="settings_auto_save_tiles_title">Guardar blocos automaticamente</string>
+    <string name="settings_auto_save_tiles_summary">Guarda os mosaicos do mapa ao longo da caminhada selecionada enquanto navega. As transferências de países são independentes.</string>
+    <string name="settings_save_photos_title">Guardar também em Fotografias</string>
+    <string name="settings_save_photos_summary">As fotografias ficam sempre com cada caminhada. Ative para também exportar uma cópia para a galeria do dispositivo.</string>
+    <string name="settings_section_about">Acerca de</string>
+    <string name="settings_privacy_policy">Política de Privacidade</string>
+    <string name="settings_terms">Termos e Condições</string>
+    <string name="settings_elevation_data">Dados de elevação</string>
+    <string name="settings_weather_data">Dados meteorológicos</string>
+    <string name="settings_github">Projeto no GitHub</string>
+    <string name="settings_open_external_link">Abre no navegador</string>
+    <string name="settings_version_label">Versão</string>
+    <string name="settings_about_footer">Envie comentários ou comunique um problema no GitHub. Inclua a versão acima.</string>
+    <string name="settings_save_error_message">Não foi possível guardar a definição. Verifique o armazenamento disponível e volte a tentar.</string>
+    <string name="settings_save_error_retry">Tentar novamente</string>
+    <string name="settings_save_error_dismiss">Fechar</string>
+</resources>

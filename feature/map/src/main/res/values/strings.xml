@@ -16,7 +16,7 @@
     <string name="map_modes_hiking_routes_caption">Marked trails from OpenStreetMap, drawn over any map in the style of Waymarked Trails.</string>
     <string name="map_modes_offline_maps_title">Offline Maps</string>
     <string name="map_modes_offline_maps_empty_summary">Download a country to use the OpenHikes map with no signal.</string>
-    <string name="map_modes_offline_maps_installed_summary">%1$s · %2$s</string>
+    <string name="map_modes_offline_maps_installed_summary" translatable="false">%1$s · %2$s</string>
     <string name="map_modes_missing_api_key_note">Maps marked “Needs API key” aren’t available in this build.</string>
     <string name="map_modes_save_error_message">Couldn’t save your map preference.</string>
     <string name="map_modes_save_error_dismiss">Dismiss</string>

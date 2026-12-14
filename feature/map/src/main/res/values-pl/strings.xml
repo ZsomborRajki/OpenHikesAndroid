@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Tryby mapy</string>
+    <string name="map_modes_style_openhikes_summary">Dane OpenStreetMap narysowane przez aplikację OpenHikes. Kraje można pobrać do użytku offline.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Mapa OpenHikes w ciemnych kolorach. Pobrane kraje też są na niej rysowane.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Mapa OpenHikes z cieniowaną rzeźbą terenu i poziomicami. Pobrane kraje też są na niej rysowane.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Mapa OpenHikes w ciemnych kolorach, z cieniowaną rzeźbą terenu i poziomicami. Pobrane kraje też są na niej rysowane.</string>
+    <string name="map_modes_style_openfreemap_summary">Wektorowa mapa ulic i terenu od OpenFreeMap. Wymaga połączenia i nie można jej zapisać do użytku offline.</string>
+    <string name="map_modes_style_osm_raster_summary">Standardowa mapa w wersji rysowanej przez openstreetmap.org. Do wczytania kafelków potrzebne jest połączenie.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Topograficzna mapa turystyczna z poziomicami i szlakami.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Cieniowana rzeźba terenu w naturalnych kolorach.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Mapa topograficzna z wyraźnymi szczegółami szlaków z bliska.</string>
+    <string name="map_modes_needs_api_key">Wymaga klucza API</string>
+    <string name="map_modes_clean_map">Czysta mapa</string>
+    <string name="map_modes_hiking_routes">Szlaki piesze</string>
+    <string name="map_modes_hiking_routes_caption">Znakowane szlaki z OpenStreetMap, rysowane na dowolnej mapie w stylu Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Mapy offline</string>
+    <string name="map_modes_offline_maps_empty_summary">Pobierz kraj, aby korzystać z mapy OpenHikes bez zasięgu.</string>
+    <string name="map_modes_missing_api_key_note">Mapy oznaczone jako „Wymaga klucza API” nie są dostępne w tej kompilacji.</string>
+    <string name="map_modes_save_error_message">Nie udało się zapisać wyboru mapy.</string>
+    <string name="map_modes_save_error_dismiss">Zamknij</string>
+    <string name="map_modes_open_credit_action">Otwórz %1$s</string>
+    <string name="map_search_section_your_hikes">Twoje wędrówki</string>
+    <string name="map_search_section_community">Wędrówki społeczności</string>
+    <string name="map_search_section_maps">Mapy</string>
+    <string name="map_search_section_near_here">W tej okolicy</string>
+    <string name="map_search_fallback_title">Szukaj „%1$s” w Mapach</string>
+    <string name="map_search_osm_credit">Szlaki piesze od autorów OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Zapisano</string>
+    <string name="map_search_error_no_results_title">Żadne miejsce nie pasuje do tego wyszukiwania.</string>
+    <string name="map_search_error_no_results_body">Spróbuj innej nazwy albo pobliskiej miejscowości.</string>
+    <string name="map_search_error_failed_title">Nie udało się wyszukać miejsc.</string>
+    <string name="map_search_error_offline_body">Wygląda na to, że jesteś offline. Zapisane wędrówki i pobrane mapy nadal działają.</string>
+    <string name="map_search_error_throttled_body">Usługa wyszukiwania na mapie jest zajęta. Spróbuj ponownie za chwilę.</string>
+    <string name="map_search_error_unavailable_body">Spróbuj ponownie za chwilę.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Pogoda</string>
+    <string name="searched_place_trails_nearby">Szlaki w pobliżu</string>
+    <string name="searched_place_coordinates_label">Współrzędne</string>
+</resources>

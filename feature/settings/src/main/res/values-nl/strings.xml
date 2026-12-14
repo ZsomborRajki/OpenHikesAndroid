@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Instellingen</string>
+    <string name="settings_section_units">Eenheden</string>
+    <string name="settings_unit_metric">Metrisch</string>
+    <string name="settings_unit_imperial">Imperiaal</string>
+    <string name="settings_section_recording">Opname en pad</string>
+    <string name="settings_auto_pause_title">Automatische pauze</string>
+    <string name="settings_auto_pause_summary">Pauzeert een opname als je vijf minuten stilstaat, en hervat als je verder loopt.</string>
+    <string name="settings_hike_reminders_title">Wandelherinneringen</string>
+    <string name="settings_hike_reminders_summary">Stuurt je een melding als je vertrekt terwijl een wandeling gepauzeerd is, 15 minuten stilstaat tijdens een opname of 30 minuten met ‘Automatische pauze’, het pad verlaat dat je volgt, of misschien pas na donker aankomt.</string>
+    <string name="settings_live_updates_title">Live-updates</string>
+    <string name="settings_live_updates_summary">Toont afstand, verstreken tijd en voortgang op het pad als doorlopende melding tijdens opnemen of volgen.</string>
+    <string name="settings_keep_screen_awake_title">Houd scherm aan</string>
+    <string name="settings_keep_screen_awake_summary">Houdt het scherm aan terwijl een wandeling actief is op de voorgrond. Gebruikt meer batterij.</string>
+    <string name="settings_section_offline_photos">Offline kaarten en foto’s</string>
+    <string name="settings_offline_maps_title">Offline kaarten</string>
+    <string name="settings_offline_maps_empty">Geen downloads</string>
+    <string name="settings_photos_storage_title">Foto’s</string>
+    <string name="settings_auto_save_tiles_title">Bewaar tegels automatisch</string>
+    <string name="settings_auto_save_tiles_summary">Bewaart kaarttegels rond de geselecteerde wandeling terwijl je rondkijkt. Landdownloads staan hier los van.</string>
+    <string name="settings_save_photos_title">Bewaar ook in Foto’s</string>
+    <string name="settings_save_photos_summary">Foto’s blijven hoe dan ook bij elke wandeling. Zet dit aan om ook een kopie naar de galerij van je apparaat te exporteren.</string>
+    <string name="settings_section_about">Info</string>
+    <string name="settings_privacy_policy">Privacybeleid</string>
+    <string name="settings_terms">Algemene voorwaarden</string>
+    <string name="settings_elevation_data">Hoogtegegevens</string>
+    <string name="settings_weather_data">Weergegevens</string>
+    <string name="settings_github">Project op GitHub</string>
+    <string name="settings_open_external_link">Opent in browser</string>
+    <string name="settings_version_label">Versie</string>
+    <string name="settings_about_footer">Deel feedback of meld een probleem op GitHub. Vermeld daarbij graag de versie hierboven.</string>
+    <string name="settings_save_error_message">Kon instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
+    <string name="settings_save_error_retry">Opnieuw</string>
+    <string name="settings_save_error_dismiss">Sluit</string>
+</resources>

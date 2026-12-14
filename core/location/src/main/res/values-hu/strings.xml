@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Élő útvonalrögzítés</string>
+    <string name="recording_notification_channel_description">Túra rögzítése közben megjeleníti az eltelt időt, a távolságot, valamint a szüneteltetés és folytatás vezérlőit.</string>
+    <string name="recording_notification_state_finding_gps">GPS keresése…</string>
+    <string name="recording_notification_state_recording">Rögzítés</string>
+    <string name="recording_notification_state_auto_paused">Automatikusan szüneteltetve</string>
+    <string name="recording_notification_state_paused">Szüneteltetve</string>
+    <string name="recording_notification_state_saving">Túra mentése…</string>
+    <string name="recording_notification_state_following">Útvonal követése</string>
+    <string name="recording_notification_chip_paused">Szüneteltetve</string>
+    <string name="recording_notification_chip_saving">Mentés</string>
+    <string name="recording_notification_action_pause">Szüneteltetés</string>
+    <string name="recording_notification_action_resume">Folytatás</string>
+    <string name="following_notification_metrics_line">Még %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Még %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Biztonsági figyelmeztetések az útvonalon</string>
+    <string name="reminder_channel_safety_description">Kiemelt figyelmeztetések, ha letér egy követett útvonalról, vagy sötétedés után érhet célba.</string>
+    <string name="reminder_channel_activity_name">Túraemlékeztetők</string>
+    <string name="reminder_channel_activity_description">Emlékeztetők egy szüneteltetett túra folytatására vagy egy álló rögzítés szüneteltetésére.</string>
+    <string name="reminder_resume_recording_title">Még túrázik?</string>
+    <string name="reminder_resume_recording_body">A rögzítése %1$s óta szünetel, és azóta %2$s utat tett meg. Folytassa, hogy a túra többi része is rákerüljön a nyomvonalra.</string>
+    <string name="reminder_resume_walk_title">Még az útvonalon van?</string>
+    <string name="reminder_resume_walk_body">%1$s szünetel, de azóta %2$s utat megtett belőle. Folytassa, hogy a haladása megmaradjon.</string>
+    <string name="reminder_resume_walk_fallback_subject">A túrája</string>
+    <string name="reminder_left_trail_title">Az útvonalon kívül</string>
+    <string name="reminder_left_trail_body">%2$s kb. %1$s távolságra van.</string>
+    <string name="reminder_trail_fallback_subject">Az útvonal</string>
+    <string name="reminder_after_dark_title">Befejezés sötétedés után</string>
+    <string name="reminder_after_dark_body">%1$s: a tempója alapján nagyjából %2$s körül ér a végére, és %3$s után már sötét van.</string>
+    <string name="reminder_long_auto_pause_title">Befejezte a túrát?</string>
+    <string name="reminder_long_auto_pause_body">A rögzítése %1$s óta automatikus szünetben van, és továbbra is használja a helyzetet. Ha a túrája véget ért, állítsa le a rögzítést.</string>
+    <string name="reminder_pause_recording_title">Szünetet tart?</string>
+    <string name="reminder_pause_recording_body">%1$s óta nem mozdult. Szüneteltesse a rögzítést, hogy a megálló ne számítson bele a mozgásban töltött időbe.</string>
+</resources>

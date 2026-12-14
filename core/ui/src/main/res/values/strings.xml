@@ -27,7 +27,7 @@
     <string name="map_style_openhikes_dark_name">OpenHikes Dark</string>
     <string name="map_style_openhikes_terrain_name">OpenHikes Terrain</string>
     <string name="map_style_openhikes_terrain_dark_name">OpenHikes Terrain Dark</string>
-    <string name="map_style_openfreemap_name">OpenFreeMap</string>
+    <string name="map_style_openfreemap_name" translatable="false">OpenFreeMap</string>
     <string name="map_style_osm_raster_name">OpenStreetMap</string>
     <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
     <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
@@ -87,9 +87,9 @@
     <string name="trail_difficulty_unmapped">Not mapped</string>
     <string name="trail_difficulty_unmapped_summary">No mapped trail nearby</string>
 
-    <string name="trail_breakdown_footnote_full">%1$s.</string>
+    <string name="trail_breakdown_footnote_full" translatable="false">%1$s.</string>
     <string name="trail_breakdown_footnote_partial">%1$s, which describes %2$s of this route.</string>
-    <string name="trail_breakdown_share_spoken">%1$s %2$s</string>
+    <string name="trail_breakdown_share_spoken" translatable="false">%1$s %2$s</string>
 
     <string name="route_coloring_section_all_hikes">All Hikes</string>
     <string name="route_coloring_label">Color By</string>

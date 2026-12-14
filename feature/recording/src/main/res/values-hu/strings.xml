@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Élő rögzítés</string>
+    <string name="recording_phase_idle">Rögzítésre kész</string>
+    <string name="recording_phase_recovering">Munkamenet visszaállítása…</string>
+    <string name="recording_phase_waiting_for_fix">GPS keresése…</string>
+    <string name="recording_phase_recording">Rögzítés</string>
+    <string name="recording_phase_paused">Szüneteltetve</string>
+    <string name="recording_phase_auto_paused">Automatikusan szüneteltetve</string>
+    <string name="recording_phase_saving">Túra mentése…</string>
+    <string name="recording_phase_failed">Figyelmet igényel</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d pont</item>
+        <item quantity="other">%1$d pont</item>
+    </plurals>
+    <string name="recording_action_start">Rögzítés indítása</string>
+    <string name="recording_action_pause">Szüneteltetés</string>
+    <string name="recording_action_resume">Folytatás</string>
+    <string name="recording_action_stop">Leállítás</string>
+    <string name="recording_action_discard">Elvetés</string>
+    <string name="recording_action_retry_save">Mentés újrapróbálása</string>
+    <string name="recording_action_try_again">Újrapróbálkozás</string>
+    <string name="recording_action_dismiss">Bezárás</string>
+    <string name="recording_waiting_hint">Pontos GPS-pozíció meghatározása az útvonal rögzítése előtt…</string>
+    <string name="recording_stat_distance">Távolság</string>
+    <string name="recording_stat_duration">Időtartam</string>
+    <string name="recording_stat_moving_time">Mozgásban töltött idő</string>
+    <string name="recording_stat_climb">Szintemelkedés</string>
+    <string name="recording_stat_descent">Szintcsökkenés</string>
+    <string name="recording_stat_avg_speed">Átl. sebesség</string>
+    <string name="recording_stat_current_speed">Aktuális sebesség</string>
+    <string name="recording_stat_accuracy">GPS-pontosság</string>
+    <string name="recording_stat_points">Pontok</string>
+    <string name="recording_recovery_resumed_title">A rögzítés újraindítás után folytatódott</string>
+    <string name="recording_recovery_resumed_body">A folyamatban lévő útvonalnaplója automatikusan visszaállt.</string>
+    <string name="recording_recovery_decision_title">Befejezetlen rögzítés található</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">%1$s (%2$d GPS-pont) visszaállítva az előző munkamenetből. Folytassa a rögzítést, vagy állítsa le a mentéshez.</item>
+        <item quantity="other">%1$s (%2$d GPS-pont) visszaállítva az előző munkamenetből. Folytassa a rögzítést, vagy állítsa le a mentéshez.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Az Akkumulátorkímélő mód és a magas hőmérséklet korlátozza a GPS-frissítéseket.</string>
+    <string name="recording_notice_low_power">Az Akkumulátorkímélő mód korlátozza a GPS-frissítéseket.</string>
+    <string name="recording_notice_thermal">A készülék magas hőmérséklete korlátozza a GPS-frissítéseket.</string>
+    <string name="recording_notice_stationary">Még az útvonalon – ritkább GPS-frissítés az akkumulátor kímélése érdekében.</string>
+    <string name="recording_notice_auto_paused">Megálláskor automatikusan szüneteltetve. A rögzítés automatikusan folytatódik, amikor továbbindul.</string>
+    <string name="recording_failure_location_denied">Túra rögzítéséhez helyengedély szükséges.</string>
+    <string name="recording_failure_precise_required">Pontos útvonalak rögzítéséhez pontos helyhozzáférés szükséges.</string>
+    <string name="recording_failure_too_short">Túra mentése előtt rögzítsen legalább két GPS-pontot.</string>
+    <string name="recording_failure_storage_unavailable">A tárhely most nem érhető el ezen a készüléken.</string>
+    <string name="recording_failure_storage_generic">A napló tárolása sikertelen: %1$s</string>
+    <string name="recording_failure_save_generic">Ezt a túrát még nem sikerült menteni. Az útvonala biztonságban van a helyi naplóban – próbálja újra, amikor készen áll.</string>
+    <string name="recording_places_section_title">Helyek</string>
+    <string name="recording_photos_section_title">Fotók</string>
+    <string name="recording_on_mapped_trail">Feltérképezett útvonalon</string>
+    <string name="recording_followed_trail">Követve: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Útvonal: %1$s</string>
+</resources>

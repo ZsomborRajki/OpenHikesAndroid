@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Snimanje staze uživo</string>
+    <string name="recording_notification_channel_description">Prikazuje proteklo vrijeme, udaljenost i kontrole za pauziranje i nastavak dok se tura snima.</string>
+    <string name="recording_notification_state_finding_gps">Traženje GPS-a…</string>
+    <string name="recording_notification_state_recording">Snimanje</string>
+    <string name="recording_notification_state_auto_paused">Automatski pauzirano</string>
+    <string name="recording_notification_state_paused">Pauzirano</string>
+    <string name="recording_notification_state_saving">Spremanje ture…</string>
+    <string name="recording_notification_state_following">Praćenje staze</string>
+    <string name="recording_notification_chip_paused">Pauzirano</string>
+    <string name="recording_notification_chip_saving">Spremanje</string>
+    <string name="recording_notification_action_pause">Pauziraj</string>
+    <string name="recording_notification_action_resume">Nastavi</string>
+    <string name="following_notification_metrics_line">Preostalo %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Preostalo %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Sigurnosna upozorenja na stazi</string>
+    <string name="reminder_channel_safety_description">Važna upozorenja kad napustite praćenu stazu ili biste mogli završiti nakon mraka.</string>
+    <string name="reminder_channel_activity_name">Podsjetnici za ture</string>
+    <string name="reminder_channel_activity_description">Podsjetnici da nastavite pauziranu turu ili pauzirate snimanje dok stojite.</string>
+    <string name="reminder_resume_recording_title">Još ste na turi?</string>
+    <string name="reminder_resume_recording_body">Vaše je snimanje pauzirano već %1$s, a otad ste prešli %2$s. Nastavite kako biste ostatak ture stavili na trag.</string>
+    <string name="reminder_resume_walk_title">Još ste na stazi?</string>
+    <string name="reminder_resume_walk_body">%1$s je na pauzi, ali ste otad prešli %2$s te staze. Nastavite kako biste zadržali napredak.</string>
+    <string name="reminder_resume_walk_fallback_subject">Vaša tura</string>
+    <string name="reminder_left_trail_title">Izvan staze</string>
+    <string name="reminder_left_trail_body">Udaljeni ste oko %1$s od %2$s.</string>
+    <string name="reminder_trail_fallback_subject">staze</string>
+    <string name="reminder_after_dark_title">Završetak po mraku</string>
+    <string name="reminder_after_dark_body">Vašim tempom stići ćete do kraja %1$s oko %2$s, a mrak je od %3$s.</string>
+    <string name="reminder_long_auto_pause_title">Završili ste turu?</string>
+    <string name="reminder_long_auto_pause_body">Vaše je snimanje automatski pauzirano već %1$s i još koristi lokaciju. Ako je tura gotova, zaustavite snimanje.</string>
+    <string name="reminder_pause_recording_title">Odmarate se?</string>
+    <string name="reminder_pause_recording_body">Niste se pomaknuli već %1$s. Pauzirajte snimanje kako se stanka ne bi uračunala u vrijeme kretanja.</string>
+</resources>

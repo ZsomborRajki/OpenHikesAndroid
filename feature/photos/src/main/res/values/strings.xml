@@ -37,7 +37,7 @@
     <string name="photo_discovery_title">Photos of This Hike</string>
     <string name="photo_discovery_add">Add</string>
     <string name="photo_discovery_add_count">Add %1$d</string>
-    <string name="photo_discovery_add_label_compact">+ %1$d</string>
+    <string name="photo_discovery_add_label_compact" translatable="false">+ %1$d</string>
     <string name="photo_discovery_searching">Looking through your photo library…</string>
     <string name="photo_discovery_importing">Adding %1$d of %2$d…</string>
     <string name="photo_discovery_select_all">Select All</string>

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Nagrywanie na żywo</string>
+    <string name="recording_phase_idle">Gotowe do nagrywania</string>
+    <string name="recording_phase_recovering">Przywracanie sesji…</string>
+    <string name="recording_phase_waiting_for_fix">Szukanie GPS…</string>
+    <string name="recording_phase_recording">Trwa nagrywanie</string>
+    <string name="recording_phase_paused">Wstrzymano</string>
+    <string name="recording_phase_auto_paused">Autom. przerwa</string>
+    <string name="recording_phase_saving">Zapisywanie wędrówki…</string>
+    <string name="recording_phase_failed">Wymaga uwagi</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d punkt</item>
+        <item quantity="few">%1$d punkty</item>
+        <item quantity="many">%1$d punktów</item>
+        <item quantity="other">%1$d punktu</item>
+    </plurals>
+    <string name="recording_action_start">Rozpocznij nagrywanie</string>
+    <string name="recording_action_pause">Wstrzymaj</string>
+    <string name="recording_action_resume">Wznów</string>
+    <string name="recording_action_stop">Zatrzymaj</string>
+    <string name="recording_action_discard">Odrzuć</string>
+    <string name="recording_action_retry_save">Zapisz ponownie</string>
+    <string name="recording_action_try_again">Spróbuj ponownie</string>
+    <string name="recording_action_dismiss">Zamknij</string>
+    <string name="recording_waiting_hint">Ustalanie dokładnej pozycji GPS przed zapisem szlaku…</string>
+    <string name="recording_stat_distance">Dystans</string>
+    <string name="recording_stat_duration">Czas trwania</string>
+    <string name="recording_stat_moving_time">Czas w ruchu</string>
+    <string name="recording_stat_climb">Suma podejść</string>
+    <string name="recording_stat_descent">Suma zejść</string>
+    <string name="recording_stat_avg_speed">Śr. prędkość</string>
+    <string name="recording_stat_current_speed">Aktualna prędkość</string>
+    <string name="recording_stat_accuracy">Dokładność GPS</string>
+    <string name="recording_stat_points">Punkty</string>
+    <string name="recording_recovery_resumed_title">Nagrywanie wznowione po ponownym uruchomieniu</string>
+    <string name="recording_recovery_resumed_body">Dziennik bieżącego szlaku został automatycznie przywrócony.</string>
+    <string name="recording_recovery_decision_title">Znaleziono niedokończone nagranie</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">Przywrócono %1$s (%2$d punkt GPS) z poprzedniej sesji. Wznów nagrywanie lub zatrzymaj je, aby zapisać.</item>
+        <item quantity="few">Przywrócono %1$s (%2$d punkty GPS) z poprzedniej sesji. Wznów nagrywanie lub zatrzymaj je, aby zapisać.</item>
+        <item quantity="many">Przywrócono %1$s (%2$d punktów GPS) z poprzedniej sesji. Wznów nagrywanie lub zatrzymaj je, aby zapisać.</item>
+        <item quantity="other">Przywrócono %1$s (%2$d punktu GPS) z poprzedniej sesji. Wznów nagrywanie lub zatrzymaj je, aby zapisać.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Oszczędzanie baterii i wysoka temperatura ograniczają aktualizacje GPS.</string>
+    <string name="recording_notice_low_power">Oszczędzanie baterii ogranicza aktualizacje GPS.</string>
+    <string name="recording_notice_thermal">Wysoka temperatura urządzenia ogranicza aktualizacje GPS.</string>
+    <string name="recording_notice_stationary">Nadal na szlaku – rzadsze odczyty GPS, aby oszczędzać baterię.</string>
+    <string name="recording_notice_auto_paused">Automatyczna przerwa na postoju. Nagrywanie wznowi się samo, gdy ruszysz dalej.</string>
+    <string name="recording_failure_location_denied">Do nagrywania wędrówki potrzebne jest uprawnienie do lokalizacji.</string>
+    <string name="recording_failure_precise_required">Do rysowania dokładnych szlaków potrzebny jest dostęp do dokładnego położenia.</string>
+    <string name="recording_failure_too_short">Nagraj co najmniej dwa punkty GPS przed zapisaniem wędrówki.</string>
+    <string name="recording_failure_storage_unavailable">Pamięć na tym urządzeniu jest teraz niedostępna.</string>
+    <string name="recording_failure_storage_generic">Błąd zapisu dziennika: %1$s</string>
+    <string name="recording_failure_save_generic">Nie udało się jeszcze zapisać tej wędrówki. Twój szlak jest bezpieczny w lokalnym dzienniku – spróbuj ponownie, gdy zechcesz.</string>
+    <string name="recording_places_section_title">Miejsca</string>
+    <string name="recording_photos_section_title">Zdjęcia</string>
+    <string name="recording_on_mapped_trail">Na szlaku naniesionym na mapę</string>
+    <string name="recording_followed_trail">Przebyty szlak: %1$s</string>
+    <string name="recording_current_trail_spoken_named">Na szlaku „%1$s”</string>
+</resources>

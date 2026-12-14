@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Načini karte</string>
+    <string name="map_modes_style_openhikes_summary">Podaci OpenStreetMapa koje iscrtava OpenHikes. Zemlje se mogu preuzeti za izvanmrežnu uporabu.</string>
+    <string name="map_modes_style_openhikes_dark_summary">OpenHikes karta u tamnim bojama. Na njoj se prikazuju i zemlje koje preuzmete.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">OpenHikes karta sa sjenčanim reljefom i izohipsama. Na njoj se prikazuju i zemlje koje preuzmete.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">OpenHikes karta u tamnim bojama, sa sjenčanim reljefom i izohipsama. Na njoj se prikazuju i zemlje koje preuzmete.</string>
+    <string name="map_modes_style_openfreemap_summary">Vektorska karta ulica i prirode koju pokreće OpenFreeMap. Treba vezu i ne može se spremiti za izvanmrežnu upotrebu.</string>
+    <string name="map_modes_style_osm_raster_summary">Standardna karta kakvu crta openstreetmap.org. Za učitavanje pločica treba vezu.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Topografska planinarska karta sa slojnicama i stazama.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Osjenčani teren u prirodnim bojama.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Topografska karta s oštrim pojedinostima staza izbliza.</string>
+    <string name="map_modes_needs_api_key">Treba API ključ</string>
+    <string name="map_modes_clean_map">Čista karta</string>
+    <string name="map_modes_hiking_routes">Planinarske rute</string>
+    <string name="map_modes_hiking_routes_caption">Označene staze iz OpenStreetMapa, iscrtane preko bilo koje karte u stilu Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Izvanmrežne karte</string>
+    <string name="map_modes_offline_maps_empty_summary">Preuzmite zemlju kako biste OpenHikes kartu koristili bez signala.</string>
+    <string name="map_modes_missing_api_key_note">Karte označene s “Treba API ključ” nisu dostupne u ovoj verziji.</string>
+    <string name="map_modes_save_error_message">Odabir karte nije moguće spremiti.</string>
+    <string name="map_modes_save_error_dismiss">Odbaci</string>
+    <string name="map_modes_open_credit_action">Otvori %1$s</string>
+    <string name="map_search_section_your_hikes">Vaše ture</string>
+    <string name="map_search_section_community">Ture zajednice</string>
+    <string name="map_search_section_maps">Karte</string>
+    <string name="map_search_section_near_here">Ovdje u blizini</string>
+    <string name="map_search_fallback_title">Traži “%1$s” u Kartama</string>
+    <string name="map_search_osm_credit">Rute staza od suradnika OpenStreetMapa.</string>
+    <string name="map_search_saved_badge">Spremljeno</string>
+    <string name="map_search_error_no_results_title">Nijedno mjesto ne odgovara pretraživanju.</string>
+    <string name="map_search_error_no_results_body">Pokušajte s drugim nazivom ili obližnjim mjestom.</string>
+    <string name="map_search_error_failed_title">Nije moguće pretražiti mjesta.</string>
+    <string name="map_search_error_offline_body">Čini se da niste na mreži. Spremljene ture i preuzete karte i dalje rade.</string>
+    <string name="map_search_error_throttled_body">Usluga pretraživanja karte je zauzeta. Pokušajte ponovno za trenutak.</string>
+    <string name="map_search_error_unavailable_body">Pokušajte ponovno za trenutak.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Vrijeme</string>
+    <string name="searched_place_trails_nearby">Staze u blizini</string>
+    <string name="searched_place_coordinates_label">Koordinate</string>
+</resources>

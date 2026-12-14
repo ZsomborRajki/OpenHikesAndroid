@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Moduri hartă</string>
+    <string name="map_modes_style_openhikes_summary">Datele OpenStreetMap, desenate de OpenHikes. Țările pot fi descărcate pentru utilizare offline.</string>
+    <string name="map_modes_style_openhikes_dark_summary">Harta OpenHikes în culori închise. Țările pe care le descărcați sunt desenate și pe ea.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">Harta OpenHikes cu relief umbrit și curbe de nivel. Țările pe care le descărcați sunt desenate și pe ea.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">Harta OpenHikes în culori închise, cu relief umbrit și curbe de nivel. Țările pe care le descărcați sunt desenate și pe ea.</string>
+    <string name="map_modes_style_openfreemap_summary">Hartă vectorială de străzi și natură oferită de OpenFreeMap. Necesită conexiune și nu poate fi salvată pentru folosire offline.</string>
+    <string name="map_modes_style_osm_raster_summary">Harta standard, așa cum o desenează openstreetmap.org. Necesită conexiune pentru a încărca dalele.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Hartă topografică de drumeție cu curbe de nivel și trasee.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Relief umbrit în culori naturale.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Hartă topografică cu detalii clare ale traseelor de aproape.</string>
+    <string name="map_modes_needs_api_key">Necesită cheie API</string>
+    <string name="map_modes_clean_map">Hartă simplă</string>
+    <string name="map_modes_hiking_routes">Trasee turistice</string>
+    <string name="map_modes_hiking_routes_caption">Trasee marcate din OpenStreetMap, desenate peste orice hartă în stilul Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Hărți offline</string>
+    <string name="map_modes_offline_maps_empty_summary">Descărcați o țară pentru a folosi harta OpenHikes fără semnal.</string>
+    <string name="map_modes_missing_api_key_note">Hărțile marcate „Necesită cheie API” nu sunt disponibile în această versiune.</string>
+    <string name="map_modes_save_error_message">Preferința pentru hartă nu a putut fi salvată.</string>
+    <string name="map_modes_save_error_dismiss">Închideți</string>
+    <string name="map_modes_open_credit_action">Deschideți %1$s</string>
+    <string name="map_search_section_your_hikes">Drumețiile dvs.</string>
+    <string name="map_search_section_community">Drumeții din comunitate</string>
+    <string name="map_search_section_maps">Hărți</string>
+    <string name="map_search_section_near_here">Aproape de aici</string>
+    <string name="map_search_fallback_title">Căutați „%1$s” în Hărți</string>
+    <string name="map_search_osm_credit">Trasee furnizate de contribuitorii OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Salvat</string>
+    <string name="map_search_error_no_results_title">Niciun loc nu corespunde căutării.</string>
+    <string name="map_search_error_no_results_body">Încercați alt nume sau o localitate din apropiere.</string>
+    <string name="map_search_error_failed_title">Nu s-au putut căuta locuri.</string>
+    <string name="map_search_error_offline_body">Se pare că sunteți offline. Drumețiile salvate și hărțile descărcate funcționează în continuare.</string>
+    <string name="map_search_error_throttled_body">Serviciul de căutare pe hartă este ocupat. Reîncercați în câteva momente.</string>
+    <string name="map_search_error_unavailable_body">Reîncercați în câteva momente.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Vremea</string>
+    <string name="searched_place_trails_nearby">Trasee în apropiere</string>
+    <string name="searched_place_coordinates_label">Coordonate</string>
+</resources>

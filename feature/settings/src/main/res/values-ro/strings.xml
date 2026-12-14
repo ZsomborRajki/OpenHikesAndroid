@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Setări</string>
+    <string name="settings_section_units">Unități</string>
+    <string name="settings_unit_metric">Metric</string>
+    <string name="settings_unit_imperial">Imperial</string>
+    <string name="settings_section_recording">Înregistrare și traseu</string>
+    <string name="settings_auto_pause_title">Suspendare automată</string>
+    <string name="settings_auto_pause_summary">Suspendă o înregistrare când vă opriți cinci minute și o continuă când porniți din nou.</string>
+    <string name="settings_hike_reminders_title">Mementouri pentru drumeții</string>
+    <string name="settings_hike_reminders_summary">Vă anunță când vă puneți în mișcare în timp ce o drumeție este suspendată, când vă opriți 15 minute în timpul înregistrării sau 30 de minute cu Suspendare automată, când părăsiți traseul pe care îl urmați sau când s-ar putea să terminați după lăsarea întunericului.</string>
+    <string name="settings_live_updates_title">Actualizări live</string>
+    <string name="settings_live_updates_summary">Afișează distanța, timpul scurs și progresul pe traseu într-o notificare permanentă în timpul înregistrării sau al urmăririi unui traseu.</string>
+    <string name="settings_keep_screen_awake_title">Mențineți ecranul aprins</string>
+    <string name="settings_keep_screen_awake_summary">Menține ecranul aprins cât timp o drumeție este activă în prim-plan. Consumă mai multă baterie.</string>
+    <string name="settings_section_offline_photos">Hărți offline și poze</string>
+    <string name="settings_offline_maps_title">Hărți offline</string>
+    <string name="settings_offline_maps_empty">Nicio descărcare</string>
+    <string name="settings_photos_storage_title">Poze</string>
+    <string name="settings_auto_save_tiles_title">Salvare automată a dalelor</string>
+    <string name="settings_auto_save_tiles_summary">Păstrează dalele hărții de-a lungul drumeției selectate în timp ce navigați. Descărcările de țări sunt independente.</string>
+    <string name="settings_save_photos_title">Salvare și în Poze</string>
+    <string name="settings_save_photos_summary">Pozele rămân oricum la fiecare drumeție. Activați opțiunea pentru a exporta și o copie în galeria dispozitivului.</string>
+    <string name="settings_section_about">Informații</string>
+    <string name="settings_privacy_policy">Politica de confidențialitate</string>
+    <string name="settings_terms">Termeni și condiții</string>
+    <string name="settings_elevation_data">Date de altitudine</string>
+    <string name="settings_weather_data">Date meteo</string>
+    <string name="settings_github">Proiectul pe GitHub</string>
+    <string name="settings_open_external_link">Se deschide în browser</string>
+    <string name="settings_version_label">Versiune</string>
+    <string name="settings_about_footer">Trimiteți feedback sau raportați o problemă pe GitHub. Includeți versiunea de mai sus.</string>
+    <string name="settings_save_error_message">Setarea nu a putut fi salvată. Verificați spațiul de stocare disponibil și reîncercați.</string>
+    <string name="settings_save_error_retry">Reîncercați</string>
+    <string name="settings_save_error_dismiss">Închideți</string>
+</resources>

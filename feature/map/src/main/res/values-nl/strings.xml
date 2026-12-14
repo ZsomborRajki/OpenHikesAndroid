@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Kaartmodi</string>
+    <string name="map_modes_style_openhikes_summary">De gegevens van OpenStreetMap, getekend door OpenHikes. Landen kunnen worden gedownload voor offline gebruik.</string>
+    <string name="map_modes_style_openhikes_dark_summary">De OpenHikes-kaart in donkere kleuren. Landen die je downloadt, worden er ook op getekend.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">De OpenHikes-kaart met reliëfschaduw en hoogtelijnen. Landen die je downloadt, worden er ook op getekend.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">De OpenHikes-kaart in donkere kleuren, met reliëfschaduw en hoogtelijnen. Landen die je downloadt, worden er ook op getekend.</string>
+    <string name="map_modes_style_openfreemap_summary">Vectorkaart van straten en buitengebied, mogelijk gemaakt door OpenFreeMap. Heeft een verbinding nodig en kan niet offline worden bewaard.</string>
+    <string name="map_modes_style_osm_raster_summary">De standaardkaart zoals openstreetmap.org hem tekent. Heeft een verbinding nodig om tegels te laden.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Topografische wandelkaart met hoogtelijnen en paden.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Gearceerd terrein in natuurlijke kleuren.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Topografische kaart met scherpe details van paden van dichtbij.</string>
+    <string name="map_modes_needs_api_key">API-sleutel nodig</string>
+    <string name="map_modes_clean_map">Sobere kaart</string>
+    <string name="map_modes_hiking_routes">Wandelroutes</string>
+    <string name="map_modes_hiking_routes_caption">Gemarkeerde paden uit OpenStreetMap, over elke kaart getekend in de stijl van Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Offline kaarten</string>
+    <string name="map_modes_offline_maps_empty_summary">Download een land om de OpenHikes-kaart zonder bereik te gebruiken.</string>
+    <string name="map_modes_missing_api_key_note">Kaarten met ‘API-sleutel nodig’ zijn niet beschikbaar in deze build.</string>
+    <string name="map_modes_save_error_message">Kon je kaartvoorkeur niet bewaren.</string>
+    <string name="map_modes_save_error_dismiss">Sluit</string>
+    <string name="map_modes_open_credit_action">Open %1$s</string>
+    <string name="map_search_section_your_hikes">Je wandelingen</string>
+    <string name="map_search_section_community">Communitywandelingen</string>
+    <string name="map_search_section_maps">Kaarten</string>
+    <string name="map_search_section_near_here">Hier in de buurt</string>
+    <string name="map_search_fallback_title">Zoek in Kaarten naar ‘%1$s’</string>
+    <string name="map_search_osm_credit">Padroutes van bijdragers aan OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Bewaard</string>
+    <string name="map_search_error_no_results_title">Geen plaatsen gevonden voor deze zoekopdracht.</string>
+    <string name="map_search_error_no_results_body">Probeer een andere naam, of een plaats in de buurt.</string>
+    <string name="map_search_error_failed_title">Kon niet naar plaatsen zoeken.</string>
+    <string name="map_search_error_offline_body">Je lijkt offline te zijn. Bewaarde wandelingen en gedownloade kaarten werken nog.</string>
+    <string name="map_search_error_throttled_body">De kaartzoekdienst is bezet. Probeer het zo opnieuw.</string>
+    <string name="map_search_error_unavailable_body">Probeer het zo opnieuw.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Weer</string>
+    <string name="searched_place_trails_nearby">Paden in de buurt</string>
+    <string name="searched_place_coordinates_label">Coördinaten</string>
+</resources>

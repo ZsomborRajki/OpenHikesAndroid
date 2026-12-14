@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Beállítások</string>
+    <string name="settings_section_units">Mértékegységek</string>
+    <string name="settings_unit_metric">Metrikus</string>
+    <string name="settings_unit_imperial">Angolszász</string>
+    <string name="settings_section_recording">Rögzítés és útvonal</string>
+    <string name="settings_auto_pause_title">Automatikus szünet</string>
+    <string name="settings_auto_pause_summary">Szünetelteti a rögzítést, ha öt percre megáll, és folytatja, amikor továbbindul.</string>
+    <string name="settings_hike_reminders_title">Túraemlékeztetők</string>
+    <string name="settings_hike_reminders_summary">Értesíti, ha elindul, miközben a túra szünetel, ha rögzítés közben 15 percre vagy automatikus szünetben 30 percre megáll, ha letér a követett útvonalról, vagy ha sötétedés után érhet célba.</string>
+    <string name="settings_live_updates_title">Élő frissítések</string>
+    <string name="settings_live_updates_summary">Rögzítés vagy követés közben folyamatos értesítésben mutatja a távolságot, az eltelt időt és az útvonalon való haladást.</string>
+    <string name="settings_keep_screen_awake_title">Képernyő bekapcsolva tartása</string>
+    <string name="settings_keep_screen_awake_summary">Bekapcsolva tartja a kijelzőt, amíg egy túra az előtérben aktív. Több akkumulátort használ.</string>
+    <string name="settings_section_offline_photos">Offline térképek és fotók</string>
+    <string name="settings_offline_maps_title">Offline térképek</string>
+    <string name="settings_offline_maps_empty">Nincs letöltés</string>
+    <string name="settings_photos_storage_title">Fotók</string>
+    <string name="settings_auto_save_tiles_title">Csempék automatikus mentése</string>
+    <string name="settings_auto_save_tiles_summary">Böngészés közben megtartja a térképcsempéket a kiválasztott túra mentén. Az országletöltések ettől függetlenek.</string>
+    <string name="settings_save_photos_title">Mentés a Fotókba is</string>
+    <string name="settings_save_photos_summary">A fotók mindenképp a túrájuknál maradnak. Kapcsolja be, ha egy példányt a készülék galériájába is exportálni szeretne.</string>
+    <string name="settings_section_about">Névjegy</string>
+    <string name="settings_privacy_policy">Adatvédelmi szabályzat</string>
+    <string name="settings_terms">Használati feltételek</string>
+    <string name="settings_elevation_data">Magassági adatok</string>
+    <string name="settings_weather_data">Időjárási adatok</string>
+    <string name="settings_github">A projekt a GitHubon</string>
+    <string name="settings_open_external_link">Böngészőben nyílik meg</string>
+    <string name="settings_version_label">Verzió</string>
+    <string name="settings_about_footer">Visszajelzést küldhet vagy hibát jelenthet a GitHubon. Kérjük, adja meg a fenti verziót.</string>
+    <string name="settings_save_error_message">Nem sikerült menteni a beállítást. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
+    <string name="settings_save_error_retry">Újra</string>
+    <string name="settings_save_error_dismiss">Bezárás</string>
+</resources>

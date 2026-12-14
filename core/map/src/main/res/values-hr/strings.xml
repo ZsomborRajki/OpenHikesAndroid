@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="trail_map_content_description">Karta staze</string>
+    <string name="route_edit_start_handle_description">Početak rute</string>
+    <string name="route_edit_end_handle_description">Kraj rute</string>
+    <string name="route_edit_stretch_start_handle_description">Početak dionice</string>
+    <string name="route_edit_stretch_end_handle_description">Kraj dionice</string>
+    <string name="route_edit_handle_move_forward">Pomakni naprijed</string>
+    <string name="route_edit_handle_move_backward">Pomakni natrag</string>
+    <string name="trail_draft_dropped_pin_description">Spuštena igla</string>
+    <string name="trail_draft_stop_pin_open_action">Prikaži pojedinosti zaustavljanja</string>
+    <string name="trail_place_placeholder_description">Lokacija novog mjesta</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Canlı Parkur Kaydı</string>
+    <string name="recording_notification_channel_description">Bir yürüyüş kaydedilirken geçen süreyi, mesafeyi ve duraklatma/sürdürme denetimlerini gösterir.</string>
+    <string name="recording_notification_state_finding_gps">GPS aranıyor…</string>
+    <string name="recording_notification_state_recording">Kayıt</string>
+    <string name="recording_notification_state_auto_paused">Otomatik duraklatıldı</string>
+    <string name="recording_notification_state_paused">Duraklatıldı</string>
+    <string name="recording_notification_state_saving">Yürüyüş kaydediliyor…</string>
+    <string name="recording_notification_state_following">Parkur takip ediliyor</string>
+    <string name="recording_notification_chip_paused">Duraklatıldı</string>
+    <string name="recording_notification_chip_saving">Kaydediliyor</string>
+    <string name="recording_notification_action_pause">Duraklat</string>
+    <string name="recording_notification_action_resume">Sürdür</string>
+    <string name="following_notification_metrics_line">%1$s kaldı · %2$s</string>
+    <string name="following_notification_metrics_with_eta">%1$s kaldı · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Parkur Güvenliği Uyarıları</string>
+    <string name="reminder_channel_safety_description">Takip ettiğiniz parkurdan ayrıldığınızda veya hava karardıktan sonra bitirebilecekseniz gelen öncelikli uyarılar.</string>
+    <string name="reminder_channel_activity_name">Yürüyüş Hatırlatmaları</string>
+    <string name="reminder_channel_activity_description">Duraklatılmış bir yürüyüşü sürdürmeniz veya durmuş bir kaydı duraklatmanız için hatırlatmalar.</string>
+    <string name="reminder_resume_recording_title">Hâlâ yürüyor musunuz?</string>
+    <string name="reminder_resume_recording_body">Kaydınız %1$s süredir duraklatılmış durumda ve o zamandan beri %2$s hareket ettiniz. Yürüyüşün geri kalanını ize eklemek için sürdürün.</string>
+    <string name="reminder_resume_walk_title">Hâlâ parkurda mısınız?</string>
+    <string name="reminder_resume_walk_body">%1$s duraklatıldı, ancak o zamandan beri bunun %2$s kadarını katettiniz. İlerlemenizi korumak için sürdürün.</string>
+    <string name="reminder_resume_walk_fallback_subject">Yürüyüşünüz</string>
+    <string name="reminder_left_trail_title">Parkurun dışında</string>
+    <string name="reminder_left_trail_body">%2$s: Yaklaşık %1$s uzaktasınız.</string>
+    <string name="reminder_trail_fallback_subject">Parkur</string>
+    <string name="reminder_after_dark_title">Hava karardıktan sonra bitiş</string>
+    <string name="reminder_after_dark_body">%1$s: Bu tempoyla sona yaklaşık %2$s civarında varırsınız; hava %3$s itibarıyla kararıyor.</string>
+    <string name="reminder_long_auto_pause_title">Yürüyüşünüz bitti mi?</string>
+    <string name="reminder_long_auto_pause_body">Kaydınız %1$s süredir otomatik olarak duraklatılmış durumda ve hâlâ konum kullanıyor. Yürüyüşünüz bittiyse kaydı durdurun.</string>
+    <string name="reminder_pause_recording_title">Mola mı veriyorsunuz?</string>
+    <string name="reminder_pause_recording_body">%1$s süredir hareket etmediniz. Durağı hareket sürenizin dışında tutmak için kaydı duraklatın.</string>
+</resources>

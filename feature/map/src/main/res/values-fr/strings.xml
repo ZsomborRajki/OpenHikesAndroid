@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_modes_title">Modes de carte</string>
+    <string name="map_modes_style_openhikes_summary">Les données d’OpenStreetMap, dessinées par OpenHikes. Les pays peuvent être téléchargés pour une utilisation hors ligne.</string>
+    <string name="map_modes_style_openhikes_dark_summary">La carte OpenHikes en couleurs sombres. Les pays que vous téléchargez y sont dessinés aussi.</string>
+    <string name="map_modes_style_openhikes_terrain_summary">La carte OpenHikes avec relief ombré et courbes de niveau. Les pays que vous téléchargez y sont dessinés aussi.</string>
+    <string name="map_modes_style_openhikes_terrain_dark_summary">La carte OpenHikes en couleurs sombres, avec relief ombré et courbes de niveau. Les pays que vous téléchargez y sont dessinés aussi.</string>
+    <string name="map_modes_style_openfreemap_summary">Carte vectorielle routière et de plein air fournie par OpenFreeMap. Nécessite une connexion et ne peut pas être enregistrée hors ligne.</string>
+    <string name="map_modes_style_osm_raster_summary">La carte standard telle qu’openstreetmap.org la dessine. Nécessite une connexion pour charger les tuiles.</string>
+    <string name="map_modes_style_stadia_outdoors_summary">Carte de randonnée topographique avec courbes de niveau et sentiers.</string>
+    <string name="map_modes_style_stamen_terrain_summary">Relief ombré aux couleurs naturelles.</string>
+    <string name="map_modes_style_thunderforest_outdoors_summary">Carte topographique aux détails de sentier nets de près.</string>
+    <string name="map_modes_needs_api_key">Clé API requise</string>
+    <string name="map_modes_clean_map">Carte épurée</string>
+    <string name="map_modes_hiking_routes">Itinéraires de randonnée</string>
+    <string name="map_modes_hiking_routes_caption">Sentiers balisés d’OpenStreetMap, affichés par-dessus n’importe quelle carte dans le style de Waymarked Trails.</string>
+    <string name="map_modes_offline_maps_title">Cartes hors ligne</string>
+    <string name="map_modes_offline_maps_empty_summary">Téléchargez un pays pour utiliser la carte OpenHikes sans réseau.</string>
+    <string name="map_modes_missing_api_key_note">Les cartes marquées « Clé API requise » ne sont pas disponibles dans cette version.</string>
+    <string name="map_modes_save_error_message">Impossible d’enregistrer votre préférence de carte.</string>
+    <string name="map_modes_save_error_dismiss">Fermer</string>
+    <string name="map_modes_open_credit_action">Ouvrir %1$s</string>
+    <string name="map_search_section_your_hikes">Vos randonnées</string>
+    <string name="map_search_section_community">Randonnées de la communauté</string>
+    <string name="map_search_section_maps">Plans</string>
+    <string name="map_search_section_near_here">Près d’ici</string>
+    <string name="map_search_fallback_title">Rechercher « %1$s » dans Plans</string>
+    <string name="map_search_osm_credit">Itinéraires de randonnée tracés par les contributeurs d’OpenStreetMap.</string>
+    <string name="map_search_saved_badge">Enregistré</string>
+    <string name="map_search_error_no_results_title">Aucun lieu ne correspond à cette recherche.</string>
+    <string name="map_search_error_no_results_body">Essayez un autre nom ou une ville proche.</string>
+    <string name="map_search_error_failed_title">Impossible de rechercher des lieux.</string>
+    <string name="map_search_error_offline_body">Vous semblez être hors ligne. Les randonnées enregistrées et les cartes téléchargées restent disponibles.</string>
+    <string name="map_search_error_throttled_body">Le service de recherche de lieux est saturé. Réessayez dans un instant.</string>
+    <string name="map_search_error_unavailable_body">Réessayez dans un instant.</string>
+    <string name="map_search_error_dismiss">OK</string>
+    <string name="searched_place_weather">Météo</string>
+    <string name="searched_place_trails_nearby">Sentiers à proximité</string>
+    <string name="searched_place_coordinates_label">Coordonnées</string>
+</resources>

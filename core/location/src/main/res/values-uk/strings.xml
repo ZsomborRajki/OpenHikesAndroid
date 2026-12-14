@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_notification_channel_name">Запис треку в реальному часі</string>
+    <string name="recording_notification_channel_description">Показує час, відстань і кнопки паузи та поновлення під час запису походу.</string>
+    <string name="recording_notification_state_finding_gps">Пошук GPS…</string>
+    <string name="recording_notification_state_recording">Триває запис</string>
+    <string name="recording_notification_state_auto_paused">Автопауза</string>
+    <string name="recording_notification_state_paused">Призупинено</string>
+    <string name="recording_notification_state_saving">Збереження походу…</string>
+    <string name="recording_notification_state_following">Рух стежкою</string>
+    <string name="recording_notification_chip_paused">Призупинено</string>
+    <string name="recording_notification_chip_saving">Збереження</string>
+    <string name="recording_notification_action_pause">Призупинити</string>
+    <string name="recording_notification_action_resume">Поновити</string>
+    <string name="following_notification_metrics_line">Залишилося %1$s · %2$s</string>
+    <string name="following_notification_metrics_with_eta">Залишилося %1$s · %2$s · %3$s</string>
+    <string name="reminder_channel_safety_name">Сповіщення про безпеку на стежці</string>
+    <string name="reminder_channel_safety_description">Важливі сповіщення, коли ви сходите з вибраної стежки або можете завершити похід після настання темряви.</string>
+    <string name="reminder_channel_activity_name">Нагадування в поході</string>
+    <string name="reminder_channel_activity_description">Нагадування поновити призупинений похід або призупинити запис під час зупинки.</string>
+    <string name="reminder_resume_recording_title">Ви ще в поході?</string>
+    <string name="reminder_resume_recording_body">Запис призупинено вже %1$s, і відтоді ви пройшли %2$s. Поновіть запис, щоб решта походу потрапила в трек.</string>
+    <string name="reminder_resume_walk_title">Ви ще на стежці?</string>
+    <string name="reminder_resume_walk_body">%1$s: призупинено, але відтоді ви пройшли ще %2$s. Поновіть, щоб не втратити прогрес.</string>
+    <string name="reminder_resume_walk_fallback_subject">Ваш похід</string>
+    <string name="reminder_left_trail_title">Поза стежкою</string>
+    <string name="reminder_left_trail_body">Ви приблизно за %1$s від стежки «%2$s».</string>
+    <string name="reminder_trail_fallback_subject">Без назви</string>
+    <string name="reminder_after_dark_title">Фініш уже в темряві</string>
+    <string name="reminder_after_dark_body">У вашому темпі ви дійдете до кінця стежки «%1$s» близько %2$s, а з %3$s уже темно.</string>
+    <string name="reminder_long_auto_pause_title">Похід завершено?</string>
+    <string name="reminder_long_auto_pause_body">Запис на автопаузі вже %1$s і досі використовує геопозицію. Якщо похід завершено, зупиніть запис.</string>
+    <string name="reminder_pause_recording_title">Відпочиваєте?</string>
+    <string name="reminder_pause_recording_body">Ви не рухаєтеся вже %1$s. Призупиніть запис, щоб зупинка не входила в час у русі.</string>
+</resources>

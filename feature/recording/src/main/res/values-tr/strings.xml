@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="recording_screen_title">Canlı Kayıt</string>
+    <string name="recording_phase_idle">Kayda hazır</string>
+    <string name="recording_phase_recovering">Oturum geri yükleniyor…</string>
+    <string name="recording_phase_waiting_for_fix">GPS aranıyor…</string>
+    <string name="recording_phase_recording">Kayıt</string>
+    <string name="recording_phase_paused">Duraklatıldı</string>
+    <string name="recording_phase_auto_paused">Otomatik duraklatıldı</string>
+    <string name="recording_phase_saving">Yürüyüş kaydediliyor…</string>
+    <string name="recording_phase_failed">İlgilenilmesi Gerekiyor</string>
+    <plurals name="recording_points_badge">
+        <item quantity="one">%1$d nokta</item>
+        <item quantity="other">%1$d nokta</item>
+    </plurals>
+    <string name="recording_action_start">Kaydı başlat</string>
+    <string name="recording_action_pause">Duraklat</string>
+    <string name="recording_action_resume">Sürdür</string>
+    <string name="recording_action_stop">Durdur</string>
+    <string name="recording_action_discard">Sil</string>
+    <string name="recording_action_retry_save">Kaydetmeyi Yeniden Dene</string>
+    <string name="recording_action_try_again">Yeniden Dene</string>
+    <string name="recording_action_dismiss">Kapat</string>
+    <string name="recording_waiting_hint">Parkurunuz kaydedilmeden önce doğru bir GPS konumu alınıyor…</string>
+    <string name="recording_stat_distance">Mesafe</string>
+    <string name="recording_stat_duration">Süre</string>
+    <string name="recording_stat_moving_time">Hareket Süresi</string>
+    <string name="recording_stat_climb">Yükseklik Kazancı</string>
+    <string name="recording_stat_descent">Yükseklik Kaybı</string>
+    <string name="recording_stat_avg_speed">Ort. Hız</string>
+    <string name="recording_stat_current_speed">Şu Anki Hız</string>
+    <string name="recording_stat_accuracy">GPS doğruluğu</string>
+    <string name="recording_stat_points">Noktalar</string>
+    <string name="recording_recovery_resumed_title">Kayıt yeniden başlatmanın ardından sürdürüldü</string>
+    <string name="recording_recovery_resumed_body">Devam eden parkur günlüğünüz otomatik olarak geri yüklendi.</string>
+    <string name="recording_recovery_decision_title">Bitmemiş kayıt bulundu</string>
+    <plurals name="recording_recovery_decision_body">
+        <item quantity="one">Önceki oturumunuzdan %1$s (%2$d GPS noktası) geri yüklendi. Kaydı sürdürün veya kaydetmek için durdurun.</item>
+        <item quantity="other">Önceki oturumunuzdan %1$s (%2$d GPS noktası) geri yüklendi. Kaydı sürdürün veya kaydetmek için durdurun.</item>
+    </plurals>
+    <string name="recording_notice_low_power_and_hot">Pil Tasarrufu ve yüksek sıcaklık GPS güncellemelerini sınırlıyor.</string>
+    <string name="recording_notice_low_power">Pil Tasarrufu GPS güncellemelerini sınırlıyor.</string>
+    <string name="recording_notice_thermal">Yüksek aygıt sıcaklığı GPS güncellemelerini sınırlıyor.</string>
+    <string name="recording_notice_stationary">Hâlâ parkurdasınız – pil tasarrufu için GPS sıklığı azaltılıyor.</string>
+    <string name="recording_notice_auto_paused">Dururken otomatik duraklatıldı. Yürümeye devam ettiğinizde kayıt kendiliğinden sürer.</string>
+    <string name="recording_failure_location_denied">Yürüyüş kaydetmek için konum izni gerekir.</string>
+    <string name="recording_failure_precise_required">Doğru parkurlar çizmek için hassas konum erişimi gerekir.</string>
+    <string name="recording_failure_too_short">Yürüyüşü kaydetmeden önce en az iki GPS noktası kaydedin.</string>
+    <string name="recording_failure_storage_unavailable">Bu aygıtta saklama alanı şu anda kullanılamıyor.</string>
+    <string name="recording_failure_storage_generic">Günlük saklanamadı: %1$s</string>
+    <string name="recording_failure_save_generic">Bu yürüyüş henüz kaydedilemedi. Parkurunuz yerel günlükte güvende – hazır olduğunuzda yeniden deneyin.</string>
+    <string name="recording_places_section_title">Yerler</string>
+    <string name="recording_photos_section_title">Fotoğraflar</string>
+    <string name="recording_on_mapped_trail">Haritalanmış bir parkurda</string>
+    <string name="recording_followed_trail">Takip edilen: %1$s</string>
+    <string name="recording_current_trail_spoken_named">%1$s üzerinde</string>
+</resources>
