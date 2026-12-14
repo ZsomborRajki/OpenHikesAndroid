@@ -9,11 +9,12 @@ import java.util.UUID
 import kotlinx.serialization.json.Json
 
 /**
- * How a downloaded Wikimedia Commons photo becomes a hike's photo, shared by *Add to My Hikes*
- * ([CommunityImportStore]) and a hike's first open ([HikeCommonsPhotoStore]): the staged file is
- * read back and its format checked, and the row carries the author and the license. The license
- * alone keeps a copy out of anything the hiker publishes (see `HikePhoto.isOwn`), and neither
- * caller ever mirrors a copy into the device photo library: it is somebody else's picture.
+ * How a downloaded Wikimedia Commons photo becomes a hike's photo, the way *Add to My Hikes*
+ * ([CommunityImportStore]) copies a curated trail's: the staged file is read back and its format
+ * checked, and the row carries the author and the license. The license alone keeps a copy out of
+ * anything the hiker publishes (see `HikePhoto.isOwn`), and a copy is never mirrored into the
+ * device photo library: it is somebody else's picture. Used by a hike's first open
+ * ([HikeCommonsPhotoStore]).
  */
 internal object CommonsPhotoCopy {
     /** The staged download at [localPath], or `null` when it is missing or not an image. */

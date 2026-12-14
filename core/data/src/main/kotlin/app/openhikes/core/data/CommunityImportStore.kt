@@ -8,6 +8,7 @@ import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.entity.HikeEntity
+import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
 import app.openhikes.core.model.CommonsPhotoCredit
@@ -36,6 +37,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /**
  * Main-safe persistence coordinator importing a curated community trail and its staged Wikimedia
@@ -266,7 +268,22 @@ internal class CommunityImportStore(
         photoId: String,
         extension: String
     ): Boolean {
-        val entity = CommonsPhotoCopy.entity(photo, photoId, hikeId, extension, listingId, clock.nowEpochMillis())
+        val entity = HikePhotoEntity(
+            id = photoId,
+            hikeId = hikeId.value,
+            capturedAtEpochMillis = photo.capturedAtEpochMillis.takeIf { it > 0L } ?: clock.nowEpochMillis(),
+            pathExtension = extension,
+            latitude = photo.coordinate.latitude,
+            longitude = photo.coordinate.longitude,
+            assetLocalIdentifier = null,
+            matchEvidenceId = null,
+            importedFromListingId = listingId,
+            importedAuthorName = photo.credit.author,
+            sentToCommunityAtEpochMillis = null,
+            isPlaceOnly = false,
+            placeId = null,
+            licenseJson = Json.encodeToString(photo.toHikePhotoLicense())
+        )
         // The photo is attached only while it is still owed: one settled or removed meanwhile is not
         // attached again, and only an attach this call made is counted.
         val attached = runCatching {
