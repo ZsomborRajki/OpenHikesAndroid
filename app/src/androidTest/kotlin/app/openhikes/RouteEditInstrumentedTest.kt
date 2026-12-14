@@ -71,11 +71,19 @@ class RouteEditInstrumentedTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_END).assertContentDescriptionEquals("End of route")
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("steps")
+            val editorList = composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN)
+            editorList.performScrollToKey("steps")
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STRETCH_BEGIN).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_STRETCH_FOLLOW))
+
+            // The chart and Steps are separate items of the lazy editor list, so on a phone the
+            // chart is not composed while the list shows Steps.
+            editorList.performScrollToKey("trimmer")
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_END)
                 .assertContentDescriptionEquals("End of stretch")
+            composeRule.onRoot().tryPerformAccessibilityChecks()
+
+            editorList.performScrollToKey("steps")
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STRETCH_FOLLOW).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }
