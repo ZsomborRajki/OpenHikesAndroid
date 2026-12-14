@@ -63,8 +63,13 @@ class HikeShareJourneyTest {
         hiltRule.inject()
     }
 
+    /**
+     * One journey rather than a test per file: `FileProvider` keeps the folders it serves for the
+     * life of the process, and Robolectric gives each test a cache folder of its own, so a second
+     * test in the same process could not be handed a URI.
+     */
     @Test
-    fun sharingTheGpxHandsAnotherAppAReadOnlyFileNamedForTheHike() {
+    fun sharingHandsAnotherAppTheGpxOrTheArchiveAsAReadOnlyFileNamedForTheHike() {
         // OpenHikes opens GPX files shared to it, yet never offers itself its own hike.
         val ownGpxTarget = ComponentName(context, MainActivity::class.java)
         shadowOf(context.packageManager).addIntentFilterForActivity(
@@ -74,7 +79,7 @@ class HikeShareJourneyTest {
                 addDataType(GPX_MIME)
             }
         )
-        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 0)).use { scenario ->
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 1)).use { scenario ->
             openSeededHike()
             // 8 bytes and 8 graphemes, then 60 flags of 8 bytes each, two code points apiece.
             val longTitle = "Rundweg " + AUSTRIAN_FLAG.repeat(60)
@@ -85,47 +90,40 @@ class HikeShareJourneyTest {
             )
 
             chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON)
-            val chooser = awaitStartedActivity(scenario)
+            val gpxChooser = awaitStartedActivity(scenario)
 
-            assertThat(chooser.action).isEqualTo(Intent.ACTION_CHOOSER)
-            assertThat(chooser.excludedComponents()).contains(ownGpxTarget)
-            val send = sentIntent(chooser)
-            val uri = sharedUri(send, chooser)
-            assertThat(send.type).isEqualTo(GPX_MIME)
-            assertThat(send.clipData?.description?.getMimeType(0)).isEqualTo(GPX_MIME)
-            assertThat(context.contentResolver.getType(uri)).isEqualTo(GPX_MIME)
+            assertThat(gpxChooser.action).isEqualTo(Intent.ACTION_CHOOSER)
+            assertThat(gpxChooser.excludedComponents()).contains(ownGpxTarget)
+            val gpxSend = sentIntent(gpxChooser)
+            val gpxUri = sharedUri(gpxSend, gpxChooser)
+            assertThat(gpxSend.type).isEqualTo(GPX_MIME)
+            assertThat(gpxSend.clipData?.description?.getMimeType(0)).isEqualTo(GPX_MIME)
+            assertThat(context.contentResolver.getType(gpxUri)).isEqualTo(GPX_MIME)
 
             // The name keeps whole flags only, within 255 UTF-8 bytes: 8 + 29 × 8 + the date.
-            val displayName = displayName(uri)
-            assertThat(displayName).matches("Rundweg (\\Q$AUSTRIAN_FLAG\\E){29}-\\d{4}-\\d{2}-\\d{2}\\.gpx")
-            assertThat(displayName.toByteArray(Charsets.UTF_8).size).isAtMost(MAX_FILE_NAME_BYTES)
-            assertThat(uri.lastPathSegment).isEqualTo(displayName)
+            val gpxName = displayName(gpxUri)
+            assertThat(gpxName).matches("Rundweg (\\Q$AUSTRIAN_FLAG\\E){29}$DATED_SUFFIX\\.gpx")
+            assertThat(gpxName.toByteArray(Charsets.UTF_8).size).isAtMost(MAX_FILE_NAME_BYTES)
+            assertThat(gpxUri.lastPathSegment).isEqualTo(gpxName)
 
-            val gpx = context.contentResolver.openInputStream(uri)!!.use { it.readBytes().decodeToString() }
+            val gpx = context.contentResolver.openInputStream(gpxUri)!!.use { it.readBytes().decodeToString() }
             assertThat(gpx).startsWith("<?xml")
             assertThat(gpx).contains("<name>$longTitle</name>")
             assertThat(gpx).contains("<trkpt")
-        }
-    }
 
-    @Test
-    fun sharingWithPhotosHandsAnotherAppTheArchive() {
-        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 1)).use { scenario ->
-            openSeededHike()
-
+            // The same hike with its photographs, as an archive no mapping app is offered.
             chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON)
-            val chooser = awaitStartedActivity(scenario)
+            val zipChooser = awaitStartedActivity(scenario)
 
-            assertThat(chooser.excludedComponents()).isEmpty()
-            val send = sentIntent(chooser)
-            val uri = sharedUri(send, chooser)
-            assertThat(send.type).isEqualTo(ZIP_MIME)
-            assertThat(context.contentResolver.getType(uri)).isEqualTo(ZIP_MIME)
-            val title = Regex.escape(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
-            assertThat(displayName(uri)).matches("$title-\\d{4}-\\d{2}-\\d{2}\\.zip")
+            assertThat(zipChooser.excludedComponents()).isEmpty()
+            val zipSend = sentIntent(zipChooser)
+            val zipUri = sharedUri(zipSend, zipChooser)
+            assertThat(zipSend.type).isEqualTo(ZIP_MIME)
+            assertThat(context.contentResolver.getType(zipUri)).isEqualTo(ZIP_MIME)
+            assertThat(displayName(zipUri)).matches("Rundweg (\\Q$AUSTRIAN_FLAG\\E){29}$DATED_SUFFIX\\.zip")
 
             val entries = mutableListOf<String>()
-            ZipInputStream(context.contentResolver.openInputStream(uri)!!).use { zip ->
+            ZipInputStream(context.contentResolver.openInputStream(zipUri)!!).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
                     entries += entry.name
@@ -202,7 +200,8 @@ class HikeShareJourneyTest {
         const val WAIT_TIMEOUT_MILLIS = 10_000L
         const val GPX_MIME = "application/gpx+xml"
         const val ZIP_MIME = "application/zip"
-        const val AUSTRIAN_FLAG = "🇦🇹"
+        const val AUSTRIAN_FLAG = "\uD83C\uDDE6\uD83C\uDDF9"
+        const val DATED_SUFFIX = "-\\d{4}-\\d{2}-\\d{2}"
         const val MAX_FILE_NAME_BYTES = 255
     }
 }

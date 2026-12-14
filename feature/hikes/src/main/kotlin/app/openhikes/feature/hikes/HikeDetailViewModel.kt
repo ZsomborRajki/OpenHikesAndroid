@@ -100,7 +100,7 @@ import kotlinx.coroutines.withContext
 /**
  * Scoped ViewModel for [HikeDetailRoute] managing off-main route profile preparation,
  * trail-following lifecycle, walk history, map selection/bounds claims, scrub highlight
- * isolation, rename, GPX export, and delete.
+ * isolation, rename, sharing and saving its GPX or photo archive, and delete.
  */
 @Suppress("TooManyFunctions", "LongParameterList", "LargeClass")
 @OptIn(ExperimentalCoroutinesApi::class)
