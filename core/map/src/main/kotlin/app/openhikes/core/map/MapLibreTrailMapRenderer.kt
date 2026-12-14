@@ -201,6 +201,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         TrailMapCanvas(
             mapState = mapState,
             viewportPadding = viewportPadding,
+            cameraFocusPadding = cameraFocusPadding,
             isPanLocked = isPanLocked,
             interactions = { currentInteractions },
             routeEditOverlayState = routeEditOverlayState,
@@ -224,6 +225,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
 private fun TrailMapCanvas(
     mapState: MapState,
     viewportPadding: PaddingValues,
+    cameraFocusPadding: PaddingValues,
     isPanLocked: Boolean,
     interactions: () -> MapInteractionEvents,
     routeEditOverlayState: StateFlow<MapRouteEditOverlay?>,
@@ -273,6 +275,7 @@ private fun TrailMapCanvas(
             TrailPlacesInteractiveOverlay(
                 mapState = mapState,
                 viewportPadding = viewportPadding,
+                cameraFocusPadding = cameraFocusPadding,
                 trailPlacesOverlayState = trailPlacesOverlayState,
                 interactionHandlerProvider = trailPlacesHandlerProvider
             )

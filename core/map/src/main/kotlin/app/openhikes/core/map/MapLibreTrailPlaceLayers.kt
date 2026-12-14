@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.plus
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
@@ -18,6 +19,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -32,7 +34,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -65,6 +66,7 @@ private const val CANDIDATE_PIN_ALPHA = 0.62f
 internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
     mapState: MapState,
     viewportPadding: PaddingValues,
+    cameraFocusPadding: PaddingValues,
     trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?>,
     interactionHandlerProvider: () -> TrailPlacesMapInteractionHandler?
 ) {
@@ -72,6 +74,9 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
     val current = overlay?.takeIf { it.hasVisibleContent } ?: return
     val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
     val density = LocalDensity.current
+    // A sheet raised above its peek covers the map as well, so pins under it are not usable either.
+    val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
+    val pinTargets = remember { MapMarkerTargets() }
 
     if (current.allowLongPressDrop) {
         PlaceLongPressDropSurface(
@@ -80,20 +85,27 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
         )
     }
 
-    current.candidates.forEach { candidate ->
+    // Saved pins draw over the pale candidates, so they win where the two overlap.
+    current.candidates.forEachIndexed { index, candidate ->
         MapPlacePinMarker(
             pin = candidate,
             alpha = CANDIDATE_PIN_ALPHA,
             testTag = OpenHikesTestTags.HIKE_PLACE_CANDIDATE_PIN,
+            targets = pinTargets,
+            stackIndex = index,
+            usablePadding = usablePadding,
             onClick = { currentHandlerProvider()?.onTapCandidatePin(candidate.id) }
         )
     }
 
-    current.pins.forEach { pin ->
+    current.pins.forEachIndexed { index, pin ->
         MapPlacePinMarker(
             pin = pin,
             alpha = 1f,
             testTag = OpenHikesTestTags.HIKE_PLACE_PIN,
+            targets = pinTargets,
+            stackIndex = current.candidates.size + index,
+            usablePadding = usablePadding,
             onClick = { currentHandlerProvider()?.onTapPlacePin(pin.id) }
         )
     }
@@ -141,21 +153,58 @@ private fun PlaceLongPressDropSurface(
 }
 
 @Composable
-private fun MapOverlayScope.MapPlacePinMarker(pin: MapPlacePin, alpha: Float, testTag: String, onClick: () -> Unit) {
+private fun MapOverlayScope.MapPlacePinMarker(
+    pin: MapPlacePin,
+    alpha: Float,
+    testTag: String,
+    targets: MapMarkerTargets,
+    stackIndex: Int,
+    usablePadding: PaddingValues,
+    onClick: () -> Unit
+) {
+    PlacePinTarget(
+        pin = pin,
+        alpha = alpha,
+        testTag = testTag,
+        targets = targets,
+        stackIndex = stackIndex,
+        usablePadding = usablePadding,
+        onClick = onClick,
+        modifier = Modifier.placedAt(
+            position = Position(longitude = pin.coordinate.longitude, latitude = pin.coordinate.latitude),
+            alignment = Alignment.Center
+        )
+    )
+}
+
+/**
+ * A place pin's 48 dp target. It is a button only while all of it shows in the usable map, the map
+ * less [usablePadding], and no pin with a higher [stackIndex] drawn over it overlaps it; otherwise
+ * the place list on the sheet is the way to it. See [MapMarkerTargets].
+ */
+@Composable
+internal fun PlacePinTarget(
+    pin: MapPlacePin,
+    alpha: Float,
+    testTag: String,
+    targets: MapMarkerTargets,
+    stackIndex: Int,
+    usablePadding: PaddingValues,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .placedAt(
-                position = Position(longitude = pin.coordinate.longitude, latitude = pin.coordinate.latitude),
-                alignment = Alignment.Center
-            )
+        modifier = modifier
             .size(PlacePinTouchTargetSize)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = pin.title
-                role = Role.Button
-            }
             .testTag(testTag)
+            .accessibleMapMarker(
+                targets = targets,
+                stackIndex = stackIndex,
+                usablePadding = usablePadding,
+                label = pin.title
+            )
+            .clickable(role = Role.Button, onClick = onClick)
     ) {
         Surface(
             color = pin.symbol.tintColor().copy(alpha = alpha),

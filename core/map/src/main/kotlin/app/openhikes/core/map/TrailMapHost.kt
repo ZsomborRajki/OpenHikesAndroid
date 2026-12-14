@@ -16,7 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
  * side panel, the peeking sheet. [cameraFocusPadding] is extra room that only camera moves framing
  * something keep clear, such as a bottom sheet raised above its peek height. Camera commands and
  * following the hiker apply it with each move instead of to the viewport, so raising or lowering
- * the sheet never shifts a map the hiker is just browsing.
+ * the sheet never shifts a map the hiker is just browsing. Place pins count both as covered map:
+ * a pin offers itself to accessibility services only while its whole target shows clear of them.
  */
 @Composable
 fun TrailMapHost(
