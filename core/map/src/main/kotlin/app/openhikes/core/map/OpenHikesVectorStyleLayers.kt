@@ -155,7 +155,8 @@ private object OpenHikesWayKinds {
  * Native MapLibre Compose vector style rendering OpenHikes's Protomaps schema 4 basemap,
  * generation 2 hiking extras, optional on-device Copernicus DEM shaded relief & contour lines
  * (placed strictly above ground fills and beneath water, roads, buildings, paths, and POIs), and
- * offline-capable POI symbols directly from local `.pmtiles` or `tiles.openhikes.app`.
+ * offline-capable POI symbols directly from local `.pmtiles` or `tiles.openhikes.app`, with the
+ * [hikingRoutes] layer, when given, between the paths and the POIs.
  */
 @Composable
 @MaplibreComposable
@@ -167,9 +168,7 @@ internal fun OpenHikesVectorBaseLayers(
     extrasProvider: VectorTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
-    belowPois:
-    @Composable @MaplibreComposable
-    () -> Unit = {}
+    hikingRoutes: HikingRoutesTileProvider? = null
 ) {
     val palette = openHikesVectorPaletteFor(paletteId)
 
@@ -209,7 +208,9 @@ internal fun OpenHikesVectorBaseLayers(
         }
         OpenHikesWaterAndRoadLayers(source = basemapSource, palette = palette)
         OpenHikesExtrasWayLayers(source = extrasSource, palette = palette)
-        belowPois()
+        // The hiking routes go over the paths and under the points of interest, so a hut or a
+        // spring is never hidden by a route's sign.
+        hikingRoutes?.let { HikingRoutesLayers(provider = it) }
         OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
         OpenHikesPoiLayers(source = extrasSource, idPrefix = "openhikes-extras-pois", palette = palette)
     }

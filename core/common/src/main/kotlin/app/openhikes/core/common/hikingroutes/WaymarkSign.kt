@@ -26,7 +26,10 @@ data class WaymarkSign(val network: RouteNetwork, val reference: String) {
          */
         const val MAXIMUM_SIGN_CHARACTERS = 8
 
-        /** The sign a route's tags make, or `null` for a route with no number and no name, or a number too long to draw whole. */
+        /**
+         * The sign a route's tags make, or `null` for a route with no number and no name, or a
+         * number too long to draw whole.
+         */
         fun from(tags: Map<String, String>): WaymarkSign? {
             val text = reference(tags)?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS } ?: return null
             val network = maxOf(RouteNetwork.fromTag(tags[NETWORK_TAG]), RouteNetwork.LOCAL)
@@ -39,9 +42,12 @@ data class WaymarkSign(val network: RouteNetwork, val reference: String) {
          * the start of a name with fewer than two of those, cut to [MAXIMUM_REFERENCE_LENGTH].
          */
         fun reference(tags: Map<String, String>): String? {
-            val ref = tags[REF_TAG]?.filterNot { it.isWhitespace() }
-            if (!ref.isNullOrEmpty()) return ref
-            val name = tags[NAME_TAG]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val ref = tags[REF_TAG]?.filterNot { it.isWhitespace() }?.takeIf { it.isNotEmpty() }
+            val name = tags[NAME_TAG]?.trim()?.takeIf { it.isNotEmpty() }
+            return ref ?: name?.let(::nameReference)
+        }
+
+        private fun nameReference(name: String): String? {
             if (characterCount(name) <= MAXIMUM_REFERENCE_LENGTH) return name
             val initials = name.filter { it.isUpperCase() || it.isDigit() }
             val stem = if (initials.length > 1) initials else name.filterNot { it.isWhitespace() }

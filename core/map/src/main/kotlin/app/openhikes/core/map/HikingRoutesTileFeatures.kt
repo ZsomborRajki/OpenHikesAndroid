@@ -111,7 +111,7 @@ internal object HikingRoutesTileFeatures {
         /** The stretches of [line], moved by [shift] degrees, whose steps reach the tile. */
         fun pieces(line: DrawnRouteSquare.Line, shift: Double): List<List<Position>> {
             val pieces = ArrayList<List<Position>>()
-            var piece = ArrayList<Position>()
+            val piece = ArrayList<Position>()
             var keptX = Double.NaN
             var keptY = Double.NaN
             var previousX = unitX(line, 0, shift)
@@ -137,7 +137,6 @@ internal object HikingRoutesTileFeatures {
                     }
                 } else if (piece.isNotEmpty()) {
                     piece.close(line, index - 1, shift)?.let(pieces::add)
-                    piece = ArrayList()
                 }
                 previousX = x
                 previousY = y
@@ -146,8 +145,11 @@ internal object HikingRoutesTileFeatures {
             return pieces
         }
 
-        /** The piece ending at [lastIndex], which it always reaches so joined lines still meet; `null` for none. */
-        private fun ArrayList<Position>.close(
+        /**
+         * The piece ending at [lastIndex], which it always reaches so joined lines still meet, or
+         * `null` for none; this list is emptied for the next piece.
+         */
+        private fun MutableList<Position>.close(
             line: DrawnRouteSquare.Line,
             lastIndex: Int,
             shift: Double
@@ -155,7 +157,9 @@ internal object HikingRoutesTileFeatures {
             if (isEmpty()) return null
             val last = position(line, lastIndex, shift)
             if (last() != last) add(last)
-            return takeIf { it.size > 1 }
+            val closed = if (size > 1) toList() else null
+            clear()
+            return closed
         }
 
         private fun unitX(line: DrawnRouteSquare.Line, index: Int, shift: Double): Double =

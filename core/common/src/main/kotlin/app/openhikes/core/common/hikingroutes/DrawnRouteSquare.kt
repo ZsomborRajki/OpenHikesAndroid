@@ -52,7 +52,10 @@ class DrawnRouteSquare private constructor(
     }
 
     companion object {
-        /** How many signs of the regional routes and up one line carries, and how many of its local ones': Waymarked Trails' five of each. */
+        /**
+         * How many signs of the regional routes and up one line carries, and how many of its
+         * local ones': Waymarked Trails' five of each.
+         */
         const val MAXIMUM_SIGNS_PER_LINE = 5
 
         val EMPTY = DrawnRouteSquare(lines = emptyList(), signs = emptyList(), pointCount = 0)
@@ -87,41 +90,7 @@ class DrawnRouteSquare private constructor(
          * A line grows at its start as often as at its end, because ways come in OpenStreetMap's
          * order rather than the walking order.
          */
-        fun joined(runs: List<List<RouteSquareFile.Point>>): List<List<RouteSquareFile.Point>> {
-            val touching = HashMap<RouteSquareFile.Point, MutableList<Int>>()
-            runs.forEachIndexed { index, run ->
-                if (run.isNotEmpty()) {
-                    touching.getOrPut(run.first()) { ArrayList(2) }.add(index)
-                    touching.getOrPut(run.last()) { ArrayList(2) }.add(index)
-                }
-            }
-            val used = BooleanArray(runs.size)
-
-            fun take(end: RouteSquareFile.Point): List<RouteSquareFile.Point> {
-                val index = touching[end]?.firstOrNull { !used[it] } ?: return emptyList()
-                used[index] = true
-                return if (runs[index].first() == end) runs[index] else runs[index].asReversed()
-            }
-
-            val joined = ArrayList<List<RouteSquareFile.Point>>()
-            for (start in runs.indices) {
-                if (used[start] || runs[start].isEmpty()) continue
-                used[start] = true
-                val line = ArrayDeque(runs[start])
-                while (true) {
-                    val next = take(line.last())
-                    if (next.isEmpty()) break
-                    for (index in 1 until next.size) line.addLast(next[index])
-                }
-                while (true) {
-                    val previous = take(line.first())
-                    if (previous.isEmpty()) break
-                    for (index in 1 until previous.size) line.addFirst(previous[index])
-                }
-                joined.add(line.toList())
-            }
-            return joined
-        }
+        fun joined(runs: List<List<RouteSquareFile.Point>>): List<List<RouteSquareFile.Point>> = RunJoiner(runs).join()
 
         private fun line(
             run: List<RouteSquareFile.Point>,
@@ -190,5 +159,47 @@ private class RouteSigns(routes: List<RouteSquareFile.Route>) {
 
     private companion object {
         const val NETWORK_TAG = "network"
+    }
+}
+
+/** Joins one group's runs end to end, each run used once. See [DrawnRouteSquare.joined]. */
+private class RunJoiner(private val runs: List<List<RouteSquareFile.Point>>) {
+    private val touching = HashMap<RouteSquareFile.Point, MutableList<Int>>()
+    private val used = BooleanArray(runs.size)
+
+    init {
+        runs.forEachIndexed { index, run ->
+            if (run.isNotEmpty()) {
+                touching.getOrPut(run.first()) { ArrayList(2) }.add(index)
+                touching.getOrPut(run.last()) { ArrayList(2) }.add(index)
+            }
+        }
+    }
+
+    fun join(): List<List<RouteSquareFile.Point>> = runs.indices
+        .filter { runs[it].isNotEmpty() }
+        .mapNotNull { start -> if (used[start]) null else lineFrom(start) }
+
+    private fun lineFrom(start: Int): List<RouteSquareFile.Point> {
+        used[start] = true
+        val line = ArrayDeque(runs[start])
+        var next = take(line.last())
+        while (next.isNotEmpty()) {
+            for (index in 1 until next.size) line.addLast(next[index])
+            next = take(line.last())
+        }
+        var previous = take(line.first())
+        while (previous.isNotEmpty()) {
+            for (index in 1 until previous.size) line.addFirst(previous[index])
+            previous = take(line.first())
+        }
+        return line.toList()
+    }
+
+    /** The unused run touching [end], turned to start there, or none. */
+    private fun take(end: RouteSquareFile.Point): List<RouteSquareFile.Point> {
+        val index = touching[end]?.firstOrNull { !used[it] } ?: return emptyList()
+        used[index] = true
+        return if (runs[index].first() == end) runs[index] else runs[index].asReversed()
     }
 }

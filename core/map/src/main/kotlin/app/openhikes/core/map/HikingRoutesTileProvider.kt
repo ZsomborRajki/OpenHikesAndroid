@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import androidx.compose.ui.graphics.asImageBitmap
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.model.RouteSquare
 import app.openhikes.core.model.TileAddress
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
+import org.maplibre.compose.map.MissingImageResolver
+import org.maplibre.compose.map.ResolvedStyleImage
 import org.maplibre.compose.sources.GeometryTileProvider
 import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.spatialk.geojson.FeatureCollection
@@ -59,6 +62,19 @@ internal class HikingRoutesTileProvider @Inject constructor(
             is HikingRouteSquaresAnswer.Squares -> {
                 retries.markComplete(address)
                 withContext(defaultDispatcher) { HikingRoutesTileFeatures.build(address, answer.squares) }
+            }
+        }
+    }
+
+    /**
+     * Draws each row of signs MapLibre asks the layer for by image id ([HikingRouteSignRow]) at
+     * [density] pixels a dp, off the main thread; any other missing image is not the layer's.
+     */
+    fun signImageResolver(density: Float): MissingImageResolver {
+        val renderer = HikingRouteSignRenderer(density)
+        return MissingImageResolver { request ->
+            HikingRouteSignRow.fromImageId(request.id)?.let { row ->
+                withContext(defaultDispatcher) { ResolvedStyleImage.fromBitmap(renderer.render(row).asImageBitmap()) }
             }
         }
     }

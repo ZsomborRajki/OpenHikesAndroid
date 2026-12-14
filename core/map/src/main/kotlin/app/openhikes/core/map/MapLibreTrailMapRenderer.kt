@@ -19,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
@@ -34,7 +33,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -113,6 +111,7 @@ internal fun resolveMapStylePlan(
  * Production [TrailMapRenderer] backed by MapLibre Compose.
  */
 @Singleton
+@Suppress("LongParameterList")
 internal class MapLibreTrailMapRenderer @Inject constructor(
     private val mapNetworkPolicy: MapNetworkPolicy,
     private val basemapTileProvider: OpenHikesBasemapTileProvider,
@@ -122,7 +121,6 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val mapProviderKeys: MapProviderKeys,
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -185,7 +183,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             hikerPositionState = hikerPositionState,
             initialCameraState = cameraState
         )
-        HikingRouteSignImagesEffect(mapState = mapState, defaultDispatcher = defaultDispatcher)
+        HikingRouteSignImagesEffect(mapState = mapState, provider = hikingRoutesTileProvider)
 
         BindTrailMapEffects(
             mapState = mapState,
@@ -363,11 +361,7 @@ private fun rememberTrailMapState(
             extrasProvider = extrasProvider,
             contourTileProviderFactory = contourTileProviderFactory,
             sourceSpec = sourceSpec,
-            belowPois = {
-                // On the OpenHikes maps the routes go over the paths and under the points of
-                // interest, so a hut or a spring is never hidden by a route's sign.
-                if (stylePlan.showsHikingRoutes) HikingRoutesLayers(provider = hikingRoutesTileProvider)
-            }
+            hikingRoutes = hikingRoutesTileProvider.takeIf { stylePlan.showsHikingRoutes }
         )
     }
     stylePlan.baseRasterTileUrl?.let { rasterTileUrl ->

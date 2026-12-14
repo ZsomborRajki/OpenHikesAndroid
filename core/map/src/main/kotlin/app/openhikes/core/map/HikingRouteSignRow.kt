@@ -26,16 +26,21 @@ internal data class HikingRouteSignRow(val signs: List<WaymarkSign>) {
 
         /** The row [imageId] names, or `null` for an id that is not one of the layer's. */
         fun fromImageId(imageId: String): HikingRouteSignRow? {
-            if (!imageId.startsWith(PREFIX)) return null
-            val entries = imageId.removePrefix(PREFIX).split(SEPARATOR)
-            if (entries.size > MAXIMUM_SIGNS) return null
-            val signs = entries.map { entry ->
-                val network = entry.firstOrNull()?.digitToIntOrNull()?.let(RouteNetwork::fromRank)
-                val reference = runCatching { URLDecoder.decode(entry.drop(1), Charsets.UTF_8) }.getOrNull()
-                if (network == null || reference.isNullOrEmpty() || network == RouteNetwork.OTHER) return null
-                WaymarkSign(network = network, reference = reference)
-            }
-            return HikingRouteSignRow(signs)
+            val entries = imageId.takeIf { it.startsWith(PREFIX) }
+                ?.removePrefix(PREFIX)
+                ?.split(SEPARATOR)
+                ?.takeIf { it.size <= MAXIMUM_SIGNS }
+            val signs = entries?.map(::sign)
+            return signs?.takeIf { it.all { sign -> sign != null } }?.let { HikingRouteSignRow(it.filterNotNull()) }
+        }
+
+        private fun sign(entry: String): WaymarkSign? {
+            val network = entry.firstOrNull()?.digitToIntOrNull()
+                ?.let(RouteNetwork::fromRank)
+                ?.takeIf { it != RouteNetwork.OTHER }
+            val reference = runCatching { URLDecoder.decode(entry.drop(1), Charsets.UTF_8) }.getOrNull()
+                ?.takeIf { it.isNotEmpty() }
+            return if (network != null && reference != null) WaymarkSign(network, reference) else null
         }
     }
 }

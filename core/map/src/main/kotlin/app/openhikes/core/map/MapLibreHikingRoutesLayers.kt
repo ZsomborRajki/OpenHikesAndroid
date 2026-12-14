@@ -5,11 +5,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.withContext
 import org.maplibre.compose.expressions.dsl.asString
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
@@ -25,9 +22,6 @@ import org.maplibre.compose.layers.LineLayer
 import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.LocalMapState
 import org.maplibre.compose.map.MapState
-import org.maplibre.compose.map.MissingImageRequest
-import org.maplibre.compose.map.MissingImageResolver
-import org.maplibre.compose.map.ResolvedStyleImage
 import org.maplibre.compose.sources.CustomGeometrySource
 import org.maplibre.compose.sources.CustomGeometrySourceOptions
 import org.maplibre.compose.sources.TileCoordinate
@@ -95,19 +89,9 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider) {
  * the main thread. Installed once a map exists, before any tile of the layer can be drawn.
  */
 @Composable
-internal fun HikingRouteSignImagesEffect(mapState: MapState, defaultDispatcher: CoroutineDispatcher) {
+internal fun HikingRouteSignImagesEffect(mapState: MapState, provider: HikingRoutesTileProvider) {
     val density = LocalDensity.current.density
-    val resolver = remember(density, defaultDispatcher) {
-        val renderer = HikingRouteSignRenderer(density)
-        object : MissingImageResolver {
-            override suspend fun resolve(request: MissingImageRequest): ResolvedStyleImage? {
-                val row = HikingRouteSignRow.fromImageId(request.id) ?: return null
-                return withContext(defaultDispatcher) {
-                    ResolvedStyleImage.fromBitmap(renderer.render(row).asImageBitmap())
-                }
-            }
-        }
-    }
+    val resolver = remember(density, provider) { provider.signImageResolver(density) }
     SideEffect { mapState.missingImageResolver = resolver }
 }
 

@@ -33,6 +33,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * What the hiking-routes layer gets for one tile's squares: every one of them, or none.
@@ -190,22 +191,20 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     }
 
     private fun request(url: String): SquareAnswer = try {
-        httpClient.newCall(Request.Builder().url(url).get().build()).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> response.body.bytes().let {
-                    if (it.isEmpty()) SquareAnswer.Empty else SquareAnswer.Bytes(it)
-                }
-                HTTP_NO_CONTENT, HTTP_NOT_FOUND -> SquareAnswer.Empty
-                HTTP_GONE -> SquareAnswer.Retired
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
-                    holdForRateLimit(response.header(RETRY_AFTER_HEADER))
-                    SquareAnswer.Failed
-                }
-                else -> SquareAnswer.Failed
-            }
-        }
+        httpClient.newCall(Request.Builder().url(url).get().build()).execute().use(::answer)
     } catch (_: IOException) {
         SquareAnswer.Failed
+    }
+
+    private fun answer(response: Response): SquareAnswer = when (response.code) {
+        HTTP_OK -> response.body.bytes().let { if (it.isEmpty()) SquareAnswer.Empty else SquareAnswer.Bytes(it) }
+        HTTP_NO_CONTENT, HTTP_NOT_FOUND -> SquareAnswer.Empty
+        HTTP_GONE -> SquareAnswer.Retired
+        RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
+            holdForRateLimit(response.header(RETRY_AFTER_HEADER))
+            SquareAnswer.Failed
+        }
+        else -> SquareAnswer.Failed
     }
 
     private fun holdForRateLimit(retryAfterHeader: String?) {
@@ -218,11 +217,11 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         rateLimitedUntilEpochMillis.accumulateAndGet(now + delay, ::maxOf)
     }
 
-    private fun readStored(name: String): StoredSquare? {
-        val target = storedFile(name)?.takeIf { it.isFile } ?: return null
-        val file = runCatching { RouteSquareFile.decode(target.readBytes()) }.getOrNull() ?: return null
-        val age = clock.nowEpochMillis() - target.lastModified()
-        return StoredSquare(file = file, isStale = age !in 0L..STALE_AFTER_MILLIS)
+    private fun readStored(name: String): StoredSquare? = storedFile(name)?.takeIf { it.isFile }?.let { target ->
+        runCatching { RouteSquareFile.decode(target.readBytes()) }.getOrNull()?.let { file ->
+            val age = clock.nowEpochMillis() - target.lastModified()
+            StoredSquare(file = file, isStale = age !in 0L..STALE_AFTER_MILLIS)
+        }
     }
 
     private fun keep(name: String, bytes: ByteArray) {

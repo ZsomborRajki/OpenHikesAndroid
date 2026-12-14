@@ -4,17 +4,21 @@ import kotlin.math.floor
 
 /**
  * The kind of network a hiking route is waymarked as (OpenStreetMap's `network` tag on a
- * `route=hiking` relation), ordered from least to most important by [rank].
+ * `route=hiking` relation), declared from least to most important.
  *
- * The wire value of a line's network in an `OHRS` route square is [rank].
+ * The wire value of a line's network in an `OHRS` route square is its [rank], its place in that
+ * order: a storage contract shared with the iOS app and the build tool.
  */
-enum class RouteNetwork(val rank: Int) {
+enum class RouteNetwork {
     /** No `network` tag, or one OpenStreetMap's hiking scheme does not have. */
-    OTHER(0),
-    LOCAL(1),
-    REGIONAL(2),
-    NATIONAL(3),
-    INTERNATIONAL(4);
+    OTHER,
+    LOCAL,
+    REGIONAL,
+    NATIONAL,
+    INTERNATIONAL;
+
+    val rank: Int
+        get() = ordinal
 
     companion object {
         fun fromTag(tag: String?): RouteNetwork = when (tag) {
@@ -148,17 +152,17 @@ object RouteSquareGrid {
 
     /** The square [name] is for, or `null` for a name that is not one of this generation's squares. */
     fun squareNamed(name: String): RouteSquare? {
-        val parts = name.split('_')
-        if (parts.size != NAME_PARTS || parts[0] != NAME_PREFIX) return null
-        val level = RouteSquareLevel.entries.firstOrNull { it.nameToken == parts[1] } ?: return null
-        val row = parts[2].toIntOrNull()?.takeIf { it in 0 until level.rowCount }
-        val column = parts[3].toIntOrNull()?.takeIf { it in 0 until level.columnCount }
-        return if (row != null && column != null && "$row" == parts[2] && "$column" == parts[3]) {
-            RouteSquare(level, row, column)
-        } else {
-            null
-        }
+        val parts = name.split('_').takeIf { it.size == NAME_PARTS && it.first() == NAME_PREFIX } ?: return null
+        val (token, rowText, columnText) = parts.drop(1)
+        val level = RouteSquareLevel.entries.firstOrNull { it.nameToken == token }
+        val row = level?.let { index(rowText, it.rowCount) }
+        val column = level?.let { index(columnText, it.columnCount) }
+        return if (level != null && row != null && column != null) RouteSquare(level, row, column) else null
     }
+
+    /** The number [text] spells, written as this grid writes it, when it is below [count]. */
+    private fun index(text: String, count: Int): Int? =
+        text.toIntOrNull()?.takeIf { it in 0 until count && "$it" == text }
 
     private fun rowOf(level: RouteSquareLevel, latitude: Double): Int =
         floor((latitude + QUARTER_TURN_DEGREES) / level.squareDegrees).toInt().coerceIn(0, level.rowCount - 1)

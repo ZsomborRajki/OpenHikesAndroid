@@ -193,7 +193,7 @@ class DrawnRouteSquareTest {
         val c = point(47_502_000, 12_902_000)
         val d = point(47_503_000, 12_903_000)
 
-        /** A file of four routes (international, regional, local and untagged) and [lines], each along the routes it names. */
+        /** Four routes (international, regional, local and untagged) and [lines], each along the routes it names. */
         fun square(vararg lines: Pair<List<Int>, List<RouteSquareFile.Point>>) = RouteSquareFile(
             coordinateScale = 1_000_000,
             routes = listOf(
