@@ -1,3 +1,4 @@
+import com.android.build.api.variant.ResValue
 import java.util.Properties
 
 plugins {
@@ -30,6 +31,7 @@ android {
 
     buildFeatures {
         buildConfig = true
+        resValues = true
     }
 
     defaultConfig {
@@ -60,6 +62,16 @@ android {
                 "proguard-rules.pro"
             )
         }
+    }
+}
+
+// Static launcher shortcuts name their target package, which differs between debug and release.
+androidComponents {
+    onVariants { variant ->
+        variant.resValues.put(
+            variant.makeResValueKey("string", "shortcut_target_package"),
+            variant.applicationId.map { ResValue(it, "Package the static launcher shortcuts open") }
+        )
     }
 }
 

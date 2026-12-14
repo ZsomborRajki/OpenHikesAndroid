@@ -41,26 +41,54 @@ enum class TrailWidgetMetricKind {
 data class TrailWidgetMetricCandidate(val kind: TrailWidgetMetricKind, val rawValue: Double)
 
 /**
- * Public navigation URI contract shared between home screen widgets and `MainActivity`.
+ * Public `openhikes://` URI contract that exported `MainActivity` accepts from anyone: home screen
+ * widgets, launcher hike shortcuts, and the Assistant capabilities in `shortcuts.xml`.
  *
  * Intentionally limited to read-only navigation targets (`openhikes://hike/<id>` and
- * `openhikes://recording`) so exported `MainActivity` deep links can never trigger recording
- * start/stop mutations from untrusted callers.
+ * `openhikes://recording`) and to questions put on screen (`openhikes://recording/ask-start` and
+ * `openhikes://recording/ask-stop`), so an untrusted caller can never start, stop, or discard a
+ * recording: every change waits for the hiker's own tap. Commands that act go through the
+ * non-exported Quick Settings trampoline instead.
  */
 object TrailWidgetDeepLink {
     const val SCHEME = "openhikes"
     private const val HIKE_HOST = "hike"
     private const val RECORDING_HOST = "recording"
+    private const val ASK_START_PATH = "/ask-start"
+    private const val ASK_STOP_PATH = "/ask-stop"
 
     sealed interface Destination {
         data class Hike(val hikeId: HikeId) : Destination
 
         data object Recording : Destination
+
+        /**
+         * Shows where a Start would begin: the question about ending a followed trail, or the
+         * recording screen with its own Start button. Never starts anything by itself.
+         */
+        data object AskToStartRecording : Destination
+
+        /**
+         * Opens the recording screen with Stop's question up when the recorder has one to ask.
+         * Never ends or discards a recording by itself.
+         */
+        data object AskToStopRecording : Destination
     }
 
     fun hikeUri(hikeId: HikeId): String = "$SCHEME://$HIKE_HOST/${hikeId.value}"
 
     fun recordingUri(): String = "$SCHEME://$RECORDING_HOST"
+
+    fun askToStartRecordingUri(): String = "$SCHEME://$RECORDING_HOST$ASK_START_PATH"
+
+    fun askToStopRecordingUri(): String = "$SCHEME://$RECORDING_HOST$ASK_STOP_PATH"
+
+    fun uriFor(destination: Destination): String = when (destination) {
+        is Destination.Hike -> hikeUri(destination.hikeId)
+        Destination.Recording -> recordingUri()
+        Destination.AskToStartRecording -> askToStartRecordingUri()
+        Destination.AskToStopRecording -> askToStopRecordingUri()
+    }
 
     fun parse(uriString: String?): Destination? {
         val prefix = "$SCHEME://"
@@ -77,6 +105,8 @@ object TrailWidgetDeepLink {
             }
             RECORDING_HOST -> when (path) {
                 "", "/" -> Destination.Recording
+                ASK_START_PATH -> Destination.AskToStartRecording
+                ASK_STOP_PATH -> Destination.AskToStopRecording
                 else -> null
             }
             else -> null

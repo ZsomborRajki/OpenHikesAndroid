@@ -33,6 +33,12 @@
     <string name="map_drop_pin_action">Drop pin at map center</string>
     <string name="action_record_hike">Record hike</string>
     <string name="action_make_trail">Make a trail</string>
+    <string name="shortcut_record_hike_short">Record hike</string>
+    <string name="shortcut_record_hike_long">Record a hike</string>
+    <string name="shortcut_make_trail_short">Make a trail</string>
+    <string name="shortcut_make_trail_long">Make a trail</string>
+    <string name="shortcut_hike_fallback_label">Hike</string>
+    <string name="shortcut_hike_deleted">This hike was deleted</string>
     <string name="photo_alert_permission_title">Camera Access Needed</string>
     <string name="photo_alert_permission_message">Allow camera access in system settings to take photos along your hike.</string>
     <string name="photo_alert_camera_failed_title">Couldn’t Save Photo</string>

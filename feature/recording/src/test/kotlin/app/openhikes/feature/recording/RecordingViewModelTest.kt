@@ -182,6 +182,65 @@ class RecordingViewModelTest {
     }
 
     @Test
+    fun stopQuestionFromAnExportedLinkAsksButNeverEndsARecordingByItself() = runTest {
+        val controller = FakeRecordingController()
+        val entryCoordinator = RecordingEntryCoordinator()
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = entryCoordinator,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            viewModel.onAction(RecordingAction.Start)
+            advanceUntilIdle()
+            val sessionId = checkNotNull(controller.state.value.sessionId)
+
+            // Nothing walked and nothing kept: the screen's own Stop would end it, the link must not.
+            entryCoordinator.requestStopQuestion()
+            advanceUntilIdle()
+            val untouched = expectMostRecentItem()
+            assertThat(entryCoordinator.pendingStopQuestion.value).isFalse()
+            assertThat(untouched.stopDialogStep).isNull()
+            assertThat(untouched.discardCompleted).isFalse()
+            assertThat(controller.discardCount).isEqualTo(0)
+            assertThat(controller.state.value.sessionId).isEqualTo(sessionId)
+
+            // Photos or places make the question the discard confirmation, left for the hiker.
+            controller.holdsKeepsakesForStop = true
+            entryCoordinator.requestStopQuestion()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+            viewModel.onAction(RecordingAction.DismissStopDialog)
+            controller.holdsKeepsakesForStop = false
+
+            // A walked line makes it the save question.
+            controller.emitStats(RecordingStatsSnapshot(distanceMeters = 120.0, pointCount = 2))
+            controller.emitTrace(
+                RecordingTraceSnapshot(
+                    hikeId = HikeId(sessionId),
+                    points = listOf(RouteCoordinate(47.71842, 12.83177), RouteCoordinate(47.71920, 12.83090))
+                )
+            )
+            entryCoordinator.requestStopQuestion()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.ASK_NAME)
+            assertThat(controller.stopCount).isEqualTo(0)
+            assertThat(controller.state.value.sessionId).isEqualTo(sessionId)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun reopenedViewModelObservesConfirmedStopCompletingAfterBackNavigation() = runTest {
         val gate = CompletableDeferred<Unit>()
         val controller = FakeRecordingController(externalScope = backgroundScope).apply {

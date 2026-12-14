@@ -239,6 +239,7 @@ internal data class ShellExternalNavRequests(
     val openRecordingRequestCount: Int = 0,
     val openWalkHikeRequest: Pair<Int, HikeId>? = null,
     val openWalkConflictRequestCount: Int = 0,
+    val openTrailMakerRequestCount: Int = 0,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
@@ -289,6 +290,7 @@ internal fun rememberShellNavigationHost(
         onRequestEndWalkForRecording = onRequestEndWalkForRecording,
         onClearSearch = onClearSearch
     )
+    OpenTrailMakerOnRequest(externalRequests.openTrailMakerRequestCount, actions.onOpenTrailMaker)
     CoordinateShellNavigation(
         controllers = controllers,
         showAttributionDialog = showAttributionDialog,

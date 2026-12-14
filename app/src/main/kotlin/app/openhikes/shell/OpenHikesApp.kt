@@ -166,6 +166,7 @@ fun OpenHikesApp(
     openRecordingRequestCount: Int = 0,
     openWalkHikeRequest: Pair<Int, HikeId>? = null,
     openWalkConflictRequestCount: Int = 0,
+    openTrailMakerRequestCount: Int = 0,
     onRequestAutoStartRecording: () -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
@@ -214,6 +215,7 @@ fun OpenHikesApp(
             openRecordingRequestCount,
             openWalkHikeRequest,
             openWalkConflictRequestCount,
+            openTrailMakerRequestCount,
             state,
             shellViewModel
         ),
@@ -446,12 +448,14 @@ private fun createExternalNavRequests(
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
     openWalkConflictRequestCount: Int,
+    openTrailMakerRequestCount: Int,
     state: CollectedShellAppState,
     shellViewModel: MapShellViewModel
 ): ShellExternalNavRequests = ShellExternalNavRequests(
     openRecordingRequestCount = openRecordingRequestCount,
     openWalkHikeRequest = openWalkHikeRequest,
     openWalkConflictRequestCount = openWalkConflictRequestCount,
+    openTrailMakerRequestCount = openTrailMakerRequestCount,
     openLibraryLineHikeRequest = state.openLibraryLineHikeRequest,
     communityMapNavigationEvent = state.communityMapNavigationEvent,
     activityEndingEvent = state.activityEndingEvent,

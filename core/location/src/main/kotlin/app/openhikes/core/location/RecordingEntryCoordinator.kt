@@ -8,15 +8,23 @@ import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Coordinates one-shot entry actions when entering the recording screen from map controls,
- * home screen widgets, or the Quick Settings tile.
+ * home screen widgets, launcher shortcuts, Assistant links, or the Quick Settings tile.
+ *
+ * Two kinds of Stop arrive here. [requestStopPrompt] comes from a trusted surface (the Quick
+ * Settings tile) and behaves exactly like the screen's own Stop button, ending a recording with
+ * nothing in it at once. [requestStopQuestion] comes from an exported `openhikes://` link that any
+ * app can send, so it only ever puts Stop's question on screen: a recording with nothing to ask
+ * about is left running for the hiker to stop by hand.
  */
 @Singleton
 class RecordingEntryCoordinator @Inject constructor() {
     private val pendingAutoStartState = MutableStateFlow(false)
     private val pendingStopPromptState = MutableStateFlow(false)
+    private val pendingStopQuestionState = MutableStateFlow(false)
 
     val pendingAutoStart: StateFlow<Boolean> = pendingAutoStartState.asStateFlow()
     val pendingStopPrompt: StateFlow<Boolean> = pendingStopPromptState.asStateFlow()
+    val pendingStopQuestion: StateFlow<Boolean> = pendingStopQuestionState.asStateFlow()
 
     fun requestAutoStart() {
         pendingAutoStartState.value = true
@@ -38,6 +46,18 @@ class RecordingEntryCoordinator @Inject constructor() {
         val current = pendingStopPromptState.value
         if (current) {
             pendingStopPromptState.value = false
+        }
+        return current
+    }
+
+    fun requestStopQuestion() {
+        pendingStopQuestionState.value = true
+    }
+
+    fun consumeStopQuestion(): Boolean {
+        val current = pendingStopQuestionState.value
+        if (current) {
+            pendingStopQuestionState.value = false
         }
         return current
     }

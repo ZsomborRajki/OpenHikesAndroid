@@ -302,6 +302,24 @@ decision diverges them:
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.
+- **Launcher shortcuts & Assistant links:** The static shortcuts in
+  `res/xml/shortcuts.xml` (*Record a hike*, *Make a trail*) target the
+  non-exported `QuickSettingsCommandActivity` trampoline with
+  `QuickSettingsCommand` wire values. A launcher starts a shortcut as OpenHikes
+  itself, so it can reach the trampoline where no other app can, and the
+  trampoline’s empty task affinity keeps a static shortcut’s
+  `FLAG_ACTIVITY_CLEAR_TASK` from clearing the hiker’s screens.
+  `foregroundStartHandoff()` settles recovery, shows a recording under way,
+  and asks before ending a followed trail. The Assistant’s start and stop
+  exercise capabilities use `openhikes://recording/ask-start` and
+  `openhikes://recording/ask-stop`, which open the recording screen with the
+  question up; pause and resume use `openhikes://recording`. Their targets are
+  `url-template`s, so they need no package name; the static shortcuts name
+  theirs through the per-variant `shortcut_target_package` res value.
+  `RecentHikeShortcutPublisher` keeps the two most recently opened hikes as
+  dynamic shortcuts over `openhikes://hike/<id>`, follows renames, and
+  disables pins of deleted hikes. It uses only `androidx.core`, so shortcuts
+  never leave the device.
 
 ---
 

@@ -183,6 +183,17 @@ class TrailWidgetPolicyTest {
             .isEqualTo(TrailWidgetDeepLink.Destination.Hike(hikeId))
         assertThat(TrailWidgetDeepLink.parse(TrailWidgetDeepLink.recordingUri()))
             .isEqualTo(TrailWidgetDeepLink.Destination.Recording)
+        assertThat(TrailWidgetDeepLink.askToStartRecordingUri()).isEqualTo("openhikes://recording/ask-start")
+        assertThat(TrailWidgetDeepLink.askToStopRecordingUri()).isEqualTo("openhikes://recording/ask-stop")
+        val destinations = listOf(
+            TrailWidgetDeepLink.Destination.Hike(hikeId),
+            TrailWidgetDeepLink.Destination.Recording,
+            TrailWidgetDeepLink.Destination.AskToStartRecording,
+            TrailWidgetDeepLink.Destination.AskToStopRecording
+        )
+        for (destination in destinations) {
+            assertThat(TrailWidgetDeepLink.parse(TrailWidgetDeepLink.uriFor(destination))).isEqualTo(destination)
+        }
         assertThat(TrailWidgetDeepLink.parse("openhikes://recording/start")).isNull()
         assertThat(TrailWidgetDeepLink.parse("openhikes://recording/stop")).isNull()
         assertThat(TrailWidgetDeepLink.parse("https://openhikes.app/hike/42")).isNull()

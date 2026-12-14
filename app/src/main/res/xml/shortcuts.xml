@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Launcher shortcuts and Assistant capabilities.
+
+    The static shortcuts act, so they target the non-exported QuickSettingsCommandActivity
+    trampoline: a launcher starts a shortcut as OpenHikes itself, and no other app can reach it.
+    Their command extras are QuickSettingsCommand wire values. Recently opened hikes are added at
+    run time by RecentHikeShortcutPublisher.
+
+    The Assistant capabilities can be invoked by anyone, so they only use the read-only
+    openhikes:// links on the exported MainActivity (TrailWidgetDeepLink): Start and Stop put the
+    question on screen and wait for the hiker's tap; Pause and Resume open the recording.
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@drawable/ic_shortcut_record_hike"
+        android:shortcutId="record_hike"
+        android:shortcutLongLabel="@string/shortcut_record_hike_long"
+        android:shortcutShortLabel="@string/shortcut_record_hike_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.openhikes.quicksettings.QuickSettingsCommandActivity"
+            android:targetPackage="@string/shortcut_target_package">
+            <extra
+                android:name="app.openhikes.quicksettings.extra.COMMAND"
+                android:value="start_recording" />
+        </intent>
+    </shortcut>
+
+    <shortcut
+        android:icon="@drawable/ic_shortcut_make_trail"
+        android:shortcutId="make_trail"
+        android:shortcutLongLabel="@string/shortcut_make_trail_long"
+        android:shortcutShortLabel="@string/shortcut_make_trail_short">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="app.openhikes.quicksettings.QuickSettingsCommandActivity"
+            android:targetPackage="@string/shortcut_target_package">
+            <extra
+                android:name="app.openhikes.quicksettings.extra.COMMAND"
+                android:value="open_trail_maker" />
+        </intent>
+    </shortcut>
+
+    <capability android:name="actions.intent.START_EXERCISE">
+        <intent>
+            <url-template android:value="openhikes://recording/ask-start" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.PAUSE_EXERCISE">
+        <intent>
+            <url-template android:value="openhikes://recording" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.RESUME_EXERCISE">
+        <intent>
+            <url-template android:value="openhikes://recording" />
+        </intent>
+    </capability>
+
+    <capability android:name="actions.intent.STOP_EXERCISE">
+        <intent>
+            <url-template android:value="openhikes://recording/ask-stop" />
+        </intent>
+    </capability>
+</shortcuts>

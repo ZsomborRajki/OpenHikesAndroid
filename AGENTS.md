@@ -316,8 +316,8 @@ contracts across every slice:
   grapheme cluster boundaries (never UTF-16 `String.take(128)`, which cuts 4-byte
   emoji in half and can split flags or ZWJ sequences). Apply the exact same rule
   to typed titles and GPX track names, including filename fallbacks.
-- **Recording outranks trail following** on notifications, Live Updates, and
-  widgets.
+- **Recording outranks trail following** on notifications, Live Updates,
+  widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the
   hiker turns *Save Hikes to Health Connect* on, permission is asked for only
   then, and the manifest declares write permissions alone. Only hikes recorded
@@ -330,6 +330,12 @@ contracts across every slice:
   session, `QuickSettingsRecordingCoordinator.stopActiveRecording`), with no
   exported phone component; a phone recording outranks the watch's. Community,
   photos, weather, and offline maps stay off the watch.
+- **Exported links only show or ask:** `openhikes://` links on the exported
+  `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
+  start, stop, or discard a recording by themselves. Commands that act arrive
+  only through the non-exported `QuickSettingsCommandActivity` trampoline
+  (Quick Settings tile, static launcher shortcuts), and every Start lands
+  through `QuickSettingsRecordingCoordinator.foregroundStartHandoff()`.
 - **Map isolation & attribution:** Keep all `org.maplibre.*` usage inside
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider

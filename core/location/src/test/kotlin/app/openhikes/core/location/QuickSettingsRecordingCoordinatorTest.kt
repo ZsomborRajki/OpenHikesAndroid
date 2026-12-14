@@ -11,6 +11,7 @@ import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -203,6 +204,61 @@ class QuickSettingsRecordingCoordinatorTest {
             .isEqualTo(HikeRecordingControlState.PAUSED)
     }
 
+    @Test
+    fun foregroundStartFromIdleSettlesRecoveryAsALaunchDoesAndThenStartsHere() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
+
+        val handoff = coordinator.foregroundStartHandoff()
+
+        assertThat(handoff).isEqualTo(RecordingStartHandoff.START)
+        // In the foreground the interrupted session may resume capturing, as an ordinary launch does.
+        assertThat(recording.recoverCalls).containsExactly(true)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+    }
+
+    @Test
+    fun foregroundStartShowsAnInterruptedRecordingItRestoresInsteadOfStartingAnother() = runTest {
+        val recording = TileRecordingFake().apply {
+            recoverableSession = RecordingSessionState(
+                phase = RecordingPhase.PAUSED,
+                sessionId = "rec-interrupted",
+                sessionStartedAtEpochMillis = 1_750_000_000_000L
+            )
+        }
+        val coordinator = createCoordinator(recording = recording, launchConfig = LaunchConfig())
+
+        val handoff = coordinator.foregroundStartHandoff()
+
+        assertThat(handoff).isEqualTo(RecordingStartHandoff.SHOW_RECORDING)
+        assertThat(recording.state.value.sessionId).isEqualTo("rec-interrupted")
+    }
+
+    @Test
+    fun foregroundStartWhileFollowingATrailAsksBeforeEndingTheWalk() = runTest {
+        val coordinator = createCoordinator(walk = TileWalkFake(followingThumsee()))
+
+        assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.CONFIRM_WALK_END)
+    }
+
+    @Test
+    fun foregroundStartShowsARecordingUnderWayEvenWhileATrailIsFollowed() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording, walk = TileWalkFake(followingThumsee()))
+        recording.start()
+
+        assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.SHOW_RECORDING)
+        assertThat(recording.state.value.sessionId).isEqualTo("rec-1")
+        assertThat(recording.recoverCalls).isEmpty()
+    }
+
+    private fun followingThumsee() = TrailWalkSessionState(
+        walkedHikeId = HikeId("thumsee"),
+        walkedHikeTitle = "Thumsee Loop",
+        phase = TrailWalkPhase.FOLLOWING,
+        walkStartedAtEpochMillis = 1_750_000_000_000L
+    )
+
     @Suppress("TooManyFunctions")
     private class TileRecordingFake : RecordingController {
         private val stateFlow = MutableStateFlow(RecordingSessionState())
@@ -298,7 +354,12 @@ class QuickSettingsRecordingCoordinatorTest {
         }
         override fun dismissFailure() = Unit
         override fun dismissRecoveryNotice() = Unit
-        override suspend fun recoverOpenSession(automaticallyResume: Boolean) = Unit
+        var recoverableSession: RecordingSessionState? = null
+        val recoverCalls = mutableListOf<Boolean>()
+        override suspend fun recoverOpenSession(automaticallyResume: Boolean) {
+            recoverCalls += automaticallyResume
+            recoverableSession?.let { stateFlow.value = it }
+        }
         override suspend fun flushJournal() = Unit
     }
 

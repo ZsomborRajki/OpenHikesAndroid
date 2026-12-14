@@ -14,15 +14,21 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Trusted in-process commands issued exclusively by [HikeRecordingTileService] through the
- * non-exported [QuickSettingsCommandActivity] trampoline so exported deep links on [MainActivity]
- * can never trigger recording start/stop actions from untrusted apps.
+ * Trusted in-process commands issued only by [HikeRecordingTileService] and by the launcher
+ * shortcuts in `res/xml/shortcuts.xml`, through the non-exported [QuickSettingsCommandActivity]
+ * trampoline, so exported deep links on [MainActivity] can never trigger recording start/stop
+ * actions from untrusted apps.
+ *
+ * A launcher starts a shortcut as OpenHikes itself, which is what lets it reach the non-exported
+ * trampoline; no other app can. [START_RECORDING] and [OPEN_TRAIL_MAKER] wire values are therefore
+ * also spelled out in `shortcuts.xml`.
  */
 enum class QuickSettingsCommand(val wireValue: String) {
     START_RECORDING("start_recording"),
     STOP_DISCARD_PROMPT("stop_discard_prompt"),
     OPEN_SAVE_RETRY("open_save_retry"),
-    WALK_END_CONFLICT("walk_end_conflict");
+    WALK_END_CONFLICT("walk_end_conflict"),
+    OPEN_TRAIL_MAKER("open_trail_maker");
 
     companion object {
         fun fromWireValue(value: String?): QuickSettingsCommand? = entries.firstOrNull { it.wireValue == value }
@@ -58,11 +64,15 @@ class QuickSettingsCommandRelay @Inject constructor() {
 }
 
 /**
- * Non-exported trampoline Activity targeted by immutable Quick Settings tile [android.app.PendingIntent]s.
+ * Non-exported trampoline Activity targeted by immutable Quick Settings tile [android.app.PendingIntent]s
+ * and by the static launcher shortcuts.
  *
  * Brings [MainActivity] into the foreground (establishing while-in-use location foreground-service
  * eligibility on Android 16+) and posts the validated [QuickSettingsCommand] into the in-process
  * [QuickSettingsCommandRelay].
+ *
+ * Its empty task affinity matters for the shortcuts: a launcher starts a static shortcut with
+ * `FLAG_ACTIVITY_CLEAR_TASK`, which would otherwise clear the hiker's open screens along with it.
  */
 @AndroidEntryPoint
 class QuickSettingsCommandActivity : ComponentActivity() {

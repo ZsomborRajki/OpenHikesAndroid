@@ -210,6 +210,13 @@ class RecordingViewModel @Inject constructor(
                 }
             }
         }
+        viewModelScope.launch {
+            recordingEntryCoordinator.pendingStopQuestion.collect { requested ->
+                if (requested && recordingEntryCoordinator.consumeStopQuestion()) {
+                    handleStopRequested(endsEmptyRecording = false)
+                }
+            }
+        }
     }
 
     override fun onCleared() {
@@ -399,12 +406,16 @@ class RecordingViewModel @Inject constructor(
         viewModelScope.launch { recordingController.onPermissionResult(grantedFine) }
     }
 
-    private fun handleStopRequested() {
+    /**
+     * Asks the recorder what Stop comes to and puts that question up. [endsEmptyRecording] is off
+     * for a Stop that arrived over an exported link, which may ask but never end a recording itself.
+     */
+    private fun handleStopRequested(endsEmptyRecording: Boolean = true) {
         val expectedSessionId = recordingController.state.value.sessionId ?: return
         viewModelScope.launch {
             val decision = recordingController.settledStopDecision(expectedSessionId) ?: return@launch
             when (decision.step) {
-                RecordingStopStep.END_EMPTY -> handleEmptyStopDecision(decision.sessionId)
+                RecordingStopStep.END_EMPTY -> if (endsEmptyRecording) handleEmptyStopDecision(decision.sessionId)
                 RecordingStopStep.CONFIRM_DISCARD -> showConfirmDiscardDialog(decision.sessionId)
                 RecordingStopStep.ASK_NAME -> showAskNameDialog(decision.sessionId)
             }

@@ -18,12 +18,14 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.HikeReminderController
+import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
@@ -33,6 +35,7 @@ import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
 import app.openhikes.shell.OpenHikesApp
+import app.openhikes.shortcuts.RecentHikeShortcutPublisher
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -79,9 +82,16 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var hikeHealthExport: HikeHealthExport
 
+    @Inject
+    lateinit var recordingCommandCoordinator: QuickSettingsRecordingCoordinator
+
+    @Inject
+    lateinit var recentHikeShortcutPublisher: RecentHikeShortcutPublisher
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
+    private var openTrailMakerRequestCount by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Apply debug launch Intent overrides before super.onCreate constructs Hilt ViewModels
@@ -92,6 +102,7 @@ class MainActivity : ComponentActivity() {
             .mergeWith { base -> LaunchConfigReader.merge(base, intent) }
 
         super.onCreate(savedInstanceState)
+        recentHikeShortcutPublisher.start()
         if (savedInstanceState == null) {
             handleLaunchNavigationIntent(intent)
         }
@@ -107,6 +118,7 @@ class MainActivity : ComponentActivity() {
                     openRecordingRequestCount = openRecordingRequestCount,
                     openWalkHikeRequest = openWalkRequest,
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
+                    openTrailMakerRequestCount = openTrailMakerRequestCount,
                     onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
@@ -158,7 +170,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleTrustedQuickSettingsCommand(command: QuickSettingsCommand) {
         when (command) {
-            QuickSettingsCommand.START_RECORDING -> handleStartRecordingCommand()
+            QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
             QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
                 recordingEntryCoordinator.requestStopPrompt()
                 openRecordingRequestCount += 1
@@ -166,6 +178,7 @@ class MainActivity : ComponentActivity() {
             // The recording screen shows the failed save with Retry Save and Discard.
             QuickSettingsCommand.OPEN_SAVE_RETRY -> openRecordingRequestCount += 1
             QuickSettingsCommand.WALK_END_CONFLICT -> openWalkConflictRequestCount += 1
+            QuickSettingsCommand.OPEN_TRAIL_MAKER -> openTrailMakerRequestCount += 1
         }
     }
 
@@ -180,9 +193,15 @@ class MainActivity : ComponentActivity() {
             requestOpenHike(HikeId(walkHikeId))
         }
         val deepLinkUri = targetIntent.getStringExtra(EXTRA_WIDGET_DEEP_LINK) ?: targetIntent.dataString
+        // Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap.
         when (val destination = TrailWidgetDeepLink.parse(deepLinkUri)) {
             is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
             TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
+            TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
+            TrailWidgetDeepLink.Destination.AskToStopRecording -> {
+                recordingEntryCoordinator.requestStopQuestion()
+                openRecordingRequestCount += 1
+            }
             null -> Unit
         }
         IncomingGpxIntent.contentUri(targetIntent) { authority -> IncomingGpxIntent.isOwnAuthority(this, authority) }
@@ -194,16 +213,22 @@ class MainActivity : ComponentActivity() {
             }
     }
 
-    private fun handleStartRecordingCommand() {
-        val isRecording = recordingController.state.value.isActive
-        val isWalking = trailWalkController.sessionState.value.isWalkActive
-        if (!isRecording && isWalking) {
-            openWalkConflictRequestCount += 1
-        } else {
-            if (!isRecording) {
-                recordingEntryCoordinator.requestAutoStart()
+    /**
+     * Lands a Start asked for outside the recording screen where the single-authority coordinator
+     * says it belongs. Only a trusted command ([startsRecording]) starts, and then in the foreground,
+     * where the recording screen asks for location access; an exported link opens the screen whose
+     * Start button the hiker taps.
+     */
+    private fun handOffStart(startsRecording: Boolean) {
+        lifecycleScope.launch {
+            when (recordingCommandCoordinator.foregroundStartHandoff()) {
+                RecordingStartHandoff.START -> {
+                    if (startsRecording) recordingEntryCoordinator.requestAutoStart()
+                    openRecordingRequestCount += 1
+                }
+                RecordingStartHandoff.SHOW_RECORDING -> openRecordingRequestCount += 1
+                RecordingStartHandoff.CONFIRM_WALK_END -> openWalkConflictRequestCount += 1
             }
-            openRecordingRequestCount += 1
         }
     }
 

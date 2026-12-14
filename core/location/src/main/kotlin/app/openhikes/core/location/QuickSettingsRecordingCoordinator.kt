@@ -6,6 +6,7 @@ import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingStartHandoff
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.SharedRecordingSnapshot
@@ -13,8 +14,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Single authority coordinating Quick Settings tile reads and start/stop actions against
- * [RecordingController] and [TrailWalkController].
+ * Single authority coordinating Quick Settings tile reads and start/stop actions, and the Start a
+ * launcher shortcut or an Assistant link asks for, against [RecordingController] and
+ * [TrailWalkController].
  *
  * Mirrors iOS `HikeIntentCoordinator.toggleHikeRecording` with Android 16+ foreground-service
  * eligibility safety:
@@ -76,13 +78,31 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun settleColdRecoveryIfNeeded() {
+    /**
+     * What a Start asked for outside the recording screen comes to once MainActivity is in the
+     * foreground. Crash recovery is settled first, as an ordinary launch settles it, so an
+     * interrupted recording is restored and shown rather than started over.
+     *
+     * Only a trusted caller (the tile's hand-off, a launcher shortcut) acts on
+     * [RecordingStartHandoff.START] by starting; an exported link only opens the recording screen.
+     */
+    suspend fun foregroundStartHandoff(): RecordingStartHandoff {
+        settleColdRecoveryIfNeeded(automaticallyResume = true)
+        val state = recordingController.state.value
+        return when {
+            state.isActive -> RecordingStartHandoff.SHOW_RECORDING
+            trailWalkController.sessionState.value.isWalkActive -> RecordingStartHandoff.CONFIRM_WALK_END
+            else -> RecordingStartHandoff.START
+        }
+    }
+
+    private suspend fun settleColdRecoveryIfNeeded(automaticallyResume: Boolean = false) {
         val current = recordingController.state.value
         val canRecover = !launchConfigHolder.current.value.disableAutomaticRecovery &&
             current.phase == RecordingPhase.IDLE &&
             current.sessionId == null
         if (canRecover) {
-            recordingController.recoverOpenSession(automaticallyResume = false)
+            recordingController.recoverOpenSession(automaticallyResume = automaticallyResume)
         }
     }
 

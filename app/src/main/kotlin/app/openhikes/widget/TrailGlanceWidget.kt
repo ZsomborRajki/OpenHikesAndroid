@@ -630,11 +630,7 @@ internal fun iconForMetric(kind: TrailWidgetMetricKind): Int = when (kind) {
 internal fun buildWidgetLaunchIntent(context: Context, destination: TrailWidgetDeepLink.Destination?): Intent =
     Intent(context, MainActivity::class.java).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        val uriString = when (destination) {
-            is TrailWidgetDeepLink.Destination.Hike -> TrailWidgetDeepLink.hikeUri(destination.hikeId)
-            TrailWidgetDeepLink.Destination.Recording -> TrailWidgetDeepLink.recordingUri()
-            null -> null
-        }
+        val uriString = destination?.let(TrailWidgetDeepLink::uriFor)
         if (uriString != null) {
             putExtra(EXTRA_WIDGET_DEEP_LINK, uriString)
         }
