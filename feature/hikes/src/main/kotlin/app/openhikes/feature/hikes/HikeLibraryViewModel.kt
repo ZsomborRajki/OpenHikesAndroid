@@ -2,6 +2,7 @@ package app.openhikes.feature.hikes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
@@ -11,6 +12,8 @@ import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
+import app.openhikes.core.model.HikeLineSketchCache
 import app.openhikes.core.model.HikeListOrder
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
@@ -19,6 +22,7 @@ import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +32,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -45,7 +50,8 @@ class HikeLibraryViewModel @Inject constructor(
     recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
     mapClaimCoordinator: MapClaimCoordinator,
-    private val routeHighlightState: RouteHighlightState
+    private val routeHighlightState: RouteHighlightState,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val isImportingState = MutableStateFlow(false)
     private val importErrorState = MutableStateFlow<GpxImportFailure?>(null)
@@ -144,6 +150,22 @@ class HikeLibraryViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = HikeLibraryUiState()
     )
+
+    private val lineSketches = HikeLineSketchCache()
+
+    /**
+     * Each hike's row line, fitted off the main thread from the outlines the library already
+     * thins for the map. Kept apart from [uiState] so a line landing redraws only its own row's
+     * tile, never the list.
+     */
+    val rowLines: StateFlow<Map<HikeId, HikeLineSketch>> = hikeRepository.libraryLines
+        .map(lineSketches::sketches)
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyMap()
+        )
 
     init {
         observeElevationValidation()

@@ -14,6 +14,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -54,6 +56,14 @@ fun interface HikeLineLookup {
         val None: HikeLineLookup = HikeLineLookup { null }
     }
 }
+
+/**
+ * A [HikeLineLookup] over [lines] that reads the state only when a row's tile asks, so the caller
+ * that collects the lines never recomposes when one lands.
+ */
+@Composable
+fun rememberHikeLineLookup(lines: State<Map<HikeId, HikeLineSketch>>): HikeLineLookup =
+    remember(lines) { HikeLineLookup { hikeId -> lines.value[hikeId] } }
 
 /**
  * What a hike's row leads with: the hike's own line, in white on a rounded tile of the hike's

@@ -12,6 +12,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
@@ -47,7 +48,8 @@ class HikeLibraryViewModelTest {
             recordingController = FakeRecordingController(),
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = coordinator,
-            routeHighlightState = RouteHighlightState()
+            routeHighlightState = RouteHighlightState(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
         viewModel.uiState.test {
@@ -135,7 +137,43 @@ class HikeLibraryViewModelTest {
             assertThat(cancelled.importReport).isNull()
             assertThat(cancelled.importError).isNull()
             assertThat(cancelled.hikes).hasSize(2)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 
+    @Test
+    fun rowLinesFitEachSavedHikeCutAtItsPausesAndLeaveTheRecordingDraftOut() = runTest {
+        val paused = Hike(
+            id = HikeId("paused"),
+            title = "Two Pieces",
+            distanceMeters = 2_000.0,
+            dateEpochMillis = 20_000L,
+            route = listOf(
+                RouteCoordinate(47.70, 12.80),
+                RouteCoordinate(47.71, 12.80),
+                RouteCoordinate(47.71, 12.82, boundary = RouteBoundary.PAUSED),
+                RouteCoordinate(47.70, 12.82)
+            )
+        )
+        val recording = Hike(
+            id = HikeId("recording"),
+            title = "Recording",
+            distanceMeters = 300.0,
+            dateEpochMillis = 30_000L,
+            isRecording = true,
+            route = listOf(RouteCoordinate(47.60, 12.70), RouteCoordinate(47.61, 12.70))
+        )
+        val viewModel = createSortViewModel(FakeHikeRepository(listOf(paused, recording)), FakeRecordingController())
+
+        viewModel.rowLines.test {
+            assertThat(awaitItem()).isEmpty()
+            advanceUntilIdle()
+            val lines = expectMostRecentItem()
+
+            assertThat(lines.keys).containsExactly(paused.id)
+            val sketch = lines.getValue(paused.id)
+            assertThat(sketch.runs).hasSize(2)
+            assertThat(sketch.runs.first().last()).isNotEqualTo(sketch.runs.last().first())
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -159,7 +197,8 @@ class HikeLibraryViewModelTest {
             recordingController = FakeRecordingController(),
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = highlightState
+            routeHighlightState = highlightState,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
         val deletedIds = mutableListOf<HikeId>()
@@ -283,7 +322,8 @@ class HikeLibraryViewModelTest {
             recordingController = FakeRecordingController(),
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState()
+            routeHighlightState = RouteHighlightState(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
         viewModel.uiState.test {
@@ -333,7 +373,8 @@ class HikeLibraryViewModelTest {
         recordingController = recordingController,
         trailWalkController = FakeTrailWalkController(),
         mapClaimCoordinator = MapClaimCoordinator(),
-        routeHighlightState = RouteHighlightState()
+        routeHighlightState = RouteHighlightState(),
+        defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 
     private fun sampleSortTestHikes(): Triple<Hike, Hike, Hike> = Triple(

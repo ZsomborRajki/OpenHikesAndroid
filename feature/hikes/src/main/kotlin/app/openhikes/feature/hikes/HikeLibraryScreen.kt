@@ -60,7 +60,9 @@ import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
+import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -93,6 +95,7 @@ fun HikeLibraryRoute(
     viewModel: HikeLibraryViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val lines = rememberHikeLineLookup(viewModel.rowLines.collectAsStateWithLifecycle())
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -127,6 +130,7 @@ fun HikeLibraryRoute(
         onExitReorderMode = viewModel::onExitReorderMode,
         onMoveHike = viewModel::onMoveHike,
         showSearchHeader = showSearchHeader,
+        lines = lines,
         modifier = modifier
     )
 }
@@ -160,7 +164,8 @@ fun HikeLibraryScreen(
     onSelectSort: (HikeListSort) -> Unit = {},
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
-    onMoveHike: (Int, Int) -> Unit = { _, _ -> }
+    onMoveHike: (Int, Int) -> Unit = { _, _ -> },
+    lines: HikeLineLookup = HikeLineLookup.None
 ) {
     val filteredHikes = remember(uiState.hikes, searchQuery) {
         filterHikes(uiState.hikes, searchQuery)
@@ -231,6 +236,7 @@ fun HikeLibraryScreen(
             onRequestDelete = onRequestDelete,
             onEnterReorderMode = onEnterReorderMode,
             onMoveHike = onMoveHike,
+            lines = lines,
             modifier = Modifier.weight(1f)
         )
     }
@@ -294,6 +300,7 @@ private fun HikeLibraryBody(
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
     onMoveHike: (Int, Int) -> Unit,
+    lines: HikeLineLookup,
     modifier: Modifier = Modifier
 ) {
     when {
@@ -317,6 +324,7 @@ private fun HikeLibraryBody(
                 onRequestDelete = onRequestDelete,
                 onEnterReorderMode = onEnterReorderMode,
                 onMoveHike = onMoveHike,
+                lines = lines,
                 modifier = modifier
             )
         }
@@ -334,6 +342,7 @@ private fun HikeLibraryRowsList(
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
     onMoveHike: (Int, Int) -> Unit,
+    lines: HikeLineLookup,
     modifier: Modifier = Modifier
 ) {
     val firstHikeId = filteredHikes.firstOrNull()?.id
@@ -388,7 +397,8 @@ private fun HikeLibraryRowsList(
                 onDeleteClick = { onRequestDelete(hike) },
                 onMoveUp = { onMoveHike(index, index - 1) },
                 onMoveDown = { onMoveHike(index, index + 1) },
-                onRequestReorder = rowReorderTrigger
+                onRequestReorder = rowReorderTrigger,
+                lines = lines
             )
         }
     }
