@@ -121,6 +121,7 @@ fun SettingsRoute(
         onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
         onKeepScreenAwakeChange = viewModel::onKeepScreenAwakeChange,
         onSavePhotosToLibraryChange = viewModel::onSavePhotosToLibraryChange,
+        onCommonsPhotosChange = viewModel::onCommonsPhotosChange,
         onRetrySave = viewModel::onRetrySave,
         onDismissSaveError = viewModel::onDismissSaveError,
         onOpenOfflineMaps = onOpenOfflineMaps,
@@ -166,7 +167,8 @@ fun SettingsScreen(
     onRestoreLibrary: () -> Unit = {},
     onDismissLibraryBackupOutcome: () -> Unit = {},
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
-    onClearMapCache: () -> Unit = {}
+    onClearMapCache: () -> Unit = {},
+    onCommonsPhotosChange: (Boolean) -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -188,6 +190,7 @@ fun SettingsScreen(
             onKeepScreenAwakeChange = onKeepScreenAwakeChange,
             onSavePhotosToLibraryChange = onSavePhotosToLibraryChange,
             onSavesHikesToHealthConnectChange = onSavesHikesToHealthConnectChange,
+            onCommonsPhotosChange = onCommonsPhotosChange,
             onOpenOfflineMaps = onOpenOfflineMaps,
             onOpenUrl = onOpenUrl,
             onBackUpLibrary = onBackUpLibrary,
@@ -211,6 +214,7 @@ private fun SettingsPreferenceList(
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     onSavePhotosToLibraryChange: (Boolean) -> Unit,
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit,
+    onCommonsPhotosChange: (Boolean) -> Unit,
     onOpenOfflineMaps: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onBackUpLibrary: () -> Unit,
@@ -254,7 +258,8 @@ private fun SettingsPreferenceList(
         item(key = "offline_photos") {
             SettingsPhotosSection(
                 settings = uiState.settings,
-                onSavePhotosToLibraryChange = onSavePhotosToLibraryChange
+                onSavePhotosToLibraryChange = onSavePhotosToLibraryChange,
+                onCommonsPhotosChange = onCommonsPhotosChange
             )
         }
         item(key = "storage") {
@@ -419,7 +424,11 @@ private fun SettingsRecordingSection(
 }
 
 @Composable
-private fun SettingsPhotosSection(settings: UserSettings, onSavePhotosToLibraryChange: (Boolean) -> Unit) {
+private fun SettingsPhotosSection(
+    settings: UserSettings,
+    onSavePhotosToLibraryChange: (Boolean) -> Unit,
+    onCommonsPhotosChange: (Boolean) -> Unit
+) {
     SettingsSection(title = stringResource(R.string.settings_section_photos)) {
         SettingsSwitchRow(
             title = stringResource(R.string.settings_save_photos_title),
@@ -427,6 +436,16 @@ private fun SettingsPhotosSection(settings: UserSettings, onSavePhotosToLibraryC
             checked = settings.savePhotosToLibrary,
             onCheckedChange = onSavePhotosToLibraryChange,
             testTag = OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE
+        )
+        SectionDivider()
+        // Photos somebody else took, added to a hike that has none: on until the hiker turns it
+        // off. That the line goes to Wikimedia to find them is the privacy policy's to say.
+        SettingsSwitchRow(
+            title = stringResource(R.string.settings_commons_photos_title),
+            summary = stringResource(R.string.settings_commons_photos_summary),
+            checked = settings.commonsPhotosEnabled,
+            onCheckedChange = onCommonsPhotosChange,
+            testTag = OpenHikesTestTags.COMMONS_PHOTOS_TOGGLE
         )
     }
 }

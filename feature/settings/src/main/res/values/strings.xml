@@ -37,6 +37,8 @@
     <string name="settings_map_cache_footer">The map cache holds maps and trail data you viewed recently, which load again when you’re online. Clearing it doesn’t touch offline maps, photos, or your hikes.</string>
     <string name="settings_save_photos_title">Also Save to Photos</string>
     <string name="settings_save_photos_summary">Photos stay with each hike either way. Turn this on to also export a copy to your device library.</string>
+    <string name="settings_commons_photos_title">Add Photos from Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">The first time you open a hike with no photos, OpenHikes adds openly licensed photos taken along its route.</string>
 
     <string name="settings_section_backup">Backup</string>
     <string name="settings_backup_title">Back Up Library</string>

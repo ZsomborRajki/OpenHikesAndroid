@@ -103,7 +103,8 @@ data class HikeDetailUiState(
     val pendingAddPlaceCoordinate: GeoCoordinate? = null,
     val surfaceBreakdown: TrailSurfaceBreakdown? = hike?.surfaceBreakdown,
     val difficultyBreakdown: TrailDifficultyBreakdown? = hike?.difficultyBreakdown,
-    val isReadingElevation: Boolean = false
+    val isReadingElevation: Boolean = false,
+    val isSearchingCommonsPhotos: Boolean = false
 ) {
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null

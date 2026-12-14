@@ -70,6 +70,9 @@ class SettingsViewModelTest {
             viewModel.onSavePhotosToLibraryChange(true)
             assertThat(awaitItem().settings.savePhotosToLibrary).isTrue()
 
+            viewModel.onCommonsPhotosChange(false)
+            assertThat(awaitItem().settings.commonsPhotosEnabled).isFalse()
+
             cancelAndIgnoreRemainingEvents()
         }
     }

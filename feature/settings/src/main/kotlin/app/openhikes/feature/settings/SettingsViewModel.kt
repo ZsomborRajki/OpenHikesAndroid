@@ -163,6 +163,12 @@ class SettingsViewModel @Inject constructor(
         uriString?.let(libraryBackupRepository::startBackup)
     }
 
+    fun onCommonsPhotosChange(enabled: Boolean) {
+        persistPreference(SettingsPreference.COMMONS_PHOTOS) {
+            userSettingsRepository.setCommonsPhotosEnabled(enabled)
+        }
+    }
+
     fun onRestoreSourcePicked(uriString: String?) {
         uriString?.let(libraryBackupRepository::startRestore)
     }

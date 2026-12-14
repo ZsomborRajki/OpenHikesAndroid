@@ -26,6 +26,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.RouteCoordinate
@@ -483,6 +484,55 @@ class HikeDetailScreenTest {
                 phase = TrailWalkPhase.PAUSED
             )
         )
+    }
+
+    @Test
+    fun saysWhileCommonsIsAskedAndCreditsLicensedPhotosOnceTheyLand() {
+        val searching = sampleDetailUiState().copy(isSearchingCommonsPhotos = true)
+        var uiState by mutableStateOf(searching)
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onExportGpx = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {}
+                )
+            }
+        }
+
+        val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+        list.performScrollToKey("photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_COMMONS_SEARCHING).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Looking for photos along the trail…").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION).assertDoesNotExist()
+
+        val landed = HikePhoto(
+            id = "commons",
+            hikeId = HikeId("h1"),
+            capturedAtEpochMillis = 0L,
+            importedAuthorName = "Clara Berg",
+            license = HikePhotoLicense(
+                name = "CC BY-SA 4.0",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Gorge.jpg"
+            )
+        )
+        uiState = searching.copy(isSearchingCommonsPhotos = false, orderedPhotos = listOf(landed))
+
+        list.performScrollToKey("photos")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_COMMONS_SEARCHING).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION).performScrollTo().assertIsDisplayed()
     }
 
     private fun sampleWalkProgress(): TrailWalkProgressState = TrailWalkProgressState(

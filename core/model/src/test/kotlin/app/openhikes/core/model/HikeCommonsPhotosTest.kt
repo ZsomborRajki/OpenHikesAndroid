@@ -8,7 +8,8 @@ class HikeCommonsPhotosTest {
         RouteCoordinate(47.6680, 13.0250),
         RouteCoordinate(47.6740, 13.0190)
     )
-    private val hike = Hike(id = HikeId("h"), title = "Gorge", distanceMeters = 800.0, dateEpochMillis = 0L, route = line)
+    private val hike =
+        Hike(id = HikeId("h"), title = "Gorge", distanceMeters = 800.0, dateEpochMillis = 0L, route = line)
 
     @Test
     fun owesOnlyAFinishedHikeWithALineNoPhotosAndNoAnswer() {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,11 +36,16 @@ private val PhotoSectionHorizontalPadding = 16.dp
 private val PhotoRowVerticalPadding = 12.dp
 private val PhotoRowIconSize = 20.dp
 private val RetryTouchTarget = 48.dp
+private val SearchingSpinnerStroke = 2.dp
 
 /**
  * Always-visible Photos section on [HikeDetailScreen] displaying chronological photo tiles,
  * *Find Photos of This Hike* entry, dynamic anchoring status caption, and, for a community trail
  * whose save missed some Commons photos, a notice offering to fetch them again.
+ *
+ * While Wikimedia Commons is asked for photos along a hike that has none, a row says so, and the
+ * strip fills as each one lands. Once any photo came with a license, a line under the section
+ * says whose they are: each one's own credit is on its page in the viewer.
  */
 @Composable
 internal fun HikeDetailPhotosSection(
@@ -50,7 +56,8 @@ internal fun HikeDetailPhotosSection(
     onPhotoAction: (HikePhotoAction) -> Unit,
     modifier: Modifier = Modifier,
     missingCommunityPhotoCount: Int = 0,
-    isRetryingCommunityPhotos: Boolean = false
+    isRetryingCommunityPhotos: Boolean = false,
+    isSearchingCommonsPhotos: Boolean = false
 ) {
     val caption = photosCaption(
         totalCount = photos.size,
@@ -78,8 +85,25 @@ internal fun HikeDetailPhotosSection(
                     modifier = Modifier.padding(horizontal = PhotoSectionHorizontalPadding)
                 )
             }
+            if (isSearchingCommonsPhotos) {
+                CommonsPhotosSearchingRow()
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(horizontal = PhotoSectionHorizontalPadding)
+                )
+            }
             FindPhotosOfHikeRow(
                 onClick = { onPhotoAction(HikePhotoAction.OpenPhotoDiscovery) }
+            )
+        }
+        if (photos.any { it.license != null }) {
+            Text(
+                text = stringResource(R.string.hike_detail_commons_attribution),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(horizontal = 4.dp)
+                    .testTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION)
             )
         }
         Text(
@@ -118,6 +142,31 @@ private fun MissingCommunityPhotosNotice(missingCount: Int, isRetrying: Boolean,
         ) {
             Text(text = stringResource(R.string.hike_detail_community_photos_try_again))
         }
+    }
+}
+
+@Composable
+private fun CommonsPhotosSearchingRow() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = PhotoRowMinHeight)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = PhotoSectionHorizontalPadding, vertical = PhotoRowVerticalPadding)
+            .testTag(OpenHikesTestTags.HIKE_COMMONS_SEARCHING)
+    ) {
+        CircularProgressIndicator(
+            strokeWidth = SearchingSpinnerStroke,
+            modifier = Modifier.size(PhotoRowIconSize)
+        )
+        Text(
+            text = stringResource(R.string.hike_detail_commons_searching),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f)
+        )
     }
 }
 

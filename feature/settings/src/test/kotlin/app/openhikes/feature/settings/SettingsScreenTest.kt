@@ -59,6 +59,7 @@ class SettingsScreenTest {
         var selectedUnit: DistanceUnit? = null
         var autoPauseChanged: Boolean? = null
         var savePhotosChanged: Boolean? = null
+        var commonsPhotosChanged: Boolean? = null
 
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -75,7 +76,8 @@ class SettingsScreenTest {
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
                     onSavePhotosToLibraryChange = { savePhotosChanged = it },
-                    onOpenUrl = {}
+                    onOpenUrl = {},
+                    onCommonsPhotosChange = { commonsPhotosChanged = it }
                 )
             }
         }
@@ -97,6 +99,13 @@ class SettingsScreenTest {
             .assertIsOff()
             .performClick()
         assertThat(savePhotosChanged).isTrue()
+
+        // On until the hiker turns it off.
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMONS_PHOTOS_TOGGLE)
+            .performScrollTo()
+            .assertIsOn()
+            .performClick()
+        assertThat(commonsPhotosChanged).isFalse()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("units")
         composeRule.onNodeWithTag(OpenHikesTestTags.DISTANCE_UNIT_IMPERIAL).performScrollTo().performClick()

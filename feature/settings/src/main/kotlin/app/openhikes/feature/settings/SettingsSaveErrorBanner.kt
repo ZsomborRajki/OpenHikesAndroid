@@ -110,4 +110,5 @@ private fun SettingsPreference.titleResId(): Int = when (this) {
     SettingsPreference.KEEP_SCREEN_AWAKE -> R.string.settings_keep_screen_awake_title
     SettingsPreference.SAVE_PHOTOS_TO_LIBRARY -> R.string.settings_save_photos_title
     SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT -> R.string.settings_health_connect_title
+    SettingsPreference.COMMONS_PHOTOS -> R.string.settings_commons_photos_title
 }

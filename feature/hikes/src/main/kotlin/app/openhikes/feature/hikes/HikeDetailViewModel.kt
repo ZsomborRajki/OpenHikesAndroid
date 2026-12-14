@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
+import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
@@ -36,6 +37,7 @@ import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
@@ -121,6 +123,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     trailPointSource: TrailPointSource,
     private val trailGraphProvider: TrailGraphProvider,
     private val routeElevationSource: RouteElevationSource,
+    hikeCommonsPhotoSearch: HikeCommonsPhotoSearch,
     mapProviderKeys: MapProviderKeys,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
@@ -170,6 +173,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     val scrubDistanceMeters: StateFlow<Double> = scrubDistanceState.asStateFlow()
     val walkProgress: StateFlow<TrailWalkProgressState> = trailWalkController.progressState
 
+    private val commonsPhotoQuestion = HikeCommonsPhotoQuestion(hikeId, hikeCommonsPhotoSearch, viewModelScope)
+
     private val hikeFlow = hikeRepository.observeHike(hikeId).onEach { hike ->
         if (hike != null) {
             latestTintHex = hike.tintHex
@@ -209,9 +214,9 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingArchiveFileNameState,
             exportSuccessState,
             shareState,
-            isReadingElevationState
-        ) { pending, archiveFileName, success, share, readingElevation ->
-            ExportAndElevationTransient(pending, archiveFileName, success, share, readingElevation)
+            combine(isReadingElevationState, commonsPhotoQuestion.isSearching, ::Pair)
+        ) { pending, archiveFileName, success, share, (readingElevation, searchingCommons) ->
+            ExportAndElevationTransient(pending, archiveFileName, success, share, readingElevation, searchingCommons)
         }
     ) { isRenaming, draft, showDelete, error, exportTransient ->
         TransientDetailState(
@@ -223,7 +228,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingArchiveFileName = exportTransient.pendingArchiveFileName,
             exportSuccess = exportTransient.exportSuccess,
             share = exportTransient.share,
-            isReadingElevation = exportTransient.isReadingElevation
+            isReadingElevation = exportTransient.isReadingElevation,
+            isSearchingCommonsPhotos = exportTransient.isSearchingCommonsPhotos
         )
     }
 
@@ -387,7 +393,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingAddPlaceCoordinate = bundle.placesBundle.pendingAddPlaceCoordinate,
             surfaceBreakdown = hike?.surfaceBreakdown,
             difficultyBreakdown = hike?.difficultyBreakdown,
-            isReadingElevation = transient.isReadingElevation
+            isReadingElevation = transient.isReadingElevation,
+            isSearchingCommonsPhotos = transient.isSearchingCommonsPhotos
         )
     }.stateIn(
         scope = viewModelScope,
@@ -416,6 +423,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         observePhotoPins()
         observeTrailBreakdowns()
         observeElevationFill()
+        observeCommonsPhotos()
         viewModelScope.launch {
             val snapshot = offlineCountryRepository.state.value
             if (snapshot.listPhase == OfflineListPhase.IDLE && snapshot.listedCountries.isEmpty()) {
@@ -708,6 +716,44 @@ class HikeDetailViewModel @AssistedInject constructor(
                         }
                     }
                 }
+        }
+    }
+
+    /**
+     * Asks Wikimedia Commons for photos along this hike once per opening if it has none and the
+     * hiker's switch is on — see [HikeCommonsPhotoQuestion].
+     */
+    private fun observeCommonsPhotos() {
+        viewModelScope.launch {
+            combine(
+                hikeRepository.observeHike(hikeId)
+                    .map { hike ->
+                        hike?.let {
+                            HikeCommonsLine(
+                                revision = HikeCommonsPhotos.lineRevision(it.route),
+                                route = it.route,
+                                isOwed = HikeCommonsPhotos.isOwed(it)
+                            )
+                        }
+                    }
+                    .flowOn(defaultDispatcher),
+                userSettingsRepository.userSettings
+                    .catch { exception ->
+                        if (exception is IOException) emit(UserSettings()) else throw exception
+                    }
+                    .map { it.commonsPhotosEnabled }
+            ) { line, isEnabled ->
+                line?.let {
+                    HikeCommonsPhotoQuestion.Request(
+                        lineRevision = it.revision,
+                        route = it.route,
+                        isOwed = it.isOwed,
+                        isEnabled = isEnabled
+                    )
+                }
+            }
+                .distinctUntilChanged { old, new -> old != null && new != null && old.isSameAs(new) }
+                .collect { request -> if (request != null) commonsPhotoQuestion.onRequest(request) }
         }
     }
 
@@ -1036,8 +1082,11 @@ class HikeDetailViewModel @AssistedInject constructor(
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,
         val share: HikeShareState,
-        val isReadingElevation: Boolean
+        val isReadingElevation: Boolean,
+        val isSearchingCommonsPhotos: Boolean
     )
+
+    private class HikeCommonsLine(val revision: String, val route: List<RouteCoordinate>, val isOwed: Boolean)
 
     private data class TransientDetailState(
         val isRenaming: Boolean,
@@ -1048,7 +1097,8 @@ class HikeDetailViewModel @AssistedInject constructor(
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,
         val share: HikeShareState,
-        val isReadingElevation: Boolean
+        val isReadingElevation: Boolean,
+        val isSearchingCommonsPhotos: Boolean
     )
 
     private data class PhotosSectionBundle(

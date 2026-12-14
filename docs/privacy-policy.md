@@ -74,7 +74,7 @@ When you use Community browsing or inspect OpenStreetMap places that link to Wik
 ## 7. Device Photo Library & “Also Save to Photos”
 
 - **App-private by default:** Photos you take or attach to a hike are stored in OpenHikes’s app-private no-backup storage, excluded from Android cloud backup and device-to-device transfer.
-- **Optional “Also Save to Photos” (Settings → Offline Maps & Photos → Also Save to Photos):**
+- **Optional “Also Save to Photos” (Settings → Photos → Also Save to Photos):**
   - This setting is **off by default**.
   - When you turn it on, whenever you take a **new camera photo inside OpenHikes** (for a hike or a place on a hike), OpenHikes keeps the primary copy in app-private storage and also exports a JPEG copy (`OpenHikes-<timestamp>.jpg`) to your device’s shared photo library via Android `MediaStore` in **`Pictures/OpenHikes`**.
   - Before writing the copy to `Pictures/OpenHikes`, OpenHikes stamps the capture timestamp (with timezone offset) and — when available — the photo’s resolved **GPS coordinates** (from your recording track or the tagged place) into the file’s EXIF metadata.
@@ -102,6 +102,14 @@ The hike’s title, notes, places, and photos are not written. Hikes you import,
 
 Health Connect stores this data on your device under its own privacy controls. OpenHikes sends nothing to the developer or any server to do this. To know which hikes it still owes Health Connect, OpenHikes keeps a small record on this device, excluded from backups and device transfers.
 
-## 10. Contact
+## 10. Wikimedia Commons Photos for Your Hikes
+
+**Add Photos from Wikimedia Commons** (Settings → Photos) is on by default. The first time you open a saved hike that has no photos — an imported GPX file, a drawn trail, or a recording — OpenHikes asks **Wikimedia Commons (`commons.wikimedia.org/w/api.php`)** for openly licensed photos taken along that hike’s line, and copies up to 12 of them into the hike with their author and license.
+
+- **What is sent:** Because the hike is yours, its line is where you walked or plan to walk. To search along it, OpenHikes divides the line into up to 16 stretches and sends the **center coordinate** (six decimal places) and **search radius** (up to 10 km) of each stretch to `commons.wikimedia.org` (`list=geosearch`). It then requests file and license details by Commons **page ID** (`prop=imageinfo`) and downloads the chosen 960 px thumbnails from Wikimedia’s image hosts (`upload.wikimedia.org` or `thumb.wikimedia.org`). The hike’s title, its full track, timestamps, and any identifier for you or your device are never sent. Like any web request, these include your IP address and the OpenHikes `User-Agent`.
+- **When:** Only while the hike’s screen is open, once per hike. If Commons can’t be reached, the hike is asked about again the next time you open it; once Commons has answered (with photos or with none), that hike is never asked about again, and photos you delete are not added back. Requests are blocked when offline or when Android Data Saver restricts metered connections, and stop when you leave the hike or turn the setting off.
+- **Storage:** Copies stay in OpenHikes’s app-private photo store and are never written to your device photo library. They are left out of walk share images, and a hike’s photo archive lists their credits. Commons file details are cached in app-private no-backup storage for up to 30 days.
+
+## 11. Contact
 
 Questions or privacy reports can be submitted via the [OpenHikesAndroid GitHub repository](https://github.com/ZsomborRajki/OpenHikesAndroid/issues).
