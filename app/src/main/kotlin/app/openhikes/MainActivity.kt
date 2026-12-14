@@ -5,6 +5,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +26,8 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailWidgetDeepLink
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
+import app.openhikes.feature.hikes.IncomingGpxImportHost
+import app.openhikes.feature.hikes.IncomingGpxImportViewModel
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
@@ -70,6 +73,8 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
 
+    private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -100,6 +105,7 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
                 )
+                IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
             }
         }
     }
@@ -174,6 +180,8 @@ class MainActivity : ComponentActivity() {
             TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
             null -> Unit
         }
+        IncomingGpxIntent.contentUri(targetIntent) { authority -> IncomingGpxIntent.isOwnAuthority(this, authority) }
+            ?.let { fileUri -> incomingGpxImports.onIncomingGpx(fileUri.toString()) }
     }
 
     private fun handleStartRecordingCommand() {

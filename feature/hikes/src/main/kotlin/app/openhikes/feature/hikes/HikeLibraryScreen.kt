@@ -684,7 +684,7 @@ internal fun DeleteHikeConfirmationDialog(hikeTitle: String, onConfirm: () -> Un
 }
 
 @Composable
-private fun importErrorText(failure: GpxImportFailure): String = when (failure) {
+internal fun importErrorText(failure: GpxImportFailure): String = when (failure) {
     GpxImportFailure.MULTIPLE_TRACKS -> stringResource(R.string.hikes_import_error_multiple_tracks)
     GpxImportFailure.NO_USABLE_POINTS -> stringResource(R.string.hikes_import_error_no_usable_points)
     GpxImportFailure.TOO_LARGE -> stringResource(R.string.hikes_import_error_too_large)

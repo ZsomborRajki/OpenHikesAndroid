@@ -95,6 +95,8 @@ object OpenHikesTestTags {
     const val HIKE_ZOOM_BUTTON = "hike-zoom-button"
     const val HIKE_EXPORT_GPX_BUTTON = "hike-export-gpx-button"
     const val HIKE_IMPORT_ERROR = "hike-import-error"
+    const val GPX_IMPORT_FAILURE_DIALOG = "gpx-import-failure-dialog"
+    const val GPX_IMPORT_FAILURE_DISMISS = "gpx-import-failure-dismiss"
     const val HIKE_ACTION_ERROR = "hike-action-error"
     const val ELEVATION_CHART = "elevation-chart"
     const val ELEVATION_READOUT = "elevation-readout"

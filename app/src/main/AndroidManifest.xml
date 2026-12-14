@@ -52,6 +52,34 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="openhikes" />
             </intent-filter>
+            <!-- A GPX file opened from Files, a download, or an attachment. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/x-gpx+xml" />
+            </intent-filter>
+            <!-- Android maps no MIME type to .gpx, so the system file manager and many apps label
+                 one application/octet-stream. Match the file name instead. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:host="*" />
+                <data android:mimeType="*/*" />
+                <data android:pathSuffix=".gpx" />
+                <data android:pathSuffix=".GPX" />
+            </intent-filter>
+            <!-- A GPX file shared to OpenHikes. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/x-gpx+xml" />
+            </intent-filter>
         </activity>
 
         <activity

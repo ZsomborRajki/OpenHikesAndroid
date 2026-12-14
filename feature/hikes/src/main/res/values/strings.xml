@@ -56,6 +56,8 @@
     <string name="hikes_import_error_too_short">This hike needs at least two points to form a route.</string>
     <string name="hikes_import_error_unreadable">This file couldn’t be read. Check that it’s a .gpx file or a hike shared with its photos.</string>
     <string name="hikes_error_dismiss">Dismiss</string>
+    <string name="hikes_open_gpx_failed_title">Couldn’t Import GPX File</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
 
     <string name="hikes_delete_dialog_title">Delete Hike?</string>
     <string name="hikes_delete_dialog_body">Remove “%1$s” from your library? This removes its saved route and places from this device.</string>

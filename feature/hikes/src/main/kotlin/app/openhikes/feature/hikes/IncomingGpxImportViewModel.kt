@@ -1,0 +1,80 @@
+package app.openhikes.feature.hikes
+
+import androidx.compose.runtime.Immutable
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.GpxImportFailure
+import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeId
+import dagger.hilt.android.lifecycle.HiltViewModel
+import javax.inject.Inject
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * An imported hike waiting to be opened; [token] tells one import's request from the next.
+ */
+@Immutable
+data class ImportedHikeToOpen(val token: Long, val hikeId: HikeId)
+
+/**
+ * Outcome of the latest GPX file another app handed OpenHikes.
+ */
+@Immutable
+data class IncomingGpxImportUiState(val hikeToOpen: ImportedHikeToOpen? = null, val failure: GpxImportFailure? = null)
+
+/**
+ * Imports GPX files other apps hand OpenHikes, opened from Files or an attachment or shared to it,
+ * through the same bounded [HikeRepository.importGpxUri] the library's picker uses: one hike per
+ * track, with the same failure reasons.
+ *
+ * It belongs to the activity rather than to a screen, so an import finishes and its outcome is
+ * shown whatever screen is up, and survives a configuration change. Files are imported one at a
+ * time in the order they arrive, so a second file handed over mid-import is never dropped.
+ */
+@HiltViewModel
+class IncomingGpxImportViewModel @Inject constructor(private val hikeRepository: HikeRepository) : ViewModel() {
+    private val state = MutableStateFlow(IncomingGpxImportUiState())
+    private val pendingUris = Channel<String>(Channel.UNLIMITED)
+    private var nextToken = 0L
+
+    val uiState: StateFlow<IncomingGpxImportUiState> = state.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            for (uriString in pendingUris) {
+                importFile(uriString)
+            }
+        }
+    }
+
+    fun onIncomingGpx(uriString: String) {
+        pendingUris.trySend(uriString)
+    }
+
+    private suspend fun importFile(uriString: String) {
+        when (val result = hikeRepository.importGpxUri(uriString)) {
+            is GpxImportResult.Success -> {
+                val first = result.importedHikes.firstOrNull() ?: return
+                nextToken += 1
+                state.update { it.copy(hikeToOpen = ImportedHikeToOpen(nextToken, first.id)) }
+            }
+            is GpxImportResult.Failure -> state.update { it.copy(failure = result.reason) }
+        }
+    }
+
+    fun onHikeOpened(token: Long) {
+        state.update { current ->
+            if (current.hikeToOpen?.token == token) current.copy(hikeToOpen = null) else current
+        }
+    }
+
+    fun onDismissFailure() {
+        state.update { it.copy(failure = null) }
+    }
+}
