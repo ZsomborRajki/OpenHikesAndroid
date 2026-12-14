@@ -29,6 +29,12 @@
     <string name="settings_offline_maps_empty">No downloads</string>
     <string name="settings_photos_storage_title">Photos</string>
     <string name="settings_photos_storage_measuring">…</string>
+    <string name="settings_section_storage">Storage</string>
+    <string name="settings_storage_on_this_device">On This Device</string>
+    <string name="settings_storage_measuring_description">Measuring</string>
+    <string name="settings_map_cache_title">Map Cache</string>
+    <string name="settings_clear_map_cache">Clear Map Cache</string>
+    <string name="settings_map_cache_footer">The map cache holds maps and trail data you viewed recently, which load again when you’re online. Clearing it doesn’t touch offline maps, photos, or your hikes.</string>
     <string name="settings_save_photos_title">Also Save to Photos</string>
     <string name="settings_save_photos_summary">Photos stay with each hike either way. Turn this on to also export a copy to your device library.</string>
 

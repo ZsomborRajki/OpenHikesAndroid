@@ -1,6 +1,8 @@
 package app.openhikes.core.map.di
 
+import app.openhikes.core.common.storage.RefetchableCache
 import app.openhikes.core.map.HttpMapStylePreviewProvider
+import app.openhikes.core.map.MapLibreAmbientCache
 import app.openhikes.core.map.MapLibreTrailMapRenderer
 import app.openhikes.core.map.MapStylePreviewProvider
 import app.openhikes.core.map.TrailMapRenderer
@@ -8,10 +10,12 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 
 /**
- * Production Hilt bindings for [TrailMapRenderer] and [MapStylePreviewProvider].
+ * Production Hilt bindings for [TrailMapRenderer], [MapStylePreviewProvider], and MapLibre's
+ * ambient tile cache as one of Settings' re-fetchable caches.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -23,4 +27,8 @@ abstract class MapModule {
     @Binds
     @Singleton
     internal abstract fun bindMapStylePreviewProvider(impl: HttpMapStylePreviewProvider): MapStylePreviewProvider
+
+    @Binds
+    @IntoSet
+    internal abstract fun bindMapLibreAmbientCache(impl: MapLibreAmbientCache): RefetchableCache
 }

@@ -340,7 +340,7 @@ class FirstRunTipsJourneyTest {
                 hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("storage")
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN),

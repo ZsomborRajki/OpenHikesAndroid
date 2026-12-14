@@ -58,7 +58,6 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
-import app.openhikes.core.ui.format.StorageSizeFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ScreenHorizontalPadding = 16.dp
@@ -129,6 +128,7 @@ fun SettingsRoute(
         onBackUpLibrary = { backupLauncher.launch(viewModel.backupFileName()) },
         onRestoreLibrary = { restoreLauncher.launch(LIBRARY_BACKUP_PICKER_TYPES) },
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
+        onClearMapCache = viewModel::onClearMapCache,
         modifier = modifier,
         onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange
     )
@@ -165,7 +165,8 @@ fun SettingsScreen(
     onBackUpLibrary: () -> Unit = {},
     onRestoreLibrary: () -> Unit = {},
     onDismissLibraryBackupOutcome: () -> Unit = {},
-    onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {}
+    onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
+    onClearMapCache: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -192,6 +193,7 @@ fun SettingsScreen(
             onBackUpLibrary = onBackUpLibrary,
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
+            onClearMapCache = onClearMapCache,
             modifier = Modifier.weight(1f)
         )
     }
@@ -212,6 +214,7 @@ private fun SettingsPreferenceList(
     onBackUpLibrary: () -> Unit,
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
+    onClearMapCache: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -249,10 +252,16 @@ private fun SettingsPreferenceList(
         item(key = "offline_photos") {
             SettingsOfflineAndPhotosSection(
                 settings = uiState.settings,
-                offlineInstalledBytes = uiState.offlineInstalledBytes,
-                photoStorageBytes = uiState.photoStorageBytes,
-                onOpenOfflineMaps = onOpenOfflineMaps,
                 onSavePhotosToLibraryChange = onSavePhotosToLibraryChange
+            )
+        }
+        item(key = "storage") {
+            SettingsStorageSection(
+                offlineMapsBytes = uiState.offlineInstalledBytes,
+                photoBytes = uiState.photoStorageBytes,
+                mapCacheBytes = uiState.mapCacheBytes,
+                onOpenOfflineMaps = onOpenOfflineMaps,
+                onClearMapCache = onClearMapCache
             )
         }
         item(key = "backup") {
@@ -409,71 +418,15 @@ private fun SettingsRecordingSection(
 @Composable
 private fun SettingsOfflineAndPhotosSection(
     settings: UserSettings,
-    offlineInstalledBytes: Long,
-    photoStorageBytes: Long?,
-    onOpenOfflineMaps: () -> Unit,
     onSavePhotosToLibraryChange: (Boolean) -> Unit
 ) {
-    val storageText = if (offlineInstalledBytes > 0L) {
-        StorageSizeFormatter.formatBytes(offlineInstalledBytes)
-    } else {
-        stringResource(R.string.settings_offline_maps_empty)
-    }
-    val photoStorageText = photoStorageBytes?.let(StorageSizeFormatter::formatBytes)
-        ?: stringResource(R.string.settings_photos_storage_measuring)
     SettingsSection(title = stringResource(R.string.settings_section_offline_photos)) {
-        SettingsNavigationRow(
-            title = stringResource(R.string.settings_offline_maps_title),
-            value = storageText,
-            onClick = onOpenOfflineMaps,
-            testTag = OpenHikesTestTags.SETTINGS_OFFLINE_MAPS
-        )
-        SectionDivider()
-        SettingsInfoRow(
-            label = stringResource(R.string.settings_photos_storage_title),
-            value = photoStorageText,
-            testTag = OpenHikesTestTags.SETTINGS_PHOTOS_STORAGE_ROW
-        )
-        SectionDivider()
         SettingsSwitchRow(
             title = stringResource(R.string.settings_save_photos_title),
             summary = stringResource(R.string.settings_save_photos_summary),
             checked = settings.savePhotosToLibrary,
             onCheckedChange = onSavePhotosToLibraryChange,
             testTag = OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE
-        )
-    }
-}
-
-@Composable
-private fun SettingsNavigationRow(title: String, value: String, onClick: () -> Unit, testTag: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = RowMinHeight)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {}
-            .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f)
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Icon(
-            painter = painterResource(OpenHikesIcons.ChevronRight),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(IconSize)
         )
     }
 }

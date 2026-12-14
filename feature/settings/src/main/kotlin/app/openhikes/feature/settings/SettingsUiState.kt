@@ -61,6 +61,8 @@ data class SettingsUiState(
     val appVersion: String = "",
     val offlineInstalledBytes: Long = 0L,
     val photoStorageBytes: Long? = null,
+    /** What every re-fetchable cache takes; `null` until measured and while a clear is under way. */
+    val mapCacheBytes: Long? = null,
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,

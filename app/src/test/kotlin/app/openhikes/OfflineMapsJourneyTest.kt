@@ -190,7 +190,7 @@ class OfflineMapsJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
-            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
+            composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("storage")
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS).performScrollTo().performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),

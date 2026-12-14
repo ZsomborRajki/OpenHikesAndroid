@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
+import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
@@ -31,7 +32,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
- * Coordinates Settings screen state and persists user preference changes via [UserSettingsRepository].
+ * Coordinates Settings screen state, persists user preference changes via [UserSettingsRepository],
+ * and measures and clears the map cache via [MapCacheRepository].
  */
 @HiltViewModel
 @Suppress("TooManyFunctions")
@@ -40,6 +42,7 @@ class SettingsViewModel @Inject constructor(
     offlineCountryRepository: OfflineCountryRepository,
     hikeRepository: HikeRepository,
     private val libraryBackupRepository: LibraryBackupRepository,
+    private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
     private val healthConnectGateway: HealthConnectGateway
 ) : ViewModel() {
@@ -55,6 +58,7 @@ class SettingsViewModel @Inject constructor(
     /** Health Connect's own permission screen, launched by [SettingsRoute] for a permission prompt. */
     val healthConnectPermissionContract: ActivityResultContract<Unit, Boolean>
         get() = healthConnectGateway.permissionRequestContract
+    private val mapCacheBytesState = MutableStateFlow<Long?>(null)
 
     init {
         viewModelScope.launch {
@@ -63,12 +67,17 @@ class SettingsViewModel @Inject constructor(
                 photoStorageBytesState.value = hikeRepository.measurePhotoStorageBytes()
             }
         }
+        viewModelScope.launch {
+            mapCacheBytesState.value = mapCacheRepository.measureBytes()
+        }
         refreshHealthConnect()
     }
 
     private val libraryBackupState = combine(libraryBackupRepository.state, hasHikesState) { backup, hasHikes ->
         backup to hasHikes
     }
+
+    private val measuredStorage = combine(photoStorageBytesState, mapCacheBytesState, ::MeasuredStorage)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         userSettingsRepository.userSettings.catch { exception ->
@@ -79,13 +88,13 @@ class SettingsViewModel @Inject constructor(
             }
         },
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
-        photoStorageBytesState,
+        measuredStorage,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
         combine(libraryBackupState, healthConnectState, healthConnectPromptState, ::Triple)
     ) {
             settings,
             offlineInstalledBytes,
-            photoStorageBytes,
+            storage,
             saveError,
             (libraryBackupAndHikes, healthConnect, healthConnectPrompt)
         ->
@@ -94,7 +103,8 @@ class SettingsViewModel @Inject constructor(
             settings = settings,
             appVersion = appBuildInfo.displayVersion,
             offlineInstalledBytes = offlineInstalledBytes,
-            photoStorageBytes = photoStorageBytes,
+            photoStorageBytes = storage.photoBytes,
+            mapCacheBytes = storage.mapCacheBytes,
             isLoaded = true,
             saveError = saveError,
             libraryBackup = libraryBackup,
@@ -209,6 +219,19 @@ class SettingsViewModel @Inject constructor(
     /** Settings came back to the front, perhaps from Health Connect, where permissions may have changed. */
     fun onResume() {
         refreshHealthConnect()
+    }
+
+    /**
+     * Empties every re-fetchable cache, then shows what is left, measured again. The figure reads
+     * as measuring meanwhile, which also keeps the button from starting a second clear.
+     */
+    fun onClearMapCache() {
+        val cachedBytes = mapCacheBytesState.value ?: return
+        if (cachedBytes <= 0L) return
+        mapCacheBytesState.value = null
+        viewModelScope.launch {
+            mapCacheBytesState.value = mapCacheRepository.clear()
+        }
     }
 
     fun onRetrySave() {
@@ -376,6 +399,8 @@ class SettingsViewModel @Inject constructor(
             )
         }
     }
+
+    private data class MeasuredStorage(val photoBytes: Long?, val mapCacheBytes: Long?)
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
