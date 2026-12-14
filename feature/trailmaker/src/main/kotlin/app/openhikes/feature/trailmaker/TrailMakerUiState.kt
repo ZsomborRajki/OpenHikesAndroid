@@ -192,9 +192,12 @@ sealed interface TrailMakerAction {
 
     data class RemoveStopFromPlaceCard(val waypointId: String) : TrailMakerAction
 
-    data class SetReturnsToStart(val returns: Boolean) : TrailMakerAction
+    /** Closing the route into a loop, or opening it again. */
+    sealed interface Loop : TrailMakerAction
 
-    data object CloseLoopFromPlaceCard : TrailMakerAction
+    data class SetReturnsToStart(val returns: Boolean) : Loop
+
+    data object CloseLoopFromPlaceCard : Loop
 
     data object DismissCloseDialog : TrailMakerAction
 

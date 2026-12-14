@@ -247,7 +247,7 @@ class TrailMakerViewModel @Inject constructor(
             is TrailMakerAction.SelectTravelMode -> setTravelMode(action.mode)
             is TrailMakerAction.ToggleSnapToPaths -> setSnapsToPaths(action.enabled)
             is TrailMakerAction.SelectRouteColoring -> selectRouteColoring(action.coloring)
-            TrailMakerAction.RetryRefusedLegs -> if (canMutateDraft) resolveLegs(retryingRefusals = true)
+            TrailMakerAction.RetryRefusedLegs -> retryRefusedLegs()
             is TrailMakerAction.OpenStopSearch -> openStopSearch(action.target)
             TrailMakerAction.CloseStopSearch -> closeStopSearch()
             is TrailMakerAction.UpdateSearchQuery -> updateSearchQuery(action.query)
@@ -264,8 +264,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerAction.PickMyLocation -> pickMyLocation()
             is TrailMakerAction.RemoveRecentStop -> removeRecentStop(action.id)
             is TrailMakerAction.DismissTip -> firstRunTipsRepository.dismiss(action.tip)
-            is TrailMakerAction.SetReturnsToStart -> setReturnsToStart(action.returns)
-            TrailMakerAction.CloseLoopFromPlaceCard -> closeLoopFromPlaceCard()
+            is TrailMakerAction.Loop -> onLoopAction(action)
             else -> onEditingOrDialogAction(action)
         }
     }
@@ -708,6 +707,17 @@ class TrailMakerViewModel @Inject constructor(
         )
         firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
         commitLineAndRoute()
+    }
+
+    private fun retryRefusedLegs() {
+        if (canMutateDraft) resolveLegs(retryingRefusals = true)
+    }
+
+    private fun onLoopAction(action: TrailMakerAction.Loop) {
+        when (action) {
+            is TrailMakerAction.SetReturnsToStart -> setReturnsToStart(action.returns)
+            TrailMakerAction.CloseLoopFromPlaceCard -> closeLoopFromPlaceCard()
+        }
     }
 
     /**

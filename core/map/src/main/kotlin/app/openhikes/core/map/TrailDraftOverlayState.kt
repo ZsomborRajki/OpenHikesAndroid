@@ -80,7 +80,7 @@ data class MapTrailDraftOverlay(
         val held = draggedPinIndex
         val heldAt = draggedCoordinate
         val endIndex = if (returnsToStart && legIndex == pins.lastIndex) 0 else legIndex + 1
-        if (held == null || heldAt == null || (held != legIndex && held != endIndex)) return null
+        if ((held != legIndex && held != endIndex) || heldAt == null) return null
         val start = if (held == legIndex) heldAt else pins.getOrNull(legIndex)?.coordinate
         val end = if (held == endIndex) heldAt else pins.getOrNull(endIndex)?.coordinate
         return if (start != null && end != null) listOf(start, end) else null

@@ -113,8 +113,8 @@ class TrailMakerLoopViewModelTest {
     fun aWayBackWithNoMappedPathIsFlaggedAndRemovingItOpensTheRouteAgain() = runTest(testDispatcher) {
         val router = FakeTrailLegRouter(
             handler = { ends, _ ->
-                val snap = if (ends == wayBack) TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) else TrailLegSnap.Snapped
-                TrailLegRoute.straight(ends, snap)
+                val unmapped = TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN)
+                TrailLegRoute.straight(ends, if (ends == wayBack) unmapped else TrailLegSnap.Snapped)
             }
         )
         val viewModel = openMaker(router)

@@ -73,8 +73,10 @@ class TrailMakerLoopScreenTest {
         preferredLegEnds = null
     )
 
-    private fun show(initial: TrailMakerUiState): (TrailMakerUiState) -> Unit {
-        var uiState by mutableStateOf(initial)
+    private var uiState by mutableStateOf(TrailMakerUiState())
+
+    private fun show(initial: TrailMakerUiState) {
+        uiState = initial
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 TrailMakerScreen(
@@ -89,7 +91,6 @@ class TrailMakerLoopScreenTest {
                 )
             }
         }
-        return { uiState = it }
     }
 
     @Test
@@ -110,7 +111,7 @@ class TrailMakerLoopScreenTest {
 
     @Test
     fun aClosedLoopShowsTheWayBackAndFlagsItWhenNoMappedPathWasFound() {
-        val update = show(
+        show(
             threePoints(
                 TrailReturnRowState(isClosed = true, loopDistanceMeters = 3_600.0, wayBackSnap = TrailLegSnap.Snapped),
                 closed = true
@@ -124,15 +125,13 @@ class TrailMakerLoopScreenTest {
             .assert(hasText("3.6 km along the route"))
             .assert(hasText("No mapped path here").not())
 
-        update(
-            threePoints(
-                TrailReturnRowState(
-                    isClosed = true,
-                    loopDistanceMeters = 3_600.0,
-                    wayBackSnap = TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN)
-                ),
-                closed = true
-            )
+        uiState = threePoints(
+            TrailReturnRowState(
+                isClosed = true,
+                loopDistanceMeters = 3_600.0,
+                wayBackSnap = TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN)
+            ),
+            closed = true
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETURNS).assert(hasText("No mapped path here"))
 
@@ -156,7 +155,7 @@ class TrailMakerLoopScreenTest {
 
     @Test
     fun aPinBesideTheStartLeadsWithCloseLoopAndStillOffersAddStop() {
-        val update = show(
+        show(
             threePoints(TrailReturnRowState(isClosed = false))
                 .copy(placeCard = placeCard(isDroppedPin = true, offersClosingLoop = true))
         )
@@ -168,10 +167,8 @@ class TrailMakerLoopScreenTest {
             .containsExactly(TrailMakerAction.CloseLoopFromPlaceCard, TrailMakerAction.AddStopFromPlaceCard)
             .inOrder()
 
-        update(
-            threePoints(TrailReturnRowState(isClosed = false))
-                .copy(placeCard = placeCard(isDroppedPin = true, offersClosingLoop = false))
-        )
+        uiState = threePoints(TrailReturnRowState(isClosed = false))
+            .copy(placeCard = placeCard(isDroppedPin = true, offersClosingLoop = false))
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).assertIsDisplayed()
     }

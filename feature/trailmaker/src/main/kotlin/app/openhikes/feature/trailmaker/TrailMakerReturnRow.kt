@@ -141,25 +141,7 @@ private fun ClosedReturnRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (notice != null) {
-                val tint = if (isWarning) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(NoticeSpacing)
-                ) {
-                    Icon(
-                        painter = painterResource(if (isWarning) OpenHikesIcons.Warning else OpenHikesIcons.Info),
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(SmallIconSize)
-                    )
-                    Text(text = notice, style = MaterialTheme.typography.bodySmall, color = tint)
-                }
-            }
+            if (notice != null) WayBackNotice(text = notice, isWarning = isWarning)
         }
         IconButton(
             onClick = onOpen,
@@ -175,6 +157,23 @@ private fun ClosedReturnRow(
                 modifier = Modifier.size(SmallIconSize)
             )
         }
+    }
+}
+
+@Composable
+private fun WayBackNotice(text: String, isWarning: Boolean) {
+    val tint = if (isWarning) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NoticeSpacing)
+    ) {
+        Icon(
+            painter = painterResource(if (isWarning) OpenHikesIcons.Warning else OpenHikesIcons.Info),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(SmallIconSize)
+        )
+        Text(text = text, style = MaterialTheme.typography.bodySmall, color = tint)
     }
 }
 
