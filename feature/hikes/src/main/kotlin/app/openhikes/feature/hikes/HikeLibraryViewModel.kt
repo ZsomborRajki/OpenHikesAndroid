@@ -34,10 +34,11 @@ import kotlinx.coroutines.launch
 
 /**
  * Coordinates the hike library list, sorting, custom reordering, background Hilliest elevation
- * validation, GPX import flow, and delete confirmation state.
+ * validation, GPX import flow (asking which tracks of a multi-track file to keep, then reporting
+ * what was imported and left out), and delete confirmation state.
  */
 @HiltViewModel
-@Suppress("LongParameterList")
+@Suppress("LongParameterList", "TooManyFunctions")
 class HikeLibraryViewModel @Inject constructor(
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
@@ -48,6 +49,8 @@ class HikeLibraryViewModel @Inject constructor(
 ) : ViewModel() {
     private val isImportingState = MutableStateFlow(false)
     private val importErrorState = MutableStateFlow<GpxImportFailure?>(null)
+    private val importReportState = MutableStateFlow<GpxImportReport?>(null)
+    private val trackChoice = GpxTrackChoiceHolder()
     private val actionErrorState = MutableStateFlow<String?>(null)
     private val pendingDeleteHikeState = MutableStateFlow<HikeSummary?>(null)
     private val isReorderingState = MutableStateFlow(false)
@@ -61,16 +64,28 @@ class HikeLibraryViewModel @Inject constructor(
         }
     }
 
-    private val dialogAndModeState = combine(
+    private val importState = combine(
         isImportingState,
         importErrorState,
+        importReportState,
+        trackChoice.state
+    ) { isImporting, importError, importReport, choice ->
+        ImportProjection(
+            isImporting = isImporting,
+            importError = importError,
+            importReport = importReport,
+            trackChoice = choice
+        )
+    }
+
+    private val dialogAndModeState = combine(
+        importState,
         actionErrorState,
         pendingDeleteHikeState,
         isReorderingState
-    ) { isImporting, importError, actionError, pendingDelete, isReordering ->
+    ) { importing, actionError, pendingDelete, isReordering ->
         TransientLibraryState(
-            isImporting = isImporting,
-            importError = importError,
+            importing = importing,
             actionError = actionError,
             pendingDeleteHike = pendingDelete,
             isReordering = isReordering
@@ -117,8 +132,10 @@ class HikeLibraryViewModel @Inject constructor(
             selectedHikeId = activity.selectedHikeId,
             walkedHikeId = activity.walkedHikeId,
             walkedPhase = activity.walkedPhase,
-            isImporting = transient.isImporting,
-            importError = transient.importError,
+            isImporting = transient.importing.isImporting,
+            importError = transient.importing.importError,
+            importReport = transient.importing.importReport,
+            trackChoice = transient.importing.trackChoice,
             actionError = transient.actionError,
             pendingDeleteHike = transient.pendingDeleteHike
         )
@@ -228,16 +245,33 @@ class HikeLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             isImportingState.value = true
             importErrorState.value = null
-            when (val result = hikeRepository.importGpxUri(uriString)) {
-                is GpxImportResult.Success -> Unit
+            importReportState.value = null
+            when (val result = hikeRepository.importGpxUri(uriString, trackChoice)) {
+                is GpxImportResult.Success -> importReportState.value = GpxImportReport.of(result)
                 is GpxImportResult.Failure -> importErrorState.value = result.reason
             }
             isImportingState.value = false
         }
     }
 
+    fun onToggleImportTrack(index: Int) {
+        trackChoice.toggle(index)
+    }
+
+    fun onConfirmTrackChoice() {
+        trackChoice.confirm()
+    }
+
+    fun onCancelTrackChoice() {
+        trackChoice.cancel()
+    }
+
     fun onDismissImportError() {
         importErrorState.value = null
+    }
+
+    fun onDismissImportReport() {
+        importReportState.value = null
     }
 
     fun onDismissActionError() {
@@ -281,9 +315,15 @@ class HikeLibraryViewModel @Inject constructor(
         val selectedHikeId: HikeId?
     )
 
-    private data class TransientLibraryState(
+    private data class ImportProjection(
         val isImporting: Boolean,
         val importError: GpxImportFailure?,
+        val importReport: GpxImportReport?,
+        val trackChoice: GpxTrackChoiceState?
+    )
+
+    private data class TransientLibraryState(
+        val importing: ImportProjection,
         val actionError: String?,
         val pendingDeleteHike: HikeSummary?,
         val isReordering: Boolean

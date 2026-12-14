@@ -22,6 +22,25 @@ object HikeTitle {
         bounded(trackName) ?: bounded(extractFileStem(fileName)).orEmpty()
 
     /**
+     * The same, for one track of a file holding several: an unnamed track is the file's name with
+     * its place in the file, because every unnamed track falling back to the bare file name would
+     * be a list of identical hikes nobody can tell apart. The stem gives way to the track number:
+     * it is cut to what the title's bounds leave once the number is in, so a long file name never
+     * truncates the numbers away and leaves every track with the same title.
+     */
+    fun imported(trackName: String?, fileName: String?, trackNumber: Int): String {
+        bounded(trackName)?.let { return it }
+        val number = "Track $trackNumber"
+        val suffix = "$TRACK_NUMBER_SEPARATOR$number"
+        val stem = BoundedText.bounded(
+            extractFileStem(fileName),
+            maxCharacters = MAXIMUM_CHARACTERS - suffix.length,
+            maxUtf8Bytes = MAXIMUM_UTF8_BYTES - suffix.toByteArray(Charsets.UTF_8).size
+        )
+        return if (stem != null) "$stem$suffix" else number
+    }
+
+    /**
      * Resolves the title of a drawn trail: bounded hiker input if non-blank, otherwise
      * `"Trail, <abbreviated date>, <short time>"` so unnamed drawn trails stay distinguishable.
      */
@@ -39,6 +58,8 @@ object HikeTitle {
             .format(Instant.ofEpochMilli(madeOnEpochMillis))
         return bounded("Trail, $stamp").orEmpty().ifBlank { "Trail" }
     }
+
+    private const val TRACK_NUMBER_SEPARATOR = ", "
 
     private fun extractFileStem(fileName: String?): String? {
         val lastSegment = fileName

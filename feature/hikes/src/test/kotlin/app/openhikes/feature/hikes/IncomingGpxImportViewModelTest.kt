@@ -5,9 +5,12 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -19,20 +22,32 @@ class IncomingGpxImportViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
-    fun importsEveryTrackOfAMultiTrackFileAndOpensTheFirstOnce() = runTest {
+    fun asksWhichTracksOfAMultiTrackFileToKeepAndOpensTheFirstKeptOnce() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "Traverse.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo)
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI)
         advanceUntilIdle()
 
-        assertThat(repo.hikes.first().map { it.displayTitle }).containsExactly(DAY_ONE_TITLE, DAY_TWO_TITLE)
+        // A file holding several tracks waits on the same choice the library's picker asks.
+        val choice = checkNotNull(viewModel.uiState.value.trackChoice)
+        assertThat(choice.question.tracks.map { it.title }).containsExactly(DAY_ONE_TITLE, DAY_TWO_TITLE).inOrder()
+        assertThat(repo.hikes.first()).isEmpty()
+
+        viewModel.onToggleTrack(0)
+        viewModel.onConfirmTrackChoice()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.trackChoice).isNull()
+        assertThat(repo.hikes.first().map { it.displayTitle }).containsExactly(DAY_TWO_TITLE)
         val request = checkNotNull(viewModel.uiState.value.hikeToOpen)
-        assertThat(request.hikeId).isEqualTo(hikeIdTitled(repo, DAY_ONE_TITLE))
+        assertThat(request.hikeId).isEqualTo(hikeIdTitled(repo, DAY_TWO_TITLE))
         assertThat(viewModel.uiState.value.failure).isNull()
 
         viewModel.onHikeOpened(request.token)
+        advanceUntilIdle()
         assertThat(viewModel.uiState.value.hikeToOpen).isNull()
     }
 
@@ -40,7 +55,8 @@ class IncomingGpxImportViewModelTest {
     fun genericallyTypedFileIsImportedOnlyWhenItsDisplayNameIsGpx() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "notes.txt")
-        val viewModel = IncomingGpxImportViewModel(repo)
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI, requireGpxFileName = true)
         advanceUntilIdle()
@@ -48,6 +64,7 @@ class IncomingGpxImportViewModelTest {
         assertThat(repo.hikes.first()).isEmpty()
 
         viewModel.onDismissFailure()
+        advanceUntilIdle()
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
         viewModel.onIncomingGpx(LOOP_URI, requireGpxFileName = true)
         advanceUntilIdle()
@@ -56,10 +73,29 @@ class IncomingGpxImportViewModelTest {
     }
 
     @Test
+    fun cancellingTheTrackChoiceImportsNothingAndOpensNothing() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "Traverse.gpx")
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpx(TRAVERSE_URI)
+        advanceUntilIdle()
+        viewModel.onCancelTrackChoice()
+        advanceUntilIdle()
+
+        assertThat(repo.hikes.first()).isEmpty()
+        assertThat(viewModel.uiState.value.trackChoice).isNull()
+        assertThat(viewModel.uiState.value.hikeToOpen).isNull()
+        assertThat(viewModel.uiState.value.failure).isNull()
+    }
+
+    @Test
     fun explainsWhyAFileCouldNotBeImportedUntilDismissed() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "Broken.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo)
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(BROKEN_URI)
         advanceUntilIdle()
@@ -69,6 +105,7 @@ class IncomingGpxImportViewModelTest {
         assertThat(repo.hikes.first()).isEmpty()
 
         viewModel.onDismissFailure()
+        advanceUntilIdle()
         assertThat(viewModel.uiState.value.failure).isNull()
     }
 
@@ -77,10 +114,15 @@ class IncomingGpxImportViewModelTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "Traverse.gpx")
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo)
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI)
         viewModel.onIncomingGpx(LOOP_URI)
+        advanceUntilIdle()
+        // The second file waits behind the first file's track choice.
+        assertThat(repo.hikes.first()).isEmpty()
+        viewModel.onConfirmTrackChoice()
         advanceUntilIdle()
 
         assertThat(repo.hikes.first().map { it.displayTitle })
@@ -90,6 +132,7 @@ class IncomingGpxImportViewModelTest {
 
         // Acknowledging an older request never swallows the newer one waiting to open.
         viewModel.onHikeOpened(latest.token - 1)
+        advanceUntilIdle()
         assertThat(viewModel.uiState.value.hikeToOpen).isEqualTo(latest)
     }
 

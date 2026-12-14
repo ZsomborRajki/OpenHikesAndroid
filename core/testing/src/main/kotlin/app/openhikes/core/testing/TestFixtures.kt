@@ -17,6 +17,9 @@ object TestFixtures {
     const val THUMSEE_LOOP_PLACES_TITLE = "Thumsee Loop (places)"
     const val THUMSEE_WALK_THEN_DRIVE_NAME = "ThumseeWalkThenDrive"
     const val THUMSEE_WALK_THEN_DRIVE_TITLE = "Thumsee Walk Then Drive (simulated)"
+    const val THUMSEE_THREE_DAYS_NAME = "ThumseeThreeDays"
+    const val THUMSEE_DAY_ONE_TITLE = "Thumsee Day 1"
+    const val THUMSEE_DAY_THREE_TITLE = "Thumsee Day 3"
     const val THUMSEE_RIDGE_PATH_GRAPH_NAME = "ThumseeRidgePath"
     const val THUMSEE_TWIN_PATHS_GRAPH_NAME = "ThumseeTwinPaths"
     const val THUMSEE_LOOP_TRAILS_GRAPH_NAME = "ThumseeLoopTrails"
@@ -41,6 +44,7 @@ object TestFixtures {
     private const val THUMSEE_LOOP_FAST_RESOURCE = "/fixtures/ThumseeLoopFast.gpx"
     private const val THUMSEE_LOOP_PLACES_RESOURCE = "/fixtures/ThumseeLoopPlaces.gpx"
     private const val THUMSEE_WALK_THEN_DRIVE_RESOURCE = "/fixtures/ThumseeWalkThenDrive.gpx"
+    private const val THUMSEE_THREE_DAYS_RESOURCE = "/fixtures/ThumseeThreeDays.gpx"
     private const val OFFLINE_COUNTRIES_SEED_RESOURCE = "/fixtures/OfflineCountriesSeed.json"
     private const val THUMSEE_RIDGE_PATH_RESOURCE = "/fixtures/ThumseeRidgePath.json"
     private const val THUMSEE_TWIN_PATHS_RESOURCE = "/fixtures/ThumseeTwinPaths.json"
@@ -63,6 +67,17 @@ object TestFixtures {
     fun thumseeWalkThenDriveGpxBytes(): ByteArray {
         val stream = requireNotNull(TestFixtures::class.java.getResourceAsStream(THUMSEE_WALK_THEN_DRIVE_RESOURCE)) {
             "Missing bundled GPX fixture: $THUMSEE_WALK_THEN_DRIVE_RESOURCE"
+        }
+        return stream.use { it.readBytes() }
+    }
+
+    /**
+     * Three days at Thumsee, a track each: the second is unnamed. A boathouse lies on day one's
+     * line, a spring on day three's, and a viewpoint on none of them.
+     */
+    fun thumseeThreeDaysGpxBytes(): ByteArray {
+        val stream = requireNotNull(TestFixtures::class.java.getResourceAsStream(THUMSEE_THREE_DAYS_RESOURCE)) {
+            "Missing bundled GPX fixture: $THUMSEE_THREE_DAYS_RESOURCE"
         }
         return stream.use { it.readBytes() }
     }

@@ -59,6 +59,45 @@
     <string name="hikes_open_gpx_failed_title">Couldn’t Import GPX File</string>
     <string name="hikes_open_gpx_failed_dismiss">OK</string>
 
+    <string name="hikes_track_choice_title">Import Tracks</string>
+    <string name="hikes_track_choice_body">Each track you keep becomes a hike of its own.</string>
+    <string name="hikes_track_choice_cancel">Cancel</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Import %1$d Hike</item>
+        <item quantity="other">Import %1$d Hikes</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s point</item>
+        <item quantity="other">%1$s points</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d waypoint lies on none of these tracks and won’t be imported.</item>
+        <item quantity="other">%1$d waypoints lie on none of these tracks and won’t be imported.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">%1$d more place lies on these tracks but won’t be imported, because one file can bring only so many.</item>
+        <item quantity="other">%1$d more places lie on these tracks but won’t be imported, because one file can bring only so many.</item>
+    </plurals>
+
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">Imported %1$d hike.</item>
+        <item quantity="other">Imported %1$d hikes.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">Imported %1$d of %2$d track.</item>
+        <item quantity="other">Imported %1$d of %2$d tracks.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d waypoint lay on none of the tracks and wasn’t imported.</item>
+        <item quantity="other">%1$d waypoints lay on none of the tracks and weren’t imported.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">%1$d more place wasn’t imported, because one file can bring only so many.</item>
+        <item quantity="other">%1$d more places weren’t imported, because one file can bring only so many.</item>
+    </plurals>
+
     <string name="hikes_delete_dialog_title">Delete Hike?</string>
     <string name="hikes_delete_dialog_body">Remove “%1$s” from your library? This removes its saved route and places from this device.</string>
     <string name="hikes_delete_confirm">Delete Hike</string>

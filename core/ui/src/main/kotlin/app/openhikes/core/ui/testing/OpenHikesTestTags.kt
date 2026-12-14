@@ -97,6 +97,11 @@ object OpenHikesTestTags {
     const val HIKE_IMPORT_ERROR = "hike-import-error"
     const val GPX_IMPORT_FAILURE_DIALOG = "gpx-import-failure-dialog"
     const val GPX_IMPORT_FAILURE_DISMISS = "gpx-import-failure-dismiss"
+    const val HIKE_IMPORT_REPORT = "hike-import-report"
+    const val GPX_TRACK_CHOICE_SHEET = "gpx-track-choice-sheet"
+    const val GPX_TRACK_CHOICE_IMPORT = "gpx-track-choice-import"
+    const val GPX_TRACK_CHOICE_CANCEL = "gpx-track-choice-cancel"
+    const val GPX_TRACK_CHOICE_NOTE = "gpx-track-choice-note"
     const val HIKE_ACTION_ERROR = "hike-action-error"
     const val ELEVATION_CHART = "elevation-chart"
     const val ELEVATION_READOUT = "elevation-readout"
@@ -454,6 +459,8 @@ object OpenHikesTestTags {
     const val WIDGET_CONFIG_SELECTED_TRAIL = "widget-config-selected-trail"
     const val WIDGET_CONFIG_SAVE_ERROR = "widget-config-save-error"
     const val WIDGET_CONFIG_TRY_AGAIN = "widget-config-try-again"
+
+    fun gpxTrackOption(index: Int): String = "gpx-track-$index"
 
     fun communityPhotoTile(index: Int): String = "community-photo-$index"
 

@@ -7,6 +7,8 @@ import app.openhikes.core.common.TextBound
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.common.gpx.GpxTrackPicker
+import app.openhikes.core.common.gpx.PickedGpxTrack
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.data.HikeRepository
@@ -20,6 +22,7 @@ import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeId
@@ -212,45 +215,45 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override fun observeWalk(walkId: String): Flow<HikeWalk?> =
         walksState.map { list -> list.firstOrNull { it.id == walkId } }
 
-    override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?): GpxImportResult {
+    override suspend fun importGpxBytes(
+        bytes: ByteArray,
+        fileName: String?,
+        chooser: GpxTrackChooser
+    ): GpxImportResult {
         val failure = nextImportFailure?.also { nextImportFailure = null }
-        val result = if (failure != null) {
-            GpxImportResult.Failure(failure)
+        val picked = if (failure != null) {
+            GpxParseResult.Failure(failure)
         } else {
-            when (val parse = GpxParser.parseAll(bytes)) {
-                is GpxParseResult.Failure -> GpxImportResult.Failure(parse.reason)
-                is GpxParseResult.Success -> {
-                    val tracks = parse.value.filter { it.route.size >= 2 }
-                    if (tracks.isEmpty()) {
-                        GpxImportResult.Failure(GpxImportFailure.TOO_SHORT)
-                    } else {
-                        saveTracks(tracks, fileName)
-                    }
-                }
+            when (val parse = GpxParser.parseContents(bytes)) {
+                is GpxParseResult.Failure -> parse
+                is GpxParseResult.Success -> GpxTrackPicker.pick(parse.value, fileName, chooser)
             }
         }
-        return result
+        return when (picked) {
+            is GpxParseResult.Failure -> GpxImportResult.Failure(picked.reason)
+            is GpxParseResult.Success -> picked.value.result(saveTracks(picked.value.tracks))
+        }
     }
 
-    private fun saveTracks(tracks: List<app.openhikes.core.model.GpxTrack>, fileName: String?): GpxImportResult {
+    private fun saveTracks(tracks: List<PickedGpxTrack>): List<HikeSummary> {
         val baseIndex = hikesState.value.size
-        val imported = tracks.mapIndexed { index, track -> buildFakeImportedHike(track, fileName, baseIndex + index) }
+        val imported = tracks.mapIndexed { index, picked ->
+            buildFakeImportedHike(picked.track, picked.title, baseIndex + index)
+        }
         hikesState.update { current -> imported + current }
-        return GpxImportResult.Success(
-            imported.map { hike ->
-                val state = localStateMap.value[hike.id]
-                hike.toSummary(state?.climbMeters, state?.descentMeters)
-            }
-        )
+        return imported.map { hike ->
+            val state = localStateMap.value[hike.id]
+            hike.toSummary(state?.climbMeters, state?.descentMeters)
+        }
     }
 
     private fun buildFakeImportedHike(
         track: app.openhikes.core.model.GpxTrack,
-        fileName: String?,
+        importedTitle: String,
         tintIndex: Int
     ): Hike {
         val id = HikeId(UUID.randomUUID().toString())
-        val title = HikeTitle.imported(track.name, fileName).ifBlank { "Imported Hike" }
+        val title = importedTitle.ifBlank { "Imported Hike" }
         val stats = HikeRouteStatistics.from(track.distanceMeters, track.route)
         val hike = Hike(
             id = id,
@@ -301,18 +304,22 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return hike
     }
 
-    override suspend fun importGpxUri(uriString: String): GpxImportResult {
+    override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult {
         val (fileName, bytes) = uriPayloads[uriString]
             ?: return GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
-        return importGpxBytes(bytes, fileName)
+        return importGpxBytes(bytes, fileName, chooser)
     }
 
-    override suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult {
+    override suspend fun importIncomingGpxUri(
+        uriString: String,
+        requireGpxFileName: Boolean,
+        chooser: GpxTrackChooser
+    ): GpxImportResult {
         val fileName = uriPayloads[uriString]?.first
         return if (requireGpxFileName && fileName?.endsWith(".gpx", ignoreCase = true) != true) {
             GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         } else {
-            importGpxUri(uriString)
+            importGpxUri(uriString, chooser)
         }
     }
 

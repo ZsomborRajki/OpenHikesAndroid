@@ -22,7 +22,8 @@ private val DismissTouchTarget = 48.dp
 
 /**
  * Presents what became of a GPX file another app handed OpenHikes: the first imported hike opens
- * through [onOpenHike], and a file that couldn’t become a hike explains why in a dialog, using the
+ * through [onOpenHike], a file holding several tracks first asks which to keep in the library’s
+ * track choice sheet, and a file that couldn’t become a hike explains why in a dialog, using the
  * library’s import messages. A dialog rather than the library’s banner, because the hiker may be on
  * any screen when the file arrives.
  */
@@ -34,6 +35,15 @@ fun IncomingGpxImportHost(onOpenHike: (HikeId) -> Unit, viewModel: IncomingGpxIm
         val request = uiState.hikeToOpen ?: return@LaunchedEffect
         viewModel.onHikeOpened(request.token)
         currentOnOpenHike(request.hikeId)
+    }
+    uiState.trackChoice?.let { choice ->
+        GpxTrackChoiceSheet(
+            state = choice,
+            distanceUnit = uiState.distanceUnit,
+            onToggleTrack = viewModel::onToggleTrack,
+            onConfirm = viewModel::onConfirmTrackChoice,
+            onCancel = viewModel::onCancelTrackChoice
+        )
     }
     uiState.failure?.let { failure ->
         GpxImportFailureDialog(failure = failure, onDismiss = viewModel::onDismissFailure)

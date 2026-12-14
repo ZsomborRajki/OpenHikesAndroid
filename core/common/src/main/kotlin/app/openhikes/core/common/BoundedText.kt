@@ -28,7 +28,13 @@ data class TextBound(val characters: Int) {
  * Trims and bounds free text strictly on extended grapheme cluster boundaries (UAX #29).
  */
 object BoundedText {
-    fun bounded(raw: String?, bound: TextBound): String? {
+    fun bounded(raw: String?, bound: TextBound): String? = bounded(raw, bound.characters, bound.utf8Bytes)
+
+    /**
+     * Like the [TextBound] form, with the two ceilings given apart: for text that shares one
+     * bound with a fixed part, such as a title's stem before a suffix it must keep.
+     */
+    fun bounded(raw: String?, maxCharacters: Int, maxUtf8Bytes: Int): String? {
         val trimmed = raw?.trim()
         if (trimmed.isNullOrEmpty()) return null
 
@@ -43,7 +49,7 @@ object BoundedText {
         while (end != BreakIterator.DONE) {
             val cluster = trimmed.substring(start, end)
             val clusterBytes = cluster.toByteArray(Charsets.UTF_8).size
-            if (clusterCount >= bound.characters || utf8ByteCount + clusterBytes > bound.utf8Bytes) {
+            if (clusterCount >= maxCharacters || utf8ByteCount + clusterBytes > maxUtf8Bytes) {
                 break
             }
             clusterCount += 1

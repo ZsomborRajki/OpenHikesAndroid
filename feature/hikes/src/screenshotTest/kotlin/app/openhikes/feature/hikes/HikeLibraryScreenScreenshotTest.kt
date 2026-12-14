@@ -50,6 +50,18 @@ fun HikeLibraryReorderingLightPreview() {
     )
 }
 
+@PreviewTest
+@Preview(name = "Hike Library Import Report Light", showBackground = true, widthDp = 411, heightDp = 640)
+@Composable
+fun HikeLibraryImportReportLightPreview() {
+    HikeLibraryPreviewSurface(
+        uiState = samplePopulatedLibraryState().copy(
+            importReport = GpxImportReport(importedCount = 2, offeredTrackCount = 3, waypointsOffTrack = 1)
+        ),
+        darkTheme = false
+    )
+}
+
 @Composable
 private fun HikeLibraryPreviewSurface(uiState: HikeLibraryUiState, darkTheme: Boolean) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {

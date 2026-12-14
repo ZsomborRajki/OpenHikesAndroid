@@ -86,7 +86,18 @@ data class ExportedGpx(val fileName: String, val xml: String)
  * Outcome of importing one or more hikes from GPX bytes or URI.
  */
 sealed interface GpxImportResult {
-    data class Success(val importedHikes: List<HikeSummary>) : GpxImportResult
+    /**
+     * The hikes a file became, in the file's order: none when the hiker chose no track of a file
+     * holding several. [offeredTrackCount] is how many tracks the file offered, [waypointsOffTrack]
+     * how many of its waypoints lie on none of them, and [placesPastLimit] how many places on the
+     * kept tracks were left out past [GpxImportLimits.maxPlaces].
+     */
+    data class Success(
+        val importedHikes: List<HikeSummary>,
+        val offeredTrackCount: Int = importedHikes.size,
+        val waypointsOffTrack: Int = 0,
+        val placesPastLimit: Int = 0
+    ) : GpxImportResult
 
     data class Failure(val reason: GpxImportFailure) : GpxImportResult
 }

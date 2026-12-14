@@ -10,6 +10,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
@@ -339,8 +340,12 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override fun observeWalks(hikeId: HikeId): Flow<List<app.openhikes.core.model.HikeWalk>> =
         MutableStateFlow(emptyList())
     override fun observeWalk(walkId: String): Flow<app.openhikes.core.model.HikeWalk?> = MutableStateFlow(null)
-    override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?): GpxImportResult = error("Unused")
-    override suspend fun importGpxUri(uriString: String): GpxImportResult = error("Unused")
+    override suspend fun importGpxBytes(
+        bytes: ByteArray,
+        fileName: String?,
+        chooser: GpxTrackChooser
+    ): GpxImportResult = error("Unused")
+    override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult = error("Unused")
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = error("Unused")
     override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit> = error("Unused")
     override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = error("Unused")

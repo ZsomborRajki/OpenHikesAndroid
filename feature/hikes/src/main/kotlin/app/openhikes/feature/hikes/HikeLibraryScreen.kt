@@ -117,6 +117,10 @@ fun HikeLibraryRoute(
         onConfirmDelete = { viewModel.onConfirmDelete(onHikeDeleted) },
         onCancelDelete = viewModel::onCancelDelete,
         onDismissImportError = viewModel::onDismissImportError,
+        onDismissImportReport = viewModel::onDismissImportReport,
+        onToggleImportTrack = viewModel::onToggleImportTrack,
+        onConfirmTrackChoice = viewModel::onConfirmTrackChoice,
+        onCancelTrackChoice = viewModel::onCancelTrackChoice,
         onDismissActionError = viewModel::onDismissActionError,
         onSelectSort = viewModel::onSelectSort,
         onEnterReorderMode = viewModel::onEnterReorderMode,
@@ -148,6 +152,10 @@ fun HikeLibraryScreen(
     showSearchHeader: Boolean = true,
     onOpenTotals: () -> Unit = {},
     onDismissImportError: () -> Unit = {},
+    onDismissImportReport: () -> Unit = {},
+    onToggleImportTrack: (Int) -> Unit = {},
+    onConfirmTrackChoice: () -> Unit = {},
+    onCancelTrackChoice: () -> Unit = {},
     onDismissActionError: () -> Unit = {},
     onSelectSort: (HikeListSort) -> Unit = {},
     onEnterReorderMode: () -> Unit = {},
@@ -208,6 +216,10 @@ fun HikeLibraryScreen(
             onDismissImportError = onDismissImportError,
             onDismissActionError = onDismissActionError
         )
+        uiState.importReport?.let { report ->
+            Spacer(modifier = Modifier.height(ContentSpacing))
+            ImportReportBanner(report = report, onDismiss = onDismissImportReport)
+        }
         Spacer(modifier = Modifier.height(ContentSpacing))
         HikeLibraryBody(
             uiState = uiState,
@@ -228,6 +240,15 @@ fun HikeLibraryScreen(
             hikeTitle = hike.displayTitle,
             onConfirm = onConfirmDelete,
             onDismiss = onCancelDelete
+        )
+    }
+    uiState.trackChoice?.let { choice ->
+        GpxTrackChoiceSheet(
+            state = choice,
+            distanceUnit = uiState.distanceUnit,
+            onToggleTrack = onToggleImportTrack,
+            onConfirm = onConfirmTrackChoice,
+            onCancel = onCancelTrackChoice
         )
     }
 }
@@ -617,8 +638,25 @@ private fun SearchEmptyResultsCard(query: String, onClearSearch: () -> Unit) {
 
 @Composable
 private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: String) {
+    LibraryBanner(
+        message = message,
+        onDismiss = onDismiss,
+        tag = tag,
+        containerColor = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer
+    )
+}
+
+@Composable
+internal fun LibraryBanner(
+    message: String,
+    onDismiss: () -> Unit,
+    tag: String,
+    containerColor: Color,
+    contentColor: Color
+) {
     Surface(
-        color = MaterialTheme.colorScheme.errorContainer,
+        color = containerColor,
         shape = RoundedCornerShape(BannerCornerRadius),
         modifier = Modifier
             .fillMaxWidth()
@@ -634,7 +672,7 @@ private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: Stri
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onErrorContainer,
+                color = contentColor,
                 modifier = Modifier.weight(1f)
             )
             TextButton(
@@ -643,7 +681,7 @@ private fun LibraryErrorBanner(message: String, onDismiss: () -> Unit, tag: Stri
             ) {
                 Text(
                     text = stringResource(R.string.hikes_error_dismiss),
-                    color = MaterialTheme.colorScheme.onErrorContainer
+                    color = contentColor
                 )
             }
         }

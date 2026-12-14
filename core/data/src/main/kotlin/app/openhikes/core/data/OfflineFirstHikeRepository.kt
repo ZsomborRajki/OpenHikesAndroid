@@ -26,6 +26,7 @@ import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeId
@@ -99,6 +100,11 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 ) : HikeRepository {
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
+
+    /** The UI-testing launch flag's one simulated failed save, spent by the first save to ask. */
+    private val shouldFailFirstSave: () -> Boolean = {
+        launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
+    }
     private val totalsRevisionCounter = AtomicLong(0L)
     private val localStateRepairer = HikeLocalStateRepairer(
         hikeDao = hikeDao,
@@ -136,9 +142,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeLocalStateDao = hikeLocalStateDao,
         localStateRepairer = localStateRepairer,
         photoStore = photoStore,
-        shouldFailFirstSave = {
-            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
-        },
+        shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
@@ -147,9 +151,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeDao = hikeDao,
         hikeWalkDao = hikeWalkDao,
         hikeLocalStateDao = hikeLocalStateDao,
-        shouldFailFirstSave = {
-            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
-        },
+        shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
@@ -159,9 +161,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeWalkDao = hikeWalkDao,
         hikeLocalStateDao = hikeLocalStateDao,
         localStateRepairer = localStateRepairer,
-        shouldFailFirstSave = {
-            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
-        },
+        shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
@@ -171,9 +171,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         trailPointDao = trailPointDao,
         hikePhotoDao = hikePhotoDao,
         clock = clock,
-        shouldFailFirstSave = {
-            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
-        },
+        shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher
     )
     private val communityImportStore = CommunityImportStore(
@@ -185,9 +183,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         commonsPhotoSource = commonsPhotoSource,
         stagingManager = communityStagingManager,
         clock = clock,
-        shouldFailFirstSave = {
-            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
-        },
+        shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
@@ -201,9 +197,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         photoLibraryMirror = photoLibraryMirror,
         photoFileIo = photoFileIo,
         clock = clock,
-        shouldFailFirstSave = {
-            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
-        },
+        shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
@@ -214,9 +208,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         gpxImportStore = gpxImportStore,
         bundledGpxFixtureSource = bundledGpxFixtureSource,
         clock = clock,
-        shouldFailFirstSave = {
-            launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
-        },
+        shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
@@ -276,13 +268,20 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override fun observeMissingCommunityPhotoCount(hikeId: HikeId): Flow<Int> =
         hikePhotoDao.observePendingCommonsPhotoCount(hikeId.value)
 
-    override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?): GpxImportResult =
-        gpxImportStore.importBytes(bytes, fileName)
+    override suspend fun importGpxBytes(
+        bytes: ByteArray,
+        fileName: String?,
+        chooser: GpxTrackChooser
+    ): GpxImportResult = gpxImportStore.importFile(bytes, fileName, chooser)
 
-    override suspend fun importGpxUri(uriString: String): GpxImportResult = documentImporter.import(uriString)
+    override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult =
+        documentImporter.import(uriString, chooser)
 
-    override suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult =
-        documentImporter.importIncoming(uriString, requireGpxFileName)
+    override suspend fun importIncomingGpxUri(
+        uriString: String,
+        requireGpxFileName: Boolean,
+        chooser: GpxTrackChooser
+    ): GpxImportResult = documentImporter.importIncoming(uriString, requireGpxFileName, chooser)
 
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withContext(defaultDispatcher) {
         val hike = observeHike(hikeId).first()
@@ -296,7 +295,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     }
 
     override suspend fun renameHike(hikeId: HikeId, draftTitle: String): Result<Unit> = withContext(ioDispatcher) {
-        val failSave = launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
+        val failSave = shouldFailFirstSave()
         if (failSave) {
             return@withContext Result.failure(IOException("Simulated rename failure"))
         }
@@ -314,8 +313,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun updateRouteStyle(hikeId: HikeId, style: RouteStyleUpdate): Result<Unit> =
         withContext(ioDispatcher) {
-            val failSave = launchConfigHolder.current.value.failsFirstSave &&
-                !hasConsumedFirstSaveFailure.getAndSet(true)
+            val failSave = shouldFailFirstSave()
             if (failSave) {
                 return@withContext Result.failure(IOException("Simulated style update failure"))
             }
@@ -360,8 +358,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun fillHikeElevation(hikeId: HikeId, samples: RouteHeightSamples): Result<Boolean> =
         withContext(ioDispatcher) {
-            val failSave = launchConfigHolder.current.value.failsFirstSave &&
-                !hasConsumedFirstSaveFailure.getAndSet(true)
+            val failSave = shouldFailFirstSave()
             if (failSave) {
                 return@withContext Result.failure(IOException("Simulated elevation fill save failure"))
             }
@@ -560,7 +557,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         if (route.size < 2) {
             return@withContext Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
         }
-        val failSave = launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
+        val failSave = shouldFailFirstSave()
         if (failSave) {
             return@withContext Result.failure(IOException("Simulated drawn trail save failure"))
         }

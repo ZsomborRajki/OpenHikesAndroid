@@ -1,5 +1,7 @@
 package app.openhikes.core.common.gpx
 
+import app.openhikes.core.model.GpxFileContents
+import app.openhikes.core.model.GpxFileTrack
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxTrack
@@ -25,6 +27,8 @@ sealed interface GpxParseResult<out T> {
  * and grapheme-safe metadata bounding.
  */
 object GpxParser {
+    private const val MINIMUM_LINE_POINTS = 2
+
     fun parseSingle(bytes: ByteArray, limits: GpxImportLimits = GpxImportLimits()): GpxParseResult<GpxTrack> =
         when (val result = parseAll(bytes, limits)) {
             is GpxParseResult.Failure -> result
@@ -37,7 +41,23 @@ object GpxParser {
             }
         }
 
-    fun parseAll(bytes: ByteArray, limits: GpxImportLimits = GpxImportLimits()): GpxParseResult<List<GpxTrack>> {
+    /**
+     * Every track of the file, each with the places and photo markers one import of all of them
+     * keeps. See [parseContents] for the file before any cap is spent.
+     */
+    fun parseAll(bytes: ByteArray, limits: GpxImportLimits = GpxImportLimits()): GpxParseResult<List<GpxTrack>> =
+        when (val result = parseContents(bytes, limits)) {
+            is GpxParseResult.Failure -> result
+            is GpxParseResult.Success -> GpxParseResult.Success(
+                result.value.keeping(result.value.tracks.indices.toList(), limits)
+            )
+        }
+
+    /**
+     * The file as an import reads it, before the hiker chooses any of its tracks: each track with
+     * every place and photo marker along it, uncapped, and how many waypoints lie on none of them.
+     */
+    fun parseContents(bytes: ByteArray, limits: GpxImportLimits = GpxImportLimits()): GpxParseResult<GpxFileContents> {
         val failureReason = when {
             bytes.isEmpty() -> GpxImportFailure.UNREADABLE
             bytes.size > limits.maxFileSizeBytes -> GpxImportFailure.TOO_LARGE
@@ -68,7 +88,7 @@ object GpxParser {
         )
     }
 
-    private fun extractTracks(document: ParsedGpxDocument, limits: GpxImportLimits): GpxParseResult<List<GpxTrack>> {
+    private fun extractTracks(document: ParsedGpxDocument, limits: GpxImportLimits): GpxParseResult<GpxFileContents> {
         val hasTrackPoints = document.trackSegments.any { it.points.isNotEmpty() }
         val hasRoutePoints = document.routeSegments.any { it.points.isNotEmpty() }
         val hasGeometryOfItsOwn = hasTrackPoints || hasRoutePoints
@@ -84,32 +104,28 @@ object GpxParser {
             val cleaned = GpxPlaceholderFilter.dropPlaceholders(validated, isRecordedTrack = hasTrackPoints)
             if (cleaned.isEmpty()) null else segment.containerIndex to cleaned
         }
-        val grouped = GpxTrackAssembler.groupSegmentsByContainer(usableSegments)
+        val grouped = withoutStrayPoints(GpxTrackAssembler.groupSegmentsByContainer(usableSegments))
         return when {
             usableSegments.isEmpty() -> GpxParseResult.Failure(GpxImportFailure.NO_USABLE_POINTS)
             grouped.size > limits.maxTrackCount -> GpxParseResult.Failure(GpxImportFailure.TOO_LARGE)
-            else -> buildTracks(document, wordsMap, grouped, hasGeometryOfItsOwn, limits)
+            else -> buildContents(document, wordsMap, grouped, hasGeometryOfItsOwn, limits)
         }
     }
 
-    private fun buildTracks(
+    private fun buildContents(
         document: ParsedGpxDocument,
         wordsMap: Map<Int, ContainerWords>,
         grouped: List<Pair<Int, List<List<ValidatedGpxPoint>>>>,
         hasGeometryOfItsOwn: Boolean,
         limits: GpxImportLimits
-    ): GpxParseResult<List<GpxTrack>> {
+    ): GpxParseResult<GpxFileContents> {
         val parsedPlaces = if (hasGeometryOfItsOwn) {
-            document.waypoints.mapNotNull(
-                GpxTrackAssembler::parsePlace
-            )
+            document.waypoints.mapNotNull(GpxTrackAssembler::parsePlace)
         } else {
             emptyList()
         }
         val parsedPhotos = if (hasGeometryOfItsOwn) {
-            document.waypoints.mapNotNull(
-                GpxTrackAssembler::parsePhoto
-            )
+            document.waypoints.mapNotNull(GpxTrackAssembler::parsePhoto)
         } else {
             emptyList()
         }
@@ -118,29 +134,39 @@ object GpxParser {
         ) {
             return GpxParseResult.Failure(GpxImportFailure.TOO_LARGE)
         }
-        val tracks = if (grouped.size == 1) {
+        val contents = if (grouped.size == 1) {
             val (containerIndex, segments) = grouped.first()
-            listOf(
-                GpxTrackAssembler.buildSingleTrack(
-                    document = document,
-                    words = wordsMap[containerIndex] ?: ContainerWords(),
-                    segments = segments,
-                    places = parsedPlaces.take(limits.maxPlaces),
-                    photos = parsedPhotos.take(limits.maxPhotos)
-                )
+            val track = GpxTrackAssembler.buildSingleTrack(
+                document = document,
+                words = wordsMap[containerIndex] ?: ContainerWords(),
+                segments = segments,
+                places = parsedPlaces,
+                photos = parsedPhotos
             )
+            GpxFileContents(tracks = listOf(GpxFileTrack(track)))
         } else {
             GpxTrackAssembler.buildSplitTracks(
                 document = document,
                 wordsMap = wordsMap,
                 containers = grouped,
                 places = parsedPlaces,
-                photos = parsedPhotos,
-                maxPlaces = limits.maxPlaces,
-                maxPhotos = limits.maxPhotos
+                photos = parsedPhotos
             )
         }
-        return GpxParseResult.Success(tracks)
+        return GpxParseResult.Success(contents)
+    }
+
+    /**
+     * Leaves out a container of a single point beside one with a line, which some devices write:
+     * the file is then a lone track, keeping its `<metadata>` words and every place, rather than
+     * a split that asks about a track that could never become a hike.
+     */
+    private fun withoutStrayPoints(
+        containers: List<Pair<Int, List<List<ValidatedGpxPoint>>>>
+    ): List<Pair<Int, List<List<ValidatedGpxPoint>>>> {
+        fun pointCount(container: Pair<Int, List<List<ValidatedGpxPoint>>>) = container.second.sumOf { it.size }
+        val hasLine = containers.any { pointCount(it) >= MINIMUM_LINE_POINTS }
+        return if (hasLine) containers.filter { pointCount(it) >= MINIMUM_LINE_POINTS } else containers
     }
 
     private fun createSafeSaxFactory(): SAXParserFactory {

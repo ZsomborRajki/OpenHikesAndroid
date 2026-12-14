@@ -1,0 +1,110 @@
+package app.openhikes.feature.hikes
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GpxTrackChoiceQuestion
+import app.openhikes.core.model.GpxTrackOption
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@OptIn(ExperimentalTestApi::class)
+@RunWith(RobolectricTestRunner::class)
+class GpxTrackChoiceSheetTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun listsEachTrackTickedSaysWhatIsLeftOutAndImportsOnlyWithATick() {
+        var state by mutableStateOf(GpxTrackChoiceState(QUESTION, chosen = QUESTION.allTrackIndices))
+        var confirmed = false
+        var cancelled = false
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                GpxTrackChoiceSheet(
+                    state = state,
+                    distanceUnit = DistanceUnit.METRIC,
+                    onToggleTrack = { state = state.toggling(it) },
+                    onConfirm = { confirmed = true },
+                    onCancel = { cancelled = true }
+                )
+            }
+        }
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT))
+        composeRule.onNodeWithText("Thumsee Day 1").assertExists()
+        composeRule.onNodeWithText("4.2 km · 312 points · Jul 1, 2026").assertExists()
+        composeRule.onNodeWithText("1.5 km · 1 point").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.gpxTrackOption(0))
+            .assertIsOn()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_NOTE).assertTextEquals(
+            "2 waypoints lie on none of these tracks and won’t be imported. " +
+                "1 more place lies on these tracks but won’t be imported, because one file can bring only so many."
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).assertTextEquals("Import 2 Hikes")
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.gpxTrackOption(0)).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.gpxTrackOption(0)).assertIsOff()
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_NOTE)
+            .assertTextEquals("2 waypoints lie on none of these tracks and won’t be imported.")
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).assertTextEquals("Import 1 Hike")
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.gpxTrackOption(1)).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).assertIsNotEnabled()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.gpxTrackOption(1)).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).assertIsEnabled().performClick()
+        assertThat(confirmed).isTrue()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_CANCEL).performClick()
+        assertThat(cancelled).isTrue()
+    }
+
+    private companion object {
+        val QUESTION = GpxTrackChoiceQuestion(
+            fileName = "thumsee-three-days.gpx",
+            tracks = listOf(
+                GpxTrackOption(
+                    index = 0,
+                    title = "Thumsee Day 1",
+                    distanceMeters = 4_200.0,
+                    pointCount = 312,
+                    startTimeEpochMillis = 1_782_889_200_000L,
+                    placeCount = 3
+                ),
+                GpxTrackOption(
+                    index = 1,
+                    title = "thumsee-three-days, Track 2",
+                    distanceMeters = 1_500.0,
+                    pointCount = 1,
+                    placeCount = 2
+                )
+            ),
+            waypointsOffTrack = 2,
+            maxPlaces = 4
+        )
+    }
+}

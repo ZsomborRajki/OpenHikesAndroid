@@ -92,6 +92,49 @@ class GpxParserTest {
     }
 
     @Test
+    fun parseContentsKeepsEveryTrackOfAThreeTrackFileWithTheWaypointsAlongIt() {
+        val contents = (GpxParser.parseContents(THREE_DAY_TRIP) as GpxParseResult.Success).value
+
+        val tracks = contents.tracks.map { it.track }
+        assertThat(tracks.map { it.name }).containsExactly("Day 1", null, "Day 3").inOrder()
+        assertThat(tracks.first().trackDescription).isEqualTo("Up to the hut")
+        // Each track starts at its own first stamp, never at the file's <metadata> time.
+        assertThat(tracks.map { it.startTimeEpochMillis })
+            .containsExactly(1_782_889_200_000L, 1_782_975_600_000L, 1_783_062_000_000L)
+            .inOrder()
+        // Never joined: each is only as long as its own two points.
+        assertThat(tracks.all { it.distanceMeters < 300.0 }).isTrue()
+        assertThat(tracks.map { track -> track.places.map { it.name } })
+            .containsExactly(listOf("Hut"), emptyList<String>(), listOf("Spring"))
+            .inOrder()
+        assertThat(contents.tracks.map { it.placeOffsets })
+            .containsExactly(listOf(0), emptyList<Int>(), listOf(1))
+            .inOrder()
+        assertThat(contents.waypointsOffTrack).isEqualTo(1)
+    }
+
+    @Test
+    fun aOnePointTrackBesideARealOneLeavesTheFileALoneTrackWithItsWordsAndPlaces() {
+        val gpx = """
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+              <metadata><name>Thumsee</name></metadata>
+              <wpt lat="46.0000" lon="10.0000"><name>Far viewpoint</name></wpt>
+              <trk><trkseg>
+                <trkpt lat="47.6300" lon="12.8600"/><trkpt lat="47.6320" lon="12.8600"/>
+              </trkseg></trk>
+              <trk><trkseg><trkpt lat="47.7000" lon="12.8800"/></trkseg></trk>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
+
+        val contents = (GpxParser.parseContents(gpx) as GpxParseResult.Success).value
+
+        val track = contents.tracks.single().track
+        assertThat(track.name).isEqualTo("Thumsee")
+        assertThat(track.places.map { it.name }).containsExactly("Far viewpoint")
+        assertThat(contents.waypointsOffTrack).isEqualTo(0)
+    }
+
+    @Test
     fun enforcesLimitsAndRejectsUnreadableXmlOrExternalEntities() {
         val tinyGpx = """
             <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
@@ -329,5 +372,30 @@ class GpxParserTest {
         val plain = track.photos[1]
         assertThat(plain.archiveHref).isNull()
         assertThat(plain.licenseName).isNull()
+    }
+
+    private companion object {
+        /** Three days of a trip, a track each; the second is unnamed. A hut and a spring lie on days one and three. */
+        val THREE_DAY_TRIP = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="OpenHikesTests" xmlns="http://www.topografix.com/GPX/1/1">
+              <metadata><name>Alps Week</name><time>2026-07-01T06:00:00Z</time></metadata>
+              <wpt lat="47.6310" lon="12.8600"><name>Hut</name></wpt>
+              <wpt lat="47.8010" lon="12.9000"><name>Spring</name></wpt>
+              <wpt lat="46.0000" lon="10.0000"><name>Far viewpoint</name></wpt>
+              <trk><name>Day 1</name><desc>Up to the hut</desc><trkseg>
+                <trkpt lat="47.6300" lon="12.8600"><time>2026-07-01T07:00:00Z</time></trkpt>
+                <trkpt lat="47.6320" lon="12.8600"><time>2026-07-01T08:00:00Z</time></trkpt>
+              </trkseg></trk>
+              <trk><trkseg>
+                <trkpt lat="47.7000" lon="12.8800"><time>2026-07-02T07:00:00Z</time></trkpt>
+                <trkpt lat="47.7020" lon="12.8800"><time>2026-07-02T08:00:00Z</time></trkpt>
+              </trkseg></trk>
+              <trk><name>Day 3</name><trkseg>
+                <trkpt lat="47.8000" lon="12.9000"><time>2026-07-03T07:00:00Z</time></trkpt>
+                <trkpt lat="47.8020" lon="12.9000"><time>2026-07-03T08:00:00Z</time></trkpt>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
     }
 }

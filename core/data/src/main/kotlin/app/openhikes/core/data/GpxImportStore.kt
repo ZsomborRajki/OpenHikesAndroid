@@ -5,6 +5,8 @@ import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.common.gpx.GpxTrackPicker
+import app.openhikes.core.common.gpx.PickedGpxTrack
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -20,6 +22,7 @@ import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrack
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeRouteStatistics
@@ -48,11 +51,23 @@ internal class GpxImportStore(
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
-    suspend fun importBytes(bytes: ByteArray, fileName: String?): GpxImportResult =
-        when (val parsed = parseTracks(bytes)) {
-            is GpxParseResult.Failure -> GpxImportResult.Failure(parsed.reason)
-            is GpxParseResult.Success -> persistTracks(parsed.value, fileName)
+    /**
+     * Reads [bytes] through the bounded parse and keeps the tracks [chooser] picks, all of them in
+     * one transaction. A file of one track is never asked about; choosing none keeps nothing.
+     */
+    suspend fun importFile(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser): GpxImportResult {
+        val picked = when (val parsed = withContext(defaultDispatcher) { GpxParser.parseContents(bytes) }) {
+            is GpxParseResult.Failure -> parsed
+            is GpxParseResult.Success -> GpxTrackPicker.pick(parsed.value, fileName, chooser)
         }
+        return when (picked) {
+            is GpxParseResult.Failure -> GpxImportResult.Failure(picked.reason)
+            is GpxParseResult.Success -> {
+                val pick = picked.value
+                pick.result(if (pick.tracks.isEmpty()) emptyList() else persistTracks(pick.tracks))
+            }
+        }
+    }
 
     /** Parses [bytes] off the main thread into the tracks long enough to be a hike. */
     suspend fun parseTracks(
@@ -68,10 +83,9 @@ internal class GpxImportStore(
         }
     }
 
-    suspend fun persistTracks(tracks: List<GpxTrack>, fileName: String?): GpxImportResult =
-        persistPrepared { baseCount ->
-            tracks.mapIndexed { index, track -> prepareRecord(track, fileName, baseCount + index) }
-        }
+    private suspend fun persistTracks(tracks: List<PickedGpxTrack>): List<HikeSummary> = persistPrepared { baseCount ->
+        tracks.mapIndexed { index, picked -> prepareRecord(picked.track, picked.title, baseCount + index) }
+    }
 
     /**
      * A photograph restored from a hike archive whose original is already written to the photo store
@@ -87,7 +101,7 @@ internal class GpxImportStore(
     )
 
     /**
-     * Persists [track] like [persistTracks] and attaches [photos] beside its place-only photo markers.
+     * Persists [track] like an import of its file and attaches [photos] beside its place-only photo markers.
      * A photo without a capture time takes the hike's date, the walk it is a picture of.
      */
     suspend fun persistRestoredTrack(
@@ -95,11 +109,13 @@ internal class GpxImportStore(
         fileName: String?,
         photos: List<RestoredPhoto>,
         onCommitted: () -> Unit
-    ): GpxImportResult = persistPrepared(onCommitted) { baseCount ->
-        val record = prepareRecord(track, fileName, baseCount)
-        val restored = photos.map { photo -> photo.toEntity(record.hike.id, record.hike.dateEpochMillis) }
-        listOf(record.copy(photos = restored + record.photos))
-    }
+    ): GpxImportResult = GpxImportResult.Success(
+        persistPrepared(onCommitted) { baseCount ->
+            val record = prepareRecord(track, HikeTitle.imported(track.name, fileName), baseCount)
+            val restored = photos.map { photo -> photo.toEntity(record.hike.id, record.hike.dateEpochMillis) }
+            listOf(record.copy(photos = restored + record.photos))
+        }
+    )
 
     /**
      * Commits the prepared rows and calls [onCommitted] once they are durable. The commit runs
@@ -108,11 +124,11 @@ internal class GpxImportStore(
     private suspend fun persistPrepared(
         onCommitted: () -> Unit = {},
         prepare: (baseCount: Int) -> List<PreparedImportRecord>
-    ): GpxImportResult = withContext(ioDispatcher) {
+    ): List<HikeSummary> = withContext(ioDispatcher) {
         val baseCount = hikeDao.getHikeCount()
         val prepared = withContext(defaultDispatcher) { prepare(baseCount) }
         withContext(NonCancellable) { commitPrepared(prepared, onCommitted) }
-        GpxImportResult.Success(prepared.map { it.hike.toSummary(it.localState) })
+        prepared.map { it.hike.toSummary(it.localState) }
     }
 
     private suspend fun commitPrepared(prepared: List<PreparedImportRecord>, onCommitted: () -> Unit) {
@@ -206,9 +222,9 @@ internal class GpxImportStore(
         return Triple(entity, chunks, local)
     }
 
-    private fun prepareRecord(track: GpxTrack, fileName: String?, tintIndex: Int): PreparedImportRecord {
+    private fun prepareRecord(track: GpxTrack, importedTitle: String, tintIndex: Int): PreparedImportRecord {
         val hikeId = UUID.randomUUID().toString()
-        val title = HikeTitle.imported(track.name, fileName).ifBlank { DEFAULT_IMPORTED_TITLE }
+        val title = importedTitle.ifBlank { DEFAULT_IMPORTED_TITLE }
         val stats = HikeRouteStatistics.from(track.distanceMeters, track.route)
         val dateMillis = track.startTimeEpochMillis ?: clock.now().toEpochMilli()
         val hikeEntity = HikeEntity(

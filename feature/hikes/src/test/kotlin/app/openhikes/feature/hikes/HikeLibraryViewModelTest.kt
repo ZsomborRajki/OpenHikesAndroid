@@ -79,6 +79,68 @@ class HikeLibraryViewModelTest {
     }
 
     @Test
+    fun multiTrackImportAsksWhichTracksKeepsTheTickedAndReportsWhatItLeftOut() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(
+            uriString = "content://docs/three-days.gpx",
+            bytes = TestFixtures.thumseeThreeDaysGpxBytes(),
+            fileName = "thumsee-three-days.gpx"
+        )
+        val viewModel = HikeLibraryViewModel(
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            recordingController = FakeRecordingController(),
+            trailWalkController = FakeTrailWalkController(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState()
+        )
+
+        viewModel.uiState.test {
+            assertThat(awaitItem().hikes).isEmpty()
+
+            viewModel.onImportGpxUri("content://docs/three-days.gpx")
+            advanceUntilIdle()
+            val asking = expectMostRecentItem()
+            assertThat(asking.isImporting).isTrue()
+            assertThat(asking.hikes).isEmpty()
+            val question = requireNotNull(asking.trackChoice).question
+            assertThat(question.tracks.map { it.title }).containsExactly(
+                TestFixtures.THUMSEE_DAY_ONE_TITLE,
+                "thumsee-three-days, Track 2",
+                TestFixtures.THUMSEE_DAY_THREE_TITLE
+            ).inOrder()
+
+            viewModel.onToggleImportTrack(1)
+            viewModel.onConfirmTrackChoice()
+            advanceUntilIdle()
+            val imported = expectMostRecentItem()
+            assertThat(imported.trackChoice).isNull()
+            assertThat(imported.isImporting).isFalse()
+            assertThat(imported.hikes.map { it.displayTitle })
+                .containsExactly(TestFixtures.THUMSEE_DAY_ONE_TITLE, TestFixtures.THUMSEE_DAY_THREE_TITLE)
+            assertThat(imported.importReport).isEqualTo(
+                GpxImportReport(importedCount = 2, offeredTrackCount = 3, waypointsOffTrack = 1)
+            )
+
+            viewModel.onDismissImportReport()
+            assertThat(awaitItem().importReport).isNull()
+
+            viewModel.onImportGpxUri("content://docs/three-days.gpx")
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().trackChoice).isNotNull()
+            viewModel.onCancelTrackChoice()
+            advanceUntilIdle()
+            val cancelled = expectMostRecentItem()
+            assertThat(cancelled.trackChoice).isNull()
+            assertThat(cancelled.importReport).isNull()
+            assertThat(cancelled.importError).isNull()
+            assertThat(cancelled.hikes).hasSize(2)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun deleteConfirmationClearsHighlightAndInvokesCallbackOnlyOnSuccess() = runTest {
         val sampleHike = Hike(
             id = HikeId("h1"),

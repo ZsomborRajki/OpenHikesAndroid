@@ -13,6 +13,22 @@ import org.junit.Test
 
 class TestFixturesGpxTest {
     @Test
+    fun bundledThumseeThreeDaysFixtureHoldsThreeTracksWithAWaypointOnNone() {
+        val contents = (GpxParser.parseContents(TestFixtures.thumseeThreeDaysGpxBytes()) as GpxParseResult.Success)
+            .value
+
+        val tracks = contents.tracks.map { it.track }
+        assertThat(tracks.map { it.name })
+            .containsExactly(TestFixtures.THUMSEE_DAY_ONE_TITLE, null, TestFixtures.THUMSEE_DAY_THREE_TITLE)
+            .inOrder()
+        assertThat(tracks.map { track -> track.places.map { it.name } })
+            .containsExactly(listOf("Boathouse"), emptyList<String>(), listOf("Spring"))
+            .inOrder()
+        assertThat(tracks.all { it.route.size == 6 && it.distanceMeters > 400.0 }).isTrue()
+        assertThat(contents.waypointsOffTrack).isEqualTo(1)
+    }
+
+    @Test
     fun bundledThumseeLoopFixtureParsesBuildsProfileAndRoundTrips() {
         val bytes = TestFixtures.thumseeLoopFastGpxBytes()
         val parsed = GpxParser.parseSingle(bytes)

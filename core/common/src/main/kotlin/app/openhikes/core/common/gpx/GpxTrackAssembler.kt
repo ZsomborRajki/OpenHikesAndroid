@@ -2,6 +2,8 @@ package app.openhikes.core.common.gpx
 
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
+import app.openhikes.core.model.GpxFileContents
+import app.openhikes.core.model.GpxFileTrack
 import app.openhikes.core.model.GpxPhotoWaypoint
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.GpxWaypoint
@@ -41,27 +43,25 @@ internal object GpxTrackAssembler {
         )
     }
 
+    /**
+     * One track per container, each with its own words and start. The file's loose waypoints go to
+     * the track they lie along, uncapped, each remembering where it stands in the file; one that
+     * lies along none is counted in [GpxFileContents.waypointsOffTrack] and left out.
+     */
     fun buildSplitTracks(
         document: ParsedGpxDocument,
         wordsMap: Map<Int, ContainerWords>,
         containers: List<Pair<Int, List<List<ValidatedGpxPoint>>>>,
         places: List<GpxWaypoint>,
-        photos: List<GpxPhotoWaypoint> = emptyList(),
-        maxPlaces: Int,
-        maxPhotos: Int
-    ): List<GpxTrack> {
+        photos: List<GpxPhotoWaypoint> = emptyList()
+    ): GpxFileContents {
         val routes = containers.map { (_, segments) -> buildRoute(segments) }
-        val assignedPlaces = assignPlacesToTracks(places, routes, maxPlaces)
-        val assignedPhotos = GpxWaypointSpatialIndex.assignByCoordinate(
-            items = photos,
-            routes = routes,
-            maxItems = maxPhotos,
-            coordinateOf = { it.coordinate }
-        )
-        return containers.mapIndexed { index, (containerIndex, segments) ->
+        val placeOffsets = GpxWaypointSpatialIndex.assignIndices(places.map { it.coordinate }, routes)
+        val photoOffsets = GpxWaypointSpatialIndex.assignIndices(photos.map { it.coordinate }, routes)
+        val tracks = containers.mapIndexed { index, (containerIndex, segments) ->
             val words = wordsMap[containerIndex] ?: ContainerWords()
             val route = routes[index]
-            GpxTrack(
+            val track = GpxTrack(
                 name = nonEmpty(words.name),
                 trackDescription = BoundedText.bounded(
                     nonEmpty(words.description) ?: nonEmpty(words.comment),
@@ -73,10 +73,18 @@ internal object GpxTrackAssembler {
                     .firstOrNull { it.timestampEpochMillis != null }?.timestampEpochMillis,
                 route = route,
                 distanceMeters = RouteGeometry.routeLengthMeters(route),
-                places = assignedPlaces[index],
-                photos = assignedPhotos[index]
+                places = placeOffsets[index].map { places[it] },
+                photos = photoOffsets[index].map { photos[it] }
+            )
+            GpxFileTrack(
+                track = track,
+                placeOffsets = placeOffsets[index],
+                photoOffsets = photoOffsets[index],
+                numberInFile = containerIndex + 1
             )
         }
+        val placed = placeOffsets.sumOf { it.size } + photoOffsets.sumOf { it.size }
+        return GpxFileContents(tracks = tracks, waypointsOffTrack = places.size + photos.size - placed)
     }
 
     fun groupSegmentsByContainer(
@@ -142,12 +150,6 @@ internal object GpxTrackAssembler {
         }
         return trimmed?.let { BoundedText.bounded(it.substringAfterLast(CREDIT_SEPARATOR).trim(), TextBound.CREDIT) }
     }
-
-    private fun assignPlacesToTracks(
-        places: List<GpxWaypoint>,
-        routes: List<List<RouteCoordinate>>,
-        maxPlaces: Int
-    ): List<List<GpxWaypoint>> = GpxWaypointSpatialIndex.assignPlaces(places, routes, maxPlaces)
 
     private fun buildRoute(segments: List<List<ValidatedGpxPoint>>): List<RouteCoordinate> {
         val total = segments.sumOf { it.size }

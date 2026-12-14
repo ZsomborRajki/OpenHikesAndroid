@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
@@ -76,7 +77,7 @@ class GpxOpenIntentJourneyTest {
     }
 
     @Test
-    fun alreadyOpenAppImportsEveryTrackOfASharedFileAndOpensTheFirst() {
+    fun aSharedFileOfSeveralTracksAsksWhichToKeepAndOpensTheFirstKept() {
         ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE), WAIT_TIMEOUT_MILLIS)
 
@@ -88,8 +89,17 @@ class GpxOpenIntentJourneyTest {
             }
             scenario.deliverToOpenApp(share)
 
-            waitForOpenedHike(DAY_ONE_TITLE)
-            assertThat(libraryTitles()).containsExactly(DAY_ONE_TITLE, DAY_TWO_TITLE)
+            // Files and share targets ask the same track choice the library's picker does.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT),
+                WAIT_TIMEOUT_MILLIS
+            )
+            assertThat(libraryTitles()).isEmpty()
+            composeRule.onNodeWithTag(OpenHikesTestTags.gpxTrackOption(0)).performScrollTo().performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).performClick()
+
+            waitForOpenedHike(DAY_TWO_TITLE)
+            assertThat(libraryTitles()).containsExactly(DAY_TWO_TITLE)
         }
     }
 

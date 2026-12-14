@@ -9,6 +9,7 @@ import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
@@ -72,17 +73,30 @@ interface HikeRepository {
      */
     fun observeMissingCommunityPhotoCount(hikeId: HikeId): Flow<Int>
 
-    suspend fun importGpxBytes(bytes: ByteArray, fileName: String? = null): GpxImportResult
+    /**
+     * Imports a GPX file through the bounded parse: one hike per track. A file holding several
+     * tracks asks [chooser] which to keep first, and none keeps nothing; a file of one never asks.
+     */
+    suspend fun importGpxBytes(
+        bytes: ByteArray,
+        fileName: String? = null,
+        chooser: GpxTrackChooser = GpxTrackChooser.EveryTrack
+    ): GpxImportResult
 
-    suspend fun importGpxUri(uriString: String): GpxImportResult
+    /** [importGpxBytes] for the document at [uriString]. */
+    suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser = GpxTrackChooser.EveryTrack): GpxImportResult
 
     /**
      * Imports a file another app handed OpenHikes like [importGpxUri]. With [requireGpxFileName],
      * a document whose display name does not end in `.gpx` is refused as unreadable before any of
-     * it is read: it arrived with a generic type that says nothing about GPX.
+     * it is read: it arrived with a generic type that says nothing about GPX. A file holding several
+     * tracks asks [chooser] which to keep, as an import from the library does.
      */
-    suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult =
-        importGpxUri(uriString)
+    suspend fun importIncomingGpxUri(
+        uriString: String,
+        requireGpxFileName: Boolean,
+        chooser: GpxTrackChooser = GpxTrackChooser.EveryTrack
+    ): GpxImportResult = importGpxUri(uriString, chooser)
 
     suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx>
 

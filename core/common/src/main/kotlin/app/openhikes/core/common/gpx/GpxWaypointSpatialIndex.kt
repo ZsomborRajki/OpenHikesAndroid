@@ -43,17 +43,29 @@ internal object GpxWaypointSpatialIndex {
         routes: List<List<RouteCoordinate>>,
         maxItems: Int,
         coordinateOf: (T) -> GeoCoordinate
-    ): List<List<T>> {
-        val buckets = List(routes.size) { ArrayList<T>() }
-        if (items.isEmpty() || routes.isEmpty() || maxItems <= 0) return buckets
+    ): List<List<T>> = assignIndices(items.map(coordinateOf), routes, maxItems).map { indices ->
+        indices.map { items[it] }
+    }
+
+    /**
+     * For each route, the indices of [coordinates] that lie along it, ascending: each goes to the
+     * nearest route within [WAYPOINT_THRESHOLD_METERS], or to none. Stops once [maxItems] are
+     * assigned; the default assigns every one.
+     */
+    fun assignIndices(
+        coordinates: List<GeoCoordinate>,
+        routes: List<List<RouteCoordinate>>,
+        maxItems: Int = Int.MAX_VALUE
+    ): List<List<Int>> {
+        val buckets = List(routes.size) { ArrayList<Int>() }
+        if (coordinates.isEmpty() || routes.isEmpty() || maxItems <= 0) return buckets
 
         val reaches = routes.map { TrackReach.from(it) }
         val grids = routes.map { TrackGrid.create(it) }
         var assignedCount = 0
         var itemIndex = 0
-        while (itemIndex < items.size && assignedCount < maxItems) {
-            val item = items[itemIndex]
-            val coordinate = coordinateOf(item)
+        while (itemIndex < coordinates.size && assignedCount < maxItems) {
+            val coordinate = coordinates[itemIndex]
             var bestTrackIndex: Int? = null
             var bestDistance = WAYPOINT_THRESHOLD_METERS
             for (index in routes.indices) {
@@ -68,7 +80,7 @@ internal object GpxWaypointSpatialIndex {
                 }
             }
             if (bestTrackIndex != null) {
-                buckets[bestTrackIndex].add(item)
+                buckets[bestTrackIndex].add(itemIndex)
                 assignedCount += 1
             }
             itemIndex += 1

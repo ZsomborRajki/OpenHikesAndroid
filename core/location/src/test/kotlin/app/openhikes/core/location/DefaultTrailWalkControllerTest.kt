@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionManeuver
@@ -645,8 +646,9 @@ class DefaultTrailWalkControllerTest {
             walksFlow.value.firstOrNull { it.id == walkId }
         )
 
-        override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?) = error("Unused")
-        override suspend fun importGpxUri(uriString: String) = error("Unused")
+        override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser) =
+            error("Unused")
+        override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser) = error("Unused")
         override suspend fun exportHike(hikeId: HikeId) = error("Unused")
         override suspend fun importCommunityTrail(
             listing: app.openhikes.core.model.CommunityListing,
