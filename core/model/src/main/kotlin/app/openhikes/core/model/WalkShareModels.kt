@@ -37,6 +37,31 @@ data class WalkShareVector(val dx: Double, val dy: Double) {
 }
 
 /**
+ * Pure-JVM axis-aligned rectangle used by walk share card boxes, the scrim under the figures, and
+ * the map poster's trail frame. [y] grows downwards, as on the card.
+ */
+data class WalkShareRect(val x: Double, val y: Double, val width: Double, val height: Double) {
+    val minX: Double get() = x
+    val maxX: Double get() = x + width
+    val midX: Double get() = x + width / HALF
+    val minY: Double get() = y
+    val maxY: Double get() = y + height
+    val midY: Double get() = y + height / HALF
+
+    companion object {
+        private const val HALF = 2.0
+
+        /** The rectangle of [size] centered on [center]. */
+        fun centered(center: WalkSharePoint, size: WalkShareSize): WalkShareRect = WalkShareRect(
+            x = center.x - size.width / HALF,
+            y = center.y - size.height / HALF,
+            width = size.width,
+            height = size.height
+        )
+    }
+}
+
+/**
  * The trail fitted into a unit square `[0, 1] x [0, 1]` (north up, y growing downwards) together
  * with the walk's covered stretches projected into the exact same square.
  *

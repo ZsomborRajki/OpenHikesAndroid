@@ -5,68 +5,52 @@ import org.junit.Test
 
 class WalkShareLayoutTest {
     private val canvas = WalkShareSize(width = 400.0, height = 800.0)
-    private val box = WalkShareSize(width = 100.0, height = 60.0)
-    private val step = 20.0
+    private val margin = 18.0
 
     @Test
-    fun clampsBoxToCanvasEdges() {
-        val topLeft = WalkShareLayout.clampedCenter(WalkSharePoint(-50.0, -50.0), box, canvas)
-        val farRight = WalkShareLayout.clampedCenter(WalkSharePoint(900.0, 300.0), box, canvas)
+    fun aFirstCardHasItsFiguresBottomLeftAndItsRouteTopRightWhateverTheirSize() {
+        val layout = WalkShareLayout.Standard
+        val usableBottom = canvas.height * (1.0 - WalkShareLayout.WORDMARK_BAND)
 
-        assertThat(topLeft).isEqualTo(WalkSharePoint(50.0, 30.0))
-        assertThat(farRight).isEqualTo(WalkSharePoint(350.0, 300.0))
+        assertThat(layout.format).isEqualTo(WalkShareFormat.STORY)
+        assertThat(layout.statsStyle).isEqualTo(WalkShareBoxStyle.BARE)
+        assertThat(layout.routeStyle).isEqualTo(WalkShareBoxStyle.BARE)
+        for (size in listOf(WalkShareSize(100.0, 60.0), WalkShareSize(240.0, 130.0))) {
+            val stats = WalkShareLayout.drawnCenter(layout.stats.center, size, canvas)
+            val route = WalkShareLayout.drawnCenter(layout.route.center, size, canvas)
+
+            assertThat(stats.x - size.width / 2.0).isWithin(1e-9).of(margin)
+            assertThat(stats.y + size.height / 2.0).isWithin(1e-9).of(usableBottom)
+            assertThat(route.x + size.width / 2.0).isWithin(1e-9).of(canvas.width - margin)
+            assertThat(route.y - size.height / 2.0).isWithin(1e-9).of(margin)
+        }
     }
 
     @Test
-    fun keepsBoxClearOfWordmarkBand() {
-        val bottom = WalkShareLayout.clampedCenter(WalkSharePoint(200.0, 800.0), box, canvas)
-        val usableHeight = canvas.height * (1.0 - WalkShareLayout.WORDMARK_BAND)
+    fun theRouteIsDrawnSmallerOnShorterCards() {
+        val story = WalkShareArrangement.standard(WalkShareFormat.STORY).route.scale
+        val portrait = WalkShareArrangement.standard(WalkShareFormat.PORTRAIT).route.scale
+        val square = WalkShareArrangement.standard(WalkShareFormat.SQUARE).route.scale
 
-        assertThat(bottom.y + box.height / 2.0).isAtMost(usableHeight + 1e-9)
+        assertThat(portrait).isLessThan(story)
+        assertThat(square).isLessThan(portrait)
     }
 
     @Test
-    fun centersOversizedBoxOnAvailableRoom() {
-        val wide = WalkShareSize(width = 500.0, height = 60.0)
-        val center = WalkShareLayout.clampedCenter(WalkSharePoint(10.0, 300.0), wide, canvas)
+    fun eachShapeKeepsItsOwnArrangement() {
+        val moved = WalkShareLayout.Standard.withPlacement(
+            WalkShareWidget.STATS,
+            WalkShareWidgetPlacement(WalkSharePoint(0.4, 0.3), scale = 1.0)
+        )
 
-        assertThat(center.x).isEqualTo(canvas.width / 2.0)
-    }
+        val square = moved.copy(format = WalkShareFormat.SQUARE)
+        assertThat(square.stats).isEqualTo(WalkShareArrangement.standard(WalkShareFormat.SQUARE).stats)
+        val grownOnSquare = square.withPlacement(WalkShareWidget.ROUTE, square.route.copy(scale = 1.7))
 
-    @Test
-    fun snapsWithinSnapDistanceOnly() {
-        val near = WalkShareLayout.snapped(WalkSharePoint(205.0, 120.0), canvas)
-        val far = WalkShareLayout.snapped(WalkSharePoint(240.0, 120.0), canvas)
-
-        assertThat(near.isSnapped).isTrue()
-        assertThat(near.center).isEqualTo(WalkSharePoint(200.0, 120.0))
-        assertThat(far.isSnapped).isFalse()
-        assertThat(far.center).isEqualTo(WalkSharePoint(240.0, 120.0))
-    }
-
-    @Test
-    fun dragsFromClampedDrawnCenterWhenBoxOutgrewStoredCenter() {
-        val stored = WalkSharePoint(x = 25.0 / canvas.width, y = 0.5)
-
-        val atRest = WalkShareLayout.target(stored, WalkShareSize.Zero, box, canvas)
-        val dragged = WalkShareLayout.target(stored, WalkShareSize(width = 30.0, height = 0.0), box, canvas)
-
-        assertThat(atRest.center).isEqualTo(WalkSharePoint(50.0, 400.0))
-        assertThat(atRest.isSnapped).isFalse()
-        assertThat(dragged.center).isEqualTo(WalkSharePoint(80.0, 400.0))
-    }
-
-    @Test
-    fun snapsOnlyWhileDraggedAndNeverAtRest() {
-        val stored = WalkSharePoint(x = 205.0 / canvas.width, y = 0.5)
-
-        val atRest = WalkShareLayout.target(stored, WalkShareSize.Zero, box, canvas)
-        val nudged = WalkShareLayout.target(stored, WalkShareSize(width = 1.0, height = 0.0), box, canvas)
-
-        assertThat(atRest.center.x).isWithin(1e-9).of(205.0)
-        assertThat(atRest.isSnapped).isFalse()
-        assertThat(nudged.center.x).isWithin(1e-9).of(200.0)
-        assertThat(nudged.isSnapped).isTrue()
+        val story = grownOnSquare.copy(format = WalkShareFormat.STORY)
+        assertThat(story.stats.center).isEqualTo(WalkSharePoint(0.4, 0.3))
+        assertThat(story.route).isEqualTo(WalkShareArrangement.standard(WalkShareFormat.STORY).route)
+        assertThat(grownOnSquare.square.route.scale).isEqualTo(1.7)
     }
 
     @Test
@@ -82,83 +66,75 @@ class WalkShareLayoutTest {
         assertThat(two.toggling(WalkShareStat.ASCENT).shownStats)
             .containsExactly(WalkShareStat.DISTANCE, WalkShareStat.ASCENT, WalkShareStat.TIME)
             .inOrder()
-        assertThat(two.toggling(WalkShareStat.DISTANCE).shownStats)
-            .containsExactly(WalkShareStat.TIME)
+        assertThat(two.toggling(WalkShareStat.DISTANCE).shownStats).containsExactly(WalkShareStat.TIME)
     }
 
     @Test
-    fun jsonRoundTripCorruptFallbackAndSanitization() {
-        val custom = WalkShareLayout.Standard.copy(
-            stats = WalkShareWidgetPlacement(WalkSharePoint(0.25, 0.75), scale = 1.4),
-            routeStyle = WalkShareBoxStyle.CARD,
-            lineColor = WalkShareLineColor.TRAIL
-        )
-        assertThat(WalkShareLayout.decodeJsonOrStandard(custom.encodeJson())).isEqualTo(custom)
-        assertThat(WalkShareLayout.decodeJsonOrStandard(null)).isEqualTo(WalkShareLayout.Standard)
-        assertThat(WalkShareLayout.decodeJsonOrStandard("not json")).isEqualTo(WalkShareLayout.Standard)
+    fun theLayoutComesBackAsItWasLeft() {
+        val custom = WalkShareLayout.Standard
+            .copy(format = WalkShareFormat.SQUARE)
+            .withPlacement(WalkShareWidget.STATS, WalkShareWidgetPlacement(WalkSharePoint(0.25, 0.75), scale = 1.4))
+            .copy(routeStyle = WalkShareBoxStyle.CARD, lineColor = WalkShareLineColor.BLACK)
 
+        assertThat(WalkShareLayout.decodeJsonOrStandard(custom.encodeJson())).isEqualTo(custom)
+    }
+
+    @Test
+    fun nothingRememberedOrNothingReadableIsTheStandardLayout() {
+        assertThat(WalkShareLayout.decodeJsonOrStandard(null)).isEqualTo(WalkShareLayout.Standard)
+        assertThat(WalkShareLayout.decodeJsonOrStandard("")).isEqualTo(WalkShareLayout.Standard)
+        assertThat(WalkShareLayout.decodeJsonOrStandard("not a layout")).isEqualTo(WalkShareLayout.Standard)
+        assertThat(WalkShareLayout.decodeJsonOrStandard("[1, 2]")).isEqualTo(WalkShareLayout.Standard)
+    }
+
+    /**
+     * A build before the card had a shape of its own stored two boxes on a card the shape of its
+     * screen. Its figures and line color are still the hiker's; its boxes start over.
+     */
+    @Test
+    fun aLayoutAnEarlierBuildRememberedKeepsItsFiguresAndLineColor() {
+        val earlier = """
+            {"stats":{"center":{"x":0.5,"y":0.27},"scale":1.0},"route":{"center":{"x":0.7,"y":0.72},"scale":1.4},
+            "statsStyle":"CARD","routeStyle":"BARE","lineColor":"TRAIL",
+            "shownStats":["DISTANCE","ASCENT","TIME","DATE"]}
+        """.trimIndent()
+
+        val restored = WalkShareLayout.decodeJsonOrStandard(earlier)
+
+        assertThat(restored.shownStats)
+            .containsExactly(WalkShareStat.DISTANCE, WalkShareStat.ASCENT, WalkShareStat.TIME, WalkShareStat.DATE)
+            .inOrder()
+        assertThat(restored.lineColor).isEqualTo(WalkShareLineColor.TRAIL)
+        assertThat(restored.format).isEqualTo(WalkShareFormat.STORY)
+        assertThat(restored.story).isEqualTo(WalkShareArrangement.standard(WalkShareFormat.STORY))
+        assertThat(restored.statsStyle).isEqualTo(WalkShareLayout.Standard.statsStyle)
+        assertThat(restored.routeStyle).isEqualTo(WalkShareLayout.Standard.routeStyle)
+    }
+
+    @Test
+    fun aRememberedValueOutsideTheRulesIsBroughtBackInsideThem() {
         val invalid = WalkShareLayout.Standard.copy(
-            route = WalkShareWidgetPlacement(WalkSharePoint(0.5, 0.5), scale = 40.0),
+            story = WalkShareLayout.Standard.story.copy(
+                route = WalkShareWidgetPlacement(WalkSharePoint(4.0, -2.0), scale = 40.0)
+            ),
+            square = WalkShareLayout.Standard.square.copy(
+                stats = WalkShareWidgetPlacement(WalkSharePoint(0.5, 0.5), scale = 0.0)
+            ),
             shownStats = emptyList()
         )
+
         val restored = WalkShareLayout.decodeJsonOrStandard(invalid.encodeJson())
-        assertThat(restored.route.scale).isEqualTo(WalkShareWidgetPlacement.MAX_SCALE)
+
+        assertThat(restored.story.route.scale).isEqualTo(WalkShareWidgetPlacement.MAX_SCALE)
+        assertThat(restored.story.route.center).isEqualTo(WalkSharePoint(1.0, 0.0))
+        assertThat(restored.square.stats.scale).isEqualTo(WalkShareWidgetPlacement.MIN_SCALE)
         assertThat(restored.shownStats).isEqualTo(WalkShareStat.defaultShown)
     }
 
     @Test
-    fun stepsMoveByStepFractionStopAtEdgesAndDoNotSnap() {
-        val center = WalkSharePoint(0.5, 0.5)
-        for (direction in WalkShareStep.entries) {
-            val moved = WalkShareLayout.stepped(center, direction, box, canvas)
-            assertThat(moved.x).isWithin(1e-9).of(200.0 + direction.direction.dx * step)
-            assertThat(moved.y).isWithin(1e-9).of(400.0 + direction.direction.dy * step)
-        }
-
-        val flushLeft = WalkSharePoint(50.0 / canvas.width, 0.5)
-        assertThat(WalkShareLayout.stepped(flushLeft, WalkShareStep.LEFT, box, canvas))
-            .isEqualTo(WalkSharePoint(50.0, 400.0))
-
-        val usableHeight = canvas.height * (1.0 - WalkShareLayout.WORDMARK_BAND)
-        val flushWordmark = WalkSharePoint(0.5, (usableHeight - box.height / 2.0) / canvas.height)
-        val movedDown = WalkShareLayout.stepped(flushWordmark, WalkShareStep.DOWN, box, canvas)
-        assertThat(movedDown.y + box.height / 2.0).isAtMost(usableHeight + 1e-9)
-
-        val outgrownLeft = WalkSharePoint(25.0 / canvas.width, 0.5)
-        assertThat(WalkShareLayout.stepped(outgrownLeft, WalkShareStep.RIGHT, box, canvas).x)
-            .isWithin(1e-9).of(50.0 + step)
-
-        val nearMiddle = WalkSharePoint(195.0 / canvas.width, 0.5)
-        assertThat(WalkShareLayout.stepped(nearMiddle, WalkShareStep.RIGHT, box, canvas).x)
-            .isWithin(1e-9).of(215.0)
-    }
-
-    @Test
-    fun centeredAndRegionGridCoverUsableNinths() {
-        val centered = WalkShareLayout.centered(WalkSharePoint(0.1, 0.3), box, canvas)
-        assertThat(centered).isEqualTo(WalkSharePoint(200.0, 240.0))
-
-        val usableHeight = canvas.height * (1.0 - WalkShareLayout.WORDMARK_BAND)
-        assertThat(WalkShareLayout.region(WalkSharePoint(10.0, 10.0), canvas)).isEqualTo(WalkShareRegion.TOP_LEFT)
-        assertThat(WalkShareLayout.region(WalkSharePoint(200.0, usableHeight / 2.0), canvas))
-            .isEqualTo(WalkShareRegion.CENTER)
-        assertThat(WalkShareLayout.region(WalkSharePoint(390.0, usableHeight - 1.0), canvas))
-            .isEqualTo(WalkShareRegion.BOTTOM_RIGHT)
-        assertThat(WalkShareLayout.region(WalkSharePoint(200.0, 10.0), canvas)).isEqualTo(WalkShareRegion.TOP)
-        assertThat(WalkShareLayout.region(WalkSharePoint(500.0, 900.0), canvas))
-            .isEqualTo(WalkShareRegion.BOTTOM_RIGHT)
-    }
-
-    @Test
-    fun fitFactorScalesDownBoxesExceedingWidthOrUsableHeight() {
-        assertThat(WalkShareLayout.fitFactor(WalkShareSize(width = 200.0, height = 100.0), canvas))
-            .isEqualTo(1.0)
-        assertThat(WalkShareLayout.fitFactor(WalkShareSize(width = 500.0, height = 100.0), canvas))
-            .isWithin(1e-9).of(0.8)
-
-        val landscape = WalkShareSize(width = 800.0, height = 400.0)
-        val usableHeight = landscape.height * (1.0 - WalkShareLayout.WORDMARK_BAND)
-        assertThat(WalkShareLayout.fitFactor(WalkShareSize(width = 400.0, height = 400.0), landscape))
-            .isWithin(1e-9).of(usableHeight / 400.0)
+    fun theLineColorsAreOfferedWhiteTrailBlack() {
+        assertThat(WalkShareLineColor.pickerOrder)
+            .containsExactly(WalkShareLineColor.WHITE, WalkShareLineColor.TRAIL, WalkShareLineColor.BLACK)
+            .inOrder()
     }
 }

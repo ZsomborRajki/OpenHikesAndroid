@@ -9,10 +9,12 @@ import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareStat
+import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.model.WalkShareWidgetPlacement
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
@@ -79,12 +81,17 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setOfflineCountriesExtraDetail(false)
         firstSource.setOfflineCountriesElevationData(false)
         firstSource.setCommonsPhotosEnabled(false)
-        val customLayout = WalkShareLayout.Standard.copy(
-            stats = WalkShareWidgetPlacement(center = WalkSharePoint(0.25, 0.75), scale = 1.3),
-            routeStyle = WalkShareBoxStyle.CARD,
-            lineColor = WalkShareLineColor.TRAIL,
-            shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.DATE)
-        )
+        val customLayout = WalkShareLayout.Standard
+            .copy(
+                format = WalkShareFormat.SQUARE,
+                routeStyle = WalkShareBoxStyle.CARD,
+                lineColor = WalkShareLineColor.TRAIL,
+                shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.DATE)
+            )
+            .withPlacement(
+                WalkShareWidget.STATS,
+                WalkShareWidgetPlacement(center = WalkSharePoint(0.25, 0.75), scale = 1.3)
+            )
         firstSource.setWalkShareLayout(customLayout)
         writerScope.cancel()
 

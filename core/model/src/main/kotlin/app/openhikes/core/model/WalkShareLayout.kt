@@ -1,10 +1,10 @@
 package app.openhikes.core.model
 
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.jsonObject
 
 /**
  * The two draggable, resizable boxes on a walk's share card.
@@ -16,13 +16,18 @@ enum class WalkShareWidget(val rawValue: String) {
 }
 
 /**
- * Stored fractional center and scale multiplier of a single share-card box.
+ * Where one box sits and how big it is.
+ *
+ * [center] is a fraction of the card's width and height. A box held against a margin stores 0 or
+ * 1 on that axis, which no box can reach, and is drawn pulled back to the margin at whatever size it
+ * is then (see [WalkShareLayout.Companion.clampedCenter]). So a longer trail name, a figure switched
+ * on, or the card backing never pulls it off the edge it was put against.
  */
 @Serializable
 data class WalkShareWidgetPlacement(val center: WalkSharePoint, val scale: Double) {
     fun sanitized(): WalkShareWidgetPlacement {
-        val safeX = if (center.x.isFinite()) center.x else DEFAULT_CENTER_COORD
-        val safeY = if (center.y.isFinite()) center.y else DEFAULT_CENTER_COORD
+        val safeX = if (center.x.isFinite()) center.x.coerceIn(0.0, 1.0) else DEFAULT_CENTER_COORD
+        val safeY = if (center.y.isFinite()) center.y.coerceIn(0.0, 1.0) else DEFAULT_CENTER_COORD
         return WalkShareWidgetPlacement(
             center = WalkSharePoint(x = safeX, y = safeY),
             scale = clampedScale(scale)
@@ -43,7 +48,7 @@ data class WalkShareWidgetPlacement(val center: WalkSharePoint, val scale: Doubl
 }
 
 /**
- * Backing treatment for a share-card box: translucent dark card or bare over the photograph with shadow.
+ * Backing treatment for a share-card box: a translucent dark card, or straight on the picture.
  */
 @Serializable
 enum class WalkShareBoxStyle(val rawValue: String) {
@@ -52,12 +57,21 @@ enum class WalkShareBoxStyle(val rawValue: String) {
 }
 
 /**
- * Stroke color mode for the share card's route outline.
+ * The color the route is drawn in.
  */
 @Serializable
 enum class WalkShareLineColor(val rawValue: String) {
+    /** For a picture too bright for white: snow, or a pale sky. */
+    BLACK("black"),
+
+    /** The hike's own tint, the color it is drawn in on the map. */
     TRAIL("trail"),
-    WHITE("white")
+    WHITE("white");
+
+    companion object {
+        /** The order the editor offers them in. */
+        val pickerOrder: List<WalkShareLineColor> = listOf(WHITE, TRAIL, BLACK)
+    }
 }
 
 /**
@@ -94,31 +108,94 @@ enum class WalkShareRegion {
 }
 
 /**
- * Resolved center in canvas coordinates together with whether horizontal center-snapping engaged.
- */
-data class WalkShareSnapTarget(val center: WalkSharePoint, val isSnapped: Boolean)
-
-/**
- * Fractional placement, styling, line color, and selected metrics of a walk's share card,
- * persisted across cards and constrained so boxes stay fully on-card and clear of the wordmark.
+ * Where the boxes sit on a card of one shape. Each shape keeps its own, because boxes that sit
+ * well on a story's tall card overlap on a square.
  */
 @Serializable
-data class WalkShareLayout(
-    val stats: WalkShareWidgetPlacement,
-    val route: WalkShareWidgetPlacement,
-    val statsStyle: WalkShareBoxStyle,
-    val routeStyle: WalkShareBoxStyle,
-    val lineColor: WalkShareLineColor,
-    val shownStats: List<WalkShareStat>
-) {
+data class WalkShareArrangement(val stats: WalkShareWidgetPlacement, val route: WalkShareWidgetPlacement) {
     fun placement(widget: WalkShareWidget): WalkShareWidgetPlacement = when (widget) {
         WalkShareWidget.STATS -> stats
         WalkShareWidget.ROUTE -> route
     }
 
-    fun withPlacement(widget: WalkShareWidget, placement: WalkShareWidgetPlacement): WalkShareLayout = when (widget) {
-        WalkShareWidget.STATS -> copy(stats = placement.sanitized())
-        WalkShareWidget.ROUTE -> copy(route = placement.sanitized())
+    fun withPlacement(widget: WalkShareWidget, placement: WalkShareWidgetPlacement): WalkShareArrangement =
+        when (widget) {
+            WalkShareWidget.STATS -> copy(stats = placement.sanitized())
+            WalkShareWidget.ROUTE -> copy(route = placement.sanitized())
+        }
+
+    fun sanitized(): WalkShareArrangement = copy(stats = stats.sanitized(), route = route.sanitized())
+
+    companion object {
+        private const val PORTRAIT_ROUTE_SCALE = 0.9
+        private const val SQUARE_ROUTE_SCALE = 0.8
+
+        /**
+         * The figures along the bottom, held against the left margin, and the route in the top right
+         * corner: the two places a photograph's subject is least often in. Both are stored against
+         * their margins, so the figures sit in the corner however long the trail's name is. The
+         * route is drawn smaller on a shorter card, where at full size it would reach the figures.
+         */
+        fun standard(format: WalkShareFormat): WalkShareArrangement {
+            val routeScale = when (format) {
+                WalkShareFormat.STORY -> 1.0
+                WalkShareFormat.PORTRAIT -> PORTRAIT_ROUTE_SCALE
+                WalkShareFormat.SQUARE -> SQUARE_ROUTE_SCALE
+            }
+            return WalkShareArrangement(
+                stats = WalkShareWidgetPlacement(center = WalkSharePoint(x = 0.0, y = 1.0), scale = 1.0),
+                route = WalkShareWidgetPlacement(center = WalkSharePoint(x = 1.0, y = 0.0), scale = routeScale)
+            )
+        }
+    }
+}
+
+/**
+ * What a walk's share card is arranged as: its shape, where its boxes sit on a card of each shape,
+ * what they look like, and which figures are printed.
+ *
+ * Positions are fractions of the card rather than dp, so one layout draws the same in the editor,
+ * at the export's pixel size, and on the next device. The layout is remembered between cards, so a
+ * hiker who likes the figures top-left finds them there on the next walk too. The rules that keep
+ * the boxes on the card and line them up as they are dragged are in `WalkSharePlacement.kt`.
+ */
+@Serializable
+data class WalkShareLayout(
+    val format: WalkShareFormat = WalkShareFormat.STORY,
+    val story: WalkShareArrangement = WalkShareArrangement.standard(WalkShareFormat.STORY),
+    val portrait: WalkShareArrangement = WalkShareArrangement.standard(WalkShareFormat.PORTRAIT),
+    val square: WalkShareArrangement = WalkShareArrangement.standard(WalkShareFormat.SQUARE),
+    val statsStyle: WalkShareBoxStyle = WalkShareBoxStyle.BARE,
+    val routeStyle: WalkShareBoxStyle = WalkShareBoxStyle.BARE,
+    val lineColor: WalkShareLineColor = WalkShareLineColor.WHITE,
+    val shownStats: List<WalkShareStat> = WalkShareStat.defaultShown
+) {
+    /** The boxes as the card's current shape has them. */
+    val arrangement: WalkShareArrangement
+        get() = arrangement(format)
+
+    val stats: WalkShareWidgetPlacement
+        get() = arrangement.stats
+
+    val route: WalkShareWidgetPlacement
+        get() = arrangement.route
+
+    fun arrangement(format: WalkShareFormat): WalkShareArrangement = when (format) {
+        WalkShareFormat.STORY -> story
+        WalkShareFormat.PORTRAIT -> portrait
+        WalkShareFormat.SQUARE -> square
+    }
+
+    fun placement(widget: WalkShareWidget): WalkShareWidgetPlacement = arrangement.placement(widget)
+
+    /** [placement] for [widget] on the card's current shape, leaving the other shapes as they were. */
+    fun withPlacement(widget: WalkShareWidget, placement: WalkShareWidgetPlacement): WalkShareLayout {
+        val moved = arrangement.withPlacement(widget, placement)
+        return when (format) {
+            WalkShareFormat.STORY -> copy(story = moved)
+            WalkShareFormat.PORTRAIT -> copy(portrait = moved)
+            WalkShareFormat.SQUARE -> copy(square = moved)
+        }
     }
 
     fun style(widget: WalkShareWidget): WalkShareBoxStyle = when (widget) {
@@ -160,8 +237,9 @@ data class WalkShareLayout(
         val deduped = shownStats.distinct().take(WalkShareStat.MAXIMUM_SHOWN)
         val safeStats = deduped.ifEmpty { WalkShareStat.defaultShown }
         return copy(
-            stats = stats.sanitized(),
-            route = route.sanitized(),
+            story = story.sanitized(),
+            portrait = portrait.sanitized(),
+            square = square.sanitized(),
             shownStats = safeStats
         )
     }
@@ -171,173 +249,69 @@ data class WalkShareLayout(
     companion object {
         const val REFERENCE_WIDTH = 402.0
         const val BACKING_OPACITY = 0.38
-        const val SHADOW_OPACITY = 0.55
+
+        /**
+         * How dark the shadow under text drawn straight onto the picture is. Slight: the scrim under
+         * the figures carries them, and this only keeps a letter's edge on a bright patch.
+         */
+        const val SHADOW_OPACITY = 0.35
+
+        /** The strip along the bottom the OpenHikes wordmark keeps, as a share of the card's height. */
         const val WORDMARK_BAND = 0.08
-        const val SNAP_DISTANCE = 10.0
+
+        /** The margin every box keeps from the card's edges, as a fraction of the card's width. */
+        const val EDGE_MARGIN = 0.045
+
+        /** How close, in dp, a dragged box has to come to a line it can sit on to be pulled onto it. */
+        const val SNAP_DISTANCE = 8.0
         const val STEP_FRACTION = 0.05
         const val SCALE_STEP = 1.25
-
-        private const val STANDARD_STATS_X = 0.5
-        private const val STANDARD_STATS_Y = 0.27
-        private const val STANDARD_ROUTE_X = 0.7
-        private const val STANDARD_ROUTE_Y = 0.72
-        private const val HALF_FACTOR = 2.0
-        private const val GRID_THIRDS = 3
 
         private val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true
         }
 
-        val Standard = WalkShareLayout(
-            stats = WalkShareWidgetPlacement(
-                center = WalkSharePoint(x = STANDARD_STATS_X, y = STANDARD_STATS_Y),
-                scale = 1.0
-            ),
-            route = WalkShareWidgetPlacement(
-                center = WalkSharePoint(x = STANDARD_ROUTE_X, y = STANDARD_ROUTE_Y),
-                scale = 1.0
-            ),
-            statsStyle = WalkShareBoxStyle.CARD,
-            routeStyle = WalkShareBoxStyle.BARE,
-            lineColor = WalkShareLineColor.WHITE,
-            shownStats = WalkShareStat.defaultShown
-        )
+        /**
+         * A story, with the figures and the route straight on the picture: the card a hiker who
+         * changes nothing sends.
+         */
+        val Standard = WalkShareLayout()
 
-        fun unit(canvas: WalkShareSize): Double = min(canvas.width, canvas.height) / REFERENCE_WIDTH
+        fun unit(canvas: WalkShareSize): Double = minOf(canvas.width, canvas.height) / REFERENCE_WIDTH
 
         /**
-         * Scale multiplier (`<= 1.0`) needed so a box of [measuredBoxSize] fits wholly inside
-         * [canvas]'s usable area (full width and height above the bottom wordmark band).
+         * The remembered layout, or [Standard] when there is none or it cannot be read: a layout is
+         * a convenience, and one that fails to decode is worth less than starting over.
+         *
+         * A layout an earlier build wrote, before the card had a shape of its own, placed two boxes
+         * on a card the shape of that phone's screen. Its figures and line color are the hiker's
+         * choices and still mean the same, so they are kept; the boxes and their styles start from
+         * the new arrangement, which they were never placed on.
          */
-        fun fitFactor(measuredBoxSize: WalkShareSize, canvas: WalkShareSize): Double {
-            val usableHeight = canvas.height * (1.0 - WORDMARK_BAND)
-            val validBox = measuredBoxSize.width > 0.0 && measuredBoxSize.height > 0.0
-            val validCanvas = canvas.width > 0.0 && usableHeight > 0.0
-            return if (validBox && validCanvas) {
-                min(1.0, min(canvas.width / measuredBoxSize.width, usableHeight / measuredBoxSize.height))
-            } else {
-                1.0
-            }
-        }
-
         fun decodeJsonOrStandard(raw: String?): WalkShareLayout {
             if (raw.isNullOrBlank()) return Standard
-            return runCatching { json.decodeFromString<WalkShareLayout>(raw).sanitized() }
-                .getOrDefault(Standard)
+            return runCatching {
+                val element = json.parseToJsonElement(raw).jsonObject
+                if (element.isEarlierLayout()) {
+                    val earlier = json.decodeFromJsonElement<EarlierWalkShareLayout>(element)
+                    Standard.copy(shownStats = earlier.shownStats, lineColor = earlier.lineColor).sanitized()
+                } else {
+                    json.decodeFromJsonElement<WalkShareLayout>(element).sanitized()
+                }
+            }.getOrDefault(Standard)
         }
 
-        /**
-         * Clamps [proposed] so a box of [boxSize] lies wholly inside [canvas] and above the
-         * reserved bottom wordmark band. An oversized box is centered on the available room.
-         */
-        fun clampedCenter(proposed: WalkSharePoint, boxSize: WalkShareSize, canvas: WalkShareSize): WalkSharePoint {
-            val usableHeight = canvas.height * (1.0 - WORDMARK_BAND)
-            return WalkSharePoint(
-                x = clampAxis(proposed.x, half = boxSize.width / HALF_FACTOR, length = canvas.width),
-                y = clampAxis(proposed.y, half = boxSize.height / HALF_FACTOR, length = usableHeight)
-            )
-        }
-
-        /**
-         * Pulls [center] onto the vertical middle line when within [snapDistance].
-         */
-        fun snapped(
-            center: WalkSharePoint,
-            canvas: WalkShareSize,
-            snapDistance: Double = SNAP_DISTANCE
-        ): WalkShareSnapTarget {
-            val middle = canvas.width / HALF_FACTOR
-            return if (abs(center.x - middle) <= snapDistance) {
-                WalkShareSnapTarget(center = WalkSharePoint(x = middle, y = center.y), isSnapped = true)
-            } else {
-                WalkShareSnapTarget(center = center, isSnapped = false)
-            }
-        }
-
-        /**
-         * Computes the drawn center after dragging from stored fractional [center] by [translation].
-         *
-         * Dragging begins from the box's current clamped center so an oversized or grown box moves
-         * immediately with the finger. At rest (`translation == Zero`) nothing snaps so editor and
-         * export render identically.
-         */
-        fun target(
-            center: WalkSharePoint,
-            translation: WalkShareSize,
-            boxSize: WalkShareSize,
-            canvas: WalkShareSize,
-            snapDistance: Double = SNAP_DISTANCE
-        ): WalkShareSnapTarget {
-            val stored = WalkSharePoint(x = center.x * canvas.width, y = center.y * canvas.height)
-            val drawn = clampedCenter(stored, boxSize = boxSize, canvas = canvas)
-            if (translation.width == 0.0 && translation.height == 0.0) {
-                return WalkShareSnapTarget(center = drawn, isSnapped = false)
-            }
-            val proposed = WalkSharePoint(
-                x = drawn.x + translation.width,
-                y = drawn.y + translation.height
-            )
-            val snapped = snapped(proposed, canvas = canvas, snapDistance = snapDistance)
-            return WalkShareSnapTarget(
-                center = clampedCenter(snapped.center, boxSize = boxSize, canvas = canvas),
-                isSnapped = snapped.isSnapped
-            )
-        }
-
-        /**
-         * Moves a box one accessibility step (`min(width, height) * STEP_FRACTION`) from its drawn
-         * clamped position without engaging center snapping.
-         */
-        fun stepped(
-            center: WalkSharePoint,
-            step: WalkShareStep,
-            boxSize: WalkShareSize,
-            canvas: WalkShareSize
-        ): WalkSharePoint {
-            val stored = WalkSharePoint(x = center.x * canvas.width, y = center.y * canvas.height)
-            val drawn = clampedCenter(stored, boxSize = boxSize, canvas = canvas)
-            val distance = min(canvas.width, canvas.height) * STEP_FRACTION
-            val moved = WalkSharePoint(
-                x = drawn.x + step.direction.dx * distance,
-                y = drawn.y + step.direction.dy * distance
-            )
-            return clampedCenter(moved, boxSize = boxSize, canvas = canvas)
-        }
-
-        /**
-         * Places a box horizontally on the card's vertical middle at its current drawn height.
-         */
-        fun centered(center: WalkSharePoint, boxSize: WalkShareSize, canvas: WalkShareSize): WalkSharePoint {
-            val stored = WalkSharePoint(x = center.x * canvas.width, y = center.y * canvas.height)
-            val drawn = clampedCenter(stored, boxSize = boxSize, canvas = canvas)
-            return clampedCenter(
-                WalkSharePoint(x = canvas.width / HALF_FACTOR, y = drawn.y),
-                boxSize = boxSize,
-                canvas = canvas
-            )
-        }
-
-        /**
-         * Resolves which ninth of the usable card area [center] sits in for accessibility feedback.
-         */
-        fun region(center: WalkSharePoint, canvas: WalkShareSize): WalkShareRegion {
-            if (canvas.width <= 0.0 || canvas.height <= 0.0) return WalkShareRegion.CENTER
-            val usableHeight = canvas.height * (1.0 - WORDMARK_BAND)
-            val row = thirdIndex(center.y, usableHeight)
-            val col = thirdIndex(center.x, canvas.width)
-            return WalkShareRegion.grid[row][col]
-        }
-
-        private fun clampAxis(value: Double, half: Double, length: Double): Double = if (half * HALF_FACTOR >= length) {
-            length / HALF_FACTOR
-        } else {
-            min(max(value, half), length - half)
-        }
-
-        private fun thirdIndex(value: Double, length: Double): Int {
-            if (length <= 0.0) return 1
-            return (value / length * GRID_THIRDS).toInt().coerceIn(0, GRID_THIRDS - 1)
-        }
+        private fun JsonObject.isEarlierLayout(): Boolean = "format" !in this && "stats" in this
     }
 }
+
+/**
+ * What a layout written before the card had a shape of its own still says that the new card can
+ * use — see [WalkShareLayout.Companion.decodeJsonOrStandard].
+ */
+@Serializable
+private data class EarlierWalkShareLayout(
+    val lineColor: WalkShareLineColor = WalkShareLineColor.WHITE,
+    val shownStats: List<WalkShareStat> = WalkShareStat.defaultShown
+)
