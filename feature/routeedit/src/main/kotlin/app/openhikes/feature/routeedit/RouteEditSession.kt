@@ -78,6 +78,9 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         )
     }
 
+    /** A step drawn straight, in whole or part, because no mapped way was found for it. */
+    enum class UnmappedConnector { CLOSE_LOOP, PULL }
+
     var sources: RouteEditSources? = null
         private set
     var line: RouteTrimLine? = null
@@ -128,6 +131,12 @@ internal class RouteEditSession(private val hikeId: HikeId) {
     var activePull: PullState? = null
         private set
     private var cachedBaseOverlay: MapRouteEditOverlay? = null
+
+    /**
+     * The steps of this visit drawn straight where no mapped way was found, by index in [steps].
+     * Steps only grow or shrink at the tail, so an index stays with its step until undone.
+     */
+    private var unmappedSteps: Map<Int, UnmappedConnector> = emptyMap()
 
     var isRouting: Boolean = false
     var isMakingStep: Boolean = false
@@ -200,6 +209,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             steps = EditedLine.Steps(recordedSeconds = measured.recordedSeconds)
         )
         steps = loadedSources.edit?.steps.orEmpty()
+        unmappedSteps = emptyMap()
         checks = loadedSources.edit?.assembly?.checks.orEmpty()
         focusedCheckId = null
         choiceMeters = computedChoiceMeters
@@ -229,8 +239,13 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         junctions: List<Double>,
         cuts: EditedLine.Cuts = EditedLine.Cuts(),
         selectingStretch: Boolean = false,
-        onlyForStretch: Boolean = false
+        onlyForStretch: Boolean = false,
+        unmappedLastStep: UnmappedConnector? = null
     ) {
+        unmappedSteps = buildMap {
+            unmappedSteps.forEach { (index, connector) -> if (index < nextSteps.size) put(index, connector) }
+            if (unmappedLastStep != null && nextSteps.isNotEmpty()) put(nextSteps.lastIndex, unmappedLastStep)
+        }
         steps = nextSteps
         focusedCheckId = null
         isSelectingStretch = selectingStretch
@@ -545,7 +560,9 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             isOwedALook = isOwedALook,
             sourcesRevision = sourcesRevision,
             showRevertDialog = showRevertDialog,
-            refusal = refusal
+            refusal = refusal,
+            unmappedLoopClosing = UnmappedConnector.CLOSE_LOOP in unmappedSteps.values,
+            unmappedPullCount = unmappedSteps.values.count { it == UnmappedConnector.PULL }
         )
     }
 

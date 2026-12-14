@@ -139,6 +139,8 @@ object OpenHikesTestTags {
     const val ROUTE_WHOLE_CLOSE_LOOP = "route-whole-close-loop"
     const val ROUTE_WHOLE_START_LOOP_HERE = "route-whole-start-loop-here"
     const val ROUTE_STEP_UNDO = "route-step-undo"
+    const val ROUTE_UNMAPPED_CLOSE_LOOP = "route-unmapped-close-loop"
+    const val ROUTE_UNMAPPED_PULL = "route-unmapped-pull"
     const val ROUTE_STRETCH_FOLLOW = "route-stretch-follow"
     const val ROUTE_STRETCH_STRAIGHTEN = "route-stretch-straighten"
     const val ROUTE_STRETCH_REMOVE = "route-stretch-remove"

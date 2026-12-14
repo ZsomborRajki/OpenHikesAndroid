@@ -2,6 +2,8 @@ package app.openhikes.core.model
 
 /**
  * Result of routing a stretch between two spots (optionally through a pulled midpoint).
+ *
+ * [isMapped] is `true` only when every leg of the way follows mapped trails.
  */
 data class RoutedStretchWay(val coordinates: List<GeoCoordinate>, val isMapped: Boolean)
 

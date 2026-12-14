@@ -164,6 +164,9 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRouteEditLoadedIte
         }
     }
     item(key = "steps") { RouteStepsCard(uiState = uiState, onAction = onAction) }
+    if (uiState.hasUnmappedConnectors && !uiState.isSelectingStretch) {
+        item(key = "unmapped") { UnmappedConnectorsCard(uiState = uiState) }
+    }
     if (uiState.checks.isNotEmpty() && !uiState.isSelectingStretch) {
         item(key = "checks") {
             RouteChecksCard(

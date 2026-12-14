@@ -52,10 +52,16 @@ data class RouteEditUiState(
     val isOwedALook: Boolean = false,
     val sourcesRevision: Int = 0,
     val showRevertDialog: Boolean = false,
-    val refusal: RouteEditRefusal? = null
+    val refusal: RouteEditRefusal? = null,
+    val unmappedLoopClosing: Boolean = false,
+    val unmappedPullCount: Int = 0
 ) {
     val canSave: Boolean
         get() = hasChanges && !isSaving && !isRouting && canMakeSteps
+
+    /** Whether a Close Loop or a pull of this visit was drawn straight where no mapped trail was found. */
+    val hasUnmappedConnectors: Boolean
+        get() = unmappedLoopClosing || unmappedPullCount > 0
 }
 
 /**

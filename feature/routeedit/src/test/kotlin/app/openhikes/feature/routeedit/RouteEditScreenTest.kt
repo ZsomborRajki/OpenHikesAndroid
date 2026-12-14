@@ -1,11 +1,17 @@
 package app.openhikes.feature.routeedit
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.common.gpx.GpxParseResult
@@ -155,6 +161,58 @@ class RouteEditScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STRETCH_FOLLOW).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STRETCH_STRAIGHTEN).assertIsEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STRETCH_REMOVE).assertIsEnabled()
+    }
+
+    @Test
+    fun namesStraightConnectorsUntilAStretchIsPicked() {
+        val profile = sampleProfile()
+        var uiState by mutableStateOf(
+            RouteEditUiState(
+                hikeId = HikeId("h1"),
+                isLoading = false,
+                profile = profile,
+                hasSteps = true,
+                canUndo = true,
+                hasChanges = true,
+                unmappedLoopClosing = true,
+                unmappedPullCount = 2
+            )
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RouteEditScreen(
+                    uiState = uiState,
+                    rangeStateFlow = MutableStateFlow(RouteTrimRangeState(totalMeters = profile.totalDistanceMeters)),
+                    onBack = {},
+                    onSave = {},
+                    onConfirmRevert = {},
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("unmapped")
+        composeRule.onNodeWithText("Not on Mapped Trails").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_UNMAPPED_CLOSE_LOOP)
+            .assertIsDisplayed()
+            .assert(
+                hasText("The loop is closed with a straight line. No mapped trail was found between its ends.")
+            )
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_UNMAPPED_PULL)
+            .assertIsDisplayed()
+            .assert(hasText("2 stretches you pulled are drawn straight where no mapped trail was found."))
+
+        uiState = uiState.copy(unmappedLoopClosing = false, unmappedPullCount = 1)
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_UNMAPPED_CLOSE_LOOP).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_UNMAPPED_PULL)
+            .assert(hasText("1 stretch you pulled is drawn straight where no mapped trail was found."))
+
+        uiState = uiState.copy(isSelectingStretch = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_UNMAPPED_PULL).assertDoesNotExist()
+
+        uiState = uiState.copy(isSelectingStretch = false, unmappedPullCount = 0)
+        composeRule.onNodeWithText("Not on Mapped Trails").assertDoesNotExist()
     }
 
     @Test

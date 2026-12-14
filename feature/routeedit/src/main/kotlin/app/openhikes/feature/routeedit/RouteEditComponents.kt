@@ -34,9 +34,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -339,6 +342,54 @@ private fun RouteStretchVerbsCard(uiState: RouteEditUiState, onAction: (RouteEdi
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
+    }
+}
+
+/**
+ * Names the Close Loop and line pulls of this visit drawn straight where no mapped trail was found,
+ * so a straight connector is never saved as if it followed a trail. Undo takes one back.
+ */
+@Composable
+internal fun UnmappedConnectorsCard(uiState: RouteEditUiState) {
+    val notes = buildList {
+        if (uiState.unmappedLoopClosing) {
+            add(OpenHikesTestTags.ROUTE_UNMAPPED_CLOSE_LOOP to stringResource(R.string.route_edit_unmapped_close_loop))
+        }
+        if (uiState.unmappedPullCount > 0) {
+            val count = uiState.unmappedPullCount
+            add(
+                OpenHikesTestTags.ROUTE_UNMAPPED_PULL to
+                    pluralStringResource(R.plurals.route_edit_unmapped_pull, count, count)
+            )
+        }
+    }
+    if (notes.isEmpty()) return
+    RouteEditSectionCard(title = stringResource(R.string.route_edit_unmapped_section)) {
+        notes.forEachIndexed { index, (testTag, text) ->
+            if (index > 0) RouteEditCardDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = RowMinHeight)
+                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                    .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
+                    .testTag(testTag),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.Info),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
 

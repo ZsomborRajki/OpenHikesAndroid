@@ -273,6 +273,10 @@ internal class TrailGraphRouteStretchRouter @Inject constructor(private val trai
             else -> routeThroughWaypoint(from, to, through)
         }
 
+    /**
+     * A pull is two legs asked one after the other. The way is mapped only when both legs snap:
+     * one straight leg is still a stretch drawn off the mapped trails, which Edit Route flags.
+     */
     private suspend fun routeThroughWaypoint(
         from: GeoCoordinate,
         to: GeoCoordinate,
@@ -283,7 +287,7 @@ internal class TrailGraphRouteStretchRouter @Inject constructor(private val trai
         return if (first != null && second != null) {
             RoutedStretchWay(
                 coordinates = first.coordinates + second.coordinates.drop(1),
-                isMapped = first.snap == TrailLegSnap.Snapped || second.snap == TrailLegSnap.Snapped
+                isMapped = first.snap == TrailLegSnap.Snapped && second.snap == TrailLegSnap.Snapped
             )
         } else {
             null

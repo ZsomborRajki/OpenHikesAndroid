@@ -108,6 +108,35 @@ fun RouteEditSidePanelTrimmedPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Route Edit Straight Connectors", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun RouteEditStraightConnectorsPreview() {
+    val profile = previewRouteProfile()
+    RouteEditPreviewHost(
+        darkTheme = false,
+        uiState = RouteEditUiState(
+            hikeId = HikeId("preview-hike"),
+            isLoading = false,
+            profile = profile,
+            hasSteps = true,
+            canUndo = true,
+            hasChanges = true,
+            keptEndsMeet = true,
+            unmappedLoopClosing = true,
+            unmappedPullCount = 1
+        ),
+        rangeState = RouteTrimRangeState(
+            startMeters = 0.0,
+            endMeters = profile.totalDistanceMeters,
+            totalMeters = profile.totalDistanceMeters,
+            displayedDistanceMeters = profile.totalDistanceMeters,
+            removedMeters = 0.0,
+            keptDurationSeconds = 2_070.0
+        )
+    )
+}
+
+@PreviewTest
 @Preview(
     name = "Route Edit Large Font 200%",
     showBackground = true,

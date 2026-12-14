@@ -29,6 +29,13 @@
     <string name="route_edit_start_loop_here">Start Loop Here</string>
     <string name="route_edit_start_loop_hint">Drag the start handle to the new start first.</string>
 
+    <string name="route_edit_unmapped_section">Not on Mapped Trails</string>
+    <string name="route_edit_unmapped_close_loop">The loop is closed with a straight line. No mapped trail was found between its ends.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d stretch you pulled is drawn straight where no mapped trail was found.</item>
+        <item quantity="other">%1$d stretches you pulled are drawn straight where no mapped trail was found.</item>
+    </plurals>
+
     <string name="route_edit_stretch_section">Stretch</string>
     <string name="route_edit_stretch_follow">Follow Trails</string>
     <string name="route_edit_stretch_straighten">Straighten</string>

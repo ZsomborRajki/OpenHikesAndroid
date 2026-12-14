@@ -449,12 +449,13 @@ class RouteEditViewModel @AssistedInject constructor(
             val way = routeStretchRouter.routeWay(from, to)
             session.isRouting = false
             publishCoarseState()
-            val path = if (way != null && way.isMapped) {
-                RoutePath.fromCoordinates(way.coordinates)
-            } else {
-                RoutePath.STRAIGHT
-            }
-            applyNewStep(RouteStep.CloseLoop(path), expectedGround = asked)
+            val mappedWay = way?.takeIf { it.isMapped }
+            val path = mappedWay?.let { RoutePath.fromCoordinates(it.coordinates) } ?: RoutePath.STRAIGHT
+            applyNewStep(
+                RouteStep.CloseLoop(path),
+                expectedGround = asked,
+                unmapped = RouteEditSession.UnmappedConnector.CLOSE_LOOP.takeIf { mappedWay == null }
+            )
         }
     }
 
@@ -492,10 +493,12 @@ class RouteEditViewModel @AssistedInject constructor(
             val way = routeStretchRouter.routeWay(from, to, through = via)
             session.isRouting = false
             publishCoarseState()
-            val coords = if (way != null && way.coordinates.isNotEmpty()) way.coordinates else listOf(via)
+            val routed = way?.takeIf { it.coordinates.isNotEmpty() }
+            val coords = routed?.coordinates ?: listOf(via)
             val landed = applyNewStep(
                 RouteStep.Replace(startOnKept, endOnKept, RoutePath.fromCoordinates(coords)),
-                expectedGround = pull.ground
+                expectedGround = pull.ground,
+                unmapped = RouteEditSession.UnmappedConnector.PULL.takeUnless { routed?.isMapped == true }
             )
             if (!landed && session.cancelPull()) {
                 publishOverlay()
@@ -517,7 +520,15 @@ class RouteEditViewModel @AssistedInject constructor(
         }
     }
 
-    private suspend fun applyNewStep(step: RouteStep, expectedGround: RouteEditSession.StepGround? = null): Boolean {
+    /**
+     * Makes [step] on the line. [unmapped] marks a step drawn straight where no mapped way was found,
+     * which the sheet names until the step is undone so a straight connector is never saved unseen.
+     */
+    private suspend fun applyNewStep(
+        step: RouteStep,
+        expectedGround: RouteEditSession.StepGround? = null,
+        unmapped: RouteEditSession.UnmappedConnector? = null
+    ): Boolean {
         val canApply = session.line != null &&
             !session.isSaving &&
             (expectedGround == null || expectedGround == session.stepGround)
@@ -528,7 +539,7 @@ class RouteEditViewModel @AssistedInject constructor(
             publishCoarseState()
             false
         } else {
-            redrawWith(next, isNewStep = true)
+            redrawWith(next, isNewStep = true, unmapped = unmapped)
         }
     }
 
@@ -537,7 +548,8 @@ class RouteEditViewModel @AssistedInject constructor(
         cuts: EditedLine.Cuts = EditedLine.Cuts(),
         selectingStretch: Boolean = false,
         onlyForStretch: Boolean = false,
-        isNewStep: Boolean = false
+        isNewStep: Boolean = false,
+        unmapped: RouteEditSession.UnmappedConnector? = null
     ): Boolean {
         val loaded = session.sources
         val before = session.line
@@ -558,7 +570,8 @@ class RouteEditViewModel @AssistedInject constructor(
                 junctions = junctions,
                 cuts = cuts,
                 selectingStretch = selectingStretch,
-                onlyForStretch = onlyForStretch
+                onlyForStretch = onlyForStretch,
+                unmappedLastStep = unmapped
             )
             publishAll()
         }
