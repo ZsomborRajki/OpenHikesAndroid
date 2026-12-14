@@ -6,6 +6,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
+import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopRole
@@ -114,6 +115,30 @@ fun TrailMakerLightStopsPreview() {
             isEmpty = false,
             canSnapToPaths = true,
             snapsToPaths = true
+        )
+    )
+}
+
+@PreviewTest
+@Preview(name = "Trail Maker Light Loop Straight Way Back", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun TrailMakerLightLoopPreview() {
+    val straight = TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN)
+    TrailMakerPreviewHost(
+        darkTheme = false,
+        uiState = TrailMakerUiState(
+            travelMode = TrailTravelMode.HIKING,
+            rows = filledPreviewRows().map { row ->
+                if (row.role == TrailStopRole.End) row.copy(role = TrailStopRole.Stop(2)) else row
+            },
+            returnRow = TrailReturnRowState(isClosed = true, loopDistanceMeters = 8_310.0, wayBackSnap = straight),
+            distanceMeters = 8_310.0,
+            travelTimeSeconds = 7_479.0,
+            canBeSaved = true,
+            isEmpty = false,
+            canSnapToPaths = true,
+            snapsToPaths = true,
+            worstLegSnap = straight
         )
     )
 }

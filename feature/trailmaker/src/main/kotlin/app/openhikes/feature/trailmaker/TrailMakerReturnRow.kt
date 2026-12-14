@@ -1,14 +1,18 @@
 package app.openhikes.feature.trailmaker
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +23,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,6 +47,10 @@ private val TouchTarget = 48.dp
 private val SmallIconSize = 18.dp
 private val RowVerticalPadding = 8.dp
 private val NoticeSpacing = 6.dp
+private val StemGap = 4.dp
+private val StemStroke = 2.dp
+private val DashOn = 3.dp
+private val DashOff = 4.dp
 
 /**
  * *Back to Start*, under a route long enough to be a loop and above *Add Stop*: the row that closes
@@ -65,6 +76,7 @@ internal fun TrailReturnRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = RowMinHeight)
+                .height(IntrinsicSize.Min)
                 .clickable(
                     enabled = enabled,
                     role = Role.Button,
@@ -106,7 +118,8 @@ private fun ClosedReturnRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = RowMinHeight),
+            .defaultMinSize(minHeight = RowMinHeight)
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically
     ) {
         ReturnRail()
@@ -165,14 +178,34 @@ private fun ClosedReturnRow(
     }
 }
 
+/** The loop's glyph on the route's rail, with a stem up to the last stop and one down to *Add Stop*. */
 @Composable
 private fun ReturnRail() {
+    val stemColor = MaterialTheme.colorScheme.outlineVariant
     Box(
         modifier = Modifier
             .width(RailWidth)
             .fillMaxHeight(),
         contentAlignment = Alignment.Center
     ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val centerX = size.width / 2f
+            val gap = (SmallIconSize / 2 + StemGap).toPx()
+            val dash = PathEffect.dashPathEffect(floatArrayOf(DashOn.toPx(), DashOff.toPx()), 0f)
+            val stroke = StemStroke.toPx()
+            val iconTop = (size.height / 2f - gap).coerceAtLeast(0f)
+            val iconBottom = (size.height / 2f + gap).coerceAtMost(size.height)
+            for ((from, to) in listOf(0f to iconTop, iconBottom to size.height)) {
+                drawLine(
+                    color = stemColor,
+                    start = Offset(centerX, from),
+                    end = Offset(centerX, to),
+                    strokeWidth = stroke,
+                    cap = StrokeCap.Round,
+                    pathEffect = dash
+                )
+            }
+        }
         Icon(
             painter = painterResource(OpenHikesIcons.Loop),
             contentDescription = null,
