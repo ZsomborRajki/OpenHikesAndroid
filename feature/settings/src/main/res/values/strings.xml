@@ -25,6 +25,52 @@
     <string name="settings_save_photos_title">Also Save to Photos</string>
     <string name="settings_save_photos_summary">Photos stay with each hike either way. Turn this on to also export a copy to your device library.</string>
 
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_backup_title">Back Up Library</string>
+    <string name="settings_backup_summary">Saves every hike with its walks, places, and photos to one file you choose.</string>
+    <string name="settings_backup_summary_empty">No hikes to back up yet.</string>
+    <string name="settings_restore_title">Restore Library</string>
+    <string name="settings_restore_summary">Adds the hikes from a backup. Hikes already on this phone stay as they are.</string>
+    <string name="settings_backup_footer">A backup is a file you keep wherever you like. OpenHikes has no account and no server. Offline maps and hikes you’re recording stay on this phone.</string>
+    <string name="settings_backup_running">Backing up your library…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Backing up %1$d of %2$d hike…</item>
+        <item quantity="other">Backing up %1$d of %2$d hikes…</item>
+    </plurals>
+    <string name="settings_restore_running">Reading the backup…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Restoring %1$d of %2$d hike…</item>
+        <item quantity="other">Restoring %1$d of %2$d hikes…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Backed up %d hike.</item>
+        <item quantity="other">Backed up %d hikes.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Includes %d photo.</item>
+        <item quantity="other">Includes %d photos.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Restored %d hike.</item>
+        <item quantity="other">Restored %d hikes.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">No new hikes to restore.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d was already on this phone.</item>
+        <item quantity="other">%d were already on this phone.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d couldn’t be read.</item>
+        <item quantity="other">%d couldn’t be read.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Couldn’t save the backup. Make sure the place you picked has room, then try again.</string>
+    <string name="settings_restore_error_not_backup">This file isn’t an OpenHikes library backup.</string>
+    <string name="settings_restore_error_newer">This backup comes from a newer version of OpenHikes. Update the app, then try again.</string>
+    <string name="settings_restore_error_too_large">This backup is too large to restore. Free up some space, then try again.</string>
+    <string name="settings_restore_error_unreadable">Couldn’t read this backup. It may be damaged or incomplete.</string>
+    <string name="settings_restore_error_save">Couldn’t save every restored hike. Check available storage, then restore again to add the rest.</string>
+    <string name="settings_backup_outcome_dismiss">Dismiss</string>
+
     <string name="settings_section_about">About</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_terms">Terms &amp; Conditions</string>

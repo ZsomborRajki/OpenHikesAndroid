@@ -3,6 +3,7 @@ package app.openhikes.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
@@ -33,6 +34,7 @@ class SettingsViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
     hikeRepository: HikeRepository,
+    private val libraryBackupRepository: LibraryBackupRepository,
     appBuildInfo: AppBuildInfo
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
@@ -40,13 +42,19 @@ class SettingsViewModel @Inject constructor(
     private val writeTrackerState = MutableStateFlow(WriteTrackerState())
     private val photoStorageBytesState = MutableStateFlow<Long?>(null)
     private val writeLocks = SettingsPreference.entries.associateWith { Mutex() }
+    private val hasHikesState = MutableStateFlow(false)
 
     init {
         viewModelScope.launch {
-            hikeRepository.hikes.collect {
+            hikeRepository.hikes.collect { hikes ->
+                hasHikesState.value = hikes.isNotEmpty()
                 photoStorageBytesState.value = hikeRepository.measurePhotoStorageBytes()
             }
         }
+    }
+
+    private val libraryBackupState = combine(libraryBackupRepository.state, hasHikesState) { backup, hasHikes ->
+        backup to hasHikes
     }
 
     val uiState: StateFlow<SettingsUiState> = combine(
@@ -59,15 +67,18 @@ class SettingsViewModel @Inject constructor(
         },
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         photoStorageBytesState,
-        writeTrackerState.map { it.toSaveError() }.distinctUntilChanged()
-    ) { settings, offlineInstalledBytes, photoStorageBytes, saveError ->
+        writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
+        libraryBackupState
+    ) { settings, offlineInstalledBytes, photoStorageBytes, saveError, (libraryBackup, hasHikes) ->
         SettingsUiState(
             settings = settings,
             appVersion = appBuildInfo.displayVersion,
             offlineInstalledBytes = offlineInstalledBytes,
             photoStorageBytes = photoStorageBytes,
             isLoaded = true,
-            saveError = saveError
+            saveError = saveError,
+            libraryBackup = libraryBackup,
+            hasHikes = hasHikes
         )
     }.stateIn(
         scope = viewModelScope,
@@ -109,6 +120,21 @@ class SettingsViewModel @Inject constructor(
         persistPreference(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY) {
             userSettingsRepository.setSavePhotosToLibrary(enabled)
         }
+    }
+
+    /** Name the system save dialog suggests for a new library backup. */
+    fun backupFileName(): String = libraryBackupRepository.backupFileName()
+
+    fun onBackupDestinationPicked(uriString: String?) {
+        uriString?.let(libraryBackupRepository::startBackup)
+    }
+
+    fun onRestoreSourcePicked(uriString: String?) {
+        uriString?.let(libraryBackupRepository::startRestore)
+    }
+
+    fun onDismissLibraryBackupOutcome() {
+        libraryBackupRepository.dismissOutcome()
     }
 
     fun onRetrySave() {

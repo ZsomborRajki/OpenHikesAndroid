@@ -1,5 +1,7 @@
 package app.openhikes.feature.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -78,6 +80,12 @@ fun SettingsRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
+    val backupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument(LIBRARY_BACKUP_MIME_TYPE)
+    ) { uri -> viewModel.onBackupDestinationPicked(uri?.toString()) }
+    val restoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> viewModel.onRestoreSourcePicked(uri?.toString()) }
 
     SettingsScreen(
         uiState = uiState,
@@ -92,9 +100,22 @@ fun SettingsRoute(
         onDismissSaveError = viewModel::onDismissSaveError,
         onOpenOfflineMaps = onOpenOfflineMaps,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
+        onBackUpLibrary = { backupLauncher.launch(viewModel.backupFileName()) },
+        onRestoreLibrary = { restoreLauncher.launch(LIBRARY_BACKUP_PICKER_TYPES) },
+        onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
         modifier = modifier
     )
 }
+
+private const val LIBRARY_BACKUP_MIME_TYPE = "application/zip"
+
+/** Providers label zips inconsistently, so the restore picker accepts the common spellings. */
+private val LIBRARY_BACKUP_PICKER_TYPES = arrayOf(
+    LIBRARY_BACKUP_MIME_TYPE,
+    "application/x-zip-compressed",
+    "application/x-zip",
+    "application/octet-stream"
+)
 
 /**
  * Stateless Material 3 Expressive settings screen used in runtime, previews, and tests.
@@ -113,7 +134,10 @@ fun SettingsScreen(
     modifier: Modifier = Modifier,
     onOpenOfflineMaps: () -> Unit = {},
     onRetrySave: () -> Unit = {},
-    onDismissSaveError: () -> Unit = {}
+    onDismissSaveError: () -> Unit = {},
+    onBackUpLibrary: () -> Unit = {},
+    onRestoreLibrary: () -> Unit = {},
+    onDismissLibraryBackupOutcome: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -136,6 +160,9 @@ fun SettingsScreen(
             onSavePhotosToLibraryChange = onSavePhotosToLibraryChange,
             onOpenOfflineMaps = onOpenOfflineMaps,
             onOpenUrl = onOpenUrl,
+            onBackUpLibrary = onBackUpLibrary,
+            onRestoreLibrary = onRestoreLibrary,
+            onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
             modifier = Modifier.weight(1f)
         )
     }
@@ -152,6 +179,9 @@ private fun SettingsPreferenceList(
     onSavePhotosToLibraryChange: (Boolean) -> Unit,
     onOpenOfflineMaps: () -> Unit,
     onOpenUrl: (String) -> Unit,
+    onBackUpLibrary: () -> Unit,
+    onRestoreLibrary: () -> Unit,
+    onDismissLibraryBackupOutcome: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -187,6 +217,15 @@ private fun SettingsPreferenceList(
                 photoStorageBytes = uiState.photoStorageBytes,
                 onOpenOfflineMaps = onOpenOfflineMaps,
                 onSavePhotosToLibraryChange = onSavePhotosToLibraryChange
+            )
+        }
+        item(key = "backup") {
+            SettingsLibraryBackupSection(
+                state = uiState.libraryBackup,
+                hasHikes = uiState.hasHikes,
+                onBackUpLibrary = onBackUpLibrary,
+                onRestoreLibrary = onRestoreLibrary,
+                onDismissOutcome = onDismissLibraryBackupOutcome
             )
         }
         item(key = "about") {
@@ -450,7 +489,7 @@ private fun SettingsAboutSection(appVersion: String, onOpenUrl: (String) -> Unit
 }
 
 @Composable
-private fun SettingsSection(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsSection(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
             text = title,
@@ -585,7 +624,7 @@ private fun SettingsInfoRow(label: String, value: String, testTag: String) {
 }
 
 @Composable
-private fun SectionDivider() {
+internal fun SectionDivider() {
     HorizontalDivider(
         color = MaterialTheme.colorScheme.outlineVariant,
         modifier = Modifier.padding(horizontal = RowHorizontalPadding)

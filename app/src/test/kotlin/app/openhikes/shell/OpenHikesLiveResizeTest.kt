@@ -38,6 +38,7 @@ import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeHikerPositionFeed
+import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -181,6 +182,7 @@ class OpenHikesLiveResizeTest {
             userSettingsRepository = settingsRepo,
             offlineCountryRepository = FakeOfflineCountryRepository(),
             hikeRepository = FakeHikeRepository(),
+            libraryBackupRepository = FakeLibraryBackupRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
         )
         return { navigator ->

@@ -1,6 +1,7 @@
 package app.openhikes.feature.settings
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 
 /**
@@ -32,5 +33,7 @@ data class SettingsUiState(
     val offlineInstalledBytes: Long = 0L,
     val photoStorageBytes: Long? = null,
     val isLoaded: Boolean = false,
-    val saveError: SettingsSaveError? = null
+    val saveError: SettingsSaveError? = null,
+    val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
+    val hasHikes: Boolean = false
 )

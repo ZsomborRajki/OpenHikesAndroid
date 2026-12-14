@@ -1,12 +1,19 @@
 package app.openhikes.feature.settings
 
+import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LibraryBackupOperation
+import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
@@ -462,6 +469,55 @@ class SettingsViewModelTest {
         userSettingsRepository = repository,
         offlineCountryRepository = FakeOfflineCountryRepository(),
         hikeRepository = FakeHikeRepository(),
+        libraryBackupRepository = FakeLibraryBackupRepository(),
         appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
     )
+
+    @Test
+    fun startsBackupAndRestoreFromPickedDocumentsAndKeepsEachOutcomeUntilDismissed() = runTest {
+        val backup = FakeLibraryBackupRepository(fileName = "OpenHikes Library 2026-12-14.zip")
+        val viewModel = SettingsViewModel(
+            userSettingsRepository = FakeUserSettingsRepository(),
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            hikeRepository = FakeHikeRepository(
+                listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
+            ),
+            libraryBackupRepository = backup,
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
+        )
+
+        assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
+        viewModel.uiState.test {
+            val idle = awaitState { it.isLoaded && it.hasHikes }
+            assertThat(idle.libraryBackup).isEqualTo(LibraryBackupState.Idle)
+
+            viewModel.onBackupDestinationPicked(null)
+            assertThat(backup.backupUris).isEmpty()
+            viewModel.onBackupDestinationPicked("content://picked/backup.zip")
+            assertThat(backup.backupUris).containsExactly("content://picked/backup.zip")
+            awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.BACK_UP) }
+            backup.report(completedHikes = 1, totalHikes = 1)
+            awaitState { (it.libraryBackup as? LibraryBackupState.Running)?.fraction == 1f }
+            backup.finish(LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 0))
+            awaitState { it.libraryBackup is LibraryBackupState.Finished }
+
+            viewModel.onDismissLibraryBackupOutcome()
+            awaitState { it.libraryBackup == LibraryBackupState.Idle }
+            viewModel.onRestoreSourcePicked(null)
+            viewModel.onRestoreSourcePicked("content://picked/backup.zip")
+            assertThat(backup.restoreUris).containsExactly("content://picked/backup.zip")
+            awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.RESTORE) }
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private suspend fun ReceiveTurbine<SettingsUiState>.awaitState(
+        predicate: (SettingsUiState) -> Boolean
+    ): SettingsUiState {
+        while (true) {
+            val state = awaitItem()
+            if (predicate(state)) return state
+        }
+    }
 }

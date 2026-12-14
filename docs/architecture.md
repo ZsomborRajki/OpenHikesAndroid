@@ -102,6 +102,31 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   first-run tip retirement, and the map's last viewpoint, which says roughly
   where the hiker has been) in `Context.noBackupFilesDir` (or cache dir where
   appropriate) as defense in depth alongside `dataExtractionRules`.
+- **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
+  library leaves the phone whole is *Settings → Back Up Library*, which writes
+  one zip to a document the hiker picks (`CreateDocument`); *Restore Library*
+  reads one back (`OpenDocument`). No account, no server. The format
+  (`LibraryArchiveLayout`, version 1) is:
+  - `library.json`: `{"format":"openhikes-library","version":1,…}`. A reader
+    refuses a file without one and stops at a newer `version`.
+  - `hikes/<n>/hike.json`: one `ArchivedHike` per finished hike, holding the
+    `hikes` row (titles, route style, `RouteEdit`, surface and difficulty
+    breakdowns), the current, original, and raw routes as point lists with
+    `RouteBoundary`, provenance, and motion kept, places, finished walks, and
+    photo metadata.
+  - `hikes/<n>/photos/<k>.<ext>`: photo originals, named by
+    `ArchivedPhoto.file`. Folder and file names are counters, never ids or
+    titles.
+  - Never written: `HikeLocalState`, recording and Trail Maker drafts, track
+    journals, offline archives, and a photo's photo-library asset id.
+  - Restore merges by hike id. A hike already in the library stays exactly as
+    it is, so restoring twice adds nothing. Child ids another hike owns get
+    fresh ids. Each hike commits in its own transaction after its photos are
+    written. The archive is staged under `cacheDir` by a bounded single-pass
+    reader (`LibraryArchiveReader`). It caps entries, hikes, photos, per-entry
+    bytes, and total decompressed bytes, also capped by free space. Records go
+    through `LibraryArchiveSanitizer`, which applies GPX import's text, point,
+    and coordinate bounds.
 
 ---
 

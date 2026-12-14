@@ -1,0 +1,242 @@
+package app.openhikes.feature.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.LibraryBackupFailure
+import app.openhikes.core.model.LibraryBackupOperation
+import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+
+private val ActionRowMinHeight = 56.dp
+private val RowHorizontalPadding = 16.dp
+private val RowVerticalPadding = 12.dp
+private val StatusSpacing = 8.dp
+private val ChevronSize = 20.dp
+private val DismissMinHeight = 48.dp
+
+/**
+ * Settings section offering *Back Up Library* and *Restore Library*, with the running operation's
+ * progress or its finished outcome above the two rows until the hiker dismisses it.
+ */
+@Composable
+internal fun SettingsLibraryBackupSection(
+    state: LibraryBackupState,
+    hasHikes: Boolean,
+    onBackUpLibrary: () -> Unit,
+    onRestoreLibrary: () -> Unit,
+    onDismissOutcome: () -> Unit
+) {
+    val isIdle = state !is LibraryBackupState.Running
+    SettingsSection(
+        title = stringResource(R.string.settings_section_backup),
+        footer = stringResource(R.string.settings_backup_footer)
+    ) {
+        when (state) {
+            is LibraryBackupState.Running -> LibraryBackupProgress(state)
+            is LibraryBackupState.Finished -> LibraryBackupOutcomeMessage(state.outcome, onDismissOutcome)
+            LibraryBackupState.Idle -> Unit
+        }
+        if (state != LibraryBackupState.Idle) SectionDivider()
+        LibraryBackupActionRow(
+            title = stringResource(R.string.settings_backup_title),
+            summary = stringResource(
+                if (hasHikes) R.string.settings_backup_summary else R.string.settings_backup_summary_empty
+            ),
+            enabled = isIdle && hasHikes,
+            onClick = onBackUpLibrary,
+            testTag = OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY
+        )
+        SectionDivider()
+        LibraryBackupActionRow(
+            title = stringResource(R.string.settings_restore_title),
+            summary = stringResource(R.string.settings_restore_summary),
+            enabled = isIdle,
+            onClick = onRestoreLibrary,
+            testTag = OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY
+        )
+    }
+}
+
+@Composable
+private fun LibraryBackupActionRow(
+    title: String,
+    summary: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val contentColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = DISABLED_CONTENT_ALPHA)
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = ActionRowMinHeight)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(StatusSpacing)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.titleMedium, color = contentColor)
+            Text(
+                text = summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Icon(
+            painter = painterResource(OpenHikesIcons.ChevronRight),
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(ChevronSize)
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LibraryBackupProgress(state: LibraryBackupState.Running) {
+    val total = state.totalHikes
+    val label = when (state.operation) {
+        LibraryBackupOperation.BACK_UP -> if (total == null) {
+            stringResource(R.string.settings_backup_running)
+        } else {
+            pluralStringResource(R.plurals.settings_backup_progress, total, state.completedHikes, total)
+        }
+        LibraryBackupOperation.RESTORE -> if (total == null) {
+            stringResource(R.string.settings_restore_running)
+        } else {
+            pluralStringResource(R.plurals.settings_restore_progress, total, state.completedHikes, total)
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding),
+        verticalArrangement = Arrangement.spacedBy(StatusSpacing)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        )
+        val fraction = state.fraction
+        val indicatorModifier = Modifier
+            .fillMaxWidth()
+            .testTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_PROGRESS)
+        if (fraction == null) {
+            LinearWavyProgressIndicator(modifier = indicatorModifier)
+        } else {
+            LinearWavyProgressIndicator(progress = { fraction }, modifier = indicatorModifier)
+        }
+    }
+}
+
+@Composable
+private fun LibraryBackupOutcomeMessage(outcome: LibraryBackupOutcome, onDismiss: () -> Unit) {
+    val isFailure = outcome is LibraryBackupOutcome.Failed
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = RowHorizontalPadding, end = RowHorizontalPadding, top = RowVerticalPadding)
+    ) {
+        Text(
+            text = outcomeMessage(outcome),
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (isFailure) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+        )
+        TextButton(
+            onClick = onDismiss,
+            modifier = Modifier
+                .align(Alignment.End)
+                .defaultMinSize(minHeight = DismissMinHeight)
+                .testTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS)
+        ) {
+            Text(text = stringResource(R.string.settings_backup_outcome_dismiss))
+        }
+    }
+}
+
+@Composable
+private fun outcomeMessage(outcome: LibraryBackupOutcome): String = when (outcome) {
+    is LibraryBackupOutcome.BackedUp -> listOfNotNull(
+        pluralStringResource(R.plurals.settings_backup_done, outcome.hikeCount, outcome.hikeCount),
+        if (outcome.photoCount > 0) {
+            pluralStringResource(R.plurals.settings_backup_done_photos, outcome.photoCount, outcome.photoCount)
+        } else {
+            null
+        }
+    ).joinToString(" ")
+    is LibraryBackupOutcome.Restored -> restoredMessage(outcome)
+    is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome.reason))
+}
+
+@Composable
+private fun restoredMessage(outcome: LibraryBackupOutcome.Restored): String {
+    val restored = if (outcome.restoredHikeCount > 0) {
+        pluralStringResource(R.plurals.settings_restore_done, outcome.restoredHikeCount, outcome.restoredHikeCount)
+    } else {
+        stringResource(R.string.settings_restore_nothing_new)
+    }
+    val alreadyPresent = if (outcome.alreadyPresentCount > 0) {
+        pluralStringResource(
+            R.plurals.settings_restore_already_present,
+            outcome.alreadyPresentCount,
+            outcome.alreadyPresentCount
+        )
+    } else {
+        null
+    }
+    val unreadable = if (outcome.unreadableCount > 0) {
+        pluralStringResource(R.plurals.settings_restore_unreadable, outcome.unreadableCount, outcome.unreadableCount)
+    } else {
+        null
+    }
+    return listOfNotNull(restored, alreadyPresent, unreadable).joinToString(" ")
+}
+
+private fun failureMessage(reason: LibraryBackupFailure): Int = when (reason) {
+    LibraryBackupFailure.WRITE_FAILED -> R.string.settings_backup_error_write
+    LibraryBackupFailure.NOT_A_BACKUP -> R.string.settings_restore_error_not_backup
+    LibraryBackupFailure.NEWER_VERSION -> R.string.settings_restore_error_newer
+    LibraryBackupFailure.TOO_LARGE -> R.string.settings_restore_error_too_large
+    LibraryBackupFailure.UNREADABLE -> R.string.settings_restore_error_unreadable
+    LibraryBackupFailure.SAVE_FAILED -> R.string.settings_restore_error_save
+}
+
+private const val DISABLED_CONTENT_ALPHA = 0.38f

@@ -2,14 +2,19 @@ package app.openhikes.feature.settings
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -23,7 +28,12 @@ import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
 import app.openhikes.core.model.LegalLinks
+import app.openhikes.core.model.LibraryBackupFailure
+import app.openhikes.core.model.LibraryBackupOperation
+import app.openhikes.core.model.LibraryBackupOutcome
+import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -286,6 +296,7 @@ class SettingsScreenTest {
             userSettingsRepository = repository,
             offlineCountryRepository = FakeOfflineCountryRepository(),
             hikeRepository = FakeHikeRepository(),
+            libraryBackupRepository = FakeLibraryBackupRepository(),
             appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
         )
 
@@ -367,5 +378,94 @@ class SettingsScreenTest {
             .performClick()
 
         assertThat(liveUpdatesChanged).isFalse()
+    }
+
+    @Test
+    fun backupSectionStartsBothPickersAndLocksThemWhileAnOperationRuns() {
+        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = false))
+        var backUpClicks = 0
+        var restoreClicks = 0
+        setBackupContent(uiState = { uiState }, onBackUp = { backUpClicks += 1 }, onRestore = { restoreClicks += 1 })
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("No hikes to back up yet.").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsEnabled().performClick()
+        assertThat(restoreClicks).isEqualTo(1)
+
+        uiState = uiState.copy(hasHikes = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).assertIsEnabled().performClick()
+        assertThat(backUpClicks).isEqualTo(1)
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Running(
+                LibraryBackupOperation.BACK_UP,
+                completedHikes = 2,
+                totalHikes = 5
+            )
+        )
+        composeRule.onNodeWithText("Backing up 2 of 5 hikes…").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_PROGRESS).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BACK_UP_LIBRARY).assertIsNotEnabled()
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsNotEnabled()
+    }
+
+    @Test
+    fun backupSectionShowsEachOutcomeUntilDismissed() {
+        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
+        var dismissed = 0
+        setBackupContent(uiState = { uiState }, onDismiss = { dismissed += 1 })
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 2, unreadableCount = 1)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals("Restored 3 hikes. 2 were already on this phone. 1 couldn’t be read.")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_RESTORE_LIBRARY).assertIsEnabled()
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(LibraryBackupOutcome.BackedUp(hikeCount = 1, photoCount = 4))
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals("Backed up 1 hike. Includes 4 photos.")
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.NOT_A_BACKUP)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals("This file isn’t an OpenHikes library backup.")
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS).performClick()
+        assertThat(dismissed).isEqualTo(1)
+    }
+
+    private fun setBackupContent(
+        uiState: () -> SettingsUiState,
+        onBackUp: () -> Unit = {},
+        onRestore: () -> Unit = {},
+        onDismiss: () -> Unit = {}
+    ) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SettingsScreen(
+                    uiState = uiState(),
+                    onClose = {},
+                    onDistanceUnitChange = {},
+                    onAutoPauseChange = {},
+                    onHikeRemindersChange = {},
+                    onLiveUpdatesChange = {},
+                    onKeepScreenAwakeChange = {},
+                    onSavePhotosToLibraryChange = {},
+                    onOpenUrl = {},
+                    onBackUpLibrary = onBackUp,
+                    onRestoreLibrary = onRestore,
+                    onDismissLibraryBackupOutcome = onDismiss
+                )
+            }
+        }
     }
 }
