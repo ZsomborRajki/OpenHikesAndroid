@@ -106,15 +106,14 @@ jobs:
         device: [pixelPhoneApi36, pixelTabletApi36]
     env:
       DEVICE: ${{ matrix.device }}
+      # Headless runners have no GPU, and one emulator fits a 4-core runner.
+      MANAGED_DEVICE_FLAGS: >-
+        -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
+        -Pandroid.experimental.testOptions.managedDevices.maxConcurrentDevices=1
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-
-      - name: Free disk space for the emulator
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
-          df -h /
 
       - name: Enable KVM for the emulator
         run: |
@@ -142,12 +141,71 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           fi
 
+      - name: Find modules with instrumented tests
+        # Library modules without src/androidTest still build a Hilt test APK
+        # whose HiltTestApplication crashes on launch, so only modules that
+        # own device tests run them.
+        run: |
+          modules=()
+          while IFS= read -r dir; do
+            module="${dir#./}"
+            module="${module%/src/androidTest}"
+            modules+=(":${module//\//:}")
+          done < <(find . -path ./build-logic -prune -o -type d -path '*/src/androidTest' -print | sort)
+          if [ "${#modules[@]}" -eq 0 ]; then
+            echo "::error::No module has src/androidTest sources."
+            exit 1
+          fi
+          echo "Modules with instrumented tests: ${modules[*]}"
+          echo "TEST_MODULES=${modules[*]}" >> "$GITHUB_ENV"
+
+      - name: Create the managed device with 4 GB of RAM
+        # Gradle Managed Devices cap guest RAM at 2 GB, and on the x86_64
+        # 16 KB-page image the low-memory killer then kills the app under test
+        # mid-journey. Raise the RAM and drop the 2 GB snapshot; the test task
+        # snapshots the larger device before it runs.
+        run: |
+          read -r -a modules <<< "$TEST_MODULES"
+          read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
+          ./gradlew "${modules[0]}:${DEVICE}Setup" "${flags[@]}" --stacktrace
+          shopt -s nullglob
+          configs=("${ANDROID_USER_HOME:-$HOME/.android}"/avd/gradle-managed/*.avd/config.ini)
+          if [ "${#configs[@]}" -eq 0 ]; then
+            echo "::error::Managed device AVD not found."
+            exit 1
+          fi
+          for config in "${configs[@]}"; do
+            sed -i -E 's/^hw\.ramSize[[:space:]]*=.*/hw.ramSize = 4G/' "$config"
+            grep -q '^hw\.ramSize' "$config" || echo 'hw.ramSize = 4G' >> "$config"
+            rm -rf "$(dirname "$config")/snapshots"
+            echo "$config:"
+            grep -E '^(hw\.ramSize|hw\.cpu\.ncore|disk\.dataPartition\.size)' "$config"
+          done
+
+      - name: Build the app and test APKs
+        # Build before any emulator boots, then stop the Gradle and Kotlin
+        # daemons: compiling next to a booting emulator starved the runner
+        # until it lost contact with GitHub.
+        run: |
+          read -r -a modules <<< "$TEST_MODULES"
+          tasks=()
+          for module in "${modules[@]}"; do
+            tasks+=("${module}:assembleDebug" "${module}:assembleDebugAndroidTest")
+          done
+          ./gradlew "${tasks[@]}" --stacktrace
+          ./gradlew --stop
+          pkill -f KotlinCompileDaemon || true
+          free -m
+
       - name: Run instrumented journeys and accessibility checks
-        run: >-
-          ./gradlew "${DEVICE}DebugAndroidTest"
-          -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
-          -Pandroid.experimental.testOptions.managedDevices.maxConcurrentDevices=1
-          --stacktrace
+        run: |
+          read -r -a modules <<< "$TEST_MODULES"
+          read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
+          tasks=()
+          for module in "${modules[@]}"; do
+            tasks+=("${module}:${DEVICE}DebugAndroidTest")
+          done
+          ./gradlew "${tasks[@]}" "${flags[@]}" --stacktrace
 
       - name: Verify instrumented tests executed
         if: ${{ !cancelled() }}
