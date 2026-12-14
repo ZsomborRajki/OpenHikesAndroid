@@ -2,6 +2,7 @@ package app.openhikes.shell
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
@@ -14,6 +15,8 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.CommunityQueryPolicy
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
+import app.openhikes.core.model.HikeLineSketchCache
 import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.MapPlaceSearchSource
@@ -29,6 +32,7 @@ import app.openhikes.feature.map.MapSearchUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -57,7 +62,8 @@ class HomeSearchViewModel @Inject constructor(
     private val communitySessionStore: CommunitySessionStore,
     private val mapPlaceSearchSource: MapPlaceSearchSource,
     private val mapCameraTracker: MapCameraTracker,
-    private val weatherRepository: WeatherRepository
+    private val weatherRepository: WeatherRepository,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val hikeSearch = HikeSearch()
     private val queryPolicy = SearchQueryPolicy()
@@ -162,6 +168,21 @@ class HomeSearchViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = MapSearchUiState()
     )
+
+    private val lineSketches = HikeLineSketchCache()
+
+    /**
+     * Each matching hike's row line, fitted off the main thread from the library's map outlines
+     * and kept apart from [uiState] so a line landing redraws only its own row's tile.
+     */
+    val rowLines: StateFlow<Map<HikeId, HikeLineSketch>> = hikeRepository.libraryLines
+        .map(lineSketches::sketches)
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = emptyMap()
+        )
 
     fun onQueryChanged(query: String) {
         if (queryFlow.value == query) return

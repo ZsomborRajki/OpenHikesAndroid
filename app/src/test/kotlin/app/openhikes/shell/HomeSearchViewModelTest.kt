@@ -117,6 +117,19 @@ class HomeSearchViewModelTest {
     }
 
     @Test
+    fun rowLinesGiveEverySavedHikeItsOwnLineForTheYourHikesRows() = runTest {
+        val harness = createHarness(hikes = listOf(sampleHike("h-1", "Zermatt Ridge")))
+        val collector = backgroundScope.launch { harness.viewModel.rowLines.collect {} }
+
+        harness.advanceAll(0L)
+
+        val line = harness.viewModel.rowLines.value.getValue(HikeId("h-1"))
+        assertThat(line.runs).hasSize(1)
+        assertThat(line.runs.single()).hasSize(2)
+        collector.cancel()
+    }
+
+    @Test
     fun submitQueryResolvesPointPlaceFocusesWeatherAndSurfacesFailures() = runTest {
         val harness = createHarness(places = listOf(watzmann))
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
@@ -351,7 +364,8 @@ class HomeSearchViewModelTest {
             communitySessionStore = sessionStore,
             mapPlaceSearchSource = placeSource,
             mapCameraTracker = cameraTracker,
-            weatherRepository = weatherRepository
+            weatherRepository = weatherRepository,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         return TestHarness(
             viewModel = viewModel,

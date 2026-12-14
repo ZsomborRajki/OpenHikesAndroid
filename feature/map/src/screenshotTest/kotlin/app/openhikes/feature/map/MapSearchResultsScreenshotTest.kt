@@ -9,12 +9,14 @@ import app.openhikes.core.model.CommunityOrigin
 import app.openhikes.core.model.CuratedTrailFacts
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
+import app.openhikes.core.ui.components.HikeLineLookup
 import com.android.tools.screenshot.PreviewTest
 
 @PreviewTest
@@ -28,7 +30,8 @@ fun MapSearchResultsLightPreview() {
                 onSelectHike = {},
                 onSelectCommunityListing = {},
                 onSelectPlace = {},
-                onSubmitQuery = {}
+                onSubmitQuery = {},
+                lines = sampleLines
             )
         }
     }
@@ -66,7 +69,8 @@ fun MapSearchResultsLargeFontPreview() {
                 onSelectHike = {},
                 onSelectCommunityListing = {},
                 onSelectPlace = {},
-                onSubmitQuery = {}
+                onSubmitQuery = {},
+                lines = sampleLines
             )
         }
     }
@@ -86,9 +90,32 @@ fun MapSearchOfflineDialogPreview() {
     }
 }
 
+private val savedHikeId = HikeId("h-thumsee")
+
+/** The saved hike's loop round the lake, as its row draws it. */
+private val sampleLines: HikeLineLookup = run {
+    val loop = HikeLineSketch.fit(
+        listOf(
+            listOf(
+                GeoCoordinate(47.7170, 12.8280),
+                GeoCoordinate(47.7195, 12.8240),
+                GeoCoordinate(47.7230, 12.8235),
+                GeoCoordinate(47.7262, 12.8268),
+                GeoCoordinate(47.7270, 12.8320),
+                GeoCoordinate(47.7248, 12.8372),
+                GeoCoordinate(47.7212, 12.8390),
+                GeoCoordinate(47.7180, 12.8365),
+                GeoCoordinate(47.7165, 12.8322),
+                GeoCoordinate(47.7170, 12.8280)
+            )
+        )
+    )
+    HikeLineLookup { hikeId -> loop.takeIf { hikeId == savedHikeId } }
+}
+
 private fun sampleUnifiedState(): MapSearchUiState {
     val savedHike = HikeSummary(
-        id = HikeId("h-thumsee"),
+        id = savedHikeId,
         title = "Thumsee Loop",
         distanceMeters = 5_240.0,
         dateEpochMillis = 1_767_225_600_000L

@@ -41,6 +41,7 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
 import app.openhikes.core.ui.components.PlaceSearchRow
 import app.openhikes.core.ui.format.HikeMetricsFormatter
@@ -74,7 +75,8 @@ fun MapSearchResultsPane(
     onSelectCommunityListing: (CommunityListing) -> Unit,
     onSelectPlace: (MapPlaceSuggestion) -> Unit,
     onSubmitQuery: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lines: HikeLineLookup = HikeLineLookup.None
 ) {
     val trimmedQuery = uiState.query.trim()
     LazyColumn(
@@ -89,7 +91,7 @@ fun MapSearchResultsPane(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.MAP_SEARCH_RESULTS)
     ) {
-        hikeMatchesSection(uiState = uiState, onSelectHike = onSelectHike)
+        hikeMatchesSection(uiState = uiState, lines = lines, onSelectHike = onSelectHike)
         communityMatchesSection(uiState = uiState, onSelectCommunityListing = onSelectCommunityListing)
         placeSuggestionsSection(uiState = uiState, onSelectPlace = onSelectPlace)
         fallbackSearchSection(
@@ -102,7 +104,11 @@ fun MapSearchResultsPane(
     }
 }
 
-private fun LazyListScope.hikeMatchesSection(uiState: MapSearchUiState, onSelectHike: (HikeId) -> Unit) {
+private fun LazyListScope.hikeMatchesSection(
+    uiState: MapSearchUiState,
+    lines: HikeLineLookup,
+    onSelectHike: (HikeId) -> Unit
+) {
     if (uiState.matchingHikes.isEmpty()) return
     item(key = "section-your-hikes") {
         SearchSectionHeading(
@@ -119,7 +125,8 @@ private fun LazyListScope.hikeMatchesSection(uiState: MapSearchUiState, onSelect
             isRecording = hike.id == uiState.recordingHikeId,
             showDeleteButton = false,
             onClick = { onSelectHike(hike.id) },
-            onDeleteClick = {}
+            onDeleteClick = {},
+            lines = lines
         )
     }
 }

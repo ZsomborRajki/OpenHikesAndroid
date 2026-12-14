@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.feature.map.MapSearchResultsPane
 
 /**
@@ -33,6 +34,7 @@ private fun ColumnScope.HomeTopSearchResults(searchViewModel: HomeSearchViewMode
     val uiState by searchViewModel.uiState.collectAsStateWithLifecycle()
     MapSearchResultsPane(
         uiState = uiState,
+        lines = rememberHikeLineLookup(searchViewModel.rowLines.collectAsStateWithLifecycle()),
         onSelectHike = { searchViewModel.selectHike(it, scope) },
         onSelectCommunityListing = { searchViewModel.selectCommunityListing(it, scope) },
         onSelectPlace = { searchViewModel.selectPlace(it, scope) },

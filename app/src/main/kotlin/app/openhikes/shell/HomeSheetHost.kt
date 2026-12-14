@@ -61,6 +61,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HomeChipTips
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.ui.components.FirstRunTipCard
+import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunityBrowseRoute
 import app.openhikes.feature.community.CommunityFormatters
@@ -151,6 +152,7 @@ internal fun HomeSheetHost(
         if (isSearching) {
             MapSearchResultsPane(
                 uiState = searchUiState,
+                lines = rememberHikeLineLookup(searchViewModel.rowLines.collectAsStateWithLifecycle()),
                 onSelectHike = { searchViewModel.selectHike(it, scope) },
                 onSelectCommunityListing = { searchViewModel.selectCommunityListing(it, scope) },
                 onSelectPlace = { searchViewModel.selectPlace(it, scope) },
