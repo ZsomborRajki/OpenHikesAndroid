@@ -240,8 +240,9 @@ private fun ClearMapCacheRow(enabled: Boolean, onClick: () -> Unit) {
 @Composable
 private fun StorageAmount(bytes: Long?, style: TextStyle) {
     val measuring = stringResource(R.string.settings_storage_measuring_description)
+    val placeholder = stringResource(R.string.settings_photos_storage_measuring)
     Text(
-        text = bytes?.let(StorageSizeFormatter::formatBytes) ?: stringResource(R.string.settings_photos_storage_measuring),
+        text = bytes?.let(StorageSizeFormatter::formatBytes) ?: placeholder,
         style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = if (bytes == null) Modifier.semantics { contentDescription = measuring } else Modifier

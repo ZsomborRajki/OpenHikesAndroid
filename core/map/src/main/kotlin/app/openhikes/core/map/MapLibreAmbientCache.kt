@@ -30,15 +30,14 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  * MapLibre's ambient tile cache as a [RefetchableCache] for Settings' *Map Cache*.
  *
  * Measured as the database and its SQLite sidecars. Cleared through MapLibre's own offline
- * storage, never by deleting the file under the open database; MapLibre vacuums it afterwards, so
- * the file shrinks. OpenHikes keeps no MapLibre offline packs (downloaded countries are PMTiles
- * archives of their own), so the ambient cache is everything the database holds.
+ * storage, never by deleting the file under the open database; Settings measures again afterwards,
+ * so it reports whatever the file then takes. OpenHikes keeps no MapLibre offline packs
+ * (downloaded countries are PMTiles archives of their own), so the ambient cache is everything the
+ * database holds.
  */
 @Singleton
-internal class MapLibreAmbientCache(
-    private val databaseFile: File,
-    private val clearAmbientCache: suspend () -> Unit
-) : RefetchableCache {
+internal class MapLibreAmbientCache(private val databaseFile: File, private val clearAmbientCache: suspend () -> Unit) :
+    RefetchableCache {
     @Inject
     constructor(@ApplicationContext context: Context) : this(
         databaseFile = mapLibreCacheFile(context),
@@ -50,14 +49,17 @@ internal class MapLibreAmbientCache(
     }
 
     override suspend fun clear() {
-        try {
+        val refusal: RuntimeException? = try {
             clearAmbientCache()
+            null
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: OfflineStorageException) {
-            throw IOException("MapLibre could not clear its ambient cache", error)
+            error
         } catch (error: IllegalStateException) {
-            throw IOException("MapLibre's offline storage is not available", error)
+            // No offline storage, or a runtime closed or not yet initialized.
+            error
         }
+        if (refusal != null) throw IOException("MapLibre could not clear its ambient cache", refusal)
     }
 }
