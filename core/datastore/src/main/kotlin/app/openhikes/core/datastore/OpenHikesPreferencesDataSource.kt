@@ -218,10 +218,7 @@ private fun UserPreferences.toUserSettings(): UserSettings {
         hikeListSort = HikeListSort.fromStoredId(hikeListSort),
         routeColoring = RouteColoring.fromStoredId(routeColoring),
         walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson),
-        commonsPhotosEnabled = if (hasCommonsPhotosEnabled()) {
-            commonsPhotosEnabled
-        } else {
-            UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED
-        }
+        commonsPhotosEnabled = commonsPhotosEnabled.takeIf { hasCommonsPhotosEnabled() }
+            ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED
     )
 }

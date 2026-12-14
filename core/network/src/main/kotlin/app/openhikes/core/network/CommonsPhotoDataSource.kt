@@ -122,8 +122,15 @@ class HttpCommonsPhotoSource @Inject constructor(
         val profile = route.takeIf { it.size >= 2 }
             ?.let(RouteProfile::from)
             ?.takeIf { it.totalDistanceMeters > 0.0 }
-            ?: return RoutePlan(photos = emptyList(), isAnswered = true)
-        if (!canIssueNetworkRequest()) return RoutePlan(photos = emptyList(), isAnswered = false)
+        return when {
+            // A route with no length has nothing along it: that is an answer.
+            profile == null -> RoutePlan(photos = emptyList(), isAnswered = true)
+            !canIssueNetworkRequest() -> RoutePlan(photos = emptyList(), isAnswered = false)
+            else -> askAlongRoute(route, profile)
+        }
+    }
+
+    private suspend fun askAlongRoute(route: List<RouteCoordinate>, profile: RouteProfile): RoutePlan {
         val search = collectRouteCandidates(route)
         val placed = search.candidates
             .takeIf { it.isNotEmpty() }

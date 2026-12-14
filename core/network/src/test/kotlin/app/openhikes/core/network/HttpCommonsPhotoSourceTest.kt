@@ -191,7 +191,7 @@ class HttpCommonsPhotoSourceTest {
     }
 
     private companion object {
-        val EMPTY_GEOSEARCH_JSON = """{ "query": { "geosearch": [] } }"""
+        const val EMPTY_GEOSEARCH_JSON = """{ "query": { "geosearch": [] } }"""
 
         val GEOSEARCH_JSON = """
             {

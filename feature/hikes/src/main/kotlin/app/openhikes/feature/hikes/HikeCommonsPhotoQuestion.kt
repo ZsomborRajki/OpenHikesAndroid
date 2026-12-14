@@ -40,14 +40,14 @@ internal class HikeCommonsPhotoQuestion(
         val isOwed: Boolean,
         val isEnabled: Boolean
     ) {
-        /** Whether [other] calls for anything different; the line itself is named by its revision. */
+        /** Whether [other] calls for nothing different; the line itself is named by its revision. */
         fun isSameAs(other: Request): Boolean =
             lineRevision == other.lineRevision && isOwed == other.isOwed && isEnabled == other.isEnabled
     }
 
     private val searchingState = MutableStateFlow(false)
 
-    /** Whether a question is out, which the photo section shows beside its heading. */
+    /** Whether a question is out, which the photo section shows as a row of its own. */
     val isSearching: StateFlow<Boolean> = searchingState.asStateFlow()
 
     private var question: Job? = null
