@@ -61,9 +61,13 @@ sealed interface TrailStopRole {
     data object End : TrailStopRole
 
     companion object {
-        fun of(waypointIndex: Int, count: Int): TrailStopRole = when {
+        /**
+         * The last point of a route that returns to its start is a stop like the ones before it,
+         * because the route does not end there.
+         */
+        fun of(waypointIndex: Int, count: Int, returnsToStart: Boolean = false): TrailStopRole = when {
             waypointIndex == 0 -> Start
-            waypointIndex == count - 1 -> End
+            waypointIndex == count - 1 && !returnsToStart -> End
             else -> Stop(number = waypointIndex)
         }
     }
@@ -453,7 +457,8 @@ data class StoredTrailDraft(
     val snapsToPaths: Boolean = true,
     val travelMode: TrailTravelMode = TrailTravelMode.HIKING,
     val startIsOpen: Boolean = false,
-    val chosenLegs: List<TrailLegChoice> = emptyList()
+    val chosenLegs: List<TrailLegChoice> = emptyList(),
+    val returnsToStart: Boolean = false
 ) {
     val isEmpty: Boolean
         get() = waypoints.isEmpty()

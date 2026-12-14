@@ -13,6 +13,7 @@ class TrailDraftEngine {
     private var _snapsToPaths: Boolean = true
     private var _travelMode: TrailTravelMode = TrailTravelMode.HIKING
     private var _startIsOpen: Boolean = false
+    private var _returnsToStart: Boolean = false
     private var _distancesAlongLine: List<Double> = emptyList()
     private var _slots: List<TrailStopSlot> = TrailStopSlot.rows(emptyList(), startIsOpen = false)
     private var _drag: TrailWaypointDrag? = null
@@ -29,6 +30,25 @@ class TrailDraftEngine {
         get() = _travelMode
     val startIsOpen: Boolean
         get() = _startIsOpen
+
+    /**
+     * Whether the route goes back to where it began: one leg more, from the last point to the first.
+     *
+     * A fact about the route rather than one more point on top of the first, so a loop stays closed
+     * while points are added to it (each goes in before the way back) and two pins never stand on
+     * one spot. Only a route of [FEWEST_POINTS_IN_A_LOOP] points or more can hold it: with two it
+     * would be the way out walked twice.
+     */
+    val returnsToStart: Boolean
+        get() = _returnsToStart
+
+    /** The leg that comes back to the start, or `null` for a route that does not return. */
+    val returnLeg: TrailLeg?
+        get() = if (_returnsToStart) _legs.lastOrNull() else null
+
+    /** Whether the route could go back to its start and does not yet. */
+    val offersReturnToStart: Boolean
+        get() = !_returnsToStart && _waypoints.size >= FEWEST_POINTS_IN_A_LOOP
     val distancesAlongLine: List<Double>
         get() = _distancesAlongLine
     val slots: List<TrailStopSlot>
@@ -90,7 +110,7 @@ class TrailDraftEngine {
     fun roleOfWaypointAt(index: Int): TrailStopRole = if (_waypoints.size == 1 && _startIsOpen) {
         TrailStopRole.End
     } else {
-        TrailStopRole.of(index, _waypoints.size)
+        TrailStopRole.of(index, _waypoints.size, _returnsToStart)
     }
 
     fun distanceAlongLineToWaypointAt(index: Int): Double = _distancesAlongLine.getOrElse(index) { 0.0 }
@@ -102,7 +122,8 @@ class TrailDraftEngine {
         snapsToPaths = _snapsToPaths,
         travelMode = _travelMode,
         startIsOpen = _startIsOpen,
-        chosenLegs = chosenLegs
+        chosenLegs = chosenLegs,
+        returnsToStart = _returnsToStart
     )
 
     fun replace(stored: StoredTrailDraft) {
@@ -110,6 +131,7 @@ class TrailDraftEngine {
         _waypoints = stored.waypoints
         _travelMode = stored.travelMode
         _startIsOpen = stored.waypoints.size == 1 && stored.startIsOpen
+        _returnsToStart = stored.returnsToStart
         memo.clear()
         choices.clear()
         for (choice in stored.chosenLegs) choices[choice.ends] = choice
@@ -240,6 +262,30 @@ class TrailDraftEngine {
         _waypoints = updated
         rebuildLegs()
         return true
+    }
+
+    /**
+     * Closes the route into a loop, or opens it again. Refused for a route too short to be one.
+     * The way back is a leg like any other, so closing asks the router one question and opening
+     * asks none.
+     */
+    fun setReturnsToStart(returns: Boolean): Boolean {
+        val wanted = returns && _waypoints.size >= FEWEST_POINTS_IN_A_LOOP
+        if (_returnsToStart == wanted) return false
+        _returnsToStart = wanted
+        rebuildLegs()
+        return true
+    }
+
+    /**
+     * Whether a spot is where an open route would close into a loop: beside its first point, within
+     * the gap [RouteShape] lets the two ends of a loop leave.
+     */
+    fun closesLoop(coordinate: GeoCoordinate): Boolean {
+        val start = _waypoints.firstOrNull()
+        return offersReturnToStart &&
+            start != null &&
+            RouteGeometry.distanceMeters(start.coordinate, coordinate) <= RouteShape.CLOSING_TOLERANCE_METERS
     }
 
     fun setSnapsToPaths(snapping: Boolean): Boolean {
@@ -381,12 +427,18 @@ class TrailDraftEngine {
         return bestIndex
     }
 
+    /**
+     * One leg per adjacent pair, and for a loop one more from the last point back to the first,
+     * built and kept exactly as the others are. It arrives at the first point, so it carries that
+     * point's id, which no other leg does.
+     */
     private fun rebuildLegs() {
+        if (_returnsToStart && _waypoints.size < FEWEST_POINTS_IN_A_LOOP) _returnsToStart = false
         val resolved = _legs.associateBy { it.ends }
-        val rebuilt = ArrayList<TrailLeg>(max(0, _waypoints.size - 1))
-        for (i in 0 until _waypoints.lastIndex) {
-            val prev = _waypoints[i]
-            val next = _waypoints[i + 1]
+        val outward = _waypoints.zipWithNext()
+        val pairs = if (_returnsToStart) outward + (_waypoints.last() to _waypoints.first()) else outward
+        val rebuilt = ArrayList<TrailLeg>(pairs.size)
+        for ((prev, next) in pairs) {
             val ends = TrailLegEnds.between(prev, next)
             val existing = resolved[ends]
             val remembered = if (_snapsToPaths) memo.leg(ends, arrivingAtId = next.id) else null
@@ -432,5 +484,10 @@ class TrailDraftEngine {
             totals.add(running)
         }
         return totals
+    }
+
+    companion object {
+        /** See [returnsToStart]. */
+        const val FEWEST_POINTS_IN_A_LOOP = 3
     }
 }
