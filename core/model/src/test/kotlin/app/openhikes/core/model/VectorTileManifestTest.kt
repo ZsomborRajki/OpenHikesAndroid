@@ -62,4 +62,32 @@ class VectorTileManifestTest {
         val badVersion = manifest.copy(version = 2)
         assertThat(badVersion.sourceOn("https://tiles.openhikes.app")).isNull()
     }
+
+    /** The server lists the hiking-routes squares under `routes`, generation 1, deepest zoom 11. */
+    @Test
+    fun sourceOnReadsTheFirstRoutesArchiveOfThisGenerationAndAsksForEachLevelAtItsOwnZoom() {
+        val manifest = VectorTileArchiveManifest(
+            version = 1,
+            revision = 14,
+            basemaps = listOf(
+                VectorTileArchiveManifest.BasemapArchive("planet-20261201", schema = 4, maximumZoom = 15)
+            ),
+            routes = listOf(
+                VectorTileArchiveManifest.SquareArchive(name = "routes-future", generation = 2, zoom = 11),
+                VectorTileArchiveManifest.SquareArchive(name = "routes-wrong-zoom", generation = 1, zoom = 10),
+                VectorTileArchiveManifest.SquareArchive(name = "trails-20261201-11", generation = 1, zoom = 11),
+                VectorTileArchiveManifest.SquareArchive(name = "routes-20261201-11", generation = 1, zoom = 11)
+            )
+        )
+
+        val routes = manifest.sourceOn("https://tiles.openhikes.app")?.routes
+        assertThat(routes?.archiveName).isEqualTo("routes-20261201-11")
+        val detail = RouteSquareGrid.square(RouteSquareLevel.DETAIL, latitude = 45.92, longitude = 6.87)
+        assertThat(routes?.squareTileUrl(detail))
+            .isEqualTo("https://tiles.openhikes.app/routes-20261201-11/11/747/543.bin")
+        val overview = RouteSquareGrid.square(RouteSquareLevel.OVERVIEW, latitude = 47.55, longitude = 12.98)
+        assertThat(routes?.squareTileUrl(overview))
+            .isEqualTo("https://tiles.openhikes.app/routes-20261201-11/7/48/34.bin")
+        assertThat(manifest.copy(routes = emptyList()).sourceOn("https://tiles.openhikes.app")?.routes).isNull()
+    }
 }
