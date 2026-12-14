@@ -9,6 +9,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePhotoFrame
@@ -20,15 +21,22 @@ import app.openhikes.core.model.WalkShareStep
 import app.openhikes.core.model.WalkShareWidget
 
 /**
- * Active stage within [WalkShareRoute]: photo selection first, then the interactive card editor.
+ * Where a share card's picture came from, which the picture strip marks as chosen.
  */
-enum class WalkShareStage {
-    PICKER,
-    EDITOR
+sealed interface WalkSharePictureSource {
+    /** The trail drawn on the card's own shape — see [app.openhikes.core.model.WalkShareMapPoster]. */
+    data object Map : WalkSharePictureSource
+
+    /** A picture from the photo library that the app never filed. */
+    data object Library : WalkSharePictureSource
+
+    /** One of the hike's own photographs, by its id. */
+    data class Photo(val id: String) : WalkSharePictureSource
 }
 
 /**
- * Immutable UI state for the walk share flow (photo chooser and interactive card editor).
+ * Immutable UI state for the walk share card editor: the card in its chosen shape, the pictures it
+ * can be drawn on in a strip beside it, and the boxes arranged on it.
  */
 @Immutable
 data class WalkShareUiState(
@@ -40,32 +48,49 @@ data class WalkShareUiState(
     val isRouteReady: Boolean = false,
     val isMissingWalk: Boolean = false,
     val offeredPhotos: List<HikePhoto> = emptyList(),
-    val stage: WalkShareStage = WalkShareStage.PICKER,
-    val editorPhoto: ImageBitmap? = null,
-    val editorPhotoSize: WalkShareSize = WalkShareSize.Zero,
+    val picture: ImageBitmap? = null,
+    val pictureSize: WalkShareSize = WalkShareSize.Zero,
+    val pictureSource: WalkSharePictureSource? = null,
+    val loadingSource: WalkSharePictureSource? = null,
+    val mapFormat: WalkShareFormat? = null,
     val figures: WalkShareFigures? = null,
     val shape: WalkShareRouteShape = WalkShareRouteShape.Empty,
     val layout: WalkShareLayout = WalkShareLayout.Standard,
     val photoFrame: WalkSharePhotoFrame = WalkSharePhotoFrame(),
     val selectedWidget: WalkShareWidget? = null,
     val canvasSize: WalkShareSize = WalkShareSize.Zero,
-    val isLoadingPhoto: Boolean = false,
     val photoLoadFailed: Boolean = false,
     val isExporting: Boolean = false,
     val exportFailed: Boolean = false,
     val pendingSharePhoto: PreparedSharePhoto? = null,
     val announcementEvent: WalkShareAnnouncement? = null
 ) {
-    val isPickerInteractive: Boolean
-        get() = isRouteReady && !isLoadingPhoto
+    /** Whether the card is on the trail's map, which is drawn to its shape and never moved. */
+    val isMapPicture: Boolean
+        get() = mapFormat != null
 
+    /** Whether the picture can be moved and zoomed under the card: a photograph can, a map cannot. */
+    val canFramePicture: Boolean
+        get() = picture != null && !isMapPicture
+
+    /** Whether the route box is drawn: there is a trail to draw, and no map drawing it already. */
+    val isRouteShown: Boolean
+        get() = shape.trail.isNotEmpty() && !isMapPicture
+
+    fun isShown(widget: WalkShareWidget): Boolean = when (widget) {
+        WalkShareWidget.STATS -> true
+        WalkShareWidget.ROUTE -> isRouteShown
+    }
+
+    /**
+     * Whether the card can be sent as it stands: on a picture, and not on a map drawn for another
+     * shape, which would be cut. A card in that state has a map of its own shape on the way.
+     */
     val canShare: Boolean
-        get() = stage == WalkShareStage.EDITOR &&
-            editorPhoto != null &&
+        get() = picture != null &&
             figures != null &&
-            canvasSize.width > 0.0 &&
-            canvasSize.height > 0.0 &&
-            !isExporting
+            !isExporting &&
+            (mapFormat == null || mapFormat == layout.format)
 }
 
 /**
@@ -80,10 +105,11 @@ data class WalkShareAnnouncement(
 )
 
 /**
- * User events dispatched from [WalkSharePickerScreen] and [WalkShareEditorScreen] into
- * [WalkShareViewModel].
+ * User events dispatched from [WalkShareScreen] into [WalkShareViewModel].
  */
 sealed interface WalkShareAction {
+    data object ShowMap : WalkShareAction
+
     data class SelectHikePhoto(val photo: HikePhoto) : WalkShareAction
 
     data class SelectLibraryPhoto(val uriString: String) : WalkShareAction
@@ -99,13 +125,14 @@ sealed interface WalkShareAction {
 
     data object DismissPhotoLoadError : WalkShareAction
 
-    data object BackToPicker : WalkShareAction
+    data class SetFormat(val format: WalkShareFormat) : WalkShareAction
 
     data class SetCanvasSize(val size: WalkShareSize) : WalkShareAction
 
     data class SelectWidget(val widget: WalkShareWidget?) : WalkShareAction
 
-    data class PlaceWidget(val widget: WalkShareWidget, val center: WalkSharePoint) : WalkShareAction
+    /** Lets [widget] go at [stored], a fraction of the card, 0 or 1 on an axis held against a margin. */
+    data class PlaceWidget(val widget: WalkShareWidget, val stored: WalkSharePoint) : WalkShareAction
 
     data class ResizeWidget(val widget: WalkShareWidget, val scale: Double, val boxSize: WalkShareSize) :
         WalkShareAction

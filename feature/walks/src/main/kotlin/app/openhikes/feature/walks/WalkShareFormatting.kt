@@ -11,6 +11,7 @@ import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRegion
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
+import app.openhikes.core.model.region
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.time.ZoneId
 import java.util.Locale

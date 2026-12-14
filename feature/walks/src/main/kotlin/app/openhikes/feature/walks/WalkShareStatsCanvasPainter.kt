@@ -10,11 +10,13 @@ import android.text.TextUtils
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePoint
+import app.openhikes.core.model.WalkShareRect
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.model.clampedCenter
+import app.openhikes.core.model.fitFactor
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
  * Measures and paints the walk share stats box onto an Android [Canvas] using the exact metrics
@@ -22,11 +24,14 @@ import kotlin.math.roundToInt
  */
 internal object WalkShareStatsCanvasPainter {
     private const val HALF_FACTOR = 2f
-    private const val MAX_ALPHA_CHANNEL = 255
     private const val STATS_COLUMNS = 2
     private const val MAX_FIT_REFINEMENT_PASSES = 3
 
-    fun drawStatsWidget(canvas: Canvas, input: WalkShareRenderInput, exportSize: WalkShareSize, unit: Float) {
+    /**
+     * The stats box measured and placed on a card of [exportSize]: where it is drawn ([StatsWidgetLayout.bounds],
+     * which the scrim under bare figures is laid from) and everything needed to paint it there.
+     */
+    fun layoutStatsWidget(input: WalkShareRenderInput, exportSize: WalkShareSize, unit: Float): StatsWidgetLayout {
         val placement = input.layout.placement(WalkShareWidget.STATS)
         val style = input.layout.statsStyle
         val applyShadow = style == WalkShareBoxStyle.BARE
@@ -53,17 +58,20 @@ internal object WalkShareStatsCanvasPainter {
             boxSize = fitted.boxSize,
             canvas = exportSize
         )
-        val left = (center.x - fitted.boxSize.width / HALF_FACTOR).toFloat()
-        val top = (center.y - fitted.boxSize.height / HALF_FACTOR).toFloat()
-        val outerRect = RectF(
-            left,
-            top,
-            left + fitted.boxSize.width.toFloat(),
-            top + fitted.boxSize.height.toFloat()
+        return StatsWidgetLayout(
+            bounds = WalkShareRect.centered(center, fitted.boxSize),
+            style = style,
+            fitted = fitted
         )
+    }
 
-        if (style == WalkShareBoxStyle.CARD) {
-            drawBacking(canvas, outerRect, fitted.metric)
+    fun drawStatsWidget(canvas: Canvas, layout: StatsWidgetLayout) {
+        val bounds = layout.bounds
+        val fitted = layout.fitted
+        val left = bounds.minX.toFloat()
+        val top = bounds.minY.toFloat()
+        if (layout.style == WalkShareBoxStyle.CARD) {
+            drawBacking(canvas, RectF(left, top, bounds.maxX.toFloat(), bounds.maxY.toFloat()), fitted.metric)
         }
         paintStats(
             canvas = canvas,
@@ -74,6 +82,12 @@ internal object WalkShareStatsCanvasPainter {
             metric = fitted.metric
         )
     }
+
+    class StatsWidgetLayout internal constructor(
+        val bounds: WalkShareRect,
+        internal val style: WalkShareBoxStyle,
+        internal val fitted: FittedStatsBox
+    )
 
     private fun fitStatsBox(
         input: WalkShareRenderInput,
@@ -231,11 +245,6 @@ internal object WalkShareStatsCanvasPainter {
         canvas.drawRoundRect(rect, radius, radius, paint)
     }
 
-    internal fun withAlpha(colorArgb: Int, fraction: Float): Int {
-        val alpha = (fraction.coerceIn(0f, 1f) * MAX_ALPHA_CHANNEL).roundToInt()
-        return Color.argb(alpha, Color.red(colorArgb), Color.green(colorArgb), Color.blue(colorArgb))
-    }
-
     private fun createTextPaint(textSize: Float, colorArgb: Int, metric: Float, applyShadow: Boolean): TextPaint =
         TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             this.textSize = textSize
@@ -251,7 +260,7 @@ internal object WalkShareStatsCanvasPainter {
             }
         }
 
-    private data class FittedStatsBox(
+    internal data class FittedStatsBox(
         val metric: Float,
         val padding: Float,
         val paints: StatsPaints,
@@ -259,11 +268,11 @@ internal object WalkShareStatsCanvasPainter {
         val boxSize: WalkShareSize
     )
 
-    private data class StatsPaints(val title: TextPaint, val label: TextPaint, val value: TextPaint)
+    internal data class StatsPaints(val title: TextPaint, val label: TextPaint, val value: TextPaint)
 
-    private data class MeasuredStatCell(val caption: String, val value: String)
+    internal data class MeasuredStatCell(val caption: String, val value: String)
 
-    private class MeasuredStatsBox(
+    internal class MeasuredStatsBox(
         val titleText: String,
         val cells: List<List<MeasuredStatCell>>,
         val columnWidths: FloatArray,

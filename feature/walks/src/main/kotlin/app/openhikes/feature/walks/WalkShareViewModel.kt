@@ -19,10 +19,13 @@ import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareFormat
+import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareOfferedPhotos
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkShareRouteShape
 import app.openhikes.core.model.WalkShareSize
+import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
@@ -42,6 +45,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -51,8 +55,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Navigation-entry-scoped ViewModel driving the full-window Walk Share flow so photo choice,
- * framing, selection, and remembered layout survive portrait/landscape rotations intact.
+ * Navigation-entry-scoped ViewModel driving the full-window walk share card editor, so the card's
+ * picture, framing, shape, selection, and remembered layout survive rotations intact.
+ *
+ * The card opens straight on a picture: the walk's first photograph, or the trail on the card's own
+ * shape for a hike with none, so there is always a card to look at, and a different picture is one
+ * tap on the strip beside it. The card keeps the picture it has until a newly chosen one lands.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = WalkShareViewModel.Factory::class)
@@ -77,7 +85,7 @@ class WalkShareViewModel @AssistedInject constructor(
 
     private val sessionState = MutableStateFlow(WalkShareSessionData())
     private val bitmapGuard = BitmapLifetimeGuard()
-    private var editorBitmap: Bitmap? = null
+    private var pictureBitmap: Bitmap? = null
     private var loadGeneration: Long = 0L
     private var loadJob: Job? = null
     private var exportGeneration: Long = 0L
@@ -155,16 +163,17 @@ class WalkShareViewModel @AssistedInject constructor(
             isRouteReady = domain.isRouteReady,
             isMissingWalk = domain.walk == null,
             offeredPhotos = domain.offeredPhotos,
-            stage = session.stage,
-            editorPhoto = session.editorPhoto,
-            editorPhotoSize = session.editorPhotoSize,
+            picture = session.picture,
+            pictureSize = session.pictureSize,
+            pictureSource = session.pictureSource,
+            loadingSource = session.loadingSource,
+            mapFormat = session.mapFormat,
             figures = domain.figures,
             shape = domain.shape,
             layout = session.layoutOverride ?: domain.settings.walkShareLayout,
             photoFrame = session.photoFrame,
             selectedWidget = session.selectedWidget,
             canvasSize = session.canvasSize,
-            isLoadingPhoto = session.isLoadingPhoto,
             photoLoadFailed = session.photoLoadFailed,
             isExporting = session.isExporting,
             exportFailed = session.exportFailed,
@@ -177,6 +186,10 @@ class WalkShareViewModel @AssistedInject constructor(
         initialValue = WalkShareUiState(hikeId = hikeId, walkId = walkId)
     )
 
+    init {
+        viewModelScope.launch { openOnFirstPicture() }
+    }
+
     override fun onCleared() {
         loadGeneration += 1L
         loadJob?.cancel()
@@ -184,20 +197,24 @@ class WalkShareViewModel @AssistedInject constructor(
         exportGeneration += 1L
         exportJob?.cancel()
         exportJob = null
-        bitmapGuard.retire(editorBitmap)
-        editorBitmap = null
+        bitmapGuard.retire(pictureBitmap)
+        pictureBitmap = null
     }
 
     suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? = hikeRepository.readPhotoThumbnailBytes(photo)
 
     fun onAction(action: WalkShareAction) {
         when (action) {
-            is WalkShareAction.SelectHikePhoto -> loadHikePhoto(action.photo)
-            is WalkShareAction.SelectLibraryPhoto -> loadLibraryPhoto(action.uriString)
-            is WalkShareAction.SelectLibraryBytes -> decodeAndOpenEditor(action.bytes)
+            WalkShareAction.ShowMap -> uiState.value.let { showMap(it.shape, it.tintHex, currentLayout.format) }
+            is WalkShareAction.SelectHikePhoto -> showHikePhoto(action.photo, reportsFailure = true)
+            is WalkShareAction.SelectLibraryPhoto -> showPicture(WalkSharePictureSource.Library) {
+                decode(photoReader.readBytes(action.uriString))
+            }
+            is WalkShareAction.SelectLibraryBytes -> showPicture(WalkSharePictureSource.Library) {
+                decode(action.bytes)
+            }
             WalkShareAction.PhotoPickFailed -> sessionState.update { it.copy(photoLoadFailed = true) }
             WalkShareAction.DismissPhotoLoadError -> sessionState.update { it.copy(photoLoadFailed = false) }
-            WalkShareAction.BackToPicker -> returnToPicker()
             WalkShareAction.ShareCard -> exportCard()
             WalkShareAction.ConsumeSharePhoto -> sessionState.update { it.copy(pendingSharePhoto = null) }
             WalkShareAction.DismissExportError -> sessionState.update { it.copy(exportFailed = false) }
@@ -206,11 +223,37 @@ class WalkShareViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * Puts a new card on its first picture: the walk's first photograph where it can be opened, and
+     * the trail's map where there is none or it cannot. Once, in the ViewModel's own scope, so a
+     * rotation part way through neither cancels it nor starts it again. A picture the hiker chose
+     * meanwhile is the card's picture.
+     */
+    private suspend fun openOnFirstPicture() {
+        val domain = domainFlow.first { it.isRouteReady }
+        val first = domain.offeredPhotos.firstOrNull()
+        if (first != null && isStillOpening) {
+            showHikePhoto(first, reportsFailure = false).join()
+        }
+        if (isStillOpening) {
+            val tintHex = domain.hike?.tintHex ?: RouteTint.DEFAULT_HEX
+            val format = sessionState.value.layoutOverride?.format ?: domain.settings.walkShareLayout.format
+            showMap(domain.shape, tintHex, format)
+        }
+    }
+
+    private val isStillOpening: Boolean
+        get() = sessionState.value.let { it.pictureSource == null && it.loadingSource == null }
+
+    /** The layout as last changed here, which the shared UI state may not have caught up with yet. */
+    private val currentLayout: WalkShareLayout
+        get() = sessionState.value.layoutOverride ?: uiState.value.layout
+
     private fun applyEditorMutation(action: WalkShareAction) {
-        val currentLayout = sessionState.value.layoutOverride ?: uiState.value.layout
+        val before = currentLayout
         val mutation = WalkShareEditorReducer.reduce(
             session = sessionState.value,
-            currentLayout = currentLayout,
+            currentLayout = before,
             action = action,
             nextToken = { ++announcementToken }
         )
@@ -219,6 +262,7 @@ class WalkShareViewModel @AssistedInject constructor(
             viewModelScope.launch {
                 runCatching { userSettingsRepository.setWalkShareLayout(updated) }
             }
+            if (updated.format != before.format) redrawMapIfShown(updated.format)
         }
     }
 
@@ -228,110 +272,124 @@ class WalkShareViewModel @AssistedInject constructor(
         }
     }
 
-    private fun loadHikePhoto(photo: HikePhoto) {
-        startPhotoLoad { hikeRepository.readPhotoBytes(photo) }
+    private fun showHikePhoto(photo: HikePhoto, reportsFailure: Boolean): Job =
+        showPicture(WalkSharePictureSource.Photo(photo.id), reportsFailure = reportsFailure) {
+            decode(hikeRepository.readPhotoBytes(photo))
+        }
+
+    /** Puts the card on the trail's map, drawn to the card's [format]. */
+    private fun showMap(shape: WalkShareRouteShape, tintHex: String, format: WalkShareFormat) {
+        val tintArgb = tintArgb(tintHex)
+        showPicture(WalkSharePictureSource.Map, mapFormat = format) {
+            withContext(defaultDispatcher) { WalkShareMapPosterRenderer.render(shape, tintArgb, format) }
+        }
     }
 
-    private fun loadLibraryPhoto(uriString: String) {
-        startPhotoLoad { photoReader.readBytes(uriString) }
+    /**
+     * A map is drawn to the card's shape, so a card on one, or waiting for one, draws it again when
+     * the shape changes. Any other picture only shows a different part of itself.
+     */
+    private fun redrawMapIfShown(format: WalkShareFormat) {
+        val session = sessionState.value
+        val needsMap = if (session.loadingSource == WalkSharePictureSource.Map) {
+            session.pendingMapFormat != format
+        } else {
+            session.loadingSource == null && session.mapFormat != null && session.mapFormat != format
+        }
+        if (needsMap) {
+            val current = uiState.value
+            showMap(current.shape, current.tintHex, format)
+        }
     }
 
-    private fun decodeAndOpenEditor(bytes: ByteArray) {
-        startPhotoLoad { bytes }
-    }
-
-    private fun startPhotoLoad(readBytes: suspend () -> ByteArray?) {
+    /**
+     * Puts the card on the picture [load] gives, once it has. A choice made while another is still
+     * loading replaces it: the earlier picture is dropped when it lands.
+     *
+     * @param reportsFailure false for the picture a card opens on, which the hiker did not ask for.
+     */
+    private fun showPicture(
+        source: WalkSharePictureSource,
+        mapFormat: WalkShareFormat? = null,
+        reportsFailure: Boolean = true,
+        load: suspend () -> Bitmap?
+    ): Job {
         val generation = ++loadGeneration
         loadJob?.cancel()
-        sessionState.update { it.copy(isLoadingPhoto = true, photoLoadFailed = false) }
-        loadJob = viewModelScope.launch {
-            val bytes = readBytes()
-            if (generation != loadGeneration) return@launch
-            if (bytes == null || bytes.isEmpty()) {
-                sessionState.update { it.copy(isLoadingPhoto = false, photoLoadFailed = true) }
+        sessionState.update {
+            it.copy(loadingSource = source, pendingMapFormat = mapFormat, photoLoadFailed = false)
+        }
+        val job = viewModelScope.launch {
+            val bitmap = load()
+            if (generation != loadGeneration) {
+                bitmap?.recycle()
                 return@launch
             }
-            decodeForGeneration(bytes, generation)
+            if (bitmap == null) {
+                sessionState.update {
+                    it.copy(loadingSource = null, pendingMapFormat = null, photoLoadFailed = reportsFailure)
+                }
+                // The card keeps the picture it had, which can be a map of a shape changed meanwhile.
+                if (mapFormat == null) redrawMapIfShown(currentLayout.format)
+                return@launch
+            }
+            install(bitmap, source, mapFormat)
+        }
+        loadJob = job
+        return job
+    }
+
+    private suspend fun decode(bytes: ByteArray?): Bitmap? {
+        if (bytes == null || bytes.isEmpty()) return null
+        return withContext(defaultDispatcher) {
+            PhotoBitmapDecoder.decodeUprightBitmap(bytes, HikePhotoStore.DISPLAY_MAX_EDGE_PX)
         }
     }
 
-    private suspend fun decodeForGeneration(bytes: ByteArray, generation: Long) {
-        val decoded = withContext(defaultDispatcher) {
-            PhotoBitmapDecoder.decodeUprightBitmap(bytes, HikePhotoStore.DISPLAY_MAX_EDGE_PX)
-        }
-        if (generation != loadGeneration) {
-            decoded?.recycle()
-            return
-        }
-        if (decoded == null) {
-            sessionState.update { it.copy(isLoadingPhoto = false, photoLoadFailed = true) }
-            return
-        }
+    private fun install(bitmap: Bitmap, source: WalkSharePictureSource, mapFormat: WalkShareFormat?) {
         exportGeneration += 1L
         exportJob?.cancel()
         exportJob = null
-        val previous = editorBitmap
-        editorBitmap = decoded
-        val photoSize = WalkShareSize(width = decoded.width.toDouble(), height = decoded.height.toDouble())
-        val imageBitmap = decoded.asImageBitmap()
+        val previous = pictureBitmap
+        pictureBitmap = bitmap
+        val size = WalkShareSize(width = bitmap.width.toDouble(), height = bitmap.height.toDouble())
         sessionState.update { current ->
             current.copy(
-                stage = WalkShareStage.EDITOR,
-                editorPhoto = imageBitmap,
-                editorPhotoSize = photoSize,
+                picture = bitmap.asImageBitmap(),
+                pictureSize = size,
+                pictureSource = source,
+                loadingSource = null,
+                mapFormat = mapFormat,
+                pendingMapFormat = null,
                 photoFrame = WalkSharePhotoFrame(),
-                selectedWidget = null,
-                isLoadingPhoto = false,
+                // A map draws the trail, so the route box and its options go.
+                selectedWidget = current.selectedWidget.takeUnless {
+                    mapFormat != null && it == WalkShareWidget.ROUTE
+                },
                 photoLoadFailed = false,
                 isExporting = false,
                 exportFailed = false,
                 pendingSharePhoto = null
             )
         }
-        bitmapGuard.retire(previous?.takeIf { it !== decoded })
-    }
-
-    private fun returnToPicker() {
-        loadGeneration += 1L
-        loadJob?.cancel()
-        loadJob = null
-        exportGeneration += 1L
-        exportJob?.cancel()
-        exportJob = null
-        val previous = editorBitmap
-        editorBitmap = null
-        sessionState.update { current ->
-            current.copy(
-                stage = WalkShareStage.PICKER,
-                editorPhoto = null,
-                editorPhotoSize = WalkShareSize.Zero,
-                photoFrame = WalkSharePhotoFrame(),
-                selectedWidget = null,
-                isLoadingPhoto = false,
-                isExporting = false,
-                exportFailed = false,
-                pendingSharePhoto = null
-            )
-        }
-        bitmapGuard.retire(previous)
+        bitmapGuard.retire(previous?.takeIf { it !== bitmap })
     }
 
     private fun exportCard() {
         val snapshot = uiState.value
-        val bitmap = editorBitmap
+        val bitmap = pictureBitmap
         val figures = snapshot.figures
         if (bitmap == null || figures == null || !snapshot.canShare) return
 
-        val tintColorArgb = parseHexColorOrDefault(snapshot.tintHex, Color(DEFAULT_TINT_ARGB)).toOpaque().toArgb()
         val request = WalkShareExportRequest(
             photo = bitmap,
             figures = figures,
             shape = snapshot.shape,
-            tintColorArgb = tintColorArgb,
+            tintColorArgb = tintArgb(snapshot.tintHex),
             layout = snapshot.layout,
             photoFrame = snapshot.photoFrame,
-            canvasSize = snapshot.canvasSize,
-            distanceUnit = snapshot.distanceUnit
+            distanceUnit = snapshot.distanceUnit,
+            showsRoute = snapshot.isRouteShown
         )
         val generation = ++exportGeneration
         exportJob?.cancel()
@@ -401,6 +459,10 @@ class WalkShareViewModel @AssistedInject constructor(
         const val ASSISTED_WALK_ID = "walkId"
         private const val STOP_TIMEOUT_MILLIS = 5_000L
         private const val FALLBACK_HIKE_TITLE = "Hike"
-        private const val DEFAULT_TINT_ARGB = 0xFF2E7D32.toInt()
     }
 }
+
+private const val DEFAULT_TINT_ARGB = 0xFF2E7D32.toInt()
+
+private fun tintArgb(tintHex: String): Int =
+    parseHexColorOrDefault(tintHex, Color(DEFAULT_TINT_ARGB)).toOpaque().toArgb()

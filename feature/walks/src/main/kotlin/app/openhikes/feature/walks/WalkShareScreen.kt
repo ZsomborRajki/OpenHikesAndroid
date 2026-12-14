@@ -2,66 +2,47 @@ package app.openhikes.feature.walks
 
 import android.content.Context
 import android.content.Intent
-import android.graphics.BitmapFactory
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,24 +53,15 @@ import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
-import app.openhikes.core.model.WalkShareLayout
-import app.openhikes.core.model.WalkShareSize
-import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import app.openhikes.core.ui.theme.parseHexColorOrDefault
-import app.openhikes.core.ui.theme.toOpaque
 import java.time.ZoneId
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 private val ShareTouchTargetMin = 48.dp
-private val PickerThumbnailMinSize = 104.dp
-private val PickerThumbnailCornerRadius = 10.dp
-private val EditorTopBarScrim = Color(0x73000000)
-private const val WORDMARK_BAND_HALF = WalkShareLayout.WORDMARK_BAND / 2.0
+private const val FORMAT_TRACK_OPACITY = 0.4f
 
 /**
- * Stateful full-window route hosting the Walk Share photo picker and interactive card editor.
+ * Stateful full-window route hosting the walk share card editor.
  */
 @Composable
 fun WalkShareRoute(
@@ -113,10 +85,6 @@ fun WalkShareRoute(
         if (uri != null) {
             viewModel.onAction(WalkShareAction.SelectLibraryPhoto(uri.toString()))
         }
-    }
-
-    BackHandler(enabled = uiState.stage == WalkShareStage.EDITOR) {
-        viewModel.onAction(WalkShareAction.BackToPicker)
     }
 
     LaunchedEffect(uiState.pendingSharePhoto) {
@@ -155,7 +123,11 @@ fun WalkShareRoute(
 }
 
 /**
- * Stateless entry switching between [WalkSharePickerScreen] and [WalkShareEditorScreen].
+ * The share card being arranged: the card on black in the shape it will be sent in, the pictures it
+ * can be drawn on in a strip beside it, and its shape and the share button in the bar above.
+ *
+ * There is no settings screen: what a box can change is on a small bar that appears beside that box
+ * when it is tapped.
  */
 @Composable
 fun WalkShareScreen(
@@ -167,70 +139,34 @@ fun WalkShareScreen(
     modifier: Modifier = Modifier,
     zoneId: ZoneId = ZoneId.systemDefault()
 ) {
-    when (uiState.stage) {
-        WalkShareStage.PICKER -> WalkSharePickerScreen(
-            uiState = uiState,
-            loadThumbnailBytes = loadThumbnailBytes,
-            onPickFromLibrary = onPickFromLibrary,
-            onSelectPhoto = { photo -> onAction(WalkShareAction.SelectHikePhoto(photo)) },
-            onDismissLoadError = { onAction(WalkShareAction.DismissPhotoLoadError) },
-            onClose = onClose,
-            modifier = modifier
-        )
-        WalkShareStage.EDITOR -> WalkShareEditorScreen(
-            uiState = uiState,
-            onAction = onAction,
-            zoneId = zoneId,
-            modifier = modifier
-        )
-    }
-}
-
-/**
- * Material 3 Expressive photo chooser offering the device photo library and this hike's eligible
- * photographs (walk photos first, excluding place-only and Wikimedia Commons licensed copies).
- */
-@Composable
-fun WalkSharePickerScreen(
-    uiState: WalkShareUiState,
-    loadThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
-    onPickFromLibrary: () -> Unit,
-    onSelectPhoto: (HikePhoto) -> Unit,
-    onDismissLoadError: () -> Unit,
-    onClose: () -> Unit,
-    modifier: Modifier = Modifier
-) {
+    val title = stringResource(R.string.walk_share_editor_title)
     Surface(
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = Color.Black,
+        contentColor = Color.White,
         modifier = modifier
             .fillMaxSize()
-            .testTag(OpenHikesTestTags.WALK_SHARE_PICKER_SCREEN)
+            .semantics { paneTitle = title }
+            .testTag(OpenHikesTestTags.WALK_SHARE_EDITOR_SCREEN)
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-            ) {
-                WalkSharePickerTopBar(onClose = onClose)
-                WalkSharePickerGrid(
-                    uiState = uiState,
-                    loadThumbnailBytes = loadThumbnailBytes,
-                    onPickFromLibrary = onPickFromLibrary,
-                    onSelectPhoto = onSelectPhoto,
-                    modifier = Modifier.weight(1f)
+        BoxWithConstraints(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            val isWide = maxWidth > maxHeight
+            Column(modifier = Modifier.fillMaxSize()) {
+                WalkShareTopBar(
+                    format = uiState.layout.format,
+                    canShare = uiState.canShare,
+                    isExporting = uiState.isExporting,
+                    onSelectFormat = { onAction(WalkShareAction.SetFormat(it)) },
+                    onShare = { onAction(WalkShareAction.ShareCard) },
+                    onClose = onClose
                 )
-            }
-            if (!uiState.isRouteReady || uiState.isLoadingPhoto) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.2f))
-                ) {
-                    CircularProgressIndicator()
+                if (isWide) {
+                    Row(modifier = Modifier.weight(1f)) {
+                        WalkShareCardStage(uiState, zoneId, onAction, Modifier.weight(1f))
+                        WalkSharePictureStrip(uiState, isUpright = true, loadThumbnailBytes, onAction, onPickFromLibrary)
+                    }
+                } else {
+                    WalkShareCardStage(uiState, zoneId, onAction, Modifier.weight(1f))
+                    WalkSharePictureStrip(uiState, isUpright = false, loadThumbnailBytes, onAction, onPickFromLibrary)
                 }
             }
         }
@@ -238,209 +174,10 @@ fun WalkSharePickerScreen(
     if (uiState.photoLoadFailed) {
         WalkShareMessageDialog(
             messageRes = R.string.walk_share_photo_load_failed,
-            onDismiss = onDismissLoadError,
+            onDismiss = { onAction(WalkShareAction.DismissPhotoLoadError) },
             modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_LOAD_ERROR_DIALOG)
         )
     }
-}
-
-@Composable
-private fun WalkSharePickerGrid(
-    uiState: WalkShareUiState,
-    loadThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
-    onPickFromLibrary: () -> Unit,
-    onSelectPhoto: (HikePhoto) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = PickerThumbnailMinSize),
-        contentPadding = PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-    ) {
-        item(key = "library_button", span = { GridItemSpan(maxLineSpan) }) {
-            FilledTonalButton(
-                onClick = onPickFromLibrary,
-                enabled = uiState.isPickerInteractive,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 52.dp)
-                    .testTag(OpenHikesTestTags.WALK_SHARE_LIBRARY)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.PhotoLibrary),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                Text(text = stringResource(R.string.walk_share_choose_from_library))
-            }
-        }
-        if (uiState.offeredPhotos.isNotEmpty()) {
-            item(key = "hike_photos_header", span = { GridItemSpan(maxLineSpan) }) {
-                Text(
-                    text = stringResource(R.string.walk_share_hike_photos_heading),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .padding(top = 12.dp, bottom = 4.dp)
-                        .semantics { heading() }
-                )
-            }
-            itemsIndexed(items = uiState.offeredPhotos, key = { _, photo -> photo.id }) { index, photo ->
-                WalkSharePhotoTile(
-                    photo = photo,
-                    index = index,
-                    enabled = uiState.isPickerInteractive,
-                    loadThumbnailBytes = loadThumbnailBytes,
-                    onClick = { onSelectPhoto(photo) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun WalkSharePickerTopBar(onClose: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp)
-    ) {
-        IconButton(
-            onClick = onClose,
-            modifier = Modifier
-                .defaultMinSize(minWidth = ShareTouchTargetMin, minHeight = ShareTouchTargetMin)
-                .testTag(OpenHikesTestTags.WALK_SHARE_CLOSE)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Close),
-                contentDescription = stringResource(R.string.walk_share_close_description)
-            )
-        }
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(
-            text = stringResource(R.string.walk_share_picker_title),
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-        )
-    }
-}
-
-@Suppress("InjectDispatcher")
-@Composable
-private fun WalkSharePhotoTile(
-    photo: HikePhoto,
-    index: Int,
-    enabled: Boolean,
-    loadThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
-    onClick: () -> Unit
-) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = photo.id) {
-        val bytes = loadThumbnailBytes(photo)
-        value = if (bytes != null) {
-            withContext(Dispatchers.Default) {
-                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
-            }
-        } else {
-            null
-        }
-    }
-    val label = stringResource(R.string.walk_share_photo_tile_description, index + 1)
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(PickerThumbnailCornerRadius))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                role = Role.Button
-            }
-            .testTag(OpenHikesTestTags.walkSharePhoto(index))
-    ) {
-        val image = bitmap
-        if (image != null) {
-            Image(
-                bitmap = image,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Photo),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-/**
- * Full-bleed interactive walk share card editor: drag/pinch the stats and route boxes, pan/zoom
- * the photograph behind them, style the selected box via the floating pill bar, and export a
- * `1080 px`-wide JPEG matching the screen's aspect ratio.
- */
-@Composable
-fun WalkShareEditorScreen(
-    uiState: WalkShareUiState,
-    onAction: (WalkShareAction) -> Unit,
-    modifier: Modifier = Modifier,
-    zoneId: ZoneId = ZoneId.systemDefault()
-) {
-    val trailTint = parseHexColorOrDefault(uiState.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
-
-    Surface(
-        color = Color.Black,
-        contentColor = Color.White,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag(OpenHikesTestTags.WALK_SHARE_EDITOR_SCREEN)
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val canvasSize = WalkShareSize(width = maxWidth.value.toDouble(), height = maxHeight.value.toDouble())
-            val hasCanvas = canvasSize.width > 0.0 && canvasSize.height > 0.0
-            LaunchedEffect(canvasSize) {
-                if (hasCanvas) onAction(WalkShareAction.SetCanvasSize(canvasSize))
-            }
-
-            WalkShareEditorCanvasBody(
-                uiState = uiState,
-                trailTint = trailTint,
-                canvasSize = canvasSize,
-                hasCanvas = hasCanvas,
-                zoneId = zoneId,
-                onAction = onAction
-            )
-            WalkShareEditorTopBar(
-                canShare = uiState.canShare,
-                isExporting = uiState.isExporting,
-                onBack = { onAction(WalkShareAction.BackToPicker) },
-                onShare = { onAction(WalkShareAction.ShareCard) },
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-            )
-            WalkShareBoxControls(
-                selectedWidget = uiState.selectedWidget,
-                layout = uiState.layout,
-                canvasHeightDp = canvasSize.height,
-                onAction = onAction,
-                modifier = Modifier.align(Alignment.BottomCenter)
-            )
-        }
-    }
-
     if (uiState.exportFailed) {
         WalkShareMessageDialog(
             messageRes = R.string.walk_share_export_failed,
@@ -450,51 +187,106 @@ fun WalkShareEditorScreen(
 }
 
 @Composable
-private fun WalkShareEditorCanvasBody(
-    uiState: WalkShareUiState,
-    trailTint: Color,
-    canvasSize: WalkShareSize,
-    hasCanvas: Boolean,
-    zoneId: ZoneId,
-    onAction: (WalkShareAction) -> Unit
+private fun WalkShareTopBar(
+    format: WalkShareFormat,
+    canShare: Boolean,
+    isExporting: Boolean,
+    onSelectFormat: (WalkShareFormat) -> Unit,
+    onShare: () -> Unit,
+    onClose: () -> Unit
 ) {
-    val photo = uiState.editorPhoto
-    val figures = uiState.figures
-    if (photo == null || figures == null || !hasCanvas) return
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        WalkShareEditablePhoto(photo, uiState.editorPhotoSize, uiState.photoFrame, canvasSize, onAction)
-        WalkShareEditableBox(
-            widget = WalkShareWidget.ROUTE,
-            figures = figures,
-            shape = uiState.shape,
-            trailTint = trailTint,
-            layout = uiState.layout,
-            distanceUnit = uiState.distanceUnit,
-            isSelected = uiState.selectedWidget == WalkShareWidget.ROUTE,
-            canvasSize = canvasSize,
-            zoneId = zoneId,
-            onAction = onAction
-        )
-        WalkShareEditableBox(
-            widget = WalkShareWidget.STATS,
-            figures = figures,
-            shape = uiState.shape,
-            trailTint = trailTint,
-            layout = uiState.layout,
-            distanceUnit = uiState.distanceUnit,
-            isSelected = uiState.selectedWidget == WalkShareWidget.STATS,
-            canvasSize = canvasSize,
-            zoneId = zoneId,
-            onAction = onAction
-        )
-        WalkShareWordmark(
-            unitDp = WalkShareLayout.unit(canvasSize).toFloat(),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 4.dp)
+    ) {
+        IconButton(
+            onClick = onClose,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = -(canvasSize.height * WORDMARK_BAND_HALF).dp)
-        )
+                .defaultMinSize(minWidth = ShareTouchTargetMin, minHeight = ShareTouchTargetMin)
+                .testTag(OpenHikesTestTags.WALK_SHARE_CLOSE)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Close),
+                contentDescription = stringResource(R.string.walk_share_close_description),
+                tint = Color.White
+            )
+        }
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f)) {
+            WalkShareFormatPicker(format = format, onSelectFormat = onSelectFormat)
+        }
+        if (isExporting) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(ShareTouchTargetMin)) {
+                CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+            }
+        } else {
+            IconButton(
+                onClick = onShare,
+                enabled = canShare,
+                colors = IconButtonDefaults.iconButtonColors(
+                    contentColor = Color.White,
+                    disabledContentColor = Color.White.copy(alpha = FORMAT_TRACK_OPACITY)
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = ShareTouchTargetMin, minHeight = ShareTouchTargetMin)
+                    .testTag(OpenHikesTestTags.WALK_SHARE_SEND)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.Share),
+                    contentDescription = stringResource(R.string.walk_share_send_description)
+                )
+            }
+        }
     }
+}
+
+/**
+ * The card's shape, as three ratios. TalkBack reads each by its name, which a bare ratio would be
+ * read as a time of day.
+ */
+@Composable
+private fun WalkShareFormatPicker(format: WalkShareFormat, onSelectFormat: (WalkShareFormat) -> Unit) {
+    val options = WalkShareFormat.pickerOrder
+    val track = Color.White.copy(alpha = FORMAT_TRACK_OPACITY)
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_FORMAT_PICKER)) {
+        options.forEachIndexed { index, option ->
+            val name = stringResource(formatName(option))
+            SegmentedButton(
+                selected = option == format,
+                onClick = { onSelectFormat(option) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                icon = {},
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = Color.White,
+                    activeContentColor = Color.Black,
+                    activeBorderColor = track,
+                    inactiveContainerColor = Color.Transparent,
+                    inactiveContentColor = Color.White,
+                    inactiveBorderColor = track
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = ShareTouchTargetMin)
+                    .semantics { contentDescription = name }
+                    .testTag(OpenHikesTestTags.walkShareFormat(option.rawValue))
+            ) {
+                Text(
+                    text = option.ratio,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                    modifier = Modifier.clearAndSetSemantics {}
+                )
+            }
+        }
+    }
+}
+
+private fun formatName(format: WalkShareFormat): Int = when (format) {
+    WalkShareFormat.STORY -> R.string.walk_share_format_story
+    WalkShareFormat.PORTRAIT -> R.string.walk_share_format_portrait
+    WalkShareFormat.SQUARE -> R.string.walk_share_format_square
 }
 
 @Composable
@@ -516,72 +308,6 @@ private fun WalkShareMessageDialog(
             }
         }
     )
-}
-
-@Composable
-private fun WalkShareEditorTopBar(
-    canShare: Boolean,
-    isExporting: Boolean,
-    onBack: () -> Unit,
-    onShare: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .fillMaxWidth()
-            .background(EditorTopBarScrim)
-            .padding(horizontal = 4.dp, vertical = 4.dp)
-    ) {
-        IconButton(
-            onClick = onBack,
-            modifier = Modifier
-                .defaultMinSize(minWidth = ShareTouchTargetMin, minHeight = ShareTouchTargetMin)
-                .testTag(OpenHikesTestTags.WALK_SHARE_EDITOR_BACK)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.ArrowBack),
-                contentDescription = stringResource(R.string.walk_share_editor_back_description),
-                tint = Color.White
-            )
-        }
-        Text(
-            text = stringResource(R.string.walk_share_editor_title),
-            style = MaterialTheme.typography.titleMedium,
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .weight(1f)
-                .semantics { heading() }
-        )
-        if (isExporting) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.size(ShareTouchTargetMin)
-            ) {
-                CircularProgressIndicator(
-                    color = Color.White,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-        } else {
-            IconButton(
-                onClick = onShare,
-                enabled = canShare,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = ShareTouchTargetMin, minHeight = ShareTouchTargetMin)
-                    .testTag(OpenHikesTestTags.WALK_SHARE_SEND)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Share),
-                    contentDescription = stringResource(R.string.walk_share_send_description),
-                    tint = if (canShare) Color.White else Color.White.copy(alpha = 0.4f)
-                )
-            }
-        }
-    }
 }
 
 private fun sharePreparedCard(context: Context, prepared: PreparedSharePhoto) {

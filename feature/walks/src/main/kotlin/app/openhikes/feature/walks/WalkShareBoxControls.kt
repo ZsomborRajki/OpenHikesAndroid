@@ -1,17 +1,11 @@
 package app.openhikes.feature.walks
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,65 +51,47 @@ private val ControlsSelectedTextColor = Color(0xFF141B16)
 private val ControlsTouchTargetMin = 48.dp
 private val ControlsCornerRadius = 28.dp
 private val ControlsTrackCornerRadius = 27.dp
-private val ControlsMinBottomClearance = 44.dp
-private val ControlsWordmarkGap = 8.dp
 private val ControlsIconSize = 18.dp
 
 /**
- * Floating Material 3 Expressive dark tonal pill docked above the bottom wordmark band, exposing
- * style, figure selection, or line color options for whichever share-card box is currently selected.
+ * Material 3 Expressive dark tonal pill exposing style, figure selection, or line color options
+ * for the selected share-card box. The card's stage stands it beside that box.
  */
 @Composable
 internal fun WalkShareBoxControls(
-    selectedWidget: WalkShareWidget?,
+    widget: WalkShareWidget,
     layout: WalkShareLayout,
-    canvasHeightDp: Double,
     onAction: (WalkShareAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bottomClearance = maxOf(
-        ControlsMinBottomClearance,
-        (canvasHeightDp * WalkShareLayout.WORDMARK_BAND).dp + ControlsWordmarkGap
-    )
-    AnimatedVisibility(
-        visible = selectedWidget != null,
-        enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
-        modifier = modifier
-            .navigationBarsPadding()
-            .padding(horizontal = 16.dp)
-            .padding(bottom = bottomClearance)
+    Surface(
+        color = ControlsPillSurfaceColor,
+        contentColor = Color.White,
+        shape = RoundedCornerShape(ControlsCornerRadius),
+        tonalElevation = 6.dp,
+        shadowElevation = 8.dp,
+        modifier = modifier.testTag(OpenHikesTestTags.WALK_SHARE_CONTROLS)
     ) {
-        val widget = selectedWidget ?: return@AnimatedVisibility
-        Surface(
-            color = ControlsPillSurfaceColor,
-            contentColor = Color.White,
-            shape = RoundedCornerShape(ControlsCornerRadius),
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
-            modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_CONTROLS)
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            itemVerticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
         ) {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                itemVerticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-            ) {
-                StyleSegmentedToggle(
-                    widget = widget,
-                    currentStyle = layout.style(widget),
-                    onSelectStyle = { style -> onAction(WalkShareAction.SetBoxStyle(widget, style)) }
+            StyleSegmentedToggle(
+                widget = widget,
+                currentStyle = layout.style(widget),
+                onSelectStyle = { style -> onAction(WalkShareAction.SetBoxStyle(widget, style)) }
+            )
+            when (widget) {
+                WalkShareWidget.STATS -> FiguresMenuButton(
+                    shownStats = layout.shownStats,
+                    onToggleStat = { stat -> onAction(WalkShareAction.ToggleStat(stat)) }
                 )
-                when (widget) {
-                    WalkShareWidget.STATS -> FiguresMenuButton(
-                        shownStats = layout.shownStats,
-                        onToggleStat = { stat -> onAction(WalkShareAction.ToggleStat(stat)) }
-                    )
-                    WalkShareWidget.ROUTE -> LineColorSegmentedToggle(
-                        currentColor = layout.lineColor,
-                        onSelectColor = { color -> onAction(WalkShareAction.SetLineColor(color)) }
-                    )
-                }
+                WalkShareWidget.ROUTE -> LineColorSegmentedToggle(
+                    currentColor = layout.lineColor,
+                    onSelectColor = { color -> onAction(WalkShareAction.SetLineColor(color)) }
+                )
             }
         }
     }
@@ -151,19 +127,21 @@ private fun StyleSegmentedToggle(
 @Composable
 private fun LineColorSegmentedToggle(currentColor: WalkShareLineColor, onSelectColor: (WalkShareLineColor) -> Unit) {
     SegmentedPillTrack(modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_LINE_COLOR)) {
-        SegmentedPillOption(
-            label = stringResource(R.string.walk_share_line_color_white),
-            isSelected = currentColor == WalkShareLineColor.WHITE,
-            onClick = { onSelectColor(WalkShareLineColor.WHITE) },
-            modifier = Modifier.testTag(OpenHikesTestTags.walkShareLineColorOption(WalkShareLineColor.WHITE.rawValue))
-        )
-        SegmentedPillOption(
-            label = stringResource(R.string.walk_share_line_color_trail),
-            isSelected = currentColor == WalkShareLineColor.TRAIL,
-            onClick = { onSelectColor(WalkShareLineColor.TRAIL) },
-            modifier = Modifier.testTag(OpenHikesTestTags.walkShareLineColorOption(WalkShareLineColor.TRAIL.rawValue))
-        )
+        for (option in WalkShareLineColor.pickerOrder) {
+            SegmentedPillOption(
+                label = stringResource(lineColorLabel(option)),
+                isSelected = currentColor == option,
+                onClick = { onSelectColor(option) },
+                modifier = Modifier.testTag(OpenHikesTestTags.walkShareLineColorOption(option.rawValue))
+            )
+        }
     }
+}
+
+private fun lineColorLabel(color: WalkShareLineColor): Int = when (color) {
+    WalkShareLineColor.WHITE -> R.string.walk_share_line_color_white
+    WalkShareLineColor.TRAIL -> R.string.walk_share_line_color_trail
+    WalkShareLineColor.BLACK -> R.string.walk_share_line_color_black
 }
 
 @Composable

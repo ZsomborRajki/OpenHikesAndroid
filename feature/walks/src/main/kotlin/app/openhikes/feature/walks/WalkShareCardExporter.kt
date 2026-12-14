@@ -13,7 +13,6 @@ import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkShareRouteShape
-import app.openhikes.core.model.WalkShareSize
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -43,8 +42,8 @@ data class WalkShareExportRequest(
     val tintColorArgb: Int,
     val layout: WalkShareLayout,
     val photoFrame: WalkSharePhotoFrame,
-    val canvasSize: WalkShareSize,
-    val distanceUnit: DistanceUnit
+    val distanceUnit: DistanceUnit,
+    val showsRoute: Boolean = true
 )
 
 internal class DefaultWalkShareCardExporter @Inject constructor(
@@ -65,11 +64,11 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
                     tintColorArgb = request.tintColorArgb,
                     layout = request.layout,
                     photoFrame = request.photoFrame,
-                    canvasSize = request.canvasSize,
                     distanceUnit = request.distanceUnit,
                     statCaptions = captions,
                     wordmarkText = wordmark,
-                    wordmarkIcon = icon
+                    wordmarkIcon = icon,
+                    showsRoute = request.showsRoute
                 )
             )
         } ?: throw IOException("Unable to render walk share card")

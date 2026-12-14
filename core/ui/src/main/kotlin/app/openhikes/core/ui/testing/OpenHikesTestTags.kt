@@ -225,11 +225,12 @@ object OpenHikesTestTags {
     const val WALK_SHOW_ON_MAP = "walk-show-on-map"
     const val WALK_TRAIL_CHANGED = "walk-trail-changed"
     const val WALK_SHARE = "walk-share"
-    const val WALK_SHARE_PICKER_SCREEN = "walk-share-picker-screen"
     const val WALK_SHARE_CLOSE = "walk-share-close"
     const val WALK_SHARE_LIBRARY = "walk-share-library"
+    const val WALK_SHARE_MAP = "walk-share-map"
+    const val WALK_SHARE_PICTURES = "walk-share-pictures"
+    const val WALK_SHARE_FORMAT_PICKER = "walk-share-format-picker"
     const val WALK_SHARE_EDITOR_SCREEN = "walk-share-editor-screen"
-    const val WALK_SHARE_EDITOR_BACK = "walk-share-editor-back"
     const val WALK_SHARE_SEND = "walk-share-send"
     const val WALK_SHARE_CONTROLS = "walk-share-controls"
     const val WALK_SHARE_STYLE = "walk-share-style"
@@ -506,6 +507,8 @@ object OpenHikesTestTags {
     fun walkRow(walkId: String): String = "$WALK_ROW-$walkId"
 
     fun walkSharePhoto(index: Int): String = "walk-share-photo-$index"
+
+    fun walkShareFormat(formatRawValue: String): String = "walk-share-format-$formatRawValue"
 
     fun walkShareBox(widgetRawValue: String): String = "walk-share-box-$widgetRawValue"
 

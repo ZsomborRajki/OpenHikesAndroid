@@ -24,15 +24,16 @@ import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
@@ -55,12 +56,16 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareLayout
+import app.openhikes.core.model.WalkShareMapPoster
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkSharePoint
+import app.openhikes.core.model.WalkShareRect
 import app.openhikes.core.model.WalkShareRouteShape
+import app.openhikes.core.model.WalkShareScrim
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.model.fitFactor
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -368,105 +373,93 @@ private fun StatsTwoColumnGrid(
 }
 
 /**
- * Trail outline (faint when covered stretches exist, solid otherwise) with walked stretches and
- * start dot projected into one unit square.
+ * Trail outline (faint when covered stretches exist, firm otherwise) with walked stretches and its
+ * start and end marks, projected into one unit square and cased so it reads on any picture. Drawn
+ * by the same [WalkShareTrailPainter] as the exported picture.
  */
 @Composable
 internal fun WalkShareRouteBox(
     shape: WalkShareRouteShape,
     style: WalkShareBoxStyle,
-    color: Color,
+    lineColor: Color,
+    casingColor: Color,
     metricDp: Float,
     modifier: Modifier = Modifier
 ) {
     val side = (WalkShareCardMetrics.NATURAL_ROUTE_SIDE * metricDp).dp
     Box(modifier = modifier.walkShareBoxBacking(style = style, metricDp = metricDp)) {
         Canvas(modifier = Modifier.size(side)) {
-            drawRouteOverlay(
-                shape = shape,
-                color = color,
-                metricDp = metricDp,
-                drawBareShadow = style == WalkShareBoxStyle.BARE
-            )
+            val metricPx = metricDp * density
+            val inset = WalkShareCardMetrics.ROUTE_LINE_WIDTH * metricPx * WalkShareCardMetrics.ROUTE_INSET_MULTIPLIER
+            val innerWidth = size.width - inset * 2f
+            val innerHeight = size.height - inset * 2f
+            if (innerWidth <= 0f || innerHeight <= 0f) return@Canvas
+            fun placed(lines: List<List<WalkSharePoint>>) = lines.map { line ->
+                line.map { WalkSharePoint(x = inset + it.x * innerWidth, y = inset + it.y * innerHeight) }
+            }
+            drawIntoCanvas { canvas ->
+                WalkShareTrailPainter.draw(
+                    canvas = canvas.nativeCanvas,
+                    trail = placed(shape.trail),
+                    walked = placed(shape.walked),
+                    lineArgb = lineColor.toArgb(),
+                    casingArgb = casingColor.toArgb(),
+                    stroke = WalkShareTrailStroke.Route,
+                    metric = metricPx
+                )
+            }
         }
     }
 }
 
-private fun DrawScope.drawRouteOverlay(
-    shape: WalkShareRouteShape,
-    color: Color,
-    metricDp: Float,
-    drawBareShadow: Boolean
+/**
+ * The darkening under bare figures, laid from where [statsFrame] says the figures are drawn on a
+ * card of [canvasSize] dp — see [WalkShareScrim]. Read only in the draw phase, so a drag that moves
+ * the figures redraws this layer and recomposes nothing.
+ */
+@Composable
+internal fun WalkShareScrimLayer(
+    statsFrame: () -> WalkShareRect?,
+    canvasSize: WalkShareSize,
+    modifier: Modifier = Modifier
 ) {
-    val linePx = (WalkShareCardMetrics.ROUTE_LINE_WIDTH * metricDp).dp.toPx()
-    val inset = linePx * WalkShareCardMetrics.ROUTE_INSET_MULTIPLIER
-    val innerWidth = size.width - inset * 2f
-    val innerHeight = size.height - inset * 2f
-    if (innerWidth <= 0f || innerHeight <= 0f) return
-
-    val walkedAnything = shape.walked.isNotEmpty()
-    val trailPath = buildComposePath(shape.trail, inset, innerWidth, innerHeight)
-    val outlineStroke = Stroke(
-        width = if (walkedAnything) linePx * WalkShareCardMetrics.ROUTE_OUTLINE_WIDTH_SHARE else linePx,
-        cap = StrokeCap.Round,
-        join = StrokeJoin.Round
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .clearAndSetSemantics {}
+            .drawBehind {
+                val frame = statsFrame() ?: return@drawBehind
+                val scrim = WalkShareScrim.under(frame, canvasSize)
+                val stops = scrim.stops()
+                if (stops.size < 2) return@drawBehind
+                val top = scrim.band.minY.dp.toPx()
+                val bottom = scrim.band.maxY.dp.toPx()
+                val brush = Brush.verticalGradient(
+                    colorStops = stops.map { it.location.toFloat() to Color.Black.copy(alpha = it.alpha.toFloat()) }
+                        .toTypedArray(),
+                    startY = top,
+                    endY = bottom
+                )
+                drawRect(brush = brush, topLeft = Offset(0f, top), size = Size(size.width, bottom - top))
+            }
     )
-    val walkedStroke = Stroke(width = linePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-    if (drawBareShadow) {
-        val shadowOffsetY = (WalkShareCardMetrics.BARE_SHADOW_DY * metricDp).dp.toPx()
-        val shadowColor = Color.Black.copy(alpha = WalkShareCardMetrics.SHADOW_OPACITY * 0.5f)
-        val shadowTrail = buildComposePath(shape.trail, inset, innerWidth, innerHeight, offsetY = shadowOffsetY)
-        drawPath(path = shadowTrail, color = shadowColor, style = outlineStroke)
-        for (stretch in shape.walked) {
-            val shadowStretch =
-                buildComposePath(listOf(stretch), inset, innerWidth, innerHeight, offsetY = shadowOffsetY)
-            drawPath(path = shadowStretch, color = shadowColor, style = walkedStroke)
-        }
-    }
-
-    drawPath(
-        path = trailPath,
-        color = color.copy(alpha = if (walkedAnything) WalkShareCardMetrics.ROUTE_OUTLINE_OPACITY else 1f),
-        style = outlineStroke
-    )
-    for (stretch in shape.walked) {
-        val stretchPath = buildComposePath(listOf(stretch), inset, innerWidth, innerHeight)
-        drawPath(path = stretchPath, color = color, style = walkedStroke)
-    }
-
-    shape.trail.firstOrNull()?.firstOrNull()?.let { start ->
-        val center = Offset(
-            x = inset + start.x.toFloat() * innerWidth,
-            y = inset + start.y.toFloat() * innerHeight
-        )
-        val radius = linePx * WalkShareCardMetrics.START_DOT_SHARE
-        drawCircle(color = color, radius = radius, center = center)
-        drawCircle(
-            color = Color.Black.copy(alpha = WalkShareCardMetrics.START_RING_OPACITY),
-            radius = radius,
-            center = center,
-            style = Stroke(width = linePx * WalkShareCardMetrics.START_RING_SHARE)
-        )
-    }
 }
 
-private fun buildComposePath(
-    lines: List<List<WalkSharePoint>>,
-    inset: Float,
-    innerWidth: Float,
-    innerHeight: Float,
-    offsetY: Float = 0f
-): Path = Path().apply {
-    for (line in lines) {
-        if (line.size < 2) continue
-        val first = line.first()
-        moveTo(inset + first.x.toFloat() * innerWidth, inset + first.y.toFloat() * innerHeight + offsetY)
-        for (index in 1 until line.size) {
-            val pt = line[index]
-            lineTo(inset + pt.x.toFloat() * innerWidth, inset + pt.y.toFloat() * innerHeight + offsetY)
-        }
+/**
+ * What a card with no picture yet is drawn on: the hike's own color, darkening downwards, so the
+ * white figures can be read on any tint.
+ */
+@Composable
+internal fun WalkSharePlainLayer(tint: Color, modifier: Modifier = Modifier) {
+    val brush = remember(tint) {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color(WalkShareMapPosterRenderer.shaded(tint.toArgb(), WalkShareMapPoster.TOP_SHADE.toFloat())),
+                Color(WalkShareMapPosterRenderer.shaded(tint.toArgb(), WalkShareMapPoster.BOTTOM_SHADE.toFloat()))
+            )
+        )
     }
+    Spacer(modifier = modifier.fillMaxSize().background(brush).clearAndSetSemantics {})
 }
 
 /**

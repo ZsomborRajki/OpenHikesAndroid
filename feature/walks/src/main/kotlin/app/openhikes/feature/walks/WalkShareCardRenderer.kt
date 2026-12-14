@@ -3,10 +3,11 @@ package app.openhikes.feature.walks
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.TextPaint
@@ -14,14 +15,17 @@ import androidx.core.graphics.createBitmap
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
-import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRouteShape
+import app.openhikes.core.model.WalkShareScrim
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.model.clampedCenter
+import app.openhikes.core.model.fitFactor
 import java.io.ByteArrayOutputStream
 import java.time.ZoneId
 import java.util.Locale
@@ -33,20 +37,19 @@ import kotlin.math.roundToInt
  * JPEG exporter so arranged cards export with identical proportions.
  */
 object WalkShareCardMetrics {
-    const val EXPORT_PIXEL_WIDTH = 1080
     const val JPEG_QUALITY = 90
     const val NATURAL_ROUTE_SIDE = 150f
     const val ROUTE_LINE_WIDTH = 4.5f
+    const val ROUTE_CASING_WIDTH = 1.2f
     const val ROUTE_OUTLINE_WIDTH_SHARE = 0.6f
-    const val ROUTE_OUTLINE_OPACITY = 0.35f
+    const val ROUTE_OUTLINE_OPACITY = 0.4f
     const val ROUTE_INSET_MULTIPLIER = 2f
-    const val START_DOT_SHARE = 1.1f
-    const val START_RING_SHARE = 0.3f
-    const val START_RING_OPACITY = 0.4f
+    const val ROUTE_MARK_SHARE = 1.1f
+    const val ROUTE_MARK_RING_SHARE = 1.25f
     const val CARD_PADDING = 14f
     const val CARD_CORNER_RADIUS = 20f
     const val BARE_PADDING = 6f
-    const val BARE_SHADOW_RADIUS = 4f
+    const val BARE_SHADOW_RADIUS = 3f
     const val BARE_SHADOW_DY = 1f
     const val STATS_TITLE_MAX_WIDTH = 240f
     const val STATS_TITLE_SIZE = 15f
@@ -76,6 +79,11 @@ object WalkShareCardMetrics {
 
 /**
  * Self-contained snapshot required to render a walk share card JPEG off the main thread.
+ *
+ * The card's shape is [WalkShareLayout.format]: the picture comes out [WalkShareFormat.PIXEL_WIDTH]
+ * pixels wide at that shape's height, whatever the device it was arranged on.
+ *
+ * @property showsRoute false when the picture is the trail's map, which already draws the trail.
  */
 data class WalkShareRenderInput(
     val photo: Bitmap,
@@ -84,24 +92,24 @@ data class WalkShareRenderInput(
     val tintColorArgb: Int,
     val layout: WalkShareLayout,
     val photoFrame: WalkSharePhotoFrame,
-    val canvasSize: WalkShareSize,
     val distanceUnit: DistanceUnit,
     val statCaptions: Map<WalkShareStat, String>,
     val wordmarkText: String,
     val wordmarkIcon: Drawable? = null,
+    val showsRoute: Boolean = true,
     val locale: Locale = Locale.getDefault(),
     val zoneId: ZoneId = ZoneId.systemDefault()
 )
 
 /**
- * Renders a shareable walk card directly to a `1080 px`-wide JPEG off the main thread using the
- * exact layout clamping, photo framing, route projection, and typography metrics of the editor.
+ * Renders a shareable walk card to a JPEG off the main thread using the exact layout clamping,
+ * photo framing, scrim, route projection, and typography metrics of the editor.
  */
 object WalkShareCardRenderer {
     private const val HALF_FACTOR = 2f
 
     fun renderJpeg(input: WalkShareRenderInput): ByteArray? {
-        val bitmap = renderBitmap(input) ?: return null
+        val bitmap = renderBitmap(input)
         return try {
             val stream = ByteArrayOutputStream()
             val encoded = bitmap.compress(Bitmap.CompressFormat.JPEG, WalkShareCardMetrics.JPEG_QUALITY, stream)
@@ -111,12 +119,9 @@ object WalkShareCardRenderer {
         }
     }
 
-    fun renderBitmap(input: WalkShareRenderInput): Bitmap? {
-        if (input.canvasSize.width <= 0.0 || input.canvasSize.height <= 0.0) return null
-        val exportWidth = WalkShareCardMetrics.EXPORT_PIXEL_WIDTH
-        val exportHeight = (exportWidth * (input.canvasSize.height / input.canvasSize.width))
-            .roundToInt()
-            .coerceAtLeast(1)
+    fun renderBitmap(input: WalkShareRenderInput): Bitmap {
+        val exportWidth = WalkShareFormat.PIXEL_WIDTH
+        val exportHeight = input.layout.format.pixelHeight
         val bitmap = createBitmap(exportWidth, exportHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.BLACK)
@@ -125,8 +130,14 @@ object WalkShareCardRenderer {
         val unit = WalkShareLayout.unit(exportSize).toFloat()
 
         drawPhotoLayer(canvas, input.photo, input.photoFrame, exportSize)
-        drawRouteWidget(canvas, input, exportSize, unit)
-        WalkShareStatsCanvasPainter.drawStatsWidget(canvas, input, exportSize, unit)
+        val stats = WalkShareStatsCanvasPainter.layoutStatsWidget(input, exportSize, unit)
+        if (input.layout.statsStyle == WalkShareBoxStyle.BARE) {
+            drawScrim(canvas, WalkShareScrim.under(stats.bounds, exportSize))
+        }
+        if (input.showsRoute) {
+            drawRouteWidget(canvas, input, exportSize, unit)
+        }
+        WalkShareStatsCanvasPainter.drawStatsWidget(canvas, stats)
         drawWordmark(canvas, input.wordmarkText, input.wordmarkIcon, exportSize, unit)
         return bitmap
     }
@@ -153,9 +164,9 @@ object WalkShareCardRenderer {
             canvas = canvas,
             bounds = RectF(padding, padding, padding + side, padding + side),
             shape = shape,
-            colorArgb = colorArgb,
-            metric = metric,
-            applyShadow = style == WalkShareBoxStyle.BARE
+            lineArgb = colorArgb,
+            casingArgb = withAlpha(Color.BLACK, WalkShareLineColors.DARK_CASING_OPACITY),
+            metric = metric
         )
         return bitmap
     }
@@ -171,6 +182,29 @@ object WalkShareCardRenderer {
         val dest = RectF(centerX - halfW, centerY - halfH, centerX + halfW, centerY + halfH)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         canvas.drawBitmap(photo, null, dest, paint)
+    }
+
+    /** The darkening under bare figures, from the same stops the editor draws — see [WalkShareScrim]. */
+    private fun drawScrim(canvas: Canvas, scrim: WalkShareScrim) {
+        val stops = scrim.stops()
+        if (stops.size < 2) return
+        val band = scrim.band
+        val gradient = LinearGradient(
+            0f,
+            band.minY.toFloat(),
+            0f,
+            band.maxY.toFloat(),
+            stops.map { withAlpha(Color.BLACK, it.alpha.toFloat()) }.toIntArray(),
+            stops.map { it.location.toFloat() }.toFloatArray(),
+            Shader.TileMode.CLAMP
+        )
+        canvas.drawRect(
+            band.minX.toFloat(),
+            band.minY.toFloat(),
+            band.maxX.toFloat(),
+            band.maxY.toFloat(),
+            Paint().apply { shader = gradient }
+        )
     }
 
     private fun drawRouteWidget(canvas: Canvas, input: WalkShareRenderInput, exportSize: WalkShareSize, unit: Float) {
@@ -203,14 +237,13 @@ object WalkShareCardRenderer {
         if (style == WalkShareBoxStyle.CARD) {
             WalkShareStatsCanvasPainter.drawBacking(canvas, outerRect, metric)
         }
-        val colorArgb = if (input.layout.lineColor == WalkShareLineColor.TRAIL) input.tintColorArgb else Color.WHITE
         drawRouteInRect(
             canvas = canvas,
             bounds = RectF(left + padding, top + padding, left + padding + side, top + padding + side),
             shape = input.shape,
-            colorArgb = colorArgb,
-            metric = metric,
-            applyShadow = style == WalkShareBoxStyle.BARE
+            lineArgb = WalkShareLineColors.lineArgb(input.layout.lineColor, input.tintColorArgb),
+            casingArgb = WalkShareLineColors.casingArgb(input.layout.lineColor),
+            metric = metric
         )
     }
 
@@ -218,67 +251,34 @@ object WalkShareCardRenderer {
         canvas: Canvas,
         bounds: RectF,
         shape: WalkShareRouteShape,
-        colorArgb: Int,
-        metric: Float,
-        applyShadow: Boolean
+        lineArgb: Int,
+        casingArgb: Int,
+        metric: Float
     ) {
         val lineWidth = WalkShareCardMetrics.ROUTE_LINE_WIDTH * metric
         val inset = lineWidth * WalkShareCardMetrics.ROUTE_INSET_MULTIPLIER
         val inner = RectF(bounds.left + inset, bounds.top + inset, bounds.right - inset, bounds.bottom - inset)
         if (inner.width() <= 0f || inner.height() <= 0f) return
-
-        val walkedAnything = shape.walked.isNotEmpty()
-        val outlinePaint = createRoutePaint(
-            colorArgb = if (walkedAnything) {
-                WalkShareStatsCanvasPainter.withAlpha(colorArgb, WalkShareCardMetrics.ROUTE_OUTLINE_OPACITY)
-            } else {
-                colorArgb
-            },
-            strokeWidth = if (walkedAnything) lineWidth * WalkShareCardMetrics.ROUTE_OUTLINE_WIDTH_SHARE else lineWidth,
-            metric = metric,
-            applyShadow = applyShadow
+        WalkShareTrailPainter.draw(
+            canvas = canvas,
+            trail = placedInRect(shape.trail, inner),
+            walked = placedInRect(shape.walked, inner),
+            lineArgb = lineArgb,
+            casingArgb = casingArgb,
+            stroke = WalkShareTrailStroke.Route,
+            metric = metric
         )
-        canvas.drawPath(buildRoutePath(shape.trail, inner), outlinePaint)
+    }
 
-        if (walkedAnything) {
-            val walkedPaint = createRoutePaint(colorArgb, lineWidth, metric, applyShadow)
-            for (stretch in shape.walked) {
-                canvas.drawPath(buildRoutePath(listOf(stretch), inner), walkedPaint)
+    private fun placedInRect(lines: List<List<WalkSharePoint>>, inner: RectF): List<List<WalkSharePoint>> =
+        lines.map { line ->
+            line.map { point ->
+                WalkSharePoint(
+                    x = inner.left + point.x * inner.width(),
+                    y = inner.top + point.y * inner.height()
+                )
             }
         }
-        shape.trail.firstOrNull()?.firstOrNull()?.let { start ->
-            drawStartDot(canvas, start, inner, colorArgb, lineWidth)
-        }
-    }
-
-    private fun drawStartDot(canvas: Canvas, start: WalkSharePoint, inner: RectF, colorArgb: Int, lineWidth: Float) {
-        val cx = inner.left + start.x.toFloat() * inner.width()
-        val cy = inner.top + start.y.toFloat() * inner.height()
-        val radius = lineWidth * WalkShareCardMetrics.START_DOT_SHARE
-        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = colorArgb
-        }
-        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = lineWidth * WalkShareCardMetrics.START_RING_SHARE
-            color = WalkShareStatsCanvasPainter.withAlpha(Color.BLACK, WalkShareCardMetrics.START_RING_OPACITY)
-        }
-        canvas.drawCircle(cx, cy, radius, fillPaint)
-        canvas.drawCircle(cx, cy, radius, ringPaint)
-    }
-
-    private fun buildRoutePath(lines: List<List<WalkSharePoint>>, inner: RectF): Path = Path().apply {
-        for (line in lines) {
-            if (line.size < 2) continue
-            val first = line.first()
-            moveTo(inner.left + first.x.toFloat() * inner.width(), inner.top + first.y.toFloat() * inner.height())
-            for (index in 1 until line.size) {
-                val point = line[index]
-                lineTo(inner.left + point.x.toFloat() * inner.width(), inner.top + point.y.toFloat() * inner.height())
-            }
-        }
-    }
 
     private fun drawWordmark(
         canvas: Canvas,
@@ -289,13 +289,13 @@ object WalkShareCardRenderer {
     ) {
         val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = WalkShareCardMetrics.WORDMARK_TEXT_SIZE * unit
-            color = WalkShareStatsCanvasPainter.withAlpha(Color.WHITE, WalkShareCardMetrics.WORDMARK_OPACITY)
+            color = withAlpha(Color.WHITE, WalkShareCardMetrics.WORDMARK_OPACITY)
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setShadowLayer(
                 WalkShareCardMetrics.WORDMARK_SHADOW_RADIUS * unit,
                 0f,
                 WalkShareCardMetrics.WORDMARK_SHADOW_DY * unit,
-                WalkShareStatsCanvasPainter.withAlpha(Color.BLACK, WalkShareCardMetrics.WORDMARK_SHADOW_OPACITY)
+                withAlpha(Color.BLACK, WalkShareCardMetrics.WORDMARK_SHADOW_OPACITY)
             )
         }
         val iconSize = if (icon != null) (WalkShareCardMetrics.WORDMARK_ICON_SIZE * unit).roundToInt() else 0
@@ -307,7 +307,7 @@ object WalkShareCardRenderer {
 
         if (icon != null && iconSize > 0) {
             val mutated = icon.mutate()
-            mutated.setTint(WalkShareStatsCanvasPainter.withAlpha(Color.WHITE, WalkShareCardMetrics.WORDMARK_OPACITY))
+            mutated.setTint(withAlpha(Color.WHITE, WalkShareCardMetrics.WORDMARK_OPACITY))
             val left = startX.roundToInt()
             val top = (centerY - iconSize / HALF_FACTOR).roundToInt()
             mutated.bounds = Rect(left, top, left + iconSize, top + iconSize)
@@ -318,24 +318,7 @@ object WalkShareCardRenderer {
         canvas.drawText(wordmarkText, startX + iconSize + iconGap, baseline, textPaint)
     }
 
-    private fun createRoutePaint(colorArgb: Int, strokeWidth: Float, metric: Float, applyShadow: Boolean): Paint =
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            this.strokeWidth = strokeWidth
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
-            color = colorArgb
-            if (applyShadow) {
-                setShadowLayer(
-                    WalkShareCardMetrics.BARE_SHADOW_RADIUS * metric,
-                    0f,
-                    WalkShareCardMetrics.BARE_SHADOW_DY * metric,
-                    WalkShareStatsCanvasPainter.withAlpha(Color.BLACK, WalkShareCardMetrics.SHADOW_OPACITY)
-                )
-            }
-        }
-
-    private fun boxPadding(style: WalkShareBoxStyle, metric: Float): Float = when (style) {
+    internal fun boxPadding(style: WalkShareBoxStyle, metric: Float): Float = when (style) {
         WalkShareBoxStyle.CARD -> WalkShareCardMetrics.CARD_PADDING * metric
         WalkShareBoxStyle.BARE -> WalkShareCardMetrics.BARE_PADDING * metric
     }
