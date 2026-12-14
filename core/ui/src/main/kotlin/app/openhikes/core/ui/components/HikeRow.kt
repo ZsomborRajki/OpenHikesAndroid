@@ -2,7 +2,6 @@ package app.openhikes.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -22,13 +20,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -42,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.R
@@ -55,15 +54,14 @@ private val RowMinHeight = 64.dp
 private val RowPaddingHorizontal = 12.dp
 private val RowPaddingVertical = 10.dp
 private val RowItemGap = 12.dp
-private val BadgeSize = 40.dp
-private val BadgeIconSize = 20.dp
 private val TouchTargetMinSize = 48.dp
 private val SelectedBorderWidth = 1.5.dp
 private const val SELECTED_CONTAINER_ALPHA = 0.14f
 
 /**
- * Reusable hike list item with colored trail glyph, merged metadata semantics,
- * optional reorder controls, long-press reorder offer, and an accessible delete button.
+ * Reusable hike list item led by the hike's own line ([HikeLineTile], read from [lines] by a leaf
+ * of its own), with merged metadata semantics, optional reorder controls, long-press reorder
+ * offer, and an accessible delete button.
  */
 @Suppress("LongParameterList")
 @Composable
@@ -83,7 +81,8 @@ fun HikeRow(
     onMoveUp: () -> Unit = {},
     onMoveDown: () -> Unit = {},
     onRequestReorder: (() -> Unit)? = null,
-    showDeleteButton: Boolean = true
+    showDeleteButton: Boolean = true,
+    lines: HikeLineLookup = HikeLineLookup.None
 ) {
     val routeTint = parseHexColorOrDefault(hike.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     val containerColor = if (isSelected) {
@@ -124,7 +123,8 @@ fun HikeRow(
                 onMoveUp = onMoveUp,
                 onMoveDown = onMoveDown,
                 onDeleteClick = onDeleteClick,
-                showDeleteButton = showDeleteButton
+                showDeleteButton = showDeleteButton,
+                lines = lines
             )
             if (onRequestReorder != null) {
                 HikeRowReorderMenu(
@@ -158,7 +158,8 @@ private fun HikeRowContent(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     onDeleteClick: () -> Unit,
-    showDeleteButton: Boolean
+    showDeleteButton: Boolean,
+    lines: HikeLineLookup
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = RowMinHeight),
@@ -179,6 +180,7 @@ private fun HikeRowContent(
             onLongClick = onLongClick,
             onMoveUp = onMoveUp,
             onMoveDown = onMoveDown,
+            lines = lines,
             modifier = Modifier.weight(1f)
         )
         HikeRowTrailingControls(
@@ -231,6 +233,7 @@ private fun HikeRowSummaryButton(
     onLongClick: (() -> Unit)?,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
+    lines: HikeLineLookup,
     modifier: Modifier = Modifier
 ) {
     val moveUpLabel = stringResource(R.string.hike_row_move_up_description, hike.displayTitle)
@@ -281,7 +284,7 @@ private fun HikeRowSummaryButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RowItemGap)
     ) {
-        HikeRowBadge(routeTint = routeTint)
+        HikeRowMark(hikeId = hike.id, routeTint = routeTint, isRecording = isRecording, lines = lines)
         HikeRowMetadata(
             title = hike.displayTitle,
             subtitle = subtitle,
@@ -292,22 +295,20 @@ private fun HikeRowSummaryButton(
     }
 }
 
+/**
+ * The leaf that reads this hike's line, so that nothing above it does: a line landing or changing
+ * recomposes this tile alone, because the derived read only reports a change for this hike's own
+ * line. A recording has no line until it stops, so its tile shows that it is recording.
+ */
 @Composable
-private fun HikeRowBadge(routeTint: Color) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(BadgeSize)
-            .clip(CircleShape)
-            .background(routeTint)
-    ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.Hiking),
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(BadgeIconSize)
-        )
-    }
+private fun HikeRowMark(hikeId: HikeId, routeTint: Color, isRecording: Boolean, lines: HikeLineLookup) {
+    val sketch by remember(hikeId, lines) { derivedStateOf { lines.lineOf(hikeId) } }
+    HikeLineTile(
+        sketch = sketch,
+        tint = routeTint,
+        standInIcon = if (isRecording) OpenHikesIcons.Record else OpenHikesIcons.Hiking,
+        lineTestTag = OpenHikesTestTags.hikeRowLine(hikeId.value)
+    )
 }
 
 @Composable

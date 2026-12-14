@@ -534,6 +534,8 @@ object OpenHikesTestTags {
 
     fun hikeRow(hikeId: String): String = "hike-row-$hikeId"
 
+    fun hikeRowLine(hikeId: String): String = "hike-row-line-$hikeId"
+
     fun hikeRowDelete(hikeId: String): String = "hike-row-delete-$hikeId"
 
     fun hikeRowMoveUp(hikeId: String): String = "hike-row-move-up-$hikeId"
