@@ -159,13 +159,15 @@ jobs:
           echo "Modules with instrumented tests: ${modules[*]}"
           echo "TEST_MODULES=${modules[*]}" >> "$GITHUB_ENV"
 
-      - name: Install the emulator and give managed devices 4 GB of RAM
-        # Gradle Managed Devices cap guest RAM at 2 GB, and on the x86_64
-        # 16 KB-page image the low-memory killer then kills the app under test
-        # mid-journey. The device setup task installs the emulator and system
-        # image; the test task creates the AVD and its snapshot later, so wrap
-        # the emulator to boot every managed AVD with 4 GB and keep its output,
-        # which Gradle does not report when a boot fails.
+      - name: Install the emulator and give managed devices 6 GB of RAM
+        # Gradle Managed Devices cap guest RAM at 2 GB. On the x86_64 16 KB-page
+        # image, with MapLibre rendering through software Vulkan, the
+        # low-memory killer then kills the app under test (at 2 GB) or the
+        # orchestrator's test services (at 4 GB) mid-journey. Wrap the emulator
+        # so every managed AVD boots with 6 GB and keeps its output, which
+        # Gradle does not report when a boot fails. The setup task may already
+        # have snapshotted the AVD at 2 GB, which the emulator then refuses to
+        # load, so drop that snapshot and let the test task take a new one.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
@@ -180,9 +182,9 @@ jobs:
               @*|-avd)
                 log="__LOG_DIR__/emulator-$$.log"
                 mkdir -p "${log%/*}"
-                echo "emulator -memory 4096 $*" >> "$log"
+                echo "emulator -memory 6144 $*" >> "$log"
                 exec > >(tee -a "$log") 2> >(tee -a "$log" >&2)
-                exec "$real" -memory 4096 "$@"
+                exec "$real" -memory 6144 "$@"
                 ;;
             esac
           done
@@ -190,6 +192,11 @@ jobs:
           SH
           sed -i "s|__LOG_DIR__|$GITHUB_WORKSPACE/build/emulator-logs|" "$emulator"
           chmod +x "$emulator"
+          # Managed AVDs live under $XDG_CONFIG_HOME/.android on hosted runners.
+          while IFS= read -r avd; do
+            echo "Dropping the setup snapshot of $avd"
+            rm -rf "$avd/snapshots"
+          done < <(find "$HOME" -maxdepth 6 -type d -path '*/avd/gradle-managed/*.avd' -prune -print 2>/dev/null)
 
       - name: Build the app and test APKs
         # Build before any emulator boots, then stop the Gradle and Kotlin
