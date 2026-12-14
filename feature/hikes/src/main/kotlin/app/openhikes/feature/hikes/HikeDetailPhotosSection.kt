@@ -31,6 +31,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.ui.components.HikePhotoStrip
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
+private val SearchingSpinnerStroke = 2.dp
 private val PhotoRowMinHeight = 52.dp
 private val PhotoSectionHorizontalPadding = 16.dp
 private val PhotoRowVerticalPadding = 12.dp
@@ -42,7 +43,6 @@ private val SearchingSpinnerStroke = 2.dp
  * Always-visible Photos section on [HikeDetailScreen] displaying chronological photo tiles,
  * *Find Photos of This Hike* entry, dynamic anchoring status caption, and, for a community trail
  * whose save missed some Commons photos, a notice offering to fetch them again.
-
  */
 @Composable
 internal fun HikeDetailPhotosSection(
