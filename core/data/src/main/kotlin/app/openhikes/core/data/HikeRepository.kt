@@ -11,6 +11,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
 import app.openhikes.core.model.HikeMapRoute
@@ -258,6 +259,12 @@ interface HikeRepository {
     suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive>
 
     suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit>
+
+    /**
+     * Writes [hikeId] as [format] into the app's share cache, off the main thread, for Android's
+     * share sheet to hand to another app, and sweeps the files earlier shares left there.
+     */
+    suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile>
 
     suspend fun measurePhotoStorageBytes(): Long
 

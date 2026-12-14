@@ -6,12 +6,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.entity.HikeLocalStateEntity
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RouteBorder
@@ -22,6 +24,7 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -141,6 +144,29 @@ class OfflineFirstHikeRepositoryTest {
         assertThat(repo.renameHike(paused.id, "First Fail").isFailure).isTrue()
         assertThat(repo.renameHike(paused.id, "Second Succeeds").isSuccess).isTrue()
         assertThat(repo.observeHike(paused.id).first()?.displayTitle).isEqualTo("Second Succeeds")
+    }
+
+    @Test
+    fun sharingAHikeWritesItsGpxIntoTheShareCacheUnderItsExportName() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val launchConfigHolder = LaunchConfigHolder(
+            LaunchConfig(importedGpxFixtureName = TestFixtures.THUMSEE_LOOP_FAST_NAME)
+        )
+        val repo = createRepository(launchConfigHolder, LinkedHashMap(), dispatcher)
+        val hikeId = repo.seedFixtureIfConfigured()!!
+        repo.renameHike(hikeId, "Thumsee & Back").getOrThrow()
+        val hike = repo.observeHike(hikeId).first()!!
+
+        val shared = repo.prepareShareFile(hikeId, HikeExportFormat.GPX).getOrThrow()
+
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val shareRoot = File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR)
+        assertThat(shared.file.parentFile?.parentFile).isEqualTo(shareRoot)
+        assertThat(shared.displayName).isEqualTo(GpxExporter.fileName(hike))
+        assertThat(shared.file.name).isEqualTo(shared.displayName)
+        assertThat(shared.mimeType).isEqualTo("application/gpx+xml")
+        assertThat(shared.file.readText()).isEqualTo(GpxExporter.exportXml(hike))
+        assertThat(repo.prepareShareFile(HikeId("missing"), HikeExportFormat.GPX).isFailure).isTrue()
     }
 
     @Test

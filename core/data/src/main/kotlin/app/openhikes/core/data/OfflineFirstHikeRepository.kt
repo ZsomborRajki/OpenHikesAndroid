@@ -29,6 +29,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeElevationFill
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
 import app.openhikes.core.model.HikeMapRoute
@@ -200,6 +201,11 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
+    )
+    private val shareFileStore = HikeShareFileStore(
+        shareRoot = { File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR) },
+        clock = clock,
+        ioDispatcher = ioDispatcher
     )
     private val libraryMetricsStore = LibraryMetricsStore(
         hikeDao = hikeDao,
@@ -666,6 +672,21 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         val hike = observeHike(hikeId).first()
             ?: return Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         return hikePhotoImportStore.exportHikeArchiveToUri(hike, uriString)
+    }
+
+    override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> {
+        val hike = observeHike(hikeId).first()
+            ?: return Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
+        return when (format) {
+            HikeExportFormat.GPX -> {
+                val exported = withContext(defaultDispatcher) { GpxExporter.export(hike) }
+                shareFileStore.write(exported.fileName, format.mimeType) { output ->
+                    output.write(exported.xml.toByteArray(Charsets.UTF_8))
+                }
+            }
+
+            HikeExportFormat.PHOTO_ARCHIVE -> hikePhotoImportStore.prepareShareArchive(hike, shareFileStore)
+        }
     }
 
     override suspend fun measurePhotoStorageBytes(): Long = hikePhotoImportStore.measurePhotoStorageBytes()

@@ -16,6 +16,7 @@ import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
@@ -25,6 +26,7 @@ import app.openhikes.core.model.PickedPhotoPlacement
 import app.openhikes.core.model.RouteProfile
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.time.ZoneOffset
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -190,22 +192,39 @@ internal class HikePhotoImportStore(
 
     suspend fun exportHikeArchiveToUri(hike: Hike, uriString: String): Result<Unit> = withContext(ioDispatcher) {
         runPhotoCatching {
-            requireFitsArchive(hike)
-            val ordered = hike.orderedPhotos
-            val filesById = LinkedHashMap<String, File>(ordered.size)
-            for (photo in ordered) {
-                photoStore.originalFile(photo)?.let { filesById[photo.id] = it }
-            }
             val stem = HikePhotoArchiveBuilder.archiveStem(hike)
-            photoFileIo.writeStreamToUri(uriString) { output ->
-                HikePhotoArchiveBuilder.writeStreaming(
-                    hike = hike,
-                    stem = stem,
-                    hasPhoto = { photo -> filesById.containsKey(photo.id) },
-                    openPhotoStream = { photo -> filesById[photo.id]?.inputStream() },
-                    output = output
+            photoFileIo.writeStreamToUri(uriString, archiveWriter(hike, stem))
+        }
+    }
+
+    suspend fun prepareShareArchive(hike: Hike, shareFiles: HikeShareFileStore): Result<PreparedShareFile> =
+        withContext(ioDispatcher) {
+            runPhotoCatching {
+                val stem = HikePhotoArchiveBuilder.archiveStem(hike)
+                shareFiles.write(
+                    fileName = HikePhotoArchiveBuilder.fileName(hike),
+                    mimeType = HikeExportFormat.PHOTO_ARCHIVE.mimeType,
+                    writeContent = archiveWriter(hike, stem)
                 )
             }
+        }
+
+    /** Streams [hike]'s archive, reading each original photo from disk only as it is zipped. */
+    private suspend fun archiveWriter(hike: Hike, stem: String): (OutputStream) -> Unit {
+        requireFitsArchive(hike)
+        val ordered = hike.orderedPhotos
+        val filesById = LinkedHashMap<String, File>(ordered.size)
+        for (photo in ordered) {
+            photoStore.originalFile(photo)?.let { filesById[photo.id] = it }
+        }
+        return { output ->
+            HikePhotoArchiveBuilder.writeStreaming(
+                hike = hike,
+                stem = stem,
+                hasPhoto = { photo -> filesById.containsKey(photo.id) },
+                openPhotoStream = { photo -> filesById[photo.id]?.inputStream() },
+                output = output
+            )
         }
     }
 

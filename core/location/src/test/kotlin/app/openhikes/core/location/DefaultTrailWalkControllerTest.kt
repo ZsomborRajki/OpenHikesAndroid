@@ -806,6 +806,8 @@ class DefaultTrailWalkControllerTest {
         ) = error("Unused")
         override suspend fun exportHikeArchive(hikeId: HikeId) = error("Unused")
         override suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String) = error("Unused")
+        override suspend fun prepareShareFile(hikeId: HikeId, format: app.openhikes.core.model.HikeExportFormat) =
+            error("Unused")
         override suspend fun measurePhotoStorageBytes(): Long = 0L
         override suspend fun reclaimOrphanedPhotos(): Result<Int> = Result.success(0)
         override suspend fun seedFixtureIfConfigured(): HikeId? = null

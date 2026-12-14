@@ -83,6 +83,21 @@ data class GpxTrack(
 data class ExportedGpx(val fileName: String, val xml: String)
 
 /**
+ * The two files a hike leaves OpenHikes as, whether it is shared to another app or saved to
+ * Files, with the MIME type each one is handed over with.
+ *
+ * Android maps no MIME type to `.gpx`, so a GPX file is always named [GPX] explicitly rather
+ * than left to the platform's extension lookup.
+ */
+enum class HikeExportFormat(val mimeType: String) {
+    /** The route as a GPX 1.1 file, with its places as waypoints. */
+    GPX("application/gpx+xml"),
+
+    /** The route with its original photographs, as a `.zip` archive. */
+    PHOTO_ARCHIVE("application/zip")
+}
+
+/**
  * Outcome of importing one or more hikes from GPX bytes or URI.
  */
 sealed interface GpxImportResult {

@@ -7,10 +7,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhotoSearchPlan
 import app.openhikes.core.model.LibraryPhotoMatch
@@ -286,6 +288,36 @@ class HikePhotoImportStoreTest {
         }
         assertThat(entryNames.any { it.endsWith(".gpx") }).isTrue()
         assertThat(entryNames.any { it.endsWith("/Photos/photo-1.jpeg") }).isTrue()
+    }
+
+    @Test
+    fun sharingAHikeWithPhotosZipsItIntoTheShareCacheUnderItsArchiveName() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(6),
+            capturedAtEpochMillis = 1_780_000_120_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        ).getOrThrow()
+        val hike = repo.observeHike(hikeId).first()!!
+
+        val shared = repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).getOrThrow()
+
+        assertThat(shared.displayName).isEqualTo(HikePhotoArchiveBuilder.fileName(hike))
+        assertThat(shared.file.name).isEqualTo(shared.displayName)
+        assertThat(shared.mimeType).isEqualTo("application/zip")
+        val entryNames = mutableListOf<String>()
+        ZipInputStream(shared.file.inputStream()).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entryNames.add(entry.name)
+                entry = zis.nextEntry
+            }
+        }
+        val stem = HikePhotoArchiveBuilder.archiveStem(hike)
+        assertThat(entryNames).containsAtLeast("$stem/$stem.gpx", "$stem/Photos/photo-1.jpeg")
     }
 
     @Test

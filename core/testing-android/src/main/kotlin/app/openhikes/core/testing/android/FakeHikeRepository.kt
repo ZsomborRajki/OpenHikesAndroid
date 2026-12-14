@@ -12,6 +12,7 @@ import app.openhikes.core.common.gpx.PickedGpxTrack
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
 import app.openhikes.core.model.CommunityListing
@@ -25,6 +26,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeElevationFill
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLocalState
 import app.openhikes.core.model.HikeMapRoute
@@ -1293,6 +1295,40 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val archive = buildFakeHikeArchive(hikeId).getOrElse { return Result.failure(it) }
         lastExportedArchiveUri = uriString to archive.zipBytes
         return Result.success(Unit)
+    }
+
+    /**
+     * Holds every [prepareShareFile] call until completed, so a test can see the screen while a
+     * share is being written.
+     */
+    var shareGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+    var nextShareFailure: Throwable? = null
+    private val preparedShares = mutableListOf<PreparedShareFile>()
+    val preparedShareFiles: List<PreparedShareFile>
+        get() = preparedShares.toList()
+
+    /** Names the file the real repository would write, without writing anything. */
+    override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> {
+        shareGate?.await()
+        val failure = nextShareFailure?.also { nextShareFailure = null }
+        val hike = hikesState.value.firstOrNull { it.id == hikeId }
+        return when {
+            failure != null -> Result.failure(failure)
+            hike == null -> Result.failure(NoSuchElementException("Hike not found"))
+            else -> {
+                val fileName = when (format) {
+                    HikeExportFormat.GPX -> GpxExporter.fileName(hike)
+                    HikeExportFormat.PHOTO_ARCHIVE -> HikePhotoArchiveBuilder.fileName(hike)
+                }
+                val prepared = PreparedShareFile(
+                    file = File(File("shared_hikes", UUID.randomUUID().toString()), fileName),
+                    displayName = fileName,
+                    mimeType = format.mimeType
+                )
+                preparedShares += prepared
+                Result.success(prepared)
+            }
+        }
     }
 
     private fun buildFakeHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> {
