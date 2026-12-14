@@ -194,12 +194,13 @@ class RouteEditViewModel @AssistedInject constructor(
 
     fun onSave(onDone: () -> Unit) {
         if (session.isSaving || !session.canMakeSteps) return
+        val input = session.captureSave() ?: return
+        session.isSaving = true
+        publishCoarseState()
         viewModelScope.launch {
-            session.isSaving = true
-            publishCoarseState()
             try {
-                val loaded = session.sources ?: return@launch
-                val edited = withContext(defaultDispatcher) { session.buildEditedLine() } ?: return@launch
+                val loaded = input.sources
+                val edited = withContext(defaultDispatcher) { input.buildEditedLine() } ?: return@launch
                 val matchesOriginal = edited.route == loaded.saved &&
                     edited.steps.isEmpty() &&
                     edited.assembly?.isAsSaved != false

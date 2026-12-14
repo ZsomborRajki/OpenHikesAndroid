@@ -107,6 +107,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextOrderFailure: Throwable? = null
     var nextElevationFillFailure: Throwable? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds every route edit write (apply, revert, checks looked) until completed, like a slow disk. */
+    var routeEditGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var validateElevationCalls: Int = 0
         private set
     var simulatedPhotoStorageBytes: Long? = null
@@ -470,6 +473,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         expectedCurrentRoute: List<RouteCoordinate>,
         edited: EditedLine
     ): RouteEditOutcome {
+        routeEditGate?.await()
         val forcedRefusal = nextRouteEditRefusal?.also { nextRouteEditRefusal = null }
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
         return when {
@@ -593,6 +597,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         hikeId: HikeId,
         expectedCurrentRoute: List<RouteCoordinate>
     ): RouteEditOutcome {
+        routeEditGate?.await()
         val forcedRefusal = nextRouteEditRefusal?.also { nextRouteEditRefusal = null }
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
         val original = routeEditsByHike[hikeId]?.original
@@ -624,6 +629,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         expectedCurrentRoute: List<RouteCoordinate>,
         expectedEdit: RouteEdit
     ): RouteEditOutcome {
+        routeEditGate?.await()
         val forcedRefusal = nextRouteEditRefusal?.also { nextRouteEditRefusal = null }
         val hike = hikesState.value.firstOrNull { it.id == hikeId }
         val stored = routeEditsByHike[hikeId] ?: hike?.routeEdit

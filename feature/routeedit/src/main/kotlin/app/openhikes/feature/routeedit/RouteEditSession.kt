@@ -52,6 +52,32 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             if (coverCoordinates.size >= 2) listOf(coverCoordinates) else emptyList()
     )
 
+    /** Immutable edit captured by [captureSave]; [buildEditedLine] is safe to run off the main thread. */
+    class SaveInput(
+        val sources: RouteEditSources,
+        private val line: RouteTrimLine,
+        private val cuts: EditedLine.Cuts,
+        private val cutBefore: Set<RouteTrimHandle>,
+        private val assembly: RouteAssembly?,
+        private val recordedBefore: Double
+    ) {
+        fun buildEditedLine(): EditedLine? = EditedLine.build(
+            whole = line.route,
+            distances = line.distances,
+            cuts = cuts,
+            replacing = sources.current,
+            cutBefore = cutBefore,
+            assembly = assembly?.looked,
+            steps = EditedLine.Steps(
+                made = line.steps,
+                moving = line.endsMovedBySteps,
+                recordedSeconds = line.recordedSeconds,
+                clockedRoute = line.clockedRoute
+            ),
+            recordedBefore = recordedBefore
+        )
+    }
+
     var sources: RouteEditSources? = null
         private set
     var line: RouteTrimLine? = null
@@ -280,9 +306,13 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         RouteTrimHandle.END -> endMeters
     }
 
+    /**
+     * Moves one trim handle. Refused while [isSaving]: a save, revert, or checks confirmation has
+     * already read the cut it commits, so a moved handle would show a cut that is not the one landing.
+     */
     fun moveHandle(handle: RouteTrimHandle, meters: Double): Boolean {
         val total = totalMeters
-        if (total <= 0.0 || !meters.isFinite()) return false
+        if (isSaving || total <= 0.0 || !meters.isFinite()) return false
         val gap = min(if (isSelectingStretch) MINIMUM_STRETCH_METERS else MINIMUM_KEPT_METERS, total)
         val before = positionOf(handle)
         when (handle) {
@@ -319,7 +349,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
     }
 
     fun takeOffCarriedEnd(handle: RouteTrimHandle): Boolean {
-        val ends = line?.carriedEnds
+        val ends = line?.carriedEnds?.takeUnless { isSaving }
         val stretch = ends?.let { if (handle == RouteTrimHandle.START) it.leading else it.trailing }
             ?: return false
         val edge = innerEdge(stretch, handle)
@@ -419,7 +449,11 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         return next to cuts
     }
 
-    fun buildEditedLine(): EditedLine? {
+    /**
+     * Captures the edit as shown, on the main thread, so the off-main build never reads session
+     * fields a handle update could be writing. Null when there is nothing to save.
+     */
+    fun captureSave(): SaveInput? {
         val currentLine = line
         val loaded = sources
         val isSynced = currentLine != null && loaded != null && currentLine.steps == steps
@@ -427,19 +461,12 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         return if (!ready) {
             null
         } else {
-            EditedLine.build(
-                whole = currentLine.route,
-                distances = currentLine.distances,
+            SaveInput(
+                sources = loaded,
+                line = currentLine,
                 cuts = EditedLine.Cuts(range = trimRange, takingOff = pausesTakenOff),
-                replacing = loaded.current,
                 cutBefore = cutWhenLoaded,
-                assembly = assembly?.looked,
-                steps = EditedLine.Steps(
-                    made = currentLine.steps,
-                    moving = currentLine.endsMovedBySteps,
-                    recordedSeconds = currentLine.recordedSeconds,
-                    clockedRoute = currentLine.clockedRoute
-                ),
+                assembly = assembly,
                 recordedBefore = currentRecordedSeconds
             )
         }

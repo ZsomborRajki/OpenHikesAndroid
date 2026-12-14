@@ -3,6 +3,7 @@ package app.openhikes.feature.routeedit
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.RouteEditMapInteractionHandler
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -18,10 +19,12 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -265,5 +268,105 @@ class RouteEditViewModelTest {
         advanceUntilIdle()
         assertThat(router.requests).isEmpty()
         assertThat(viewModel.uiState.value.refusal).isNull()
+    }
+
+    @Test
+    fun trimHandlesStayFrozenFromSaveTapUntilTheEditLands() = runTest(testDispatcher) {
+        val hike = walkThenDriveHike()
+        val hikeRepository = FakeHikeRepository(listOf(hike))
+        val overlayState = RouteEditOverlayState()
+        val viewModel = RouteEditViewModel(
+            rawHikeId = hike.id.value,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            trailWalkController = FakeTrailWalkController(),
+            routeStretchRouter = FakeRouteStretchRouter(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeEditOverlayState = overlayState,
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        val handler = requireNotNull(overlayState.interactionHandler)
+        val total = viewModel.rangeState.value.totalMeters
+        viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = total * 0.1))
+        val shownRange = viewModel.rangeState.value
+        val shownOverlay = overlayState.overlay.value
+        val slowSave = CompletableDeferred<Unit>()
+        hikeRepository.routeEditGate = slowSave
+        var savedDone = false
+
+        viewModel.onSave { savedDone = true }
+        // Before the save has read the session.
+        tryToMoveEveryHandle(viewModel, handler, hike)
+        assertThat(viewModel.rangeState.value).isEqualTo(shownRange)
+
+        runCurrent()
+        assertThat(viewModel.uiState.value.isSaving).isTrue()
+        assertThat(savedDone).isFalse()
+        // While the write is in flight.
+        tryToMoveEveryHandle(viewModel, handler, hike)
+        assertThat(viewModel.rangeState.value).isEqualTo(shownRange)
+        assertThat(overlayState.overlay.value).isEqualTo(shownOverlay)
+        assertThat(viewModel.uiState.value.trailingCarriedOfferMeters).isNotNull()
+
+        slowSave.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(savedDone).isTrue()
+        val savedEdit = requireNotNull(hikeRepository.observeHike(hike.id).first()?.routeEdit)
+        assertThat(savedEdit.trimStartMeters).isEqualTo(shownRange.startMeters)
+        assertThat(savedEdit.trimEndMeters).isEqualTo(shownRange.endMeters)
+        assertThat(savedEdit.trimEndPauses).isNull()
+    }
+
+    @Test
+    fun trimHandlesMoveAgainOnceARefusedSaveIsBack() = runTest(testDispatcher) {
+        val hike = walkThenDriveHike()
+        val hikeRepository = FakeHikeRepository(listOf(hike))
+        val viewModel = RouteEditViewModel(
+            rawHikeId = hike.id.value,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            trailWalkController = FakeTrailWalkController(),
+            routeStretchRouter = FakeRouteStretchRouter(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeEditOverlayState = RouteEditOverlayState(),
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        val total = viewModel.rangeState.value.totalMeters
+        viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = total * 0.05))
+        hikeRepository.nextRouteEditRefusal = RouteEditRefusal.LINE_CHANGED
+
+        var savedDone = false
+        viewModel.onSave { savedDone = true }
+        advanceUntilIdle()
+
+        assertThat(savedDone).isFalse()
+        assertThat(viewModel.uiState.value.isSaving).isFalse()
+        assertThat(viewModel.uiState.value.refusal).isEqualTo(RouteEditRefusal.LINE_CHANGED)
+        viewModel.onAction(RouteEditAction.DismissRefusal)
+        viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = total * 0.1))
+        assertThat(viewModel.rangeState.value.startMeters).isEqualTo(total * 0.1)
+        viewModel.onAction(RouteEditAction.RemoveCarriedEnd)
+        assertThat(viewModel.uiState.value.trailingCarriedOfferMeters).isNull()
+    }
+
+    /** Drags and TalkBack nudges on both chart and map handles, plus the one-tap drive removal. */
+    private fun tryToMoveEveryHandle(
+        viewModel: RouteEditViewModel,
+        handler: RouteEditMapInteractionHandler,
+        hike: Hike
+    ) {
+        val total = viewModel.rangeState.value.totalMeters
+        viewModel.onAction(RouteEditAction.MoveHandle(isStart = true, meters = total * 0.4))
+        viewModel.onAction(RouteEditAction.MoveHandle(isStart = false, meters = total * 0.6))
+        viewModel.onAction(RouteEditAction.AdjustHandle(isStart = true, direction = 1))
+        viewModel.onAction(RouteEditAction.AdjustHandle(isStart = false, direction = -1))
+        handler.onDragHandle(RouteTrimHandle.START, hike.route[hike.route.size / 4].coordinate)
+        handler.onDragHandle(RouteTrimHandle.END, hike.route[hike.route.size / 2].coordinate)
+        handler.onAdjustHandle(RouteTrimHandle.START, direction = 1)
+        handler.onAdjustHandle(RouteTrimHandle.END, direction = -1)
+        viewModel.onAction(RouteEditAction.RemoveCarriedEnd)
     }
 }
