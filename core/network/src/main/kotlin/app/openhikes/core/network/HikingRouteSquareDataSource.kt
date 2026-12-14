@@ -20,11 +20,13 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -105,17 +107,21 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         if (launchConfigHolder.current.value.isUiTesting) {
             return HikingRouteSquaresAnswer.Squares(squares.map { DrawnRouteSquare.EMPTY })
         }
-        val found = ArrayList<DrawnRouteSquare>(squares.size)
-        for (square in squares) {
-            val drawn = held[square] ?: read(square, allowNetwork) ?: return HikingRouteSquaresAnswer.Unavailable
-            found.add(drawn)
+        // Every missing square is asked for at once, and the tile waits for them all.
+        val pending = squares.map { square ->
+            held[square]?.let { CompletableDeferred<DrawnRouteSquare?>(it) } ?: read(square, allowNetwork)
         }
-        return HikingRouteSquaresAnswer.Squares(found)
+        val found = pending.awaitAll()
+        return if (found.all { it != null }) {
+            HikingRouteSquaresAnswer.Squares(found.filterNotNull())
+        } else {
+            HikingRouteSquaresAnswer.Unavailable
+        }
     }
 
     /** One square from disk or the network, shared by every tile that asks for it meanwhile. */
-    private suspend fun read(square: RouteSquare, allowNetwork: Boolean): DrawnRouteSquare? {
-        val active = inFlight[square] ?: run {
+    private fun read(square: RouteSquare, allowNetwork: Boolean): Deferred<DrawnRouteSquare?> =
+        inFlight[square] ?: run {
             val created = applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
                 load(square, allowNetwork)
             }
@@ -129,8 +135,6 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
                 created
             }
         }
-        return active.await()
-    }
 
     private suspend fun load(square: RouteSquare, allowNetwork: Boolean): DrawnRouteSquare? {
         val name = RouteSquareGrid.recordName(square)
