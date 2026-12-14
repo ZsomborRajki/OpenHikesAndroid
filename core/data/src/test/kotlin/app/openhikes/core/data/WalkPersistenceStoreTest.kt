@@ -10,6 +10,7 @@ import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.entity.HikeLocalStateEntity
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
@@ -146,6 +147,90 @@ class WalkPersistenceStoreTest {
         assertThat(repo.getOpenWalksInProgress().getOrThrow()).isEmpty()
     }
 
+    @Test
+    fun checkpointKeepsListOrderAndElevationWrittenWhileItSaves() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val (hikeId, record) = importLoopWithOpenWalk(repo)
+        val baseDao = localDb.hikeLocalStateDao()
+
+        // A library reorder and an elevation cache refresh land while the checkpoint is being written.
+        localDao.beforeWrite = {
+            baseDao.updateListOrder(hikeId.value, 7)
+            baseDao.upsertElevationMetrics(hikeId.value, 512.0, 498.0, "concurrent-rev")
+        }
+        assertThat(repo.saveWalkInProgress(hikeId, record).isSuccess).isTrue()
+
+        val row = baseDao.getByHikeId(hikeId.value)!!
+        assertThat(row.listOrder).isEqualTo(7)
+        assertThat(row.climbMeters).isEqualTo(512.0)
+        assertThat(row.descentMeters).isEqualTo(498.0)
+        assertThat(row.elevationRouteRevision).isEqualTo("concurrent-rev")
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).containsExactly(record)
+    }
+
+    @Test
+    fun firstCheckpointKeepsALocalStateRowAnotherWriterCreatesWhileItSaves() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val (hikeId, record) = importLoopWithOpenWalk(repo)
+        val baseDao = localDb.hikeLocalStateDao()
+        baseDao.deleteByHikeId(hikeId.value)
+
+        // The checkpoint finds no local row, then an elevation refresh creates one before the write.
+        localDao.beforeWrite = {
+            baseDao.upsertElevationMetrics(hikeId.value, 512.0, 498.0, "concurrent-rev")
+        }
+        assertThat(repo.saveWalkInProgress(hikeId, record).isSuccess).isTrue()
+
+        val row = baseDao.getByHikeId(hikeId.value)!!
+        assertThat(row.climbMeters).isEqualTo(512.0)
+        assertThat(row.elevationRouteRevision).isEqualTo("concurrent-rev")
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).containsExactly(record)
+    }
+
+    @Test
+    fun finishingAWalkKeepsListOrderAndElevationWrittenWhileItClearsTheCheckpoint() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(LaunchConfig(), dispatcher)
+        val (hikeId, record) = importLoopWithOpenWalk(repo)
+        val baseDao = localDb.hikeLocalStateDao()
+        assertThat(repo.saveWalkInProgress(hikeId, record).isSuccess).isTrue()
+
+        // A library reorder and an elevation cache refresh land while finishing clears the checkpoint.
+        localDao.beforeWrite = {
+            baseDao.updateListOrder(hikeId.value, 3)
+            baseDao.upsertElevationMetrics(hikeId.value, 512.0, 498.0, "concurrent-rev")
+        }
+        assertThat(
+            repo.finishWalk(record, endedAtEpochMillis = 70_000L, reason = TrailWalkEndReason.ENDED).isSuccess
+        ).isTrue()
+
+        val row = baseDao.getByHikeId(hikeId.value)!!
+        assertThat(row.listOrder).isEqualTo(3)
+        assertThat(row.climbMeters).isEqualTo(512.0)
+        assertThat(row.elevationRouteRevision).isEqualTo("concurrent-rev")
+        assertThat(repo.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(repo.observeWalks(hikeId).first()).hasSize(1)
+    }
+
+    private suspend fun importLoopWithOpenWalk(repo: OfflineFirstHikeRepository): Pair<HikeId, TrailWalkRecord> {
+        val importResult = repo.importGpxBytes(
+            TestFixtures.thumseeLoopFastGpxBytes(),
+            "${TestFixtures.THUMSEE_LOOP_FAST_NAME}.gpx"
+        ) as GpxImportResult.Success
+        val hikeId = importResult.importedHikes.first().id
+        val hike = repo.observeHike(hikeId).first()!!
+        val record = TrailWalkRecord(
+            hikeId = hikeId.value,
+            startedAtEpochMillis = 10_000L,
+            coverage = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(320.0),
+            routeDistanceMeters = hike.distanceMeters,
+            routeRevision = TrailWalkRecord.routeRevision(hike.route)
+        )
+        return hikeId to record
+    }
+
     private fun createRepository(
         config: LaunchConfig,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher
@@ -187,9 +272,37 @@ class WalkPersistenceStoreTest {
     private class ControllableLocalStateDao(private val delegate: HikeLocalStateDao) : HikeLocalStateDao by delegate {
         var failUpsert: Boolean = false
 
+        /** Runs once just before the next local-state write, standing in for a concurrent writer. */
+        var beforeWrite: (suspend () -> Unit)? = null
+
+        private suspend fun runBeforeWrite() {
+            val hook = beforeWrite ?: return
+            beforeWrite = null
+            hook()
+        }
+
         override suspend fun upsert(entity: HikeLocalStateEntity) {
             if (failUpsert) throw SQLiteException("Simulated local DB refusal")
+            runBeforeWrite()
             delegate.upsert(entity)
+        }
+
+        override suspend fun upsertWalkInProgress(hikeId: String, walkInProgressJson: String) {
+            if (failUpsert) throw SQLiteException("Simulated local DB refusal")
+            runBeforeWrite()
+            delegate.upsertWalkInProgress(hikeId, walkInProgressJson)
+        }
+
+        override suspend fun updateWalkInProgress(hikeId: String, walkInProgressJson: String): Int {
+            if (failUpsert) throw SQLiteException("Simulated local DB refusal")
+            runBeforeWrite()
+            return delegate.updateWalkInProgress(hikeId, walkInProgressJson)
+        }
+
+        override suspend fun clearWalkInProgress(hikeId: String): Int {
+            if (failUpsert) throw SQLiteException("Simulated local DB refusal")
+            runBeforeWrite()
+            return delegate.clearWalkInProgress(hikeId)
         }
 
         override suspend fun upsertAll(entities: List<HikeLocalStateEntity>) {

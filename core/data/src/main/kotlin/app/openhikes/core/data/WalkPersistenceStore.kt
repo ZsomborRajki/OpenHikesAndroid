@@ -47,19 +47,11 @@ internal class WalkPersistenceStore(
 
     suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> = withContext(ioDispatcher) {
         runStorageCatching {
-            val encoded = record?.let { json.encodeToString(it) }
-            val existing = hikeLocalStateDao.getByHikeId(hikeId.value)
-            val updated = existing?.copy(walkInProgressJson = encoded) ?: HikeLocalStateEntity(
-                hikeId = hikeId.value,
-                listOrder = null,
-                climbMeters = null,
-                descentMeters = null,
-                elevationRouteRevision = null,
-                ownsRecordingDraft = false,
-                autoSavedTileKeysJson = "[]",
-                walkInProgressJson = encoded
-            )
-            hikeLocalStateDao.upsert(updated)
+            if (record == null) {
+                hikeLocalStateDao.clearWalkInProgress(hikeId.value)
+            } else {
+                hikeLocalStateDao.upsertWalkInProgress(hikeId.value, json.encodeToString(record))
+            }
             Result.success(Unit)
         }
     }
@@ -130,10 +122,7 @@ internal class WalkPersistenceStore(
     }
 
     private suspend fun clearWalkInProgress(hikeId: String): Result<Unit> = runStorageCatching {
-        val existing = hikeLocalStateDao.getByHikeId(hikeId)
-        if (existing != null && existing.walkInProgressJson != null) {
-            hikeLocalStateDao.upsert(existing.copy(walkInProgressJson = null))
-        }
+        hikeLocalStateDao.clearWalkInProgress(hikeId)
         Result.success(Unit)
     }
 

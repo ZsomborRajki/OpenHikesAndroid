@@ -60,6 +60,45 @@ interface HikeLocalStateDao {
     @Query("UPDATE hike_local_state SET list_order = NULL WHERE list_order IS NOT NULL")
     suspend fun clearAllListOrders(): Int
 
+    @Query("UPDATE hike_local_state SET walk_in_progress_json = :walkInProgressJson WHERE hike_id = :hikeId")
+    suspend fun updateWalkInProgress(hikeId: String, walkInProgressJson: String): Int
+
+    @Query(
+        """
+        UPDATE hike_local_state
+        SET walk_in_progress_json = NULL
+        WHERE hike_id = :hikeId AND walk_in_progress_json IS NOT NULL
+        """
+    )
+    suspend fun clearWalkInProgress(hikeId: String): Int
+
+    /**
+     * Writes only the open-walk checkpoint column for [hikeId], creating the row when it is missing,
+     * so a checkpoint never overwrites a concurrent `list_order`, elevation cache,
+     * `owns_recording_draft`, or offline tile claim.
+     */
+    @Transaction
+    suspend fun upsertWalkInProgress(hikeId: String, walkInProgressJson: String) {
+        val updated = updateWalkInProgress(hikeId, walkInProgressJson)
+        if (updated == 0) {
+            val inserted = insertIgnore(
+                HikeLocalStateEntity(
+                    hikeId = hikeId,
+                    listOrder = null,
+                    climbMeters = null,
+                    descentMeters = null,
+                    elevationRouteRevision = null,
+                    ownsRecordingDraft = false,
+                    autoSavedTileKeysJson = "[]",
+                    walkInProgressJson = walkInProgressJson
+                )
+            )
+            if (inserted == -1L) {
+                updateWalkInProgress(hikeId, walkInProgressJson)
+            }
+        }
+    }
+
     /**
      * Updates only the elevation cache columns for [hikeId] without overwriting concurrent
      * `walk_in_progress_json`, `list_order`, `owns_recording_draft`, or offline tile claims.

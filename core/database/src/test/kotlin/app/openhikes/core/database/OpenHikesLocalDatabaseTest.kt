@@ -50,4 +50,43 @@ class OpenHikesLocalDatabaseTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun walkCheckpointWritesCreateAMissingRowAndTouchOnlyTheCheckpointColumn() = runTest {
+        val dao = localDb.hikeLocalStateDao()
+
+        dao.upsertWalkInProgress("new-hike", """{"walk":"first"}""")
+        assertThat(dao.getByHikeId("new-hike")).isEqualTo(
+            HikeLocalStateEntity(
+                hikeId = "new-hike",
+                listOrder = null,
+                climbMeters = null,
+                descentMeters = null,
+                elevationRouteRevision = null,
+                ownsRecordingDraft = false,
+                autoSavedTileKeysJson = "[]",
+                walkInProgressJson = """{"walk":"first"}"""
+            )
+        )
+
+        val settled = HikeLocalStateEntity(
+            hikeId = "settled-hike",
+            listOrder = 4,
+            climbMeters = 140.0,
+            descentMeters = 135.0,
+            elevationRouteRevision = "rev-1",
+            ownsRecordingDraft = true,
+            autoSavedTileKeysJson = "[\"t1\"]"
+        )
+        dao.upsert(settled)
+        dao.upsertWalkInProgress("settled-hike", """{"walk":"checkpoint"}""")
+        assertThat(dao.getByHikeId("settled-hike"))
+            .isEqualTo(settled.copy(walkInProgressJson = """{"walk":"checkpoint"}"""))
+
+        assertThat(dao.clearWalkInProgress("settled-hike")).isEqualTo(1)
+        assertThat(dao.getByHikeId("settled-hike")).isEqualTo(settled)
+        assertThat(dao.clearWalkInProgress("settled-hike")).isEqualTo(0)
+        assertThat(dao.clearWalkInProgress("missing-hike")).isEqualTo(0)
+        assertThat(dao.getByHikeId("missing-hike")).isNull()
+    }
 }
