@@ -152,6 +152,9 @@ interface HikeDao {
     )
     suspend fun updateTrailBreakdowns(hikeId: String, surfaceMetersJson: String?, difficultyMetersJson: String?): Int
 
+    @Query("UPDATE hikes SET commons_photos_asked = 1 WHERE id = :hikeId")
+    suspend fun markCommonsPhotosAsked(hikeId: String): Int
+
     @Query("SELECT * FROM hike_original_route_chunks WHERE hike_id = :hikeId ORDER BY chunk_index ASC")
     suspend fun getOriginalRouteChunks(hikeId: String): List<HikeOriginalRouteChunkEntity>
 

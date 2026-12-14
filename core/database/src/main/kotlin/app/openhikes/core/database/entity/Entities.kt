@@ -34,7 +34,8 @@ data class HikeEntity(
     @ColumnInfo(name = "route_edit_json") val routeEditJson: String? = null,
     @ColumnInfo(name = "surface_meters_json") val surfaceMetersJson: String? = null,
     @ColumnInfo(name = "difficulty_meters_json") val difficultyMetersJson: String? = null,
-    @ColumnInfo(name = "imported_from_listing_id") val importedFromListingId: String? = null
+    @ColumnInfo(name = "imported_from_listing_id") val importedFromListingId: String? = null,
+    @ColumnInfo(name = "commons_photos_asked", defaultValue = "0") val commonsPhotosAsked: Boolean = false
 )
 
 @Entity(

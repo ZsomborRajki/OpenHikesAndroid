@@ -28,7 +28,8 @@ data class UserSettings(
     val hiddenPlaceSymbols: Set<TrailPlaceSymbol> = emptySet(),
     val hikeListSort: HikeListSort = HikeListSort.Default,
     val routeColoring: RouteColoring = RouteColoring.Default,
-    val walkShareLayout: WalkShareLayout = WalkShareLayout.Standard
+    val walkShareLayout: WalkShareLayout = WalkShareLayout.Standard,
+    val commonsPhotosEnabled: Boolean = DEFAULT_COMMONS_PHOTOS_ENABLED
 ) {
     val shownSearchPlaceSymbols: Set<TrailPlaceSymbol>
         get() = TrailPointQuery.searchableSymbols.toSet() - hiddenPlaceSymbols
@@ -51,5 +52,11 @@ data class UserSettings(
         const val DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA = true
         const val DEFAULT_JUNCTION_WARNINGS_ENABLED = false
         const val DEFAULT_SHOWS_PLACE_PINS = true
+
+        /**
+         * *Add Photos from Wikimedia Commons* is on until the hiker turns it off, as on iOS: see
+         * `HikeCommonsPhotos`.
+         */
+        const val DEFAULT_COMMONS_PHOTOS_ENABLED = true
     }
 }

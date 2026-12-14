@@ -100,6 +100,12 @@ data class HikeSummary(
 
 /**
  * Full portable hike aggregate including route points and trail waypoints.
+ *
+ * @property commonsPhotosAsked Whether Wikimedia Commons has answered for this hike's line: the
+ *   search a hike with no photos makes the first time its screen opens, which copies what it
+ *   finds into [photos]. Set only once Commons answered, with photos or with none, so an open
+ *   without signal asks again next time. Portable rather than device-local, so a restored
+ *   library never brings back photos the hiker deleted. See [HikeCommonsPhotos].
  */
 data class Hike(
     val id: HikeId,
@@ -123,7 +129,8 @@ data class Hike(
     val surfaceMetersByCategory: Map<String, Double> = emptyMap(),
     val difficultyMetersByGrade: Map<String, Double> = emptyMap(),
     val importedFromListingId: String? = null,
-    val routeEdit: RouteEdit? = null
+    val routeEdit: RouteEdit? = null,
+    val commonsPhotosAsked: Boolean = false
 ) {
     val displayTitle: String
         get() = customName?.takeIf { it.isNotEmpty() } ?: title

@@ -16,6 +16,7 @@ class UserSettingsTest {
         assertThat(defaults.keepScreenAwake).isFalse()
         assertThat(defaults.autoSaveTilesEnabled).isFalse()
         assertThat(defaults.savePhotosToLibrary).isFalse()
+        assertThat(defaults.commonsPhotosEnabled).isTrue()
         assertThat(defaults.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
     }
 

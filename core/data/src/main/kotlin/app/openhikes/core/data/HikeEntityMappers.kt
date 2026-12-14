@@ -77,7 +77,8 @@ internal fun HikeEntity.toDomain(
     surfaceMetersByCategory = decodeBreakdownMeters(surfaceMetersJson),
     difficultyMetersByGrade = decodeBreakdownMeters(difficultyMetersJson),
     importedFromListingId = importedFromListingId,
-    routeEdit = decodeRouteEdit(routeEditJson)
+    routeEdit = decodeRouteEdit(routeEditJson),
+    commonsPhotosAsked = commonsPhotosAsked
 )
 
 internal val RouteEditJsonFormat: Json = Json {
