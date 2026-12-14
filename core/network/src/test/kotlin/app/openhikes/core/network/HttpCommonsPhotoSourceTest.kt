@@ -1,6 +1,7 @@
 package app.openhikes.core.network
 
 import app.openhikes.core.model.CommonsRouteProgress
+import app.openhikes.core.model.CommonsRouteUnansweredException
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
@@ -106,9 +107,52 @@ class HttpCommonsPhotoSourceTest {
             RouteCoordinate(47.6740, 13.0190)
         )
 
-        val result = source.photosAlongRoute(route, stagingDir.absolutePath)
-        assertThat(result).isEmpty()
+        val result = runCatching { source.photosAlongRoute(route, stagingDir.absolutePath) }
+        // Not asked is not an answer of none, so a hike's first open asks again later.
+        assertThat(result.exceptionOrNull()).isInstanceOf(CommonsRouteUnansweredException::class.java)
         assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    @Test
+    fun answersNoneOnlyWhenEveryStretchWasAnsweredAndNothingPickedWentMissing() = runTest {
+        var geosearchBody = EMPTY_GEOSEARCH_JSON
+        var geosearchCode = 200
+        var thumbnailCode = 200
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val target = request.target
+                return when {
+                    target.contains("list=geosearch") ->
+                        MockResponse.Builder().code(geosearchCode).body(geosearchBody).build()
+                    target.contains("prop=imageinfo") ->
+                        MockResponse.Builder().code(200).body(IMAGEINFO_BOTH_VALID_JSON).build()
+                    target.contains("/thumb/") -> MockResponse.Builder().code(thumbnailCode).build()
+                    else -> MockResponse.Builder().code(404).build()
+                }
+            }
+        }
+        val source = createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val stagingDir = File(tempDir, "staging_answers").apply { mkdirs() }
+        val route = listOf(
+            RouteCoordinate(47.6680, 13.0250),
+            RouteCoordinate(47.6740, 13.0190),
+            RouteCoordinate(47.6810, 13.0120)
+        )
+
+        // Every stretch answered, with nothing there: an answer of none.
+        assertThat(source.photosAlongRoute(route, stagingDir.absolutePath)).isEmpty()
+
+        // A busy geosearch reached Commons and answered nothing.
+        geosearchCode = 503
+        val busy = runCatching { source.photosAlongRoute(route, stagingDir.absolutePath) }
+        assertThat(busy.exceptionOrNull()).isInstanceOf(CommonsRouteUnansweredException::class.java)
+
+        // A photo was picked and never arrived.
+        geosearchCode = 200
+        geosearchBody = GEOSEARCH_JSON
+        thumbnailCode = 500
+        val missing = runCatching { source.photosAlongRoute(route, stagingDir.absolutePath) }
+        assertThat(missing.exceptionOrNull()).isInstanceOf(CommonsRouteUnansweredException::class.java)
     }
 
     private fun createSource(
@@ -147,6 +191,8 @@ class HttpCommonsPhotoSourceTest {
     }
 
     private companion object {
+        val EMPTY_GEOSEARCH_JSON = """{ "query": { "geosearch": [] } }"""
+
         val GEOSEARCH_JSON = """
             {
               "query": {

@@ -11,6 +11,7 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoFile
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsRouteProgress
+import app.openhikes.core.model.CommonsRouteUnansweredException
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommonsTrailPhotos
 import app.openhikes.core.model.CommunitySearchArea
@@ -102,25 +103,34 @@ class HttpCommonsPhotoSource @Inject constructor(
         stagingDirectoryPath: String,
         onProgress: suspend (CommonsRouteProgress) -> Unit
     ): List<CommonsTrailPhoto> {
-        val planned = planRoutePhotos(route)
-        return if (planned.isEmpty()) {
+        val plan = planRoutePhotos(route)
+        val landed = if (plan.photos.isEmpty()) {
             emptyList()
         } else {
-            onProgress(CommonsRouteProgress.Picked(planned.size))
-            downloadOrdered(planned, File(stagingDirectoryPath), onProgress)
+            onProgress(CommonsRouteProgress.Picked(plan.photos.size))
+            downloadOrdered(plan.photos, File(stagingDirectoryPath), onProgress)
         }
+        // None is an answer only when everything asked about was answered and nothing picked
+        // failed to arrive: a hike's first open keeps an answer of none and never asks again.
+        if (landed.isEmpty() && (plan.photos.isNotEmpty() || !plan.isAnswered)) {
+            throw CommonsRouteUnansweredException()
+        }
+        return landed
     }
 
-    private suspend fun planRoutePhotos(route: List<RouteCoordinate>): List<CommonsTrailPhoto> {
-        val profile = route.takeIf { it.size >= 2 && canIssueNetworkRequest() }
+    private suspend fun planRoutePhotos(route: List<RouteCoordinate>): RoutePlan {
+        val profile = route.takeIf { it.size >= 2 }
             ?.let(RouteProfile::from)
             ?.takeIf { it.totalDistanceMeters > 0.0 }
-            ?: return emptyList()
-        val placed = collectRouteCandidates(route)
+            ?: return RoutePlan(photos = emptyList(), isAnswered = true)
+        if (!canIssueNetworkRequest()) return RoutePlan(photos = emptyList(), isAnswered = false)
+        val search = collectRouteCandidates(route)
+        val placed = search.candidates
             .takeIf { it.isNotEmpty() }
             ?.let { CommonsTrailPhotos.placed(it, profile) }
             .orEmpty()
-        val metadata = if (placed.isEmpty()) emptyMap() else resolveImageInfo(placed.map { it.pageId })
+        val described = if (placed.isEmpty()) DescribedFiles.NONE else resolveImageInfo(placed.map { it.pageId })
+        val metadata = described.files
         val qualified = placed.filter { it.pageId in metadata }
         val authors = metadata.mapNotNull { (id, file) -> file.credit.author?.let { id to it } }.toMap()
         val chosen = CommonsTrailPhotos.chosen(
@@ -129,7 +139,7 @@ class HttpCommonsPhotoSource @Inject constructor(
             limit = CommonsTrailPhotos.PHOTO_LIMIT,
             routeLengthMeters = profile.totalDistanceMeters
         )
-        return chosen.mapNotNull { spot ->
+        val photos = chosen.mapNotNull { spot ->
             metadata[spot.pageId]?.let { file ->
                 CommonsTrailPhoto(
                     id = CommonsTrailPhoto.idForPage(spot.pageId),
@@ -142,6 +152,7 @@ class HttpCommonsPhotoSource @Inject constructor(
                 )
             }
         }
+        return RoutePlan(photos = photos, isAnswered = search.everyStretchAnswered && described.isComplete)
     }
 
     override suspend fun photosInArea(
@@ -160,7 +171,7 @@ class HttpCommonsPhotoSource @Inject constructor(
             area = asked,
             limit = AREA_CANDIDATE_PREFILTER_LIMIT
         )
-        val metadata = if (preSpread.isEmpty()) emptyMap() else resolveImageInfo(preSpread.map { it.pageId })
+        val metadata = if (preSpread.isEmpty()) emptyMap() else resolveImageInfo(preSpread.map { it.pageId }).files
         val qualified = preSpread.filter { it.pageId in metadata }
         val authors = metadata.mapNotNull { (id, file) -> file.credit.author?.let { id to it } }.toMap()
         val chosen = CommonsAreaPhotos.chosen(
@@ -188,17 +199,25 @@ class HttpCommonsPhotoSource @Inject constructor(
         return downloadSingle(photo, File(stagingDirectoryPath))
     }
 
-    private suspend fun collectRouteCandidates(route: List<RouteCoordinate>): List<CommonsPhotoCandidate> {
+    private suspend fun collectRouteCandidates(route: List<RouteCoordinate>): RouteCandidates {
         val found = ArrayList<CommonsPhotoCandidate>()
         var consecutiveUnreachable = 0
+        // Whether Commons answered every stretch's geosearch, which decides whether finding
+        // nothing is an answer. Not whether it was reached: a busy, refused or garbled answer
+        // reached it and answered nothing.
+        var everyStretchAnswered = true
         for (area in CommonsTrailPhotos.areas(route)) {
             currentCoroutineContext().ensureActive()
-            if (!canIssueNetworkRequest() || consecutiveUnreachable >= UNREACHABLE_BREAKER_LIMIT) break
+            if (!canIssueNetworkRequest() || consecutiveUnreachable >= UNREACHABLE_BREAKER_LIMIT) {
+                everyStretchAnswered = false
+                break
+            }
             val search = fetchGeosearch(area)
             found.addAll(search.candidates)
+            if (!search.answered) everyStretchAnswered = false
             consecutiveUnreachable = if (search.reachedCommons) 0 else consecutiveUnreachable + 1
         }
-        return found
+        return RouteCandidates(found, everyStretchAnswered)
     }
 
     private suspend fun fetchGeosearch(area: CommunitySearchArea): GeosearchOutcome {
@@ -206,7 +225,7 @@ class HttpCommonsPhotoSource @Inject constructor(
         return gate.withApiPermit {
             withContext(ioDispatcher) {
                 if (!canIssueNetworkRequest()) {
-                    GeosearchOutcome(emptyList(), reachedCommons = false)
+                    GeosearchOutcome(emptyList(), reachedCommons = false, answered = false)
                 } else {
                     executeGeosearch(url)
                 }
@@ -221,27 +240,27 @@ class HttpCommonsPhotoSource @Inject constructor(
                 HTTP_OK -> decodeGeosearch(response.body.bytes())
                 RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
                     gate.recordRateLimit(response.header(RETRY_AFTER_HEADER))
-                    GeosearchOutcome(emptyList(), reachedCommons = true)
+                    GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
                 }
-                else -> GeosearchOutcome(emptyList(), reachedCommons = true)
+                else -> GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
             }
         }
     } catch (_: IOException) {
-        GeosearchOutcome(emptyList(), reachedCommons = false)
+        GeosearchOutcome(emptyList(), reachedCommons = false, answered = false)
     }
 
     private fun decodeGeosearch(bytes: ByteArray): GeosearchOutcome = try {
-        GeosearchOutcome(CommonsPhotoQuery.decodeGeosearchCandidates(bytes), reachedCommons = true)
+        GeosearchOutcome(CommonsPhotoQuery.decodeGeosearchCandidates(bytes), reachedCommons = true, answered = true)
     } catch (apiError: CommonsApiException) {
         if (apiError.isBusy) gate.recordRateLimit()
-        GeosearchOutcome(emptyList(), reachedCommons = true)
+        GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
     } catch (_: IllegalArgumentException) {
-        GeosearchOutcome(emptyList(), reachedCommons = true)
+        GeosearchOutcome(emptyList(), reachedCommons = true, answered = false)
     }
 
-    private suspend fun resolveImageInfo(pageIds: List<Int>): Map<Int, CommonsPhotoFile> {
+    private suspend fun resolveImageInfo(pageIds: List<Int>): DescribedFiles {
         val unique = pageIds.filter { it > 0 }.distinct()
-        if (unique.isEmpty()) return emptyMap()
+        if (unique.isEmpty()) return DescribedFiles.NONE
         val cached = withContext(ioDispatcher) { readMetaCache(unique) }
         val resolved = LinkedHashMap<Int, CommonsPhotoFile>()
         val missing = ArrayList<Int>()
@@ -252,17 +271,24 @@ class HttpCommonsPhotoSource @Inject constructor(
                 null -> missing.add(id)
             }
         }
+        // Whether every page has an answer, kept or fresh: a page answered with a thumbnail error,
+        // or one the answer was silent about, has none.
+        var isComplete = true
         for (batch in missing.chunked(CommonsPhotoQuery.IMAGEINFO_BATCH_LIMIT)) {
             currentCoroutineContext().ensureActive()
-            if (!canIssueNetworkRequest()) break
+            if (!canIssueNetworkRequest()) {
+                isComplete = false
+                break
+            }
             val fetched = fetchImageInfoBatch(batch)
             if (fetched != null) {
                 val byId = fetched.files.associateBy { it.pageId }
                 resolved.putAll(byId)
                 withContext(ioDispatcher) { writeMetaCache(fetched, byId) }
             }
+            if (fetched == null || !fetched.answeredPageIds.containsAll(batch)) isComplete = false
         }
-        return resolved
+        return DescribedFiles(resolved, isComplete)
     }
 
     private suspend fun fetchImageInfoBatch(pageIds: List<Int>): CommonsImageInfoResult? {
@@ -444,7 +470,22 @@ class HttpCommonsPhotoSource @Inject constructor(
     private fun canIssueNetworkRequest(): Boolean =
         tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed && !gate.isCoolingDown()
 
-    private data class GeosearchOutcome(val candidates: List<CommonsPhotoCandidate>, val reachedCommons: Boolean)
+    private data class GeosearchOutcome(
+        val candidates: List<CommonsPhotoCandidate>,
+        val reachedCommons: Boolean,
+        val answered: Boolean
+    )
+
+    private class RouteCandidates(val candidates: List<CommonsPhotoCandidate>, val everyStretchAnswered: Boolean)
+
+    private class DescribedFiles(val files: Map<Int, CommonsPhotoFile>, val isComplete: Boolean) {
+        companion object {
+            val NONE = DescribedFiles(emptyMap(), isComplete = true)
+        }
+    }
+
+    /** The photos picked along a route, and whether Commons answered about all of it. */
+    private class RoutePlan(val photos: List<CommonsTrailPhoto>, val isAnswered: Boolean)
 
     private sealed interface CachedMetaEntry {
         data class Valid(val file: CommonsPhotoFile) : CachedMetaEntry

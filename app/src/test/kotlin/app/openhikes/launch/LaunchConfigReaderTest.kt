@@ -171,6 +171,22 @@ class LaunchConfigReaderTest {
     }
 
     @Test
+    fun seedsHikeCommonsPhotosOnlyWhenAskedForInAUiTest() {
+        val asked = LaunchConfigReader.fromArguments(
+            mapOf(
+                LaunchConfigReader.EXTRA_UI_TESTING to "true",
+                LaunchConfigReader.EXTRA_HIKE_COMMONS to "true"
+            )
+        )
+        val quiet = LaunchConfigReader.fromArguments(mapOf(LaunchConfigReader.EXTRA_UI_TESTING to "true"))
+        val shipping = LaunchConfigReader.fromArguments(mapOf(LaunchConfigReader.EXTRA_HIKE_COMMONS to "true"))
+
+        assertThat(asked.seedsHikeCommonsPhotos).isTrue()
+        assertThat(quiet.seedsHikeCommonsPhotos).isFalse()
+        assertThat(shipping.seedsHikeCommonsPhotos).isFalse()
+    }
+
+    @Test
     fun parsesWeatherScenarioOverrideAndRejectsPathTraversal() {
         val valid = LaunchConfigReader.fromArguments(
             mapOf(

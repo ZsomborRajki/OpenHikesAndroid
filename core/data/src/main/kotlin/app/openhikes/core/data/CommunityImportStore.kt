@@ -2,13 +2,11 @@ package app.openhikes.core.data
 
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
-import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.entity.HikeEntity
-import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
 import app.openhikes.core.model.CommonsPhotoCredit
@@ -27,7 +25,6 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
-import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
@@ -37,7 +34,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 
 /**
  * Main-safe persistence coordinator importing a curated community trail and its staged Wikimedia
@@ -254,12 +250,7 @@ internal class CommunityImportStore(
         return written && insertStagedPhotoEntity(hikeId, listingId, photo, photoId, payload.extension)
     }
 
-    private fun readStagedPhoto(localPath: String?): StagedPhotoPayload? {
-        val file = localPath?.let(::File)?.takeIf { it.isFile }
-        val bytes = file?.let { runCatching { it.readBytes() }.getOrNull() }
-        val extension = bytes?.let(ImageDataFormat::detectExtension)
-        return if (bytes != null && extension != null) StagedPhotoPayload(bytes, extension) else null
-    }
+    private fun readStagedPhoto(localPath: String?): StagedPhotoPayload? = CommonsPhotoCopy.readStaged(localPath)
 
     private suspend fun insertStagedPhotoEntity(
         hikeId: HikeId,
@@ -268,22 +259,7 @@ internal class CommunityImportStore(
         photoId: String,
         extension: String
     ): Boolean {
-        val entity = HikePhotoEntity(
-            id = photoId,
-            hikeId = hikeId.value,
-            capturedAtEpochMillis = photo.capturedAtEpochMillis.takeIf { it > 0L } ?: clock.nowEpochMillis(),
-            pathExtension = extension,
-            latitude = photo.coordinate.latitude,
-            longitude = photo.coordinate.longitude,
-            assetLocalIdentifier = null,
-            matchEvidenceId = null,
-            importedFromListingId = listingId,
-            importedAuthorName = photo.credit.author,
-            sentToCommunityAtEpochMillis = null,
-            isPlaceOnly = false,
-            placeId = null,
-            licenseJson = Json.encodeToString(photo.toHikePhotoLicense())
-        )
+        val entity = CommonsPhotoCopy.entity(photo, photoId, hikeId, extension, listingId, clock.nowEpochMillis())
         // The photo is attached only while it is still owed: one settled or removed meanwhile is not
         // attached again, and only an attach this call made is counted.
         val attached = runCatching {
@@ -332,8 +308,6 @@ internal class CommunityImportStore(
             withContext(NonCancellable) { stagingManager.deleteDirectory(directory) }
         }
     }
-
-    private class StagedPhotoPayload(val bytes: ByteArray, val extension: String)
 
     private data class PreparedCommunityImport(
         val entity: HikeEntity,

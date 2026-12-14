@@ -55,6 +55,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(settings.offlineCountriesExtraDetail).isTrue()
         assertThat(settings.offlineCountriesElevationData).isTrue()
         assertThat(settings.walkShareLayout).isEqualTo(WalkShareLayout.Standard)
+        assertThat(settings.commonsPhotosEnabled).isTrue()
     }
 
     @Test
@@ -77,6 +78,7 @@ class OpenHikesPreferencesDataSourceTest {
         firstSource.setRouteColoring(RouteColoring.DIFFICULTY)
         firstSource.setOfflineCountriesExtraDetail(false)
         firstSource.setOfflineCountriesElevationData(false)
+        firstSource.setCommonsPhotosEnabled(false)
         val customLayout = WalkShareLayout.Standard.copy(
             stats = WalkShareWidgetPlacement(center = WalkSharePoint(0.25, 0.75), scale = 1.3),
             routeStyle = WalkShareBoxStyle.CARD,
@@ -97,6 +99,7 @@ class OpenHikesPreferencesDataSourceTest {
         assertThat(reloaded.keepScreenAwake).isTrue()
         assertThat(reloaded.autoSaveTilesEnabled).isTrue()
         assertThat(reloaded.savePhotosToLibrary).isTrue()
+        assertThat(reloaded.commonsPhotosEnabled).isFalse()
         assertThat(reloaded.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
         assertThat(reloaded.mapStyleId).isEqualTo("custom-topo")
         assertThat(reloaded.hikeListSort).isEqualTo(HikeListSort.HILLIEST)

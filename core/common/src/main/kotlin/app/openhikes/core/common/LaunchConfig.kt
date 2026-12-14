@@ -33,6 +33,7 @@ data class LaunchConfig(
     val seedNearbyTrails: Boolean = false,
     val elevationScenarioName: String? = null,
     val communityScenarioName: String? = null,
+    val seedsHikeCommonsPhotos: Boolean = false,
     val weatherScenarioName: String? = null,
     val mapSearchScenarioName: String? = null,
     val showsTips: Boolean = false

@@ -84,6 +84,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(savesHikesToHealthConnect = enabled) }
     }
 
+    override suspend fun setCommonsPhotosEnabled(enabled: Boolean) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(commonsPhotosEnabled = enabled) }
+    }
+
     override suspend fun setMapStyleId(styleId: String) {
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(mapStyleId = styleId) }

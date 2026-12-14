@@ -276,6 +276,8 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) = Unit
     override suspend fun setSavePhotosToLibrary(enabled: Boolean) = Unit
     override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) = Unit
+
+    override suspend fun setCommonsPhotosEnabled(enabled: Boolean) = Unit
     override suspend fun setMapStyleId(styleId: String) = Unit
     override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = Unit
     override suspend fun setOfflineCountriesElevationData(enabled: Boolean) = Unit

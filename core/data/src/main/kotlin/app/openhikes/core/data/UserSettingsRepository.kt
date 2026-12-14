@@ -33,6 +33,8 @@ interface UserSettingsRepository {
 
     suspend fun setSavesHikesToHealthConnect(enabled: Boolean)
 
+    suspend fun setCommonsPhotosEnabled(enabled: Boolean)
+
     suspend fun setMapStyleId(styleId: String)
 
     suspend fun setOfflineCountriesExtraDetail(enabled: Boolean)

@@ -33,6 +33,7 @@ object LaunchConfigReader {
     const val EXTRA_SEED_NEARBY_TRAILS = "ui_test_seed_nearby_trails"
     const val EXTRA_ELEVATION = "ui_test_elevation"
     const val EXTRA_COMMUNITY = "ui_test_community"
+    const val EXTRA_HIKE_COMMONS = "ui_test_hike_commons"
     const val EXTRA_WEATHER = "ui_test_weather"
     const val EXTRA_MAP_SEARCH = "ui_test_map_search"
     const val EXTRA_TIPS = "ui_test_tips"
@@ -79,6 +80,7 @@ object LaunchConfigReader {
             seedNearbyTrails = arguments.boolFlag(EXTRA_SEED_NEARBY_TRAILS),
             elevationScenarioName = sanitizeFixtureName(arguments[EXTRA_ELEVATION]),
             communityScenarioName = sanitizeFixtureName(arguments[EXTRA_COMMUNITY]),
+            seedsHikeCommonsPhotos = arguments.boolFlag(EXTRA_HIKE_COMMONS),
             weatherScenarioName = sanitizeFixtureName(arguments[EXTRA_WEATHER]),
             mapSearchScenarioName = sanitizeFixtureName(arguments[EXTRA_MAP_SEARCH]),
             showsTips = arguments.boolFlag(EXTRA_TIPS)
@@ -106,6 +108,7 @@ object LaunchConfigReader {
         disableAutomaticRecovery = base.disableAutomaticRecovery || override.disableAutomaticRecovery,
         omitSeededPhotoFiles = base.omitSeededPhotoFiles || override.omitSeededPhotoFiles,
         seedNearbyTrails = base.seedNearbyTrails || override.seedNearbyTrails,
+        seedsHikeCommonsPhotos = base.seedsHikeCommonsPhotos || override.seedsHikeCommonsPhotos,
         showsTips = base.showsTips || override.showsTips
     )
 

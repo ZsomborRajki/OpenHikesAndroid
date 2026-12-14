@@ -1,0 +1,242 @@
+package app.openhikes.core.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.database.OpenHikesDatabase
+import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.database.entity.HikeEntity
+import app.openhikes.core.database.entity.HikeRouteChunkEntity
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeCommonsPhotos
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.FakeCommonsPhotoSource
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class HikeCommonsPhotoSearchTest {
+    private lateinit var database: OpenHikesDatabase
+    private lateinit var photosDir: File
+    private lateinit var downloadsDir: File
+    private lateinit var photoStore: HikePhotoStore
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val hikeId = HikeId("drawn-trail")
+    private val line = CommunityTestFixtures.almbachklammTrail().route
+    private val source = FakeCommonsPhotoSource()
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        downloadsDir = File(context.cacheDir, "commons_downloads_${UUID.randomUUID()}").apply { mkdirs() }
+        val staged = File(downloadsDir, "gorge.jpg").apply { writeBytes(SeededPhotoGenerator.generateJpeg(1)) }
+        source.trailPhotos = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = staged.absolutePath)
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+        if (::photosDir.isInitialized) photosDir.deleteRecursively()
+        downloadsDir.deleteRecursively()
+    }
+
+    @Test
+    fun copiesEachPhotoWithItsCreditAsItLandsAndAsksOnlyOnce() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        source.reportsLandings = true
+
+        assertThat(search.search(hikeId, line, keeps = { true })).isTrue()
+
+        val hike = loadHike()
+        assertThat(hike.photos.map { it.importedAuthorName }).containsExactly("Clara Berg", "Lukas Weber")
+        assertThat(hike.photos.map { it.license?.name }).containsExactly("CC BY-SA 4.0", "CC BY 4.0")
+        // Licensed copies are never the hiker's own, so nothing publishes them.
+        assertThat(hike.photos.none { it.isOwn }).isTrue()
+        assertThat(hike.photos.all { it.importedFromListingId == null }).isTrue()
+        assertThat(hike.photos.all { photoStore.hasOriginalFile(it) }).isTrue()
+        assertThat(hike.commonsPhotosAsked).isTrue()
+        assertThat(HikeCommonsPhotos.isOwed(hike)).isFalse()
+        // Each download directory goes with its question.
+        val staging = File(context.cacheDir, CommunityStagingManager.STAGING_DIR_NAME)
+        assertThat(staging.listFiles().orEmpty().filter { it.name.startsWith("hike_") }).isEmpty()
+    }
+
+    @Test
+    fun anOfflineOpenIsNotAnAnswerSoTheNextOpenAsksAgain() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        source.answersRoutes = false
+
+        assertThat(search.search(hikeId, line, keeps = { true })).isFalse()
+        assertThat(loadHike().photos).isEmpty()
+        assertThat(HikeCommonsPhotos.isOwed(loadHike())).isTrue()
+
+        source.answersRoutes = true
+        assertThat(search.search(hikeId, line, keeps = { true })).isTrue()
+        assertThat(loadHike().photos).hasSize(2)
+        assertThat(HikeCommonsPhotos.isOwed(loadHike())).isFalse()
+    }
+
+    @Test
+    fun anAnswerOfNoneIsKept() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        source.trailPhotos = emptyList()
+
+        assertThat(search.search(hikeId, line, keeps = { true })).isTrue()
+
+        assertThat(loadHike().photos).isEmpty()
+        assertThat(loadHike().commonsPhotosAsked).isTrue()
+    }
+
+    @Test
+    fun keepsNothingOnceTheSwitchIsOff() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        var isOn = true
+        source.reportsLandings = true
+        source.afterLanding = { isOn = false }
+
+        search.search(hikeId, line, keeps = { isOn })
+
+        // The first photo landed before the switch went off; nothing after it is kept.
+        assertThat(loadHike().photos.map { it.importedAuthorName }).containsExactly("Clara Berg")
+
+        insertHike(line, id = HikeId("second"))
+        search.search(HikeId("second"), line, keeps = { false })
+        val untouched = loadHike(HikeId("second"))
+        assertThat(untouched.photos).isEmpty()
+        assertThat(HikeCommonsPhotos.isOwed(untouched)).isTrue()
+    }
+
+    @Test
+    fun aPhotoDeletedWhileTheRestLandStaysDeleted() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        source.reportsLandings = true
+        val dao = database.hikePhotoDao()
+        source.afterLanding = { landed ->
+            if (landed.pageId == source.trailPhotos.first().pageId) {
+                dao.getByHikeId(hikeId.value).forEach { dao.deleteById(hikeId.value, it.id) }
+            }
+        }
+
+        search.search(hikeId, line, keeps = { true })
+
+        // The final answer reports the deleted photo again, and it is not copied back.
+        val hike = loadHike()
+        assertThat(hike.photos.map { it.importedAuthorName }).containsExactly("Lukas Weber")
+
+        // Deleting the rest leaves a hike with no photos that is not asked again.
+        dao.getByHikeId(hikeId.value).forEach { dao.deleteById(hikeId.value, it.id) }
+        assertThat(loadHike().photos).isEmpty()
+        assertThat(HikeCommonsPhotos.isOwed(loadHike())).isFalse()
+    }
+
+    @Test
+    fun anAnswerAboutALineTheHikeNoLongerHasIsNotKept() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        val editedAway = line.dropLast(1)
+
+        search.search(hikeId, editedAway, keeps = { true })
+        assertThat(loadHike().photos).isEmpty()
+
+        source.trailPhotos = emptyList()
+        search.search(hikeId, editedAway, keeps = { true })
+        assertThat(HikeCommonsPhotos.isOwed(loadHike())).isTrue()
+    }
+
+    @Test
+    fun asksWikimediaFromAnAutomatedTestOnlyWhenItOptsIntoSeededPhotos() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        fun availability(config: LaunchConfig) = createSearch(dispatcher, config).isAvailable
+
+        assertThat(availability(LaunchConfig.Production)).isTrue()
+        assertThat(availability(LaunchConfig(isUiTesting = true))).isFalse()
+        assertThat(availability(LaunchConfig(isUiTesting = true, seedsHikeCommonsPhotos = true))).isTrue()
+    }
+
+    private fun TestScope.createSearch(): HikeCommonsPhotoSearch =
+        createSearch(UnconfinedTestDispatcher(testScheduler), LaunchConfig.Production)
+
+    private fun createSearch(dispatcher: CoroutineDispatcher, config: LaunchConfig): HikeCommonsPhotoSearch {
+        val (dir, store) = createTestPhotoStore(dispatcher, context)
+        if (::photosDir.isInitialized) photosDir.deleteRecursively()
+        photosDir = dir
+        photoStore = store
+        val clock = TestClock()
+        return DefaultHikeCommonsPhotoSearch(
+            source = source,
+            store = HikeCommonsPhotoStore(
+                database = database,
+                hikeDao = database.hikeDao(),
+                hikePhotoDao = database.hikePhotoDao(),
+                photoStore = store,
+                clock = clock,
+                ioDispatcher = dispatcher
+            ),
+            stagingManager = CommunityStagingManager(context, clock, dispatcher),
+            launchConfigHolder = LaunchConfigHolder(config),
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher
+        )
+    }
+
+    private suspend fun insertHike(route: List<RouteCoordinate>, id: HikeId = hikeId) {
+        val entity = HikeEntity(
+            id = id.value,
+            title = "Drawn Trail",
+            customName = null,
+            distanceMeters = 1_800.0,
+            durationSeconds = null,
+            dateEpochMillis = 0L,
+            tintHex = "#2E7D32",
+            routeWidthDp = 3.0,
+            routeLinePatternId = "solid",
+            routeBorderHex = "",
+            isRecording = false,
+            autoFollowEnabled = true,
+            trackDescription = null,
+            author = null,
+            keywords = null,
+            routePointCount = route.size
+        )
+        val chunks = RouteBlobCodec.encodeChunked(route).mapIndexed { index, blob ->
+            HikeRouteChunkEntity(hikeId = id.value, chunkIndex = index, chunkBlob = blob)
+        }
+        database.hikeDao().insertHikeWithRoute(entity, chunks)
+    }
+
+    private suspend fun loadHike(id: HikeId = hikeId): Hike {
+        val dao = database.hikeDao()
+        val entity = requireNotNull(dao.getHikeById(id.value))
+        return entity.toDomain(
+            routeChunks = dao.getRouteChunks(id.value),
+            trailPoints = emptyList(),
+            photos = database.hikePhotoDao().getByHikeId(id.value)
+        )
+    }
+}

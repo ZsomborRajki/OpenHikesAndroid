@@ -3,6 +3,8 @@ package app.openhikes.core.testing
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsPhotoSource
+import app.openhikes.core.model.CommonsRouteProgress
+import app.openhikes.core.model.CommonsRouteUnansweredException
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunitySearchArea
 import app.openhikes.core.model.CuratedTrail
@@ -86,12 +88,38 @@ class FakeCommonsPhotoSource(
     val trailRequests = mutableListOf<List<RouteCoordinate>>()
     val areaRequests = mutableListOf<CommunitySearchArea>()
 
+    /** `false` answers a route as Commons does offline or under Data Saver: not at all. */
+    var answersRoutes: Boolean = true
+
+    /** Whether a route's photos are reported one by one as they land, as the live source does. */
+    var reportsLandings: Boolean = false
+
+    /** Runs after each landing is reported, so a test can act while the rest are still landing. */
+    var afterLanding: suspend (CommonsTrailPhoto) -> Unit = {}
+
     override suspend fun photosAlongRoute(
         route: List<RouteCoordinate>,
         stagingDirectoryPath: String
     ): List<CommonsTrailPhoto> {
         trailRequests.add(route)
+        if (!answersRoutes) throw CommonsRouteUnansweredException()
         return trailPhotos
+    }
+
+    override suspend fun photosAlongRoute(
+        route: List<RouteCoordinate>,
+        stagingDirectoryPath: String,
+        onProgress: suspend (CommonsRouteProgress) -> Unit
+    ): List<CommonsTrailPhoto> {
+        val photos = photosAlongRoute(route, stagingDirectoryPath)
+        if (reportsLandings && photos.isNotEmpty()) {
+            onProgress(CommonsRouteProgress.Picked(photos.size))
+            for (photo in photos) {
+                onProgress(CommonsRouteProgress.Landed(photo))
+                afterLanding(photo)
+            }
+        }
+        return photos
     }
 
     override suspend fun photosInArea(

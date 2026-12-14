@@ -509,7 +509,7 @@ internal class LaunchAwareCommonsPhotoSource @Inject constructor(
     ): List<CommonsTrailPhoto> {
         val config = launchConfigHolder.current.value
         return when {
-            config.communityScenarioName == CommunityScenarios.COMMONS ->
+            config.communityScenarioName == CommunityScenarios.COMMONS || config.seedsHikeCommonsPhotos ->
                 seedRoutePhotos(route, File(stagingDirectoryPath), onProgress)
             config.isUiTesting || config.communityScenarioName != null -> emptyList()
             else -> httpSource.photosAlongRoute(route, stagingDirectoryPath, onProgress)

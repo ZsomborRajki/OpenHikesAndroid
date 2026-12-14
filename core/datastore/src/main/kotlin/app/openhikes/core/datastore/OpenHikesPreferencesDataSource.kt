@@ -88,6 +88,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setCommonsPhotosEnabled(enabled: Boolean) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { commonsPhotosEnabled = enabled }
+        }
+    }
+
     suspend fun setMapStyleId(styleId: String) {
         userPreferences.updateData { prefs ->
             prefs.copy { mapStyleId = styleId }
@@ -211,6 +217,11 @@ private fun UserPreferences.toUserSettings(): UserSettings {
             .toSet(),
         hikeListSort = HikeListSort.fromStoredId(hikeListSort),
         routeColoring = RouteColoring.fromStoredId(routeColoring),
-        walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson)
+        walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson),
+        commonsPhotosEnabled = if (hasCommonsPhotosEnabled()) {
+            commonsPhotosEnabled
+        } else {
+            UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED
+        }
     )
 }
