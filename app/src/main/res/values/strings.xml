@@ -92,6 +92,8 @@
     <string name="trail_widget_config_selected_summary">Follows whichever hike is open in OpenHikes</string>
     <string name="trail_widget_config_pin_heading">Pin a Specific Hike</string>
     <string name="trail_widget_config_selected_badge">Selected</string>
+    <string name="trail_widget_config_save_error">Couldn’t save this choice, so the widget didn’t change. Try again.</string>
+    <string name="trail_widget_config_try_again">Try Again</string>
     <string name="qs_tile_start_hike">Start Hike</string>
     <string name="qs_tile_stop_hike">Stop Hike</string>
     <string name="qs_tile_finishing">Finishing…</string>

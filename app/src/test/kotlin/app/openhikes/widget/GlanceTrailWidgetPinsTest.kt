@@ -1,0 +1,48 @@
+package app.openhikes.widget
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.ComponentName
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.model.HikeId
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class GlanceTrailWidgetPinsTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val pins = GlanceTrailWidgetPins(context)
+
+    @Test
+    fun aWidgetTheLauncherDoesNotKnowReportsFailureInsteadOfAPin() = runTest {
+        assertThat(pins.loadPinnedHikeId(UNKNOWN_WIDGET_ID).isFailure).isTrue()
+        assertThat(pins.savePinnedHikeId(UNKNOWN_WIDGET_ID, HikeId("lake-loop")).isFailure).isTrue()
+        assertThat(pins.redraw(UNKNOWN_WIDGET_ID).isFailure).isTrue()
+    }
+
+    @Test
+    fun aPinRoundTripsThroughGlanceStateAndClearsWhenFollowingTheSelectedTrail() = runTest {
+        val providerInfo = AppWidgetProviderInfo().apply {
+            provider = ComponentName(context, TrailGlanceWidgetReceiver::class.java)
+        }
+        shadowOf(AppWidgetManager.getInstance(context)).addBoundWidget(PLACED_WIDGET_ID, providerInfo)
+
+        assertThat(pins.savePinnedHikeId(PLACED_WIDGET_ID, HikeId("lake-loop")).isSuccess).isTrue()
+        assertThat(pins.loadPinnedHikeId(PLACED_WIDGET_ID).getOrThrow()).isEqualTo(HikeId("lake-loop"))
+
+        assertThat(pins.savePinnedHikeId(PLACED_WIDGET_ID, hikeId = null).isSuccess).isTrue()
+        assertThat(pins.loadPinnedHikeId(PLACED_WIDGET_ID).getOrThrow()).isNull()
+    }
+
+    private companion object {
+        const val UNKNOWN_WIDGET_ID = 4242
+        const val PLACED_WIDGET_ID = 7
+    }
+}

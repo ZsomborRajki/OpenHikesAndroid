@@ -27,6 +27,7 @@ interface WidgetSnapshotStore {
     /**
      * Monotonic in-process revision bumped after every snapshot write, clear, or prune so active
      * Jetpack Glance sessions immediately reload updated snapshots without waiting for a new session.
+     * A write that fails on disk leaves it unchanged.
      */
     val snapshotVersion: StateFlow<Long>
 
@@ -49,7 +50,12 @@ interface WidgetSnapshotStore {
 
     suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot?
 
-    suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot)
+    /**
+     * Writes the snapshot that widgets pinned to [SharedTrailSnapshot.hikeId] draw. A failure keeps
+     * any earlier snapshot, so widget setup can keep the previous pin and let the hiker try again.
+     * Background refreshes may ignore the result: the next change writes the snapshot again.
+     */
+    suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit>
 
     suspend fun removePinnedTrail(hikeId: HikeId)
 
@@ -105,10 +111,11 @@ internal class FileWidgetSnapshotStore(
         }
     }
 
-    override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = withContext(ioDispatcher) {
-        ioMutex.withLock {
-            writeAtomic(selectedTrailFile, WidgetSnapshotCodec.encodeTrail(snapshot))
-            bumpVersion()
+    override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) {
+        withContext(ioDispatcher) {
+            ioMutex.withLock {
+                writeAtomic(selectedTrailFile, WidgetSnapshotCodec.encodeTrail(snapshot))
+            }
         }
     }
 
@@ -137,10 +144,9 @@ internal class FileWidgetSnapshotStore(
         }
     }
 
-    override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) = withContext(ioDispatcher) {
+    override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit> = withContext(ioDispatcher) {
         ioMutex.withLock {
             writeAtomic(pinnedFileFor(snapshot.hikeId), WidgetSnapshotCodec.encodeTrail(snapshot))
-            bumpVersion()
         }
     }
 
@@ -201,10 +207,11 @@ internal class FileWidgetSnapshotStore(
         }
     }
 
-    override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) = withContext(ioDispatcher) {
-        ioMutex.withLock {
-            writeAtomic(recordingFile, WidgetSnapshotCodec.encodeRecording(snapshot))
-            bumpVersion()
+    override suspend fun saveRecording(snapshot: SharedRecordingSnapshot) {
+        withContext(ioDispatcher) {
+            ioMutex.withLock {
+                writeAtomic(recordingFile, WidgetSnapshotCodec.encodeRecording(snapshot))
+            }
         }
     }
 
@@ -225,10 +232,11 @@ internal class FileWidgetSnapshotStore(
         }
     }
 
-    override suspend fun saveWeather(reading: SharedWeatherReading) = withContext(ioDispatcher) {
-        ioMutex.withLock {
-            writeAtomic(weatherFile, WidgetSnapshotCodec.encodeWeather(reading))
-            bumpVersion()
+    override suspend fun saveWeather(reading: SharedWeatherReading) {
+        withContext(ioDispatcher) {
+            ioMutex.withLock {
+                writeAtomic(weatherFile, WidgetSnapshotCodec.encodeWeather(reading))
+            }
         }
     }
 
@@ -251,17 +259,22 @@ internal class FileWidgetSnapshotStore(
         null
     }
 
-    private fun writeAtomic(target: File, content: String) {
-        runCatching {
+    /**
+     * Replaces [target] through a temp file and bumps [snapshotVersion] only once the new content is
+     * in place. It never falls back to writing [target] directly: a half-written snapshot decodes to
+     * nothing, so keeping the previous file whole is better than a partial one.
+     */
+    private fun writeAtomic(target: File, content: String): Result<Unit> {
+        val tempFile = File(target.parentFile, "${target.name}.tmp")
+        return try {
             target.parentFile?.mkdirs()
-            val tempFile = File(target.parentFile, "${target.name}.tmp")
             tempFile.writeText(content, Charsets.UTF_8)
-            if (!tempFile.renameTo(target)) {
-                target.writeText(content, Charsets.UTF_8)
-                tempFile.delete()
-            }
-        }.onFailure { error ->
-            if (error !is IOException) throw error
+            if (!tempFile.renameTo(target)) throw IOException("Could not replace ${target.name}")
+            bumpVersion()
+            Result.success(Unit)
+        } catch (error: IOException) {
+            tempFile.delete()
+            Result.failure(error)
         }
     }
 

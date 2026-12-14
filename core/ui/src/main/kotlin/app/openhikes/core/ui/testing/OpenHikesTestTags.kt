@@ -452,6 +452,8 @@ object OpenHikesTestTags {
     const val WEATHER_LEGAL_LINK = "weather-legal-link"
     const val WIDGET_CONFIG_SCREEN = "widget-config-screen"
     const val WIDGET_CONFIG_SELECTED_TRAIL = "widget-config-selected-trail"
+    const val WIDGET_CONFIG_SAVE_ERROR = "widget-config-save-error"
+    const val WIDGET_CONFIG_TRY_AGAIN = "widget-config-try-again"
 
     fun communityPhotoTile(index: Int): String = "community-photo-$index"
 

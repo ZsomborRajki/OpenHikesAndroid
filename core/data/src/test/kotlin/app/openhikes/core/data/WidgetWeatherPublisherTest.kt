@@ -148,7 +148,7 @@ class WidgetWeatherPublisherTest {
         override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = Unit
         override suspend fun clearSelectedTrail() = Unit
         override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = null
-        override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) = Unit
+        override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit> = Result.success(Unit)
         override suspend fun removePinnedTrail(hikeId: HikeId) = Unit
         override suspend fun listPinnedHikeIds(): Set<HikeId> = emptySet()
         override suspend fun prunePinnedTrails(validHikeIds: Set<HikeId>) = Unit

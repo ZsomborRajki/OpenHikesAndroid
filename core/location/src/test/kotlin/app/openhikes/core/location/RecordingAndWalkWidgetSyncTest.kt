@@ -222,8 +222,9 @@ class RecordingAndWalkWidgetSyncTest {
             selected = null
         }
         override suspend fun loadPinnedTrail(hikeId: HikeId): SharedTrailSnapshot? = pinned[hikeId]
-        override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) {
+        override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit> {
             pinned[snapshot.hikeId] = snapshot
+            return Result.success(Unit)
         }
         override suspend fun removePinnedTrail(hikeId: HikeId) {
             pinned.remove(hikeId)

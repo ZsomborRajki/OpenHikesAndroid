@@ -7,6 +7,7 @@ import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -93,6 +94,46 @@ class FileWidgetSnapshotStoreTest {
 
         store.clearWeather()
         assertThat(store.loadWeather()).isNull()
+    }
+
+    @Test
+    fun failedPinnedWriteKeepsEarlierSnapshotAndVersionUntilRetrySucceeds() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = FileWidgetSnapshotStore(rootDir = tempDir, ioDispatcher = dispatcher)
+        val original = trailSnapshot(HikeId("hike-1"), "Original Title")
+        val updated = original.copy(title = "Updated Title")
+        assertThat(store.savePinnedTrail(original).isSuccess).isTrue()
+        val versionBeforeFailure = store.snapshotVersion.value
+        // A directory where the write’s temp file belongs makes the next write fail on disk.
+        val pinnedFile = checkNotNull(File(tempDir, "pinned").listFiles()).single()
+        val blocker = File(pinnedFile.parentFile, "${pinnedFile.name}.tmp")
+        assertThat(blocker.mkdirs() && File(blocker, "child").createNewFile()).isTrue()
+
+        val failed = store.savePinnedTrail(updated)
+
+        assertThat(failed.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(store.snapshotVersion.value).isEqualTo(versionBeforeFailure)
+        assertThat(store.loadPinnedTrail(original.hikeId)).isEqualTo(original)
+
+        assertThat(blocker.deleteRecursively()).isTrue()
+        assertThat(store.savePinnedTrail(updated).isSuccess).isTrue()
+        assertThat(store.snapshotVersion.value).isEqualTo(versionBeforeFailure + 1)
+        assertThat(store.loadPinnedTrail(original.hikeId)).isEqualTo(updated)
+    }
+
+    @Test
+    fun failedFirstPinnedWriteLeavesNoSnapshotAndKeepsVersion() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val store = FileWidgetSnapshotStore(rootDir = tempDir, ioDispatcher = dispatcher)
+        // A plain file where the pinned directory belongs means no pinned snapshot can be written.
+        assertThat(File(tempDir, "pinned").createNewFile()).isTrue()
+        val snapshot = trailSnapshot(HikeId("hike-1"), "Pinned Trail")
+
+        val failed = store.savePinnedTrail(snapshot)
+
+        assertThat(failed.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(store.snapshotVersion.value).isEqualTo(0L)
+        assertThat(store.loadPinnedTrail(snapshot.hikeId)).isNull()
     }
 
     private fun trailSnapshot(id: HikeId, title: String) = SharedTrailSnapshot(

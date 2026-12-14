@@ -6,6 +6,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.SharedWeatherReading
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,6 +32,9 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
 
     var failWeatherWrites: Boolean = false
 
+    /** Makes [savePinnedTrail] fail the way a full or unwritable disk does, keeping earlier snapshots. */
+    var failPinnedTrailWrites: Boolean = false
+
     override suspend fun loadSelectedTrail(): SharedTrailSnapshot? = mutex.withLock { selectedTrail }
 
     override suspend fun saveSelectedTrail(snapshot: SharedTrailSnapshot) = mutex.withLock {
@@ -55,9 +59,11 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
         pinnedTrails[hikeId]
     }
 
-    override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) = mutex.withLock {
+    override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot): Result<Unit> = mutex.withLock {
+        if (failPinnedTrailWrites) return@withLock Result.failure(IOException("Simulated pinned trail write failure"))
         pinnedTrails[snapshot.hikeId] = snapshot
         snapshotVersionState.update { it + 1L }
+        Result.success(Unit)
     }
 
     override suspend fun updatePinnedTrail(
@@ -122,6 +128,7 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
         recording = null
         weather = null
         failWeatherWrites = false
+        failPinnedTrailWrites = false
         snapshotVersionState.update { it + 1L }
     }
 }

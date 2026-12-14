@@ -13,6 +13,7 @@ import androidx.work.WorkerParameters
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.TrailWidgetPins
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WidgetUpdateDispatcher
 import app.openhikes.quicksettings.HikeRecordingTileService
@@ -131,7 +132,7 @@ class TrailWidgetExpiryWorker @AssistedInject constructor(
 }
 
 /**
- * Production Hilt bindings for home screen widget and Quick Settings tile updates.
+ * Production Hilt bindings for home screen widget state and Quick Settings tile updates.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -142,4 +143,8 @@ abstract class WidgetModule {
 
     @Binds
     internal abstract fun bindInstalledTrailWidgetPins(impl: GlanceInstalledTrailWidgetPins): InstalledTrailWidgetPins
+
+    @Binds
+    @Singleton
+    internal abstract fun bindTrailWidgetPins(impl: GlanceTrailWidgetPins): TrailWidgetPins
 }

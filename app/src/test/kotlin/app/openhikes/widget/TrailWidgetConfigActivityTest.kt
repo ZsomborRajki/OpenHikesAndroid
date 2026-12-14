@@ -1,0 +1,134 @@
+package app.openhikes.widget
+
+import android.app.Activity
+import android.appwidget.AppWidgetManager
+import android.content.Intent
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeTrailWidgetPins
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import com.google.common.truth.Truth.assertThat
+import dagger.hilt.android.testing.HiltAndroidRule
+import dagger.hilt.android.testing.HiltAndroidTest
+import dagger.hilt.android.testing.HiltTestApplication
+import javax.inject.Inject
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalTestApi::class)
+@HiltAndroidTest
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+class TrailWidgetConfigActivityTest {
+    @get:Rule(order = 0)
+    val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val composeRule = createEmptyComposeRule()
+
+    @Inject
+    lateinit var hikeRepository: HikeRepository
+
+    @Inject
+    lateinit var widgetSnapshotStore: WidgetSnapshotStore
+
+    @Inject
+    lateinit var pins: FakeTrailWidgetPins
+
+    private var importedHikeId: HikeId? = null
+    private val hikeId: HikeId get() = checkNotNull(importedHikeId)
+
+    @Before
+    fun setUp() {
+        hiltRule.inject()
+        val imported = runBlocking { hikeRepository.importGpxBytes(TestFixtures.thumseeLoopFastGpxBytes()) }
+        importedHikeId = (imported as GpxImportResult.Success).importedHikes.single().id
+    }
+
+    @Test
+    fun failedPinSaveKeepsSetupOpenOnThePreviousChoiceUntilTryAgainSucceeds() {
+        pins.failSaves = true
+        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use { scenario ->
+            pickHike()
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WIDGET_CONFIG_SAVE_ERROR),
+                WAIT_TIMEOUT_MILLIS
+            )
+            assertThat(isFinishing(scenario)).isFalse()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_SELECTED_TRAIL)
+                .assert(hasContentDescription(SELECTED_BADGE))
+            assertThat(runBlocking { pins.pinnedHikeId(WIDGET_ID) }).isNull()
+
+            pins.failSaves = false
+            composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_TRY_AGAIN).performClick()
+
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
+            assertThat(scenario.result.resultCode).isEqualTo(Activity.RESULT_OK)
+            assertThat(scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
+                .isEqualTo(WIDGET_ID)
+            assertThat(runBlocking { pins.pinnedHikeId(WIDGET_ID) }).isEqualTo(hikeId)
+            assertThat(runBlocking { widgetSnapshotStore.loadPinnedTrail(hikeId) }).isNotNull()
+            assertThat(runBlocking { pins.redrawnWidgetIds() }).containsExactly(WIDGET_ID)
+        }
+    }
+
+    @Test
+    fun closingAfterAFailedRedrawLeavesTheWidgetUnconfigured() {
+        pins.failRedraws = true
+        ActivityScenario.launchActivityForResult<TrailWidgetConfigActivity>(configIntent()).use { scenario ->
+            pickHike()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WIDGET_CONFIG_SAVE_ERROR),
+                WAIT_TIMEOUT_MILLIS
+            )
+
+            composeRule.onNodeWithContentDescription(CLOSE_DESCRIPTION).performClick()
+
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
+            assertThat(scenario.result.resultCode).isEqualTo(Activity.RESULT_CANCELED)
+            assertThat(runBlocking { pins.pinnedHikeId(WIDGET_ID) }).isNull()
+        }
+    }
+
+    private fun pickHike() {
+        val hikeOptionTag = OpenHikesTestTags.widgetConfigHikeOption(hikeId.value)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(hikeOptionTag), WAIT_TIMEOUT_MILLIS)
+        composeRule.onNodeWithTag(hikeOptionTag).performClick()
+    }
+
+    private fun isFinishing(scenario: ActivityScenario<TrailWidgetConfigActivity>): Boolean {
+        var finishing = false
+        scenario.onActivity { activity -> finishing = activity.isFinishing }
+        return finishing
+    }
+
+    private fun configIntent(): Intent =
+        Intent(ApplicationProvider.getApplicationContext(), TrailWidgetConfigActivity::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, WIDGET_ID)
+
+    private companion object {
+        const val WIDGET_ID = 42
+        const val SELECTED_BADGE = "Selected"
+        const val CLOSE_DESCRIPTION = "Close"
+        const val WAIT_TIMEOUT_MILLIS = 5_000L
+    }
+}

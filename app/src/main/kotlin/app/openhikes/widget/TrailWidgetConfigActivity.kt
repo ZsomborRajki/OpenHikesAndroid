@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -38,45 +39,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.glance.appwidget.GlanceAppWidgetManager
-import androidx.glance.appwidget.state.getAppWidgetState
-import androidx.glance.appwidget.state.updateAppWidgetState
-import androidx.glance.state.PreferencesGlanceStateDefinition
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import app.openhikes.R
-import app.openhikes.core.common.DefaultDispatcher
-import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
-import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
-import app.openhikes.core.model.SharedTrailSnapshot
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.hilt.android.AndroidEntryPoint
 import java.io.IOException
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
  * Reconfigurable Glance widget settings activity letting hikers either follow whichever trail is
  * selected in OpenHikes or pin a specific hike from their library to an individual widget instance.
+ *
+ * It reports `RESULT_OK` only once [TrailWidgetConfigurator] has applied the choice. When a step
+ * fails, the screen stays open on the widget’s previous choice with an error the hiker can retry.
  */
 @AndroidEntryPoint
 class TrailWidgetConfigActivity : ComponentActivity() {
@@ -87,21 +83,16 @@ class TrailWidgetConfigActivity : ComponentActivity() {
     lateinit var userSettingsRepository: UserSettingsRepository
 
     @Inject
-    lateinit var widgetSnapshotStore: WidgetSnapshotStore
-
-    @Inject
-    lateinit var clock: OpenHikesClock
+    lateinit var configurator: TrailWidgetConfigurator
 
     @Inject
     lateinit var snapshotCoordinator: TrailWidgetSnapshotCoordinator
 
-    @Inject
-    @DefaultDispatcher
-    lateinit var defaultDispatcher: CoroutineDispatcher
-
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     private var currentPinnedHikeId by mutableStateOf<HikeId?>(null)
     private var isSaving by mutableStateOf(false)
+    private var saveFailed by mutableStateOf(false)
+    private var lastChoice: HikeId? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -129,10 +120,12 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                         hikes = finishedHikes,
                         distanceUnit = settings.distanceUnit,
                         pinnedHikeId = currentPinnedHikeId,
-                        isSaving = isSaving
+                        isSaving = isSaving,
+                        saveFailed = saveFailed
                     ),
                     onSelectFollowSelected = { applySelection(null) },
                     onSelectHike = { hikeId -> applySelection(hikeId) },
+                    onRetry = { applySelection(lastChoice) },
                     onClose = ::finish
                 )
             }
@@ -142,59 +135,34 @@ class TrailWidgetConfigActivity : ComponentActivity() {
     private fun loadCurrentPinnedSelection() {
         if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
         lifecycleScope.launch {
-            runCatching {
-                val glanceId = GlanceAppWidgetManager(this@TrailWidgetConfigActivity).getGlanceIdBy(appWidgetId)
-                val prefs = getAppWidgetState(
-                    this@TrailWidgetConfigActivity,
-                    PreferencesGlanceStateDefinition,
-                    glanceId
-                )
-                prefs[TrailGlanceWidget.PINNED_HIKE_ID_KEY]?.takeIf(String::isNotBlank)?.let(::HikeId)
-            }.onSuccess { pinned ->
-                currentPinnedHikeId = pinned
-            }
+            currentPinnedHikeId = configurator.pinnedHikeId(appWidgetId)
         }
     }
 
     private fun applySelection(pinnedHikeId: HikeId?) {
         if (isSaving) return
         isSaving = true
-        currentPinnedHikeId = pinnedHikeId
+        saveFailed = false
+        lastChoice = pinnedHikeId
         lifecycleScope.launch {
-            try {
-                if (pinnedHikeId != null) {
-                    withContext(NonCancellable + defaultDispatcher) {
-                        val hike = hikeRepository.observeHike(pinnedHikeId).first()
-                        if (hike != null) {
-                            val snapshot = SharedTrailSnapshot.fromHike(
-                                hike = hike,
-                                updatedAtEpochMillis = clock.nowEpochMillis()
-                            )
-                            widgetSnapshotStore.savePinnedTrail(snapshot)
-                        }
-                    }
-                }
-                if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                    runCatching {
-                        val glanceId = GlanceAppWidgetManager(this@TrailWidgetConfigActivity).getGlanceIdBy(appWidgetId)
-                        updateAppWidgetState(this@TrailWidgetConfigActivity, glanceId) { prefs ->
-                            if (pinnedHikeId != null) {
-                                prefs[TrailGlanceWidget.PINNED_HIKE_ID_KEY] = pinnedHikeId.value
-                            } else {
-                                prefs.remove(TrailGlanceWidget.PINNED_HIKE_ID_KEY)
-                            }
-                        }
-                        TrailGlanceWidget().update(this@TrailWidgetConfigActivity, glanceId)
-                    }
-                    snapshotCoordinator.onInstalledWidgetsChanged()
-                    setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
-                } else {
-                    setResult(RESULT_OK)
-                }
-                finish()
+            // A choice half applied when the Activity goes away still finishes or rolls back.
+            val applied = try {
+                withContext(NonCancellable) { configurator.apply(appWidgetId, pinnedHikeId) }
             } finally {
                 isSaving = false
             }
+            // Pins are read again whatever the outcome, in case a rollback could not put one back.
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) snapshotCoordinator.onInstalledWidgetsChanged()
+            if (!applied) {
+                saveFailed = true
+                return@launch
+            }
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
+            } else {
+                setResult(RESULT_OK)
+            }
+            finish()
         }
     }
 }
@@ -204,7 +172,8 @@ internal data class TrailWidgetConfigUiState(
     val hikes: List<HikeSummary> = emptyList(),
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pinnedHikeId: HikeId? = null,
-    val isSaving: Boolean = false
+    val isSaving: Boolean = false,
+    val saveFailed: Boolean = false
 )
 
 @Composable
@@ -212,6 +181,7 @@ internal fun TrailWidgetConfigScreen(
     state: TrailWidgetConfigUiState,
     onSelectFollowSelected: () -> Unit,
     onSelectHike: (HikeId) -> Unit,
+    onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -221,7 +191,13 @@ internal fun TrailWidgetConfigScreen(
             .safeDrawingPadding()
             .testTag(OpenHikesTestTags.WIDGET_CONFIG_SCREEN),
         topBar = {
-            WidgetConfigTopBar(onClose = onClose)
+            Column {
+                WidgetConfigTopBar(onClose = onClose)
+                // Above the list rather than in it, so the error shows however far the hiker scrolled.
+                if (state.saveFailed) {
+                    WidgetConfigSaveError(onRetry = onRetry)
+                }
+            }
         }
     ) { innerPadding ->
         LazyColumn(
@@ -324,6 +300,46 @@ private fun WidgetConfigTopBar(onClose: () -> Unit) {
 }
 
 @Composable
+private fun WidgetConfigSaveError(onRetry: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        shape = RoundedCornerShape(CARD_RADIUS_DP.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SCREEN_PADDING_DP.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                start = ROW_HORIZONTAL_PADDING_DP.dp,
+                end = ERROR_BUTTON_END_PADDING_DP.dp,
+                top = ROW_VERTICAL_PADDING_DP.dp
+            )
+        ) {
+            Text(
+                text = stringResource(R.string.trail_widget_config_save_error),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .testTag(OpenHikesTestTags.WIDGET_CONFIG_SAVE_ERROR)
+            )
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .defaultMinSize(minWidth = TOUCH_TARGET_DP.dp, minHeight = TOUCH_TARGET_DP.dp)
+                    .testTag(OpenHikesTestTags.WIDGET_CONFIG_TRY_AGAIN)
+            ) {
+                Text(
+                    text = stringResource(R.string.trail_widget_config_try_again),
+                    color = MaterialTheme.colorScheme.onErrorContainer
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WidgetOptionCard(content: @Composable () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -393,3 +409,4 @@ private const val ROW_VERTICAL_PADDING_DP = 12
 private const val TOUCH_TARGET_DP = 48
 private const val CHECK_GAP_DP = 12
 private const val CHECK_ICON_DP = 20
+private const val ERROR_BUTTON_END_PADDING_DP = 4
