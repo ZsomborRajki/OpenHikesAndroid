@@ -30,6 +30,7 @@
     <string name="map_sheet_collapse_action">Collapse sheet</string>
     <string name="map_hide_controls_action">Hide map controls</string>
     <string name="map_show_controls_action">Show map controls</string>
+    <string name="map_drop_pin_action">Drop pin at map center</string>
     <string name="action_record_hike">Record hike</string>
     <string name="action_make_trail">Make a trail</string>
     <string name="photo_alert_permission_title">Camera Access Needed</string>

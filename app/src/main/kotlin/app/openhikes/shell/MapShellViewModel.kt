@@ -985,18 +985,22 @@ class MapShellViewModel internal constructor(
         onMapTap = ::onMapTap,
         onCameraCommandHandled = ::onCameraCommandHandled,
         onUserCameraGesture = ::onUserCameraGesture,
-        onPinDropped = ::onPinDropped
+        onPinDropped = ::onPinDropped,
+        mapCenter = ::mapCenter
     )
 
     /**
-     * The hiker dropped a pin by long-pressing the map. Like any hand on the map it stops the camera
-     * following them and spends the launch glide so a late fix cannot carry the pinned spot away,
-     * and the weather follows the pin like a searched place.
+     * The hiker dropped a pin, with a long press or the map's accessibility action. Like any hand on
+     * the map it stops the camera following them and spends the launch glide so a late fix cannot
+     * carry the pinned spot away, and the weather follows the pin like a searched place.
      */
     fun onPinDropped(coordinate: GeoCoordinate, name: String) {
         onUserCameraGesture()
         weatherRepository.focusOnPlace(coordinate = coordinate, name = name)
     }
+
+    /** Where the camera points now: the map's accessibility action drops its pin here. */
+    fun mapCenter(): GeoCoordinate = cameraStateFlow.value.center
 
     /**
      * [openUrl] may throw when no app can open the link; a credit link that goes nowhere must not

@@ -271,7 +271,9 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
     Back. The map credits and an activity under way stay, and the camera never
     moves.
   - A **long press** on the home map drops a pin there and opens the same sheet
-    a searched place gets, without raising the sheet.
+    a searched place gets, without raising the sheet. TalkBack and Switch
+    Access drop one at the map’s center through an accessibility action on the
+    map.
   - Location permission is requested when the hiker first taps My Location or
     starts an activity, never at launch.
 - **Deepest screen claims the map:** A map-claim coordinator gives camera/overlay

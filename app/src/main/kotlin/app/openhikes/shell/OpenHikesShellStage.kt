@@ -260,6 +260,13 @@ private fun ShellMapLayer(
     val droppedPinTitle = stringResource(R.string.map_dropped_pin_title)
     val currentNavHostState by rememberUpdatedState(navHostState)
     if (initialCameraState != null) {
+        val dropPin: (GeoCoordinate) -> Unit = { coordinate ->
+            val host = currentNavHostState
+            if (host.canDropPin) {
+                bareMapTaps.cameraActions.onPinDropped(coordinate, droppedPinTitle)
+                host.onDropPin(droppedPin(coordinate, droppedPinTitle))
+            }
+        }
         ShellTrailMap(
             trailMapRenderer = trailMapRenderer,
             initialCameraState = initialCameraState,
@@ -273,12 +280,11 @@ private fun ShellMapLayer(
             cameraChrome = chromeBundle.cameraChrome,
             bareMapOutcome = bareMapTaps.outcome,
             onBareMapAction = bareMapTaps.onBareMapTap,
-            onMapLongPress = { coordinate ->
-                val host = currentNavHostState
-                if (host.isHomeOnTop && !host.fillsEntireWindow) {
-                    bareMapTaps.cameraActions.onPinDropped(coordinate, droppedPinTitle)
-                    host.onDropPin(droppedPin(coordinate, droppedPinTitle))
-                }
+            onMapLongPress = dropPin,
+            onDropPinAtMapCenter = if (navHostState.canDropPin) {
+                { dropPin(bareMapTaps.cameraActions.mapCenter() ?: initialCameraState.center) }
+            } else {
+                null
             }
         )
     }
@@ -307,6 +313,13 @@ private fun ShellLayout.showsTopSearch(navHostState: ShellNavigationHostState): 
 /** Whether a route has been opened over the home screen, taking the top search bar's place. */
 private val ShellNavigationHostState.coversHome: Boolean
     get() = !isHomeOnTop || fillsEntireWindow
+
+/**
+ * Only the home map takes a dropped pin. Other screens use long presses themselves (Trail Maker,
+ * placing a place) or own the map.
+ */
+private val ShellNavigationHostState.canDropPin: Boolean
+    get() = isHomeOnTop && !fillsEntireWindow
 
 @Composable
 private fun ShellFloatingControlsOverlay(
@@ -366,11 +379,17 @@ private fun ShellTrailMap(
     cameraChrome: MapCameraChromeState,
     bareMapOutcome: BareMapTapOutcome?,
     onBareMapAction: () -> Unit,
-    onMapLongPress: (GeoCoordinate) -> Unit
+    onMapLongPress: (GeoCoordinate) -> Unit,
+    onDropPinAtMapCenter: (() -> Unit)?
 ) {
     TrailMapHost(
         renderer = trailMapRenderer,
-        modifier = Modifier.mapCameraAccessibilityActions(cameraChrome, bareMapOutcome, onBareMapAction),
+        modifier = Modifier.mapCameraAccessibilityActions(
+            cameraChrome = cameraChrome,
+            bareMapOutcome = bareMapOutcome,
+            onBareMapAction = onBareMapAction,
+            onDropPinAtMapCenter = onDropPinAtMapCenter
+        ),
         cameraState = initialCameraState,
         cameraCommand = pendingCameraCommand,
         overlayState = overlayState,
@@ -403,8 +422,9 @@ private fun ShellTrailMap(
 }
 
 /**
- * A pin the hiker dropped with a long press on the home map. It opens the same sheet as a searched
- * place, named the way Google Maps names one, with its coordinates in the sheet.
+ * A pin the hiker dropped on the home map, with a long press or at the map's center through its
+ * accessibility action. It opens the same sheet as a searched place, named the way Google Maps
+ * names one, with its coordinates in the sheet.
  */
 private fun droppedPin(coordinate: GeoCoordinate, title: String): MapPlaceSuggestion = MapPlaceSuggestion(
     id = DROPPED_PIN_ID,
@@ -418,17 +438,23 @@ private const val DROPPED_PIN_ID = "dropped-pin"
  * Offers zoom and north-up as accessibility actions on the map itself. Phones have no zoom
  * buttons, so this is how TalkBack and Switch Access users change the camera without multi-finger
  * gestures.
+ *
+ * They cannot tap or long-press a spot on the map either, so the map also offers what a tap on
+ * bare map does and, on the home screen, dropping a pin. The pin lands at the map's center, where
+ * the camera points, so the hiker knows where it goes and dropping it never moves the map.
  */
 @Composable
 private fun Modifier.mapCameraAccessibilityActions(
     cameraChrome: MapCameraChromeState,
     bareMapOutcome: BareMapTapOutcome?,
-    onBareMapAction: () -> Unit
+    onBareMapAction: () -> Unit,
+    onDropPinAtMapCenter: (() -> Unit)?
 ): Modifier {
     val zoomInLabel = stringResource(R.string.map_zoom_in_description)
     val zoomOutLabel = stringResource(R.string.map_zoom_out_description)
     val resetNorthLabel = stringResource(R.string.map_reset_north_description)
     val bareMapLabel = bareMapOutcome?.let { stringResource(it.accessibilityLabelRes()) }
+    val dropPinLabel = stringResource(R.string.map_drop_pin_action)
     return semantics {
         customActions = listOfNotNull(
             CustomAccessibilityAction(zoomInLabel) {
@@ -447,6 +473,12 @@ private fun Modifier.mapCameraAccessibilityActions(
             bareMapLabel?.let { label ->
                 CustomAccessibilityAction(label) {
                     onBareMapAction()
+                    true
+                }
+            },
+            onDropPinAtMapCenter?.let { dropPin ->
+                CustomAccessibilityAction(dropPinLabel) {
+                    dropPin()
                     true
                 }
             }

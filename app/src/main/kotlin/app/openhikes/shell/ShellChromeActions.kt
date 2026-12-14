@@ -7,7 +7,8 @@ import app.openhikes.core.model.GeoCoordinate
 /**
  * Map callbacks the shell forwards to its ViewModel, grouped so the shell composables take one
  * stable parameter instead of a lambda per event. [onMapTap] answers whether the tap landed on
- * something (a hike's line, a community trail) that it opened.
+ * something (a hike's line, a community trail) that it opened. [mapCenter] reads where the camera
+ * points only when asked, so camera frames never recompose the shell.
  */
 @Immutable
 internal data class ShellMapCameraActions(
@@ -15,7 +16,8 @@ internal data class ShellMapCameraActions(
     val onMapTap: (GeoCoordinate) -> Boolean = { false },
     val onCameraCommandHandled: (Long) -> Unit = {},
     val onUserCameraGesture: () -> Unit = {},
-    val onPinDropped: (coordinate: GeoCoordinate, name: String) -> Unit = { _, _ -> }
+    val onPinDropped: (coordinate: GeoCoordinate, name: String) -> Unit = { _, _ -> },
+    val mapCenter: () -> GeoCoordinate? = { null }
 )
 
 /**
