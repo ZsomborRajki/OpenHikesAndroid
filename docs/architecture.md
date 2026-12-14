@@ -249,6 +249,14 @@ decision diverges them:
 - **Render-thread discipline:** Never perform synchronous disk I/O or network
   calls on map render threads; decode and prepare route polylines off the main
   thread.
+- **Map Cache:** Settings’ *Storage* section sums every `RefetchableCache`
+  (`:core:common`) bound into the graph: MapLibre’s ambient cache
+  (`MapLibreAmbientCache`, in the database file `MapRuntimeConfigurator` hands
+  MapLibre, cleared through MapLibre’s offline storage rather than by deleting
+  the open file) and the square, trail, Overpass, Commons, and map-style preview
+  caches (`NetworkCacheModule`). *Clear Map Cache* empties only those. Never
+  bind a store holding anything that cannot be fetched again (downloaded
+  countries, hikes, photos, journals, drafts) as one.
 - **Attribution:** Render OpenStreetMap (ODbL), ESA WorldCover (CC BY 4.0),
   Waymarked Trails style credit, and any enabled optional tile provider
   attributions visibly in map chrome and Map Modes.
