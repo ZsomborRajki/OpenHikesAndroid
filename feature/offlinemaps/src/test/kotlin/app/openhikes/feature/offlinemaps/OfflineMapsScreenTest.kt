@@ -313,36 +313,7 @@ class OfflineMapsScreenTest {
 
     @Test
     fun pausedDownloadRowExplainsTheWaitAndOffersCancelInsteadOfTryAgain() {
-        val france = seededCountries.first { it.id == "FR" }
-        val basemap = france.files.first { it.role == OfflineFileRole.BASEMAP }
-        val repoState = OfflineCountriesState(
-            isPrepared = true,
-            listPhase = OfflineListPhase.LOADED,
-            offered = seededCountries,
-            downloads = mapOf(
-                "FR" to OfflineCountryDownload(
-                    country = france,
-                    roles = listOf(OfflineFileRole.BASEMAP),
-                    phase = OfflineDownloadPhase.PAUSED_CONSERVING,
-                    writtenBytes = basemap.byteCount / 2
-                )
-            )
-        )
-        val directory = OfflineCountryDirectoryBuilder.build(
-            state = repoState,
-            sort = OfflineCountrySort.NAME,
-            locale = Locale.US
-        )
-        val uiState = OfflineMapsUiState(
-            isAvailable = true,
-            isPrepared = true,
-            listPhase = OfflineListPhase.LOADED,
-            unfinished = directory.unfinished,
-            downloaded = directory.downloaded,
-            sections = directory.sections,
-            installed = repoState.installed,
-            downloads = repoState.downloads
-        )
+        val uiState = buildHalfwayPausedUiState(france = seededCountries.first { it.id == "FR" })
         val clickedActions = mutableListOf<String>()
 
         composeRule.setContent {
@@ -381,6 +352,38 @@ class OfflineMapsScreenTest {
             .performClick()
 
         assertThat(clickedActions).containsExactly("cancel:FR")
+    }
+
+    private fun buildHalfwayPausedUiState(france: OfflineCountry): OfflineMapsUiState {
+        val basemap = france.files.first { it.role == OfflineFileRole.BASEMAP }
+        val repoState = OfflineCountriesState(
+            isPrepared = true,
+            listPhase = OfflineListPhase.LOADED,
+            offered = seededCountries,
+            downloads = mapOf(
+                "FR" to OfflineCountryDownload(
+                    country = france,
+                    roles = listOf(OfflineFileRole.BASEMAP),
+                    phase = OfflineDownloadPhase.PAUSED_CONSERVING,
+                    writtenBytes = basemap.byteCount / 2
+                )
+            )
+        )
+        val directory = OfflineCountryDirectoryBuilder.build(
+            state = repoState,
+            sort = OfflineCountrySort.NAME,
+            locale = Locale.US
+        )
+        return OfflineMapsUiState(
+            isAvailable = true,
+            isPrepared = true,
+            listPhase = OfflineListPhase.LOADED,
+            unfinished = directory.unfinished,
+            downloaded = directory.downloaded,
+            sections = directory.sections,
+            installed = repoState.installed,
+            downloads = repoState.downloads
+        )
     }
 
     @Test
