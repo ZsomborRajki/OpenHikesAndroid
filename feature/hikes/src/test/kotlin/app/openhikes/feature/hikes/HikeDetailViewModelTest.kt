@@ -122,6 +122,57 @@ class HikeDetailViewModelTest {
     }
 
     @Test
+    fun asksCommonsAboutAnOwedHikeOnceAndWithdrawsWhenTheScreenLeaves() = runTest {
+        val hike = sampleDetailHike()
+        val search = FakeHikeCommonsPhotoSearch()
+        val viewModel = createViewModel(hike = hike, commonsPhotoSearch = search)
+        val store = ViewModelStore().apply { put("detail", viewModel) }
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isTrue()
+            assertThat(search.questions.single().route).isEqualTo(hike.route)
+            assertThat(search.questions.single().hikeId).isEqualTo(hike.id)
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        store.clear()
+        advanceUntilIdle()
+        assertThat(search.questions.single().isWithdrawn).isTrue()
+    }
+
+    @Test
+    fun turningTheSwitchOffWithdrawsTheQuestionAndAHikeWithPhotosIsNeverAsked() = runTest {
+        val hike = sampleDetailHike()
+        val settings = FakeUserSettingsRepository()
+        val search = FakeHikeCommonsPhotoSearch()
+        val viewModel = createViewModel(hike = hike, userSettingsRepository = settings, commonsPhotoSearch = search)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val question = search.questions.single()
+            settings.setCommonsPhotosEnabled(false)
+            advanceUntilIdle()
+            assertThat(question.isWithdrawn).isTrue()
+            assertThat(question.keeps()).isFalse()
+            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        val photographed = hike.copy(
+            id = HikeId("photographed"),
+            photos = listOf(HikePhoto(id = "own", hikeId = HikeId("photographed"), capturedAtEpochMillis = 0L))
+        )
+        val quiet = FakeHikeCommonsPhotoSearch()
+        val other = createViewModel(hike = photographed, commonsPhotoSearch = quiet)
+        other.uiState.test {
+            advanceUntilIdle()
+            assertThat(quiet.questions).isEmpty()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun controlsWalkLifecycleSyncsFollowScrubAndHandlesEndOutcomes() = runTest {
         val hike = sampleDetailHike()
         val walkController = FakeTrailWalkController()
@@ -629,57 +680,6 @@ class HikeDetailViewModelTest {
             assertThat(finished.orderedPhotos).hasSize(2)
             // The preview is gone, so the hike offers no staged copies and the library downloads them.
             assertThat(repo.communityPhotoRetryStagedIds).containsExactly(emptyList<String>(), emptyList<String>())
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun asksCommonsAboutAnOwedHikeOnceAndWithdrawsWhenTheScreenLeaves() = runTest {
-        val hike = sampleDetailHike()
-        val search = FakeHikeCommonsPhotoSearch()
-        val viewModel = createViewModel(hike = hike, commonsPhotoSearch = search)
-        val store = ViewModelStore().apply { put("detail", viewModel) }
-
-        viewModel.uiState.test {
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isTrue()
-            assertThat(search.questions.single().route).isEqualTo(hike.route)
-            assertThat(search.questions.single().hikeId).isEqualTo(hike.id)
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        store.clear()
-        advanceUntilIdle()
-        assertThat(search.questions.single().isWithdrawn).isTrue()
-    }
-
-    @Test
-    fun turningTheSwitchOffWithdrawsTheQuestionAndAHikeWithPhotosIsNeverAsked() = runTest {
-        val hike = sampleDetailHike()
-        val settings = FakeUserSettingsRepository()
-        val search = FakeHikeCommonsPhotoSearch()
-        val viewModel = createViewModel(hike = hike, userSettingsRepository = settings, commonsPhotoSearch = search)
-
-        viewModel.uiState.test {
-            advanceUntilIdle()
-            val question = search.questions.single()
-            settings.setCommonsPhotosEnabled(false)
-            advanceUntilIdle()
-            assertThat(question.isWithdrawn).isTrue()
-            assertThat(question.keeps()).isFalse()
-            assertThat(expectMostRecentItem().isSearchingCommonsPhotos).isFalse()
-            cancelAndIgnoreRemainingEvents()
-        }
-
-        val photographed = hike.copy(
-            id = HikeId("photographed"),
-            photos = listOf(HikePhoto(id = "own", hikeId = HikeId("photographed"), capturedAtEpochMillis = 0L))
-        )
-        val quiet = FakeHikeCommonsPhotoSearch()
-        val other = createViewModel(hike = photographed, commonsPhotoSearch = quiet)
-        other.uiState.test {
-            advanceUntilIdle()
-            assertThat(quiet.questions).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
     }

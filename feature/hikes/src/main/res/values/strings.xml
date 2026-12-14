@@ -162,8 +162,6 @@
         <item quantity="one">%1$d photo couldn’t be saved to this hike.</item>
         <item quantity="other">%1$d photos couldn’t be saved to this hike.</item>
     </plurals>
-    <string name="hike_detail_commons_searching">Looking for photos along the trail…</string>
-    <string name="hike_detail_commons_attribution">Photos from Wikimedia Commons, each under its own license. Open one to see who took it.</string>
     <string name="hike_detail_share_with_photos">Share Hike with Photos</string>
     <string name="hike_detail_photos_caption_untimed">This trail doesn’t have timestamps yet. Walk it or take photos along the way to pin them here.</string>
     <string name="hike_detail_photos_caption_can_match_empty">Find photos from your library that match when you walked this trail.</string>
@@ -173,6 +171,8 @@
         <item quantity="one">%1$d of %2$d pinned along the trail.</item>
         <item quantity="other">%1$d of %2$d pinned along the trail.</item>
     </plurals>
+    <string name="hike_detail_commons_searching">Looking for photos along the trail…</string>
+    <string name="hike_detail_commons_attribution">Photos from Wikimedia Commons, each under its own license. Open one to see who took it.</string>
     <string name="hike_detail_section_places">Places</string>
     <string name="hike_detail_places_pins_label">Pins</string>
     <string name="hike_detail_places_pins_toggle_description">Show place pins on map</string>

@@ -75,7 +75,7 @@ internal class HikeCommonsPhotoStore @Inject constructor(
         hikeId: HikeId,
         lineRevision: String,
         photo: CommonsTrailPhoto,
-        payload: StagedPhotoPayload
+        payload: StagedCommonsPhoto
     ): Boolean {
         val photoId = CommonsPhotoCopy.stablePhotoId(hikeId, photo.id)
         val alreadyHeld = writeCatching { hikePhotoDao.getById(photoId) != null }

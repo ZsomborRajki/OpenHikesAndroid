@@ -42,22 +42,19 @@ private val SearchingSpinnerStroke = 2.dp
  * Always-visible Photos section on [HikeDetailScreen] displaying chronological photo tiles,
  * *Find Photos of This Hike* entry, dynamic anchoring status caption, and, for a community trail
  * whose save missed some Commons photos, a notice offering to fetch them again.
- *
- * While Wikimedia Commons is asked for photos along a hike that has none, a row says so, and the
- * strip fills as each one lands. Once any photo came with a license, a line under the section
- * says whose they are: each one's own credit is on its page in the viewer.
+
  */
 @Composable
 internal fun HikeDetailPhotosSection(
     photos: List<HikePhoto>,
+    isSearchingCommonsPhotos: Boolean,
     anchoredPhotoCount: Int,
     canMatchPhotos: Boolean,
     loadThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
     onPhotoAction: (HikePhotoAction) -> Unit,
     modifier: Modifier = Modifier,
     missingCommunityPhotoCount: Int = 0,
-    isRetryingCommunityPhotos: Boolean = false,
-    isSearchingCommonsPhotos: Boolean = false
+    isRetryingCommunityPhotos: Boolean = false
 ) {
     val caption = photosCaption(
         totalCount = photos.size,
@@ -96,6 +93,8 @@ internal fun HikeDetailPhotosSection(
                 onClick = { onPhotoAction(HikePhotoAction.OpenPhotoDiscovery) }
             )
         }
+        // Whose they are, once any photo came with a license: each one's own credit is on its page
+        // in the viewer, and a strip of tiles has no room for them.
         if (photos.any { it.license != null }) {
             Text(
                 text = stringResource(R.string.hike_detail_commons_attribution),
@@ -145,6 +144,10 @@ private fun MissingCommunityPhotosNotice(missingCount: Int, isRetrying: Boolean,
     }
 }
 
+/**
+ * Shown while Wikimedia Commons is asked for photos along a hike that has none; the strip above it
+ * fills as each one lands. See `HikeCommonsPhotoQuestion`.
+ */
 @Composable
 private fun CommonsPhotosSearchingRow() {
     Row(

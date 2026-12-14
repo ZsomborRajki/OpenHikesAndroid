@@ -486,13 +486,13 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
     item(key = "photos") {
         HikeDetailPhotosSection(
             photos = uiState.orderedPhotos,
+            isSearchingCommonsPhotos = uiState.isSearchingCommonsPhotos,
             anchoredPhotoCount = uiState.anchoredPhotoCount,
             canMatchPhotos = uiState.canMatchPhotos,
             missingCommunityPhotoCount = uiState.missingCommunityPhotoCount,
             isRetryingCommunityPhotos = uiState.isRetryingCommunityPhotos,
             loadThumbnailBytes = callbacks.loadPhotoThumbnailBytes,
-            onPhotoAction = callbacks.onPhotoAction,
-            isSearchingCommonsPhotos = uiState.isSearchingCommonsPhotos
+            onPhotoAction = callbacks.onPhotoAction
         )
     }
     addDetailSecondaryItems(

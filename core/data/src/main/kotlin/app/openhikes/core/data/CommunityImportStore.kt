@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -25,6 +26,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
@@ -250,7 +252,12 @@ internal class CommunityImportStore(
         return written && insertStagedPhotoEntity(hikeId, listingId, photo, photoId, payload.extension)
     }
 
-    private fun readStagedPhoto(localPath: String?): StagedPhotoPayload? = CommonsPhotoCopy.readStaged(localPath)
+    private fun readStagedPhoto(localPath: String?): StagedPhotoPayload? {
+        val file = localPath?.let(::File)?.takeIf { it.isFile }
+        val bytes = file?.let { runCatching { it.readBytes() }.getOrNull() }
+        val extension = bytes?.let(ImageDataFormat::detectExtension)
+        return if (bytes != null && extension != null) StagedPhotoPayload(bytes, extension) else null
+    }
 
     private suspend fun insertStagedPhotoEntity(
         hikeId: HikeId,
@@ -308,6 +315,8 @@ internal class CommunityImportStore(
             withContext(NonCancellable) { stagingManager.deleteDirectory(directory) }
         }
     }
+
+    private class StagedPhotoPayload(val bytes: ByteArray, val extension: String)
 
     private data class PreparedCommunityImport(
         val entity: HikeEntity,

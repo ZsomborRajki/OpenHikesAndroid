@@ -15,9 +15,9 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
-import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.testing.TestFixtures
-import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
 import com.google.common.truth.Truth.assertThat
@@ -51,9 +51,6 @@ class HikeCommonsPhotosJourneyTest {
     val composeRule = createEmptyComposeRule()
 
     @Inject
-    lateinit var trailMapRenderer: TrailMapRenderer
-
-    @Inject
     lateinit var hikeRepository: HikeRepository
 
     @Before
@@ -64,26 +61,27 @@ class HikeCommonsPhotosJourneyTest {
     @Test
     fun firstOpenAddsCreditedCommonsPhotosOnceAndADeletedOneStaysDeleted() {
         ActivityScenario.launch<MainActivity>(hikeCommonsIntent()).use { _ ->
-            val renderer = trailMapRenderer as FakeTrailMapRenderer
             openImportedHike()
+            val hikeId = runBlocking { hikeRepository.hikes.first().single().id }
 
-            waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.pins?.size == SEEDED_PHOTO_COUNT }
-            val detail = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
-            detail.performScrollToKey("photos")
+            waitUntilCondition { photosOf(hikeId).size == SEEDED_PHOTO_COUNT }
+            val photos = photosOf(hikeId)
+            assertThat(photos.map { it.license?.name }.distinct()).containsExactly("CC BY-SA 4.0")
+            assertThat(photos.none { it.isOwn }).isTrue()
+            assertThat(runBlocking { hikeRepository.observeHike(hikeId).first()?.commonsPhotosAsked }).isTrue()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION).performScrollTo().assertIsDisplayed()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_COMMONS_SEARCHING))
-            val hikeId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.first()?.pin?.photo?.hikeId)
-            assertThat(runBlocking { hikeRepository.observeHike(hikeId).first()?.commonsPhotosAsked }).isTrue()
 
-            val firstPhotoId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.first()).pin.photo.id
-            composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(firstPhotoId)).performScrollTo().performClick()
+            val deletedId = photos.first().id
+            composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(deletedId)).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON), 5_000L)
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_DELETE_DIALOG))
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM).performClick()
-            waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.pins?.size == SEEDED_PHOTO_COUNT - 1 }
+            waitUntilCondition { photosOf(hikeId).size == SEEDED_PHOTO_COUNT - 1 }
 
             // Leave the hike and open it again: it was answered, so nothing is asked or added.
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).performClick()
@@ -92,12 +90,14 @@ class HikeCommonsPhotosJourneyTest {
             openImportedHike()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_COMMONS_SEARCHING).assertDoesNotExist()
-            waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.pins?.size == SEEDED_PHOTO_COUNT - 1 }
-            val photos = runBlocking { hikeRepository.observeHike(hikeId).first()?.photos.orEmpty() }
-            assertThat(photos.map { it.id }).doesNotContain(firstPhotoId)
-            assertThat(photos).hasSize(SEEDED_PHOTO_COUNT - 1)
+            val kept = photosOf(hikeId)
+            assertThat(kept.map { it.id }).doesNotContain(deletedId)
+            assertThat(kept).hasSize(SEEDED_PHOTO_COUNT - 1)
         }
     }
+
+    private fun photosOf(hikeId: HikeId): List<HikePhoto> =
+        runBlocking { hikeRepository.observeHike(hikeId).first()?.photos.orEmpty() }
 
     private fun openImportedHike() {
         composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), timeoutMillis = 5_000L)

@@ -17,11 +17,11 @@ import kotlinx.serialization.json.Json
  */
 internal object CommonsPhotoCopy {
     /** The staged download at [localPath], or `null` when it is missing or not an image. */
-    fun readStaged(localPath: String?): StagedPhotoPayload? {
+    fun readStaged(localPath: String?): StagedCommonsPhoto? {
         val file = localPath?.let(::File)?.takeIf { it.isFile }
         val bytes = file?.let { runCatching { it.readBytes() }.getOrNull() }
         val extension = bytes?.let(ImageDataFormat::detectExtension)
-        return if (bytes != null && extension != null) StagedPhotoPayload(bytes, extension) else null
+        return if (bytes != null && extension != null) StagedCommonsPhoto(bytes, extension) else null
     }
 
     /**
@@ -57,4 +57,4 @@ internal object CommonsPhotoCopy {
 }
 
 /** A staged Commons download read back, with the file extension its bytes call for. */
-internal class StagedPhotoPayload(val bytes: ByteArray, val extension: String)
+internal class StagedCommonsPhoto(val bytes: ByteArray, val extension: String)
