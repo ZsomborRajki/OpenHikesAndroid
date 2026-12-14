@@ -57,6 +57,10 @@ class MapModesInstrumentedTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
+            // The style carousel is a lazy row and OpenFreeMap follows the four OpenHikes styles, so
+            // on both the phone sheet and the tablet side panel its card is not composed until the
+            // row scrolls to it.
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENFREEMAP)
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)) and isSelected(),
