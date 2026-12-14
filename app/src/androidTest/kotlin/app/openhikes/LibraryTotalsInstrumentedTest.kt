@@ -15,9 +15,13 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.tryPerformAccessibilityChecks
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.core.layout.WindowSizeClass
+import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.shell.ShellLayout
+import app.openhikes.shell.resolveShellLayout
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Before
@@ -52,10 +56,9 @@ class LibraryTotalsInstrumentedTest {
             putExtra(LaunchConfigReader.EXTRA_SEED_NEARBY_TRAILS, "true")
         }
 
-        ActivityScenario.launch<MainActivity>(intent).use {
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             composeRule.waitUntilAtLeastOneExists(hasText("Malerwinkel Loop"), timeoutMillis = 5_000)
-            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
-            composeRule.waitForIdle()
+            showFullLibrary(scenario.shellLayout())
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
@@ -85,4 +88,35 @@ class LibraryTotalsInstrumentedTest {
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }
     }
+
+    /**
+     * The phone's bottom sheet opens at half height, so the journey raises it with the drag handle.
+     * The docked side panel is already full height and has no handle.
+     */
+    private fun showFullLibrary(shellLayout: ShellLayout) {
+        when (shellLayout) {
+            ShellLayout.BOTTOM_SHEET -> {
+                composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
+                composeRule.waitForIdle()
+            }
+            ShellLayout.SIDE_PANEL -> {
+                composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL).assertIsDisplayed()
+                composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).assertDoesNotExist()
+            }
+        }
+    }
+}
+
+/** The chrome the shell picks for this device's window, from the same size class the app reads. */
+private fun ActivityScenario<MainActivity>.shellLayout(): ShellLayout {
+    var windowSizeClass: WindowSizeClass? = null
+    onActivity { activity ->
+        val bounds = activity.windowManager.currentWindowMetrics.bounds
+        val density = activity.resources.displayMetrics.density
+        windowSizeClass = WindowSizeClass.BREAKPOINTS_V2.computeWindowSizeClass(
+            bounds.width() / density,
+            bounds.height() / density
+        )
+    }
+    return resolveShellLayout(checkNotNull(windowSizeClass))
 }
