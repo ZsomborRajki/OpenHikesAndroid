@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+
+    <string name="tile_label">Hike on your phone</string>
+    <string name="tile_description">Shows the hike your phone is recording, and pauses or resumes it.</string>
+    <string name="tile_open">Open</string>
+
+    <string name="phone_recording_title">On your phone</string>
+    <string name="phone_paused_title">Paused on your phone</string>
+    <string name="phone_checking">Checking your phone…</string>
+    <string name="phone_out_of_reach_title">Phone out of reach</string>
+    <string name="phone_out_of_reach_body">Bring your phone closer to see its hike here.</string>
+    <string name="phone_not_recording_title">No hike on your phone</string>
+    <string name="phone_not_recording_body">Start recording in OpenHikes on your phone, and it’ll show up here.</string>
+
+    <string name="time_hiking">Time hiking</string>
+    <string name="trail_last_on">Last on %1$s</string>
+    <string name="paused_by_hand_note">Paused. The ground you cover now isn’t part of the hike.</string>
+    <string name="auto_paused_note">Auto-paused. Recording resumes when you walk on.</string>
+
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_stop">Stop</string>
+    <string name="action_pause_description">Pause recording on your phone</string>
+    <string name="action_resume_description">Resume recording on your phone</string>
+    <string name="action_stop_description">Stop recording on your phone</string>
+    <string name="action_pausing">Pausing…</string>
+    <string name="action_resuming">Resuming…</string>
+    <string name="action_stopping">Stopping…</string>
+
+    <string name="stop_confirm_title">Stop and save this hike?</string>
+    <string name="stop_confirm_body">Your phone saves it under its suggested name.</string>
+
+    <string name="refusal_no_active_recording">Nothing is recording on your phone.</string>
+    <string name="refusal_busy_finishing">Your phone is still saving a hike. Try again in a moment.</string>
+    <string name="refusal_finish_on_phone">Finish this hike on your phone.</string>
+    <string name="refusal_phone_unreachable">Couldn’t reach your phone. Try again.</string>
+    <string name="refusal_dismiss">Dismiss</string>
+
+    <string name="ongoing_channel_name">Hike on your phone</string>
+    <string name="ongoing_channel_description">Shows the hike your phone is recording while you’re away from the app.</string>
+    <string name="ongoing_recording_title">Recording on your phone</string>
+    <string name="ongoing_paused_title">Paused on your phone</string>
+
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="distance_feet">%1$s ft</string>
+    <string name="distance_miles">%1$s mi</string>
+    <string name="elapsed_minutes">%1$d min</string>
+    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+</resources>

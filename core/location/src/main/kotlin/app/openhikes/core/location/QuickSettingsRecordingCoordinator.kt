@@ -60,7 +60,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
                     }
                 } else if (state.sessionId != null && !state.canRetrySave) {
                     recordingController.dismissFailure()
-                    stopFromTile()
+                    stopActiveRecording()
                 } else if (state.sessionId == null) {
                     startFromTile()
                 } else {
@@ -69,7 +69,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             }
             RecordingPhase.WAITING_FOR_FIX,
             RecordingPhase.RECORDING,
-            RecordingPhase.PAUSED -> stopFromTile()
+            RecordingPhase.PAUSED -> stopActiveRecording()
             RecordingPhase.SAVING,
             RecordingPhase.RECOVERING -> QuickSettingsToggleOutcome.BusyFinishing
         }
@@ -98,7 +98,12 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         }
     }
 
-    private suspend fun stopFromTile(): QuickSettingsToggleOutcome {
+    /**
+     * Ends the recording from a surface outside the app's screens (this tile, or a paired watch)
+     * under the same rules: a walked leg saves under its suggested title, an empty session ends
+     * cleanly, and a short session holding keepsakes is never discarded here.
+     */
+    suspend fun stopActiveRecording(): QuickSettingsToggleOutcome {
         val decision = recordingController.settledStopDecision()
             ?: return QuickSettingsToggleOutcome.BusyFinishing
         return when (decision.step) {

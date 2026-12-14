@@ -1,0 +1,139 @@
+package app.openhikes.core.model
+
+/**
+ * A button on the watch that drives the phone's recording.
+ *
+ * There is no Start. Android forbids starting a `location` foreground service from the background,
+ * and the phone is in a pocket when the watch asks, so a hike is started on the phone (or, in a
+ * later slice, recorded on the watch alone).
+ */
+enum class WatchRecordingAction(val wireKey: String) {
+    PAUSE("pause"),
+    RESUME("resume"),
+    STOP("stop");
+
+    companion object {
+        fun fromWireKey(key: String): WatchRecordingAction? = entries.firstOrNull { it.wireKey == key }
+    }
+}
+
+/**
+ * One press, on its way to the phone. [id] tells one press from another, so an answer is matched
+ * to the press that earned it and a late answer never ends a newer wait.
+ */
+data class WatchRecordingCommand(val id: String, val action: WatchRecordingAction) {
+    companion object {
+        const val SCHEMA_VERSION = 1
+    }
+}
+
+/**
+ * Why a press did not do what it said. Rendered by the watch in its own words.
+ */
+enum class WatchCommandRefusal(val wireKey: String?) {
+    /** Nothing is recording on the phone, so there is nothing to pause, resume, or stop. */
+    NO_ACTIVE_RECORDING("noActiveRecording"),
+
+    /** The phone is saving or recovering a hike and cannot take a button yet. */
+    BUSY_FINISHING("busyFinishing"),
+
+    /**
+     * The phone needs the hiker: a short hike with photos or places to confirm discarding, or a
+     * failed save. That conversation belongs on the phone's screen, not the wrist.
+     */
+    FINISH_ON_PHONE("finishOnPhone"),
+
+    /**
+     * The watch's own: no answer came back. Never sent by the phone, so it has no wire key, and it
+     * says nothing about what the phone's recorder is doing.
+     */
+    PHONE_UNREACHABLE(null);
+
+    companion object {
+        fun fromWireKey(key: String): WatchCommandRefusal? =
+            entries.firstOrNull { it.wireKey != null && it.wireKey == key }
+    }
+}
+
+/**
+ * What the phone did about a command. Always carries the resulting reading, refused or not, so
+ * every answer corrects the watch's screen and not only the ones that worked.
+ */
+data class WatchCommandOutcome(
+    val commandId: String,
+    val recording: WatchPhoneRecording,
+    val refusal: WatchCommandRefusal? = null
+) {
+    companion object {
+        const val SCHEMA_VERSION = 1
+    }
+}
+
+/**
+ * The end of a command's wait: the phone's answer, or the watch's failure to get one.
+ *
+ * Only the phone can say a recording stopped. A failure to hear back carries no reading, so a
+ * dropped Pause never hides a hike that is still running on the phone.
+ */
+sealed interface WatchCommandAnswer {
+    val commandId: String
+    val refusal: WatchCommandRefusal?
+
+    /** The reading to hold once this answer lands over [holding]. */
+    fun reading(holding: WatchPhoneRecording?): WatchPhoneRecording?
+
+    data class Answered(val outcome: WatchCommandOutcome) : WatchCommandAnswer {
+        override val commandId: String
+            get() = outcome.commandId
+
+        override val refusal: WatchCommandRefusal?
+            get() = outcome.refusal
+
+        override fun reading(holding: WatchPhoneRecording?): WatchPhoneRecording =
+            outcome.recording.reading(holding = holding)
+    }
+
+    data class Undelivered(override val commandId: String) : WatchCommandAnswer {
+        override val refusal: WatchCommandRefusal
+            get() = WatchCommandRefusal.PHONE_UNREACHABLE
+
+        override fun reading(holding: WatchPhoneRecording?): WatchPhoneRecording? = holding
+    }
+}
+
+/**
+ * The button waiting for the phone's answer, and the refusal the hiker has not read yet.
+ *
+ * Every button is disabled while one press waits: the phone answers one command at a time, and a
+ * Stop sent while a Pause is in flight would be issued against a state neither press saw.
+ */
+data class WatchCommandWait(val pending: WatchRecordingCommand? = null, val refusal: WatchCommandRefusal? = null) {
+    val pendingAction: WatchRecordingAction?
+        get() = pending?.action
+
+    /**
+     * The hiker pressed [action]: returns the new wait and the command to send, or `null` while
+     * another press is still waiting. Send the returned command unchanged; its id is what its
+     * answer is matched on.
+     */
+    fun press(action: WatchRecordingAction, id: String): Pair<WatchCommandWait, WatchRecordingCommand>? {
+        if (pending != null) return null
+        val command = WatchRecordingCommand(id = id, action = action)
+        return WatchCommandWait(pending = command, refusal = null) to command
+    }
+
+    /**
+     * An answer arrived. Only the answer to the press still waiting ends the wait or says anything
+     * to the hiker; any other is late and returns this wait unchanged.
+     */
+    fun receive(answer: WatchCommandAnswer): WatchCommandWait = if (pending != null && pending.id == answer.commandId) {
+        WatchCommandWait(pending = null, refusal = answer.refusal)
+    } else {
+        this
+    }
+
+    /** The phone went out of reach: no answer worth waiting for is coming. */
+    fun phoneLost(): WatchCommandWait = copy(pending = null)
+
+    fun acknowledgeRefusal(): WatchCommandWait = copy(refusal = null)
+}

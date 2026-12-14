@@ -55,6 +55,10 @@ gradlePlugin {
             id = "openhikes.android.library.compose"
             implementationClass = "app.openhikes.buildlogic.AndroidLibraryComposeConventionPlugin"
         }
+        register("wearApplication") {
+            id = "openhikes.android.wear.application"
+            implementationClass = "app.openhikes.buildlogic.WearApplicationConventionPlugin"
+        }
         register("androidFeature") {
             id = "openhikes.android.feature"
             implementationClass = "app.openhikes.buildlogic.AndroidFeatureConventionPlugin"

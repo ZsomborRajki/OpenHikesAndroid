@@ -1,0 +1,205 @@
+package app.openhikes.watch
+
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.watch.WatchLinkCodec
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.location.QuickSettingsRecordingCoordinator
+import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.QuickSettingsToggleOutcome
+import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.WatchCommandOutcome
+import app.openhikes.core.model.WatchCommandRefusal
+import app.openhikes.core.model.WatchMirrorPublication
+import app.openhikes.core.model.WatchMirrorTrigger
+import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.core.model.WatchRecordingAction
+import app.openhikes.core.model.WatchRecordingCommand
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/**
+ * Keeps a paired watch's picture of this phone's recording current, and turns a button on the
+ * watch into a call on the recorder.
+ *
+ * The watch is one more surface on the phone's single [RecordingController], beside the Live
+ * Update, the Quick Settings tile, and the home screen widget. It drives the recorder through the
+ * same trusted paths they use: pause and resume go to the controller with the session they were
+ * pressed against, and Stop goes through [QuickSettingsRecordingCoordinator.stopActiveRecording],
+ * so a short hike with keepsakes is never discarded from a wrist. There is no exported component:
+ * messages arrive through a listener registered while this process runs, which it always does
+ * while a recording does, and the Data Layer delivers only from OpenHikes on the hiker's own paired
+ * watch, signed with the same key.
+ *
+ * When to send is [WatchMirrorPublication]'s decision. The resulting state is read back after a
+ * command rather than assumed from it, because the recorder can refuse by moving to a phase rather
+ * than by failing.
+ */
+@Singleton
+@Suppress("LongParameterList")
+class WatchRecordingMirror @Inject constructor(
+    private val link: WearableMessageLink,
+    private val recordingController: RecordingController,
+    private val stopCoordinator: QuickSettingsRecordingCoordinator,
+    private val userSettingsRepository: UserSettingsRepository,
+    private val clock: OpenHikesClock,
+    @ApplicationScope private val applicationScope: CoroutineScope
+) {
+    private val started = AtomicBoolean(false)
+    private val publicationMutex = Mutex()
+    private var publication = WatchMirrorPublication()
+
+    @Volatile
+    private var distanceUnit = DistanceUnit.METRIC
+
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        applicationScope.launch {
+            link.messages.collect { message -> applicationScope.launch { handle(message) } }
+        }
+        applicationScope.launch {
+            userSettingsRepository.userSettings
+                .catch { error -> if (error !is IOException) throw error }
+                .map { it.distanceUnit }
+                .distinctUntilChanged()
+                .collect { distanceUnit = it }
+        }
+        applicationScope.launch {
+            recordingController.state
+                .map { it.mirrorKey() }
+                .distinctUntilChanged()
+                .collect { consider(WatchMirrorTrigger.STATE_CHANGE) }
+        }
+        applicationScope.launch { tickWhileRecording() }
+    }
+
+    private suspend fun tickWhileRecording() {
+        recordingController.state
+            .map { it.isActive }
+            .distinctUntilChanged()
+            .collectLatest { active ->
+                // Cancelled by the next emission, so the loop ends with the recording.
+                while (active) {
+                    delay(WatchMirrorPublication.UPDATE_FLOOR_MILLIS)
+                    consider(WatchMirrorTrigger.TICK)
+                }
+            }
+    }
+
+    internal suspend fun handle(message: WearableMessage) {
+        when (message.path) {
+            WatchLinkPaths.RECORDING_REQUEST -> if (WatchLinkCodec.isRecordingRequest(message.payload)) {
+                consider(WatchMirrorTrigger.WATCH_REQUEST, requester = message.sourceNodeId)
+            }
+            WatchLinkPaths.COMMAND -> WatchLinkCodec.decodeCommand(message.payload)?.let { command ->
+                val outcome = perform(command)
+                link.send(message.sourceNodeId, WatchLinkPaths.COMMAND_OUTCOME, WatchLinkCodec.encodeOutcome(outcome))
+            }
+        }
+    }
+
+    private suspend fun perform(command: WatchRecordingCommand): WatchCommandOutcome {
+        val state = recordingController.state.value
+        val refusal = state.refusal() ?: when (command.action) {
+            WatchRecordingAction.PAUSE -> {
+                if (state.phase.isCapturingFixes) recordingController.pause(expectedSessionId = state.sessionId)
+                null
+            }
+            WatchRecordingAction.RESUME -> {
+                if (state.phase ==
+                    RecordingPhase.PAUSED
+                ) {
+                    recordingController.resume(expectedSessionId = state.sessionId)
+                }
+                null
+            }
+            WatchRecordingAction.STOP -> stopCoordinator.stopActiveRecording().refusal()
+        }
+        // A reply is not proof the watch received this state: send it again on the next check.
+        publicationMutex.withLock { publication = publication.afterCommand() }
+        return WatchCommandOutcome(
+            commandId = command.id,
+            recording = currentReading(clock.nowEpochMillis()).first,
+            refusal = refusal
+        )
+    }
+
+    private suspend fun consider(trigger: WatchMirrorTrigger, requester: String? = null) {
+        publicationMutex.withLock {
+            val now = clock.nowEpochMillis()
+            if (trigger == WatchMirrorTrigger.WATCH_REQUEST) {
+                publication = publication.watchRequested(now)
+            }
+            val (reading, sessionId) = currentReading(now)
+            if (!publication.shouldPublish(reading, sessionId, now, trigger)) return
+            val peers = (link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY) + listOfNotNull(requester)).distinct()
+            if (peers.isEmpty()) return
+            val payload = WatchLinkCodec.encodeRecording(reading)
+            val delivered = peers.map { peer -> link.send(peer, WatchLinkPaths.RECORDING, payload) }.any { it }
+            if (delivered) {
+                publication = publication.published(reading, sessionId, now)
+            }
+        }
+    }
+
+    private fun currentReading(nowEpochMillis: Long): Pair<WatchPhoneRecording, String?> {
+        val state = recordingController.state.value
+        val watchState = WatchPhoneRecordingState.fromPhase(state.phase, hasSession = state.sessionId != null)
+        if (!watchState.isActive) return WatchPhoneRecording.idle(nowEpochMillis) to null
+        val stats = recordingController.stats.value
+        val reading = WatchPhoneRecording(
+            state = watchState,
+            elapsedSeconds = recordingController.elapsedSeconds(),
+            distanceMeters = stats.distanceMeters,
+            distanceUnit = distanceUnit,
+            trailName = stats.currentTrail?.name,
+            isTrailNameStale = stats.isCurrentTrailStale,
+            isAutoPaused = state.isAutoPaused,
+            updatedAtEpochMillis = nowEpochMillis
+        )
+        return reading to state.sessionId
+    }
+
+    private data class MirrorKey(val sessionId: String?, val state: WatchPhoneRecordingState, val isAutoPaused: Boolean)
+
+    private fun RecordingSessionState.mirrorKey(): MirrorKey = MirrorKey(
+        sessionId = sessionId,
+        state = WatchPhoneRecordingState.fromPhase(phase, hasSession = sessionId != null),
+        isAutoPaused = isAutoPaused
+    )
+
+    /** Why the recorder cannot take a button right now, or `null` when it can. */
+    private fun RecordingSessionState.refusal(): WatchCommandRefusal? = when {
+        phase == RecordingPhase.SAVING || phase == RecordingPhase.RECOVERING -> WatchCommandRefusal.BUSY_FINISHING
+        sessionId == null || phase == RecordingPhase.IDLE -> WatchCommandRefusal.NO_ACTIVE_RECORDING
+        phase == RecordingPhase.FAILED -> WatchCommandRefusal.FINISH_ON_PHONE
+        else -> null
+    }
+
+    private fun QuickSettingsToggleOutcome.refusal(): WatchCommandRefusal? = when (this) {
+        is QuickSettingsToggleOutcome.StoppedSaved,
+        QuickSettingsToggleOutcome.StoppedEmpty -> null
+        QuickSettingsToggleOutcome.BusyFinishing -> WatchCommandRefusal.BUSY_FINISHING
+        QuickSettingsToggleOutcome.NeedsDiscardConfirmation,
+        QuickSettingsToggleOutcome.NeedsForegroundStart,
+        is QuickSettingsToggleOutcome.NeedsWalkEndConfirmation,
+        is QuickSettingsToggleOutcome.Failed -> WatchCommandRefusal.FINISH_ON_PHONE
+    }
+}

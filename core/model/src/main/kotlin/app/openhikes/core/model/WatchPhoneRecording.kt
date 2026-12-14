@@ -1,0 +1,132 @@
+package app.openhikes.core.model
+
+import kotlin.math.max
+
+/**
+ * What the phone's recorder is doing, as a paired watch draws it.
+ *
+ * One recording has one owner: the device that started it. A phone recording stays the phone's,
+ * and the watch is one more surface on it beside the Live Update, the Quick Settings tile, and the
+ * home screen widget. It holds no recording state of its own, reconciles nothing, and recovers
+ * nothing.
+ */
+enum class WatchPhoneRecordingState(val wireKey: String) {
+    IDLE("idle"),
+    RECORDING("recording"),
+    PAUSED("paused");
+
+    val isActive: Boolean
+        get() = this != IDLE
+
+    companion object {
+        fun fromWireKey(key: String): WatchPhoneRecordingState? = entries.firstOrNull { it.wireKey == key }
+
+        /**
+         * Saving, recovering, and a failure the phone has to settle all read as idle. From the wrist
+         * there is no running hike to show or drive then, and the reply to a button says why.
+         */
+        fun fromPhase(phase: RecordingPhase, hasSession: Boolean): WatchPhoneRecordingState = when {
+            !hasSession -> IDLE
+            phase.isCapturingFixes -> RECORDING
+            phase == RecordingPhase.PAUSED -> PAUSED
+            else -> IDLE
+        }
+    }
+}
+
+/**
+ * The phone's recording, as one reading sent to the watch.
+ *
+ * The clock is an anchor, not a stream: [elapsedSeconds] is the walk's clock as of the moment the
+ * phone read it, and the watch runs it forward itself. A screen fed a stopwatch would need a message
+ * a second for six hours; one fed an anchor needs a message only when a figure changes.
+ *
+ * Nothing here says which hike is running. The phone is the only authority and every reading
+ * replaces the one before, so an identity would only be something for the watch to reconcile. The
+ * phone keeps its session id to itself and uses it only to tell a new recording from the last one
+ * it sent (see [WatchMirrorPublication]).
+ *
+ * [updatedAtEpochMillis] is the phone's clock. The watch compares it only with other readings from
+ * the same phone, never with its own clock.
+ */
+data class WatchPhoneRecording(
+    val state: WatchPhoneRecordingState,
+    val elapsedSeconds: Double = 0.0,
+    val distanceMeters: Double = 0.0,
+    val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
+    val trailName: String? = null,
+    val isTrailNameStale: Boolean = false,
+    val isAutoPaused: Boolean = false,
+    val updatedAtEpochMillis: Long
+) {
+    val isActive: Boolean
+        get() = state.isActive
+
+    /**
+     * Whether a hiker would see the same thing on the wrist. The clock is left out on purpose: the
+     * watch runs it from the anchor, so an unchanged walk costs no message.
+     */
+    fun matchesFigures(other: WatchPhoneRecording): Boolean = state == other.state &&
+        distanceMeters.toLong() == other.distanceMeters.toLong() &&
+        distanceUnit == other.distanceUnit &&
+        trailName == other.trailName &&
+        isTrailNameStale == other.isTrailNameStale &&
+        isAutoPaused == other.isAutoPaused
+
+    /**
+     * The reading to hold once this one arrives over [holding]: this one, unless it is older. A push
+     * and a button's reply can cross on the way, and the newer of the two is the phone's state now.
+     */
+    fun reading(holding: WatchPhoneRecording?): WatchPhoneRecording =
+        if (holding != null && updatedAtEpochMillis < holding.updatedAtEpochMillis) holding else this
+
+    companion object {
+        const val SCHEMA_VERSION = 1
+
+        fun idle(atEpochMillis: Long): WatchPhoneRecording =
+            WatchPhoneRecording(state = WatchPhoneRecordingState.IDLE, updatedAtEpochMillis = atEpochMillis)
+    }
+}
+
+/**
+ * A reading the watch holds, stamped with the watch's own monotonic clock when it arrived.
+ *
+ * The watch's clock and the phone's can disagree, so the stopwatch counts from the arrival on the
+ * watch's clock rather than from the phone's [WatchPhoneRecording.updatedAtEpochMillis]. A message
+ * takes well under a second on a nearby link, which is below what the clock shows.
+ */
+data class HeldPhoneRecording(val recording: WatchPhoneRecording, val receivedAtMonotonicMillis: Long) {
+    /** The walk's clock at [nowMonotonicMillis]. It runs only while the phone is recording. */
+    fun elapsedSecondsAt(nowMonotonicMillis: Long): Double = if (recording.state ==
+        WatchPhoneRecordingState.RECORDING
+    ) {
+        recording.elapsedSeconds + max(0L, nowMonotonicMillis - receivedAtMonotonicMillis) / MILLIS_PER_SECOND
+    } else {
+        recording.elapsedSeconds
+    }
+
+    /**
+     * The monotonic instant the stopwatch counts from, or `null` while paused: a paused walk shows
+     * a still number, never a running one.
+     */
+    val clockAnchorMonotonicMillis: Long?
+        get() = if (recording.state == WatchPhoneRecordingState.RECORDING) {
+            receivedAtMonotonicMillis - (recording.elapsedSeconds * MILLIS_PER_SECOND).toLong()
+        } else {
+            null
+        }
+
+    /**
+     * Whether the phone has gone quiet for longer than its keepalive allows. A phone that stopped
+     * talking mid-hike (its app was killed, or it walked off with someone else) must not leave a
+     * stopwatch running on the wrist.
+     */
+    fun isExpiredAt(nowMonotonicMillis: Long): Boolean = nowMonotonicMillis - receivedAtMonotonicMillis >= EXPIRY_MILLIS
+
+    companion object {
+        private const val MILLIS_PER_SECOND = 1000.0
+
+        /** Two missed keepalives and some slack. */
+        const val EXPIRY_MILLIS: Long = WatchMirrorPublication.KEEPALIVE_MILLIS * 2 + 60_000L
+    }
+}

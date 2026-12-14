@@ -1,0 +1,55 @@
+package app.openhikes.wear.tile
+
+import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
+import androidx.wear.protolayout.ModifiersBuilders.Clickable
+import androidx.wear.protolayout.layout.column
+import androidx.wear.protolayout.material3.MaterialScope
+import androidx.wear.protolayout.material3.Typography
+import androidx.wear.protolayout.material3.primaryLayout
+import androidx.wear.protolayout.material3.text
+import androidx.wear.protolayout.material3.textEdgeButton
+import androidx.wear.protolayout.modifiers.LayoutModifier
+import androidx.wear.protolayout.modifiers.contentDescription
+import androidx.wear.protolayout.types.layoutString
+
+/**
+ * Draws [content] as a Material 3 tile: the title, the walk's clock or a short sentence, its
+ * distance and trail, and one edge button.
+ *
+ * @param openApp opens the watch app; the whole tile does this outside its button.
+ * @param primary the button's own action, or `null` to make it open the app too.
+ */
+internal fun MaterialScope.phoneRecordingTileLayout(
+    content: PhoneRecordingTileContent,
+    openApp: Clickable,
+    primary: Clickable?
+): LayoutElement = primaryLayout(
+    titleSlot = { text(content.title.layoutString) },
+    mainSlot = {
+        val headline = text(
+            text = content.headline.layoutString,
+            typography = if (content.detail != null) Typography.DISPLAY_SMALL else Typography.BODY_MEDIUM,
+            maxLines = HEADLINE_MAX_LINES
+        )
+        val detail = content.detail?.let {
+            text(text = it.layoutString, typography = Typography.BODY_SMALL, maxLines = DETAIL_MAX_LINES)
+        }
+        column(
+            *listOfNotNull(headline, detail).toTypedArray(),
+            horizontalAlignment = LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
+        )
+    },
+    bottomSlot = {
+        textEdgeButton(
+            onClick = primary ?: openApp,
+            modifier = LayoutModifier.contentDescription(content.primaryDescription)
+        ) {
+            text(content.primaryLabel.layoutString)
+        }
+    },
+    onClick = openApp
+)
+
+private const val HEADLINE_MAX_LINES = 3
+private const val DETAIL_MAX_LINES = 2

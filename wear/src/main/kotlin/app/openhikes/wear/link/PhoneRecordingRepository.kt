@@ -1,0 +1,153 @@
+package app.openhikes.wear.link
+
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.watch.WatchLinkCodec
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.model.HeldPhoneRecording
+import app.openhikes.core.model.WatchCommandAnswer
+import app.openhikes.core.model.WatchMirrorPublication
+import app.openhikes.core.model.WatchPhoneLinkState
+import app.openhikes.core.model.WatchRecordingAction
+import app.openhikes.core.model.WatchRecordingCommand
+import java.util.UUID
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The watch's half of the phone-recording mirror: the one [WatchPhoneLinkState] every surface on
+ * the watch draws from, fed by the phone's pushes and driven by the hiker's presses.
+ *
+ * Holds no recording of its own. The decisions (which reading wins, which answer ends a wait, when
+ * a reading expires) are [WatchPhoneLinkState]'s; this sends, listens, and keeps time.
+ */
+@Singleton
+class PhoneRecordingRepository @Inject constructor(
+    private val link: WearableMessageLink,
+    private val clock: OpenHikesClock,
+    @ApplicationScope private val scope: CoroutineScope
+) {
+    private val lock = Any()
+    private val mutableState = MutableStateFlow(WatchPhoneLinkState())
+    private var silenceJob: Job? = null
+    private var expiryJob: Job? = null
+    private var lastRequestAtMonotonicMillis: Long? = null
+
+    val state: StateFlow<WatchPhoneLinkState> = mutableState.asStateFlow()
+
+    /**
+     * Asks the phone for its current reading, which also tells it the watch is looking. A phone in
+     * reach with nothing recording may not answer at all (its app need not be running), so a
+     * silence of [SILENCE_TIMEOUT_MILLIS] reads as nothing recording.
+     */
+    fun requestReading(): Job = scope.launch {
+        lastRequestAtMonotonicMillis = clock.monotonicMillis()
+        val phones = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY)
+        val asked = phones.isNotEmpty() &&
+            phones
+                .map { link.send(it, WatchLinkPaths.RECORDING_REQUEST, WatchLinkCodec.encodeRecordingRequest()) }
+                .any { it }
+        if (!asked) {
+            phoneLost()
+            return@launch
+        }
+        mutate { it.checking() }
+        silenceJob?.cancel()
+        silenceJob = scope.launch {
+            delay(SILENCE_TIMEOUT_MILLIS)
+            mutate { it.silent() }
+        }
+    }
+
+    /** Asks again only when the last ask is older than the phone's watching lease renewal. */
+    fun requestReadingIfQuiet() {
+        val last = lastRequestAtMonotonicMillis
+        if (last == null || clock.monotonicMillis() - last >= WatchMirrorPublication.WATCH_REQUEST_INTERVAL_MILLIS) {
+            requestReading()
+        }
+    }
+
+    fun receive(message: WearableMessage) {
+        val now = clock.monotonicMillis()
+        when (message.path) {
+            WatchLinkPaths.RECORDING -> WatchLinkCodec.decodeRecording(message.payload)?.let { reading ->
+                silenceJob?.cancel()
+                mutate { it.received(reading, now) }
+                scheduleExpiry()
+            }
+            WatchLinkPaths.COMMAND_OUTCOME -> WatchLinkCodec.decodeOutcome(message.payload)?.let { outcome ->
+                mutate { it.answered(WatchCommandAnswer.Answered(outcome), now) }
+                scheduleExpiry()
+            }
+        }
+    }
+
+    fun phoneReachabilityChanged(isReachable: Boolean) {
+        if (isReachable) requestReading() else phoneLost()
+    }
+
+    /**
+     * The hiker pressed [action]. Returns `null` while another press waits. A press that is not
+     * answered within [COMMAND_TIMEOUT_MILLIS] ends as undelivered and is never retried: a button
+     * that lands late is worse than one that never lands.
+     */
+    fun press(action: WatchRecordingAction): Job? {
+        val command = synchronized(lock) {
+            val current = mutableState.value
+            val (wait, command) = current.wait.press(action, id = UUID.randomUUID().toString()) ?: return null
+            mutableState.value = current.copy(wait = wait)
+            command
+        }
+        return scope.launch { deliver(command) }
+    }
+
+    fun acknowledgeRefusal() {
+        mutate { it.copy(wait = it.wait.acknowledgeRefusal()) }
+    }
+
+    private suspend fun deliver(command: WatchRecordingCommand) {
+        val phone = link.nearbyPeers(WatchLinkPaths.PHONE_CAPABILITY).firstOrNull()
+        val sent = phone != null && link.send(phone, WatchLinkPaths.COMMAND, WatchLinkCodec.encodeCommand(command))
+        val answered = sent &&
+            withTimeoutOrNull(COMMAND_TIMEOUT_MILLIS) {
+                state.first { it.wait.pending?.id != command.id }
+            } != null
+        if (!answered) {
+            mutate { it.answered(WatchCommandAnswer.Undelivered(command.id), clock.monotonicMillis()) }
+        }
+    }
+
+    private fun phoneLost() {
+        silenceJob?.cancel()
+        expiryJob?.cancel()
+        mutate { it.phoneLost() }
+    }
+
+    private fun scheduleExpiry() {
+        expiryJob?.cancel()
+        expiryJob = scope.launch {
+            delay(HeldPhoneRecording.EXPIRY_MILLIS)
+            mutate { it.expiredAt(clock.monotonicMillis()) }
+        }
+    }
+
+    private inline fun mutate(transform: (WatchPhoneLinkState) -> WatchPhoneLinkState) {
+        synchronized(lock) { mutableState.value = transform(mutableState.value) }
+    }
+
+    companion object {
+        const val SILENCE_TIMEOUT_MILLIS: Long = 5_000L
+        const val COMMAND_TIMEOUT_MILLIS: Long = 10_000L
+    }
+}

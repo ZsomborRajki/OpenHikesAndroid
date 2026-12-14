@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Read by Play services so OpenHikes on the phone can find this watch. Must match
+     WatchLinkPaths.WATCH_CAPABILITY. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string-array name="android_wear_capabilities" translatable="false" tools:ignore="UnusedResources">
+        <item>openhikes_watch_recording_mirror</item>
+    </string-array>
+</resources>

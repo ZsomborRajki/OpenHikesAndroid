@@ -1,0 +1,93 @@
+package app.openhikes.wear.format
+
+import android.content.res.Resources
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WatchCommandRefusal
+import app.openhikes.core.model.WatchPhoneRecording
+import app.openhikes.wear.R
+import java.text.NumberFormat
+import java.util.Locale
+import kotlin.math.max
+
+/**
+ * Locale-aware words and figures for the watch, in the unit the hiker chose on the phone. Follows
+ * the phone's own rounding: meters below a kilometer, feet below a tenth of a mile, one decimal
+ * above.
+ */
+object WatchFigureFormatter {
+    private const val METERS_PER_KILOMETER = 1000.0
+    private const val METERS_PER_MILE = 1609.344
+    private const val FEET_PER_METER = 3.280839895
+    private const val SHORT_DISTANCE_FEET_THRESHOLD = 528.0
+    private const val SECONDS_PER_MINUTE = 60
+    private const val SECONDS_PER_HOUR = 3600
+
+    fun distance(
+        resources: Resources,
+        meters: Double,
+        unit: DistanceUnit,
+        locale: Locale = Locale.getDefault()
+    ): String {
+        val safeMeters = max(0.0, meters)
+        return when (unit) {
+            DistanceUnit.METRIC -> if (safeMeters >= METERS_PER_KILOMETER) {
+                resources.getString(R.string.distance_kilometers, number(safeMeters / METERS_PER_KILOMETER, 1, locale))
+            } else {
+                resources.getString(R.string.distance_meters, number(safeMeters, 0, locale))
+            }
+            DistanceUnit.IMPERIAL -> {
+                val feet = safeMeters * FEET_PER_METER
+                if (feet < SHORT_DISTANCE_FEET_THRESHOLD) {
+                    resources.getString(R.string.distance_feet, number(feet, 0, locale))
+                } else {
+                    resources.getString(R.string.distance_miles, number(safeMeters / METERS_PER_MILE, 1, locale))
+                }
+            }
+        }
+    }
+
+    /** A stopwatch reading: `12:03`, or `1:02:03` past the hour. */
+    fun clock(elapsedSeconds: Double, locale: Locale = Locale.getDefault()): String {
+        val total = max(0.0, elapsedSeconds).toLong()
+        val hours = total / SECONDS_PER_HOUR
+        val minutes = (total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE
+        val seconds = total % SECONDS_PER_MINUTE
+        return if (hours > 0) {
+            String.format(locale, "%d:%02d:%02d", hours, minutes, seconds)
+        } else {
+            String.format(locale, "%d:%02d", minutes, seconds)
+        }
+    }
+
+    /** A reading that stays true for a minute, for surfaces that cannot tick every second. */
+    fun minutes(resources: Resources, elapsedSeconds: Double): String {
+        val total = max(0.0, elapsedSeconds).toLong()
+        val hours = (total / SECONDS_PER_HOUR).toInt()
+        val minutes = ((total % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE).toInt()
+        return if (hours > 0) {
+            resources.getString(R.string.elapsed_hours_minutes, hours, minutes)
+        } else {
+            resources.getString(R.string.elapsed_minutes, minutes)
+        }
+    }
+
+    /** The trail under the hiker, hedged when newer fixes have overtaken the match. */
+    fun trailLine(resources: Resources, recording: WatchPhoneRecording): String? = recording.trailName?.let { name ->
+        if (recording.isTrailNameStale) resources.getString(R.string.trail_last_on, name) else name
+    }
+
+    fun refusal(resources: Resources, refusal: WatchCommandRefusal): String = resources.getString(
+        when (refusal) {
+            WatchCommandRefusal.NO_ACTIVE_RECORDING -> R.string.refusal_no_active_recording
+            WatchCommandRefusal.BUSY_FINISHING -> R.string.refusal_busy_finishing
+            WatchCommandRefusal.FINISH_ON_PHONE -> R.string.refusal_finish_on_phone
+            WatchCommandRefusal.PHONE_UNREACHABLE -> R.string.refusal_phone_unreachable
+        }
+    )
+
+    private fun number(value: Double, decimals: Int, locale: Locale): String =
+        NumberFormat.getNumberInstance(locale).apply {
+            minimumFractionDigits = decimals
+            maximumFractionDigits = decimals
+        }.format(value)
+}

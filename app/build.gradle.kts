@@ -73,6 +73,7 @@ dependencies {
     implementation(projects.core.location)
     implementation(projects.core.map)
     implementation(projects.core.network)
+    implementation(projects.core.wearable)
     implementation(projects.feature.community)
     implementation(projects.feature.hikes)
     implementation(projects.feature.map)
