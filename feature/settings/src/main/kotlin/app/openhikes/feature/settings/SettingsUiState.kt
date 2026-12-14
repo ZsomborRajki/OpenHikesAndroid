@@ -12,7 +12,6 @@ enum class SettingsPreference {
     HIKE_REMINDERS,
     LIVE_UPDATES,
     KEEP_SCREEN_AWAKE,
-    AUTO_SAVE_TILES,
     SAVE_PHOTOS_TO_LIBRARY
 }
 

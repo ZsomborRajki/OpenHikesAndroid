@@ -41,7 +41,6 @@ private fun SettingsPreviewSurface(darkTheme: Boolean) {
                         hikeRemindersEnabled = true,
                         liveUpdatesEnabled = true,
                         keepScreenAwake = false,
-                        autoSaveTilesEnabled = true,
                         savePhotosToLibrary = false
                     ),
                     appVersion = "0.1.0 (1)",
@@ -54,7 +53,6 @@ private fun SettingsPreviewSurface(darkTheme: Boolean) {
                 onHikeRemindersChange = {},
                 onLiveUpdatesChange = {},
                 onKeepScreenAwakeChange = {},
-                onAutoSaveTilesChange = {},
                 onSavePhotosToLibraryChange = {},
                 onOpenUrl = {}
             )

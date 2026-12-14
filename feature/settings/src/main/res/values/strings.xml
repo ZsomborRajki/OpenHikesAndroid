@@ -22,8 +22,6 @@
     <string name="settings_offline_maps_empty">No downloads</string>
     <string name="settings_photos_storage_title">Photos</string>
     <string name="settings_photos_storage_measuring">…</string>
-    <string name="settings_auto_save_tiles_title">Auto-Save Tiles</string>
-    <string name="settings_auto_save_tiles_summary">Keeps map tiles along the selected hike as you browse. Country downloads are independent.</string>
     <string name="settings_save_photos_title">Also Save to Photos</string>
     <string name="settings_save_photos_summary">Photos stay with each hike either way. Turn this on to also export a copy to your device library.</string>
 

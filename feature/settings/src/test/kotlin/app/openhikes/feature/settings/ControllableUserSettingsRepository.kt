@@ -54,10 +54,6 @@ internal class ControllableUserSettingsRepository(
         runControlledWrite(SettingsPreference.KEEP_SCREEN_AWAKE) { delegate.setKeepScreenAwake(enabled) }
     }
 
-    override suspend fun setAutoSaveTilesEnabled(enabled: Boolean) {
-        runControlledWrite(SettingsPreference.AUTO_SAVE_TILES) { delegate.setAutoSaveTilesEnabled(enabled) }
-    }
-
     override suspend fun setSavePhotosToLibrary(enabled: Boolean) {
         runControlledWrite(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY) { delegate.setSavePhotosToLibrary(enabled) }
     }

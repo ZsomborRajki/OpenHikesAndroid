@@ -87,7 +87,6 @@ fun SettingsRoute(
         onHikeRemindersChange = viewModel::onHikeRemindersChange,
         onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
         onKeepScreenAwakeChange = viewModel::onKeepScreenAwakeChange,
-        onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
         onSavePhotosToLibraryChange = viewModel::onSavePhotosToLibraryChange,
         onRetrySave = viewModel::onRetrySave,
         onDismissSaveError = viewModel::onDismissSaveError,
@@ -109,7 +108,6 @@ fun SettingsScreen(
     onHikeRemindersChange: (Boolean) -> Unit,
     onLiveUpdatesChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
-    onAutoSaveTilesChange: (Boolean) -> Unit,
     onSavePhotosToLibraryChange: (Boolean) -> Unit,
     onOpenUrl: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -135,7 +133,6 @@ fun SettingsScreen(
             onHikeRemindersChange = onHikeRemindersChange,
             onLiveUpdatesChange = onLiveUpdatesChange,
             onKeepScreenAwakeChange = onKeepScreenAwakeChange,
-            onAutoSaveTilesChange = onAutoSaveTilesChange,
             onSavePhotosToLibraryChange = onSavePhotosToLibraryChange,
             onOpenOfflineMaps = onOpenOfflineMaps,
             onOpenUrl = onOpenUrl,
@@ -152,7 +149,6 @@ private fun SettingsPreferenceList(
     onHikeRemindersChange: (Boolean) -> Unit,
     onLiveUpdatesChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
-    onAutoSaveTilesChange: (Boolean) -> Unit,
     onSavePhotosToLibraryChange: (Boolean) -> Unit,
     onOpenOfflineMaps: () -> Unit,
     onOpenUrl: (String) -> Unit,
@@ -190,7 +186,6 @@ private fun SettingsPreferenceList(
                 offlineInstalledBytes = uiState.offlineInstalledBytes,
                 photoStorageBytes = uiState.photoStorageBytes,
                 onOpenOfflineMaps = onOpenOfflineMaps,
-                onAutoSaveTilesChange = onAutoSaveTilesChange,
                 onSavePhotosToLibraryChange = onSavePhotosToLibraryChange
             )
         }
@@ -342,7 +337,6 @@ private fun SettingsOfflineAndPhotosSection(
     offlineInstalledBytes: Long,
     photoStorageBytes: Long?,
     onOpenOfflineMaps: () -> Unit,
-    onAutoSaveTilesChange: (Boolean) -> Unit,
     onSavePhotosToLibraryChange: (Boolean) -> Unit
 ) {
     val storageText = if (offlineInstalledBytes > 0L) {
@@ -364,14 +358,6 @@ private fun SettingsOfflineAndPhotosSection(
             label = stringResource(R.string.settings_photos_storage_title),
             value = photoStorageText,
             testTag = OpenHikesTestTags.SETTINGS_PHOTOS_STORAGE_ROW
-        )
-        SectionDivider()
-        SettingsSwitchRow(
-            title = stringResource(R.string.settings_auto_save_tiles_title),
-            summary = stringResource(R.string.settings_auto_save_tiles_summary),
-            checked = settings.autoSaveTilesEnabled,
-            onCheckedChange = onAutoSaveTilesChange,
-            testTag = OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE
         )
         SectionDivider()
         SettingsSwitchRow(

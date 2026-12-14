@@ -58,7 +58,6 @@ object OpenHikesTestTags {
     const val HIKE_REMINDERS_TOGGLE = "hike-reminders-toggle"
     const val LIVE_UPDATES_TOGGLE = "live-updates-toggle"
     const val KEEP_SCREEN_AWAKE_TOGGLE = "keep-screen-awake-toggle"
-    const val AUTO_SAVE_TILES_TOGGLE = "auto-save-tiles-toggle"
     const val SAVE_PHOTOS_TO_LIBRARY_TOGGLE = "save-photos-to-library-toggle"
     const val PRIVACY_POLICY_LINK = "privacy-policy-link"
     const val TERMS_LINK = "terms-link"

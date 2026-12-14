@@ -61,8 +61,6 @@ class MainActivitySmokeTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.DISTANCE_UNIT_IMPERIAL) and isOn())
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
-        composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE).performScrollTo().performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE) and isOn())
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .performClick()
@@ -81,7 +79,6 @@ class MainActivitySmokeTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.DISTANCE_UNIT_IMPERIAL).assertIsOn()
         composeRule.onNodeWithTag(OpenHikesTestTags.DISTANCE_UNIT_METRIC).assertIsOff()
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
-        composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE).performScrollTo().assertIsOn()
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .assertIsOn()

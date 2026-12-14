@@ -54,9 +54,6 @@ class SettingsViewModelTest {
             viewModel.onKeepScreenAwakeChange(true)
             assertThat(awaitItem().settings.keepScreenAwake).isTrue()
 
-            viewModel.onAutoSaveTilesChange(true)
-            assertThat(awaitItem().settings.autoSaveTilesEnabled).isTrue()
-
             viewModel.onSavePhotosToLibraryChange(true)
             assertThat(awaitItem().settings.savePhotosToLibrary).isTrue()
 

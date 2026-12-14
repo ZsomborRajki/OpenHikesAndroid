@@ -194,7 +194,6 @@ class OpenHikesLiveResizeTest {
                     onHikeRemindersChange = settingsViewModel::onHikeRemindersChange,
                     onLiveUpdatesChange = settingsViewModel::onLiveUpdatesChange,
                     onKeepScreenAwakeChange = settingsViewModel::onKeepScreenAwakeChange,
-                    onAutoSaveTilesChange = settingsViewModel::onAutoSaveTilesChange,
                     onSavePhotosToLibraryChange = settingsViewModel::onSavePhotosToLibraryChange,
                     onOpenUrl = {}
                 )

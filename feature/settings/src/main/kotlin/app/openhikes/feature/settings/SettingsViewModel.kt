@@ -105,12 +105,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun onAutoSaveTilesChange(enabled: Boolean) {
-        persistPreference(SettingsPreference.AUTO_SAVE_TILES) {
-            userSettingsRepository.setAutoSaveTilesEnabled(enabled)
-        }
-    }
-
     fun onSavePhotosToLibraryChange(enabled: Boolean) {
         persistPreference(SettingsPreference.SAVE_PHOTOS_TO_LIBRARY) {
             userSettingsRepository.setSavePhotosToLibrary(enabled)

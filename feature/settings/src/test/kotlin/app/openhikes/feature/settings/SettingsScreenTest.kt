@@ -2,7 +2,10 @@ package app.openhikes.feature.settings
 
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
@@ -31,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsScreenTest {
@@ -42,7 +46,6 @@ class SettingsScreenTest {
         var closed = false
         var selectedUnit: DistanceUnit? = null
         var autoPauseChanged: Boolean? = null
-        var autoSaveChanged: Boolean? = null
         var savePhotosChanged: Boolean? = null
 
         composeRule.setContent {
@@ -59,7 +62,6 @@ class SettingsScreenTest {
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
-                    onAutoSaveTilesChange = { autoSaveChanged = it },
                     onSavePhotosToLibraryChange = { savePhotosChanged = it },
                     onOpenUrl = {}
                 )
@@ -78,12 +80,6 @@ class SettingsScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE).performScrollTo().assertIsOff()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
-        composeRule.onNodeWithTag(OpenHikesTestTags.AUTO_SAVE_TILES_TOGGLE)
-            .performScrollTo()
-            .assertIsOff()
-            .performClick()
-        assertThat(autoSaveChanged).isTrue()
-
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .assertIsOff()
@@ -96,6 +92,46 @@ class SettingsScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
         assertThat(closed).isTrue()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h3000dp")
+    fun offersOnlySwitchesTheAppHonors() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SettingsScreen(
+                    uiState = SettingsUiState(
+                        settings = UserSettings(),
+                        appVersion = "0.1.0 (1)",
+                        isLoaded = true
+                    ),
+                    onClose = {},
+                    onDistanceUnitChange = {},
+                    onAutoPauseChange = {},
+                    onHikeRemindersChange = {},
+                    onLiveUpdatesChange = {},
+                    onKeepScreenAwakeChange = {},
+                    onSavePhotosToLibraryChange = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        // The window is tall enough for every section, so the switches found are all there are.
+        composeRule.onNodeWithTag(OpenHikesTestTags.APP_VERSION_ROW).assertExists()
+        val offeredSwitches = composeRule
+            .onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+            .fetchSemanticsNodes()
+            .map { node -> node.config[SemanticsProperties.TestTag] }
+
+        assertThat(offeredSwitches).containsExactly(
+            OpenHikesTestTags.AUTO_PAUSE_TOGGLE,
+            OpenHikesTestTags.HIKE_REMINDERS_TOGGLE,
+            OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
+            OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE,
+            OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE
+        ).inOrder()
+        composeRule.onNodeWithText("Auto-Save Tiles").assertDoesNotExist()
     }
 
     @Test
@@ -116,7 +152,6 @@ class SettingsScreenTest {
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
-                    onAutoSaveTilesChange = {},
                     onSavePhotosToLibraryChange = {},
                     onOpenUrl = { openedUrls.add(it) }
                 )
@@ -160,7 +195,6 @@ class SettingsScreenTest {
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
-                    onAutoSaveTilesChange = {},
                     onSavePhotosToLibraryChange = {},
                     onRetrySave = { retried = true },
                     onDismissSaveError = { dismissed = true },
@@ -197,7 +231,6 @@ class SettingsScreenTest {
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
-                    onAutoSaveTilesChange = {},
                     onSavePhotosToLibraryChange = {},
                     onOpenUrl = {}
                 )
@@ -232,7 +265,6 @@ class SettingsScreenTest {
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
-                    onAutoSaveTilesChange = {},
                     onSavePhotosToLibraryChange = {},
                     onOpenUrl = {}
                 )
@@ -268,7 +300,6 @@ class SettingsScreenTest {
                     onHikeRemindersChange = viewModel::onHikeRemindersChange,
                     onLiveUpdatesChange = viewModel::onLiveUpdatesChange,
                     onKeepScreenAwakeChange = viewModel::onKeepScreenAwakeChange,
-                    onAutoSaveTilesChange = viewModel::onAutoSaveTilesChange,
                     onSavePhotosToLibraryChange = viewModel::onSavePhotosToLibraryChange,
                     onRetrySave = viewModel::onRetrySave,
                     onDismissSaveError = viewModel::onDismissSaveError,
@@ -315,7 +346,6 @@ class SettingsScreenTest {
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = { liveUpdatesChanged = it },
                     onKeepScreenAwakeChange = {},
-                    onAutoSaveTilesChange = {},
                     onSavePhotosToLibraryChange = {},
                     onOpenUrl = {}
                 )
