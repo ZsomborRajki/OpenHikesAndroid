@@ -167,34 +167,44 @@ internal fun WalkShareEditablePhoto(
                     onEnd = { panPx, zoom, wasTap ->
                         liveTranslationDp = WalkShareSize.Zero
                         liveMagnification = 1.0
-                        if (wasTap) {
-                            currentOnAction(WalkShareAction.SelectWidget(null))
-                        } else if (canFrame) {
-                            val base = currentFrame.clamped(image = currentPhotoSize, canvas = currentCanvasSize)
-                            val next = base.moved(
+                        val settled = if (wasTap || !canFrame) {
+                            null
+                        } else {
+                            currentFrame.clamped(image = currentPhotoSize, canvas = currentCanvasSize).moved(
                                 panPx.toWalkShareSize(density.density),
                                 zoom.toDouble(),
                                 currentPhotoSize,
                                 currentCanvasSize
                             )
-                            currentOnAction(WalkShareAction.SetPhotoFrame(next))
                         }
+                        if (wasTap) currentOnAction(WalkShareAction.SelectWidget(null))
+                        settled?.let { currentOnAction(WalkShareAction.SetPhotoFrame(it)) }
                     }
                 )
             }
-            .semantics {
-                contentDescription = photoLabel
-                role = Role.Button
-                onClick(label = photoHint) {
-                    currentOnAction(WalkShareAction.SelectWidget(null))
-                    true
-                }
-                customActions = photoActions
+            .photoSemantics(photoLabel, photoHint, photoActions) {
+                currentOnAction(WalkShareAction.SelectWidget(null))
             }
             .testTag(OpenHikesTestTags.WALK_SHARE_PHOTO_LAYER)
     ) {
         WalkSharePhotoLayer(photo, photoSize, liveFrame, canvasSize)
     }
+}
+
+/** The picture as one button to TalkBack, which puts the box options away, with its framing steps. */
+private fun Modifier.photoSemantics(
+    label: String,
+    hint: String,
+    actions: List<CustomAccessibilityAction>,
+    onTap: () -> Unit
+): Modifier = semantics {
+    contentDescription = label
+    role = Role.Button
+    onClick(label = hint) {
+        onTap()
+        true
+    }
+    customActions = actions
 }
 
 /**

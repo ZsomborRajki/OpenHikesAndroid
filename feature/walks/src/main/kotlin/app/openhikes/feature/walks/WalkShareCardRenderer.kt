@@ -164,8 +164,10 @@ object WalkShareCardRenderer {
             canvas = canvas,
             bounds = RectF(padding, padding, padding + side, padding + side),
             shape = shape,
-            lineArgb = colorArgb,
-            casingArgb = withAlpha(Color.BLACK, WalkShareLineColors.DARK_CASING_OPACITY),
+            colors = WalkShareTrailColors(
+                lineArgb = colorArgb,
+                casingArgb = withAlpha(Color.BLACK, WalkShareLineColors.DARK_CASING_OPACITY)
+            ),
             metric = metric
         )
         return bitmap
@@ -241,8 +243,10 @@ object WalkShareCardRenderer {
             canvas = canvas,
             bounds = RectF(left + padding, top + padding, left + padding + side, top + padding + side),
             shape = input.shape,
-            lineArgb = WalkShareLineColors.lineArgb(input.layout.lineColor, input.tintColorArgb),
-            casingArgb = WalkShareLineColors.casingArgb(input.layout.lineColor),
+            colors = WalkShareTrailColors(
+                lineArgb = WalkShareLineColors.lineArgb(input.layout.lineColor, input.tintColorArgb),
+                casingArgb = WalkShareLineColors.casingArgb(input.layout.lineColor)
+            ),
             metric = metric
         )
     }
@@ -251,8 +255,7 @@ object WalkShareCardRenderer {
         canvas: Canvas,
         bounds: RectF,
         shape: WalkShareRouteShape,
-        lineArgb: Int,
-        casingArgb: Int,
+        colors: WalkShareTrailColors,
         metric: Float
     ) {
         val lineWidth = WalkShareCardMetrics.ROUTE_LINE_WIDTH * metric
@@ -263,8 +266,7 @@ object WalkShareCardRenderer {
             canvas = canvas,
             trail = placedInRect(shape.trail, inner),
             walked = placedInRect(shape.walked, inner),
-            lineArgb = lineArgb,
-            casingArgb = casingArgb,
+            colors = colors,
             stroke = WalkShareTrailStroke.Route,
             metric = metric
         )

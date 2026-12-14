@@ -402,8 +402,7 @@ internal fun WalkShareRouteBox(
                     canvas = canvas.nativeCanvas,
                     trail = placed(shape.trail),
                     walked = placed(shape.walked),
-                    lineArgb = lineColor.toArgb(),
-                    casingArgb = casingColor.toArgb(),
+                    colors = WalkShareTrailColors(lineArgb = lineColor.toArgb(), casingArgb = casingColor.toArgb()),
                     stroke = WalkShareTrailStroke.Route,
                     metric = metricPx
                 )

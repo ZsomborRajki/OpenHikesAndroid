@@ -263,15 +263,34 @@ private fun snappedAxis(
     others: List<AxisSpan>,
     snapDistance: Double
 ): AxisLine {
-    // A box with no room to move has nothing to line up.
-    if (half * HALF >= room.upper - room.lower) {
-        return AxisLine(center = (room.lower + room.upper) / HALF, guide = null, held = null)
-    }
     val first = room.lower + half
     val last = room.upper - half
-    // Dragged to a margin or past it: stopped there, and held against it.
-    if (proposed <= first) return AxisLine(center = first, guide = room.lower, held = 0.0)
-    if (proposed >= last) return AxisLine(center = last, guide = room.upper, held = 1.0)
+    return when {
+        // A box with no room to move has nothing to line up.
+        half * HALF >= room.upper - room.lower ->
+            AxisLine(center = (room.lower + room.upper) / HALF, guide = null, held = null)
+        // Dragged to a margin or past it: stopped there, and held against it.
+        proposed <= first -> AxisLine(center = first, guide = room.lower, held = 0.0)
+        proposed >= last -> AxisLine(center = last, guide = room.upper, held = 1.0)
+        else -> nearestLine(proposed, half, room, others, snapDistance)
+            ?: AxisLine(center = proposed, guide = null, held = null)
+    }
+}
+
+/**
+ * The line nearest [proposed] within [snapDistance] that a box of half-length [half] can sit on: the
+ * margins, the card's middle, and the other boxes' edges and middles. The first listed wins a tie,
+ * which puts the card's own lines ahead of another box's.
+ */
+private fun nearestLine(
+    proposed: Double,
+    half: Double,
+    room: AxisSpan,
+    others: List<AxisSpan>,
+    snapDistance: Double
+): AxisLine? {
+    val first = room.lower + half
+    val last = room.upper - half
     val lines = buildList {
         add(AxisLine(center = first, guide = room.lower, held = 0.0))
         add(AxisLine(center = last, guide = room.upper, held = 1.0))
@@ -282,16 +301,10 @@ private fun snappedAxis(
             add(AxisLine(center = other.upper - half, guide = other.upper, held = null))
         }
     }
-    // The nearest line within reach; the first listed wins a tie, which puts the card's own lines
-    // ahead of another box's.
-    val nearest = lines
+    return lines
         .filter { it.center in first..last }
         .minByOrNull { abs(it.center - proposed) }
-    return if (nearest != null && abs(nearest.center - proposed) <= snapDistance) {
-        nearest
-    } else {
-        AxisLine(center = proposed, guide = null, held = null)
-    }
+        ?.takeIf { abs(it.center - proposed) <= snapDistance }
 }
 
 private fun thirdIndex(value: Double, length: Double): Int {

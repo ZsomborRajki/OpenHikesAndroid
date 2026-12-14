@@ -96,10 +96,14 @@ class WalkShareScrimTest {
     /** The darkness at [location], between the stops either side of it. */
     private fun darkness(stops: List<WalkShareScrim.Stop>, location: Double): Double {
         val after = stops.indexOfFirst { it.location >= location }
-        if (after < 0) return stops.last().alpha
-        if (after == 0 || stops[after].location <= stops[after - 1].location) return stops[after].alpha
-        val before = stops[after - 1]
-        val along = (location - before.location) / (stops[after].location - before.location)
-        return before.alpha + (stops[after].alpha - before.alpha) * along
+        return when {
+            after < 0 -> stops.last().alpha
+            after == 0 || stops[after].location <= stops[after - 1].location -> stops[after].alpha
+            else -> {
+                val before = stops[after - 1]
+                val along = (location - before.location) / (stops[after].location - before.location)
+                before.alpha + (stops[after].alpha - before.alpha) * along
+            }
+        }
     }
 }

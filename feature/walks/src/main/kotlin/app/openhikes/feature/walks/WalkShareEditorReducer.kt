@@ -70,19 +70,10 @@ internal object WalkShareEditorReducer {
         is WalkShareAction.ToggleStat -> mutateLayout(session, currentLayout) {
             it.toggling(action.stat)
         }
-        is WalkShareAction.SetPhotoFrame -> framePicture(session) { _ ->
-            action.frame.clamped(session.pictureSize, session.canvasSize)
-        }
         is WalkShareAction.StepWidget -> stepWidget(session, currentLayout, action, nextToken)
         is WalkShareAction.CenterWidget -> centerWidget(session, currentLayout, action, nextToken)
         is WalkShareAction.RescaleWidget -> rescaleWidget(session, currentLayout, action, nextToken)
-        is WalkShareAction.StepPhoto -> framePicture(session) { frame ->
-            frame.stepped(action.step, session.pictureSize, session.canvasSize)
-        }
-        is WalkShareAction.ZoomPhoto -> framePicture(session) { frame ->
-            frame.zoomed(action.zoomIn, session.pictureSize, session.canvasSize)
-        }
-        else -> WalkShareMutation(session)
+        else -> reducePicture(session, action)
     }
 
     private fun setCanvasSize(session: WalkShareSessionData, size: WalkShareSize): WalkShareMutation {
@@ -90,16 +81,6 @@ internal object WalkShareEditorReducer {
             return WalkShareMutation(session)
         }
         return WalkShareMutation(session.copy(canvasSize = size))
-    }
-
-    /** A map is drawn to the card's shape, so it is neither moved nor zoomed. */
-    private fun framePicture(
-        session: WalkShareSessionData,
-        change: (WalkSharePhotoFrame) -> WalkSharePhotoFrame
-    ): WalkShareMutation {
-        if (!session.canFramePicture) return WalkShareMutation(session)
-        val current = session.photoFrame.clamped(session.pictureSize, session.canvasSize)
-        return WalkShareMutation(session.copy(photoFrame = change(current)))
     }
 
     private fun placeStored(
@@ -229,4 +210,27 @@ internal object WalkShareEditorReducer {
             persistedLayout = updated
         )
     }
+}
+
+private fun reducePicture(session: WalkShareSessionData, action: WalkShareAction): WalkShareMutation = when (action) {
+    is WalkShareAction.SetPhotoFrame -> framePicture(session) { _ ->
+        action.frame.clamped(session.pictureSize, session.canvasSize)
+    }
+    is WalkShareAction.StepPhoto -> framePicture(session) { frame ->
+        frame.stepped(action.step, session.pictureSize, session.canvasSize)
+    }
+    is WalkShareAction.ZoomPhoto -> framePicture(session) { frame ->
+        frame.zoomed(action.zoomIn, session.pictureSize, session.canvasSize)
+    }
+    else -> WalkShareMutation(session)
+}
+
+/** A map is drawn to the card's shape, so it is neither moved nor zoomed. */
+private fun framePicture(
+    session: WalkShareSessionData,
+    change: (WalkSharePhotoFrame) -> WalkSharePhotoFrame
+): WalkShareMutation {
+    if (!session.canFramePicture) return WalkShareMutation(session)
+    val current = session.photoFrame.clamped(session.pictureSize, session.canvasSize)
+    return WalkShareMutation(session.copy(photoFrame = change(current)))
 }

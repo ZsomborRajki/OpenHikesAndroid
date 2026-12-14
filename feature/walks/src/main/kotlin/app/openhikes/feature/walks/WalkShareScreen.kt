@@ -162,11 +162,23 @@ fun WalkShareScreen(
                 if (isWide) {
                     Row(modifier = Modifier.weight(1f)) {
                         WalkShareCardStage(uiState, zoneId, onAction, Modifier.weight(1f))
-                        WalkSharePictureStrip(uiState, isUpright = true, loadThumbnailBytes, onAction, onPickFromLibrary)
+                        WalkSharePictureStrip(
+                            uiState = uiState,
+                            isUpright = true,
+                            loadThumbnailBytes = loadThumbnailBytes,
+                            onAction = onAction,
+                            onPickFromLibrary = onPickFromLibrary
+                        )
                     }
                 } else {
                     WalkShareCardStage(uiState, zoneId, onAction, Modifier.weight(1f))
-                    WalkSharePictureStrip(uiState, isUpright = false, loadThumbnailBytes, onAction, onPickFromLibrary)
+                    WalkSharePictureStrip(
+                        uiState = uiState,
+                        isUpright = false,
+                        loadThumbnailBytes = loadThumbnailBytes,
+                        onAction = onAction,
+                        onPickFromLibrary = onPickFromLibrary
+                    )
                 }
             }
         }

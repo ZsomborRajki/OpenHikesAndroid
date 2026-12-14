@@ -34,6 +34,9 @@ internal object WalkShareLineColors {
     }
 }
 
+/** The colors a trail is drawn in: its line, and the casing that keeps it apart from the picture. */
+internal data class WalkShareTrailColors(val lineArgb: Int, val casingArgb: Int)
+
 /**
  * How a trail is stroked, in units of the card (`width / 402`): the route box's line, or the map
  * poster's.
@@ -90,20 +93,21 @@ internal object WalkShareTrailPainter {
         canvas: Canvas,
         trail: List<List<WalkSharePoint>>,
         walked: List<List<WalkSharePoint>>,
-        lineArgb: Int,
-        casingArgb: Int,
+        colors: WalkShareTrailColors,
         stroke: WalkShareTrailStroke,
         metric: Float
     ) {
         val line = stroke.lineWidth * metric
         val edge = stroke.casingWidth * metric
         if (walked.isEmpty()) {
-            strokeCased(canvas, path(trail), lineArgb, casingArgb, opacity = 1f, width = line, edge = edge)
+            strokeCased(canvas, path(trail), colors, opacity = 1f, width = line, edge = edge)
         } else {
             val faint = line * stroke.faintWidthShare
-            strokeCased(canvas, path(trail), lineArgb, casingArgb, stroke.faintOpacity, faint, edge)
-            strokeCased(canvas, path(walked), lineArgb, casingArgb, opacity = 1f, width = line, edge = edge)
+            strokeCased(canvas, path(trail), colors, stroke.faintOpacity, faint, edge)
+            strokeCased(canvas, path(walked), colors, opacity = 1f, width = line, edge = edge)
         }
+        val lineArgb = colors.lineArgb
+        val casingArgb = colors.casingArgb
         val start = trail.firstOrNull { it.isNotEmpty() }?.first() ?: return
         val finish = trail.lastOrNull { it.isNotEmpty() }?.last() ?: return
         val radius = line * stroke.markRadiusShare
@@ -119,14 +123,13 @@ internal object WalkShareTrailPainter {
     private fun strokeCased(
         canvas: Canvas,
         path: Path,
-        lineArgb: Int,
-        casingArgb: Int,
+        colors: WalkShareTrailColors,
         opacity: Float,
         width: Float,
         edge: Float
     ) {
-        canvas.drawPath(path, strokePaint(scaledAlpha(casingArgb, opacity), width + edge * HALF))
-        canvas.drawPath(path, strokePaint(scaledAlpha(lineArgb, opacity), width))
+        canvas.drawPath(path, strokePaint(scaledAlpha(colors.casingArgb, opacity), width + edge * HALF))
+        canvas.drawPath(path, strokePaint(scaledAlpha(colors.lineArgb, opacity), width))
     }
 
     private fun mark(
@@ -166,8 +169,7 @@ internal object WalkShareTrailPainter {
         color = argb
     }
 
-    private fun scaledAlpha(argb: Int, opacity: Float): Int =
-        withAlpha(argb, Color.alpha(argb) / MAX_ALPHA * opacity)
+    private fun scaledAlpha(argb: Int, opacity: Float): Int = withAlpha(argb, Color.alpha(argb) / MAX_ALPHA * opacity)
 }
 
 private const val MAX_ALPHA = 255f

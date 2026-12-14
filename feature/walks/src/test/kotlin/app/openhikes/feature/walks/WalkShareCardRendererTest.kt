@@ -235,8 +235,8 @@ class WalkShareCardRendererTest {
         return Pair((width - margin - side / 2.0).roundToInt(), (margin + side / 2.0).roundToInt())
     }
 
-    private fun isNearWhite(argb: Int): Boolean = Color.red(argb) > 220 && Color.green(argb) > 220 &&
-        Color.blue(argb) > 220
+    private fun isNearWhite(argb: Int): Boolean =
+        Color.red(argb) > 220 && Color.green(argb) > 220 && Color.blue(argb) > 220
 
     private fun assertPausedTransferNotDrawn(route: List<RouteCoordinate>) {
         val profile = RouteProfile.from(route)

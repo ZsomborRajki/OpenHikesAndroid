@@ -42,8 +42,10 @@ internal object WalkShareMapPosterRenderer {
             canvas = canvas,
             trail = WalkShareMapPoster.placed(shape.trail, size),
             walked = WalkShareMapPoster.placed(shape.walked, size),
-            lineArgb = Color.WHITE,
-            casingArgb = withAlpha(Color.BLACK, WalkShareMapPoster.CASING_OPACITY.toFloat()),
+            colors = WalkShareTrailColors(
+                lineArgb = Color.WHITE,
+                casingArgb = withAlpha(Color.BLACK, WalkShareMapPoster.CASING_OPACITY.toFloat())
+            ),
             stroke = WalkShareTrailStroke.Poster,
             metric = WalkShareLayout.unit(size).toFloat()
         )
