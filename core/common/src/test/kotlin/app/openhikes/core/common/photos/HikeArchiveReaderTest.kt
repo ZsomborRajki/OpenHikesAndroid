@@ -1,0 +1,191 @@
+package app.openhikes.core.common.photos
+
+import app.openhikes.core.common.gpx.GpxParseResult
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxImportFailure
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.RouteCoordinate
+import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class HikeArchiveReaderTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+    private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    private val gpx = "<gpx/>".encodeToByteArray()
+
+    @Test
+    fun readsBuilderArchiveAndResolvesWaypointLinksBesideTheGpx() {
+        val archive = HikePhotoArchiveBuilder.build(
+            hike = sampleHike(),
+            readPhotoBytes = { photo -> if (photo.id == "anchored") jpeg else png },
+            zoneId = ZoneOffset.UTC
+        )
+        val staging = temporaryFolder.newFolder("staging")
+
+        val contents = readSuccess(archive.zipBytes, staging)
+
+        assertThat(contents.gpxFileName).isEqualTo("Thumsee Loop-2026-07-10.gpx")
+        assertThat(contents.gpxBytes.decodeToString()).contains("<link href=\"Photos/photo-1.jpeg\"/>")
+        assertThat(contents.photoFiles.keys).containsExactly("Photos/photo-1.jpeg", "Photos/photo-2.png").inOrder()
+        assertThat(contents.photoFiles.values.all { it.parentFile == staging }).isTrue()
+        assertThat(contents.photoFileFor("Photos/photo-1.jpeg")?.readBytes()).isEqualTo(jpeg)
+        assertThat(contents.photoFileFor(" ./Photos/photo-2.png ")?.readBytes()).isEqualTo(png)
+        assertThat(contents.photoFileFor("../Photos/photo-1.jpeg")).isNull()
+        assertThat(contents.photoFileFor("/Photos/photo-1.jpeg")).isNull()
+        assertThat(contents.photoFileFor("file:Photos/photo-1.jpeg")).isNull()
+        assertThat(contents.photoFileFor("Photos/photo-3.jpeg")).isNull()
+    }
+
+    @Test
+    fun readsARezippedArchiveAndSkipsResourceForksHiddenFilesAndStrayPhotos() {
+        val zip = zipOf(
+            "__MACOSX/Photos/._photo-1.jpeg" to jpeg,
+            "Photos/photo-1.jpeg" to jpeg,
+            "Photos/.DS_Store" to png,
+            "Elsewhere/Photos/photo-9.jpeg" to jpeg,
+            "Thumsee Loop.gpx" to gpx,
+            "Credits.txt" to "credits".encodeToByteArray()
+        )
+
+        val contents = readSuccess(zip, temporaryFolder.newFolder("staging"))
+
+        assertThat(contents.gpxFileName).isEqualTo("Thumsee Loop.gpx")
+        assertThat(contents.photoFiles.keys).containsExactly("Photos/photo-1.jpeg")
+    }
+
+    @Test
+    fun refusesZipsThatAreNotASingleHikeArchive() {
+        val staging = temporaryFolder.newFolder("staging")
+        val noGpx = zipOf("Hike/Photos/photo-1.jpeg" to jpeg)
+        val twoGpx = zipOf("A/A.gpx" to gpx, "B/B.gpx" to gpx)
+        val truncated = zipOf("Hike/Hike.gpx" to ByteArray(4_096) { it.toByte() }).copyOf(80)
+
+        assertThat(readFailure(noGpx, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(readFailure(twoGpx, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(readFailure(truncated, staging)).isEqualTo(GpxImportFailure.UNREADABLE)
+    }
+
+    @Test
+    fun stopsAtEachBoundOnWhatIsActuallyDecompressed() {
+        val staging = temporaryFolder.newFolder("staging")
+        val twoPhotos = zipOf("Hike/Hike.gpx" to gpx, "Hike/Photos/a.jpeg" to jpeg, "Hike/Photos/b.jpeg" to jpeg)
+
+        assertThat(readSuccess(twoPhotos, staging, HikeArchiveLimits()).photoFiles).hasSize(2)
+        assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxEntries = 2)))
+            .isEqualTo(GpxImportFailure.TOO_LARGE)
+        assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxGpxBytes = gpx.size - 1)))
+            .isEqualTo(GpxImportFailure.TOO_LARGE)
+        assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxPhotos = 1)))
+            .isEqualTo(GpxImportFailure.TOO_LARGE)
+        assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxPhotoBytes = jpeg.size - 1L)))
+            .isEqualTo(GpxImportFailure.TOO_LARGE)
+        val total = gpx.size + 2L * jpeg.size
+        assertThat(readFailure(twoPhotos, staging, HikeArchiveLimits(maxTotalBytes = total - 1)))
+            .isEqualTo(GpxImportFailure.TOO_LARGE)
+        assertThat(readSuccess(twoPhotos, staging, HikeArchiveLimits(maxTotalBytes = total)).photoFiles).hasSize(2)
+
+        val skippedBomb = zipOf("Hike/Hike.gpx" to gpx, "Hike/Credits.txt" to ByteArray(1_000_000))
+        assertThat(readFailure(skippedBomb, staging, HikeArchiveLimits(maxTotalBytes = 100_000)))
+            .isEqualTo(GpxImportFailure.TOO_LARGE)
+    }
+
+    @Test
+    fun neverStagesAnEntryUnderItsOwnNameSoTraversalCannotEscape() {
+        val outside = temporaryFolder.newFolder("outside")
+        val staging = File(outside, "staging").apply { mkdirs() }
+        val zip = zipOf(
+            "Hike/Hike.gpx" to gpx,
+            "Hike/Photos/../../escape.jpeg" to jpeg,
+            "../Photos/escape.jpeg" to jpeg,
+            "/Photos/escape.jpeg" to jpeg
+        )
+
+        val contents = readSuccess(zip, staging)
+
+        assertThat(contents.photoFiles).isEmpty()
+        assertThat(outside.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+    }
+
+    @Test
+    fun recognizesAZipByItsHeaderAlone() {
+        assertThat(HikeArchiveReader.startsLikeZip(ByteArrayInputStream(zipOf("Hike/Hike.gpx" to gpx)))).isTrue()
+        assertThat(HikeArchiveReader.startsLikeZip(ByteArrayInputStream("<?xml version=\"1.0\"?>".toByteArray())))
+            .isFalse()
+        assertThat(HikeArchiveReader.startsLikeZip(ByteArrayInputStream(byteArrayOf(0x50, 0x4B)))).isFalse()
+    }
+
+    private fun readSuccess(
+        zip: ByteArray,
+        staging: File,
+        limits: HikeArchiveLimits = HikeArchiveLimits()
+    ): HikeArchiveContents {
+        val result = HikeArchiveReader.read(ByteArrayInputStream(zip), staging, limits)
+        assertThat(result).isInstanceOf(GpxParseResult.Success::class.java)
+        return (result as GpxParseResult.Success).value
+    }
+
+    private fun readFailure(
+        zip: ByteArray,
+        staging: File,
+        limits: HikeArchiveLimits = HikeArchiveLimits()
+    ): GpxImportFailure {
+        val result = HikeArchiveReader.read(ByteArrayInputStream(zip), staging, limits)
+        assertThat(result).isInstanceOf(GpxParseResult.Failure::class.java)
+        return (result as GpxParseResult.Failure).reason
+    }
+
+    private fun zipOf(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for ((name, bytes) in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(bytes)
+                zip.closeEntry()
+            }
+        }
+        return out.toByteArray()
+    }
+
+    private fun sampleHike(): Hike {
+        val hikeId = HikeId("hike-archive")
+        val start = Instant.parse("2026-07-10T08:00:00Z").toEpochMilli()
+        return Hike(
+            id = hikeId,
+            title = "Thumsee Loop",
+            distanceMeters = 500.0,
+            dateEpochMillis = start,
+            route = listOf(
+                RouteCoordinate(47.7180, 12.8310, timestampEpochMillis = start),
+                RouteCoordinate(47.7195, 12.8330, timestampEpochMillis = start + 300_000L)
+            ),
+            photos = listOf(
+                HikePhoto(
+                    id = "anchored",
+                    hikeId = hikeId,
+                    capturedAtEpochMillis = start + 60_000L,
+                    coordinate = GeoCoordinate(47.7185, 12.8318)
+                ),
+                HikePhoto(
+                    id = "unanchored",
+                    hikeId = hikeId,
+                    capturedAtEpochMillis = start + 120_000L,
+                    pathExtension = "png"
+                )
+            )
+        )
+    }
+}

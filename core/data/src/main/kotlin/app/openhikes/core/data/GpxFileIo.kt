@@ -7,8 +7,10 @@ import androidx.core.net.toUri
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.model.GpxImportLimits
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -32,6 +34,15 @@ data class GpxFilePayload(val fileName: String?, val bytes: ByteArray) {
 
 interface GpxFileSource {
     suspend fun read(uriString: String): GpxFilePayload?
+
+    /**
+     * Hands the document at [uriString] to [consume] as one stream with no size cap of its own, for a
+     * reader that bounds what it keeps (a hike archive's photos outgrow [read]'s GPX cap). Returns
+     * `null` when the document cannot be opened. Replays [read] by default, so a source that only
+     * knows whole files still works.
+     */
+    suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? =
+        read(uriString)?.let { payload -> consume(ByteArrayInputStream(payload.bytes)) }
 }
 
 interface GpxFileSink {
@@ -52,6 +63,12 @@ internal class AndroidGpxFileSource @Inject constructor(
         val bytes = readBoundedBytes(uri, GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES + 1)
             ?: return@withContext null
         GpxFilePayload(fileName = displayName, bytes = bytes)
+    }
+
+    override suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? = withContext(ioDispatcher) {
+        val uri = runCatching { uriString.toUri() }.getOrNull()
+        val input = uri?.let { runCatching { context.contentResolver.openInputStream(it) }.getOrNull() }
+        input?.use(consume)
     }
 
     private fun queryDisplayName(uri: Uri): String? = runCatching {

@@ -7,7 +7,8 @@ data class GpxImportLimits(
     val maxFileSizeBytes: Int = STANDARD_MAX_FILE_SIZE_BYTES,
     val maxPointCount: Int = STANDARD_MAX_POINT_COUNT,
     val maxTrackCount: Int = STANDARD_MAX_TRACK_COUNT,
-    val maxPlaces: Int = STANDARD_MAX_PLACES
+    val maxPlaces: Int = STANDARD_MAX_PLACES,
+    val maxPhotos: Int = STANDARD_MAX_PLACES
 ) {
     companion object {
         private const val BYTES_PER_MIB = 1024 * 1024
@@ -43,12 +44,17 @@ data class GpxWaypoint(
 
 /**
  * Parsed `<wpt>` photo marker from a GPX file (records where & when a photo was taken, without pixels).
+ *
+ * [archiveHref] is the relative `<link href>` (e.g. `Photos/photo-1.jpeg`) a hike archive writes for a
+ * photograph whose file travels beside the `.gpx`; a lone `.gpx` has nothing to resolve it against.
  */
 data class GpxPhotoWaypoint(
     val coordinate: GeoCoordinate,
     val capturedAtEpochMillis: Long,
     val authorName: String? = null,
-    val sourceUrl: String? = null
+    val sourceUrl: String? = null,
+    val licenseName: String? = null,
+    val archiveHref: String? = null
 )
 
 /**

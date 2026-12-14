@@ -52,9 +52,9 @@
 
     <string name="hikes_import_error_multiple_tracks">This GPX file holds more than one track.</string>
     <string name="hikes_import_error_no_usable_points">No usable track points were found in this file.</string>
-    <string name="hikes_import_error_too_large">This GPX file is too large to import.</string>
+    <string name="hikes_import_error_too_large">This file is too large to import.</string>
     <string name="hikes_import_error_too_short">This hike needs at least two points to form a route.</string>
-    <string name="hikes_import_error_unreadable">This file couldn’t be read. Check that it’s a valid .gpx file.</string>
+    <string name="hikes_import_error_unreadable">This file couldn’t be read. Check that it’s a .gpx file or a hike shared with its photos.</string>
     <string name="hikes_error_dismiss">Dismiss</string>
 
     <string name="hikes_delete_dialog_title">Delete Hike?</string>

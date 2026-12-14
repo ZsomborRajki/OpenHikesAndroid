@@ -50,7 +50,8 @@ private data class PendingPoint(
     var symbol: String? = null,
     var note: String? = null,
     var linkHref: String? = null,
-    var firstHttpsLinkHref: String? = null
+    var firstHttpsLinkHref: String? = null,
+    var firstRelativeLinkHref: String? = null
 )
 
 internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandler() {
@@ -149,6 +150,9 @@ internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandle
                 if (point.firstHttpsLinkHref == null && trimmed.startsWith("https://")) {
                     point.firstHttpsLinkHref = trimmed
                 }
+                if (point.firstRelativeLinkHref == null && !URI_SCHEME.containsMatchIn(trimmed)) {
+                    point.firstRelativeLinkHref = trimmed
+                }
             }
         }
     }
@@ -235,7 +239,8 @@ internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandle
             symbol = point.symbol,
             note = point.note,
             linkHref = point.linkHref,
-            firstHttpsLinkHref = point.firstHttpsLinkHref
+            firstHttpsLinkHref = point.firstHttpsLinkHref,
+            firstRelativeLinkHref = point.firstRelativeLinkHref
         )
         when (point.kind) {
             PointKind.TRACK -> {
@@ -307,6 +312,7 @@ internal class GpxSaxHandler(private val maximumPointCount: Int) : DefaultHandle
         private const val ELEM_ELEVATION = "ele"
         private const val ELEM_TIME = "time"
         private const val ELEM_SYMBOL = "sym"
+        private val URI_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
 
         internal fun parseIsoTimestamp(raw: String): Long? {
             val trimmed = raw.trim()

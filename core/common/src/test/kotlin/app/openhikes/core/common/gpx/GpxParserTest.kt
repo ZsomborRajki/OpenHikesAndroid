@@ -285,4 +285,49 @@ class GpxParserTest {
         assertThat(hut.osm?.elementType).isEqualTo("way")
         assertThat(hut.osm?.elementId).isEqualTo(9_100_002L)
     }
+
+    @Test
+    fun readsArchiveLinkAndCreditOffPhotoWaypointsAndCapsThemApartFromPlaces() {
+        val xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <gpx version="1.1" creator="OpenHikes" xmlns="http://www.topografix.com/GPX/1/1">
+              <wpt lat="47.7185" lon="12.8318">
+                <time>2026-01-01T08:01:00Z</time>
+                <name>Photo</name>
+                <desc>Photo by Bavarian Hiker · CC BY-SA 4.0</desc>
+                <link href="Photos/photo-1.jpeg"/>
+                <link href="https://commons.wikimedia.org/wiki/File:Thumsee.jpg"/>
+                <sym>Photo</sym>
+              </wpt>
+              <wpt lat="47.7188" lon="12.8312">
+                <time>2026-01-01T08:02:00Z</time>
+                <name>Photo</name>
+                <link href="https://example.org/elsewhere.jpeg"/>
+                <sym>Photo</sym>
+              </wpt>
+              <wpt lat="47.7186" lon="12.8319"><name>Trailhead</name></wpt>
+              <wpt lat="47.7187" lon="12.8320"><name>Bench</name></wpt>
+              <trk>
+                <trkseg>
+                  <trkpt lat="47.7184" lon="12.8317"><time>2026-01-01T08:00:00Z</time></trkpt>
+                  <trkpt lat="47.7192" lon="12.8308"><time>2026-01-01T08:05:00Z</time></trkpt>
+                </trkseg>
+              </trk>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
+
+        val limits = GpxImportLimits(maxPlaces = 1, maxPhotos = 2)
+        val track = (GpxParser.parseSingle(xml, limits) as GpxParseResult.Success).value
+
+        assertThat(track.places.map { it.name }).containsExactly("Trailhead")
+        assertThat(track.photos).hasSize(2)
+        val credited = track.photos[0]
+        assertThat(credited.archiveHref).isEqualTo("Photos/photo-1.jpeg")
+        assertThat(credited.authorName).isEqualTo("Bavarian Hiker")
+        assertThat(credited.licenseName).isEqualTo("CC BY-SA 4.0")
+        assertThat(credited.sourceUrl).isEqualTo("https://commons.wikimedia.org/wiki/File:Thumsee.jpg")
+        val plain = track.photos[1]
+        assertThat(plain.archiveHref).isNull()
+        assertThat(plain.licenseName).isNull()
+    }
 }

@@ -8,8 +8,6 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
-import app.openhikes.core.common.gpx.GpxParseResult
-import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -54,6 +52,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import java.io.IOException
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
@@ -112,6 +111,13 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikePhotoDao = hikePhotoDao,
         localStateRepairer = localStateRepairer,
         clock = clock,
+        ioDispatcher = ioDispatcher,
+        defaultDispatcher = defaultDispatcher
+    )
+    private val hikeArchiveImportStore = HikeArchiveImportStore(
+        stagingRoot = File(context.cacheDir, HikeArchiveImportStore.STAGING_DIR_NAME),
+        gpxImportStore = gpxImportStore,
+        photoStore = photoStore,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
@@ -260,23 +266,15 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override fun observeWalk(walkId: String): Flow<HikeWalk?> = walkPersistenceStore.observeWalk(walkId)
 
     override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?): GpxImportResult =
-        when (val parseResult = withContext(defaultDispatcher) { GpxParser.parseAll(bytes) }) {
-            is GpxParseResult.Failure -> GpxImportResult.Failure(parseResult.reason)
-            is GpxParseResult.Success -> {
-                val tracks = parseResult.value.filter { it.route.size >= 2 }
-                if (tracks.isEmpty()) {
-                    GpxImportResult.Failure(GpxImportFailure.TOO_SHORT)
-                } else {
-                    gpxImportStore.persistTracks(tracks, fileName)
-                }
-            }
-        }
+        gpxImportStore.importBytes(bytes, fileName)
 
-    override suspend fun importGpxUri(uriString: String): GpxImportResult {
-        val payload = gpxFileSource.read(uriString)
-            ?: return GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
-        return importGpxBytes(payload.bytes, payload.fileName)
-    }
+    override suspend fun importGpxUri(uriString: String): GpxImportResult =
+        if (hikeArchiveImportStore.isArchive(gpxFileSource, uriString)) {
+            hikeArchiveImportStore.restore(gpxFileSource, uriString)
+        } else {
+            gpxFileSource.read(uriString)?.let { payload -> importGpxBytes(payload.bytes, payload.fileName) }
+                ?: GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
+        }
 
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withContext(defaultDispatcher) {
         val hike = observeHike(hikeId).first()

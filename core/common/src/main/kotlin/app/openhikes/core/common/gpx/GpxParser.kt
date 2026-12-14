@@ -107,7 +107,7 @@ object GpxParser {
                             words = wordsMap[containerIndex] ?: ContainerWords(),
                             segments = segments,
                             places = parsedPlaces.take(limits.maxPlaces),
-                            photos = parsedPhotos.take(limits.maxPlaces)
+                            photos = parsedPhotos.take(limits.maxPhotos)
                         )
                     )
                 } else {
@@ -117,7 +117,8 @@ object GpxParser {
                         containers = grouped,
                         places = parsedPlaces,
                         photos = parsedPhotos,
-                        maxPlaces = limits.maxPlaces
+                        maxPlaces = limits.maxPlaces,
+                        maxPhotos = limits.maxPhotos
                     )
                 }
                 GpxParseResult.Success(tracks)

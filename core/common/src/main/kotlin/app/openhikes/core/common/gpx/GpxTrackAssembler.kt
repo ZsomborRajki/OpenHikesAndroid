@@ -12,6 +12,8 @@ import app.openhikes.core.model.TrailPlaceOsm
 
 internal object GpxTrackAssembler {
     private const val PHOTOGRAPH_MARKER = "Photo"
+    private const val CREDIT_AUTHOR_PREFIX = "Photo by "
+    private const val CREDIT_SEPARATOR = " · "
 
     fun buildSingleTrack(
         document: ParsedGpxDocument,
@@ -45,14 +47,15 @@ internal object GpxTrackAssembler {
         containers: List<Pair<Int, List<List<ValidatedGpxPoint>>>>,
         places: List<GpxWaypoint>,
         photos: List<GpxPhotoWaypoint> = emptyList(),
-        maxPlaces: Int
+        maxPlaces: Int,
+        maxPhotos: Int
     ): List<GpxTrack> {
         val routes = containers.map { (_, segments) -> buildRoute(segments) }
         val assignedPlaces = assignPlacesToTracks(places, routes, maxPlaces)
         val assignedPhotos = GpxWaypointSpatialIndex.assignByCoordinate(
             items = photos,
             routes = routes,
-            maxItems = maxPlaces,
+            maxItems = maxPhotos,
             coordinateOf = { it.coordinate }
         )
         return containers.mapIndexed { index, (containerIndex, segments) ->
@@ -113,17 +116,31 @@ internal object GpxTrackAssembler {
                 coordinate = point.coordinate,
                 capturedAtEpochMillis = timestamp,
                 authorName = extractPhotoAuthor(raw.note),
-                sourceUrl = raw.firstHttpsLinkHref
+                sourceUrl = raw.firstHttpsLinkHref,
+                licenseName = extractPhotoLicense(raw.note),
+                archiveHref = raw.firstRelativeLinkHref
             )
         }
     }
 
     private fun extractPhotoAuthor(note: String?): String? {
-        val prefix = "Photo by "
-        val trimmed = note?.trim()?.takeIf { it.startsWith(prefix) }
+        val trimmed = note?.trim()?.takeIf { it.startsWith(CREDIT_AUTHOR_PREFIX) }
         return trimmed?.let {
-            BoundedText.bounded(it.removePrefix(prefix).substringBefore(" · ").trim(), TextBound.CREDIT)
+            BoundedText.bounded(
+                it.removePrefix(CREDIT_AUTHOR_PREFIX).substringBefore(CREDIT_SEPARATOR).trim(),
+                TextBound.CREDIT
+            )
         }
+    }
+
+    /** The license a credit line (`Photo by <author> · <license>` or `Photo · <license>`) names, if any. */
+    private fun extractPhotoLicense(note: String?): String? {
+        val trimmed = note?.trim()?.takeIf { credit ->
+            val isCredit = credit.startsWith(CREDIT_AUTHOR_PREFIX) ||
+                credit.startsWith(PHOTOGRAPH_MARKER + CREDIT_SEPARATOR)
+            isCredit && credit.contains(CREDIT_SEPARATOR)
+        }
+        return trimmed?.let { BoundedText.bounded(it.substringAfterLast(CREDIT_SEPARATOR).trim(), TextBound.CREDIT) }
     }
 
     private fun assignPlacesToTracks(

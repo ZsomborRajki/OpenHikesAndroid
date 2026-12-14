@@ -129,6 +129,11 @@ decision diverges them:
   - `routing` PMTiles graph archives (`TrailGraphSquareFile` format).
   - Standard GPX 1.1 import/export (one hike per track, places as waypoints,
     `<trkseg>` preserved as `RouteBoundary`).
+  - Single-hike `<stem>.zip` archive shared with photos (iOS `HikeArchive`):
+    `<stem>/<stem>.gpx`, `<stem>/Photos/photo-N.<ext>` originals linked from
+    photo waypoints by relative `<link href>`, and `Credits.txt` for Commons
+    copies. The library import restores it through a bounded, staged reader
+    (`HikeArchiveReader`) that never writes an entry under its own name.
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated
