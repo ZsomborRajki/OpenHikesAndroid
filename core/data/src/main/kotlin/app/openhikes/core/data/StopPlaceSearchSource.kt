@@ -9,7 +9,9 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.network.TileNetworkPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -31,21 +33,38 @@ interface StopPlaceSearchSource {
 }
 
 @Singleton
-internal class AndroidStopPlaceSearchSource @Inject constructor(
-    @ApplicationContext private val context: Context,
+internal class AndroidStopPlaceSearchSource internal constructor(
+    private val context: Context,
     private val launchConfigHolder: LaunchConfigHolder,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    private val tileNetworkPolicy: TileNetworkPolicy,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val forwardGeocoder: ForwardGeocoderBackend = PlatformForwardGeocoderBackend,
+    private val reverseGeocoder: ReverseGeocoderBackend = PlatformReverseGeocoderBackend
 ) : StopPlaceSearchSource {
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder,
+        tileNetworkPolicy: TileNetworkPolicy,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ) : this(
+        context = context,
+        launchConfigHolder = launchConfigHolder,
+        tileNetworkPolicy = tileNetworkPolicy,
+        ioDispatcher = ioDispatcher,
+        forwardGeocoder = PlatformForwardGeocoderBackend,
+        reverseGeocoder = PlatformReverseGeocoderBackend
+    )
+
     override suspend fun search(query: String, biasBounds: GeoBoundingBox?): Result<List<TrailStopSearchResult>> {
         val trimmed = query.trim()
-        val canQuery = trimmed.isNotEmpty() && !launchConfigHolder.current.value.isUiTesting && Geocoder.isPresent()
+        val canQuery = trimmed.isNotEmpty() && canLookUp(forwardGeocoder.isPresent())
         return if (!canQuery) {
             Result.success(emptyList())
         } else {
             withContext(ioDispatcher) {
                 runCatching {
-                    val geocoder = Geocoder(context, Locale.getDefault())
-                    val addresses = queryForward(geocoder, trimmed, biasBounds)
+                    val addresses = queryForward(trimmed, biasBounds)
                     addresses.mapIndexedNotNull { index, address -> address.toSearchResultOrNull(index) }
                 }
             }
@@ -53,9 +72,9 @@ internal class AndroidStopPlaceSearchSource @Inject constructor(
     }
 
     override suspend fun reverseName(coordinate: GeoCoordinate): String? {
-        if (launchConfigHolder.current.value.isUiTesting || !Geocoder.isPresent()) return null
+        if (!canLookUp(reverseGeocoder.isPresent())) return null
         return withContext(ioDispatcher) {
-            val address = runCatching { queryReverse(Geocoder(context, Locale.getDefault()), coordinate) }
+            val address = runCatching { reverseGeocoder.firstAddress(context, coordinate) }
                 .getOrNull()
                 ?: return@withContext null
             formatStopName(address, coordinate)
@@ -63,54 +82,39 @@ internal class AndroidStopPlaceSearchSource @Inject constructor(
     }
 
     override suspend fun reverseAddress(coordinate: GeoCoordinate): String? {
-        if (launchConfigHolder.current.value.isUiTesting || !Geocoder.isPresent()) return null
+        if (!canLookUp(reverseGeocoder.isPresent())) return null
         return withContext(ioDispatcher) {
-            val address = runCatching { queryReverse(Geocoder(context, Locale.getDefault()), coordinate) }
+            val address = runCatching { reverseGeocoder.firstAddress(context, coordinate) }
                 .getOrNull()
                 ?: return@withContext null
             formatFullAddress(address)
         }
     }
 
-    private suspend fun queryForward(geocoder: Geocoder, query: String, biasBounds: GeoBoundingBox?): List<Address> =
-        suspendCancellableCoroutine { cont ->
-            val listener = object : Geocoder.GeocodeListener {
-                override fun onGeocode(addresses: MutableList<Address>) {
-                    if (cont.isActive) cont.resume(addresses)
-                }
+    /**
+     * The platform geocoder answers from a network service, so stop search and reverse lookups follow
+     * the same interactive network policy as home search: nothing goes out offline or on a metered
+     * network under Data Saver. A stop then keeps its role label, and a pin its coordinates.
+     */
+    private fun canLookUp(isGeocoderPresent: Boolean): Boolean = !launchConfigHolder.current.value.isUiTesting &&
+        isGeocoderPresent &&
+        tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
 
-                override fun onError(errorMessage: String?) {
-                    if (cont.isActive) cont.resume(emptyList())
-                }
-            }
-            if (biasBounds != null && !biasBounds.isSinglePoint) {
-                geocoder.getFromLocationName(
-                    query,
-                    MAX_SEARCH_RESULTS,
-                    biasBounds.southLat,
-                    biasBounds.westLon,
-                    biasBounds.northLat,
-                    biasBounds.eastLon,
-                    listener
-                )
-            } else {
-                geocoder.getFromLocationName(query, MAX_SEARCH_RESULTS, listener)
-            }
-        }
-
-    private suspend fun queryReverse(geocoder: Geocoder, coordinate: GeoCoordinate): Address? =
+    private suspend fun queryForward(query: String, biasBounds: GeoBoundingBox?): List<Address> =
         suspendCancellableCoroutine { cont ->
-            geocoder.getFromLocation(
-                coordinate.latitude,
-                coordinate.longitude,
-                1,
-                object : Geocoder.GeocodeListener {
+            forwardGeocoder.lookup(
+                context = context,
+                locale = Locale.getDefault(),
+                query = query,
+                maxResults = MAX_SEARCH_RESULTS,
+                bounds = biasBounds,
+                listener = object : Geocoder.GeocodeListener {
                     override fun onGeocode(addresses: MutableList<Address>) {
-                        if (cont.isActive) cont.resume(addresses.firstOrNull())
+                        if (cont.isActive) cont.resume(addresses)
                     }
 
                     override fun onError(errorMessage: String?) {
-                        if (cont.isActive) cont.resume(null)
+                        if (cont.isActive) cont.resume(emptyList())
                     }
                 }
             )
