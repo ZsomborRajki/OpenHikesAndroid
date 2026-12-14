@@ -1,0 +1,128 @@
+package app.openhikes.feature.hikes
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.HikeExportFormat
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+
+private val ShareTouchTargetMin = 48.dp
+private val PreparingIndicatorStroke = 2.dp
+
+/**
+ * *Share*: a menu of the files the hike leaves OpenHikes as, each named for what it sends. The
+ * GPX file goes to another app through Android's share sheet or is saved to Files; a hike with
+ * photographs offers the same two for the archive that carries them too.
+ *
+ * Two files rather than one, because the share sheet offers an app a file only when the app opens
+ * that kind: a `.gpx` reaches every mapping app on the phone, and a `.zip` reaches none of them.
+ * While a file is being written the button turns into a spinner, and a second tap waits for it.
+ */
+@Composable
+internal fun HikeShareMenuButton(
+    hasPhotos: Boolean,
+    isPreparing: Boolean,
+    onShareAction: (HikeShareAction) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var menuExpanded by rememberSaveable { mutableStateOf(false) }
+    val preparingDescription = stringResource(R.string.hike_detail_share_preparing)
+    val select: (HikeShareAction) -> Unit = { action ->
+        menuExpanded = false
+        onShareAction(action)
+    }
+    Box(modifier = modifier) {
+        OutlinedButton(
+            onClick = { menuExpanded = true },
+            enabled = !isPreparing,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = ShareTouchTargetMin)
+                .semantics { if (isPreparing) stateDescription = preparingDescription }
+                .testTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON)
+        ) {
+            if (isPreparing) {
+                CircularProgressIndicator(
+                    strokeWidth = PreparingIndicatorStroke,
+                    modifier = Modifier.size(ButtonDefaults.IconSize)
+                )
+            } else {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.Share),
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize)
+                )
+            }
+            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+            Text(text = stringResource(R.string.hike_detail_share), maxLines = 1)
+        }
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
+        ) {
+            ShareMenuItem(
+                label = R.string.hike_detail_share_gpx,
+                icon = OpenHikesIcons.Share,
+                testTag = OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON,
+                onClick = { select(HikeShareAction.Share(HikeExportFormat.GPX)) }
+            )
+            ShareMenuItem(
+                label = R.string.hike_detail_save_gpx,
+                icon = OpenHikesIcons.Download,
+                testTag = OpenHikesTestTags.HIKE_EXPORT_GPX_BUTTON,
+                onClick = { select(HikeShareAction.SaveToFiles(HikeExportFormat.GPX)) }
+            )
+            if (hasPhotos) {
+                HorizontalDivider()
+                ShareMenuItem(
+                    label = R.string.hike_detail_share_with_photos,
+                    icon = OpenHikesIcons.Share,
+                    testTag = OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON,
+                    onClick = { select(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE)) }
+                )
+                ShareMenuItem(
+                    label = R.string.hike_detail_save_with_photos,
+                    icon = OpenHikesIcons.Download,
+                    testTag = OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON,
+                    onClick = { select(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE)) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShareMenuItem(@StringRes label: Int, @DrawableRes icon: Int, testTag: String, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(text = stringResource(label)) },
+        leadingIcon = { Icon(painter = painterResource(icon), contentDescription = null) },
+        onClick = onClick,
+        modifier = Modifier.testTag(testTag)
+    )
+}

@@ -70,7 +70,7 @@ private fun HikeDetailPreviewSurface(darkTheme: Boolean) {
                 onScrubDistance = {},
                 onBack = {},
                 onZoomToRoute = {},
-                onExportGpx = {},
+                onShareAction = {},
                 onOpenRouteStyle = {},
                 onStartRename = {},
                 onTitleDraftChange = {},

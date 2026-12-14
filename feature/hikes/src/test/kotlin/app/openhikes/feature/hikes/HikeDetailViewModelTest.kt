@@ -19,6 +19,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.ElevationFailure
 import app.openhikes.core.model.ElevationFetchResult
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.MapProviderKeys
@@ -102,7 +103,7 @@ class HikeDetailViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().hike?.displayTitle).isEqualTo("Sunny Loop")
 
-            viewModel.onRequestExportGpx()
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().pendingExport?.xml).contains("Sunny Loop")
             viewModel.onExportDestinationPicked("content://exports/out.gpx")
@@ -287,7 +288,7 @@ class HikeDetailViewModelTest {
             awaitItem()
             advanceUntilIdle()
 
-            viewModel.onRequestExportArchive()
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
             val requested = expectMostRecentItem()
             assertThat(requested.pendingArchiveFileName).isNotNull()
@@ -304,7 +305,7 @@ class HikeDetailViewModelTest {
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
 
             // Picking a destination streams the archive exactly once.
-            viewModel.onRequestExportArchive()
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
             advanceUntilIdle()
             viewModel.onArchiveExportDestinationPicked("content://exports/thumsee.zip")
             advanceUntilIdle()
@@ -312,6 +313,80 @@ class HikeDetailViewModelTest {
             assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
             assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(1)
             assertThat(repo.lastExportedArchiveUri?.first).isEqualTo("content://exports/thumsee.zip")
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun sharingWritesTheFileOnceAndHandsItToTheShareSheetUntilOpened() = runTest {
+        val hike = sampleDetailHike()
+        val repo = FakeHikeRepository(listOf(hike))
+        val gate = CompletableDeferred<Unit>()
+        repo.shareGate = gate
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.GPX))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().share).isEqualTo(HikeShareState(preparing = HikeExportFormat.GPX))
+
+            // A second tap while the file is written shares once.
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
+            gate.complete(Unit)
+            advanceUntilIdle()
+            val ready = expectMostRecentItem().share.ready
+            assertThat(repo.preparedShareFiles).containsExactly(ready)
+            assertThat(ready?.mimeType).isEqualTo("application/gpx+xml")
+            assertThat(ready?.displayName).startsWith("Thumsee Loop-")
+            assertThat(ready?.displayName).endsWith(".gpx")
+
+            viewModel.onShareSheetOpened(opened = true)
+            advanceUntilIdle()
+            val afterSheet = expectMostRecentItem()
+            assertThat(afterSheet.share).isEqualTo(HikeShareState())
+            assertThat(afterSheet.actionError).isNull()
+
+            // The archive is offered once the first share is done.
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().share.ready?.mimeType).isEqualTo("application/zip")
+            assertThat(repo.preparedShareFiles).hasSize(2)
+            assertThat(repo.lastExportedUri).isNull()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aShareThatCannotBeWrittenOrOpenedSaysSo() = runTest {
+        val hike = sampleDetailHike()
+        val repo = FakeHikeRepository(listOf(hike))
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            repo.nextShareFailure = IOException("Disk full")
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.GPX))
+            advanceUntilIdle()
+            val failed = expectMostRecentItem()
+            assertThat(failed.share).isEqualTo(HikeShareState())
+            assertThat(failed.actionError).isEqualTo(HikeDetailError.SHARE_FAILED)
+
+            viewModel.onDismissMessages()
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.GPX))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().share.ready).isNotNull()
+            viewModel.onShareSheetOpened(opened = false)
+            advanceUntilIdle()
+            val unopened = expectMostRecentItem()
+            assertThat(unopened.share).isEqualTo(HikeShareState())
+            assertThat(unopened.actionError).isEqualTo(HikeDetailError.SHARE_FAILED)
 
             cancelAndIgnoreRemainingEvents()
         }

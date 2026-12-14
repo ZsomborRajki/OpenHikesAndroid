@@ -37,6 +37,7 @@ import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeElevationFill
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
@@ -141,6 +142,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val pendingExportState = MutableStateFlow<ExportedGpx?>(null)
     private val pendingArchiveFileNameState = MutableStateFlow<String?>(null)
     private val exportSuccessState = MutableStateFlow(false)
+    private val shareState = MutableStateFlow(HikeShareState())
     private val showOfflineDialogState = MutableStateFlow(false)
     private val selectedTabState = MutableStateFlow(HikeDetailTab.DETAILS)
     private val showEndWalkDialogState = MutableStateFlow(false)
@@ -206,9 +208,10 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingExportState,
             pendingArchiveFileNameState,
             exportSuccessState,
+            shareState,
             isReadingElevationState
-        ) { pending, archiveFileName, success, readingElevation ->
-            ExportAndElevationTransient(pending, archiveFileName, success, readingElevation)
+        ) { pending, archiveFileName, success, share, readingElevation ->
+            ExportAndElevationTransient(pending, archiveFileName, success, share, readingElevation)
         }
     ) { isRenaming, draft, showDelete, error, exportTransient ->
         TransientDetailState(
@@ -219,6 +222,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingExport = exportTransient.pendingExport,
             pendingArchiveFileName = exportTransient.pendingArchiveFileName,
             exportSuccess = exportTransient.exportSuccess,
+            share = exportTransient.share,
             isReadingElevation = exportTransient.isReadingElevation
         )
     }
@@ -369,6 +373,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingExport = transient.pendingExport,
             pendingArchiveFileName = transient.pendingArchiveFileName,
             exportSuccess = transient.exportSuccess,
+            share = transient.share,
             orderedPhotos = bundle.placesBundle.photosSummary.orderedPhotos,
             anchoredPhotoCount = bundle.placesBundle.photosSummary.anchoredCount,
             canMatchPhotos = bundle.placesBundle.photosSummary.canMatchPhotos,
@@ -540,7 +545,47 @@ class HikeDetailViewModel @AssistedInject constructor(
         addPlaceRequestRelay.requestAddPlace()
     }
 
-    fun onRequestExportArchive() {
+    /** *Share* or *Save to Files*, for the GPX file or the archive with photographs. */
+    fun onShareAction(action: HikeShareAction) {
+        when (action) {
+            is HikeShareAction.Share -> requestShare(action.format)
+            is HikeShareAction.SaveToFiles -> when (action.format) {
+                HikeExportFormat.GPX -> requestExportGpx()
+                HikeExportFormat.PHOTO_ARCHIVE -> requestExportArchive()
+            }
+        }
+    }
+
+    /**
+     * Writes the file for Android's share sheet off the main thread. A second request while one
+     * is still being written or waiting for the sheet is dropped, so a double tap shares once.
+     */
+    private fun requestShare(format: HikeExportFormat) {
+        if (shareState.value.isBusy) return
+        actionErrorState.value = null
+        exportSuccessState.value = false
+        shareState.value = HikeShareState(preparing = format)
+        viewModelScope.launch {
+            val prepared = hikeRepository.prepareShareFile(hikeId, format).getOrNull()
+            shareState.value = HikeShareState(ready = prepared)
+            if (prepared == null) {
+                actionErrorState.value = HikeDetailError.SHARE_FAILED
+            }
+        }
+    }
+
+    /**
+     * The route has handed the prepared file to the share sheet, or [opened] is false because the
+     * sheet couldn't be opened for it.
+     */
+    fun onShareSheetOpened(opened: Boolean) {
+        shareState.value = HikeShareState()
+        if (!opened) {
+            actionErrorState.value = HikeDetailError.SHARE_FAILED
+        }
+    }
+
+    private fun requestExportArchive() {
         actionErrorState.value = null
         exportSuccessState.value = false
         val currentHike = uiState.value.hike
@@ -896,7 +941,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    fun onRequestExportGpx() {
+    private fun requestExportGpx() {
         actionErrorState.value = null
         exportSuccessState.value = false
         viewModelScope.launch {
@@ -990,6 +1035,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val pendingExport: ExportedGpx?,
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,
+        val share: HikeShareState,
         val isReadingElevation: Boolean
     )
 
@@ -1001,6 +1047,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val pendingExport: ExportedGpx?,
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,
+        val share: HikeShareState,
         val isReadingElevation: Boolean
     )
 

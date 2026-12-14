@@ -23,6 +23,7 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
@@ -53,7 +54,7 @@ class HikeDetailScreenTest {
         val hike = checkNotNull(uiState.hike)
         var scrubDistance by mutableDoubleStateOf(0.0)
         var zoomed = false
-        var exported = false
+        val shareActions = mutableListOf<HikeShareAction>()
         var openedStyle = false
 
         composeRule.setContent {
@@ -64,7 +65,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = { scrubDistance = it },
                     onBack = {},
                     onZoomToRoute = { zoomed = true },
-                    onExportGpx = { exported = true },
+                    onShareAction = { shareActions += it },
                     onOpenRouteStyle = { openedStyle = true },
                     onStartRename = { uiState = uiState.copy(isRenaming = true, titleDraft = hike.displayTitle) },
                     onTitleDraftChange = { uiState = uiState.copy(titleDraft = it) },
@@ -85,8 +86,9 @@ class HikeDetailScreenTest {
         list.performScrollToKey("actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON).performClick()
         assertThat(zoomed).isTrue()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_EXPORT_GPX_BUTTON).performClick()
-        assertThat(exported).isTrue()
+        assertThat(shareActions).containsExactly(HikeShareAction.SaveToFiles(HikeExportFormat.GPX))
 
         list.performScrollToKey("on_map")
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_ROW).performScrollTo().performClick()
@@ -120,7 +122,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = {},
                     onBack = {},
                     onZoomToRoute = {},
-                    onExportGpx = {},
+                    onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
                     onTitleDraftChange = {},
@@ -217,7 +219,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = {},
                     onBack = {},
                     onZoomToRoute = {},
-                    onExportGpx = {},
+                    onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
                     onTitleDraftChange = {},
@@ -300,7 +302,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = {},
                     onBack = {},
                     onZoomToRoute = {},
-                    onExportGpx = {},
+                    onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
                     onTitleDraftChange = {},

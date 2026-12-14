@@ -1,11 +1,13 @@
 package app.openhikes.feature.hikes
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
@@ -49,6 +51,16 @@ data class HikeOfflineCoverageState(
 }
 
 /**
+ * A share of the hike under way: the file being written as [preparing], then [ready] for the
+ * route to hand to Android's share sheet.
+ */
+@Immutable
+data class HikeShareState(val preparing: HikeExportFormat? = null, val ready: PreparedShareFile? = null) {
+    val isBusy: Boolean
+        get() = preparing != null || ready != null
+}
+
+/**
  * Coarse UI state for [HikeDetailScreen]. High-frequency chart scrub distance and per-fix
  * trail-walk progress live in separate state holders so updates never recompose the scroll tree.
  */
@@ -77,6 +89,7 @@ data class HikeDetailUiState(
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
     val exportSuccess: Boolean = false,
+    val share: HikeShareState = HikeShareState(),
     val orderedPhotos: List<HikePhoto> = emptyList(),
     val anchoredPhotoCount: Int = 0,
     val canMatchPhotos: Boolean = false,
@@ -102,7 +115,22 @@ data class HikeDetailUiState(
 enum class HikeDetailError {
     RENAME_FAILED,
     DELETE_FAILED,
-    EXPORT_FAILED
+    EXPORT_FAILED,
+    SHARE_FAILED
+}
+
+/**
+ * The hike leaving OpenHikes from the detail screen's *Share* menu, as a GPX file or with its
+ * photographs.
+ */
+sealed interface HikeShareAction {
+    val format: HikeExportFormat
+
+    /** Hands the file to another app through Android's share sheet. */
+    data class Share(override val format: HikeExportFormat) : HikeShareAction
+
+    /** Saves the file wherever the hiker picks in the system's file picker. */
+    data class SaveToFiles(override val format: HikeExportFormat) : HikeShareAction
 }
 
 sealed interface HikeOfflineAction {
@@ -139,7 +167,6 @@ sealed interface HikePlaceAction {
 sealed interface HikePhotoAction {
     data class OpenPhoto(val photoId: String) : HikePhotoAction
     data object OpenPhotoDiscovery : HikePhotoAction
-    data object ShareArchive : HikePhotoAction
     data object TakePhoto : HikePhotoAction
     data object AddPhotosFromLibrary : HikePhotoAction
 

@@ -1,0 +1,55 @@
+package app.openhikes.feature.hikes
+
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.content.FileProvider
+import app.openhikes.core.data.PreparedShareFile
+
+/**
+ * Hands a hike file the repository wrote for sharing to Android's share sheet.
+ *
+ * The file goes as a `content:` URI of the app's `FileProvider`, never as a `file:` path, with a
+ * read-only grant and its format's MIME type on both the intent and its clip, so the sheet can
+ * preview it and the app picked can read it. The URI ends in the hike's export name, which is
+ * also the display name the provider reports.
+ *
+ * OpenHikes is left out of its own sheet: it opens GPX files shared to it, and taking back its
+ * own hike would only import a copy of one already in the library.
+ */
+internal object HikeShareSheet {
+    /** Opens the share sheet for [prepared], or returns false when it can't be opened. */
+    fun open(context: Context, prepared: PreparedShareFile, title: String): Boolean = try {
+        context.startActivity(chooserIntent(context, prepared, title))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: IllegalArgumentException) {
+        // FileProvider refuses a file outside the folders it serves.
+        false
+    }
+
+    private fun chooserIntent(context: Context, prepared: PreparedShareFile, title: String): Intent {
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", prepared.file)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = prepared.mimeType
+            putExtra(Intent.EXTRA_STREAM, uri)
+            clipData = ClipData(prepared.displayName, arrayOf(prepared.mimeType), ClipData.Item(uri))
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val ownTargets = context.packageManager
+            .queryIntentActivities(
+                Intent(send).setPackage(context.packageName),
+                PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong())
+            )
+            .map { match -> ComponentName(match.activityInfo.packageName, match.activityInfo.name) }
+        return Intent.createChooser(send, title).apply {
+            if (ownTargets.isNotEmpty()) {
+                putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, ownTargets.toTypedArray())
+            }
+        }
+    }
+}

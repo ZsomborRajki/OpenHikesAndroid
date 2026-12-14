@@ -90,7 +90,7 @@ private fun HikeDetailCheckRouteHost(darkTheme: Boolean) {
                 onScrubDistance = {},
                 onBack = {},
                 onZoomToRoute = {},
-                onExportGpx = {},
+                onShareAction = {},
                 onOpenRouteStyle = {},
                 onStartRename = {},
                 onTitleDraftChange = {},

@@ -22,7 +22,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -209,11 +208,11 @@ private fun RenameTitleEditor(
 @Composable
 internal fun HikeDetailActionsRow(
     onZoomToRoute: () -> Unit,
-    onExportGpx: () -> Unit,
-    offlineCoverage: HikeOfflineCoverageState = HikeOfflineCoverageState(),
-    onOpenOfflineDialog: () -> Unit = {},
+    onShareAction: (HikeShareAction) -> Unit,
     hasPhotos: Boolean = false,
-    onShareArchive: () -> Unit = {}
+    isPreparingShare: Boolean = false,
+    offlineCoverage: HikeOfflineCoverageState = HikeOfflineCoverageState(),
+    onOpenOfflineDialog: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -238,24 +237,12 @@ internal fun HikeDetailActionsRow(
                 Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
                 Text(text = stringResource(R.string.hike_detail_zoom_to_route), maxLines = 1)
             }
-            OutlinedButton(
-                onClick = onExportGpx,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = TouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.HIKE_EXPORT_GPX_BUTTON)
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Download),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                Text(text = stringResource(R.string.hike_detail_export_gpx), maxLines = 1)
-            }
-        }
-        if (hasPhotos) {
-            ShareHikeArchiveButton(onClick = onShareArchive)
+            HikeShareMenuButton(
+                hasPhotos = hasPhotos,
+                isPreparing = isPreparingShare,
+                onShareAction = onShareAction,
+                modifier = Modifier.weight(1f)
+            )
         }
         if (offlineCoverage.isOpenHikesMap && offlineCoverage.crossed.isNotEmpty()) {
             HikeOfflineCountryButton(
@@ -264,25 +251,6 @@ internal fun HikeDetailActionsRow(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-    }
-}
-
-@Composable
-private fun ShareHikeArchiveButton(onClick: () -> Unit) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = TouchTargetMinSize)
-            .testTag(OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON)
-    ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.FolderZip),
-            contentDescription = null,
-            modifier = Modifier.size(ButtonDefaults.IconSize)
-        )
-        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-        Text(text = stringResource(R.string.hike_detail_share_with_photos), maxLines = 1)
     }
 }
 
