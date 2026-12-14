@@ -179,6 +179,77 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Test
+    fun refusesManualStartWhenFirstCheckpointFailsSoRelaunchAgreesNoWalkIsUnderWay() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        // An earlier denial is settled by the fine grant Start checks, so only the save failure is left.
+        controller.onLocationPermissionDenied(hasCoarse = false)
+
+        hikeRepository.nextPersistFailure = IOException("Disk full")
+        assertThat(controller.startByHand(hike.id)).isFalse()
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.permissionIssue).isNull()
+        assertThat(controller.progressState.value.hikeId).isNull()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+        assertThat(notificationPoster.postCount).isEqualTo(0)
+        val relaunched = createController()
+        relaunched.restoreAtLaunch()
+        assertThat(relaunched.sessionState.value.isWalkActive).isFalse()
+
+        // Trying again once the write goes through starts a walk that is on disk.
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val walkKey = checkNotNull(controller.sessionState.value.activeWalkKey)
+        val saved = hikeRepository.getOpenWalksInProgress().getOrThrow().single()
+        assertThat(saved.startedAtEpochMillis).isEqualTo(walkKey.startedAtEpochMillis)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun automaticStartWhoseFirstCheckpointFailsStaysOffUntilAFreshStartIsSaved() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+
+        hikeRepository.nextPersistFailure = IOException("Disk full")
+        for (coord in TestFixtures.TRAIL_POINTS.take(4)) {
+            emitCoordinate(coord, stepMillis = 2_000L)
+        }
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(controller.sessionState.value.startNotice).isNull()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(0)
+        assertThat(notificationPoster.postCount).isEqualTo(0)
+
+        // Walking on along the trail confirms a fresh start, which is saved before it shows.
+        for (meters in listOf(150.0, 210.0, 270.0)) {
+            emitCoordinate(checkNotNull(profile.coordinateAt(meters)), stepMillis = 2_000L)
+        }
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+        assertThat(controller.sessionState.value.startNotice?.hikeId).isEqualTo(hike.id)
+        val saved = hikeRepository.getOpenWalksInProgress().getOrThrow().single()
+        assertThat(saved.startedAtEpochMillis)
+            .isEqualTo(controller.sessionState.value.activeWalkKey?.startedAtEpochMillis)
+        assertThat(serviceBridge.ensureStartedCount).isEqualTo(1)
+    }
+
+    @Test
+    fun clearsFirstCheckpointWhenForegroundServiceCannotStart() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+
+        serviceBridge.nextEnsureStartedError = IllegalStateException("Not allowed in background")
+        assertThat(controller.startByHand(hike.id)).isFalse()
+
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        val relaunched = createController()
+        relaunched.restoreAtLaunch()
+        assertThat(relaunched.sessionState.value.isWalkActive).isFalse()
+    }
+
+    @Test
     fun offTrailDwellRaisesQuestionAndJunctionWarningsSpeakAheadCue() = runTest {
         stubJunctions = listOf(
             TrailJunction(

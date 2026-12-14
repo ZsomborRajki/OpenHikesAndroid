@@ -145,6 +145,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val selectedTabState = MutableStateFlow(HikeDetailTab.DETAILS)
     private val showEndWalkDialogState = MutableStateFlow(false)
     private val showEndWalkRefusedDialogState = MutableStateFlow(false)
+    private val showStartWalkRefusedDialogState = MutableStateFlow(false)
     private val requestLocationPermissionState = MutableStateFlow(false)
     private val scrubDistanceState = MutableStateFlow(0.0)
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
@@ -229,17 +230,18 @@ class HikeDetailViewModel @AssistedInject constructor(
         combine(
             showEndWalkDialogState,
             showEndWalkRefusedDialogState,
+            showStartWalkRefusedDialogState,
             requestLocationPermissionState
-        ) { confirm, refused, requestPermission -> Triple(confirm, refused, requestPermission) }
+        ) { confirm, endRefused, startRefused, requestPermission ->
+            WalkDialogs(confirm, endRefused, startRefused, requestPermission)
+        }
     ) { tab, walks, session, isRecording, dialogs ->
         WalkSectionState(
             selectedTab = tab,
             walks = walks,
             session = session,
             isRecordingActive = isRecording,
-            showEndWalkDialog = dialogs.first,
-            showEndWalkRefusedDialog = dialogs.second,
-            requestLocationPermission = dialogs.third
+            dialogs = dialogs
         )
     }
 
@@ -346,9 +348,10 @@ class HikeDetailViewModel @AssistedInject constructor(
             walks = bundle.walkState.walks,
             walkSession = bundle.walkState.session,
             isRecordingActive = bundle.walkState.isRecordingActive,
-            showEndWalkDialog = bundle.walkState.showEndWalkDialog,
-            showEndWalkRefusedDialog = bundle.walkState.showEndWalkRefusedDialog,
-            requestLocationPermission = bundle.walkState.requestLocationPermission,
+            showEndWalkDialog = bundle.walkState.dialogs.showEndWalkDialog,
+            showEndWalkRefusedDialog = bundle.walkState.dialogs.showEndWalkRefusedDialog,
+            showStartWalkRefusedDialog = bundle.walkState.dialogs.showStartWalkRefusedDialog,
+            requestLocationPermission = bundle.walkState.dialogs.requestLocationPermission,
             isLoaded = true,
             isRenaming = transient.isRenaming,
             titleDraft = transient.titleDraft,
@@ -737,6 +740,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             }
             HikeWalkAction.ConfirmEndWalk -> handleConfirmEndWalk(onOpenWalkSummary)
             HikeWalkAction.DismissEndRefused -> showEndWalkRefusedDialogState.value = false
+            HikeWalkAction.DismissStartRefused -> showStartWalkRefusedDialogState.value = false
             is HikeWalkAction.SetAutoFollow -> handleSetAutoFollow(action.enabled)
             is HikeWalkAction.SelectTab -> selectedTabState.value = action.tab
             HikeWalkAction.ToggleJunctionWarnings -> {
@@ -779,7 +783,13 @@ class HikeDetailViewModel @AssistedInject constructor(
     private fun executeWalkPermissionAction(action: PendingWalkPermissionAction) {
         viewModelScope.launch {
             when (action) {
-                PendingWalkPermissionAction.START -> trailWalkController.startByHand(hikeId)
+                PendingWalkPermissionAction.START -> {
+                    // A permission refusal is already shown from the session's permission issue.
+                    val started = trailWalkController.startByHand(hikeId)
+                    if (!started && trailWalkController.sessionState.value.permissionIssue == null) {
+                        showStartWalkRefusedDialogState.value = true
+                    }
+                }
                 PendingWalkPermissionAction.RESUME -> trailWalkController.resume()
             }
         }
@@ -984,8 +994,13 @@ class HikeDetailViewModel @AssistedInject constructor(
         val walks: List<HikeWalk>,
         val session: TrailWalkSessionState,
         val isRecordingActive: Boolean,
+        val dialogs: WalkDialogs
+    )
+
+    private data class WalkDialogs(
         val showEndWalkDialog: Boolean,
         val showEndWalkRefusedDialog: Boolean,
+        val showStartWalkRefusedDialog: Boolean,
         val requestLocationPermission: Boolean
     )
 

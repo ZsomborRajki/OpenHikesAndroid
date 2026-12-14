@@ -127,6 +127,8 @@
     <string name="activity_walk_end_refused_title">Couldn’t save hike</string>
     <string name="activity_walk_end_refused_body">Your hike is still open. Try ending it again in a moment.</string>
     <string name="activity_walk_end_refused_ok">OK</string>
+    <string name="activity_walk_start_refused_title">Couldn’t start hike</string>
+    <string name="activity_walk_start_refused_body">Your hike hasn’t started. Try starting it again in a moment.</string>
     <string name="activity_walk_pause_refused_title">Couldn’t pause hike</string>
     <string name="activity_walk_pause_refused_body">Your hike is still active. Try pausing it again in a moment.</string>
     <string name="activity_walk_resume_refused_title">Couldn’t resume hike</string>

@@ -226,6 +226,7 @@ object OpenHikesTestTags {
     const val WALK_END_CONFIRM_BUTTON = "walk-end-confirm-button"
     const val WALK_END_REFUSED_DIALOG = "walk-end-refused-dialog"
     const val WALK_PHASE_REFUSED_DIALOG = "walk-phase-refused-dialog"
+    const val WALK_START_REFUSED_DIALOG = "walk-start-refused-dialog"
     const val WALK_PERMISSION_DIALOG = "walk-permission-dialog"
     const val WALK_OFF_TRAIL_DIALOG = "walk-off-trail-dialog"
     const val WALK_RECORDING_CONFIRM_DIALOG = "walk-recording-confirm-dialog"

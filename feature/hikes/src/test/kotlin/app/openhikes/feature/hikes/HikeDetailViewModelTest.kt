@@ -168,6 +168,60 @@ class HikeDetailViewModelTest {
     }
 
     @Test
+    fun refusedStartShowsDialogUntilDismissedAndStartCanBeTriedAgain() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike = hike, walkController = walkController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            walkController.nextStartByHandResult = false
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+            val refused = expectMostRecentItem()
+            assertThat(refused.showStartWalkRefusedDialog).isTrue()
+            assertThat(refused.isWalkingThisHike).isFalse()
+
+            viewModel.onWalkAction(HikeWalkAction.DismissStartRefused) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showStartWalkRefusedDialog).isFalse()
+
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+            val started = expectMostRecentItem()
+            assertThat(started.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+            assertThat(started.showStartWalkRefusedDialog).isFalse()
+            assertThat(walkController.startByHandCalls).isEqualTo(2)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun startRefusedForLocationShowsPermissionIssueInsteadOfStartRefusal() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike = hike, walkController = walkController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            walkController.onLocationPermissionDenied(hasCoarse = false)
+            walkController.nextStartByHandResult = false
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+            val refused = expectMostRecentItem()
+            assertThat(refused.walkSession.permissionIssue).isEqualTo(TrailWalkPermissionIssue.LOCATION_DENIED)
+            assertThat(refused.showStartWalkRefusedDialog).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun requestsPreciseLocationBeforeStartingOrResumingWalkWhenNotSimulated() = runTest {
         val hike = sampleDetailHike()
         val walkController = FakeTrailWalkController()

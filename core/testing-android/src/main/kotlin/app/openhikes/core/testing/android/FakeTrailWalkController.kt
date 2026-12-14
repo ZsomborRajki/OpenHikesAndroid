@@ -38,6 +38,7 @@ class FakeTrailWalkController(
 
     var activeSecondsValue: Double = 0.0
     var nextEndResult: TrailWalkEnd? = null
+    var nextStartByHandResult: Boolean? = null
     var nextPauseResult: Boolean? = null
     var nextResumeResult: Boolean? = null
     var endWalkGate: CompletableDeferred<Unit>? = null
@@ -96,6 +97,7 @@ class FakeTrailWalkController(
 
     override suspend fun startByHand(hikeId: HikeId): Boolean {
         startByHandCalls += 1
+        if (nextStartByHandResult?.also { nextStartByHandResult = null } == false) return false
         val startedAt = nextFakeStartEpochMillis
         nextFakeStartEpochMillis += FAKE_START_STEP_MILLIS
         sessionFlow.update {

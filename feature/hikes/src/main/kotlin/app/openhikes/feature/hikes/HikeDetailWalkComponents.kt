@@ -59,6 +59,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.ui.components.WalkEndConfirmationDialog
 import app.openhikes.core.ui.components.WalkEndRefusedDialog
+import app.openhikes.core.ui.components.WalkStartRefusedDialog
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -510,6 +511,11 @@ internal fun EndWalkConfirmationDialog(onConfirm: () -> Unit, onDismiss: () -> U
 @Composable
 internal fun EndWalkRefusedDialog(onDismiss: () -> Unit) {
     WalkEndRefusedDialog(onDismiss = onDismiss)
+}
+
+@Composable
+internal fun StartWalkRefusedDialog(onDismiss: () -> Unit) {
+    WalkStartRefusedDialog(onDismiss = onDismiss)
 }
 
 @Composable

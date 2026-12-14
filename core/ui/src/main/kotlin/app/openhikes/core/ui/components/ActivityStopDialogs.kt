@@ -327,6 +327,28 @@ fun WalkEndRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
 }
 
 /**
+ * Error dialog shown when Start leaves no walk under way, such as when its first checkpoint
+ * cannot be saved or the foreground service cannot start.
+ */
+@Composable
+fun WalkStartRefusedDialog(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = modifier.testTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG),
+        title = { Text(text = stringResource(R.string.activity_walk_start_refused_title)) },
+        text = { Text(text = stringResource(R.string.activity_walk_start_refused_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = DialogButtonMinHeight)
+            ) {
+                Text(text = stringResource(R.string.activity_walk_end_refused_ok))
+            }
+        }
+    )
+}
+
+/**
  * Error dialog shown when pausing or resuming a trail walk from the Map Activity Capsule fails.
  */
 @Composable

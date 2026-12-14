@@ -574,6 +574,12 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
+    /**
+     * Starts [record] only once its first checkpoint is on disk, the way pause and resume treat
+     * their milestones, so a walk the hiker sees is always one a relaunch can restore. A refused
+     * write leaves nothing shown, posted, or running; a foreground service that then cannot start
+     * takes the checkpoint back off disk.
+     */
     private suspend fun activateFollowingWalkLocked(
         record: TrailWalkRecord,
         hike: Hike,
@@ -581,24 +587,29 @@ internal class DefaultTrailWalkController @Inject constructor(
         startNotice: TrailWalkStartNotice?,
         now: Long
     ): Boolean {
+        if (!runtime.persistMilestone(record, now)) {
+            publishFlowsLocked(now)
+            return false
+        }
         runtime.adoptWalk(record, hike, profile)
         runtime.syncWalkPauseReminder(record, hike)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
-        if (!runtime.tryEnsureServiceStarted()) {
+        val serviceStarted = runtime.tryEnsureServiceStarted()
+        if (serviceStarted) {
+            runtime.syncLocationFeed()
+            syncJunctionGuideLocked()
+        } else {
             runtime.clearActiveWalkState()
+            hikeRepository.saveWalkInProgress(hike.id, null)
             hikeReminderController.walkDidResumeOrEnd()
             hikeReminderController.walkDidStopFollowing()
             notificationController.endFollowing()
             runtime.syncLocationFeed()
             publishFlowsLocked(now)
-            return false
         }
-        runtime.syncLocationFeed()
-        runtime.persistMilestone(record, now)
-        syncJunctionGuideLocked()
-        return true
+        return serviceStarted
     }
 
     private suspend fun endIfAbandonedLocked(nowEpochMillis: Long) {

@@ -159,6 +159,42 @@ class HikeDetailScreenTest {
     }
 
     @Test
+    fun refusedStartDialogExplainsTheHikeHasNotStartedAndOkDismissesIt() {
+        var uiState by mutableStateOf(sampleDetailUiState().copy(showStartWalkRefusedDialog = true))
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onExportGpx = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onWalkAction = { action ->
+                        if (action == HikeWalkAction.DismissStartRefused) {
+                            uiState = uiState.copy(showStartWalkRefusedDialog = false)
+                        }
+                    }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("Couldn’t start hike").assertIsDisplayed()
+        composeRule.onNodeWithText("OK").performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_START_REFUSED_DIALOG).assertDoesNotExist()
+    }
+
+    @Test
     fun displaysSurfaceAndDifficultySectionsWithSpokenSummaryAndCoverageFootnotes() {
         val surface = TrailBreakdown.fromMeters(
             mapOf(TrailSurface.GRAVEL to 750.0, TrailSurface.PAVED to 250.0)

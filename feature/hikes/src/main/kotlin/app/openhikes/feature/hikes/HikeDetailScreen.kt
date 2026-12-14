@@ -341,6 +341,11 @@ private fun HikeDetailDialogs(
             onDismiss = { onWalkAction(HikeWalkAction.DismissEndRefused) }
         )
     }
+    if (uiState.showStartWalkRefusedDialog) {
+        StartWalkRefusedDialog(
+            onDismiss = { onWalkAction(HikeWalkAction.DismissStartRefused) }
+        )
+    }
 }
 
 private data class DetailListCallbacks(

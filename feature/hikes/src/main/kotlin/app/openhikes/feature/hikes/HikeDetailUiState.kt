@@ -67,6 +67,7 @@ data class HikeDetailUiState(
     val isRecordingActive: Boolean = false,
     val showEndWalkDialog: Boolean = false,
     val showEndWalkRefusedDialog: Boolean = false,
+    val showStartWalkRefusedDialog: Boolean = false,
     val requestLocationPermission: Boolean = false,
     val isLoaded: Boolean = false,
     val isRenaming: Boolean = false,
@@ -117,6 +118,7 @@ sealed interface HikeWalkAction {
     data object ConfirmEndWalk : HikeWalkAction
     data object CancelEndWalk : HikeWalkAction
     data object DismissEndRefused : HikeWalkAction
+    data object DismissStartRefused : HikeWalkAction
     data class SetAutoFollow(val enabled: Boolean) : HikeWalkAction
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
