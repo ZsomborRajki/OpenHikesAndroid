@@ -3,7 +3,6 @@ package app.openhikes.wear.tile
 import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
-import androidx.wear.protolayout.layout.column
 import androidx.wear.protolayout.material3.MaterialScope
 import androidx.wear.protolayout.material3.Typography
 import androidx.wear.protolayout.material3.primaryLayout
@@ -35,10 +34,11 @@ internal fun MaterialScope.phoneRecordingTileLayout(
         val detail = content.detail?.let {
             text(text = it.layoutString, typography = Typography.BODY_SMALL, maxLines = DETAIL_MAX_LINES)
         }
-        column(
-            *listOfNotNull(headline, detail).toTypedArray(),
-            horizontalAlignment = LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER
-        )
+        LayoutElementBuilders.Column.Builder()
+            .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+            .addContent(headline)
+            .apply { if (detail != null) addContent(detail) }
+            .build()
     },
     bottomSlot = {
         textEdgeButton(

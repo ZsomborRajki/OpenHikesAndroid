@@ -157,6 +157,8 @@ beta/experimental Jetpack APIs directly.
     - `openhikes.android.application` / `openhikes.android.application.compose`
     - `openhikes.android.library` / `openhikes.android.library.compose`
     - `openhikes.android.feature` (Compose, M3E, Nav3, Hilt, Lifecycle, tests)
+    - `openhikes.android.wear.application` (Wear OS app: Compose for Wear OS
+      Material 3, no Gradle Managed Devices)
     - `openhikes.jvm.library` (pure Kotlin JVM — zero Android coupling)
     - `openhikes.hilt` (KSP-backed Hilt — never KAPT)
     - `openhikes.lint` (Ktlint + type-resolved Detekt 2.0 + Android/Compose lint)

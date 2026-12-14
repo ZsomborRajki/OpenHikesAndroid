@@ -41,6 +41,12 @@ OpenHikes’s `OpenHikesUITests`:
    - Executed reproducibly on **Gradle Managed Devices** (Pixel Phone + Pixel
      Tablet/Foldable virtual devices defined in `build-logic`).
 
+**The Wear OS companion (`:wear`)** has no Gradle Managed Device. Its decisions
+are pure value types in `:core:model` (Tier 1); its link, tile content and
+layout, ongoing activity, and screen run under Robolectric with
+`FakeWearableMessageLink` and a plain `Application` (Tier 2), so no test touches
+Play services or boots a watch image.
+
 ---
 
 ## Porting use cases from iOS `OpenHikesUITests`

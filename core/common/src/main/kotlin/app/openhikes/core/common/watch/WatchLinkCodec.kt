@@ -46,8 +46,6 @@ object WatchLinkPaths {
 object WatchLinkCodec {
     private const val MAX_PAYLOAD_BYTES = 4 * 1024
     private const val SCHEMA_VERSION = 1
-    private const val UNIT_METRIC = "metric"
-    private const val UNIT_IMPERIAL = "imperial"
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -108,50 +106,53 @@ object WatchLinkCodec {
     } else {
         runCatching { json.decodeFromString<T>(payload.decodeToString()) }.getOrNull()
     }
+}
 
-    private fun WatchPhoneRecording.toWire(): RecordingWire = RecordingWire(
-        schemaVersion = WatchPhoneRecording.SCHEMA_VERSION,
-        state = state.wireKey,
-        elapsedSeconds = elapsedSeconds,
-        distanceMeters = distanceMeters,
-        distanceUnit = when (distanceUnit) {
-            DistanceUnit.METRIC -> UNIT_METRIC
-            DistanceUnit.IMPERIAL -> UNIT_IMPERIAL
-        },
-        trailName = trailName,
-        isTrailNameStale = isTrailNameStale,
-        isAutoPaused = isAutoPaused,
-        updatedAtEpochMillis = updatedAtEpochMillis
-    )
+private fun WatchPhoneRecording.toWire(): RecordingWire = RecordingWire(
+    schemaVersion = WatchPhoneRecording.SCHEMA_VERSION,
+    state = state.wireKey,
+    elapsedSeconds = elapsedSeconds,
+    distanceMeters = distanceMeters,
+    distanceUnit = when (distanceUnit) {
+        DistanceUnit.METRIC -> UNIT_METRIC
+        DistanceUnit.IMPERIAL -> UNIT_IMPERIAL
+    },
+    trailName = trailName,
+    isTrailNameStale = isTrailNameStale,
+    isAutoPaused = isAutoPaused,
+    updatedAtEpochMillis = updatedAtEpochMillis
+)
 
-    private fun RecordingWire.toModel(): WatchPhoneRecording? {
-        val resolvedState = WatchPhoneRecordingState.fromWireKey(state)
-        val unit = when (distanceUnit) {
-            UNIT_METRIC -> DistanceUnit.METRIC
-            UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
-            else -> null
-        }
-        val valid = schemaVersion == WatchPhoneRecording.SCHEMA_VERSION &&
-            elapsedSeconds.isFinite() &&
-            elapsedSeconds >= 0.0 &&
-            distanceMeters.isFinite() &&
-            distanceMeters >= 0.0
-        return if (valid && resolvedState != null && unit != null) {
-            WatchPhoneRecording(
-                state = resolvedState,
-                elapsedSeconds = elapsedSeconds,
-                distanceMeters = distanceMeters,
-                distanceUnit = unit,
-                trailName = trailName?.takeIf(String::isNotBlank),
-                isTrailNameStale = isTrailNameStale,
-                isAutoPaused = isAutoPaused,
-                updatedAtEpochMillis = updatedAtEpochMillis
-            )
-        } else {
-            null
-        }
+private fun RecordingWire.toModel(): WatchPhoneRecording? {
+    val resolvedState = WatchPhoneRecordingState.fromWireKey(state)
+    val unit = when (distanceUnit) {
+        UNIT_METRIC -> DistanceUnit.METRIC
+        UNIT_IMPERIAL -> DistanceUnit.IMPERIAL
+        else -> null
+    }
+    val valid = schemaVersion == WatchPhoneRecording.SCHEMA_VERSION &&
+        elapsedSeconds.isFinite() &&
+        elapsedSeconds >= 0.0 &&
+        distanceMeters.isFinite() &&
+        distanceMeters >= 0.0
+    return if (valid && resolvedState != null && unit != null) {
+        WatchPhoneRecording(
+            state = resolvedState,
+            elapsedSeconds = elapsedSeconds,
+            distanceMeters = distanceMeters,
+            distanceUnit = unit,
+            trailName = trailName?.takeIf(String::isNotBlank),
+            isTrailNameStale = isTrailNameStale,
+            isAutoPaused = isAutoPaused,
+            updatedAtEpochMillis = updatedAtEpochMillis
+        )
+    } else {
+        null
     }
 }
+
+private const val UNIT_METRIC = "metric"
+private const val UNIT_IMPERIAL = "imperial"
 
 @Serializable
 private data class RecordingWire(

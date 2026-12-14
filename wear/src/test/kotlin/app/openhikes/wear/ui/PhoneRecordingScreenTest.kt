@@ -10,13 +10,13 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.hasScrollToNodeAction
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -42,6 +42,7 @@ class PhoneRecordingScreenTest {
 
     private val presses = mutableListOf<WatchRecordingAction>()
     private var acknowledged = 0
+    private var screenState by mutableStateOf(WatchPhoneLinkState())
 
     private fun held(state: WatchPhoneRecordingState, autoPaused: Boolean = false) = WatchPhoneLinkState().received(
         WatchPhoneRecording(
@@ -56,13 +57,13 @@ class PhoneRecordingScreenTest {
         atMonotonicMillis = 0L
     )
 
-    private fun show(initial: WatchPhoneLinkState): (WatchPhoneLinkState) -> Unit {
-        var state by mutableStateOf(initial)
+    private fun show(initial: WatchPhoneLinkState) {
+        screenState = initial
         composeRule.setContent {
             OpenHikesWatchTheme(useDynamicColor = false) {
                 AppScaffold {
                     PhoneRecordingScreen(
-                        state = state,
+                        state = screenState,
                         onPress = { presses += it },
                         onAcknowledgeRefusal = { acknowledged += 1 },
                         nowMonotonicMillis = { 0L }
@@ -70,7 +71,6 @@ class PhoneRecordingScreenTest {
                 }
             }
         }
-        return { state = it }
     }
 
     @Test
@@ -114,7 +114,7 @@ class PhoneRecordingScreenTest {
 
     @Test
     fun aRefusalStaysUntilTheHikerDismissesIt() {
-        val update = show(
+        show(
             held(WatchPhoneRecordingState.RECORDING)
                 .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.PHONE_UNREACHABLE))
         )
@@ -124,19 +124,19 @@ class PhoneRecordingScreenTest {
         composeRule.onNodeWithText("Dismiss").performClick()
         assertThat(acknowledged).isEqualTo(1)
 
-        update(held(WatchPhoneRecordingState.RECORDING))
+        screenState = held(WatchPhoneRecordingState.RECORDING)
         composeRule.onNodeWithTag(WatchTestTags.REFUSAL).assertDoesNotExist()
     }
 
     @Test
     fun withoutAHikeTheScreenSaysWhy() {
-        val update = show(WatchPhoneLinkState().phoneLost())
+        show(WatchPhoneLinkState().phoneLost())
         composeRule.onNodeWithText("Phone out of reach").assertIsDisplayed()
 
-        update(WatchPhoneLinkState().checking().silent())
+        screenState = WatchPhoneLinkState().checking().silent()
         composeRule.onNodeWithText("No hike on your phone").assertIsDisplayed()
 
-        update(WatchPhoneLinkState().checking())
+        screenState = WatchPhoneLinkState().checking()
         composeRule.onNodeWithText("Checking your phone…").assertExists()
     }
 

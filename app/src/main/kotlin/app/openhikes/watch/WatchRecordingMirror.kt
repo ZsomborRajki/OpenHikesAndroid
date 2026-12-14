@@ -122,11 +122,8 @@ class WatchRecordingMirror @Inject constructor(
                 null
             }
             WatchRecordingAction.RESUME -> {
-                if (state.phase ==
-                    RecordingPhase.PAUSED
-                ) {
-                    recordingController.resume(expectedSessionId = state.sessionId)
-                }
+                val paused = state.phase == RecordingPhase.PAUSED
+                if (paused) recordingController.resume(expectedSessionId = state.sessionId)
                 null
             }
             WatchRecordingAction.STOP -> stopCoordinator.stopActiveRecording().refusal()
