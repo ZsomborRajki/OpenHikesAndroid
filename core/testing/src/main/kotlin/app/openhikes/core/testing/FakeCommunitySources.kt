@@ -18,6 +18,7 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
+import java.io.File
 
 /**
  * Deterministic in-memory [CuratedTrailSource] for unit and ViewModel tests.
@@ -99,6 +100,19 @@ class FakeCommonsPhotoSource(
     ): List<CommonsTrailPhoto> {
         areaRequests.add(area)
         return areaPhotos
+    }
+
+    /** Bytes [downloadPhoto] stages for each Commons id; an id missing here fails to download. */
+    var downloadableBytesById: Map<String, ByteArray> = emptyMap()
+    val downloadRequests = mutableListOf<String>()
+
+    override suspend fun downloadPhoto(photo: CommonsTrailPhoto, stagingDirectoryPath: String): CommonsTrailPhoto? {
+        downloadRequests.add(photo.id)
+        val bytes = downloadableBytesById[photo.id] ?: return null
+        val file = File(stagingDirectoryPath, "commons-${photo.pageId}.jpg")
+        file.parentFile?.mkdirs()
+        file.writeBytes(bytes)
+        return photo.copy(localFilePath = file.absolutePath)
     }
 }
 

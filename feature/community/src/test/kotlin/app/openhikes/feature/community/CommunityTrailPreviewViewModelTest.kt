@@ -13,6 +13,8 @@ import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
@@ -76,7 +78,71 @@ class CommunityTrailPreviewViewModelTest {
         collector.cancel()
     }
 
-    private fun createHarness(): PreviewTestHarness {
+    @Test
+    fun partialSaveStaysOnThePreviewAndRetryOffersThisVisitsDownloads() = runTest {
+        val harness = createHarness()
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+        harness.hikeRepo.nextCommunityPhotoFailureIndices = setOf(1)
+
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+
+        val partial = harness.viewModel.uiState.value
+        assertThat(partial.isSaved).isTrue()
+        assertThat(partial.pendingOpenHikeId).isNull()
+        assertThat(partial.missingPhotoCount).isEqualTo(1)
+
+        harness.viewModel.onRetryFailedPhotos()
+        advanceUntilIdle()
+
+        val retried = harness.viewModel.uiState.value
+        assertThat(retried.missingPhotoCount).isEqualTo(0)
+        assertThat(retried.isRetryingPhotos).isFalse()
+        assertThat(harness.hikeRepo.communityPhotoRetryStagedIds.single())
+            .containsExactlyElementsIn(partial.photos.map { it.id })
+        assertThat(harness.hikeRepo.observeHike(partial.existingHikeId!!).first()!!.photos).hasSize(2)
+        collector.cancel()
+    }
+
+    @Test
+    fun reopeningASavedTrailStillOffersThePhotosAnEarlierVisitMissed() = runTest {
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val savedId = HikeId("saved-trail")
+        val hikeRepo = FakeHikeRepository(
+            listOf(
+                Hike(
+                    id = savedId,
+                    title = trail.title,
+                    distanceMeters = 3_000.0,
+                    dateEpochMillis = 1_780_000_000_000L,
+                    route = trail.route,
+                    importedFromListingId = trail.listingId
+                )
+            )
+        ).apply { seedOwedCommunityPhotos(savedId, CommunityTestFixtures.sampleCommonsPhotos()) }
+        val harness = createHarness(hikeRepo)
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        harness.sessionScope.advanceUntilIdle()
+
+        assertThat(harness.viewModel.uiState.value.existingHikeId).isEqualTo(savedId)
+        assertThat(harness.viewModel.uiState.value.missingPhotoCount).isEqualTo(2)
+
+        harness.viewModel.onRetryFailedPhotos()
+        advanceUntilIdle()
+
+        assertThat(harness.viewModel.uiState.value.missingPhotoCount).isEqualTo(0)
+        assertThat(hikeRepo.observeHike(savedId).first()!!.photos).hasSize(2)
+
+        harness.viewModel.onImport()
+        advanceUntilIdle()
+        assertThat(harness.viewModel.uiState.value.pendingOpenHikeId).isEqualTo(savedId)
+        collector.cancel()
+    }
+
+    private fun createHarness(hikeRepo: FakeHikeRepository = FakeHikeRepository()): PreviewTestHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trail = CommunityTestFixtures.almbachklammTrail()
         val curatedSource = FakeCuratedTrailSource(
@@ -90,7 +156,6 @@ class CommunityTrailPreviewViewModelTest {
         val commonsSource = FakeCommonsPhotoSource(
             trailPhotos = CommunityTestFixtures.sampleCommonsPhotos(localFilePath = stagedPhoto.absolutePath)
         )
-        val hikeRepo = FakeHikeRepository()
         val highlightState = RouteHighlightState()
         val photosOverlayState = TrailPhotosOverlayState()
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)

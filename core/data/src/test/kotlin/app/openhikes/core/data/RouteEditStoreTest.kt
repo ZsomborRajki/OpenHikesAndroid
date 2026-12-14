@@ -25,6 +25,7 @@ import app.openhikes.core.model.TrailDifficulty
 import app.openhikes.core.model.TrailSurface
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -369,6 +370,8 @@ class RouteEditStoreTest {
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
             photoFileIo = TestPhotoFileIo(),
+            commonsPhotoSource = FakeCommonsPhotoSource(),
+            communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },

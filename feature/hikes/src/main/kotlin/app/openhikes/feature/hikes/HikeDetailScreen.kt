@@ -136,6 +136,7 @@ fun HikeDetailRoute(
                 HikePhotoAction.ShareArchive -> viewModel.onRequestExportArchive()
                 HikePhotoAction.TakePhoto -> viewModel.onTakePhoto()
                 HikePhotoAction.AddPhotosFromLibrary -> viewModel.onAddPhotosFromLibrary()
+                HikePhotoAction.RetryMissingCommunityPhotos -> viewModel.onRetryMissingCommunityPhotos()
             }
         },
         loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes
@@ -478,6 +479,8 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             photos = uiState.orderedPhotos,
             anchoredPhotoCount = uiState.anchoredPhotoCount,
             canMatchPhotos = uiState.canMatchPhotos,
+            missingCommunityPhotoCount = uiState.missingCommunityPhotoCount,
+            isRetryingCommunityPhotos = uiState.isRetryingCommunityPhotos,
             loadThumbnailBytes = callbacks.loadPhotoThumbnailBytes,
             onPhotoAction = callbacks.onPhotoAction
         )

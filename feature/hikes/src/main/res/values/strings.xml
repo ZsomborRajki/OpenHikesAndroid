@@ -112,6 +112,11 @@
     <string name="hike_detail_section_on_map">On the Map</string>
     <string name="hike_detail_section_photos">Photos</string>
     <string name="hike_detail_find_photos">Find Photos of This Hike</string>
+    <string name="hike_detail_community_photos_try_again">Try Again</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d photo couldn’t be saved to this hike.</item>
+        <item quantity="other">%1$d photos couldn’t be saved to this hike.</item>
+    </plurals>
     <string name="hike_detail_share_with_photos">Share Hike with Photos</string>
     <string name="hike_detail_photos_caption_untimed">This trail doesn’t have timestamps yet. Walk it or take photos along the way to pin them here.</string>
     <string name="hike_detail_photos_caption_can_match_empty">Find photos from your library that match when you walked this trail.</string>

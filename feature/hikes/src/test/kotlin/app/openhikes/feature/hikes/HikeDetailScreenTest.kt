@@ -9,6 +9,8 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -374,6 +376,49 @@ class HikeDetailScreenTest {
         composeRule.onNodeWithText("Try Again").assertDoesNotExist()
         composeRule.onNodeWithText("Cancel Download").assertIsDisplayed().performClick()
         assertThat(actions).contains(HikeOfflineAction.Cancel("AT"))
+    }
+
+
+    @Test
+    fun offersToFetchTheCommunityPhotosASaveMissedAndHoldsTheButtonWhileRetrying() {
+        var uiState by mutableStateOf(sampleDetailUiState().copy(missingCommunityPhotoCount = 2))
+        val actions = mutableListOf<HikePhotoAction>()
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onExportGpx = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onPhotoAction = { action -> actions += action }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
+        composeRule.onNodeWithText("2 photos couldn’t be saved to this hike.").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON)
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertThat(actions).containsExactly(HikePhotoAction.RetryMissingCommunityPhotos)
+
+        uiState = uiState.copy(isRetryingCommunityPhotos = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON).assertIsNotEnabled()
+
+        uiState = uiState.copy(missingCommunityPhotoCount = 0, isRetryingCommunityPhotos = false)
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON).assertDoesNotExist()
     }
 
     private fun samplePausedWalkUiState(): HikeDetailUiState {

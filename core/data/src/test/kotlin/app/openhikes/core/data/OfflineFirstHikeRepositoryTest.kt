@@ -18,6 +18,7 @@ import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -322,6 +323,8 @@ class OfflineFirstHikeRepositoryTest {
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
             photoFileIo = TestPhotoFileIo(),
+            commonsPhotoSource = FakeCommonsPhotoSource(),
+            communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = documents[uriString]
             },

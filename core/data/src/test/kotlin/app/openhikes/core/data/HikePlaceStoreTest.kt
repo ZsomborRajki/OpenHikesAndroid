@@ -15,6 +15,7 @@ import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -280,6 +281,8 @@ class HikePlaceStoreTest {
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
             photoFileIo = TestPhotoFileIo(),
+            commonsPhotoSource = FakeCommonsPhotoSource(),
+            communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },

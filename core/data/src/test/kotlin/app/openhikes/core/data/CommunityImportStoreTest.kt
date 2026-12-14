@@ -9,6 +9,7 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -33,7 +34,8 @@ import org.robolectric.annotation.Config
 class CommunityImportStoreTest {
     private lateinit var portableDb: OpenHikesDatabase
     private lateinit var localDb: OpenHikesLocalDatabase
-    private lateinit var photosDir: File
+    private val photoDirs = mutableListOf<File>()
+    private val commonsSource = FakeCommonsPhotoSource()
     private lateinit var stagingDir: File
 
     @Before
@@ -52,7 +54,7 @@ class CommunityImportStoreTest {
     fun tearDown() {
         portableDb.close()
         localDb.close()
-        if (::photosDir.isInitialized) photosDir.deleteRecursively()
+        photoDirs.forEach { it.deleteRecursively() }
         stagingDir.deleteRecursively()
     }
 
@@ -70,7 +72,7 @@ class CommunityImportStoreTest {
             .getOrThrow()
 
         assertThat(outcome.importedPhotoCount).isEqualTo(2)
-        assertThat(outcome.failedPhotoIndices).isEmpty()
+        assertThat(outcome.missingPhotoCount).isEqualTo(0)
         assertThat(mirror.savedCalls).isEmpty()
 
         val saved = repo.observeHike(outcome.hikeId).first()!!
@@ -98,7 +100,7 @@ class CommunityImportStoreTest {
     }
 
     @Test
-    fun reportsPartialPhotoFailureAndRetriesMissingPhotosCleanly() = runTest {
+    fun reportsPartialPhotoFailureAndRetriesMissingPhotosFromTheVisitsStagedCopies() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val repo = createRepository(dispatcher)
         val trail = CommunityTestFixtures.almbachklammTrail()
@@ -114,19 +116,117 @@ class CommunityImportStoreTest {
         val outcome = repo.importCommunityTrail(listing = listing, route = trail.route, commonsPhotos = mixedPhotos)
             .getOrThrow()
         assertThat(outcome.importedPhotoCount).isEqualTo(1)
-        assertThat(outcome.failedPhotoIndices).containsExactly(1)
+        assertThat(outcome.missingPhotoCount).isEqualTo(1)
+        assertThat(repo.observeMissingCommunityPhotoCount(outcome.hikeId).first()).isEqualTo(1)
 
-        // Write the missing file and retry only index 1.
         missingFile.writeBytes(SeededPhotoGenerator.generateJpeg(2))
-        val retry = repo.retryCommunityPhotoImport(
-            hikeId = outcome.hikeId,
-            listingId = listing.id,
-            commonsPhotos = mixedPhotos,
-            failedIndices = outcome.failedPhotoIndices
-        ).getOrThrow()
+        val retry = repo.retryCommunityPhotoImport(hikeId = outcome.hikeId, stagedPhotos = mixedPhotos).getOrThrow()
+
         assertThat(retry.importedCount).isEqualTo(1)
-        assertThat(retry.failedIndices).isEmpty()
+        assertThat(retry.missingCount).isEqualTo(0)
         assertThat(repo.observeHike(outcome.hikeId).first()!!.photos).hasSize(2)
+        assertThat(repo.observeMissingCommunityPhotoCount(outcome.hikeId).first()).isEqualTo(0)
+        assertThat(commonsSource.downloadRequests).isEmpty()
+    }
+
+    @Test
+    fun savingAnAlreadySavedTrailAgainFinishesThePhotosAnEarlierSaveMissed() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val listing = trail.toListing()
+        val validFile = File(stagingDir, "ok.jpg").apply { writeBytes(SeededPhotoGenerator.generateJpeg(1)) }
+        val missingFile = File(stagingDir, "missing.jpg")
+        val rawPhotos = CommunityTestFixtures.sampleCommonsPhotos()
+        val mixedPhotos = listOf(
+            rawPhotos[0].copy(localFilePath = validFile.absolutePath),
+            rawPhotos[1].copy(localFilePath = missingFile.absolutePath)
+        )
+        val outcome = repo.importCommunityTrail(listing = listing, route = trail.route, commonsPhotos = mixedPhotos)
+            .getOrThrow()
+
+        missingFile.writeBytes(SeededPhotoGenerator.generateJpeg(2))
+        val again = repo.importCommunityTrail(listing = listing, route = trail.route, commonsPhotos = mixedPhotos)
+            .getOrThrow()
+
+        assertThat(again.hikeId).isEqualTo(outcome.hikeId)
+        assertThat(again.importedPhotoCount).isEqualTo(1)
+        assertThat(again.missingPhotoCount).isEqualTo(0)
+        assertThat(repo.observeHike(outcome.hikeId).first()!!.photos).hasSize(2)
+        assertThat(commonsSource.downloadRequests).isEmpty()
+    }
+
+    /**
+     * The hike row and the photos it is owed commit in one transaction, so a process killed
+     * between the route import and the photo copy leaves exactly what a save whose downloads
+     * all vanished leaves: a saved hike with every photo still owed. A fresh repository, with no
+     * preview and no staged files, must finish the copy from the saved hike, and a retry that
+     * runs again must not attach anything twice.
+     */
+    @Test
+    fun photosOwedByAnInterruptedSaveAreRecoveredFromTheSavedHikeWithoutDuplicates() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val vanishedPhotos = CommunityTestFixtures.sampleCommonsPhotos(
+            localFilePath = File(stagingDir, "never-landed.jpg").absolutePath
+        )
+        val hikeId = createRepository(dispatcher)
+            .importCommunityTrail(listing = trail.toListing(), route = trail.route, commonsPhotos = vanishedPhotos)
+            .getOrThrow()
+            .hikeId
+
+        val relaunched = createRepository(dispatcher)
+        assertThat(relaunched.observeHike(hikeId).first()!!.photos).isEmpty()
+        assertThat(relaunched.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(2)
+
+        val (first, second) = vanishedPhotos.map { it.id }
+        commonsSource.downloadableBytesById = mapOf(first to SeededPhotoGenerator.generateJpeg(1))
+        val partly = relaunched.retryCommunityPhotoImport(hikeId).getOrThrow()
+        assertThat(partly.importedCount).isEqualTo(1)
+        assertThat(partly.missingCount).isEqualTo(1)
+
+        commonsSource.downloadableBytesById = mapOf(
+            first to SeededPhotoGenerator.generateJpeg(1),
+            second to SeededPhotoGenerator.generateJpeg(2)
+        )
+        val finished = relaunched.retryCommunityPhotoImport(hikeId).getOrThrow()
+        assertThat(finished.importedCount).isEqualTo(1)
+        assertThat(finished.missingCount).isEqualTo(0)
+
+        val again = relaunched.retryCommunityPhotoImport(hikeId).getOrThrow()
+        assertThat(again.importedCount).isEqualTo(0)
+        assertThat(commonsSource.downloadRequests).containsExactly(first, second, second).inOrder()
+
+        val photos = relaunched.observeHike(hikeId).first()!!.photos
+        assertThat(photos).hasSize(2)
+        assertThat(photos.map { it.importedAuthorName }).containsExactly("Clara Berg", "Lukas Weber")
+        assertThat(photos.all { it.importedFromListingId == trail.listingId }).isTrue()
+        assertThat(photos.all { relaunched.hasPhotoFile(it) }).isTrue()
+        assertThat(relaunched.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(0)
+        assertThat(repairStagingDirectories()).isEmpty()
+    }
+
+    @Test
+    fun deletingTheSavedHikeForgetsThePhotosItWasOwed() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val hikeId = repo.importCommunityTrail(
+            listing = trail.toListing(),
+            route = trail.route,
+            commonsPhotos = CommunityTestFixtures.sampleCommonsPhotos()
+        ).getOrThrow().hikeId
+        assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(2)
+
+        repo.deleteHike(hikeId).getOrThrow()
+
+        assertThat(repo.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(0)
+    }
+
+    private fun repairStagingDirectories(): List<File> {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val root = File(context.cacheDir, CommunityStagingManager.STAGING_DIR_NAME)
+        return root.listFiles().orEmpty().filter { it.name.startsWith("repair") }
     }
 
     private fun createRepository(
@@ -135,7 +235,7 @@ class CommunityImportStoreTest {
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
-        photosDir = dir
+        photoDirs += dir
         return OfflineFirstHikeRepository(
             context = context,
             database = portableDb,
@@ -147,6 +247,8 @@ class CommunityImportStoreTest {
             photoStore = photoStore,
             photoLibraryMirror = mirror,
             photoFileIo = TestPhotoFileIo(),
+            commonsPhotoSource = commonsSource,
+            communityStagingManager = createTestStagingManager(dispatcher, context),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },

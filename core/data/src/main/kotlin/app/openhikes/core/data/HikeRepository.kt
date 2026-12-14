@@ -66,6 +66,12 @@ interface HikeRepository {
 
     fun observeWalk(walkId: String): Flow<HikeWalk?>
 
+    /**
+     * Emits how many Wikimedia Commons photos a community import of [hikeId] still owes it, so
+     * the saved hike can offer to finish the copy long after the preview that started it is gone.
+     */
+    fun observeMissingCommunityPhotoCount(hikeId: HikeId): Flow<Int>
+
     suspend fun importGpxBytes(bytes: ByteArray, fileName: String? = null): GpxImportResult
 
     suspend fun importGpxUri(uriString: String): GpxImportResult
@@ -162,11 +168,14 @@ interface HikeRepository {
         commonsPhotos: List<CommonsTrailPhoto> = emptyList()
     ): Result<CommunityImportOutcome>
 
+    /**
+     * Copies the Commons photos a community import of [hikeId] still owes it, matched by stable
+     * Commons id: a readable staged copy in [stagedPhotos] is used as is, and every other one is
+     * downloaded again. Photos that already landed are never copied twice.
+     */
     suspend fun retryCommunityPhotoImport(
         hikeId: HikeId,
-        listingId: String,
-        commonsPhotos: List<CommonsTrailPhoto>,
-        failedIndices: List<Int>
+        stagedPhotos: List<CommonsTrailPhoto> = emptyList()
     ): Result<CommunityPhotoCopyResult>
 
     suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean>

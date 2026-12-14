@@ -59,6 +59,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
+import app.openhikes.core.testing.CommunityTestFixtures
 import java.io.File
 import java.io.IOException
 import java.time.ZoneId
@@ -777,6 +778,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         localStateMap.update { map -> map - hikeId }
         walksState.update { list -> list.filterNot { it.hikeId == hikeId } }
         openWalksByHike.update { map -> map - hikeId }
+        owedCommunityPhotosByHike.update { map -> map - hikeId }
         return if (hikesState.value.size < before) {
             Result.success(Unit)
         } else {
@@ -1420,6 +1422,22 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextCommunityImportFailure: Throwable? = null
     var nextCommunityPhotoFailureIndices: Set<Int> = emptySet()
 
+    /** Whether a retry can fetch an owed photo again when it is not offered a readable staged copy. */
+    var communityPhotoDownloadsSucceed: Boolean = true
+    var nextCommunityPhotoRetryFailure: Throwable? = null
+
+    /** Commons ids of the staged copies each [retryCommunityPhotoImport] call was offered. */
+    val communityPhotoRetryStagedIds: MutableList<List<String>> = mutableListOf()
+    private val owedCommunityPhotosByHike = MutableStateFlow<Map<HikeId, List<CommonsTrailPhoto>>>(emptyMap())
+
+    /** Records [photos] as owed to [hikeId], as an interrupted or partly failed import would. */
+    fun seedOwedCommunityPhotos(hikeId: HikeId, photos: List<CommonsTrailPhoto>) {
+        owedCommunityPhotosByHike.update { it + (hikeId to photos) }
+    }
+
+    override fun observeMissingCommunityPhotoCount(hikeId: HikeId): Flow<Int> =
+        owedCommunityPhotosByHike.map { owed -> owed[hikeId].orEmpty().size }
+
     override suspend fun importCommunityTrail(
         listing: CommunityListing,
         route: List<RouteCoordinate>,
@@ -1430,7 +1448,16 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("Route needs at least 2 points"))
-            existing != null -> Result.success(CommunityImportOutcome(hikeId = existing.id, importedPhotoCount = 0))
+            existing != null -> {
+                val repaired = settleOwedCommunityPhotos(existing.id, listing.id, commonsPhotos, downloads = false)
+                Result.success(
+                    CommunityImportOutcome(
+                        hikeId = existing.id,
+                        importedPhotoCount = repaired.importedCount,
+                        missingPhotoCount = repaired.missingCount
+                    )
+                )
+            }
             else -> insertFakeCommunityImport(listing, route, commonsPhotos)
         }
     }
@@ -1443,13 +1470,12 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val hikeId = HikeId(UUID.randomUUID().toString())
         val distanceMeters = app.openhikes.core.model.RouteGeometry.routeLengthMeters(route)
         val forcedFails = nextCommunityPhotoFailureIndices.also { nextCommunityPhotoFailureIndices = emptySet() }
-        val (importedPhotos, failedIndices) = copyFakeCommonsPhotos(
-            hikeId = hikeId,
-            listingId = listing.id,
-            photos = commonsPhotos,
-            indices = commonsPhotos.indices.toList(),
-            forcedFails = forcedFails
-        )
+        val imported = mutableListOf<HikePhoto>()
+        val owed = mutableListOf<CommonsTrailPhoto>()
+        commonsPhotos.distinctBy { it.id }.forEachIndexed { index, photo ->
+            val bytes = if (index in forcedFails) null else readStagedCommunityPhoto(photo)
+            if (bytes == null) owed.add(photo) else imported.add(landCommunityPhoto(hikeId, listing.id, photo, bytes))
+        }
         val hike = Hike(
             id = hikeId,
             title = listing.title,
@@ -1458,79 +1484,87 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             tintHex = listing.tintHex,
             trackDescription = listing.notes,
             route = route,
-            photos = importedPhotos,
+            photos = imported,
             importedFromListingId = listing.id
         )
         hikesState.update { listOf(hike) + it }
+        if (owed.isNotEmpty()) seedOwedCommunityPhotos(hikeId, owed)
         totalsRevisionCounter.incrementAndGet()
         return Result.success(
             CommunityImportOutcome(
                 hikeId = hikeId,
-                importedPhotoCount = importedPhotos.size,
-                failedPhotoIndices = failedIndices
+                importedPhotoCount = imported.size,
+                missingPhotoCount = owed.size
             )
         )
     }
 
     override suspend fun retryCommunityPhotoImport(
         hikeId: HikeId,
-        listingId: String,
-        commonsPhotos: List<CommonsTrailPhoto>,
-        failedIndices: List<Int>
+        stagedPhotos: List<CommonsTrailPhoto>
     ): Result<CommunityPhotoCopyResult> {
+        communityPhotoRetryStagedIds.add(stagedPhotos.map { it.id })
+        val failure = nextCommunityPhotoRetryFailure?.also { nextCommunityPhotoRetryFailure = null }
         val target = hikesState.value.firstOrNull { it.id == hikeId }
-            ?: return Result.failure(NoSuchElementException("Hike not found"))
-        val forcedFails = nextCommunityPhotoFailureIndices.also { nextCommunityPhotoFailureIndices = emptySet() }
-        val (copied, stillFailed) = copyFakeCommonsPhotos(
-            hikeId = hikeId,
-            listingId = listingId,
-            photos = commonsPhotos,
-            indices = failedIndices,
-            forcedFails = forcedFails
-        )
-        if (copied.isNotEmpty()) {
-            hikesState.update { list ->
-                list.map { h -> if (h.id == target.id) h.copy(photos = h.photos + copied) else h }
-            }
+        return when {
+            failure != null -> Result.failure(failure)
+            target == null -> Result.failure(NoSuchElementException("Hike not found"))
+            else -> Result.success(
+                settleOwedCommunityPhotos(
+                    hikeId = hikeId,
+                    listingId = target.importedFromListingId.orEmpty(),
+                    stagedPhotos = stagedPhotos,
+                    downloads = true
+                )
+            )
         }
-        return Result.success(CommunityPhotoCopyResult(importedCount = copied.size, failedIndices = stillFailed))
     }
 
-    private fun copyFakeCommonsPhotos(
+    private fun settleOwedCommunityPhotos(
         hikeId: HikeId,
         listingId: String,
-        photos: List<CommonsTrailPhoto>,
-        indices: List<Int>,
-        forcedFails: Set<Int>
-    ): Pair<List<HikePhoto>, List<Int>> {
-        val imported = mutableListOf<HikePhoto>()
-        val failed = mutableListOf<Int>()
-        for (index in indices) {
-            val photo = photos.getOrNull(index) ?: continue
-            val bytes = if (index in forcedFails) {
-                null
-            } else {
-                photo.localFilePath?.let { File(it) }?.takeIf { it.isFile }?.readBytes()
-            }
-            if (bytes == null) {
-                failed.add(index)
-            } else {
-                val photoId = UUID.randomUUID().toString()
-                photoBytesById[photoId] = bytes
-                imported.add(
-                    HikePhoto(
-                        id = photoId,
-                        hikeId = hikeId,
-                        capturedAtEpochMillis = photo.capturedAtEpochMillis,
-                        coordinate = photo.coordinate,
-                        importedFromListingId = listingId,
-                        importedAuthorName = photo.credit.author,
-                        license = photo.toHikePhotoLicense()
-                    )
-                )
+        stagedPhotos: List<CommonsTrailPhoto>,
+        downloads: Boolean
+    ): CommunityPhotoCopyResult {
+        val stagedById = stagedPhotos.associateBy { it.id }
+        val landed = mutableListOf<HikePhoto>()
+        val stillOwed = mutableListOf<CommonsTrailPhoto>()
+        for (photo in owedCommunityPhotosByHike.value[hikeId].orEmpty()) {
+            val bytes = stagedById[photo.id]?.let(::readStagedCommunityPhoto)
+                ?: if (downloads && communityPhotoDownloadsSucceed) CommunityTestFixtures.TINY_JPEG_BYTES else null
+            if (bytes == null) stillOwed.add(photo) else landed.add(landCommunityPhoto(hikeId, listingId, photo, bytes))
+        }
+        owedCommunityPhotosByHike.update { owed ->
+            if (stillOwed.isEmpty()) owed - hikeId else owed + (hikeId to stillOwed)
+        }
+        if (landed.isNotEmpty()) {
+            hikesState.update { list ->
+                list.map { h -> if (h.id == hikeId) h.copy(photos = h.photos + landed) else h }
             }
         }
-        return imported to failed
+        return CommunityPhotoCopyResult(importedCount = landed.size, missingCount = stillOwed.size)
+    }
+
+    private fun readStagedCommunityPhoto(photo: CommonsTrailPhoto): ByteArray? =
+        photo.localFilePath?.let { File(it) }?.takeIf { it.isFile }?.readBytes()
+
+    private fun landCommunityPhoto(
+        hikeId: HikeId,
+        listingId: String,
+        photo: CommonsTrailPhoto,
+        bytes: ByteArray
+    ): HikePhoto {
+        val photoId = UUID.nameUUIDFromBytes("${hikeId.value}/${photo.id}".toByteArray()).toString()
+        photoBytesById[photoId] = bytes
+        return HikePhoto(
+            id = photoId,
+            hikeId = hikeId,
+            capturedAtEpochMillis = photo.capturedAtEpochMillis,
+            coordinate = photo.coordinate,
+            importedFromListingId = listingId,
+            importedAuthorName = photo.credit.author,
+            license = photo.toHikePhotoLicense()
+        )
     }
 
     override suspend fun seedFixtureIfConfigured(): HikeId? {

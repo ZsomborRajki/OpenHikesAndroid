@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
@@ -33,10 +34,12 @@ private val PhotoRowMinHeight = 52.dp
 private val PhotoSectionHorizontalPadding = 16.dp
 private val PhotoRowVerticalPadding = 12.dp
 private val PhotoRowIconSize = 20.dp
+private val RetryTouchTarget = 48.dp
 
 /**
  * Always-visible Photos section on [HikeDetailScreen] displaying chronological photo tiles,
- * *Find Photos of This Hike* entry, and dynamic anchoring status caption.
+ * *Find Photos of This Hike* entry, dynamic anchoring status caption, and, for a community trail
+ * whose save missed some Commons photos, a notice offering to fetch them again.
  */
 @Composable
 internal fun HikeDetailPhotosSection(
@@ -45,7 +48,9 @@ internal fun HikeDetailPhotosSection(
     canMatchPhotos: Boolean,
     loadThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
     onPhotoAction: (HikePhotoAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    missingCommunityPhotoCount: Int = 0,
+    isRetryingCommunityPhotos: Boolean = false
 ) {
     val caption = photosCaption(
         totalCount = photos.size,
@@ -83,6 +88,36 @@ internal fun HikeDetailPhotosSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp)
         )
+        if (missingCommunityPhotoCount > 0) {
+            MissingCommunityPhotosNotice(
+                missingCount = missingCommunityPhotoCount,
+                isRetrying = isRetryingCommunityPhotos,
+                onRetry = { onPhotoAction(HikePhotoAction.RetryMissingCommunityPhotos) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MissingCommunityPhotosNotice(missingCount: Int, isRetrying: Boolean, onRetry: () -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(horizontal = 4.dp)
+    ) {
+        Text(
+            text = pluralStringResource(R.plurals.hike_detail_community_photos_missing, missingCount, missingCount),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+        OutlinedButton(
+            onClick = onRetry,
+            enabled = !isRetrying,
+            modifier = Modifier
+                .defaultMinSize(minHeight = RetryTouchTarget)
+                .testTag(OpenHikesTestTags.HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON)
+        ) {
+            Text(text = stringResource(R.string.hike_detail_community_photos_try_again))
+        }
     }
 }
 

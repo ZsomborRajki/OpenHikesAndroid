@@ -357,17 +357,17 @@ enum class CuratedTrailSearchRefusal {
 
 /**
  * Result of copying a curated community trail and its Wikimedia Commons photos into My Hikes.
+ *
+ * [missingPhotoCount] counts the photos the saved hike is still owed. They stay recorded against
+ * the hike until a retry lands them, so the hiker can finish the copy after leaving the preview.
  */
-data class CommunityImportOutcome(
-    val hikeId: HikeId,
-    val importedPhotoCount: Int,
-    val failedPhotoIndices: List<Int> = emptyList()
-) {
+data class CommunityImportOutcome(val hikeId: HikeId, val importedPhotoCount: Int, val missingPhotoCount: Int = 0) {
     val hasPartialPhotoFailures: Boolean
-        get() = failedPhotoIndices.isNotEmpty()
+        get() = missingPhotoCount > 0
 }
 
 /**
- * Result of copying or retrying Wikimedia Commons photos into an already imported hike.
+ * Result of copying or retrying Wikimedia Commons photos into an already imported hike, with
+ * [missingCount] photos still owed afterwards.
  */
-data class CommunityPhotoCopyResult(val importedCount: Int, val failedIndices: List<Int> = emptyList())
+data class CommunityPhotoCopyResult(val importedCount: Int, val missingCount: Int = 0)

@@ -16,6 +16,7 @@ import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
+import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
 import app.openhikes.core.model.CommunityListing
@@ -87,6 +88,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     private val photoStore: HikePhotoStore,
     photoLibraryMirror: PhotoLibraryMirror,
     photoFileIo: PhotoFileIo,
+    commonsPhotoSource: CommonsPhotoSource,
+    communityStagingManager: CommunityStagingManager,
     private val gpxFileSource: GpxFileSource,
     private val gpxFileSink: GpxFileSink,
     private val bundledGpxFixtureSource: BundledGpxFixtureSource,
@@ -176,6 +179,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikePhotoDao = hikePhotoDao,
         localStateRepairer = localStateRepairer,
         photoStore = photoStore,
+        commonsPhotoSource = commonsPhotoSource,
+        stagingManager = communityStagingManager,
         clock = clock,
         shouldFailFirstSave = {
             launchConfigHolder.current.value.failsFirstSave && !hasConsumedFirstSaveFailure.getAndSet(true)
@@ -264,6 +269,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override fun observeWalks(hikeId: HikeId): Flow<List<HikeWalk>> = walkPersistenceStore.observeWalks(hikeId)
 
     override fun observeWalk(walkId: String): Flow<HikeWalk?> = walkPersistenceStore.observeWalk(walkId)
+
+    override fun observeMissingCommunityPhotoCount(hikeId: HikeId): Flow<Int> =
+        hikePhotoDao.observePendingCommonsPhotoCount(hikeId.value)
 
     override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?): GpxImportResult =
         gpxImportStore.importBytes(bytes, fileName)
@@ -684,11 +692,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 
     override suspend fun retryCommunityPhotoImport(
         hikeId: HikeId,
-        listingId: String,
-        commonsPhotos: List<CommonsTrailPhoto>,
-        failedIndices: List<Int>
-    ): Result<CommunityPhotoCopyResult> =
-        communityImportStore.retryPhotoImport(hikeId, listingId, commonsPhotos, failedIndices)
+        stagedPhotos: List<CommonsTrailPhoto>
+    ): Result<CommunityPhotoCopyResult> = communityImportStore.retryPhotoImport(hikeId, stagedPhotos)
 
     override suspend fun clearCustomHikeOrder(): Result<Unit> = libraryMetricsStore.clearCustomHikeOrder()
 

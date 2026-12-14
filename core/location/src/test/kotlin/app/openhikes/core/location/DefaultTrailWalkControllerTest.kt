@@ -653,11 +653,10 @@ class DefaultTrailWalkControllerTest {
             route: List<app.openhikes.core.model.RouteCoordinate>,
             commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
         ) = error("Unused")
+        override fun observeMissingCommunityPhotoCount(hikeId: HikeId) = error("Unused")
         override suspend fun retryCommunityPhotoImport(
             hikeId: HikeId,
-            listingId: String,
-            commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>,
-            failedIndices: List<Int>
+            stagedPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
         ) = error("Unused")
         override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String) = error("Unused")
         override suspend fun renameHike(hikeId: HikeId, draftTitle: String) = error("Unused")

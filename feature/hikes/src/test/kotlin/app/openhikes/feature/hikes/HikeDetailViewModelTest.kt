@@ -34,6 +34,7 @@ import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
@@ -671,6 +672,39 @@ class HikeDetailViewModelTest {
             val coverage = expectMostRecentItem().offlineCoverage
             assertThat(coverage.missing.map { it.id }).containsExactly("AT")
             assertThat(coverage.missingByteCounts["AT"]).isEqualTo(130_000_000L)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun savedCommunityTrailOffersAndFinishesThePhotosItsImportStillOwes() = runTest {
+        val hike = sampleDetailHike().copy(importedFromListingId = "osm:r/10411")
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            seedOwedCommunityPhotos(hike.id, CommunityTestFixtures.sampleCommonsPhotos())
+            communityPhotoDownloadsSucceed = false
+        }
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().missingCommunityPhotoCount).isEqualTo(2)
+
+            // Still offline: the photos stay owed and the notice stays up for the next try.
+            viewModel.onRetryMissingCommunityPhotos()
+            advanceUntilIdle()
+            assertThat(viewModel.uiState.value.missingCommunityPhotoCount).isEqualTo(2)
+            assertThat(viewModel.uiState.value.isRetryingCommunityPhotos).isFalse()
+
+            repo.communityPhotoDownloadsSucceed = true
+            viewModel.onRetryMissingCommunityPhotos()
+            advanceUntilIdle()
+            val finished = expectMostRecentItem()
+            assertThat(finished.missingCommunityPhotoCount).isEqualTo(0)
+            assertThat(finished.orderedPhotos).hasSize(2)
+            // The preview is gone, so the hike offers no staged copies and the library downloads them.
+            assertThat(repo.communityPhotoRetryStagedIds).containsExactly(emptyList<String>(), emptyList<String>())
+
             cancelAndIgnoreRemainingEvents()
         }
     }

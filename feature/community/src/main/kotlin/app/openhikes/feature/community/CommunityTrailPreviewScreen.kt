@@ -227,7 +227,7 @@ private fun CommunityPreviewLoadedSections(
         isSaved = uiState.isSaved,
         isImporting = uiState.isImporting,
         importError = uiState.importError,
-        failedPhotoCount = uiState.failedPhotoIndices.size,
+        failedPhotoCount = uiState.missingPhotoCount,
         isRetryingPhotos = uiState.isRetryingPhotos,
         onImport = onImport,
         onRetryFailedPhotos = onRetryFailedPhotos

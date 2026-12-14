@@ -80,6 +80,8 @@ data class HikeDetailUiState(
     val orderedPhotos: List<HikePhoto> = emptyList(),
     val anchoredPhotoCount: Int = 0,
     val canMatchPhotos: Boolean = false,
+    val missingCommunityPhotoCount: Int = 0,
+    val isRetryingCommunityPhotos: Boolean = false,
     val pendingOpenPhotoId: String? = null,
     val placeRows: List<TrailPlaceRow> = emptyList(),
     val showsPlacePins: Boolean = true,
@@ -140,6 +142,9 @@ sealed interface HikePhotoAction {
     data object ShareArchive : HikePhotoAction
     data object TakePhoto : HikePhotoAction
     data object AddPhotosFromLibrary : HikePhotoAction
+
+    /** Finish copying the Commons photos a community import of this hike still owes it. */
+    data object RetryMissingCommunityPhotos : HikePhotoAction
 }
 
 /**

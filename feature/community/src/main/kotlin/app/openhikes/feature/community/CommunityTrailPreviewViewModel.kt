@@ -52,6 +52,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -62,6 +63,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -96,7 +99,7 @@ data class CommunityTrailPreviewUiState(
     val existingHikeId: HikeId? = null,
     val isImporting: Boolean = false,
     val importError: Boolean = false,
-    val failedPhotoIndices: List<Int> = emptyList(),
+    val missingPhotoCount: Int = 0,
     val isRetryingPhotos: Boolean = false,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingOpenHikeId: HikeId? = null,
@@ -129,11 +132,16 @@ private data class PreviewPhotosState(
 private data class PreviewImportState(
     val isImporting: Boolean = false,
     val importError: Boolean = false,
-    val failedPhotoIndices: List<Int> = emptyList(),
     val isRetryingPhotos: Boolean = false,
     val pendingOpenHikeId: HikeId? = null,
     val pendingOpenPhotoId: String? = null
 )
+
+/**
+ * The saved copy of this listing in My Hikes, if any, and how many Commons photos it is still owed.
+ * The count is read from the library rather than remembered here, so it survives leaving the preview.
+ */
+private data class SavedHikeStatus(val hikeId: HikeId? = null, val missingPhotoCount: Int = 0)
 
 /**
  * Scoped ViewModel for [CommunityTrailPreviewRoute] coordinating curated trail loading, live map
@@ -141,6 +149,7 @@ private data class PreviewImportState(
  * photo discovery & map pins, chart scrubbing, and saving into My Hikes.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel(assistedFactory = CommunityTrailPreviewViewModel.Factory::class)
 class CommunityTrailPreviewViewModel @AssistedInject constructor(
     @Assisted val listingId: String,
@@ -187,8 +196,16 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
 
     val scrubDistanceMeters: StateFlow<Double> = scrubDistanceState.asStateFlow()
 
-    private val existingHikeIdFlow = hikeRepository.hikes
+    private val savedHikeFlow = hikeRepository.hikes
         .map { hikes -> hikes.firstOrNull { it.importedFromListingId == listingId }?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { hikeId ->
+            if (hikeId == null) {
+                flowOf(SavedHikeStatus())
+            } else {
+                hikeRepository.observeMissingCommunityPhotoCount(hikeId).map { count -> SavedHikeStatus(hikeId, count) }
+            }
+        }
         .distinctUntilChanged()
 
     private val distanceUnitFlow = userSettingsRepository.userSettings
@@ -200,9 +217,9 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         contentState,
         photosState,
         importState,
-        existingHikeIdFlow,
+        savedHikeFlow,
         distanceUnitFlow
-    ) { content, photos, importStatus, existingHikeId, distanceUnit ->
+    ) { content, photos, importStatus, savedHike, distanceUnit ->
         CommunityTrailPreviewUiState(
             listingId = listingId,
             phase = content.phase,
@@ -216,10 +233,11 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
             photos = photos.photos,
             photoPlaceholderCount = photos.placeholderCount,
             isSearchingPhotos = photos.isSearching,
-            existingHikeId = existingHikeId,
+            existingHikeId = savedHike.hikeId,
             isImporting = importStatus.isImporting,
             importError = importStatus.importError,
-            failedPhotoIndices = importStatus.failedPhotoIndices,
+            // A save owes every photo until each lands, so the count only means "missing" once it ends.
+            missingPhotoCount = if (importStatus.isImporting) 0 else savedHike.missingPhotoCount,
             isRetryingPhotos = importStatus.isRetryingPhotos,
             distanceUnit = distanceUnit,
             pendingOpenHikeId = importStatus.pendingOpenHikeId,
@@ -292,8 +310,7 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
         val existingId = uiState.value.existingHikeId
         val listing = contentState.value.listing
         when {
-            existingId != null && importState.value.failedPhotoIndices.isEmpty() ->
-                importState.update { it.copy(pendingOpenHikeId = existingId) }
+            existingId != null -> importState.update { it.copy(pendingOpenHikeId = existingId) }
             !importState.value.isImporting && listing != null -> launchTrailImport(listing)
         }
     }
@@ -316,7 +333,6 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
                         current.copy(
                             isImporting = false,
                             importError = false,
-                            failedPhotoIndices = imported.failedPhotoIndices,
                             pendingOpenHikeId = if (imported.hasPartialPhotoFailures) null else imported.hikeId
                         )
                     }
@@ -329,35 +345,18 @@ class CommunityTrailPreviewViewModel @AssistedInject constructor(
     }
 
     fun onRetryFailedPhotos() {
-        val hikeId = uiState.value.existingHikeId
-        val failedIndices = importState.value.failedPhotoIndices
-        val allPhotos = photosState.value.photos
-        when {
-            hikeId == null || failedIndices.isEmpty() || importState.value.isRetryingPhotos -> Unit
-            allPhotos.isEmpty() -> importState.update { it.copy(failedPhotoIndices = emptyList()) }
-            else -> launchRetryFailedPhotos(hikeId, allPhotos, failedIndices)
-        }
+        val saved = uiState.value
+        val hikeId = saved.existingHikeId
+        if (hikeId == null || saved.missingPhotoCount == 0 || importState.value.isRetryingPhotos) return
+        launchRetryFailedPhotos(hikeId, photosState.value.photos)
     }
 
-    private fun launchRetryFailedPhotos(hikeId: HikeId, allPhotos: List<CommonsTrailPhoto>, failedIndices: List<Int>) {
+    /** Offers this visit's staged downloads; the library fetches any photo they do not cover. */
+    private fun launchRetryFailedPhotos(hikeId: HikeId, stagedPhotos: List<CommonsTrailPhoto>) {
         importState.update { it.copy(isRetryingPhotos = true) }
         viewModelScope.launch {
-            val result = hikeRepository.retryCommunityPhotoImport(
-                hikeId = hikeId,
-                listingId = listingId,
-                commonsPhotos = allPhotos,
-                failedIndices = failedIndices
-            )
-            result.fold(
-                onSuccess = { copyResult ->
-                    importState.update { current ->
-                        current.copy(isRetryingPhotos = false, failedPhotoIndices = copyResult.failedIndices)
-                    }
-                },
-                onFailure = { _ ->
-                    importState.update { current -> current.copy(isRetryingPhotos = false) }
-                }
-            )
+            hikeRepository.retryCommunityPhotoImport(hikeId = hikeId, stagedPhotos = stagedPhotos)
+            importState.update { current -> current.copy(isRetryingPhotos = false) }
         }
     }
 

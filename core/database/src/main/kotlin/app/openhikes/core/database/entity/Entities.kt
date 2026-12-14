@@ -230,6 +230,37 @@ data class HikePhotoEntity(
     @ColumnInfo(name = "license_json") val licenseJson: String? = null
 )
 
+/**
+ * A Wikimedia Commons photograph a community import owes [hikeId], keyed by its stable Commons
+ * id. Rows are written in the same transaction as the imported hike and removed in the same
+ * transaction as the photo row that settles them, so a save interrupted or failed before its
+ * photographs land can be finished later, from the saved hike, without copying any twice.
+ */
+@Entity(
+    tableName = "hike_pending_commons_photos",
+    primaryKeys = ["hike_id", "commons_id"],
+    foreignKeys = [
+        ForeignKey(
+            entity = HikeEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["hike_id"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["hike_id"])]
+)
+data class PendingCommonsPhotoEntity(
+    @ColumnInfo(name = "hike_id") val hikeId: String,
+    @ColumnInfo(name = "commons_id") val commonsId: String,
+    @ColumnInfo(name = "page_id") val pageId: Int,
+    val latitude: Double,
+    val longitude: Double,
+    @ColumnInfo(name = "captured_at_epoch_millis") val capturedAtEpochMillis: Long,
+    @ColumnInfo(name = "thumbnail_url") val thumbnailUrl: String,
+    @ColumnInfo(name = "credit_json") val creditJson: String,
+    @ColumnInfo(name = "distance_along_route_meters") val distanceAlongRouteMeters: Double? = null
+)
+
 @Entity(tableName = "hike_local_state")
 data class HikeLocalStateEntity(
     @PrimaryKey @ColumnInfo(name = "hike_id") val hikeId: String,

@@ -378,11 +378,10 @@ internal class LocalFakeHikeRepository : HikeRepository {
         route: List<app.openhikes.core.model.RouteCoordinate>,
         commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
     ): Result<app.openhikes.core.model.CommunityImportOutcome> = error("Unused")
+    override fun observeMissingCommunityPhotoCount(hikeId: HikeId): Flow<Int> = error("Unused")
     override suspend fun retryCommunityPhotoImport(
         hikeId: HikeId,
-        listingId: String,
-        commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>,
-        failedIndices: List<Int>
+        stagedPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
     ): Result<app.openhikes.core.model.CommunityPhotoCopyResult> = error("Unused")
     override suspend fun loadRouteEditSources(hikeId: HikeId) = error("Unused")
     override suspend fun applyRouteEdit(

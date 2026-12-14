@@ -339,6 +339,7 @@ object OpenHikesTestTags {
     const val PHOTO_PIN_PREVIEW = "photo-pin-preview"
     const val HIKE_PHOTO_STRIP = "hike-photo-strip"
     const val PHOTO_DISCOVERY_BUTTON = "photo-discovery-button"
+    const val HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON = "hike-retry-community-photos-button"
     const val HIKE_SHARE_ARCHIVE_BUTTON = "hike-share-archive-button"
     const val PHOTO_VIEWER = "photo-viewer"
     const val PHOTO_VIEWER_BACK = "photo-viewer-back"

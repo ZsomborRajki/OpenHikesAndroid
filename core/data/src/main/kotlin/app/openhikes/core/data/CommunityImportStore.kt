@@ -10,10 +10,14 @@ import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
+import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
+import app.openhikes.core.model.CommonsPhotoCredit
+import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityPhotoCopyResult
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
@@ -27,6 +31,9 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -39,6 +46,14 @@ import kotlinx.serialization.json.Json
  * - Distance recomputed strictly from the imported [route], keeping [CommunityListing.tintHex].
  * - Staged Commons photographs copied into [HikePhotoStore] with full license/author credit and
  *   NEVER mirrored to the system MediaStore library (`saveToSystemLibrary = false`).
+ *
+ * Unlike iOS, which can only retry while the preview that downloaded the photographs is open,
+ * every photograph the hike is owed is recorded as a [PendingCommonsPhotoEntity] in the hike's
+ * own insert transaction. A retry works from those rows, keyed by stable Commons id rather than
+ * by position in a preview's list, uses this visit's staged copy when it has one, and downloads
+ * the rest from Commons again. Each photo row takes an id derived from the hike and the Commons
+ * id, and lands in the same transaction that clears its pending row, so neither a second retry
+ * nor one racing the first can attach a photograph twice.
  */
 @Suppress("LongParameterList")
 internal class CommunityImportStore(
@@ -47,6 +62,8 @@ internal class CommunityImportStore(
     private val hikePhotoDao: HikePhotoDao,
     private val localStateRepairer: HikeLocalStateRepairer,
     private val photoStore: HikePhotoStore,
+    private val commonsPhotoSource: CommonsPhotoSource,
+    private val stagingManager: CommunityStagingManager,
     private val clock: OpenHikesClock,
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
@@ -63,13 +80,10 @@ internal class CommunityImportStore(
         if (shouldFailFirstSave()) {
             return@withContext Result.failure(IOException("Simulated community import failure"))
         }
-        val prepared = withContext(defaultDispatcher) { prepareImport(listing, route) }
+        val prepared = withContext(defaultDispatcher) { prepareImport(listing, route, commonsPhotos) }
         val commitResult = commitHikeAtomically(listing.id, prepared)
         val (hikeId, alreadyExisted) = commitResult.getOrElse { return@withContext Result.failure(it) }
-        if (alreadyExisted) {
-            return@withContext Result.success(CommunityImportOutcome(hikeId = hikeId, importedPhotoCount = 0))
-        }
-        if (prepared.elevationRevision != null) {
+        if (!alreadyExisted && prepared.elevationRevision != null) {
             localStateRepairer.upsertElevationMetricsBestEffort(
                 hikeId = hikeId.value,
                 climbMeters = prepared.stats.elevationGainMeters,
@@ -77,42 +91,53 @@ internal class CommunityImportStore(
                 elevationRouteRevision = prepared.elevationRevision
             )
         }
-        val photoCopy = copyCommonsPhotos(
+        // Saving an already saved trail again finishes what an earlier save missed, from this
+        // visit's downloads only: the import button should not wait on Commons.
+        val photoCopy = copyPendingPhotos(
             hikeId = hikeId,
             listingId = listing.id,
-            photos = commonsPhotos,
-            indices = commonsPhotos.indices.toList()
+            stagedPhotos = commonsPhotos,
+            downloadsMissing = false
         )
         Result.success(
             CommunityImportOutcome(
                 hikeId = hikeId,
                 importedPhotoCount = photoCopy.importedCount,
-                failedPhotoIndices = photoCopy.failedIndices
+                missingPhotoCount = photoCopy.missingCount
             )
         )
     }
 
+    /**
+     * Copies every photograph [hikeId] is still owed, preferring a staged copy from
+     * [stagedPhotos] with the same Commons id and downloading the others again.
+     */
     suspend fun retryPhotoImport(
         hikeId: HikeId,
-        listingId: String,
-        commonsPhotos: List<CommonsTrailPhoto>,
-        failedIndices: List<Int>
+        stagedPhotos: List<CommonsTrailPhoto>
     ): Result<CommunityPhotoCopyResult> = withContext(ioDispatcher) {
         val existingHike = hikeDao.getHikeById(hikeId.value)
             ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
         if (existingHike.isRecording) {
             return@withContext Result.failure(IllegalStateException("Cannot attach community photos to a recording"))
         }
-        val result = copyCommonsPhotos(
-            hikeId = hikeId,
-            listingId = listingId,
-            photos = commonsPhotos,
-            indices = failedIndices.filter { it in commonsPhotos.indices }.distinct()
+        val listingId = existingHike.importedFromListingId
+            ?: return@withContext Result.success(CommunityPhotoCopyResult(importedCount = 0))
+        Result.success(
+            copyPendingPhotos(
+                hikeId = hikeId,
+                listingId = listingId,
+                stagedPhotos = stagedPhotos,
+                downloadsMissing = true
+            )
         )
-        Result.success(result)
     }
 
-    private fun prepareImport(listing: CommunityListing, route: List<RouteCoordinate>): PreparedCommunityImport {
+    private fun prepareImport(
+        listing: CommunityListing,
+        route: List<RouteCoordinate>,
+        commonsPhotos: List<CommonsTrailPhoto>
+    ): PreparedCommunityImport {
         val hikeId = UUID.randomUUID().toString()
         val distanceMeters = RouteGeometry.routeLengthMeters(route)
         val stats = HikeRouteStatistics.from(distanceMeters, route)
@@ -143,6 +168,7 @@ internal class CommunityImportStore(
         return PreparedCommunityImport(
             entity = entity,
             chunks = chunks,
+            pendingPhotos = commonsPhotos.distinctBy(CommonsTrailPhoto::id).map { it.toPendingEntity(hikeId) },
             stats = stats,
             elevationRevision = elevationRevision
         )
@@ -158,32 +184,67 @@ internal class CommunityImportStore(
                 HikeId(existing.id) to true
             } else {
                 hikeDao.insertHikeWithRoute(prepared.entity, prepared.chunks)
+                if (prepared.pendingPhotos.isNotEmpty()) {
+                    hikePhotoDao.insertPendingCommonsPhotos(prepared.pendingPhotos)
+                }
                 HikeId(prepared.entity.id) to false
             }
         }
     }
 
-    private suspend fun copyCommonsPhotos(
+    private suspend fun copyPendingPhotos(
         hikeId: HikeId,
         listingId: String,
-        photos: List<CommonsTrailPhoto>,
-        indices: List<Int>
+        stagedPhotos: List<CommonsTrailPhoto>,
+        downloadsMissing: Boolean
     ): CommunityPhotoCopyResult {
+        val pending = hikePhotoDao.getPendingCommonsPhotos(hikeId.value)
+        if (pending.isEmpty()) return CommunityPhotoCopyResult(importedCount = 0)
+        val sources = PendingPhotoSources(stagedPhotos, downloadsMissing)
         var importedCount = 0
-        val failed = ArrayList<Int>()
-        for (index in indices) {
-            val photo = photos.getOrNull(index) ?: continue
-            val copied = copySingleCommonsPhoto(hikeId, listingId, photo)
-            if (copied) importedCount += 1 else failed.add(index)
+        try {
+            for (row in pending) {
+                currentCoroutineContext().ensureActive()
+                if (settlePendingPhoto(hikeId, listingId, row, sources)) importedCount += 1
+            }
+        } finally {
+            sources.close()
         }
-        return CommunityPhotoCopyResult(importedCount = importedCount, failedIndices = failed)
+        return CommunityPhotoCopyResult(
+            importedCount = importedCount,
+            missingCount = hikePhotoDao.countPendingCommonsPhotos(hikeId.value)
+        )
     }
 
-    private suspend fun copySingleCommonsPhoto(hikeId: HikeId, listingId: String, photo: CommonsTrailPhoto): Boolean {
-        val stagedPayload = readStagedPhoto(photo.localFilePath) ?: return false
-        val photoId = UUID.randomUUID().toString()
-        val written = photoStore.writeOriginal(photoId, stagedPayload.bytes, stagedPayload.extension).isSuccess
-        return written && insertStagedPhotoEntity(hikeId, listingId, photo, photoId, stagedPayload.extension)
+    /**
+     * Lands one owed photograph, returning `true` when this call attached it. A photo row that is
+     * already there under the photograph's stable id only needs its pending row cleared.
+     */
+    private suspend fun settlePendingPhoto(
+        hikeId: HikeId,
+        listingId: String,
+        row: PendingCommonsPhotoEntity,
+        sources: PendingPhotoSources
+    ): Boolean {
+        val photoId = stablePhotoId(hikeId, row.commonsId)
+        if (hikePhotoDao.getById(photoId) != null) {
+            hikePhotoDao.deletePendingCommonsPhoto(hikeId.value, row.commonsId)
+            return false
+        }
+        val photo = row.toCommonsTrailPhoto()
+        return photo != null && copySinglePhoto(hikeId, listingId, photo, photoId, sources)
+    }
+
+    private suspend fun copySinglePhoto(
+        hikeId: HikeId,
+        listingId: String,
+        photo: CommonsTrailPhoto,
+        photoId: String,
+        sources: PendingPhotoSources
+    ): Boolean {
+        val payload = sources.payloadFor(photo) ?: return false
+        val written = photoStore.writeOriginal(photoId, payload.bytes, payload.extension).isSuccess
+        return written && insertStagedPhotoEntity(hikeId, listingId, photo, photoId, payload.extension)
     }
 
     private fun readStagedPhoto(localPath: String?): StagedPhotoPayload? {
@@ -217,7 +278,10 @@ internal class CommunityImportStore(
             licenseJson = Json.encodeToString(photo.toHikePhotoLicense())
         )
         return runCatching {
-            hikePhotoDao.insert(entity)
+            database.withTransaction {
+                hikePhotoDao.insert(entity)
+                hikePhotoDao.deletePendingCommonsPhoto(hikeId.value, photo.id)
+            }
             true
         }.getOrElse {
             photoStore.deleteFiles(
@@ -232,16 +296,73 @@ internal class CommunityImportStore(
         }
     }
 
+    /**
+     * Where an owed photograph's bytes come from: this visit's staged copy when it has a readable
+     * one, otherwise, when [downloadsMissing], a fresh download into a throwaway staging directory.
+     */
+    private inner class PendingPhotoSources(
+        stagedPhotos: List<CommonsTrailPhoto>,
+        private val downloadsMissing: Boolean
+    ) {
+        private val stagedById = stagedPhotos.associateBy(CommonsTrailPhoto::id)
+        private var downloadDirectory: File? = null
+
+        suspend fun payloadFor(photo: CommonsTrailPhoto): StagedPhotoPayload? =
+            readStagedPhoto(stagedById[photo.id]?.localFilePath) ?: if (downloadsMissing) download(photo) else null
+
+        private suspend fun download(photo: CommonsTrailPhoto): StagedPhotoPayload? {
+            val directory = downloadDirectory
+                ?: stagingManager.createVisitDirectory(REPAIR_STAGING_PREFIX).also { downloadDirectory = it }
+            val downloaded = commonsPhotoSource.downloadPhoto(photo, directory.absolutePath)
+            return readStagedPhoto(downloaded?.localFilePath)
+        }
+
+        suspend fun close() {
+            val directory = downloadDirectory ?: return
+            withContext(NonCancellable) { stagingManager.deleteDirectory(directory) }
+        }
+    }
+
     private class StagedPhotoPayload(val bytes: ByteArray, val extension: String)
 
     private data class PreparedCommunityImport(
         val entity: HikeEntity,
         val chunks: List<HikeRouteChunkEntity>,
+        val pendingPhotos: List<PendingCommonsPhotoEntity>,
         val stats: HikeRouteStatistics,
         val elevationRevision: String?
     )
 
     private companion object {
         const val MINIMUM_ROUTE_POINTS = 2
+        const val REPAIR_STAGING_PREFIX = "repair"
+
+        /** The same photograph on the same hike always gets the same photo id. */
+        fun stablePhotoId(hikeId: HikeId, commonsId: String): String =
+            UUID.nameUUIDFromBytes("${hikeId.value}/$commonsId".toByteArray(Charsets.UTF_8)).toString()
+
+        fun CommonsTrailPhoto.toPendingEntity(hikeId: String): PendingCommonsPhotoEntity = PendingCommonsPhotoEntity(
+            hikeId = hikeId,
+            commonsId = id,
+            pageId = pageId,
+            latitude = coordinate.latitude,
+            longitude = coordinate.longitude,
+            capturedAtEpochMillis = capturedAtEpochMillis,
+            thumbnailUrl = thumbnailUrl,
+            creditJson = Json.encodeToString(credit),
+            distanceAlongRouteMeters = distanceAlongRouteMeters
+        )
+
+        fun PendingCommonsPhotoEntity.toCommonsTrailPhoto(): CommonsTrailPhoto? = runCatching {
+            CommonsTrailPhoto(
+                id = commonsId,
+                pageId = pageId,
+                coordinate = GeoCoordinate(latitude, longitude),
+                capturedAtEpochMillis = capturedAtEpochMillis,
+                thumbnailUrl = thumbnailUrl,
+                credit = Json.decodeFromString<CommonsPhotoCredit>(creditJson),
+                distanceAlongRouteMeters = distanceAlongRouteMeters
+            )
+        }.getOrNull()
     }
 }

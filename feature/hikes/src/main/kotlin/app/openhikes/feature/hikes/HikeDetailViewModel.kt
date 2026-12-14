@@ -152,6 +152,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val pendingAddPlaceCoordinateState = MutableStateFlow<GeoCoordinate?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private val isReadingElevationState = MutableStateFlow(false)
+    private val isRetryingCommunityPhotosState = MutableStateFlow(false)
     private var pendingPermissionAction: PendingWalkPermissionAction? = null
     private var askedEndWalkKey: AskedWalkKey? = null
 
@@ -285,11 +286,19 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }.flowOn(defaultDispatcher)
 
+    private val photosSectionFlow = combine(
+        photosSummaryFlow,
+        hikeRepository.observeMissingCommunityPhotoCount(hikeId).distinctUntilChanged(),
+        isRetryingCommunityPhotosState
+    ) { summary, missingCount, isRetrying ->
+        summary.copy(missingCommunityPhotoCount = missingCount, isRetryingCommunityPhotos = isRetrying)
+    }
+
     private val placesBundleFlow = combine(
         placeRowsFlow,
         pendingOpenPlaceIdState,
         pendingAddPlaceCoordinateState,
-        photosSummaryFlow,
+        photosSectionFlow,
         pendingOpenPhotoIdState
     ) { rows, pendingPlaceId, pendingAddCoord, photosSummary, pendingPhotoId ->
         PlacesSectionBundle(
@@ -363,6 +372,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             orderedPhotos = bundle.placesBundle.photosSummary.orderedPhotos,
             anchoredPhotoCount = bundle.placesBundle.photosSummary.anchoredCount,
             canMatchPhotos = bundle.placesBundle.photosSummary.canMatchPhotos,
+            missingCommunityPhotoCount = bundle.placesBundle.photosSummary.missingCommunityPhotoCount,
+            isRetryingCommunityPhotos = bundle.placesBundle.photosSummary.isRetryingCommunityPhotos,
             pendingOpenPhotoId = bundle.placesBundle.pendingOpenPhotoId,
             placeRows = bundle.placesBundle.rows,
             showsPlacePins = settings.showsPlacePins,
@@ -508,6 +519,18 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     fun onAddPhotosFromLibrary() {
         photoCaptureController.requestLibrary()
+    }
+
+    /**
+     * Fetches the Wikimedia Commons photos a community import of this hike still owes it. The
+     * preview that downloaded them may be long gone, so the library downloads them again.
+     */
+    fun onRetryMissingCommunityPhotos() {
+        if (!isRetryingCommunityPhotosState.compareAndSet(expect = false, update = true)) return
+        viewModelScope.launch {
+            hikeRepository.retryCommunityPhotoImport(hikeId)
+            isRetryingCommunityPhotosState.value = false
+        }
     }
 
     /**
@@ -984,7 +1007,9 @@ class HikeDetailViewModel @AssistedInject constructor(
     private data class PhotosSectionBundle(
         val orderedPhotos: List<HikePhoto> = emptyList(),
         val anchoredCount: Int = 0,
-        val canMatchPhotos: Boolean = false
+        val canMatchPhotos: Boolean = false,
+        val missingCommunityPhotoCount: Int = 0,
+        val isRetryingCommunityPhotos: Boolean = false
     )
 
     private enum class PendingWalkPermissionAction {

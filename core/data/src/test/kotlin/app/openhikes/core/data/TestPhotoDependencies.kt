@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.testing.TestClock
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -55,3 +56,8 @@ internal fun createTestPhotoStore(
         defaultDispatcher = dispatcher
     )
 }
+
+internal fun createTestStagingManager(
+    dispatcher: CoroutineDispatcher,
+    context: Context = ApplicationProvider.getApplicationContext()
+): CommunityStagingManager = CommunityStagingManager(context = context, clock = TestClock(), ioDispatcher = dispatcher)
