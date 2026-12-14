@@ -40,6 +40,14 @@ OpenHikes’s `OpenHikesUITests`:
      Accessibility Test Framework checks (`composeTestRule.enableAccessibilityChecks()`).
    - Executed reproducibly on **Gradle Managed Devices** (Pixel Phone + Pixel
      Tablet/Foldable virtual devices defined in `build-logic`).
+   - **In CI:** the `instrumented` job in `.github/workflows/ci.yml` runs
+     `pixelPhoneApi36DebugAndroidTest` and `pixelTabletApi36DebugAndroidTest`
+     on separate KVM-enabled `ubuntu-latest` runners for every pull request and
+     push to `main`, in parallel with `verify`. A failing journey or
+     accessibility check fails that device’s check and is listed in the job
+     summary; reports, JUnit XML, and per-test logcat upload as the
+     `instrumented-<device>` artifact. Like `verify`, these checks report on
+     every pull request but are not required status checks for merging.
 
 **The Wear OS companion (`:wear`)** has no Gradle Managed Device. Its decisions
 are pure value types in `:core:model` (Tier 1); its link, tile content and
