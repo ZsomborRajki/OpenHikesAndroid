@@ -1,0 +1,66 @@
+package app.openhikes.core.common.hikingroutes
+
+import app.openhikes.core.common.BoundedText
+import app.openhikes.core.common.TextBound
+import app.openhikes.core.model.RouteNetwork
+import java.text.BreakIterator
+import java.util.Locale
+
+/**
+ * The small sign the hiking-routes layer draws along a route: the route's number, or what stands
+ * in for one (see [reference]), in a white box framed in the colour of the route's [network], as
+ * Waymarked Trails frames one.
+ *
+ * [network] is never [RouteNetwork.OTHER]: a route outside OpenStreetMap's scheme is a local one
+ * here, so two routes with the same number share one sign whichever of the two they are.
+ */
+data class WaymarkSign(val network: RouteNetwork, val reference: String) {
+    companion object {
+        /** How much of a name stands in for a number. */
+        const val MAXIMUM_REFERENCE_LENGTH = 5
+
+        /**
+         * The most characters a sign's text may have: about as wide as a sign is drawn. A longer
+         * number is left without a sign rather than cut, because half a number is a different
+         * number and two routes would share one sign.
+         */
+        const val MAXIMUM_SIGN_CHARACTERS = 8
+
+        /** The sign a route's tags make, or `null` for a route with no number and no name, or a number too long to draw whole. */
+        fun from(tags: Map<String, String>): WaymarkSign? {
+            val text = reference(tags)?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS } ?: return null
+            val network = maxOf(RouteNetwork.fromTag(tags[NETWORK_TAG]), RouteNetwork.LOCAL)
+            return WaymarkSign(network = network, reference = text)
+        }
+
+        /**
+         * What a route is called on its sign: its `ref` without the spaces, whole, or (with no
+         * `ref`) its name when that is short enough, the capitals and digits of a longer one, and
+         * the start of a name with fewer than two of those, cut to [MAXIMUM_REFERENCE_LENGTH].
+         */
+        fun reference(tags: Map<String, String>): String? {
+            val ref = tags[REF_TAG]?.filterNot { it.isWhitespace() }
+            if (!ref.isNullOrEmpty()) return ref
+            val name = tags[NAME_TAG]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (characterCount(name) <= MAXIMUM_REFERENCE_LENGTH) return name
+            val initials = name.filter { it.isUpperCase() || it.isDigit() }
+            val stem = if (initials.length > 1) initials else name.filterNot { it.isWhitespace() }
+            return BoundedText.bounded(stem, referenceBound)
+        }
+
+        /** Extended grapheme clusters, as a hiker counts the characters of a name. */
+        private fun characterCount(text: String): Int {
+            val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
+            iterator.setText(text)
+            var count = 0
+            while (iterator.next() != BreakIterator.DONE) count += 1
+            return count
+        }
+
+        private val referenceBound = TextBound(MAXIMUM_REFERENCE_LENGTH)
+
+        private const val REF_TAG = "ref"
+        private const val NAME_TAG = "name"
+        private const val NETWORK_TAG = "network"
+    }
+}
