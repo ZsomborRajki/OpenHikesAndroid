@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ComponentName
@@ -32,6 +33,8 @@ internal object HikeShareSheet {
         false
     }
 
+    // Only OpenHikes's own activities are queried, and an app always sees its own package.
+    @SuppressLint("QueryPermissionsNeeded")
     private fun chooserIntent(context: Context, prepared: PreparedShareFile, title: String): Intent {
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", prepared.file)
         val send = Intent(Intent.ACTION_SEND).apply {

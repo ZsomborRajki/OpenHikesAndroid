@@ -35,7 +35,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Main-safe persistence coordinator for attaching, deduplicating, mirroring, sharing, removing,
- * and sweeping hike photographs while keeping Room metadata and local disk files consistent.
+ * and sweeping hike photographs while keeping Room metadata and local disk files consistent, and
+ * for writing a hike's GPX file or photo archive for Android's share sheet.
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HikePhotoImportStore(
@@ -52,6 +53,12 @@ internal class HikePhotoImportStore(
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
+    private val shareFiles = HikeShareFileStore(
+        shareRoot = { File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR) },
+        clock = clock,
+        ioDispatcher = ioDispatcher
+    )
+
     suspend fun addCameraPhoto(
         hikeId: HikeId,
         rawBytes: ByteArray,
@@ -197,17 +204,22 @@ internal class HikePhotoImportStore(
         }
     }
 
-    suspend fun prepareShareArchive(hike: Hike, shareFiles: HikeShareFileStore): Result<PreparedShareFile> =
-        withContext(ioDispatcher) {
-            runPhotoCatching {
-                val stem = HikePhotoArchiveBuilder.archiveStem(hike)
-                shareFiles.write(
-                    fileName = HikePhotoArchiveBuilder.fileName(hike),
-                    mimeType = HikeExportFormat.PHOTO_ARCHIVE.mimeType,
-                    writeContent = archiveWriter(hike, stem)
-                )
+    /** Writes [hike] as [format] into the share cache for Android's share sheet. */
+    suspend fun prepareShareFile(hike: Hike, format: HikeExportFormat): Result<PreparedShareFile> = when (format) {
+        HikeExportFormat.GPX -> {
+            val exported = withContext(defaultDispatcher) { GpxExporter.export(hike) }
+            shareFiles.write(exported.fileName, format.mimeType) { output ->
+                output.write(exported.xml.toByteArray(Charsets.UTF_8))
             }
         }
+
+        HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
+            runPhotoCatching {
+                val stem = HikePhotoArchiveBuilder.archiveStem(hike)
+                shareFiles.write(HikePhotoArchiveBuilder.fileName(hike), format.mimeType, archiveWriter(hike, stem))
+            }
+        }
+    }
 
     /** Streams [hike]'s archive, reading each original photo from disk only as it is zipped. */
     private suspend fun archiveWriter(hike: Hike, stem: String): (OutputStream) -> Unit {

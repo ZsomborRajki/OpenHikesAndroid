@@ -54,7 +54,6 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import java.io.IOException
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
@@ -201,11 +200,6 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
-    )
-    private val shareFileStore = HikeShareFileStore(
-        shareRoot = { File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR) },
-        clock = clock,
-        ioDispatcher = ioDispatcher
     )
     private val libraryMetricsStore = LibraryMetricsStore(
         hikeDao = hikeDao,
@@ -674,20 +668,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         return hikePhotoImportStore.exportHikeArchiveToUri(hike, uriString)
     }
 
-    override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> {
-        val hike = observeHike(hikeId).first()
-            ?: return Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-        return when (format) {
-            HikeExportFormat.GPX -> {
-                val exported = withContext(defaultDispatcher) { GpxExporter.export(hike) }
-                shareFileStore.write(exported.fileName, format.mimeType) { output ->
-                    output.write(exported.xml.toByteArray(Charsets.UTF_8))
-                }
-            }
-
-            HikeExportFormat.PHOTO_ARCHIVE -> hikePhotoImportStore.prepareShareArchive(hike, shareFileStore)
-        }
-    }
+    override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> =
+        observeHike(hikeId).first()?.let { hike -> hikePhotoImportStore.prepareShareFile(hike, format) }
+            ?: Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
 
     override suspend fun measurePhotoStorageBytes(): Long = hikePhotoImportStore.measurePhotoStorageBytes()
 

@@ -52,36 +52,12 @@ internal fun HikeShareMenuButton(
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
-    val preparingDescription = stringResource(R.string.hike_detail_share_preparing)
     val select: (HikeShareAction) -> Unit = { action ->
         menuExpanded = false
         onShareAction(action)
     }
     Box(modifier = modifier) {
-        OutlinedButton(
-            onClick = { menuExpanded = true },
-            enabled = !isPreparing,
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = ShareTouchTargetMin)
-                .semantics { if (isPreparing) stateDescription = preparingDescription }
-                .testTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON)
-        ) {
-            if (isPreparing) {
-                CircularProgressIndicator(
-                    strokeWidth = PreparingIndicatorStroke,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-            } else {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.Share),
-                    contentDescription = null,
-                    modifier = Modifier.size(ButtonDefaults.IconSize)
-                )
-            }
-            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-            Text(text = stringResource(R.string.hike_detail_share), maxLines = 1)
-        }
+        HikeShareButton(isPreparing = isPreparing, onClick = { menuExpanded = true })
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false }
@@ -114,6 +90,35 @@ internal fun HikeShareMenuButton(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun HikeShareButton(isPreparing: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val preparingDescription = stringResource(R.string.hike_detail_share_preparing)
+    OutlinedButton(
+        onClick = onClick,
+        enabled = !isPreparing,
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = ShareTouchTargetMin)
+            .semantics { if (isPreparing) stateDescription = preparingDescription }
+            .testTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON)
+    ) {
+        if (isPreparing) {
+            CircularProgressIndicator(
+                strokeWidth = PreparingIndicatorStroke,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+        } else {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Share),
+                contentDescription = null,
+                modifier = Modifier.size(ButtonDefaults.IconSize)
+            )
+        }
+        Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+        Text(text = stringResource(R.string.hike_detail_share), maxLines = 1)
     }
 }
 
