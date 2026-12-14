@@ -159,28 +159,30 @@ jobs:
           echo "Modules with instrumented tests: ${modules[*]}"
           echo "TEST_MODULES=${modules[*]}" >> "$GITHUB_ENV"
 
-      - name: Create the managed device with 4 GB of RAM
+      - name: Install the emulator and give managed devices 4 GB of RAM
         # Gradle Managed Devices cap guest RAM at 2 GB, and on the x86_64
         # 16 KB-page image the low-memory killer then kills the app under test
-        # mid-journey. Raise the RAM and drop the 2 GB snapshot; the test task
-        # snapshots the larger device before it runs.
+        # mid-journey. The device setup task installs the emulator and system
+        # image; the test task creates the AVD and its snapshot later, so wrap
+        # the emulator to boot every managed AVD with 4 GB.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
           ./gradlew "${modules[0]}:${DEVICE}Setup" "${flags[@]}" --stacktrace
-          shopt -s nullglob
-          configs=("${ANDROID_USER_HOME:-$HOME/.android}"/avd/gradle-managed/*.avd/config.ini)
-          if [ "${#configs[@]}" -eq 0 ]; then
-            echo "::error::Managed device AVD not found."
-            exit 1
-          fi
-          for config in "${configs[@]}"; do
-            sed -i -E 's/^hw\.ramSize[[:space:]]*=.*/hw.ramSize = 4G/' "$config"
-            grep -q '^hw\.ramSize' "$config" || echo 'hw.ramSize = 4G' >> "$config"
-            rm -rf "$(dirname "$config")/snapshots"
-            echo "$config:"
-            grep -E '^(hw\.ramSize|hw\.cpu\.ncore|disk\.dataPartition\.size)' "$config"
+          emulator="${ANDROID_HOME:?}/emulator/emulator"
+          mv "$emulator" "$emulator-without-ram-override"
+          cat > "$emulator" <<'SH'
+          #!/bin/sh
+          real="$0-without-ram-override"
+          for arg in "$@"; do
+            case "$arg" in
+              @*|-avd) exec "$real" -memory 4096 "$@" ;;
+            esac
           done
+          exec "$real" "$@"
+          SH
+          chmod +x "$emulator"
+          "$emulator" -version | head -n 1
 
       - name: Build the app and test APKs
         # Build before any emulator boots, then stop the Gradle and Kotlin
