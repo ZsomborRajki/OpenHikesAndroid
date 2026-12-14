@@ -77,7 +77,7 @@ class PhotoJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("actions")
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).assertIsDisplayed()
 
             // Switching to History keeps map photo pins visible.
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("segment_tabs")
