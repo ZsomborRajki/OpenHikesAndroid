@@ -98,4 +98,7 @@
     <string name="qs_tile_subtitle_paused">Paused</string>
     <string name="qs_tile_stop_recording_description">Stop recording hike</string>
     <string name="qs_tile_stop_paused_description">Stop paused hike recording</string>
+    <string name="qs_tile_retry_save">Retry Save</string>
+    <string name="qs_tile_subtitle_save_failed">Save failed</string>
+    <string name="qs_tile_retry_save_description">Hike not saved. Open the recording to retry saving.</string>
 </resources>

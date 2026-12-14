@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.update
 enum class QuickSettingsCommand(val wireValue: String) {
     START_RECORDING("start_recording"),
     STOP_DISCARD_PROMPT("stop_discard_prompt"),
+    OPEN_SAVE_RETRY("open_save_retry"),
     WALK_END_CONFLICT("walk_end_conflict");
 
     companion object {

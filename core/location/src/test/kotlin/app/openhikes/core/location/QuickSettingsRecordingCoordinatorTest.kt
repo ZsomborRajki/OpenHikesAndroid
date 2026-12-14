@@ -9,6 +9,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.QuickSettingsToggleOutcome
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
@@ -19,6 +20,7 @@ import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.SharedRecordingSnapshot
 import app.openhikes.core.model.TrailWalkPhase
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -127,6 +129,31 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun failedFinalSaveOpensRetryScreenOnEveryTapAndKeepsRecordingUntilRetrySucceeds() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording)
+        recording.start()
+        recording.nextStopStep = RecordingStopStep.ASK_NAME
+        recording.failNextFinalSave = true
+
+        val firstTap = coordinator.toggleRecording()
+
+        assertThat(firstTap).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry)
+        assertThat(recording.state.value.sessionId).isEqualTo("rec-1")
+        assertThat(coordinator.currentControlState(storedSnapshot = null))
+            .isEqualTo(HikeRecordingControlState.SAVE_FAILED)
+
+        val secondTap = coordinator.toggleRecording()
+
+        assertThat(secondTap).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry)
+        assertThat(recording.stopCount).isEqualTo(1)
+        assertThat(recording.state.value.canRetrySave).isTrue()
+
+        assertThat(recording.retrySave().isSuccess).isTrue()
+        assertThat(coordinator.currentControlState(storedSnapshot = null)).isEqualTo(HikeRecordingControlState.IDLE)
+    }
+
+    @Test
     fun coldStartControlStateFallsBackToStoredRecordingSnapshot() {
         val coordinator = createCoordinator()
         val storedPaused = SharedRecordingSnapshot(
@@ -154,6 +181,9 @@ class QuickSettingsRecordingCoordinatorTest {
 
         var nextStopStep: RecordingStopStep = RecordingStopStep.END_EMPTY
         var nextDiscardIfEmptyResult: EmptySessionDiscardResult? = null
+        var failNextFinalSave = false
+        var stopCount = 0
+            private set
 
         override fun elapsedSeconds(): Double = 0.0
         override fun photoCoordinateAt(shutterEpochMillis: Long?): GeoCoordinate? = null
@@ -179,6 +209,23 @@ class QuickSettingsRecordingCoordinatorTest {
             offeredTitle: String?,
             expectedSessionId: String?
         ): Result<Hike> {
+            stopCount += 1
+            if (failNextFinalSave) {
+                failNextFinalSave = false
+                stateFlow.value = stateFlow.value.copy(
+                    phase = RecordingPhase.FAILED,
+                    failure = RecordingFailure.Save("Disk full"),
+                    canRetrySave = true
+                )
+                return Result.failure(IOException("Disk full"))
+            }
+            return saved(offeredTitle)
+        }
+        override suspend fun retrySave(): Result<Hike> {
+            if (!stateFlow.value.canRetrySave) return Result.failure(IllegalStateException("Nothing to retry"))
+            return saved(offeredTitle = null)
+        }
+        private fun saved(offeredTitle: String?): Result<Hike> {
             stateFlow.value = RecordingSessionState()
             return Result.success(
                 Hike(
@@ -190,7 +237,6 @@ class QuickSettingsRecordingCoordinatorTest {
                 )
             )
         }
-        override suspend fun retrySave(): Result<Hike> = error("Unused")
         override suspend fun discard() {
             stateFlow.value = RecordingSessionState()
         }

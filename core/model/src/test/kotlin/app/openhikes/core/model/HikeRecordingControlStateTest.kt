@@ -46,4 +46,17 @@ class HikeRecordingControlStateTest {
         assertThat(HikeRecordingControlState.fromPhase(RecordingPhase.FAILED, hasSession = true))
             .isEqualTo(HikeRecordingControlState.PAUSED)
     }
+
+    @Test
+    fun failedFinalSaveWithKeptDraftOffersRetryRatherThanStop() {
+        val saveFailed = HikeRecordingControlState.fromPhase(
+            RecordingPhase.FAILED,
+            hasSession = true,
+            canRetrySave = true
+        )
+
+        assertThat(saveFailed).isEqualTo(HikeRecordingControlState.SAVE_FAILED)
+        assertThat(saveFailed.offersStop).isFalse()
+        assertThat(saveFailed.offersStart).isFalse()
+    }
 }

@@ -16,11 +16,13 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WidgetSnapshotStore
+import app.openhikes.core.location.QuickSettingsRecordingCoordinator
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEdit
@@ -95,6 +97,9 @@ class TrailWidgetJourneyTest {
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
 
     @Inject
+    lateinit var quickSettingsCoordinator: QuickSettingsRecordingCoordinator
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -163,33 +168,7 @@ class TrailWidgetJourneyTest {
     @Test
     fun trustedQuickSettingsStopCommandOpensRecordingScreenWithSaveDialogUp() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
-            runBlocking {
-                recordingController.start()
-                locationFeed.emitFix(
-                    LocationFix(
-                        latitude = 47.71842,
-                        longitude = 12.83177,
-                        timestampEpochMillis = clock.nowEpochMillis(),
-                        horizontalAccuracyMeters = 4.0,
-                        elevationMeters = 540.0,
-                        verticalAccuracyMeters = 3.0,
-                        speedMps = 1.4
-                    )
-                )
-                clock.advanceBy(Duration.ofSeconds(10))
-                locationFeed.emitFix(
-                    LocationFix(
-                        latitude = 47.71900,
-                        longitude = 12.83177,
-                        timestampEpochMillis = clock.nowEpochMillis(),
-                        horizontalAccuracyMeters = 4.0,
-                        elevationMeters = 545.0,
-                        verticalAccuracyMeters = 3.0,
-                        speedMps = 1.4
-                    )
-                )
-            }
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
+            recordTwoWalkedFixes()
 
             // Launch non-exported trampoline Activity just like the Quick Settings PendingIntent does.
             launchQuickSettingsTrampoline(QuickSettingsCommand.STOP_DISCARD_PROMPT)
@@ -200,6 +179,32 @@ class TrailWidgetJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON).performClick()
             assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        }
+    }
+
+    @Test
+    fun failedQuickSettingsStopOpensRecordingScreenWhereRetrySaveFinishesHike() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent(failFirstSave = true)).use {
+            recordTwoWalkedFixes()
+
+            // The tile's Stop Hike fails the final save and keeps the recording for a retry.
+            val outcome = runBlocking { quickSettingsCoordinator.toggleRecording() }
+            assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.NeedsSaveRetry)
+            assertThat(recordingController.state.value.canRetrySave).isTrue()
+
+            launchQuickSettingsTrampoline(QuickSettingsCommand.OPEN_SAVE_RETRY)
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.RECORDING_RETRY_SAVE),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_RETRY_SAVE).performClick()
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+                WAIT_TIMEOUT_MILLIS
+            )
+            assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.IDLE)
         }
     }
 
@@ -337,6 +342,30 @@ class TrailWidgetJourneyTest {
         notOnFoot = RouteEdit.NotOnFoot(isChecked = true)
     )
 
+    private fun recordTwoWalkedFixes() {
+        runBlocking {
+            recordingController.start()
+            emitFix(latitude = 47.71842, elevationMeters = 540.0)
+            clock.advanceBy(Duration.ofSeconds(10))
+            emitFix(latitude = 47.71900, elevationMeters = 545.0)
+        }
+        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
+    }
+
+    private suspend fun emitFix(latitude: Double, elevationMeters: Double) {
+        locationFeed.emitFix(
+            LocationFix(
+                latitude = latitude,
+                longitude = 12.83177,
+                timestampEpochMillis = clock.nowEpochMillis(),
+                horizontalAccuracyMeters = 4.0,
+                elevationMeters = elevationMeters,
+                verticalAccuracyMeters = 3.0,
+                speedMps = 1.4
+            )
+        )
+    }
+
     private fun launchQuickSettingsTrampoline(command: QuickSettingsCommand) {
         val trampolineIntent = QuickSettingsCommandActivity.createIntent(
             ApplicationProvider.getApplicationContext(),
@@ -351,7 +380,7 @@ class TrailWidgetJourneyTest {
         Shadows.shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun buildLaunchIntent(seedFixture: Boolean = false): Intent {
+    private fun buildLaunchIntent(seedFixture: Boolean = false, failFirstSave: Boolean = false): Intent {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return Intent(context, MainActivity::class.java).apply {
             putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
@@ -364,6 +393,7 @@ class TrailWidgetJourneyTest {
             if (seedFixture) {
                 putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
             }
+            if (failFirstSave) putExtra(LaunchConfigReader.EXTRA_FAIL_FIRST_SAVE, "true")
         }
     }
 

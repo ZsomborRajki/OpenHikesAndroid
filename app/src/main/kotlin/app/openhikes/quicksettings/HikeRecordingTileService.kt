@@ -115,6 +115,13 @@ class HikeRecordingTileService : TileService() {
                 tile.icon = Icon.createWithResource(this, OpenHikesIcons.Stop)
                 tile.contentDescription = getString(R.string.qs_tile_stop_paused_description)
             }
+            HikeRecordingControlState.SAVE_FAILED -> {
+                tile.state = Tile.STATE_ACTIVE
+                tile.label = getString(R.string.qs_tile_retry_save)
+                tile.subtitle = getString(R.string.qs_tile_subtitle_save_failed)
+                tile.icon = Icon.createWithResource(this, OpenHikesIcons.Warning)
+                tile.contentDescription = getString(R.string.qs_tile_retry_save_description)
+            }
             HikeRecordingControlState.BUSY -> {
                 tile.state = Tile.STATE_UNAVAILABLE
                 tile.label = getString(R.string.qs_tile_finishing)
@@ -147,6 +154,14 @@ class HikeRecordingTileService : TileService() {
                 command = QuickSettingsCommand.STOP_DISCARD_PROMPT,
                 requestCode = REQUEST_CODE_STOP_DISCARD
             )
+
+            QuickSettingsToggleOutcome.NeedsSaveRetry -> {
+                refreshTileFromStore()
+                launchCommandFromTile(
+                    command = QuickSettingsCommand.OPEN_SAVE_RETRY,
+                    requestCode = REQUEST_CODE_SAVE_RETRY
+                )
+            }
         }
     }
 
@@ -181,5 +196,6 @@ class HikeRecordingTileService : TileService() {
         const val REQUEST_CODE_START_RECORDING = 4101
         const val REQUEST_CODE_WALK_CONFLICT = 4102
         const val REQUEST_CODE_STOP_DISCARD = 4103
+        const val REQUEST_CODE_SAVE_RETRY = 4104
     }
 }

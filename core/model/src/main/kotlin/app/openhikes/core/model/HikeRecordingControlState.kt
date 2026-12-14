@@ -5,11 +5,15 @@ package app.openhikes.core.model
  *
  * Mirrors the single-authority rule shared with the Home Screen widget: both active and paused
  * recordings offer *Stop Hike*, idle offers *Start Hike*, and in-flight transitions wait cleanly.
+ * A recording whose final save failed offers *Retry Save*: its draft and journal are kept, and the
+ * retry (or an explicit discard) lives on the recording screen, so the tile opens it rather than
+ * presenting the failed session as a paused hike to stop again.
  */
 enum class HikeRecordingControlState {
     IDLE,
     RECORDING,
     PAUSED,
+    SAVE_FAILED,
     BUSY;
 
     val offersStart: Boolean
@@ -25,14 +29,22 @@ enum class HikeRecordingControlState {
             else -> PAUSED
         }
 
-        fun fromPhase(phase: RecordingPhase, hasSession: Boolean): HikeRecordingControlState = when (phase) {
+        fun fromPhase(
+            phase: RecordingPhase,
+            hasSession: Boolean,
+            canRetrySave: Boolean = false
+        ): HikeRecordingControlState = when (phase) {
             RecordingPhase.IDLE -> IDLE
             RecordingPhase.WAITING_FOR_FIX,
             RecordingPhase.RECORDING -> RECORDING
             RecordingPhase.PAUSED -> PAUSED
             RecordingPhase.SAVING,
             RecordingPhase.RECOVERING -> BUSY
-            RecordingPhase.FAILED -> if (hasSession) PAUSED else IDLE
+            RecordingPhase.FAILED -> when {
+                !hasSession -> IDLE
+                canRetrySave -> SAVE_FAILED
+                else -> PAUSED
+            }
         }
     }
 }
@@ -55,6 +67,12 @@ sealed interface QuickSettingsToggleOutcome {
     data class NeedsWalkEndConfirmation(val walkTitle: String) : QuickSettingsToggleOutcome
 
     data object NeedsDiscardConfirmation : QuickSettingsToggleOutcome
+
+    /**
+     * The recording's final save failed and its draft is kept for a retry; the tile opens the
+     * recording screen, where the hiker can retry the save or discard the recording.
+     */
+    data object NeedsSaveRetry : QuickSettingsToggleOutcome
 
     data object BusyFinishing : QuickSettingsToggleOutcome
 

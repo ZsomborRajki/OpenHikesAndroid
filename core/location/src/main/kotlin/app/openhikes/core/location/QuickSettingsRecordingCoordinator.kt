@@ -22,6 +22,8 @@ import javax.inject.Singleton
  *   always hands off to the foreground Activity (after checking for an active trail walk conflict).
  * - Never silently ends an active trail walk or discards keepsakes (photos/places) from the shade.
  * - Re-verifies emptiness under the recording engine lock before silently discarding a short session.
+ * - Hands a failed final save to the recording screen, which owns Retry Save and Discard, instead
+ *   of reporting the kept recording as a paused hike that the next tap fails to stop again.
  */
 @Singleton
 class QuickSettingsRecordingCoordinator @Inject constructor(
@@ -32,7 +34,11 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     fun currentControlState(storedSnapshot: SharedRecordingSnapshot?): HikeRecordingControlState {
         val state = recordingController.state.value
         return if (state.phase != RecordingPhase.IDLE || state.sessionId != null) {
-            HikeRecordingControlState.fromPhase(state.phase, hasSession = state.sessionId != null)
+            HikeRecordingControlState.fromPhase(
+                phase = state.phase,
+                hasSession = state.sessionId != null,
+                canRetrySave = state.canRetrySave
+            )
         } else {
             HikeRecordingControlState.fromSnapshot(storedSnapshot)
         }
@@ -58,7 +64,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
                 } else if (state.sessionId == null) {
                     startFromTile()
                 } else {
-                    QuickSettingsToggleOutcome.Failed(state.failure?.toString() ?: "Recording needs attention")
+                    QuickSettingsToggleOutcome.NeedsSaveRetry
                 }
             }
             RecordingPhase.WAITING_FOR_FIX,
@@ -125,8 +131,19 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             expectedSessionId = sessionId
         ).fold(
             onSuccess = { hike -> QuickSettingsToggleOutcome.StoppedSaved(hike.id) },
-            onFailure = { error -> QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike") }
+            onFailure = { error ->
+                if (needsSaveRetry(sessionId)) {
+                    QuickSettingsToggleOutcome.NeedsSaveRetry
+                } else {
+                    QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike")
+                }
+            }
         )
+    }
+
+    private fun needsSaveRetry(sessionId: String): Boolean {
+        val state = recordingController.state.value
+        return state.phase == RecordingPhase.FAILED && state.canRetrySave && state.sessionId == sessionId
     }
 
     private companion object {
