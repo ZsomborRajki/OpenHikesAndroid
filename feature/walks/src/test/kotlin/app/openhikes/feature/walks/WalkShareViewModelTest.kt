@@ -3,6 +3,7 @@ package app.openhikes.feature.walks
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.core.graphics.createBitmap
 import app.cash.turbine.test
 import app.openhikes.core.data.PreparedSharePhoto
@@ -16,6 +17,8 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePhotoFrame
@@ -35,6 +38,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
@@ -51,11 +55,12 @@ class WalkShareViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val canvasSize = WalkShareSize(width = 400.0, height = 800.0)
+    /** A story card as a phone's editor draws it. */
+    private val canvasSize = WalkShareSize(width = 360.0, height = 640.0)
     private val boxSize = WalkShareSize(width = 100.0, height = 60.0)
 
     @Test
-    fun offersWalkPhotosFirstExcludesPlaceOnlyAndCommonsAndOpensEditor() = runTest {
+    fun opensStraightOnTheWalksFirstPhotoAndOffersWalkPhotosFirst() = runTest {
         val walkStart = 1_800_000_000_000L
         val hikeId = HikeId("h1")
         val earlierPhoto = HikePhoto(id = "earlier", hikeId = hikeId, capturedAtEpochMillis = walkStart - 86_400_000L)
@@ -83,20 +88,112 @@ class WalkShareViewModelTest {
         viewModel.uiState.test {
             awaitItem()
             advanceUntilIdle()
-            val ready = expectMostRecentItem()
-            assertThat(ready.isRouteReady).isTrue()
-            assertThat(ready.offeredPhotos.map { it.id }).containsExactly("walk-photo", "earlier").inOrder()
-            assertThat(ready.shape.walked).isNotEmpty()
-            assertThat(ready.figures?.ascentMeters).isNotNull()
-
-            viewModel.onAction(WalkShareAction.SelectHikePhoto(walkPhoto))
-            advanceUntilIdle()
-            val editing = expectMostRecentItem()
-            assertThat(editing.stage).isEqualTo(WalkShareStage.EDITOR)
-            assertThat(editing.editorPhoto).isNotNull()
-            assertThat(editing.editorPhotoSize.width).isEqualTo(400.0)
+            val opened = expectMostRecentItem()
+            assertThat(opened.offeredPhotos.map { it.id }).containsExactly("walk-photo", "earlier").inOrder()
+            assertThat(opened.shape.walked).isNotEmpty()
+            assertThat(opened.figures?.ascentMeters).isNotNull()
+            assertThat(opened.pictureSource).isEqualTo(WalkSharePictureSource.Photo("walk-photo"))
+            assertThat(opened.picture).isNotNull()
+            assertThat(opened.pictureSize.width).isEqualTo(400.0)
+            assertThat(opened.isMapPicture).isFalse()
+            assertThat(opened.isRouteShown).isTrue()
+            assertThat(opened.canShare).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun aHikeWithNoPhotosOpensOnTheTrailsMapInTheCardsShape() = runTest {
+        val hikeId = HikeId("h-map")
+        val repo = seedRepository(hikeId = hikeId, walkId = "w-map")
+        val viewModel = createViewModel(hikeId, "w-map", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val opened = expectMostRecentItem()
+            assertThat(opened.pictureSource).isEqualTo(WalkSharePictureSource.Map)
+            assertThat(opened.mapFormat).isEqualTo(WalkShareFormat.STORY)
+            assertThat(opened.pictureSize).isEqualTo(WalkShareSize(1080.0, 1920.0))
+            assertThat(opened.isRouteShown).isFalse()
+            assertThat(opened.canFramePicture).isFalse()
+            assertThat(opened.canShare).isTrue()
+            assertThat(opened.photoLoadFailed).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aFirstPhotoThatCannotBeOpenedFallsBackToTheMapWithoutAnError() = runTest {
+        val hikeId = HikeId("h-missing")
+        val photo = HikePhoto(id = "gone", hikeId = hikeId, capturedAtEpochMillis = 1_800_000_600_000L)
+        val repo = seedRepository(hikeId = hikeId, walkId = "w-missing", photos = listOf(photo))
+        val viewModel =
+            createViewModel(hikeId, "w-missing", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val opened = expectMostRecentItem()
+            assertThat(opened.pictureSource).isEqualTo(WalkSharePictureSource.Map)
+            assertThat(opened.photoLoadFailed).isFalse()
+
+            viewModel.onAction(WalkShareAction.SelectHikePhoto(photo))
+            advanceUntilIdle()
+            val failed = expectMostRecentItem()
+            assertThat(failed.photoLoadFailed).isTrue()
+            assertThat(failed.pictureSource).isEqualTo(WalkSharePictureSource.Map)
+            assertThat(failed.picture).isNotNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun changingTheShapeRedrawsTheMapToItAndIsRemembered() = runTest {
+        val hikeId = HikeId("h-shape")
+        val repo = seedRepository(hikeId = hikeId, walkId = "w-shape")
+        val settingsRepo = FakeUserSettingsRepository()
+        val viewModel = createViewModel(hikeId, "w-shape", repo, settingsRepo, FakeWalkShareExporter())
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SelectWidget(WalkShareWidget.STATS))
+            viewModel.onAction(WalkShareAction.SetFormat(WalkShareFormat.SQUARE))
+            advanceUntilIdle()
+            val square = expectMostRecentItem()
+            assertThat(square.layout.format).isEqualTo(WalkShareFormat.SQUARE)
+            assertThat(square.mapFormat).isEqualTo(WalkShareFormat.SQUARE)
+            assertThat(square.pictureSize).isEqualTo(WalkShareSize(1080.0, 1080.0))
+            assertThat(square.selectedWidget).isEqualTo(WalkShareWidget.STATS)
+            assertThat(square.canShare).isTrue()
+
+            viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SetFormat(WalkShareFormat.PORTRAIT))
+            advanceUntilIdle()
+            val photoCard = expectMostRecentItem()
+            assertThat(photoCard.pictureSource).isEqualTo(WalkSharePictureSource.Library)
+            assertThat(photoCard.mapFormat).isNull()
+            assertThat(photoCard.layout.format).isEqualTo(WalkShareFormat.PORTRAIT)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(settingsRepo.userSettings.first().walkShareLayout.format).isEqualTo(WalkShareFormat.PORTRAIT)
+    }
+
+    @Test
+    fun aMapDrawnForAnotherShapeIsNotSent() {
+        val onStoryMap = WalkShareUiState(
+            hikeId = HikeId("h"),
+            walkId = "w",
+            picture = ImageBitmap(1, 1),
+            mapFormat = WalkShareFormat.STORY,
+            figures = sampleFigures(),
+            layout = WalkShareLayout.Standard.copy(format = WalkShareFormat.SQUARE)
+        )
+
+        assertThat(onStoryMap.canShare).isFalse()
+        assertThat(onStoryMap.copy(layout = WalkShareLayout.Standard).canShare).isTrue()
     }
 
     @Test
@@ -124,7 +221,7 @@ class WalkShareViewModelTest {
     }
 
     @Test
-    fun layoutEditsPersistAcrossCardsAndAccessibilityStepsClampToEdges() = runTest {
+    fun layoutEditsPersistAcrossCardsAndAccessibilityStepsStayOnTheCard() = runTest {
         val hikeId = HikeId("h3")
         val repo = seedRepository(hikeId = hikeId, walkId = "w3")
         val settingsRepo = FakeUserSettingsRepository()
@@ -140,10 +237,9 @@ class WalkShareViewModelTest {
             advanceUntilIdle()
 
             val updated = expectMostRecentItem()
-            val grownHalfWidth = boxSize.width * WalkShareLayout.SCALE_STEP / 2.0
             assertThat(updated.layout.route.scale).isEqualTo(WalkShareLayout.SCALE_STEP)
-            assertThat(updated.layout.route.center.x * canvasSize.width)
-                .isWithin(1e-6).of(canvasSize.width - grownHalfWidth)
+            assertThat(updated.layout.route.center).isEqualTo(WalkSharePoint(1.0, 0.0))
+            assertThat(updated.layout.stats.center).isEqualTo(WalkSharePoint(0.0, 0.5))
             assertThat(updated.photoFrame.zoom).isEqualTo(WalkSharePhotoFrame.MIN_ZOOM)
             assertThat(updated.announcementEvent).isNotNull()
 
@@ -151,10 +247,6 @@ class WalkShareViewModelTest {
             first.onAction(WalkShareAction.CenterWidget(WalkShareWidget.STATS, boxSize))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().layout.stats.center.x).isWithin(1e-6).of(0.5)
-
-            first.onAction(WalkShareAction.BackToPicker)
-            advanceUntilIdle()
-            assertThat(expectMostRecentItem().stage).isEqualTo(WalkShareStage.PICKER)
             cancelAndIgnoreRemainingEvents()
         }
 
@@ -163,9 +255,9 @@ class WalkShareViewModelTest {
             awaitItem()
             advanceUntilIdle()
             val restored = expectMostRecentItem()
-            assertThat(restored.layout.statsStyle).isEqualTo(WalkShareBoxStyle.BARE)
+            assertThat(restored.layout.statsStyle).isEqualTo(WalkShareBoxStyle.CARD)
             assertThat(restored.layout.routeStyle).isEqualTo(WalkShareBoxStyle.CARD)
-            assertThat(restored.layout.lineColor).isEqualTo(WalkShareLineColor.TRAIL)
+            assertThat(restored.layout.lineColor).isEqualTo(WalkShareLineColor.BLACK)
             assertThat(restored.layout.shownStats).doesNotContain(WalkShareStat.SPEED)
             assertThat(restored.layout.route.scale).isEqualTo(WalkShareLayout.SCALE_STEP)
             cancelAndIgnoreRemainingEvents()
@@ -173,7 +265,7 @@ class WalkShareViewModelTest {
     }
 
     @Test
-    fun shareCardExportsAndSurfacesErrorsCleanly() = runTest {
+    fun aCardOnTheMapExportsWithoutTheRouteBoxAndSurfacesErrorsCleanly() = runTest {
         val hikeId = HikeId("h4")
         val repo = seedRepository(hikeId = hikeId, walkId = "w4")
         val exporter = FakeWalkShareExporter()
@@ -182,6 +274,15 @@ class WalkShareViewModelTest {
         viewModel.uiState.test {
             awaitItem()
             advanceUntilIdle()
+            assertThat(expectMostRecentItem().canShare).isTrue()
+
+            viewModel.onAction(WalkShareAction.ShareCard)
+            advanceUntilIdle()
+            val shared = expectMostRecentItem()
+            assertThat(shared.pendingSharePhoto?.displayName).isEqualTo("Ridge Loop-2027-01-15.jpeg")
+            assertThat(exporter.lastRequest?.showsRoute).isFalse()
+            assertThat(exporter.lastRequest?.photo?.height).isEqualTo(1920)
+            viewModel.onAction(WalkShareAction.ConsumeSharePhoto)
 
             viewModel.onAction(WalkShareAction.SelectLibraryBytes(byteArrayOf(1, 2, 3)))
             advanceUntilIdle()
@@ -189,26 +290,18 @@ class WalkShareViewModelTest {
             viewModel.onAction(WalkShareAction.DismissPhotoLoadError)
 
             viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
-            viewModel.onAction(WalkShareAction.SetCanvasSize(canvasSize))
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().canShare).isTrue()
-
-            viewModel.onAction(WalkShareAction.ShareCard)
-            advanceUntilIdle()
-            val shared = expectMostRecentItem()
-            assertThat(shared.pendingSharePhoto?.displayName).isEqualTo("Ridge Loop-2027-01-15.jpeg")
-            viewModel.onAction(WalkShareAction.ConsumeSharePhoto)
-
             exporter.nextFailure = IOException("Disk full")
             viewModel.onAction(WalkShareAction.ShareCard)
             advanceUntilIdle()
             assertThat(expectMostRecentItem().exportFailed).isTrue()
+            assertThat(exporter.lastRequest?.showsRoute).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun leavingEditorCancelsExportKeepsBitmapValidAndDropsLateShare() = runTest {
+    fun choosingAnotherPictureMidExportKeepsTheBitmapValidAndDropsTheLateShare() = runTest {
         val hikeId = HikeId("h5")
         val repo = seedRepository(hikeId = hikeId, walkId = "w5")
         val started = CompletableDeferred<Unit>()
@@ -229,29 +322,27 @@ class WalkShareViewModelTest {
         viewModel.uiState.test {
             awaitItem()
             advanceUntilIdle()
-            viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
-            viewModel.onAction(WalkShareAction.SetCanvasSize(canvasSize))
-            advanceUntilIdle()
 
             viewModel.onAction(WalkShareAction.ShareCard)
             started.await()
-            viewModel.onAction(WalkShareAction.BackToPicker)
+            viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
+            advanceUntilIdle()
             assertThat(exportedBitmap?.isRecycled).isFalse()
 
             release.complete(Unit)
             advanceUntilIdle()
-            val afterBack = expectMostRecentItem()
+            val afterChoice = expectMostRecentItem()
             assertThat(bitmapWasRecycledMidExport).isFalse()
             assertThat(exportedBitmap?.isRecycled).isTrue()
-            assertThat(afterBack.stage).isEqualTo(WalkShareStage.PICKER)
-            assertThat(afterBack.pendingSharePhoto).isNull()
-            assertThat(afterBack.isExporting).isFalse()
+            assertThat(afterChoice.pictureSource).isEqualTo(WalkSharePictureSource.Library)
+            assertThat(afterChoice.pendingSharePhoto).isNull()
+            assertThat(afterChoice.isExporting).isFalse()
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun libraryPhotoUriLoadSurvivesCollectorRecreationAndOpensEditor() = runTest {
+    fun aSlowLibraryPhotoKeepsTheCardOnItsPictureAndLandsAfterARotation() = runTest {
         val hikeId = HikeId("h6")
         val repo = seedRepository(hikeId = hikeId, walkId = "w6")
         val deferredBytes = CompletableDeferred<ByteArray?>()
@@ -265,8 +356,9 @@ class WalkShareViewModelTest {
             viewModel.onAction(WalkShareAction.SelectLibraryPhoto("content://media/picker/42"))
             advanceUntilIdle()
             val loading = expectMostRecentItem()
-            assertThat(loading.stage).isEqualTo(WalkShareStage.PICKER)
-            assertThat(loading.isLoadingPhoto).isTrue()
+            assertThat(loading.loadingSource).isEqualTo(WalkSharePictureSource.Library)
+            assertThat(loading.pictureSource).isEqualTo(WalkSharePictureSource.Map)
+            assertThat(loading.picture).isNotNull()
             cancelAndIgnoreRemainingEvents()
         }
 
@@ -277,15 +369,15 @@ class WalkShareViewModelTest {
         viewModel.uiState.test {
             advanceUntilIdle()
             val opened = expectMostRecentItem()
-            assertThat(opened.stage).isEqualTo(WalkShareStage.EDITOR)
-            assertThat(opened.isLoadingPhoto).isFalse()
-            assertThat(opened.editorPhoto).isNotNull()
+            assertThat(opened.pictureSource).isEqualTo(WalkSharePictureSource.Library)
+            assertThat(opened.loadingSource).isNull()
+            assertThat(opened.isRouteShown).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun resizingCanvasToLandscapeAndBackPreservesHorizontalPhotoCrop() = runTest {
+    fun resizingTheCardAndBackPreservesTheHorizontalPhotoCrop() = runTest {
         val hikeId = HikeId("h7")
         val repo = seedRepository(hikeId = hikeId, walkId = "w7")
         val viewModel = createViewModel(hikeId, "w7", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
@@ -294,7 +386,7 @@ class WalkShareViewModelTest {
             awaitItem()
             advanceUntilIdle()
             viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
-            viewModel.onAction(WalkShareAction.SetCanvasSize(WalkShareSize(width = 400.0, height = 800.0)))
+            viewModel.onAction(WalkShareAction.SetCanvasSize(canvasSize))
             advanceUntilIdle()
 
             viewModel.onAction(
@@ -305,10 +397,9 @@ class WalkShareViewModelTest {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().photoFrame.offset.dx).isWithin(1e-6).of(0.25)
 
-            // Landscape 800x400 has zero horizontal slack for a 400x300 photo at 1x, but must not erase dx.
-            viewModel.onAction(WalkShareAction.SetCanvasSize(WalkShareSize(width = 800.0, height = 400.0)))
+            viewModel.onAction(WalkShareAction.SetCanvasSize(WalkShareSize(width = 180.0, height = 320.0)))
             advanceUntilIdle()
-            viewModel.onAction(WalkShareAction.SetCanvasSize(WalkShareSize(width = 400.0, height = 800.0)))
+            viewModel.onAction(WalkShareAction.SetCanvasSize(canvasSize))
             advanceUntilIdle()
             assertThat(expectMostRecentItem().photoFrame.offset.dx).isWithin(1e-6).of(0.25)
             cancelAndIgnoreRemainingEvents()
@@ -316,11 +407,11 @@ class WalkShareViewModelTest {
     }
 
     private fun applyCustomLayoutEdits(viewModel: WalkShareViewModel) {
-        viewModel.onAction(WalkShareAction.PlaceWidget(WalkShareWidget.ROUTE, WalkSharePoint(350.0, 400.0)))
+        viewModel.onAction(WalkShareAction.PlaceWidget(WalkShareWidget.STATS, WalkSharePoint(0.0, 0.5)))
         viewModel.onAction(WalkShareAction.RescaleWidget(WalkShareWidget.ROUTE, larger = true, boxSize = boxSize))
-        viewModel.onAction(WalkShareAction.SetBoxStyle(WalkShareWidget.STATS, WalkShareBoxStyle.BARE))
+        viewModel.onAction(WalkShareAction.SetBoxStyle(WalkShareWidget.STATS, WalkShareBoxStyle.CARD))
         viewModel.onAction(WalkShareAction.SetBoxStyle(WalkShareWidget.ROUTE, WalkShareBoxStyle.CARD))
-        viewModel.onAction(WalkShareAction.SetLineColor(WalkShareLineColor.TRAIL))
+        viewModel.onAction(WalkShareAction.SetLineColor(WalkShareLineColor.BLACK))
         viewModel.onAction(WalkShareAction.ToggleStat(WalkShareStat.SPEED))
         viewModel.onAction(
             WalkShareAction.SetPhotoFrame(
@@ -380,6 +471,16 @@ class WalkShareViewModelTest {
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 
+    private fun sampleFigures() = WalkShareFigures(
+        title = "Ridge Loop",
+        walkedMeters = 5_000.0,
+        activeSeconds = 3_600.0,
+        ascentMeters = 420.0,
+        descentMeters = 400.0,
+        completion = 1.0,
+        startedAtEpochMillis = 1_750_000_000_000L
+    )
+
     private fun sampleRoute(): List<RouteCoordinate> = (0..6).map { index ->
         RouteCoordinate(
             latitude = 47.7180 + index * 0.001,
@@ -400,8 +501,10 @@ class WalkShareViewModelTest {
 
     private class FakeWalkShareExporter : WalkShareCardExporter {
         var nextFailure: Throwable? = null
+        var lastRequest: WalkShareExportRequest? = null
 
         override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> {
+            lastRequest = request
             nextFailure?.let {
                 nextFailure = null
                 return Result.failure(it)

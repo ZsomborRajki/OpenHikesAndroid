@@ -14,17 +14,23 @@ import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
+import app.openhikes.core.model.WalkShareArrangement
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
+import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRouteShape
-import app.openhikes.core.model.WalkShareSize
+import app.openhikes.core.model.WalkShareScrim
 import app.openhikes.core.model.WalkShareStat
+import app.openhikes.core.model.WalkShareWidget
+import app.openhikes.core.model.WalkShareWidgetPlacement
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneId
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,17 +49,18 @@ class WalkShareCardRendererTest {
         WalkShareStat.COMPLETION to "Completed",
         WalkShareStat.DATE to "Date"
     )
+    private val tealArgb = Color.rgb(48, 176, 199)
 
-    private fun solidTealPhoto(): Bitmap {
+    private fun solidPhoto(argb: Int = tealArgb): Bitmap {
         val bitmap = createBitmap(300, 400, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).drawColor(Color.rgb(48, 176, 199))
+        Canvas(bitmap).drawColor(argb)
         return bitmap
     }
 
     private fun renderInput(
         photo: Bitmap,
         layout: WalkShareLayout = WalkShareLayout.Standard,
-        canvasSize: WalkShareSize = WalkShareSize(width = 402.0, height = 874.0)
+        showsRoute: Boolean = true
     ): WalkShareRenderInput = WalkShareRenderInput(
         photo = photo,
         figures = WalkShareFigures(
@@ -72,100 +79,131 @@ class WalkShareCardRendererTest {
         tintColorArgb = Color.rgb(46, 125, 50),
         layout = layout,
         photoFrame = WalkSharePhotoFrame(),
-        canvasSize = canvasSize,
         distanceUnit = DistanceUnit.METRIC,
         statCaptions = captions,
         wordmarkText = "OpenHikes",
+        showsRoute = showsRoute,
         locale = Locale.US,
         zoneId = ZoneId.of("UTC")
     )
 
     @Test
-    fun rendersJpegAtExportPixelWidthMatchingEditorAspectRatio() {
-        val photo = solidTealPhoto()
-        val canvas = WalkShareSize(width = 402.0, height = 874.0)
+    fun eachShapeIsExportedAsAJpeg1080PixelsWideAtItsOwnHeight() {
+        val expected = mapOf(
+            WalkShareFormat.STORY to 1920,
+            WalkShareFormat.PORTRAIT to 1350,
+            WalkShareFormat.SQUARE to 1080
+        )
+        for ((format, height) in expected) {
+            val photo = solidPhoto()
+            val bytes = requireNotNull(
+                WalkShareCardRenderer.renderJpeg(renderInput(photo, WalkShareLayout.Standard.copy(format = format)))
+            )
+            photo.recycle()
 
-        val jpegBytes = WalkShareCardRenderer.renderJpeg(renderInput(photo = photo, canvasSize = canvas))
-        photo.recycle()
-
-        assertThat(jpegBytes).isNotNull()
-        val bytes = requireNotNull(jpegBytes)
-        assertThat(bytes[0].toInt() and 0xFF).isEqualTo(0xFF)
-        assertThat(bytes[1].toInt() and 0xFF).isEqualTo(0xD8)
-
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        assertThat(bounds.outWidth).isEqualTo(WalkShareCardMetrics.EXPORT_PIXEL_WIDTH)
-        val expectedHeight = bounds.outWidth * (canvas.height / canvas.width)
-        assertThat(bounds.outHeight.toDouble()).isWithin(1.0).of(expectedHeight)
+            assertThat(bytes[0].toInt() and 0xFF).isEqualTo(0xFF)
+            assertThat(bytes[1].toInt() and 0xFF).isEqualTo(0xD8)
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            assertThat(bounds.outWidth).isEqualTo(1080)
+            assertThat(bounds.outHeight).isEqualTo(height)
+        }
     }
 
     @Test
-    fun clampsStaleOffEdgeBoxWhollyOntoExportedCard() {
-        val photo = solidTealPhoto()
-        val canvas = WalkShareSize(width = 402.0, height = 874.0)
-        val staleLayout = WalkShareLayout.Standard.copy(
-            route = WalkShareLayout.Standard.route.copy(center = WalkSharePoint(x = 0.0, y = 0.5)),
-            routeStyle = WalkShareBoxStyle.CARD
-        )
+    fun aBoxHeldAgainstTheLeftMarginStaysInsideItOnEveryShape() {
+        for (format in WalkShareFormat.entries) {
+            val photo = solidPhoto()
+            val held = WalkShareLayout.Standard.copy(format = format, routeStyle = WalkShareBoxStyle.CARD)
+                .withPlacement(WalkShareWidget.ROUTE, WalkShareWidgetPlacement(WalkSharePoint(0.0, 0.5), 1.0))
 
-        val bitmap = WalkShareCardRenderer.renderBitmap(
-            renderInput(photo = photo, layout = staleLayout, canvasSize = canvas)
-        )
-        photo.recycle()
-        assertThat(bitmap).isNotNull()
-        val rendered = requireNotNull(bitmap)
+            val rendered = WalkShareCardRenderer.renderBitmap(renderInput(photo, held))
+            photo.recycle()
 
-        val scale = rendered.width / canvas.width
-        val sampleY = ((437.0 - 40.0) * scale).roundToInt()
-        val insideGreen = Color.green(rendered.getPixel((140.0 * scale).roundToInt(), sampleY))
-        val photoGreen = Color.green(rendered.getPixel((300.0 * scale).roundToInt(), sampleY))
-        rendered.recycle()
+            val margin = (rendered.width * WalkShareLayout.EDGE_MARGIN).roundToInt()
+            val y = rendered.height / 2
+            val inMargin = Color.green(rendered.getPixel(margin / 2, y))
+            val insideBacking = Color.green(rendered.getPixel(margin + 20, y))
+            rendered.recycle()
 
-        assertThat(insideGreen).isLessThan(photoGreen - 40)
+            assertThat(insideBacking).isLessThan(inMargin - 20)
+        }
     }
 
     @Test
-    fun enlargedStatsWithDateFitsInsideNarrowPortraitCardWithoutTouchingEdges() {
-        val photo = solidTealPhoto()
-        val photoPixel = Color.rgb(48, 176, 199)
-        val narrowPortrait = WalkShareSize(width = 320.0, height = 640.0)
-        val enlargedBare = WalkShareLayout.Standard.copy(
-            stats = WalkShareLayout.Standard.stats.copy(scale = 2.2),
-            statsStyle = WalkShareBoxStyle.BARE,
-            shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.TIME, WalkShareStat.SPEED, WalkShareStat.DATE)
-        )
+    fun enlargedFiguresStayInsideTheMarginsOnEveryShape() {
+        for (format in WalkShareFormat.entries) {
+            val photo = solidPhoto()
+            val enlarged = WalkShareLayout.Standard
+                .copy(
+                    format = format,
+                    shownStats = listOf(
+                        WalkShareStat.DISTANCE,
+                        WalkShareStat.TIME,
+                        WalkShareStat.SPEED,
+                        WalkShareStat.DATE
+                    )
+                )
+                .withPlacement(WalkShareWidget.STATS, WalkShareWidgetPlacement(WalkSharePoint(0.5, 0.5), 2.2))
 
-        val bitmap = WalkShareCardRenderer.renderBitmap(
-            renderInput(photo = photo, layout = enlargedBare, canvasSize = narrowPortrait)
-        )
-        photo.recycle()
-        val rendered = requireNotNull(bitmap)
+            val rendered = WalkShareCardRenderer.renderBitmap(renderInput(photo, enlarged, showsRoute = false))
+            photo.recycle()
 
-        // Leftmost and rightmost pixel columns across the upper card must remain untouched background photo.
-        val scanEndY = (rendered.height * 0.55).roundToInt()
-        var foundWhiteTextInside = false
-        for (y in 0 until scanEndY step 4) {
-            assertThat(rendered.getPixel(0, y)).isEqualTo(photoPixel)
-            assertThat(rendered.getPixel(rendered.width - 1, y)).isEqualTo(photoPixel)
-            for (x in 40 until rendered.width - 40 step 12) {
-                val px = rendered.getPixel(x, y)
-                if (Color.red(px) > 220 && Color.green(px) > 220 && Color.blue(px) > 220) {
-                    foundWhiteTextInside = true
+            val margin = (rendered.width * WalkShareLayout.EDGE_MARGIN).toInt() - 2
+            var textInside = false
+            for (y in 0 until rendered.height step 3) {
+                for (x in listOf(0, margin / 2, margin, rendered.width - 1 - margin, rendered.width - 1)) {
+                    assertThat(isNearWhite(rendered.getPixel(x, y))).isFalse()
+                }
+                for (x in margin until rendered.width - margin step 9) {
+                    if (isNearWhite(rendered.getPixel(x, y))) textInside = true
                 }
             }
+            rendered.recycle()
+            assertThat(textInside).isTrue()
         }
-        rendered.recycle()
-        assertThat(foundWhiteTextInside).isTrue()
     }
 
     @Test
-    fun zeroSizedCanvasProducesNull() {
-        val photo = solidTealPhoto()
-        val bytes = WalkShareCardRenderer.renderJpeg(renderInput(photo = photo, canvasSize = WalkShareSize.Zero))
-        photo.recycle()
+    fun bareFiguresDarkenEvenAWhitePictureToTheLegibleGroundBelowThem() {
+        for (format in WalkShareFormat.entries) {
+            val photo = solidPhoto(Color.WHITE)
 
-        assertThat(bytes).isNull()
+            val rendered = WalkShareCardRenderer.renderBitmap(
+                renderInput(photo, WalkShareLayout.Standard.copy(format = format), showsRoute = false)
+            )
+            photo.recycle()
+
+            val margin = (rendered.width * WalkShareLayout.EDGE_MARGIN).roundToInt()
+            val nearBottom = rendered.getPixel(margin / 2, rendered.height - 2)
+            val nearTop = rendered.getPixel(margin / 2, 2)
+            rendered.recycle()
+
+            val legible = (255 * WalkShareScrim.LEGIBLE_GROUND).roundToInt()
+            assertThat(abs(Color.red(nearBottom) - legible)).isAtMost(4)
+            assertThat(Color.red(nearTop)).isEqualTo(255)
+        }
+    }
+
+    @Test
+    fun theRouteBoxIsLeftOffACardOnTheTrailsMap() {
+        for (format in WalkShareFormat.entries) {
+            val layout = WalkShareLayout.Standard.copy(format = format, lineColor = WalkShareLineColor.BLACK)
+            val routeCenter = routeBoxCenter(format)
+
+            val withRoute = solidPhoto().let { photo ->
+                WalkShareCardRenderer.renderBitmap(renderInput(photo, layout)).also { photo.recycle() }
+            }
+            val onMap = solidPhoto().let { photo ->
+                WalkShareCardRenderer.renderBitmap(renderInput(photo, layout, showsRoute = false))
+                    .also { photo.recycle() }
+            }
+
+            assertThat(Color.green(withRoute.getPixel(routeCenter.first, routeCenter.second))).isLessThan(60)
+            assertThat(onMap.getPixel(routeCenter.first, routeCenter.second)).isEqualTo(tealArgb)
+            withRoute.recycle()
+            onMap.recycle()
+        }
     }
 
     @Test
@@ -186,6 +224,19 @@ class WalkShareCardRendererTest {
         assertPausedTransferNotDrawn(pausedRoute)
         assertPausedTransferNotDrawn(parsedGpxRoute)
     }
+
+    /** Where the diagonal of the standard route box crosses its middle, in the exported pixels. */
+    private fun routeBoxCenter(format: WalkShareFormat): Pair<Int, Int> {
+        val width = 1080.0
+        val unit = width / WalkShareLayout.REFERENCE_WIDTH
+        val scale = WalkShareArrangement.standard(format).route.scale
+        val side = (WalkShareCardMetrics.NATURAL_ROUTE_SIDE + WalkShareCardMetrics.BARE_PADDING * 2f) * unit * scale
+        val margin = width * WalkShareLayout.EDGE_MARGIN
+        return Pair((width - margin - side / 2.0).roundToInt(), (margin + side / 2.0).roundToInt())
+    }
+
+    private fun isNearWhite(argb: Int): Boolean = Color.red(argb) > 220 && Color.green(argb) > 220 &&
+        Color.blue(argb) > 220
 
     private fun assertPausedTransferNotDrawn(route: List<RouteCoordinate>) {
         val profile = RouteProfile.from(route)
