@@ -17,6 +17,13 @@
     <string name="settings_keep_screen_awake_title">Keep the Screen On</string>
     <string name="settings_keep_screen_awake_summary">Keeps the display awake while a hike is active in the foreground. Uses more battery.</string>
 
+    <string name="settings_section_health">Health</string>
+    <string name="settings_health_connect_title">Save Hikes to Health Connect</string>
+    <string name="settings_health_connect_summary">Saves each hike you record as a hiking session with its route, distance, climb, and pauses. Editing the hike updates the session, and deleting the hike removes it.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect didn’t allow OpenHikes to save exercise. Turn this on to ask again, or allow it in Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Update Health Connect to save hikes there.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect isn’t available on this device.</string>
+
     <string name="settings_section_offline_photos">Offline Maps &amp; Photos</string>
     <string name="settings_offline_maps_title">Offline Maps</string>
     <string name="settings_offline_maps_empty">No downloads</string>

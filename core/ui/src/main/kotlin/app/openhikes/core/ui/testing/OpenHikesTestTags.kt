@@ -59,6 +59,7 @@ object OpenHikesTestTags {
     const val LIVE_UPDATES_TOGGLE = "live-updates-toggle"
     const val KEEP_SCREEN_AWAKE_TOGGLE = "keep-screen-awake-toggle"
     const val SAVE_PHOTOS_TO_LIBRARY_TOGGLE = "save-photos-to-library-toggle"
+    const val SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE = "saves-hikes-to-health-connect-toggle"
     const val PRIVACY_POLICY_LINK = "privacy-policy-link"
     const val TERMS_LINK = "terms-link"
     const val ELEVATION_CREDIT_LINK = "elevation-credit-link"

@@ -1,13 +1,17 @@
 package app.openhikes.feature.settings
 
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.data.HealthConnectGateway
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HealthConnectAvailability
+import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -30,12 +34,14 @@ import kotlinx.coroutines.sync.withLock
  * Coordinates Settings screen state and persists user preference changes via [UserSettingsRepository].
  */
 @HiltViewModel
+@Suppress("TooManyFunctions")
 class SettingsViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
     hikeRepository: HikeRepository,
     private val libraryBackupRepository: LibraryBackupRepository,
-    appBuildInfo: AppBuildInfo
+    appBuildInfo: AppBuildInfo,
+    private val healthConnectGateway: HealthConnectGateway
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -43,6 +49,12 @@ class SettingsViewModel @Inject constructor(
     private val photoStorageBytesState = MutableStateFlow<Long?>(null)
     private val writeLocks = SettingsPreference.entries.associateWith { Mutex() }
     private val hasHikesState = MutableStateFlow(false)
+    private val healthConnectState = MutableStateFlow(HealthConnectSetting())
+    private val healthConnectPromptState = MutableStateFlow<HealthConnectPrompt?>(null)
+
+    /** Health Connect's own permission screen, launched by [SettingsRoute] for a permission prompt. */
+    val healthConnectPermissionContract: ActivityResultContract<Unit, Boolean>
+        get() = healthConnectGateway.permissionRequestContract
 
     init {
         viewModelScope.launch {
@@ -51,6 +63,7 @@ class SettingsViewModel @Inject constructor(
                 photoStorageBytesState.value = hikeRepository.measurePhotoStorageBytes()
             }
         }
+        refreshHealthConnect()
     }
 
     private val libraryBackupState = combine(libraryBackupRepository.state, hasHikesState) { backup, hasHikes ->
@@ -68,8 +81,9 @@ class SettingsViewModel @Inject constructor(
         offlineCountryRepository.state.map { it.installedByteCount }.distinctUntilChanged(),
         photoStorageBytesState,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
-        libraryBackupState
-    ) { settings, offlineInstalledBytes, photoStorageBytes, saveError, (libraryBackup, hasHikes) ->
+        combine(libraryBackupState, healthConnectState, healthConnectPromptState, ::Triple)
+    ) { settings, offlineInstalledBytes, photoStorageBytes, saveError, (libraryBackupAndHikes, healthConnect, healthConnectPrompt) ->
+        val (libraryBackup, hasHikes) = libraryBackupAndHikes
         SettingsUiState(
             settings = settings,
             appVersion = appBuildInfo.displayVersion,
@@ -78,7 +92,9 @@ class SettingsViewModel @Inject constructor(
             isLoaded = true,
             saveError = saveError,
             libraryBackup = libraryBackup,
-            hasHikes = hasHikes
+            hasHikes = hasHikes,
+            healthConnect = healthConnect,
+            healthConnectPrompt = healthConnectPrompt
         )
     }.stateIn(
         scope = viewModelScope,
@@ -137,6 +153,52 @@ class SettingsViewModel @Inject constructor(
         libraryBackupRepository.dismissOutcome()
     }
 
+    /**
+     * Turning the switch on asks Health Connect for permission only now, when the hiker asked for
+     * it, and only when OpenHikes does not have it yet. Turning it off writes nothing more and
+     * leaves the sessions already saved where they are.
+     */
+    fun onSavesHikesToHealthConnectChange(enabled: Boolean) {
+        if (!enabled) {
+            healthConnectState.update { it.copy(wasDenied = false) }
+            persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) { userSettingsRepository.setSavesHikesToHealthConnect(false) }
+            return
+        }
+        val availability = healthConnectGateway.availability()
+        healthConnectState.update { it.copy(availability = availability) }
+        when (availability) {
+            HealthConnectAvailability.UNAVAILABLE -> Unit
+            HealthConnectAvailability.NEEDS_UPDATE -> prompt(HealthConnectPrompt.Kind.UPDATE_PROVIDER)
+            HealthConnectAvailability.AVAILABLE -> viewModelScope.launch {
+                val canWrite = canWriteSessions()
+                healthConnectState.update { it.copy(canWriteSessions = canWrite) }
+                if (canWrite) {
+                    persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) { userSettingsRepository.setSavesHikesToHealthConnect(true) }
+                } else {
+                    prompt(HealthConnectPrompt.Kind.REQUEST_PERMISSION)
+                }
+            }
+        }
+    }
+
+    fun onHealthConnectPermissionResult(canWriteSessions: Boolean) {
+        healthConnectState.update {
+            it.copy(isLoaded = true, canWriteSessions = canWriteSessions, wasDenied = !canWriteSessions)
+        }
+        if (canWriteSessions) {
+            persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) { userSettingsRepository.setSavesHikesToHealthConnect(true) }
+        }
+    }
+
+    fun onHealthConnectPromptHandled(promptId: Long) {
+        healthConnectPromptState.update { current -> current?.takeUnless { it.id == promptId } }
+    }
+
+    /** Settings came back to the front, perhaps from Health Connect, where permissions may have changed. */
+    fun onResume() {
+        refreshHealthConnect()
+    }
+
     fun onRetrySave() {
         var retriesToLaunch: List<FailedPreferenceWrite> = emptyList()
         writeTrackerState.update { current ->
@@ -187,6 +249,23 @@ class SettingsViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private fun refreshHealthConnect() {
+        viewModelScope.launch {
+            val availability = healthConnectGateway.availability()
+            val canWrite = availability == HealthConnectAvailability.AVAILABLE && canWriteSessions()
+            healthConnectState.update {
+                it.copy(isLoaded = true, availability = availability, canWriteSessions = canWrite)
+            }
+        }
+    }
+
+    private suspend fun canWriteSessions(): Boolean =
+        healthConnectGateway.grantedWriteTypes().getOrNull()?.contains(HealthConnectDataType.EXERCISE) == true
+
+    private fun prompt(kind: HealthConnectPrompt.Kind) {
+        healthConnectPromptState.value = HealthConnectPrompt(id = errorIdGenerator.incrementAndGet(), kind = kind)
     }
 
     private fun persistPreference(preference: SettingsPreference, persist: suspend () -> Unit) {

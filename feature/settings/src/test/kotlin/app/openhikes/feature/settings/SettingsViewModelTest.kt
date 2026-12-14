@@ -10,8 +10,11 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
+import app.openhikes.core.model.HealthConnectAvailability
+import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -20,6 +23,8 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -470,7 +475,8 @@ class SettingsViewModelTest {
         offlineCountryRepository = FakeOfflineCountryRepository(),
         hikeRepository = FakeHikeRepository(),
         libraryBackupRepository = FakeLibraryBackupRepository(),
-        appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
+        appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
+        healthConnectGateway = FakeHealthConnectGateway()
     )
 
     @Test
@@ -483,7 +489,8 @@ class SettingsViewModelTest {
                 listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
             ),
             libraryBackupRepository = backup,
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
+            healthConnectGateway = FakeHealthConnectGateway()
         )
 
         assertThat(viewModel.backupFileName()).isEqualTo("OpenHikes Library 2026-12-14.zip")
@@ -519,5 +526,116 @@ class SettingsViewModelTest {
             val state = awaitItem()
             if (predicate(state)) return state
         }
+    }
+
+    @Test
+    fun healthConnectIsOffByDefaultAndAsksForNothingUntilTheHikerTurnsItOn() = runTest {
+        val gateway = FakeHealthConnectGateway()
+        val repository = FakeUserSettingsRepository()
+        val viewModel = observedViewModel(repository, gateway)
+
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
+        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
+        assertThat(gateway.permissionRequestCount).isEqualTo(0)
+
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+
+        val prompt = viewModel.uiState.value.healthConnectPrompt!!
+        assertThat(prompt.kind).isEqualTo(HealthConnectPrompt.Kind.REQUEST_PERMISSION)
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
+
+        viewModel.onHealthConnectPromptHandled(prompt.id)
+        viewModel.onHealthConnectPermissionResult(true)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isTrue()
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
+    }
+
+    @Test
+    fun aRefusedHealthConnectPermissionLeavesTheSwitchOffAndSaysWhy() = runTest {
+        val repository = FakeUserSettingsRepository()
+        val viewModel = observedViewModel(repository, FakeHealthConnectGateway())
+
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+        viewModel.onHealthConnectPermissionResult(false)
+        advanceUntilIdle()
+
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
+        assertThat(viewModel.uiState.value.healthConnect.wasDenied).isTrue()
+    }
+
+    @Test
+    fun aHealthConnectPermissionAlreadyGrantedTurnsTheSwitchOnWithoutAsking() = runTest {
+        val gateway = FakeHealthConnectGateway().apply { grantedTypes = setOf(HealthConnectDataType.EXERCISE) }
+        val repository = FakeUserSettingsRepository()
+        val viewModel = observedViewModel(repository, gateway)
+
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isTrue()
+
+        viewModel.onSavesHikesToHealthConnectChange(false)
+        advanceUntilIdle()
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
+    }
+
+    @Test
+    fun healthConnectMissingOrOutdatedIsSaidRatherThanAskedFor() = runTest {
+        val gateway = FakeHealthConnectGateway().apply { currentAvailability = HealthConnectAvailability.UNAVAILABLE }
+        val repository = FakeUserSettingsRepository()
+        val viewModel = observedViewModel(repository, gateway)
+
+        assertThat(viewModel.uiState.value.healthConnect.availability).isEqualTo(HealthConnectAvailability.UNAVAILABLE)
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.healthConnectPrompt).isNull()
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
+
+        gateway.currentAvailability = HealthConnectAvailability.NEEDS_UPDATE
+        viewModel.onSavesHikesToHealthConnectChange(true)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.healthConnectPrompt?.kind)
+            .isEqualTo(HealthConnectPrompt.Kind.UPDATE_PROVIDER)
+        assertThat(repository.currentSettings.savesHikesToHealthConnect).isFalse()
+    }
+
+    @Test
+    fun aPermissionRemovedInHealthConnectReadsAsOffWhenSettingsComesBack() = runTest {
+        val gateway = FakeHealthConnectGateway().apply { grantedTypes = HealthConnectDataType.entries.toSet() }
+        val repository = FakeUserSettingsRepository(UserSettings(savesHikesToHealthConnect = true))
+        val viewModel = observedViewModel(repository, gateway)
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isTrue()
+
+        gateway.grantedTypes = emptySet()
+        viewModel.onResume()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.savesHikesToHealthConnect).isFalse()
+        assertThat(viewModel.uiState.value.healthConnect.canWriteSessions).isFalse()
+    }
+
+    private fun TestScope.observedViewModel(
+        repository: FakeUserSettingsRepository,
+        gateway: FakeHealthConnectGateway
+    ): SettingsViewModel {
+        val viewModel = SettingsViewModel(
+            userSettingsRepository = repository,
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            hikeRepository = FakeHikeRepository(),
+            libraryBackupRepository = FakeLibraryBackupRepository(),
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
+            healthConnectGateway = gateway
+        )
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        return viewModel
     }
 }

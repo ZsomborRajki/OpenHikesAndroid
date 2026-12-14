@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.location.HikeReminderController
 import app.openhikes.core.location.RecordingController
@@ -74,6 +75,8 @@ class MainActivity : ComponentActivity() {
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
 
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
+    @Inject
+    lateinit var hikeHealthExport: HikeHealthExport
 
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
@@ -124,6 +127,7 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         trailWalkController.onAppForegrounded()
         hikeReminderController.onAppForegrounded()
+        hikeHealthExport.onAppForegrounded()
         lifecycleScope.launch {
             vectorTileArchivesManager.refresh()
         }

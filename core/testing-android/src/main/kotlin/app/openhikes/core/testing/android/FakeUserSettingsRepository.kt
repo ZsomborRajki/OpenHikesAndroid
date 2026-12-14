@@ -79,6 +79,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(savePhotosToLibrary = enabled) }
     }
 
+    override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(savesHikesToHealthConnect = enabled) }
+    }
+
     override suspend fun setMapStyleId(styleId: String) {
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(mapStyleId = styleId) }

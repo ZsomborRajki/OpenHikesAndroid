@@ -128,6 +128,26 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
     through `LibraryArchiveSanitizer`, which applies GPX import's text, point,
     and coordinate bounds.
 
+## Health Connect (`:core:data`)
+
+*Save Hikes to Health Connect* writes each hike recorded on this device as one
+hiking session (route, distance, elevation gain, pause segments), off by
+default and write-only. Every rule sits above the `HealthConnectGateway` seam
+(`PlatformHealthConnectGateway` over `androidx.health.connect:connect-client`,
+bound alone in `HealthConnectModule` so test graphs swap in
+`FakeHealthConnectGateway`):
+
+- `HealthConnectAwareHikeRepository` files each finished recording (switch on),
+  route edit, revert, and deletion with `HealthConnectHikeExport` before the
+  change commits, so a process ended in between still leaves it owed.
+- Filings live in the device-local `health_connect_export` table and outlive
+  their hike so a deletion can still remove the session. Every record carries a
+  client record ID derived from the hike's ID and a version per filing, so a
+  retry or an edit replaces the session instead of adding a second one.
+- Owed writes and removals are retried from `MainActivity.onStart`; a refusal
+  owes nothing more. The rationale `activity-alias` Health Connect requires
+  opens the privacy policy, which lists exactly what a session carries.
+
 ---
 
 ## Shared domain & server formats (aligned with iOS OpenHikes)

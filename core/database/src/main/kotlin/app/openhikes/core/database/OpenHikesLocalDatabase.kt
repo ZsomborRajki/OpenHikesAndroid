@@ -2,9 +2,11 @@ package app.openhikes.core.database
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import app.openhikes.core.database.dao.HealthConnectExportDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.TrailDraftDao
 import app.openhikes.core.database.dao.TrailStopRecentDao
+import app.openhikes.core.database.entity.HealthConnectExportEntity
 import app.openhikes.core.database.entity.HikeLocalStateEntity
 import app.openhikes.core.database.entity.TrailDraftEntity
 import app.openhikes.core.database.entity.TrailStopRecentEntity
@@ -17,9 +19,10 @@ import app.openhikes.core.database.entity.TrailStopRecentEntity
     entities = [
         HikeLocalStateEntity::class,
         TrailDraftEntity::class,
-        TrailStopRecentEntity::class
+        TrailStopRecentEntity::class,
+        HealthConnectExportEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class OpenHikesLocalDatabase : RoomDatabase() {
@@ -28,4 +31,6 @@ abstract class OpenHikesLocalDatabase : RoomDatabase() {
     abstract fun trailDraftDao(): TrailDraftDao
 
     abstract fun trailStopRecentDao(): TrailStopRecentDao
+
+    abstract fun healthConnectExportDao(): HealthConnectExportDao
 }

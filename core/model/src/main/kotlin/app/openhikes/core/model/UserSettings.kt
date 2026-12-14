@@ -19,6 +19,7 @@ data class UserSettings(
     val keepScreenAwake: Boolean = DEFAULT_KEEP_SCREEN_AWAKE,
     val autoSaveTilesEnabled: Boolean = DEFAULT_AUTO_SAVE_TILES_ENABLED,
     val savePhotosToLibrary: Boolean = DEFAULT_SAVE_PHOTOS_TO_LIBRARY,
+    val savesHikesToHealthConnect: Boolean = DEFAULT_SAVES_HIKES_TO_HEALTH_CONNECT,
     val mapStyleId: String = MapStyleId.OPENHIKES,
     val offlineCountriesExtraDetail: Boolean = DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL,
     val offlineCountriesElevationData: Boolean = DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA,
@@ -40,6 +41,12 @@ data class UserSettings(
         const val DEFAULT_KEEP_SCREEN_AWAKE = false
         const val DEFAULT_AUTO_SAVE_TILES_ENABLED = false
         const val DEFAULT_SAVE_PHOTOS_TO_LIBRARY = false
+
+        /**
+         * Off until the hiker turns it on: Health Connect is their most sensitive store, and
+         * recording a walk is no reason for OpenHikes to write into it.
+         */
+        const val DEFAULT_SAVES_HIKES_TO_HEALTH_CONNECT = false
         const val DEFAULT_OFFLINE_COUNTRIES_EXTRA_DETAIL = true
         const val DEFAULT_OFFLINE_COUNTRIES_ELEVATION_DATA = true
         const val DEFAULT_JUNCTION_WARNINGS_ENABLED = false

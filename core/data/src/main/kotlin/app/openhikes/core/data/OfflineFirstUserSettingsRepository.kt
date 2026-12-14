@@ -55,6 +55,10 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
         preferencesDataSource.setSavePhotosToLibrary(enabled)
     }
 
+    override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) = withContext(ioDispatcher) {
+        preferencesDataSource.setSavesHikesToHealthConnect(enabled)
+    }
+
     override suspend fun setMapStyleId(styleId: String) = withContext(ioDispatcher) {
         preferencesDataSource.setMapStyleId(styleId)
     }

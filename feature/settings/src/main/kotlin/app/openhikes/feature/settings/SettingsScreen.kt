@@ -1,5 +1,6 @@
 package app.openhikes.feature.settings
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,10 +47,12 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
+import app.openhikes.core.model.HealthConnectLinks
 import app.openhikes.core.model.LegalLinks
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherCredit
@@ -86,6 +90,28 @@ fun SettingsRoute(
     val restoreLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri -> viewModel.onRestoreSourcePicked(uri?.toString()) }
+    val healthConnectPermissions = rememberLauncherForActivityResult(
+        contract = viewModel.healthConnectPermissionContract,
+        onResult = viewModel::onHealthConnectPermissionResult
+    )
+    LifecycleResumeEffect(Unit) {
+        viewModel.onResume()
+        onPauseOrDispose {}
+    }
+    val healthConnectPrompt = uiState.healthConnectPrompt
+    LaunchedEffect(healthConnectPrompt) {
+        if (healthConnectPrompt == null) return@LaunchedEffect
+        when (healthConnectPrompt.kind) {
+            HealthConnectPrompt.Kind.REQUEST_PERMISSION -> try {
+                healthConnectPermissions.launch(Unit)
+            } catch (_: ActivityNotFoundException) {
+                viewModel.onHealthConnectPermissionResult(false)
+            }
+            HealthConnectPrompt.Kind.UPDATE_PROVIDER ->
+                runCatching { uriHandler.openUri(HealthConnectLinks.PROVIDER_UPDATE_URL) }
+        }
+        viewModel.onHealthConnectPromptHandled(healthConnectPrompt.id)
+    }
 
     SettingsScreen(
         uiState = uiState,
@@ -103,7 +129,8 @@ fun SettingsRoute(
         onBackUpLibrary = { backupLauncher.launch(viewModel.backupFileName()) },
         onRestoreLibrary = { restoreLauncher.launch(LIBRARY_BACKUP_PICKER_TYPES) },
         onDismissLibraryBackupOutcome = viewModel::onDismissLibraryBackupOutcome,
-        modifier = modifier
+        modifier = modifier,
+        onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange
     )
 }
 
@@ -137,7 +164,8 @@ fun SettingsScreen(
     onDismissSaveError: () -> Unit = {},
     onBackUpLibrary: () -> Unit = {},
     onRestoreLibrary: () -> Unit = {},
-    onDismissLibraryBackupOutcome: () -> Unit = {}
+    onDismissLibraryBackupOutcome: () -> Unit = {},
+    onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         SettingsTopBar(onClose = onClose)
@@ -158,6 +186,7 @@ fun SettingsScreen(
             onLiveUpdatesChange = onLiveUpdatesChange,
             onKeepScreenAwakeChange = onKeepScreenAwakeChange,
             onSavePhotosToLibraryChange = onSavePhotosToLibraryChange,
+            onSavesHikesToHealthConnectChange = onSavesHikesToHealthConnectChange,
             onOpenOfflineMaps = onOpenOfflineMaps,
             onOpenUrl = onOpenUrl,
             onBackUpLibrary = onBackUpLibrary,
@@ -177,6 +206,7 @@ private fun SettingsPreferenceList(
     onLiveUpdatesChange: (Boolean) -> Unit,
     onKeepScreenAwakeChange: (Boolean) -> Unit,
     onSavePhotosToLibraryChange: (Boolean) -> Unit,
+    onSavesHikesToHealthConnectChange: (Boolean) -> Unit,
     onOpenOfflineMaps: () -> Unit,
     onOpenUrl: (String) -> Unit,
     onBackUpLibrary: () -> Unit,
@@ -208,6 +238,12 @@ private fun SettingsPreferenceList(
                 onHikeRemindersChange = onHikeRemindersChange,
                 onLiveUpdatesChange = onLiveUpdatesChange,
                 onKeepScreenAwakeChange = onKeepScreenAwakeChange
+            )
+        }
+        item(key = "health") {
+            SettingsHealthSection(
+                uiState = uiState,
+                onSavesHikesToHealthConnectChange = onSavesHikesToHealthConnectChange
             )
         }
         item(key = "offline_photos") {
@@ -518,12 +554,13 @@ internal fun SettingsSection(title: String, footer: String? = null, content: @Co
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     summary: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    testTag: String
+    testTag: String,
+    enabled: Boolean = true
 ) {
     Row(
         modifier = Modifier
@@ -531,6 +568,7 @@ private fun SettingsSwitchRow(
             .defaultMinSize(minHeight = RowMinHeight)
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
             )
@@ -553,7 +591,8 @@ private fun SettingsSwitchRow(
         Spacer(modifier = Modifier.width(RowHorizontalPadding))
         Switch(
             checked = checked,
-            onCheckedChange = null
+            onCheckedChange = null,
+            enabled = enabled
         )
     }
 }

@@ -82,6 +82,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setSavesHikesToHealthConnect(enabled: Boolean) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { savesHikesToHealthConnect = enabled }
+        }
+    }
+
     suspend fun setMapStyleId(styleId: String) {
         userPreferences.updateData { prefs ->
             prefs.copy { mapStyleId = styleId }
@@ -182,6 +188,7 @@ private fun UserPreferences.toUserSettings(): UserSettings {
         keepScreenAwake = keepScreenAwake,
         autoSaveTilesEnabled = autoSaveTilesEnabled,
         savePhotosToLibrary = savePhotosToLibrary,
+        savesHikesToHealthConnect = savesHikesToHealthConnect,
         mapStyleId = mapStyleId.ifBlank { MapStyleId.OPENHIKES },
         offlineCountriesExtraDetail = if (hasOfflineCountriesExtraDetail()) {
             offlineCountriesExtraDetail

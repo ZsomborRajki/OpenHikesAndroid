@@ -300,6 +300,12 @@ contracts across every slice:
   to typed titles and GPX track names, including filename fallbacks.
 - **Recording outranks trail following** on notifications, Live Updates, and
   widgets.
+- **Health Connect is opt-in and write-only:** nothing is written until the
+  hiker turns *Save Hikes to Health Connect* on, permission is asked for only
+  then, and the manifest declares write permissions alone. Only hikes recorded
+  on this device are written, keyed by hike ID so a retry or route edit
+  replaces the session and a deletion removes it; the privacy policy lists
+  exactly what a session carries.
 - **Map isolation & attribution:** Keep all `org.maplibre.*` usage inside
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider

@@ -30,6 +30,9 @@ import app.openhikes.core.data.FileWidgetSnapshotStore
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.GpxFileSink
 import app.openhikes.core.data.GpxFileSource
+import app.openhikes.core.data.HealthConnectAwareHikeRepository
+import app.openhikes.core.data.HealthConnectHikeExport
+import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
@@ -99,7 +102,11 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    internal abstract fun bindHikeRepository(impl: OfflineFirstHikeRepository): HikeRepository
+    internal abstract fun bindHikeRepository(impl: HealthConnectAwareHikeRepository): HikeRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindHikeHealthExport(impl: HealthConnectHikeExport): HikeHealthExport
 
     @Binds
     @Singleton

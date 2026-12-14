@@ -1,6 +1,7 @@
 package app.openhikes.feature.settings
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
 
@@ -13,7 +14,8 @@ enum class SettingsPreference {
     HIKE_REMINDERS,
     LIVE_UPDATES,
     KEEP_SCREEN_AWAKE,
-    SAVE_PHOTOS_TO_LIBRARY
+    SAVE_PHOTOS_TO_LIBRARY,
+    SAVES_HIKES_TO_HEALTH_CONNECT
 }
 
 /**
@@ -22,6 +24,33 @@ enum class SettingsPreference {
  */
 @Immutable
 data class SettingsSaveError(val id: Long, val failedPreferences: Set<SettingsPreference> = emptySet())
+
+/**
+ * What Health Connect allows right now, read when Settings opens and each time it comes back to
+ * the front, since the hiker can change it in Health Connect at any time.
+ */
+@Immutable
+data class HealthConnectSetting(
+    val isLoaded: Boolean = false,
+    val availability: HealthConnectAvailability = HealthConnectAvailability.AVAILABLE,
+    val canWriteSessions: Boolean = false,
+    val wasDenied: Boolean = false
+)
+
+/**
+ * A step the route takes outside the app for *Save Hikes to Health Connect*, consumed once by
+ * [SettingsRoute] and reported back through `SettingsViewModel.onHealthConnectPromptHandled`.
+ */
+@Immutable
+data class HealthConnectPrompt(val id: Long, val kind: Kind) {
+    enum class Kind {
+        /** Health Connect's own screen asking for OpenHikes's write permissions. */
+        REQUEST_PERMISSION,
+
+        /** The store page that updates an outdated Health Connect. */
+        UPDATE_PROVIDER
+    }
+}
 
 /**
  * Immutable UI state rendered by [SettingsScreen].
@@ -35,5 +64,16 @@ data class SettingsUiState(
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
-    val hasHikes: Boolean = false
-)
+    val hasHikes: Boolean = false,
+    val healthConnect: HealthConnectSetting = HealthConnectSetting(),
+    val healthConnectPrompt: HealthConnectPrompt? = null
+) {
+    /**
+     * The switch reads as on only while hikes would actually be saved: the hiker turned it on and
+     * Health Connect still lets OpenHikes write sessions.
+     */
+    val savesHikesToHealthConnect: Boolean
+        get() = settings.savesHikesToHealthConnect &&
+            healthConnect.availability == HealthConnectAvailability.AVAILABLE &&
+            healthConnect.canWriteSessions
+}

@@ -473,6 +473,9 @@ class OfflineCountryMutationSafetyTest {
         override suspend fun setSavePhotosToLibrary(enabled: Boolean) =
             state.update { it.copy(savePhotosToLibrary = enabled) }
 
+        override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) =
+            state.update { it.copy(savesHikesToHealthConnect = enabled) }
+
         override suspend fun setMapStyleId(styleId: String) = state.update { it.copy(mapStyleId = styleId) }
         override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) =
             state.update { it.copy(offlineCountriesExtraDetail = enabled) }

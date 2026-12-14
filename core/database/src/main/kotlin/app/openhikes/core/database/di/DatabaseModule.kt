@@ -5,6 +5,7 @@ import androidx.room.Room
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.dao.HealthConnectExportDao
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikePhotoDao
@@ -78,6 +79,10 @@ object DatabaseModule {
 
     @Provides
     fun provideTrailDraftDao(database: OpenHikesLocalDatabase): TrailDraftDao = database.trailDraftDao()
+
+    @Provides
+    fun provideHealthConnectExportDao(database: OpenHikesLocalDatabase): HealthConnectExportDao =
+        database.healthConnectExportDao()
 
     @Provides
     fun provideTrailStopRecentDao(database: OpenHikesLocalDatabase): TrailStopRecentDao = database.trailStopRecentDao()

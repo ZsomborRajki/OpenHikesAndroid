@@ -87,6 +87,22 @@ When you use Community browsing or inspect OpenStreetMap places that link to Wik
 
 Links in Settings, map attributions, weather alerts, and trail or place details (such as OpenStreetMap, Wikipedia, Wikimedia Commons, Open-Meteo, Copernicus DEM, or route websites) open in your device’s browser only when you tap them. Sharing a hike, route, place, or photo uses Android’s share sheet and sends only the item you choose to the app you select.
 
-## 9. Contact
+## 9. Health Connect (Optional)
+
+*Save Hikes to Health Connect* in Settings is off until you turn it on. OpenHikes asks Health Connect for permission only when you turn it on, and it asks to **write** data only: it never reads your health or fitness data.
+
+While it is on, each hike you record on this device is saved to Health Connect as one hiking exercise session containing:
+
+- when the hike started and ended, and the stretches it was paused;
+- its route: the timestamped GPS points of the line, with their altitude;
+- its distance;
+- its elevation gain, when the hike has one;
+- that it was actively recorded on a phone, and an identifier derived from the hike’s own identifier, so OpenHikes can replace or delete the session later without reading it.
+
+The hike’s title, notes, places, and photos are not written. Hikes you import, draw, or save from the community are never written. If you edit the route of a hike saved there, OpenHikes replaces its session with the edited one (an edit made while the switch is off is written once you turn it back on). If you delete the hike, OpenHikes deletes its session from Health Connect, even if the switch is off by then. Turning the switch off writes nothing more and leaves sessions already saved in Health Connect, where you can review or delete them and revoke OpenHikes’s access at any time.
+
+Health Connect stores this data on your device under its own privacy controls. OpenHikes sends nothing to the developer or any server to do this. To know which hikes it still owes Health Connect, OpenHikes keeps a small record on this device, excluded from backups and device transfers.
+
+## 10. Contact
 
 Questions or privacy reports can be submitted via the [OpenHikesAndroid GitHub repository](https://github.com/ZsomborRajki/OpenHikesAndroid/issues).
