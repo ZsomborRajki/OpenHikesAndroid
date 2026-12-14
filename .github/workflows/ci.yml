@@ -164,7 +164,8 @@ jobs:
         # 16 KB-page image the low-memory killer then kills the app under test
         # mid-journey. The device setup task installs the emulator and system
         # image; the test task creates the AVD and its snapshot later, so wrap
-        # the emulator to boot every managed AVD with 4 GB.
+        # the emulator to boot every managed AVD with 4 GB and keep its output,
+        # which Gradle does not report when a boot fails.
         run: |
           read -r -a modules <<< "$TEST_MODULES"
           read -r -a flags <<< "$MANAGED_DEVICE_FLAGS"
@@ -172,17 +173,23 @@ jobs:
           emulator="${ANDROID_HOME:?}/emulator/emulator"
           mv "$emulator" "$emulator-without-ram-override"
           cat > "$emulator" <<'SH'
-          #!/bin/sh
+          #!/usr/bin/env bash
           real="$0-without-ram-override"
           for arg in "$@"; do
             case "$arg" in
-              @*|-avd) exec "$real" -memory 4096 "$@" ;;
+              @*|-avd)
+                log="__LOG_DIR__/emulator-$$.log"
+                mkdir -p "${log%/*}"
+                echo "emulator -memory 4096 $*" >> "$log"
+                exec > >(tee -a "$log") 2> >(tee -a "$log" >&2)
+                exec "$real" -memory 4096 "$@"
+                ;;
             esac
           done
           exec "$real" "$@"
           SH
+          sed -i "s|__LOG_DIR__|$GITHUB_WORKSPACE/build/emulator-logs|" "$emulator"
           chmod +x "$emulator"
-          "$emulator" -version | head -n 1
 
       - name: Build the app and test APKs
         # Build before any emulator boots, then stop the Gradle and Kotlin
@@ -282,4 +289,5 @@ jobs:
           path: |
             **/build/reports/androidTests/managedDevice/**
             **/build/outputs/androidTest-results/managedDevice/**
+            build/emulator-logs/**
           if-no-files-found: warn

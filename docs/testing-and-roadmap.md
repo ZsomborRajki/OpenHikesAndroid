@@ -39,7 +39,10 @@ OpenHikes’s `OpenHikesUITests`:
      fold/split-screen resizes, document picker intents, and automated
      Accessibility Test Framework checks (`composeTestRule.enableAccessibilityChecks()`).
    - Executed reproducibly on **Gradle Managed Devices** (Pixel Phone + Pixel
-     Tablet/Foldable virtual devices defined in `build-logic`).
+     Tablet/Foldable virtual devices defined in `build-logic`), with each test
+     in its own process and cleared app data through the AndroidX Test
+     Orchestrator, so memory never carries over and one crash cannot abort
+     the journeys after it.
    - **In CI:** the `instrumented` job in `.github/workflows/ci.yml` runs
      `pixelPhoneApi36DebugAndroidTest` and `pixelTabletApi36DebugAndroidTest`
      on separate KVM-enabled `ubuntu-latest` runners for every pull request and
