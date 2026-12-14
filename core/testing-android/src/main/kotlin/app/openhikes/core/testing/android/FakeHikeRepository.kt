@@ -983,7 +983,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         placeId: String,
         name: String,
         symbol: TrailPlaceSymbol?,
-        note: String
+        note: String,
+        coordinate: GeoCoordinate?
     ): Result<Boolean> {
         val failure = nextPlaceSaveFailure?.also { nextPlaceSaveFailure = null }
         val existing = if (failure == null) {
@@ -1003,7 +1004,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                             hike.copy(
                                 places = hike.places.map { place ->
                                     if (place.id == placeId) {
-                                        place.copy(name = boundedName, symbol = symbol?.rawValue, note = boundedNote)
+                                        place.copy(
+                                            coordinate = coordinate ?: place.coordinate,
+                                            elevationMeters = place.elevationMeters.takeIf { coordinate == null },
+                                            name = boundedName,
+                                            symbol = symbol?.rawValue,
+                                            note = boundedNote
+                                        )
                                     } else {
                                         place
                                     }

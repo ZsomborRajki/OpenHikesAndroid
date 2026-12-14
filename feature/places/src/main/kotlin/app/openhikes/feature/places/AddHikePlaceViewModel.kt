@@ -93,7 +93,13 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         initialLongitude = initialLongitude
     )
     private val placeId = UUID.randomUUID().toString()
-    private var createdPlace: TrailPoint? = null
+
+    /**
+     * What the hike holds for this place once an *Add* has put it there. A photo that then fails
+     * leaves this form up and editable, so the next *Add* writes whatever changed since onto this
+     * place rather than finishing with these older details.
+     */
+    private var savedPlace: TrailPoint? = null
 
     private val uiStateFlow = MutableStateFlow(AddHikePlaceUiState(coordinate = initialCoordinate))
     val uiState: StateFlow<AddHikePlaceUiState> = uiStateFlow.asStateFlow()
@@ -202,23 +208,11 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     fun onConfirmAdd(currentKindLabel: String) {
         val current = uiStateFlow.value
         if (!current.canConfirmAdd) return
-        val existingCreated = createdPlace
-        val targetPlace = existingCreated ?: buildDraftPlace(current, currentKindLabel)
+        val targetPlace = buildDraftPlace(current, currentKindLabel)
         val stagedSnapshot = current.stagedPhotos
         uiStateFlow.update { it.copy(isSaving = true, showSaveRefusal = false, photoAttachFailureCount = 0) }
         viewModelScope.launch {
-            val placePersisted = if (existingCreated != null) {
-                true
-            } else {
-                val addResult = hikeRepository.addPlace(hikeId, targetPlace)
-                if (addResult.isSuccess) {
-                    createdPlace = targetPlace
-                    true
-                } else {
-                    false
-                }
-            }
-            if (!placePersisted) {
+            if (!persistPlace(targetPlace)) {
                 uiStateFlow.update { it.copy(isSaving = false, showSaveRefusal = true) }
                 return@launch
             }
@@ -244,8 +238,31 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * Adds [draft] to the hike the first time. Afterwards it writes the form over the saved place
+     * only when the form has changed, so retrying the photos alone needs no place write.
+     */
+    private suspend fun persistPlace(draft: TrailPoint): Boolean {
+        val saved = savedPlace
+        if (saved == draft) return true
+        val result = if (saved == null) {
+            hikeRepository.addPlace(hikeId, draft)
+        } else {
+            hikeRepository.editPlace(
+                hikeId = hikeId,
+                placeId = saved.id,
+                name = draft.name,
+                symbol = draft.symbolKind,
+                note = draft.note,
+                coordinate = draft.coordinate.takeIf { it != saved.coordinate }
+            )
+        }
+        if (result.isSuccess) savedPlace = draft
+        return result.isSuccess
+    }
+
     fun onContinueWithoutFailedPhotos() {
-        val savedId = createdPlace?.id ?: return
+        val savedId = savedPlace?.id ?: return
         uiStateFlow.update {
             it.copy(
                 stagedPhotos = emptyList(),

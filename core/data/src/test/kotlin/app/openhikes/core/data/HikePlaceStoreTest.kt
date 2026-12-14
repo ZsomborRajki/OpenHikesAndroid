@@ -128,6 +128,38 @@ class HikePlaceStoreTest {
             .containsExactly("Thumsee Spring", "Thumsee Kopf")
     }
 
+    @Test
+    fun editingOwnPlaceWithCoordinateMovesItAndDropsHeightOfOldSpot() = runTest {
+        val repo = createRepository(UnconfinedTestDispatcher(testScheduler))
+        val hikeId = importFixtureHike(repo)
+        val bench = TrailPoint(
+            id = "bench-1",
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.7190, 12.8310),
+            elevationMeters = 540.0,
+            name = "Bench",
+            symbol = TrailPlaceSymbol.VIEWPOINT.rawValue
+        )
+        assertThat(repo.addPlace(hikeId, bench).getOrThrow()).isTrue()
+
+        assertThat(repo.editPlace(hikeId, bench.id, "Lake Bench", TrailPlaceSymbol.VIEWPOINT, "").getOrThrow())
+            .isTrue()
+        val renamed = repo.observeHike(hikeId).first()!!.places.single { it.id == bench.id }
+        assertThat(renamed.coordinate).isEqualTo(bench.coordinate)
+        assertThat(renamed.elevationMeters).isEqualTo(540.0)
+
+        val moved = GeoCoordinate(47.7201, 12.8322)
+        assertThat(
+            repo.editPlace(hikeId, bench.id, "Upper Bench", TrailPlaceSymbol.SHELTER, "Roofed", moved).getOrThrow()
+        ).isTrue()
+        val relocated = repo.observeHike(hikeId).first()!!.places.single { it.id == bench.id }
+        assertThat(relocated.name).isEqualTo("Upper Bench")
+        assertThat(relocated.symbolKind).isEqualTo(TrailPlaceSymbol.SHELTER)
+        assertThat(relocated.note).isEqualTo("Roofed")
+        assertThat(relocated.coordinate).isEqualTo(moved)
+        assertThat(relocated.elevationMeters).isNull()
+    }
+
     private suspend fun importFixtureHike(repo: OfflineFirstHikeRepository): HikeId {
         val imported = repo.importGpxBytes(
             bytes = TestFixtures.thumseeLoopPlacesGpxBytes(),

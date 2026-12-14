@@ -580,8 +580,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         placeId: String,
         name: String,
         symbol: TrailPlaceSymbol?,
-        note: String
-    ): Result<Boolean> = hikePlaceStore.editPlace(hikeId, placeId, name, symbol, note)
+        note: String,
+        coordinate: GeoCoordinate?
+    ): Result<Boolean> = hikePlaceStore.editPlace(hikeId, placeId, name, symbol, note, coordinate)
 
     override suspend fun removePlace(hikeId: HikeId, placeId: String): Result<Unit> =
         hikePlaceStore.removePlace(hikeId, placeId)

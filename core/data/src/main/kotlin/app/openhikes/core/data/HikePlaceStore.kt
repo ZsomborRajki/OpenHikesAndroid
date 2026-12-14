@@ -8,6 +8,7 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.TrailPointDao
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceHolding
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -68,7 +69,8 @@ internal class HikePlaceStore(
         placeId: String,
         name: String,
         symbol: TrailPlaceSymbol?,
-        note: String
+        note: String,
+        coordinate: GeoCoordinate?
     ): Result<Boolean> = withContext(ioDispatcher) {
         if (shouldFailFirstSave()) {
             return@withContext Result.failure(IOException("Simulated place edit failure"))
@@ -78,12 +80,20 @@ internal class HikePlaceStore(
         if (domain == null || !domain.isHikersOwn) {
             return@withContext Result.success(false)
         }
-        val updated = trailPointDao.updateDetails(
-            id = placeId,
-            name = BoundedText.boundedOrEmpty(name, TextBound.TITLE),
-            symbol = symbol?.rawValue,
-            note = BoundedText.boundedOrEmpty(note, TextBound.NOTES)
-        )
+        val boundedName = BoundedText.boundedOrEmpty(name, TextBound.TITLE)
+        val boundedNote = BoundedText.boundedOrEmpty(note, TextBound.NOTES)
+        val updated = if (coordinate == null) {
+            trailPointDao.updateDetails(id = placeId, name = boundedName, symbol = symbol?.rawValue, note = boundedNote)
+        } else {
+            trailPointDao.updateDetailsAndPlacement(
+                id = placeId,
+                name = boundedName,
+                symbol = symbol?.rawValue,
+                note = boundedNote,
+                latitude = coordinate.latitude,
+                longitude = coordinate.longitude
+            )
+        }
         Result.success(updated > 0)
     }
 

@@ -30,6 +30,20 @@ interface TrailPointDao {
     @Query("UPDATE trail_points SET name = :name, symbol = :symbol, note = :note WHERE id = :id")
     suspend fun updateDetails(id: String, name: String, symbol: String?, note: String): Int
 
+    /** Also moves the place; a height measured at its old spot no longer applies there. */
+    @Query(
+        "UPDATE trail_points SET name = :name, symbol = :symbol, note = :note, " +
+            "latitude = :latitude, longitude = :longitude, elevation_meters = NULL WHERE id = :id"
+    )
+    suspend fun updateDetailsAndPlacement(
+        id: String,
+        name: String,
+        symbol: String?,
+        note: String,
+        latitude: Double,
+        longitude: Double
+    ): Int
+
     @Query("DELETE FROM trail_points WHERE id = :id AND hike_id = :hikeId")
     suspend fun deleteById(hikeId: String, id: String): Int
 }

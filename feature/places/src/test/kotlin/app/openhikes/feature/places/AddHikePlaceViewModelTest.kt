@@ -205,6 +205,125 @@ class AddHikePlaceViewModelTest {
     }
 
     @Test
+    fun addingAgainAfterPartialPhotoFailureSavesEditsMadeSinceThePlaceWasSaved() = runTest {
+        val hikeId = HikeId("h-edit-after-partial")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val moved = GeoCoordinate(47.7231, 12.8274)
+        val repo = FakeHikeRepository(
+            listOf(
+                Hike(
+                    id = hikeId,
+                    title = "Summit Loop",
+                    distanceMeters = 1_000.0,
+                    dateEpochMillis = 10_000L,
+                    route = listOf(RouteCoordinate(47.7184, 12.8317), RouteCoordinate(47.7220, 12.8290))
+                )
+            )
+        )
+        val overlayState = TrailPlacesOverlayState()
+        val viewModel = AddHikePlaceViewModel(
+            rawHikeId = hikeId.value,
+            initialLatitude = initial.latitude,
+            initialLongitude = initial.longitude,
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
+            trailPlacesOverlayState = overlayState,
+            photoCaptureController = PhotoCaptureController()
+        )
+        advanceUntilIdle()
+
+        viewModel.onNameChange("Summit Bench")
+        viewModel.onStageCameraPhoto(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()), 12_000L)
+        repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.photoAttachFailureCount).isEqualTo(1)
+        val placeId = repo.observeHike(hikeId).first()!!.places.single().id
+
+        // Dismissing the alert leaves the form up, and the hiker keeps editing it before adding again.
+        viewModel.onDismissPhotoAttachError()
+        viewModel.onNameChange("North Summit Bench")
+        viewModel.onSymbolChange(TrailPlaceSymbol.WATER, previousKindLabel = "Viewpoint", nextKindLabel = "Water")
+        viewModel.onNoteChange("Spring just below")
+        requireNotNull(overlayState.claims.value.values.single().handler).onPlacementCoordinateChanged(moved)
+        viewModel.onConfirmAdd(currentKindLabel = "Water")
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.addedPlaceId).isEqualTo(placeId)
+        val saved = repo.observeHike(hikeId).first()!!
+        val place = saved.places.single()
+        assertThat(place.name).isEqualTo("North Summit Bench")
+        assertThat(place.symbolKind).isEqualTo(TrailPlaceSymbol.WATER)
+        assertThat(place.note).isEqualTo("Spring just below")
+        assertThat(place.coordinate).isEqualTo(moved)
+        val photo = saved.photos.single()
+        assertThat(photo.placeId).isEqualTo(placeId)
+        assertThat(photo.coordinate).isEqualTo(moved)
+    }
+
+    @Test
+    fun refusedEditAfterPartialPhotoFailureKeepsFormAndPhotosForAnotherTry() = runTest {
+        val hikeId = HikeId("h-edit-refused")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val repo = FakeHikeRepository(
+            listOf(
+                Hike(
+                    id = hikeId,
+                    title = "Ridge Loop",
+                    distanceMeters = 1_000.0,
+                    dateEpochMillis = 10_000L,
+                    route = listOf(RouteCoordinate(47.7184, 12.8317), RouteCoordinate(47.7220, 12.8290))
+                )
+            )
+        )
+        val viewModel = AddHikePlaceViewModel(
+            rawHikeId = hikeId.value,
+            initialLatitude = initial.latitude,
+            initialLongitude = initial.longitude,
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            photoCaptureController = PhotoCaptureController()
+        )
+        advanceUntilIdle()
+
+        viewModel.onNameChange("Ridge Bench")
+        viewModel.onStageLibraryPhotos(listOf(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())))
+        repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+        viewModel.onDismissPhotoAttachError()
+
+        // The renamed place cannot be written, so no photo is filed under the stale details.
+        viewModel.onNameChange("Upper Ridge Bench")
+        repo.nextPlaceSaveFailure = IOException("Disk temporarily full")
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+
+        val refused = viewModel.uiState.value
+        assertThat(refused.showSaveRefusal).isTrue()
+        assertThat(refused.addedPlaceId).isNull()
+        assertThat(refused.name).isEqualTo("Upper Ridge Bench")
+        assertThat(refused.stagedPhotos).hasSize(1)
+        val afterRefusal = repo.observeHike(hikeId).first()!!
+        assertThat(afterRefusal.places.single().name).isEqualTo("Ridge Bench")
+        assertThat(afterRefusal.photos).isEmpty()
+
+        viewModel.onDismissSaveRefusal()
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+
+        val saved = repo.observeHike(hikeId).first()!!
+        assertThat(viewModel.uiState.value.addedPlaceId).isEqualTo(saved.places.single().id)
+        assertThat(saved.places.single().name).isEqualTo("Upper Ridge Bench")
+        assertThat(saved.photos.single().placeId).isEqualTo(saved.places.single().id)
+    }
+
+    @Test
     fun continueWithoutFailedPhotosNavigatesAndKeepsSavedPlace() = runTest {
         val hikeId = HikeId("h-continue")
         val initial = GeoCoordinate(47.7185, 12.8318)

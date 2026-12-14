@@ -171,12 +171,18 @@ interface HikeRepository {
 
     suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean>
 
+    /**
+     * Renames, re-kinds and re-describes one of the hiker's own places, and moves it to
+     * [coordinate] when one is given, clearing a height measured at its old spot. Answers `false`,
+     * with nothing written, for a place that is missing or not the hiker's to edit.
+     */
     suspend fun editPlace(
         hikeId: HikeId,
         placeId: String,
         name: String,
         symbol: TrailPlaceSymbol?,
-        note: String
+        note: String,
+        coordinate: GeoCoordinate? = null
     ): Result<Boolean>
 
     suspend fun removePlace(hikeId: HikeId, placeId: String): Result<Unit>

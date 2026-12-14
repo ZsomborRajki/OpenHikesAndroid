@@ -763,7 +763,8 @@ class DefaultTrailWalkControllerTest {
             placeId: String,
             name: String,
             symbol: app.openhikes.core.model.TrailPlaceSymbol?,
-            note: String
+            note: String,
+            coordinate: app.openhikes.core.model.GeoCoordinate?
         ) = Result.success(true)
         override suspend fun removePlace(hikeId: HikeId, placeId: String) = Result.success(Unit)
         override suspend fun saveCustomHikeOrder(orderedIds: List<HikeId>): Result<Unit> = Result.success(Unit)
