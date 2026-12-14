@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.assertValueEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -308,6 +309,78 @@ class OfflineMapsScreenTest {
             installed = repoState.installed,
             downloads = repoState.downloads
         )
+    }
+
+    @Test
+    fun pausedDownloadRowExplainsTheWaitAndOffersCancelInsteadOfTryAgain() {
+        val france = seededCountries.first { it.id == "FR" }
+        val basemap = france.files.first { it.role == OfflineFileRole.BASEMAP }
+        val repoState = OfflineCountriesState(
+            isPrepared = true,
+            listPhase = OfflineListPhase.LOADED,
+            offered = seededCountries,
+            downloads = mapOf(
+                "FR" to OfflineCountryDownload(
+                    country = france,
+                    roles = listOf(OfflineFileRole.BASEMAP),
+                    phase = OfflineDownloadPhase.PAUSED_CONSERVING,
+                    writtenBytes = basemap.byteCount / 2
+                )
+            )
+        )
+        val directory = OfflineCountryDirectoryBuilder.build(
+            state = repoState,
+            sort = OfflineCountrySort.NAME,
+            locale = Locale.US
+        )
+        val uiState = OfflineMapsUiState(
+            isAvailable = true,
+            isPrepared = true,
+            listPhase = OfflineListPhase.LOADED,
+            unfinished = directory.unfinished,
+            downloaded = directory.downloaded,
+            sections = directory.sections,
+            installed = repoState.installed,
+            downloads = repoState.downloads
+        )
+        val clickedActions = mutableListOf<String>()
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                OfflineMapsScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSortChange = {},
+                    onToggleGroup = {},
+                    onSelectCountry = {},
+                    onSetIncludesDetail = {},
+                    onSetIncludesElevation = {},
+                    onUseOpenHikesMap = {},
+                    onDownload = {},
+                    onRetry = { clickedActions.add("retry:$it") },
+                    onRepair = {},
+                    onCancel = { clickedActions.add("cancel:$it") },
+                    onDelete = {},
+                    onExtend = {},
+                    onTrim = {},
+                    onRefresh = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("unfinished-FR")
+        composeRule.onNodeWithText("Paused until Battery Saver is off and the device is cool", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Turn off Battery Saver", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryCancel("FR")).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryAction("FR"))
+            .assertContentDescriptionEquals("Cancel Download")
+            .assertValueEquals("50%")
+            .performClick()
+
+        assertThat(clickedActions).containsExactly("cancel:FR")
     }
 
     @Test

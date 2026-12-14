@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.BackoffPolicy
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkerFactory
@@ -25,6 +26,14 @@ class OfflineCountryDownloadWorkerTest {
         assertThat(request.workSpec.constraints.requiredNetworkType).isEqualTo(NetworkType.UNMETERED)
         assertThat(request.workSpec.constraints.requiresBatteryNotLow()).isTrue()
         assertThat(request.workSpec.input.getString(OfflineCountryDownloadWorker.KEY_COUNTRY_ID)).isEqualTo("AT")
+    }
+
+    @Test
+    fun workRequestRetriesWithLinearBackoffSoAPausedDownloadResumesSoonAfterConservingEnds() {
+        val request = WorkManagerOfflineCountryDownloadScheduler.buildWorkRequest("AT")
+        assertThat(request.workSpec.backoffPolicy).isEqualTo(BackoffPolicy.LINEAR)
+        assertThat(request.workSpec.backoffDelayDuration)
+            .isEqualTo(WorkManagerOfflineCountryDownloadScheduler.RETRY_BACKOFF.toMillis())
     }
 
     @Test

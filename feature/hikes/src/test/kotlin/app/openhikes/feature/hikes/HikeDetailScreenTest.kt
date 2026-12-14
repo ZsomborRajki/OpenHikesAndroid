@@ -315,6 +315,67 @@ class HikeDetailScreenTest {
         composeRule.onNodeWithText("Download ${austria.fullName()} · $expectedSize").assertIsDisplayed()
     }
 
+    @Test
+    fun offlineDialogExplainsPausedDownloadAndOffersCancelWithoutTryAgain() {
+        val basemap = app.openhikes.core.model.OfflineCountryFile(
+            role = app.openhikes.core.model.OfflineFileRole.BASEMAP,
+            path = "countries/AT-20261126.pmtiles",
+            byteCount = 10_000_000L,
+            sha256 = "0".repeat(64),
+            minimumZoom = 0,
+            maximumZoom = 14
+        )
+        val austria = app.openhikes.core.model.OfflineCountry(
+            id = "AT",
+            build = "20261126",
+            schema = 4,
+            bounds = app.openhikes.core.model.OfflineBounds(9.0, 46.0, 17.0, 49.0),
+            files = listOf(basemap)
+        )
+        val uiState = sampleDetailUiState().copy(
+            offlineCoverage = HikeOfflineCoverageState(
+                crossed = listOf(austria),
+                activeDownload = app.openhikes.core.model.OfflineCountryDownload(
+                    country = austria,
+                    roles = listOf(app.openhikes.core.model.OfflineFileRole.BASEMAP),
+                    phase = app.openhikes.core.model.OfflineDownloadPhase.PAUSED_CONSERVING,
+                    writtenBytes = 4_000_000L
+                ),
+                showDialog = true
+            )
+        )
+        val actions = mutableListOf<HikeOfflineAction>()
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onExportGpx = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onOfflineAction = { actions.add(it) }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "The download is paused until Battery Saver is off and the device is cool, then it continues on its own."
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText("Try Again").assertDoesNotExist()
+        composeRule.onNodeWithText("Cancel Download").assertIsDisplayed().performClick()
+        assertThat(actions).contains(HikeOfflineAction.Cancel("AT"))
+    }
+
     private fun samplePausedWalkUiState(): HikeDetailUiState {
         val walk = HikeWalk(
             id = "w1",

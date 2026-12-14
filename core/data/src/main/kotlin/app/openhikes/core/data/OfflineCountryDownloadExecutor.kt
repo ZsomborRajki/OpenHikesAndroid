@@ -138,6 +138,13 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         }
     }
 
+    /**
+     * Returns `null` when speculative transfers may run, or the result that hands the attempt back
+     * to WorkManager. Battery Saver and thermal pressure pause the attempt rather than failing it,
+     * like a lost unmetered connection does: the staged and partial bytes, `pending.json`, and the
+     * scheduled retry all stay, so the download resumes on its own once the device stops
+     * conserving. Only a download the hiker starts while conserving is refused outright.
+     */
     private fun checkSpeculativePolicy(
         countryId: String,
         attemptId: Long,
@@ -149,8 +156,10 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         return when (reason) {
             TileNetworkDenialReason.LOW_POWER_MODE,
             TileNetworkDenialReason.THERMAL -> {
-                callbacks.failDownload(countryId, attemptId, OfflineDownloadFailure.CONSERVING)
-                OfflineDownloadExecutionResult.FAILED
+                callbacks.updateDownload(countryId, attemptId) {
+                    it.copy(phase = OfflineDownloadPhase.PAUSED_CONSERVING, failure = null, inFlightRoles = emptySet())
+                }
+                OfflineDownloadExecutionResult.RETRY_LATER
             }
 
             TileNetworkDenialReason.OFFLINE,

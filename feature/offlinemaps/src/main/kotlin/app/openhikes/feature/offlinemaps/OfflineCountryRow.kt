@@ -272,6 +272,9 @@ private fun resolveRowStatus(
             OfflineDownloadPhase.WAITING_FOR_WIFI ->
                 CountryRowStatus(stringResource(R.string.offline_maps_status_waiting_wifi), isError = false)
 
+            OfflineDownloadPhase.PAUSED_CONSERVING ->
+                CountryRowStatus(stringResource(R.string.offline_maps_status_paused_conserving), isError = false)
+
             OfflineDownloadPhase.DOWNLOADING -> CountryRowStatus(
                 text = stringResource(
                     R.string.offline_maps_status_downloading,
@@ -447,6 +450,7 @@ private fun DownloadPhaseAction(
 ) {
     when (download.phase) {
         OfflineDownloadPhase.WAITING_FOR_WIFI,
+        OfflineDownloadPhase.PAUSED_CONSERVING,
         OfflineDownloadPhase.DOWNLOADING -> ActiveDownloadCancelButton(
             countryId = countryId,
             download = download,

@@ -76,6 +76,7 @@
     <string name="hike_detail_offline_content_description">Save maps for offline use</string>
     <string name="hike_detail_offline_dialog_title">Offline Maps</string>
     <string name="hike_detail_offline_dialog_body">The OpenHikes map draws a downloaded country with no signal. Downloads use Wi-Fi.</string>
+    <string name="hike_detail_offline_paused_conserving">The download is paused until Battery Saver is off and the device is cool, then it continues on its own.</string>
     <string name="hike_detail_offline_download_country">Download %1$s · %2$s</string>
     <string name="hike_detail_offline_retry">Try Again</string>
     <string name="hike_detail_offline_cancel_download">Cancel Download</string>

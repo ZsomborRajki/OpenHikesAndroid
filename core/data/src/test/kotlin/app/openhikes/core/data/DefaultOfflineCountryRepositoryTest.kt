@@ -267,7 +267,7 @@ class DefaultOfflineCountryRepositoryTest {
     }
 
     @Test
-    fun boundedSlicesReturnContinueSliceAndPowerPolicyChangeInterruptsMidFilePreservingPartial() = runTest {
+    fun boundedSlicesReturnContinueSliceAndBatterySaverPausesMidFileThenResumesFromPartial() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val largeArchive = buildSampleArchive(z = 4, x = 8, y = 5, payload = "a".repeat(2_048))
         val austria = buildCountry("AT", "20261117", largeArchive, largeArchive)
@@ -288,22 +288,112 @@ class DefaultOfflineCountryRepositoryTest {
         assertThat(partialFile.length()).isEqualTo(64L)
         assertThat(harness.repository.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.DOWNLOADING)
 
-        // Flipping Battery Saver mid-stream interrupts immediately and preserves partial progress.
+        // Flipping Battery Saver mid-stream pauses the download, keeping its partial bytes, and asks
+        // WorkManager to retry rather than ending the attempt as failed.
         harness.executor.maxAttemptBytes = OfflineCountryDownloadExecutor.DEFAULT_MAX_ATTEMPT_BYTES
         server.onMidChunk = {
             harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
         }
-        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
-        assertThat(harness.repository.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.CONSERVING)
+        assertThat(
+            harness.repository.runScheduledDownload("AT")
+        ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        val paused = harness.repository.state.value.downloads.getValue("AT")
+        assertThat(paused.phase).isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
+        assertThat(paused.failure).isNull()
+        assertThat(paused.inFlightRoles).isEmpty()
+        assertThat(paused.writtenBytes).isAtLeast(64L)
         assertThat(partialFile.isFile).isTrue()
         assertThat(partialFile.length()).isAtLeast(64L)
 
-        // Turning Battery Saver back off and retrying resumes from partial and installs cleanly.
+        // A retry while Battery Saver is still on stays paused without touching the partial file.
         server.onMidChunk = null
+        val pausedLength = partialFile.length()
+        assertThat(
+            harness.repository.runScheduledDownload("AT")
+        ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        assertThat(partialFile.length()).isEqualTo(pausedLength)
+
+        // Once Battery Saver is off, the scheduled retry resumes from the partial file with no Try Again.
         harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
-        harness.repository.retryDownload("AT")
         assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
         assertThat(harness.repository.state.value.installed.keys).containsExactly("AT")
+        assertThat(harness.repository.state.value.downloads).isEmpty()
+        harness.archives.close()
+    }
+
+    @Test
+    fun queuedDownloadWaitsUnderBatterySaverWithoutTransferringAndStartsWhenItTurnsOff() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val archive = buildSampleArchive(z = 4, x = 8, y = 5, payload = "queued")
+        val austria = buildCountry("AT", "20261117", archive, archive)
+        val server = InMemoryCountryServer(
+            manifest = OfflineCountryManifest(version = 1, countries = listOf(austria)),
+            payloads = mapOf("AT-20261117.pmtiles" to archive, "AT-detail-20261117.pmtiles" to archive)
+        )
+        val harness = createHarness(server, dispatcher)
+        harness.repository.refreshCatalog()
+        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+        harness.repository.downloadCountry("AT")
+        assertThat(harness.repository.state.value.downloads["AT"]?.phase)
+            .isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
+
+        // Wi-Fi arrives while Battery Saver is on: the queued download pauses instead of failing.
+        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
+        assertThat(
+            harness.repository.runScheduledDownload("AT")
+        ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        assertThat(harness.repository.state.value.downloads["AT"]?.phase)
+            .isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
+        assertThat(server.transferCount).isEqualTo(0)
+
+        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
+        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(harness.repository.state.value.installed.keys).containsExactly("AT")
+        harness.archives.close()
+    }
+
+    @Test
+    fun thermalPressureMidTransferPausesAndCancellingWhilePausedDeletesPartialAndEndsRetry() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val largeArchive = buildSampleArchive(z = 4, x = 8, y = 5, payload = "t".repeat(2_048))
+        val austria = buildCountry("AT", "20261117", largeArchive, largeArchive)
+        val server = InMemoryCountryServer(
+            manifest = OfflineCountryManifest(version = 1, countries = listOf(austria)),
+            payloads = mapOf("AT-20261117.pmtiles" to largeArchive, "AT-detail-20261117.pmtiles" to largeArchive)
+        )
+        val harness = createHarness(server, dispatcher)
+        harness.repository.refreshCatalog()
+        harness.repository.downloadCountry("AT")
+
+        server.onMidChunk = {
+            harness.networkPolicy.update(
+                TileNetworkConditions(isOnline = true, thermalSeverity = ThermalSeverity.SEVERE)
+            )
+        }
+        assertThat(
+            harness.repository.runScheduledDownload("AT")
+        ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        server.onMidChunk = null
+        assertThat(harness.repository.state.value.downloads["AT"]?.phase)
+            .isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
+        val partialFile = harness.store.partialFileFor(austria.files.first())
+        assertThat(partialFile.isFile).isTrue()
+        val pending = harness.store.readPending() as OfflineStoreList.Holding
+        assertThat(pending.items.map { it.country.id }).containsExactly("AT")
+
+        // Cancelling while paused stops the scheduled retry and keeps nothing it brought down.
+        harness.repository.cancelDownload("AT")
+        assertThat(harness.repository.state.value.downloads).isEmpty()
+        assertThat(harness.scheduler.cancelledIds).containsExactly("AT")
+        assertThat(partialFile.exists()).isFalse()
+        val afterCancel = harness.store.readPending() as OfflineStoreList.Holding
+        assertThat(afterCancel.items).isEmpty()
+
+        // A retry WorkManager had already queued finds nothing to resume once the device cools.
+        harness.networkPolicy.update(TileNetworkConditions(isOnline = true))
+        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.CANCELLED)
+        assertThat(harness.repository.state.value.installed).isEmpty()
+        assertThat(server.transferCount).isEqualTo(1)
         harness.archives.close()
     }
 
@@ -486,6 +576,8 @@ class DefaultOfflineCountryRepositoryTest {
         var nextManifestError: Throwable? = null
         var onMidChunk: (() -> Unit)? = null
         var transferGate: CompletableDeferred<Unit>? = null
+        var transferCount = 0
+            private set
 
         override suspend fun fetchManifest(): OfflineCountryManifest {
             nextManifestError?.let { error ->
@@ -506,6 +598,7 @@ class DefaultOfflineCountryRepositoryTest {
             shouldContinue: () -> Boolean,
             onProgress: (Long) -> Unit
         ): OfflineFileTransferStatus {
+            transferCount++
             transferGate?.await()
             val bytes = payloads.getValue(file.fileName)
             partialFile.parentFile?.mkdirs()

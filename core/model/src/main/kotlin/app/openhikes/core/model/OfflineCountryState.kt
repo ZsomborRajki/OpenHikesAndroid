@@ -33,6 +33,13 @@ data class PendingCountryDownload(val country: OfflineCountry, val roles: List<O
  */
 enum class OfflineDownloadPhase {
     WAITING_FOR_WIFI,
+
+    /**
+     * A queued or streaming download held back by Battery Saver or severe thermal pressure. It keeps
+     * its staged and partial bytes and its scheduled work, and resumes once the device stops
+     * conserving, so it is not a failure the hiker has to retry.
+     */
+    PAUSED_CONSERVING,
     DOWNLOADING,
     CHECKING,
     FAILED
