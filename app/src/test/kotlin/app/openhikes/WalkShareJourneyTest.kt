@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -20,9 +21,12 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -59,43 +63,43 @@ class WalkShareJourneyTest {
     }
 
     @Test
-    fun shareWalkFlowDragsStatsBoxTogglesControlsAndKeepsCardReadyToSend() {
+    fun shareWalkFlowOpensOnTheCardDragsStatsBoxTogglesControlsAndKeepsCardReadyToSend() {
         ActivityScenario.launch<MainActivity>(buildWalkShareIntent()).use { _ ->
-            openWalkSharePicker()
+            openWalkShareCard()
 
-            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LIBRARY).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_PICTURES).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_MAP).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).performClick()
 
             val statsTag = OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)
             val routeTag = OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue)
-            composeRule.waitUntilExactlyOneExists(hasTestTag(statsTag), WAIT_TIMEOUT_MILLIS)
-            composeRule.onNodeWithTag(routeTag).assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(routeTag), WAIT_TIMEOUT_MILLIS)
+            waitUntilSendEnabled()
 
-            // Drag stats box down and left, away from center snap and card edges.
+            // Drag the figures up and right from their corner, away from every line they snap to.
             val before = composeRule.onNodeWithTag(statsTag).getUnclippedBoundsInRoot()
             val beforeMidX = (before.left.value + before.right.value) / 2f
             val beforeMidY = (before.top.value + before.bottom.value) / 2f
             composeRule.onNodeWithTag(statsTag).performTouchInput {
                 val start = center
-                val end = Offset(x = start.x - 60.dp.toPx(), y = start.y + 180.dp.toPx())
+                val end = Offset(x = start.x + 40.dp.toPx(), y = start.y - 180.dp.toPx())
                 swipe(start = start, end = end, durationMillis = 250L)
             }
             composeRule.waitForIdle()
             val after = composeRule.onNodeWithTag(statsTag).getUnclippedBoundsInRoot()
             val afterMidX = (after.left.value + after.right.value) / 2f
             val afterMidY = (after.top.value + after.bottom.value) / 2f
-            assertThat(abs(afterMidX - (beforeMidX - 60f))).isLessThan(12f)
-            assertThat(abs(afterMidY - (beforeMidY + 180f))).isLessThan(12f)
+            assertThat(abs(afterMidX - (beforeMidX + 40f))).isLessThan(12f)
+            assertThat(abs(afterMidY - (beforeMidY - 180f))).isLessThan(12f)
 
-            // Dragging selects the box and shows its floating controls pill.
+            // Dragging selects the box and stands its options beside it.
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WALK_SHARE_CONTROLS),
                 WAIT_TIMEOUT_MILLIS
             )
 
-            // Switch stats style to bare text, then tap stats box to hide controls and again to restore.
-            composeRule.onNodeWithTag(OpenHikesTestTags.walkShareStyleOption(WalkShareBoxStyle.BARE.rawValue))
+            // Put the figures on a card, then tap them to hide the options and again to restore them.
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkShareStyleOption(WalkShareBoxStyle.CARD.rawValue))
                 .performClick()
             composeRule.onNodeWithTag(statsTag).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.WALK_SHARE_CONTROLS), WAIT_TIMEOUT_MILLIS)
@@ -104,35 +108,72 @@ class WalkShareJourneyTest {
                 hasTestTag(OpenHikesTestTags.WALK_SHARE_CONTROLS),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+
+            // A square card on the trail's map: the map draws the trail, so the route box goes.
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkShareFormat(WalkShareFormat.SQUARE.rawValue))
+                .performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_MAP).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(routeTag), WAIT_TIMEOUT_MILLIS)
+            waitUntilSendEnabled()
+            val card = composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_PHOTO_LAYER).getUnclippedBoundsInRoot()
+            assertThat(abs(card.width.value - card.height.value)).isLessThan(1f)
         }
     }
 
     @Test
-    fun walkShareEditorSurvivesPortraitLandscapeRotationWithoutLosingPhoto() {
+    fun walkShareCardSurvivesPortraitLandscapeRotationWithoutLosingItsPicture() {
         ActivityScenario.launch<MainActivity>(buildWalkShareIntent()).use { scenario ->
-            openWalkSharePicker()
+            openWalkShareCard()
             composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE_SEND), WAIT_TIMEOUT_MILLIS)
-            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+            waitUntilSendEnabled()
 
-            // Rotate to landscape phone (891dp x 411dp): editor stays open full-window on its photo.
+            // Rotate to landscape phone (891dp x 411dp): the card stays open, its strip down the side.
             RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
             scenario.recreate()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE_SEND), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_EDITOR_SCREEN).assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).assertIsSelected()
+            waitUntilSendEnabled()
 
-            // Rotate back to portrait phone: editor remains open on the chosen photo.
+            // Rotate back to portrait phone: the card remains on the chosen photo.
             RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
             scenario.recreate()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE_SEND), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_EDITOR_SCREEN).assertIsDisplayed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkSharePhoto(0)).assertIsSelected()
+            waitUntilSendEnabled()
         }
     }
 
-    private fun openWalkSharePicker() {
+    @Test
+    fun aHikeWithNoPhotosOpensItsCardOnTheTrailsMap() {
+        ActivityScenario.launch<MainActivity>(buildWalkShareIntent(seedPhotos = false)).use { _ ->
+            openWalkShareCard()
+
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+                runCatching {
+                    composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_MAP).assertIsSelected()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue))
+                .assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue))
+                .assertIsDisplayed()
+            waitUntilSendEnabled()
+        }
+    }
+
+    private fun waitUntilSendEnabled() {
+        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            runCatching {
+                composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SEND).assertIsEnabled()
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    private fun openWalkShareCard() {
         composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
@@ -150,7 +191,11 @@ class WalkShareJourneyTest {
             }.getOrDefault(false)
         }
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.walkSharePhoto(0)), WAIT_TIMEOUT_MILLIS)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_SHARE_PICTURES), WAIT_TIMEOUT_MILLIS)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)),
+            WAIT_TIMEOUT_MILLIS
+        )
     }
 
     private fun hasTestTagPrefix(prefix: String) = SemanticsMatcher("testTag starts with $prefix") {
@@ -158,7 +203,7 @@ class WalkShareJourneyTest {
         tag != null && tag.startsWith(prefix)
     }
 
-    private fun buildWalkShareIntent(): Intent {
+    private fun buildWalkShareIntent(seedPhotos: Boolean = true): Intent {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return Intent(context, MainActivity::class.java).apply {
             putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
@@ -168,7 +213,7 @@ class WalkShareJourneyTest {
             putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
             putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
             putExtra(LaunchConfigReader.EXTRA_SEED_WALKS, "HalfLoop")
-            putExtra(LaunchConfigReader.EXTRA_SEED_PHOTO_COUNT, "2")
+            if (seedPhotos) putExtra(LaunchConfigReader.EXTRA_SEED_PHOTO_COUNT, "2")
         }
     }
 
