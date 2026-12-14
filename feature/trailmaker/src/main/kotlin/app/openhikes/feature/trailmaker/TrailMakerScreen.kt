@@ -68,6 +68,7 @@ fun TrailMakerRoute(
         onDiscardTrail = { viewModel.onDiscardTrail(onBack) },
         onKeepForLater = { viewModel.onKeepForLater(onBack) },
         onConfirmSave = { viewModel.onConfirmSave(onSaved) },
+        onRetryClose = { viewModel.onRetryClose(onClose = onBack, onSaved = onSaved) },
         onSharePlace = { title, body ->
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
@@ -92,6 +93,7 @@ fun TrailMakerScreen(
     onDiscardTrail: () -> Unit,
     onKeepForLater: () -> Unit,
     onConfirmSave: () -> Unit,
+    onRetryClose: () -> Unit,
     onSharePlace: (String, String) -> Unit,
     onAction: (TrailMakerAction) -> Unit,
     modifier: Modifier = Modifier
@@ -117,6 +119,7 @@ fun TrailMakerScreen(
             onDiscardTrail = onDiscardTrail,
             onKeepForLater = onKeepForLater,
             onConfirmSave = onConfirmSave,
+            onRetryClose = onRetryClose,
             onSharePlace = onSharePlace,
             onAction = onAction
         )
@@ -227,6 +230,7 @@ private fun TrailMakerOverlays(
     onDiscardTrail: () -> Unit,
     onKeepForLater: () -> Unit,
     onConfirmSave: () -> Unit,
+    onRetryClose: () -> Unit,
     onSharePlace: (String, String) -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
@@ -235,6 +239,7 @@ private fun TrailMakerOverlays(
         onDiscardTrail = onDiscardTrail,
         onKeepForLater = onKeepForLater,
         onConfirmSave = onConfirmSave,
+        onRetryClose = onRetryClose,
         onAction = onAction
     )
 

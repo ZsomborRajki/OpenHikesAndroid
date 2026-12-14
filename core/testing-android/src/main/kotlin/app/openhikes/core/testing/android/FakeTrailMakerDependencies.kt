@@ -28,17 +28,24 @@ class FakeTrailDraftRepository(
     var saveCount: Int = 0
         private set
 
+    /** While set, every draft write and clear is refused with this error and nothing is stored. */
+    var writeFailure: Throwable? = null
+
     override val recentStops: Flow<List<TrailStopRecent>> = recentsFlow.asStateFlow()
 
     override suspend fun loadDraft(): StoredTrailDraft = storedDraft
 
-    override suspend fun saveDraft(draft: StoredTrailDraft) {
+    override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
+        writeFailure?.let { return Result.failure(it) }
         saveCount += 1
         storedDraft = if (draft.isEmpty) StoredTrailDraft.Empty else draft
+        return Result.success(Unit)
     }
 
-    override suspend fun clearDraft() {
+    override suspend fun clearDraft(): Result<Unit> {
+        writeFailure?.let { return Result.failure(it) }
         storedDraft = StoredTrailDraft.Empty
+        return Result.success(Unit)
     }
 
     override suspend fun recordRecentStop(recent: TrailStopRecent) {

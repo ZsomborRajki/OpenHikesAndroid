@@ -71,6 +71,7 @@ class TrailMakerScreenTest {
                     onDiscardTrail = {},
                     onKeepForLater = {},
                     onConfirmSave = {},
+                    onRetryClose = {},
                     onSharePlace = { _, _ -> },
                     onAction = { actions.add(it) }
                 )
@@ -99,6 +100,7 @@ class TrailMakerScreenTest {
                     onDiscardTrail = {},
                     onKeepForLater = {},
                     onConfirmSave = {},
+                    onRetryClose = {},
                     onSharePlace = { _, _ -> },
                     onAction = { actions.add(it) }
                 )
@@ -198,6 +200,7 @@ class TrailMakerScreenTest {
                     onDiscardTrail = {},
                     onKeepForLater = {},
                     onConfirmSave = {},
+                    onRetryClose = {},
                     onSharePlace = { _, _ -> },
                     onAction = { actions.add(it) }
                 )
@@ -221,6 +224,7 @@ class TrailMakerScreenTest {
                     onDiscardTrail = {},
                     onKeepForLater = {},
                     onConfirmSave = {},
+                    onRetryClose = {},
                     onSharePlace = { _, _ -> },
                     onAction = {}
                 )
@@ -234,5 +238,34 @@ class TrailMakerScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).assertIsNotEnabled()
+    }
+
+    @Test
+    fun closeFailureOffersTryAgainOrKeepDrawing() {
+        val actions = mutableListOf<TrailMakerAction>()
+        var retries = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = sampleFilledUiState().copy(closeFailure = TrailDraftCloseFailure.DISCARD),
+                    onBack = {},
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onRetryClose = { retries += 1 },
+                    onSharePlace = { _, _ -> },
+                    onAction = { actions.add(it) }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_DIALOG).assertIsDisplayed()
+        composeRule.onNodeWithText("This trail couldn’t be discarded.").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY).performClick()
+        composeRule.onNodeWithText("Keep Drawing").performClick()
+
+        assertThat(retries).isEqualTo(1)
+        assertThat(actions).containsExactly(TrailMakerAction.DismissCloseFailure)
     }
 }

@@ -86,6 +86,21 @@ data class TrailPlaceCardState(
 )
 
 /**
+ * Which way of leaving Trail Maker could not write the stored draft, so the hiker stays with the
+ * drawing and Try Again finishes the same step.
+ */
+enum class TrailDraftCloseFailure {
+    /** Keep for Later could not write the drawing, so reopening would show an older one. */
+    KEEP_FOR_LATER,
+
+    /** Discard could not clear the stored drawing, so it would come back next time. */
+    DISCARD,
+
+    /** The trail is in My Hikes, but its drawing could not be cleared from Trail Maker. */
+    CLEAR_AFTER_SAVE
+}
+
+/**
  * Coarse UI state rendered by [TrailMakerScreen].
  */
 @Immutable
@@ -109,6 +124,8 @@ data class TrailMakerUiState(
     val worstLegSnap: TrailLegSnap? = null,
     val isRestoring: Boolean = false,
     val isSaving: Boolean = false,
+    val isClosing: Boolean = false,
+    val closeFailure: TrailDraftCloseFailure? = null,
     val showCloseDialog: Boolean = false,
     val showNameDialog: Boolean = false,
     val namePlaceholder: String = "",
@@ -119,7 +136,7 @@ data class TrailMakerUiState(
     val activeTip: FirstRunTip? = null
 ) {
     val isEditingEnabled: Boolean
-        get() = !isRestoring && !isSaving
+        get() = !isRestoring && !isSaving && !isClosing
 }
 
 /**
@@ -169,6 +186,8 @@ sealed interface TrailMakerAction {
     data object DismissNameDialog : TrailMakerAction
 
     data object DismissRefusal : TrailMakerAction
+
+    data object DismissCloseFailure : TrailMakerAction
 
     data class DismissTip(val tip: FirstRunTip) : TrailMakerAction
 }

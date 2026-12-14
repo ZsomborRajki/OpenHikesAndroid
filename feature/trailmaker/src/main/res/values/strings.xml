@@ -58,6 +58,13 @@
     <string name="trail_refusal_not_saved_message">Your drawing wasn’t lost. Check that the device has storage available, then save again.</string>
     <string name="trail_refusal_ok">OK</string>
 
+    <string name="trail_close_failure_keep_title">This trail couldn’t be kept for later.</string>
+    <string name="trail_close_failure_keep_message">Your drawing is still here. Check that the device has storage available, then try again.</string>
+    <string name="trail_close_failure_discard_title">This trail couldn’t be discarded.</string>
+    <string name="trail_close_failure_discard_message">It’s still saved on this device and would come back the next time you make a trail. Try again to discard it.</string>
+    <string name="trail_close_failure_saved_title">Your trail is saved, but its drawing couldn’t be cleared.</string>
+    <string name="trail_close_failure_saved_message">It’s in My Hikes. Try again to clear the drawing, or it will come back the next time you make a trail.</string>
+
     <string name="trail_search_placeholder">Search for a place</string>
     <string name="trail_search_cancel">Cancel</string>
     <string name="trail_search_recents_header">Recents</string>

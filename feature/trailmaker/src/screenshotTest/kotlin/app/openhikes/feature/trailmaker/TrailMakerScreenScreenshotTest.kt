@@ -251,6 +251,7 @@ private fun TrailMakerPreviewHost(darkTheme: Boolean, uiState: TrailMakerUiState
                 onDiscardTrail = {},
                 onKeepForLater = {},
                 onConfirmSave = {},
+                onRetryClose = {},
                 onSharePlace = { _, _ -> },
                 onAction = {}
             )

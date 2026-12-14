@@ -93,6 +93,8 @@ class TrailMakerViewModel @Inject constructor(
     private var nameDraft: String = ""
     private var isRestoring: Boolean = true
     private var isSaving: Boolean = false
+    private var isClosing: Boolean = false
+    private var failedExit: TrailMakerExit? = null
     private var refusal: TrailDraftRefusal? = null
     private var stopSearchState: TrailStopSearchUiState? = null
     private var searchJob: Job? = null
@@ -114,7 +116,7 @@ class TrailMakerViewModel @Inject constructor(
     )
 
     private val canMutateDraft: Boolean
-        get() = !isRestoring && !isSaving
+        get() = !isRestoring && !isSaving && !isClosing
 
     private val shadingController = TrailDraftShadingController(
         scope = viewModelScope,
@@ -269,10 +271,6 @@ class TrailMakerViewModel @Inject constructor(
                     removeStop(action.waypointId)
                 }
             }
-            TrailMakerAction.DismissCloseDialog -> {
-                showCloseDialog = false
-                publishUiState()
-            }
             TrailMakerAction.OpenSaveDialog -> openSaveDialog()
             is TrailMakerAction.UpdateNameDraft -> {
                 if (canMutateDraft) {
@@ -280,22 +278,25 @@ class TrailMakerViewModel @Inject constructor(
                     publishUiState()
                 }
             }
-            TrailMakerAction.DismissNameDialog -> {
-                showNameDialog = false
-                publishUiState()
-            }
-            TrailMakerAction.DismissRefusal -> {
-                refusal = null
-                publishUiState()
-            }
-            else -> Unit
+            else -> onDismissAction(action)
         }
+    }
+
+    private fun onDismissAction(action: TrailMakerAction) {
+        when (action) {
+            TrailMakerAction.DismissCloseDialog -> showCloseDialog = false
+            TrailMakerAction.DismissNameDialog -> showNameDialog = false
+            TrailMakerAction.DismissRefusal -> refusal = null
+            TrailMakerAction.DismissCloseFailure -> failedExit = null
+            else -> return
+        }
+        publishUiState()
     }
 
     fun onCloseRequested(onClose: () -> Unit) {
         if (!canMutateDraft) return
         if (engine.isEmpty) {
-            discardAndClose(onClose)
+            leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
         } else {
             showCloseDialog = true
             publishUiState()
@@ -305,17 +306,20 @@ class TrailMakerViewModel @Inject constructor(
     fun onDiscardTrail(onClose: () -> Unit) {
         if (!canMutateDraft) return
         showCloseDialog = false
-        discardAndClose(onClose)
+        leave(TrailMakerExit.Discard, onClose = onClose, onSaved = {})
     }
 
     fun onKeepForLater(onClose: () -> Unit) {
         if (!canMutateDraft) return
         showCloseDialog = false
-        publishUiState()
-        viewModelScope.launch {
-            draftWriteCoordinator.awaitPendingWrites()
-            onClose()
-        }
+        leave(TrailMakerExit.KeepForLater, onClose = onClose, onSaved = {})
+    }
+
+    /** Try Again on a close failure: finishes the same exit the hiker already chose. */
+    fun onRetryClose(onClose: () -> Unit, onSaved: (HikeId) -> Unit) {
+        val exit = failedExit ?: return
+        if (!canMutateDraft) return
+        leave(exit, onClose = onClose, onSaved = onSaved)
     }
 
     fun onConfirmSave(onSaved: (HikeId) -> Unit) {
@@ -343,10 +347,8 @@ class TrailMakerViewModel @Inject constructor(
                 onSuccess = { hike ->
                     nameDraft = ""
                     namingStartedAtEpochMillis = null
-                    clearDraftStateAndAwait()
                     isSaving = false
-                    publishUiState()
-                    onSaved(hike.id)
+                    leave(TrailMakerExit.FinishSave(hike.id), onClose = {}, onSaved = onSaved)
                 },
                 onFailure = {
                     isSaving = false
@@ -695,14 +697,50 @@ class TrailMakerViewModel @Inject constructor(
         publishUiState()
     }
 
-    private fun discardAndClose(onClose: () -> Unit) {
+    /**
+     * Writes what [exit] leaves behind and only then leaves. The drawing stays in memory until the
+     * write lands, and edits are frozen meanwhile so nothing is written after it. A refused write
+     * keeps Trail Maker open on the drawing, rather than reopening an older one later or bringing
+     * back one that was discarded or saved.
+     *
+     * Keep for Later writes the drawing again rather than awaiting earlier writes, because a write
+     * refused while drawing would otherwise leave an older drawing stored.
+     */
+    private fun leave(exit: TrailMakerExit, onClose: () -> Unit, onSaved: (HikeId) -> Unit) {
+        val snapshot = when (exit) {
+            TrailMakerExit.KeepForLater -> engine.toStoredDraft()
+            TrailMakerExit.Discard, is TrailMakerExit.FinishSave -> StoredTrailDraft.Empty
+        }
+        isClosing = true
+        failedExit = null
+        publishUiState()
         viewModelScope.launch {
-            clearDraftStateAndAwait()
-            onClose()
+            val written = draftWriteCoordinator.writeAndAwait(trailDraftRepository, snapshot)
+            isClosing = false
+            if (written.isFailure) {
+                failedExit = exit
+                publishAll()
+                resolveLegs(retryingRefusals = false)
+                return@launch
+            }
+            when (exit) {
+                TrailMakerExit.KeepForLater -> {
+                    publishUiState()
+                    onClose()
+                }
+                TrailMakerExit.Discard -> {
+                    clearDraftState()
+                    onClose()
+                }
+                is TrailMakerExit.FinishSave -> {
+                    clearDraftState()
+                    onSaved(exit.hikeId)
+                }
+            }
         }
     }
 
-    private suspend fun clearDraftStateAndAwait() {
+    private fun clearDraftState() {
         cancelRouting()
         cancelNaming()
         shadingController.reset()
@@ -715,7 +753,6 @@ class TrailMakerViewModel @Inject constructor(
         engine.clear()
         trailDraftOverlayState.clearOverlay()
         publishUiState()
-        draftWriteCoordinator.writeAndAwait(trailDraftRepository, StoredTrailDraft.Empty)
     }
 
     private fun commitLineAndRoute() {
@@ -790,6 +827,8 @@ class TrailMakerViewModel @Inject constructor(
                 canSnapToPaths = trailLegRouter.supportsMode(engine.travelMode),
                 isRestoring = isRestoring,
                 isSaving = isSaving,
+                isClosing = isClosing,
+                closeFailure = failedExit?.failure,
                 showCloseDialog = showCloseDialog,
                 showNameDialog = showNameDialog,
                 namingStartedAtEpochMillis = namingStartedAtEpochMillis,
@@ -807,6 +846,23 @@ class TrailMakerViewModel @Inject constructor(
     private fun cancelShading() {
         shadingController.cancel()
         elevationController.cancel()
+    }
+
+    /** A way of leaving Trail Maker, kept after a refused write so Try Again can finish it. */
+    private sealed interface TrailMakerExit {
+        val failure: TrailDraftCloseFailure
+
+        data object KeepForLater : TrailMakerExit {
+            override val failure = TrailDraftCloseFailure.KEEP_FOR_LATER
+        }
+
+        data object Discard : TrailMakerExit {
+            override val failure = TrailDraftCloseFailure.DISCARD
+        }
+
+        data class FinishSave(val hikeId: HikeId) : TrailMakerExit {
+            override val failure = TrailDraftCloseFailure.CLEAR_AFTER_SAVE
+        }
     }
 
     private companion object {

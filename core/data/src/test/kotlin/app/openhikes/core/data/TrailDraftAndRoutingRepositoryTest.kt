@@ -1,10 +1,13 @@
 package app.openhikes.core.data
 
+import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.dao.TrailDraftDao
+import app.openhikes.core.database.entity.TrailDraftEntity
 import app.openhikes.core.model.AssembledTrailGraph
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.RouteGeometry
@@ -85,6 +88,41 @@ class TrailDraftAndRoutingRepositoryTest {
 
         repository.clearDraft()
         assertThat(repository.loadDraft()).isEqualTo(StoredTrailDraft.Empty)
+    }
+
+    @Test
+    fun draftWritesAndClearsReportStorageFailures() = runTest {
+        val stored = TrailDraftEntity(
+            id = TrailDraftEntity.SINGLETON_ID,
+            draftJson = """{"waypoints":[{"id":"a","latitude":47.718,"longitude":12.831}]}""",
+            updatedAtEpochMillis = 0L
+        )
+        val fullDisk = object : TrailDraftDao {
+            override suspend fun getDraft(): TrailDraftEntity = stored
+
+            override suspend fun upsert(entity: TrailDraftEntity) = throw SQLiteFullException(DISK_FULL)
+
+            override suspend fun clear() = throw SQLiteFullException(DISK_FULL)
+        }
+        val refusing = OfflineFirstTrailDraftRepository(
+            trailDraftDao = fullDisk,
+            trailStopRecentDao = localDb.trailStopRecentDao(),
+            clock = clock,
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val draft = StoredTrailDraft(
+            waypoints = listOf(
+                TrailWaypoint(id = "a", latitude = 47.718, longitude = 12.831),
+                TrailWaypoint(id = "b", latitude = 47.719, longitude = 12.832)
+            )
+        )
+
+        assertThat(refusing.saveDraft(draft).exceptionOrNull()).isInstanceOf(SQLiteFullException::class.java)
+        assertThat(refusing.saveDraft(StoredTrailDraft.Empty).isFailure).isTrue()
+        assertThat(refusing.clearDraft().exceptionOrNull()).isInstanceOf(SQLiteFullException::class.java)
+        assertThat(refusing.loadDraft().waypoints.map { it.id }).containsExactly("a")
+        assertThat(repository.saveDraft(draft).isSuccess).isTrue()
+        assertThat(repository.clearDraft().isSuccess).isTrue()
     }
 
     @Test
@@ -210,4 +248,8 @@ class TrailDraftAndRoutingRepositoryTest {
             lengthMeters = RouteGeometry.distanceMeters(from.coordinate, to.coordinate),
             highway = "path"
         )
+
+    private companion object {
+        const val DISK_FULL = "database or disk is full"
+    }
 }

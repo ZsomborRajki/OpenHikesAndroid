@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.database.SQLException
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.database.dao.TrailDraftDao
@@ -8,8 +9,10 @@ import app.openhikes.core.database.entity.TrailDraftEntity
 import app.openhikes.core.database.entity.TrailStopRecentEntity
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailStopRecent
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -26,9 +29,17 @@ interface TrailDraftRepository {
 
     suspend fun loadDraft(): StoredTrailDraft
 
-    suspend fun saveDraft(draft: StoredTrailDraft)
+    /**
+     * Writes [draft] (or clears the store when it is empty), failing when storage refuses so
+     * Keep for Later can stay open and offer to try again instead of losing the drawing.
+     */
+    suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit>
 
-    suspend fun clearDraft()
+    /**
+     * Clears the stored draft, failing when storage refuses so a discard or a finished save never
+     * reports success while the drawing would come back the next time Trail Maker opens.
+     */
+    suspend fun clearDraft(): Result<Unit>
 
     suspend fun recordRecentStop(recent: TrailStopRecent)
 
@@ -66,19 +77,16 @@ internal class OfflineFirstTrailDraftRepository @Inject constructor(
         }
     }
 
-    override suspend fun saveDraft(draft: StoredTrailDraft) {
-        draftMutex.withLock {
-            withContext(ioDispatcher) {
+    override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> = draftMutex.withLock {
+        withContext(ioDispatcher) {
+            runStorageCatching {
                 if (draft.isEmpty) {
-                    runCatching { trailDraftDao.clear() }
-                    return@withContext
-                }
-                val encoded = json.encodeToString(StoredTrailDraft.serializer(), draft)
-                runCatching {
+                    trailDraftDao.clear()
+                } else {
                     trailDraftDao.upsert(
                         TrailDraftEntity(
                             id = TrailDraftEntity.SINGLETON_ID,
-                            draftJson = encoded,
+                            draftJson = json.encodeToString(StoredTrailDraft.serializer(), draft),
                             updatedAtEpochMillis = clock.nowEpochMillis()
                         )
                     )
@@ -87,11 +95,9 @@ internal class OfflineFirstTrailDraftRepository @Inject constructor(
         }
     }
 
-    override suspend fun clearDraft() {
-        draftMutex.withLock {
-            withContext(ioDispatcher) {
-                runCatching { trailDraftDao.clear() }
-            }
+    override suspend fun clearDraft(): Result<Unit> = draftMutex.withLock {
+        withContext(ioDispatcher) {
+            runStorageCatching { trailDraftDao.clear() }
         }
     }
 
@@ -136,5 +142,18 @@ internal class OfflineFirstTrailDraftRepository @Inject constructor(
         withContext(ioDispatcher) {
             runCatching { trailStopRecentDao.deleteById(id) }
         }
+    }
+
+    private suspend fun runStorageCatching(block: suspend () -> Unit): Result<Unit> = try {
+        block()
+        Result.success(Unit)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: SQLException) {
+        Result.failure(error)
+    } catch (error: IOException) {
+        Result.failure(error)
+    } catch (error: IllegalStateException) {
+        Result.failure(error)
     }
 }

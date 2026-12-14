@@ -193,10 +193,10 @@ class TrailMakerViewModelTest {
         val saveGate = CompletableDeferred<Unit>()
         val backing = FakeTrailDraftRepository()
         val delayedRepo = object : TrailDraftRepository by backing {
-            override suspend fun saveDraft(draft: StoredTrailDraft) {
+            override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
                 saveStarted.complete(Unit)
                 saveGate.await()
-                backing.saveDraft(draft)
+                return backing.saveDraft(draft)
             }
         }
         val sharedScope = CoroutineScope(SupervisorJob() + testDispatcher)

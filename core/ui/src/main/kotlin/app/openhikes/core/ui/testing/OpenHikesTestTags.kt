@@ -252,6 +252,8 @@ object OpenHikesTestTags {
     const val TRAIL_DRAFT_DISCARD = "trail-draft-discard"
     const val TRAIL_DRAFT_KEEP_LATER = "trail-draft-keep-later"
     const val TRAIL_DRAFT_REFUSAL_DIALOG = "trail-draft-refusal-dialog"
+    const val TRAIL_DRAFT_CLOSE_FAILURE_DIALOG = "trail-draft-close-failure-dialog"
+    const val TRAIL_DRAFT_CLOSE_FAILURE_RETRY = "trail-draft-close-failure-retry"
     const val TRAIL_DRAFT_DROPPED_PIN = "trail-draft-dropped-pin"
     const val TRAIL_DRAFT_ROUTE_TIME = "trail-draft-route-time"
     const val TRAIL_DRAFT_ALTERNATIVE_TIME = "trail-draft-alternative-time"

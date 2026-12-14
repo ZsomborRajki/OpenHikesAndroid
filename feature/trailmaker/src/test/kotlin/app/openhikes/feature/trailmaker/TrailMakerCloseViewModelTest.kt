@@ -1,0 +1,217 @@
+package app.openhikes.feature.trailmaker
+
+import app.openhikes.core.data.TrailDraftRepository
+import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.FakeTrailLegRouter
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
+import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Leaving Trail Maker through Keep for Later, Discard, or a finished save only once the stored
+ * draft says the same thing, and staying open with Try Again when storage refuses.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TrailMakerCloseViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(testDispatcher)
+
+    private val startCoord = GeoCoordinate(47.7200, 12.8200)
+    private val midCoord = GeoCoordinate(47.7240, 12.8260)
+    private val endCoord = GeoCoordinate(47.7280, 12.8320)
+
+    @Test
+    fun keepForLaterStaysOpenUntilTheDrawingIsWritten() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+
+        // The third stop's write is refused while drawing, so the stored draft still has two.
+        draftRepo.writeFailure = IOException("Disk full")
+        addDroppedStop(vm, overlayState, midCoord)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.closeFailure).isNull()
+
+        var closedCount = 0
+        vm.onCloseRequested { closedCount += 1 }
+        vm.onKeepForLater { closedCount += 1 }
+        advanceUntilIdle()
+
+        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.KEEP_FOR_LATER)
+        assertThat(vm.uiState.value.isEditingEnabled).isTrue()
+        assertThat(vm.uiState.value.rows.count { !it.isOpen }).isEqualTo(3)
+        assertThat(draftRepo.currentStoredDraft.waypoints).hasSize(2)
+
+        // Try Again writes the drawing as it is now, and only then leaves.
+        draftRepo.writeFailure = null
+        vm.onRetryClose(onClose = { closedCount += 1 }, onSaved = {})
+        advanceUntilIdle()
+
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(vm.uiState.value.closeFailure).isNull()
+        assertThat(draftRepo.currentStoredDraft.waypoints.map { it.coordinate })
+            .containsExactly(startCoord, midCoord, endCoord)
+            .inOrder()
+    }
+
+    @Test
+    fun discardStaysOpenWithTheDrawingWhenTheStoredDraftCannotBeCleared() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+
+        draftRepo.writeFailure = IOException("Disk full")
+        var closedCount = 0
+        vm.onCloseRequested { closedCount += 1 }
+        vm.onDiscardTrail { closedCount += 1 }
+        advanceUntilIdle()
+
+        // The discard did not happen, so the drawing that would come back stays on screen.
+        assertThat(closedCount).isEqualTo(0)
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.DISCARD)
+        assertThat(vm.uiState.value.rows.count { !it.isOpen }).isEqualTo(2)
+        assertThat(overlayState.overlay.value?.pins).hasSize(2)
+        assertThat(draftRepo.currentStoredDraft.waypoints).hasSize(2)
+
+        // Keep Drawing leaves the hiker editing the same drawing.
+        vm.onAction(TrailMakerAction.DismissCloseFailure)
+        assertThat(vm.uiState.value.closeFailure).isNull()
+        assertThat(vm.uiState.value.isEditingEnabled).isTrue()
+
+        draftRepo.writeFailure = null
+        vm.onCloseRequested { closedCount += 1 }
+        vm.onDiscardTrail { closedCount += 1 }
+        advanceUntilIdle()
+
+        assertThat(closedCount).isEqualTo(1)
+        assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
+        assertThat(vm.uiState.value.isEmpty).isTrue()
+    }
+
+    @Test
+    fun savedTrailWhoseDrawingCannotBeClearedWaitsForTryAgainBeforeOpening() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val hikeRepo = FakeHikeRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, hikeRepository = hikeRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+
+        draftRepo.writeFailure = IOException("Disk full")
+        vm.onAction(TrailMakerAction.OpenSaveDialog)
+        vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
+        var savedId: HikeId? = null
+        vm.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+
+        // The hike is in My Hikes, but the editor does not leave while its drawing would come back.
+        assertThat(savedId).isNull()
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+        assertThat(vm.uiState.value.isSaving).isFalse()
+        assertThat(draftRepo.currentStoredDraft.waypoints).hasSize(2)
+        val saved = hikeRepo.hikes.first().single()
+        assertThat(saved.title).isEqualTo("Saturday Ridge")
+
+        draftRepo.writeFailure = null
+        vm.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        advanceUntilIdle()
+
+        assertThat(savedId).isEqualTo(saved.id)
+        assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
+        assertThat(hikeRepo.hikes.first()).hasSize(1)
+    }
+
+    @Test
+    fun freezesEditsWhileADiscardIsBeingWritten() = runTest(testDispatcher) {
+        val clearGate = CompletableDeferred<Unit>()
+        val backing = FakeTrailDraftRepository()
+        val gatedRepo = object : TrailDraftRepository by backing {
+            override suspend fun clearDraft(): Result<Unit> {
+                clearGate.await()
+                return backing.clearDraft()
+            }
+        }
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = gatedRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        advanceUntilIdle()
+
+        var closed = false
+        vm.onCloseRequested { closed = true }
+        vm.onDiscardTrail { closed = true }
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.isClosing).isTrue()
+        assertThat(vm.uiState.value.isEditingEnabled).isFalse()
+
+        // A stop added now would be written after the clear and bring the drawing back.
+        addDroppedStop(vm, overlayState, endCoord)
+        clearGate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(closed).isTrue()
+        assertThat(backing.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    private fun addDroppedStop(vm: TrailMakerViewModel, overlayState: TrailDraftOverlayState, coord: GeoCoordinate) {
+        requireNotNull(overlayState.interactionHandler).onDropPin(coord, legEnds = null)
+        vm.onAction(TrailMakerAction.AddStopFromPlaceCard)
+    }
+
+    private fun createViewModel(
+        draftRepository: TrailDraftRepository,
+        hikeRepository: FakeHikeRepository = FakeHikeRepository(),
+        overlayState: TrailDraftOverlayState
+    ): TrailMakerViewModel = TrailMakerViewModel(
+        trailDraftRepository = draftRepository,
+        hikeRepository = hikeRepository,
+        userSettingsRepository = FakeUserSettingsRepository(),
+        firstRunTipsRepository = FakeFirstRunTipsRepository(),
+        trailLegRouter = FakeTrailLegRouter(),
+        trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+        routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+        stopPlaceSearchSource = FakeStopPlaceSearchSource(),
+        locationFeed = FakeLocationFeed(),
+        clock = TestClock(1_780_000_000_000L),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        trailDraftOverlayState = overlayState,
+        draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+        defaultDispatcher = testDispatcher
+    )
+}

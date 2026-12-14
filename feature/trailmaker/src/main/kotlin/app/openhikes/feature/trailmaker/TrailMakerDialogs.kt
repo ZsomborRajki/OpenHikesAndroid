@@ -47,6 +47,7 @@ internal fun TrailMakerDialogs(
     onDiscardTrail: () -> Unit,
     onKeepForLater: () -> Unit,
     onConfirmSave: () -> Unit,
+    onRetryClose: () -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
     if (uiState.showCloseDialog) {
@@ -69,6 +70,13 @@ internal fun TrailMakerDialogs(
         TrailRefusalDialog(
             refusal = reason,
             onDismiss = { onAction(TrailMakerAction.DismissRefusal) }
+        )
+    }
+    uiState.closeFailure?.let { failure ->
+        TrailCloseFailureDialog(
+            failure = failure,
+            onTryAgain = onRetryClose,
+            onDismiss = { onAction(TrailMakerAction.DismissCloseFailure) }
         )
     }
 }
@@ -234,6 +242,44 @@ private fun TrailRefusalDialog(refusal: TrailDraftRefusal, onDismiss: () -> Unit
                 modifier = Modifier.defaultMinSize(minHeight = DialogTouchTarget)
             ) {
                 Text(text = stringResource(R.string.trail_refusal_ok))
+            }
+        }
+    )
+}
+
+@Composable
+private fun TrailCloseFailureDialog(failure: TrailDraftCloseFailure, onTryAgain: () -> Unit, onDismiss: () -> Unit) {
+    val titleRes = when (failure) {
+        TrailDraftCloseFailure.KEEP_FOR_LATER -> R.string.trail_close_failure_keep_title
+        TrailDraftCloseFailure.DISCARD -> R.string.trail_close_failure_discard_title
+        TrailDraftCloseFailure.CLEAR_AFTER_SAVE -> R.string.trail_close_failure_saved_title
+    }
+    val messageRes = when (failure) {
+        TrailDraftCloseFailure.KEEP_FOR_LATER -> R.string.trail_close_failure_keep_message
+        TrailDraftCloseFailure.DISCARD -> R.string.trail_close_failure_discard_message
+        TrailDraftCloseFailure.CLEAR_AFTER_SAVE -> R.string.trail_close_failure_saved_message
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_DIALOG),
+        title = { Text(text = stringResource(titleRes)) },
+        text = { Text(text = stringResource(messageRes)) },
+        confirmButton = {
+            TextButton(
+                onClick = onTryAgain,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = DialogTouchTarget)
+                    .testTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE_FAILURE_RETRY)
+            ) {
+                Text(text = stringResource(R.string.trail_draft_try_again))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = DialogTouchTarget)
+            ) {
+                Text(text = stringResource(R.string.trail_close_keep_drawing))
             }
         }
     )
