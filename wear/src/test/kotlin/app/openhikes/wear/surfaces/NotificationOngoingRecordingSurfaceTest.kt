@@ -28,7 +28,7 @@ class NotificationOngoingRecordingSurfaceTest {
         WatchPhoneRecording(
             state = state,
             elapsedSeconds = 90.0,
-            distanceMeters = 1_250.0,
+            distanceMeters = 1_260.0,
             distanceUnit = DistanceUnit.METRIC,
             updatedAtEpochMillis = 1L
         ),

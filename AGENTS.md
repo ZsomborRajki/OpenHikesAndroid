@@ -90,8 +90,9 @@ Supporting reference docs:
 ## House rules
 
 - **Stay inside the module graph.** `:feature:*` modules never depend on each
-  other or `:app`. Shared state, contracts, and models flow through `:core:*`;
-  `:app` is the sole composition root.
+  other or on an application module (`:app`, `:wear`). Shared state, contracts,
+  and models flow through `:core:*`; `:app` is the phone's sole composition root
+  and `:wear` the watch's.
 - **No legacy Android baggage.** Target modern Android only. Never add XML
   layouts, Fragments, `Navigation 2` (`NavController`/`NavHost`),
   `SharedPreferences`, KAPT, or pre-Android-15 compatibility shims.
@@ -199,8 +200,23 @@ directory tree. Do not create placeholder `:feature:*` modules ahead of need.
    `:core:model`, `:core:data` (interfaces), `:core:location` (interfaces),
    `:core:map` (interfaces), and Nav3 runtime/UI — never on another `:feature:*`,
    Room DAOs, OkHttp, MapLibre SDK types, or `:app`.
-5. `:app` is the sole composition root wiring Hilt bindings, the adaptive shell,
-   and Nav3 `EntryProvider` multibindings.
+5. `:app` is the phone's sole composition root wiring Hilt bindings, the
+   adaptive shell, and Nav3 `EntryProvider` multibindings.
+6. `:wear` is the Wear OS companion: a second application module
+   (`openhikes.android.wear.application`: Compose for Wear OS Material 3, Tiles,
+   no Gradle Managed Devices) and the watch's sole composition root. It depends
+   only on `:core:model`, `:core:common`, and `:core:wearable` — never on `:app`,
+   `:feature:*`, `:core:designsystem`, `:core:ui`, `:core:data`,
+   `:core:location`, `:core:map`, or phone storage. Decisions the watch shares
+   with the phone (`WatchPhoneRecording`, `WatchMirrorPublication`,
+   `WatchCommandWait`, `WatchPhoneLinkState`) are pure value types in
+   `:core:model`; the link codec (`WatchLinkCodec`) and transport seam
+   (`WearableMessageLink`) live in `:core:common`.
+7. `:core:wearable` is the only module that touches `com.google.android.gms.*`
+   (the Wearable Data Layer), and only `:app` and `:wear` depend on it. It sends
+   `MessageClient` messages to nearby nodes only — never `DataClient`, which can
+   sync through the cloud — and degrades to no peers without Play services.
+   Tests replace it with `FakeWearableMessageLink`.
 
 ### Storage & backup policy
 
@@ -306,6 +322,12 @@ contracts across every slice:
   on this device are written, keyed by hike ID so a retry or route edit
   replaces the session and a deletion removes it; the privacy policy lists
   exactly what a session carries.
+- **One recording, one owner:** the device that started a recording owns it.
+  The watch mirrors and drives a phone recording only through the paths the
+  Quick Settings tile uses (`RecordingController` pause/resume against the
+  session, `QuickSettingsRecordingCoordinator.stopActiveRecording`), with no
+  exported phone component; a phone recording outranks the watch's. Community,
+  photos, weather, and offline maps stay off the watch.
 - **Map isolation & attribution:** Keep all `org.maplibre.*` usage inside
   `:core:map` behind `TrailMapHost`; never do synchronous disk/network I/O on
   render threads; always render required OSM/WorldCover/Waymarked/provider

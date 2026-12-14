@@ -14,12 +14,14 @@ import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.testing.FakeWearableMessageLink
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class PhoneRecordingRepositoryTest {
     private val link = FakeWearableMessageLink().apply {
         setNearbyPeers(WatchLinkPaths.PHONE_CAPABILITY, listOf(PHONE))

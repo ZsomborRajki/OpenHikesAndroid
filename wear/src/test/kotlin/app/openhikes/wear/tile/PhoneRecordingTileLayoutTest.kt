@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.protolayout.DeviceParametersBuilders
+import androidx.wear.protolayout.LayoutElementBuilders
 import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.protolayout.modifiers.loadAction
@@ -29,9 +30,10 @@ class PhoneRecordingTileLayoutTest {
     private fun render(content: PhoneRecordingTileContent, primaryId: String?): String {
         val openApp = clickable(id = "open")
         val primary = primaryId?.let { clickable(action = loadAction(), id = it) }
-        return materialScope(context, device, allowDynamicTheme = false) {
+        val element = materialScope(context, device, allowDynamicTheme = false) {
             phoneRecordingTileLayout(content = content, openApp = openApp, primary = primary)
-        }.toLayoutElementProto().toString()
+        }
+        return LayoutElementBuilders.Layout.fromLayoutElement(element).toByteArray().decodeToString()
     }
 
     @Test
@@ -73,7 +75,7 @@ class PhoneRecordingTileLayoutTest {
 
         assertThat(layout).contains("No hike on your phone")
         assertThat(layout).doesNotContain("pause:")
-        assertThat(layout).contains("\"open\"")
+        assertThat(layout).contains("open")
     }
 
     private companion object {

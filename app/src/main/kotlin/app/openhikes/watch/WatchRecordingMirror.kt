@@ -53,7 +53,6 @@ import kotlinx.coroutines.sync.withLock
  * than by failing.
  */
 @Singleton
-@Suppress("LongParameterList")
 class WatchRecordingMirror @Inject constructor(
     private val link: WearableMessageLink,
     private val recordingController: RecordingController,
@@ -103,7 +102,7 @@ class WatchRecordingMirror @Inject constructor(
             }
     }
 
-    internal suspend fun handle(message: WearableMessage) {
+    private suspend fun handle(message: WearableMessage) {
         when (message.path) {
             WatchLinkPaths.RECORDING_REQUEST -> if (WatchLinkCodec.isRecordingRequest(message.payload)) {
                 consider(WatchMirrorTrigger.WATCH_REQUEST, requester = message.sourceNodeId)

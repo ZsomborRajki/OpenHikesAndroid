@@ -10,11 +10,15 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.wear.compose.material3.AppScaffold
 import app.openhikes.core.model.DistanceUnit
@@ -78,7 +82,7 @@ class PhoneRecordingScreenTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Time hiking 12:34")))
         composeRule.onNodeWithTag(WatchTestTags.DISTANCE).assert(hasTextEqualTo("1.5 mi"))
         composeRule.onNodeWithText("Thumsee Loop").assertExists()
-        composeRule.onNodeWithText("Auto-paused. Recording resumes when you walk on.").assertExists()
+        scrollTo(hasText("Auto-paused. Recording resumes when you walk on."))
 
         composeRule.onNodeWithContentDescription("Resume recording on your phone").performClick()
         assertThat(presses).containsExactly(WatchRecordingAction.RESUME)
@@ -115,6 +119,7 @@ class PhoneRecordingScreenTest {
                 .copy(wait = WatchCommandWait(refusal = WatchCommandRefusal.PHONE_UNREACHABLE))
         )
 
+        scrollTo(hasTestTag(WatchTestTags.REFUSAL))
         composeRule.onNodeWithTag(WatchTestTags.REFUSAL).assert(hasTextEqualTo("Couldn’t reach your phone. Try again."))
         composeRule.onNodeWithText("Dismiss").performClick()
         assertThat(acknowledged).isEqualTo(1)
@@ -133,6 +138,10 @@ class PhoneRecordingScreenTest {
 
         update(WatchPhoneLinkState().checking())
         composeRule.onNodeWithText("Checking your phone…").assertExists()
+    }
+
+    private fun scrollTo(matcher: SemanticsMatcher) {
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(matcher)
     }
 
     private fun hasTextEqualTo(text: String) = SemanticsMatcher.expectValue(

@@ -40,10 +40,16 @@ OpenHikesAndroid/
 │   │                            #   RecordingFixPolicy, Live Updates controller
 │   ├── map/                     # Map surface contract + MapLibre Compose adapter,
 │   │                            #   PMTiles/offline country source, route renderers
+│   ├── wearable/                # The only Play services code: Wearable Data Layer
+│   │                            #   MessageClient behind WearableMessageLink
 │   ├── testing/                 # Pure JVM: TestClock, TestDispatchers, domain &
 │   │                            #   repository fakes, bundled GPX/graph fixtures
 │   └── testing-android/         # Android/Compose: TrailMapHost fake, Robolectric
 │                                #   & Compose UI helpers (depends on :core:testing)
+├── wear/                        # Wear OS companion app and composition root:
+│                                #   phone-recording mirror, tile, ongoing activity
+│                                #   (depends on :core:model, :core:common,
+│                                #   :core:wearable only)
 └── feature/
     ├── community/               # Community trail browse/search, trail preview &
     │                            #   import, Wikimedia Commons area photos & viewer
@@ -288,6 +294,49 @@ decision diverges them:
 - **Energy discipline:** Stop GPS updates completely when paused with movement
   reminders off. Adapt location interval/accuracy under Battery Saver or thermal
   throttling. Do not tick UI timers or redraw map overlays while backgrounded.
+
+---
+
+## Wear OS companion (`:wear`)
+
+The watch is a second application module (`openhikes.android.wear.application`)
+with the phone's SDK floor (`minSdk 35`, Wear OS 5.1+), the same package name
+(the Data Layer only connects apps that share one and a signing key), and no
+Gradle Managed Devices. It is built in slices; the first mirrors and drives the
+phone's recording. Following a sent trail with junction haptics, and recording
+on the watch alone with its own journal, are later slices.
+
+- **Transport:** `WearableMessageLink` (`:core:common`) over `MessageClient`
+  (`:core:wearable`), to `Node.isNearby` peers found by capability
+  (`res/values/wear.xml` in each app, matching `WatchLinkPaths`). No
+  `DataClient`, no cloud node, no account. Without Play services the link has
+  no peers and the phone app is unaffected.
+- **Paths (`WatchLinkPaths`, encoded only by `WatchLinkCodec`):**
+  `recording` (phone push, latest wins, dropped when out of reach),
+  `recording/request` (watch asks and opens a watching lease), `command` and
+  `command/outcome` (a press and its answer, matched on the command id, never
+  retried).
+- **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
+  process runs (always, while a recording does), no exported component. Pause
+  and resume go to `RecordingController` against the session; Stop goes through
+  `QuickSettingsRecordingCoordinator.stopActiveRecording`, so a short hike with
+  keepsakes is refused (`FINISH_ON_PHONE`) rather than discarded. There is no
+  Start: a `location` foreground service cannot start from the background.
+- **When the phone sends (`WatchMirrorPublication`):** state changes at once;
+  figures at the 20 s floor only while the watch is looking (a 90 s lease the
+  app renews every 60 s and a tile glance opens); an unchanged walk every
+  5 minutes as a keepalive. A command forgets the baseline.
+- **Watch half:** `PhoneLinkListenerService` (Play services' bound listener)
+  feeds `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
+  the app screen, the tile, and the ongoing activity draw from. A reading
+  expires after two missed keepalives; silence after a request means nothing is
+  recording; an unanswered press ends as `PHONE_UNREACHABLE` and keeps the
+  running hike on screen.
+- **Surfaces:** the ongoing activity is a plain local-only ongoing notification
+  (no foreground service: the watch holds no sensor) whose stopwatch runs from
+  the reading's `elapsedRealtime` anchor. The tile shows minute-precision time,
+  distance, and trail, and offers Pause or Resume through one-use clickable ids
+  (`TileClickTokens`); Stop asks for confirmation in the app.
 
 ---
 

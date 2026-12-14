@@ -11,10 +11,12 @@ import app.openhikes.core.testing.FakeWearableMessageLink
 import app.openhikes.wear.link.PhoneRecordingRepository
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WatchSurfacesSyncTest {
     private class RecordingOngoingSurface : OngoingRecordingSurface {
         val shown = mutableListOf<WatchPhoneRecordingDisplay.Active>()
