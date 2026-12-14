@@ -370,6 +370,7 @@ object OpenHikesTestTags {
     const val PHOTO_DISCOVERY_SELECT_ALL_BUTTON = "photo-discovery-select-all-button"
     const val PHOTO_DISCOVERY_SELECTION_COUNT = "photo-discovery-selection-count"
     const val PHOTO_DISCOVERY_SELECT_MORE_BUTTON = "photo-discovery-select-more-button"
+    const val PHOTO_DISCOVERY_LIMITED_NOTICE = "photo-discovery-limited-notice"
     const val PHOTO_DISCOVERY_RETRY_BUTTON = "photo-discovery-retry-button"
     const val PHOTO_DISCOVERY_IMPORT_FAILED = "photo-discovery-import-failed"
     const val HIKE_PLACE_CAMERA = "hike-place-camera"

@@ -3,6 +3,7 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -67,6 +68,9 @@ class PhotoDiscoveryJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(1)).assertIsSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(2)).assertIsSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).assertIsEnabled()
+            // Full access has nothing more to share, so no limited-access notice or Select More.
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_LIMITED_NOTICE).assertDoesNotExist()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_MORE_BUTTON).assertDoesNotExist()
 
             // Deselect all -> Add disabled -> Select all -> Add enabled.
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_ALL_BUTTON).performClick()
@@ -106,6 +110,24 @@ class PhotoDiscoveryJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_MORE_BUTTON).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun limitedLibraryWithMatchesKeepsSelectMorePhotosBesideTheGrid() {
+        ActivityScenario.launch<MainActivity>(discoveryIntent(stubCount = 2, stubAccess = "limited")).use { _ ->
+            openSeededHikeAndDiscovery()
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
+                timeoutMillis = 5_000L
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_LIMITED_NOTICE).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_MORE_BUTTON)
+                .assertIsDisplayed()
+                .assertHasClickAction()
+            composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).assertIsEnabled()
         }
     }
 

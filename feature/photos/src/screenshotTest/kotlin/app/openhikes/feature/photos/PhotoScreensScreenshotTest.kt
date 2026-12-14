@@ -115,6 +115,30 @@ fun PhotoDiscoveryResultsLightPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Photo Discovery Limited Results Dark", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun PhotoDiscoveryLimitedResultsDarkPreview() {
+    val matches = sampleMatches()
+    OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+        Surface {
+            PhotoDiscoveryScreen(
+                uiState = PhotoDiscoveryUiState(
+                    phase = PhotoDiscoveryPhase.Results(
+                        matches = matches,
+                        selectedIds = setOf("preview-asset-1", "preview-asset-3"),
+                        isLimitedAccess = true
+                    )
+                ),
+                loadThumbnailBytes = { null },
+                onAction = {},
+                onDone = {},
+                onOpenAppSettings = {}
+            )
+        }
+    }
+}
+
+@PreviewTest
 @Preview(name = "Photo Discovery Empty Dark", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
 fun PhotoDiscoveryEmptyDarkPreview() {
@@ -151,6 +175,36 @@ fun PhotoDiscoveryLargeFontPreview() {
                     phase = PhotoDiscoveryPhase.Results(
                         matches = matches,
                         selectedIds = setOf("preview-asset-1")
+                    )
+                ),
+                loadThumbnailBytes = { null },
+                onAction = {},
+                onDone = {},
+                onOpenAppSettings = {}
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(
+    name = "Photo Discovery Limited Results Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun PhotoDiscoveryLimitedResultsLargeFontPreview() {
+    val matches = sampleMatches()
+    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            PhotoDiscoveryScreen(
+                uiState = PhotoDiscoveryUiState(
+                    phase = PhotoDiscoveryPhase.Results(
+                        matches = matches,
+                        selectedIds = setOf("preview-asset-1"),
+                        isLimitedAccess = true
                     )
                 ),
                 loadThumbnailBytes = { null },

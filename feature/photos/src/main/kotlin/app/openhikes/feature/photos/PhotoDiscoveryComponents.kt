@@ -121,7 +121,8 @@ internal fun PhotoDiscoveryPhaseContent(
         is PhotoDiscoveryPhase.Results -> DiscoveryResultsGrid(
             results = phase,
             loadThumbnailBytes = loadThumbnailBytes,
-            onToggle = { id -> onAction(PhotoDiscoveryAction.ToggleSelection(id)) }
+            onToggle = { id -> onAction(PhotoDiscoveryAction.ToggleSelection(id)) },
+            onSelectMore = { onAction(PhotoDiscoveryAction.SelectMorePhotos) }
         )
     }
 }
@@ -256,7 +257,8 @@ private fun DiscoveryMessageState(
 private fun DiscoveryResultsGrid(
     results: PhotoDiscoveryPhase.Results,
     loadThumbnailBytes: suspend (String) -> ByteArray?,
-    onToggle: (String) -> Unit
+    onToggle: (String) -> Unit,
+    onSelectMore: () -> Unit
 ) {
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minSize = GridCellMinSize),
@@ -267,6 +269,11 @@ private fun DiscoveryResultsGrid(
             .fillMaxSize()
             .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID)
     ) {
+        if (results.isLimitedAccess) {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "limited-access") {
+                DiscoveryLimitedAccessNotice(onSelectMore = onSelectMore)
+            }
+        }
         itemsIndexed(
             items = results.matches,
             key = { _, match -> match.id }
@@ -286,6 +293,52 @@ private fun DiscoveryResultsGrid(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 8.dp)
             )
+        }
+    }
+}
+
+/**
+ * Scrolls with the grid rather than pinning above it, so at large font sizes it never squeezes the
+ * photos the hiker is reviewing.
+ */
+@Composable
+private fun DiscoveryLimitedAccessNotice(onSelectMore: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(GridCellCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp)
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.padding(end = 8.dp)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.PhotoLibrary),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stringResource(R.string.photo_discovery_limited_results_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_LIMITED_NOTICE)
+                )
+            }
+            TextButton(
+                onClick = onSelectMore,
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .defaultMinSize(minHeight = DiscoveryControlTouchTarget)
+                    .testTag(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_MORE_BUTTON)
+            ) {
+                Text(text = stringResource(R.string.photo_discovery_select_more))
+            }
         }
     }
 }

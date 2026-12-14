@@ -19,10 +19,15 @@ sealed interface PhotoDiscoveryPhase {
 
     data class Empty(val isLimitedAccess: Boolean) : PhotoDiscoveryPhase
 
+    /**
+     * [isLimitedAccess] stays on populated results too: under partial access the grid shows only the
+     * subset the hiker shared, so the way to share more must not wait for that subset to run out.
+     */
     data class Results(
         val matches: List<LibraryPhotoMatch>,
         val selectedIds: Set<String>,
-        val importFailed: Boolean = false
+        val importFailed: Boolean = false,
+        val isLimitedAccess: Boolean = false
     ) : PhotoDiscoveryPhase {
         val selectedCount: Int
             get() = selectedIds.size

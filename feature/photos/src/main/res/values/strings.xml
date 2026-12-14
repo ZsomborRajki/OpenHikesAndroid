@@ -52,6 +52,7 @@
     <string name="photo_discovery_empty_body">Nothing in your photo library was taken while you were out on this hike — or everything that was is already here.</string>
     <string name="photo_discovery_limited_empty_title">No Shared Photos From This Hike</string>
     <string name="photo_discovery_limited_empty_body">OpenHikes can only see the photos you’ve shared with it, and none of those were taken during this hike. Share more to look again.</string>
+    <string name="photo_discovery_limited_results_body">OpenHikes can only see the photos you’ve shared with it. Share more to look for others from this hike.</string>
     <string name="photo_discovery_select_more">Select More Photos…</string>
     <string name="photo_discovery_denied_title">Photo Access Off</string>
     <string name="photo_discovery_denied_body">OpenHikes needs to read your photo library to find pictures taken during this hike. You can turn that on in Settings.</string>

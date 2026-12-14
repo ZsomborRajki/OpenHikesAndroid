@@ -88,6 +88,7 @@ class PhotoDiscoveryViewModelTest {
         assertThat(results).isNotNull()
         assertThat(results?.matches).hasSize(2)
         assertThat(results?.allSelected).isTrue()
+        assertThat(results?.isLimitedAccess).isFalse()
     }
 
     @Test
@@ -206,6 +207,69 @@ class PhotoDiscoveryViewModelTest {
         advanceUntilIdle()
         val afterEdit = viewModel.uiState.value.phase as PhotoDiscoveryPhase.Results
         assertThat(afterEdit.selectedIds).containsExactly("asset-2")
+    }
+
+    @Test
+    fun limitedResultsReselectionRefreshesGridAndKeepsTheHikersCheckboxes() = runTest {
+        val hikeId = HikeId("h1")
+        val repo = FakeHikeRepository(listOf(timedHike(hikeId)))
+        val (firstShared, secondShared) = sampleMatchingAssets()
+        val library = FakePhotoLibrarySource(
+            access = PhotoLibraryAccess.LIMITED,
+            initialAssets = listOf(firstShared)
+        )
+        val viewModel = PhotoDiscoveryViewModel(
+            rawHikeId = hikeId.value,
+            hikeRepository = repo,
+            photoLibrarySource = library,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+        advanceUntilIdle()
+        val initial = viewModel.uiState.value.phase as PhotoDiscoveryPhase.Results
+        assertThat(initial.matches.map { it.id }).containsExactly("asset-1")
+        assertThat(initial.isLimitedAccess).isTrue()
+
+        // The hiker unticks the one shared match, then shares one more photo from the system picker.
+        viewModel.onAction(PhotoDiscoveryAction.ToggleSelection("asset-1"))
+        viewModel.onAction(PhotoDiscoveryAction.SelectMorePhotos)
+        assertThat(viewModel.uiState.value.shouldRequestLimitedMoreToken).isGreaterThan(0L)
+        viewModel.onAction(PhotoDiscoveryAction.ConsumeLimitedMoreRequest)
+        library.assets = listOf(firstShared, secondShared)
+        viewModel.onAction(PhotoDiscoveryAction.PermissionResultReceived)
+        advanceUntilIdle()
+
+        val refreshed = viewModel.uiState.value.phase as PhotoDiscoveryPhase.Results
+        assertThat(refreshed.matches.map { it.id }).containsExactly("asset-1", "asset-2").inOrder()
+        assertThat(refreshed.selectedIds).containsExactly("asset-2")
+        assertThat(refreshed.isLimitedAccess).isTrue()
+    }
+
+    @Test
+    fun limitedResultsKeepTheirIndicatorAfterAPartialImport() = runTest {
+        val hikeId = HikeId("h1")
+        val repo = FakeHikeRepository(listOf(timedHike(hikeId)))
+        val library = FakePhotoLibrarySource(
+            access = PhotoLibraryAccess.LIMITED,
+            initialAssets = sampleMatchingAssets()
+        ).apply {
+            failingReadIds.add("asset-2")
+        }
+        val viewModel = PhotoDiscoveryViewModel(
+            rawHikeId = hikeId.value,
+            hikeRepository = repo,
+            photoLibrarySource = library,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+        advanceUntilIdle()
+        viewModel.onAction(PhotoDiscoveryAction.AddSelected)
+        advanceUntilIdle()
+
+        val results = viewModel.uiState.value.phase as PhotoDiscoveryPhase.Results
+        assertThat(results.matches.map { it.id }).containsExactly("asset-2")
+        assertThat(results.importFailed).isTrue()
+        assertThat(results.isLimitedAccess).isTrue()
     }
 
     @Test

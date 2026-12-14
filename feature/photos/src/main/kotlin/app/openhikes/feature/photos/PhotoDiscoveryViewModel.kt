@@ -74,7 +74,7 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
             PhotoDiscoveryAction.RetrySearch -> startSearch(promptIfDenied = true)
             PhotoDiscoveryAction.SelectMorePhotos ->
                 stateFlow.update { it.copy(shouldRequestLimitedMoreToken = tokenGenerator.incrementAndGet()) }
-            PhotoDiscoveryAction.PermissionResultReceived -> startSearch(promptIfDenied = false)
+            PhotoDiscoveryAction.PermissionResultReceived -> onPermissionResult()
             PhotoDiscoveryAction.LifecycleResumed -> onLifecycleResumed()
             PhotoDiscoveryAction.ConsumePermissionRequest ->
                 stateFlow.update { it.copy(shouldRequestPermissionsToken = 0L) }
@@ -112,6 +112,16 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * A permission answer can follow *Select More Photos* on a populated grid, so the hiker's unticked
+     * matches are kept: matches they already decided on stay as they were, and newly shared ones arrive
+     * ticked.
+     */
+    private fun onPermissionResult() {
+        captureUntickedIds()
+        startSearch(promptIfDenied = false)
     }
 
     private fun onLifecycleResumed() {
@@ -224,7 +234,8 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
                 it.copy(
                     phase = PhotoDiscoveryPhase.Results(
                         matches = matches,
-                        selectedIds = selected
+                        selectedIds = selected,
+                        isLimitedAccess = isLimited
                     )
                 )
             }
@@ -294,13 +305,15 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
             val isLimited = photoLibrarySource.currentAccess() == PhotoLibraryAccess.LIMITED
             stateFlow.update { it.copy(phase = PhotoDiscoveryPhase.Empty(isLimitedAccess = isLimited)) }
         } else {
+            val isLimited = photoLibrarySource.currentAccess() == PhotoLibraryAccess.LIMITED
             val keepSelected = remaining.map { it.id }.filter { it in failedIds }.toSet()
             stateFlow.update {
                 it.copy(
                     phase = PhotoDiscoveryPhase.Results(
                         matches = remaining,
                         selectedIds = keepSelected,
-                        importFailed = failedIds.isNotEmpty()
+                        importFailed = failedIds.isNotEmpty(),
+                        isLimitedAccess = isLimited
                     )
                 )
             }
