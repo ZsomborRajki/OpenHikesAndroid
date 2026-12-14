@@ -79,7 +79,7 @@ class MapNetworkPolicyTest {
         )
         assertThat(openHikesOffline.usesOpenHikesVector).isTrue()
         assertThat(openHikesOffline.baseStyle).isEqualTo(BaseStyle.Empty)
-        assertThat(openHikesOffline.hikingRoutesTileUrl).isNull()
+        assertThat(openHikesOffline.showsHikingRoutes).isTrue()
 
         val openHikesOnline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES, showsHikingRoutes = true),
@@ -87,7 +87,7 @@ class MapNetworkPolicyTest {
             hasLoadedRemoteStyle = false
         )
         assertThat(openHikesOnline.usesOpenHikesVector).isTrue()
-        assertThat(openHikesOnline.hikingRoutesTileUrl).isEqualTo(WAYMARKED_HIKING_TILES_URL)
+        assertThat(openHikesOnline.showsHikingRoutes).isTrue()
 
         val openFreeMapOffline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENFREEMAP, showsHikingRoutes = true),
@@ -96,7 +96,7 @@ class MapNetworkPolicyTest {
         )
         assertThat(openFreeMapOffline.usesOpenHikesVector).isFalse()
         assertThat(openFreeMapOffline.baseStyle).isEqualTo(BaseStyle.Empty)
-        assertThat(openFreeMapOffline.hikingRoutesTileUrl).isNull()
+        assertThat(openFreeMapOffline.showsHikingRoutes).isTrue()
 
         val openFreeMapOnline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENFREEMAP, showsHikingRoutes = false),
@@ -105,6 +105,6 @@ class MapNetworkPolicyTest {
         )
         assertThat(openFreeMapOnline.usesOpenHikesVector).isFalse()
         assertThat(openFreeMapOnline.baseStyle).isEqualTo(BaseStyle.Uri(OPENFREEMAP_LIBERTY_STYLE_URL))
-        assertThat(openFreeMapOnline.hikingRoutesTileUrl).isNull()
+        assertThat(openFreeMapOnline.showsHikingRoutes).isFalse()
     }
 }

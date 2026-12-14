@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
@@ -33,6 +34,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterIsInstance
@@ -40,7 +42,6 @@ import kotlinx.coroutines.flow.filterNotNull
 import org.maplibre.compose.camera.CameraAnimation
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
-import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.interaction.ClickResult
 import org.maplibre.compose.interaction.MapInteractions
 import org.maplibre.compose.layers.RasterLayer
@@ -57,11 +58,16 @@ import org.maplibre.compose.util.toDpPadding
 import org.maplibre.spatialk.geojson.BoundingBox
 import org.maplibre.spatialk.geojson.Position
 
+/**
+ * What the map draws for the chosen style: its base, and whether the hiking-routes layer goes over
+ * it. The hiking routes are drawn from OpenHikes's own route squares, kept on the phone once seen,
+ * so they are drawn offline too, over whichever map is chosen.
+ */
 internal data class MapStylePlan(
     val baseStyle: BaseStyle,
     val baseRasterTileUrl: String? = null,
     val baseRasterMaxZoom: Int = DEFAULT_RASTER_MAX_ZOOM,
-    val hikingRoutesTileUrl: String? = null,
+    val showsHikingRoutes: Boolean = false,
     val usesOpenHikesVector: Boolean = false,
     val openHikesVectorPalette: OpenHikesVectorPaletteId? = null,
     val reliefStyle: MapReliefStyle? = null
@@ -75,15 +81,11 @@ internal fun resolveMapStylePlan(
 ): MapStylePlan {
     val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys)
     val remoteAllowed = allowRemoteRequests || hasLoadedRemoteStyle
-    val hikingTileUrl = if (overlayState.showsHikingRoutes && remoteAllowed) {
-        WAYMARKED_HIKING_TILES_URL
-    } else {
-        null
-    }
+    val showsHikingRoutes = overlayState.showsHikingRoutes
     return when (style.kind) {
         MapStyleKind.OPENHIKES_VECTOR -> MapStylePlan(
             baseStyle = BaseStyle.Empty,
-            hikingRoutesTileUrl = hikingTileUrl,
+            showsHikingRoutes = showsHikingRoutes,
             usesOpenHikesVector = true,
             openHikesVectorPalette = style.vectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
             reliefStyle = style.reliefStyle
@@ -91,14 +93,8 @@ internal fun resolveMapStylePlan(
 
         MapStyleKind.REMOTE_VECTOR_STYLE -> {
             val remoteStyleUrl = style.resolvedUrl(mapProviderKeys)
-            if (!remoteAllowed || remoteStyleUrl == null) {
-                MapStylePlan(baseStyle = BaseStyle.Empty)
-            } else {
-                MapStylePlan(
-                    baseStyle = BaseStyle.Uri(remoteStyleUrl),
-                    hikingRoutesTileUrl = hikingTileUrl
-                )
-            }
+            val base = if (!remoteAllowed || remoteStyleUrl == null) BaseStyle.Empty else BaseStyle.Uri(remoteStyleUrl)
+            MapStylePlan(baseStyle = base, showsHikingRoutes = showsHikingRoutes)
         }
 
         MapStyleKind.RASTER_TILES -> {
@@ -107,7 +103,7 @@ internal fun resolveMapStylePlan(
                 baseStyle = BaseStyle.Empty,
                 baseRasterTileUrl = rasterUrl,
                 baseRasterMaxZoom = style.maximumZoom,
-                hikingRoutesTileUrl = hikingTileUrl
+                showsHikingRoutes = showsHikingRoutes
             )
         }
     }
@@ -125,6 +121,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val offlineTileArchives: OfflineTileArchiveSource,
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val mapProviderKeys: MapProviderKeys,
+    private val hikingRoutesTileProvider: HikingRoutesTileProvider,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -176,6 +174,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             basemapProvider = basemapTileProvider,
             extrasProvider = extrasTileProvider,
             contourTileProviderFactory = contourTileProviderFactory,
+            hikingRoutesTileProvider = hikingRoutesTileProvider,
             sourceSpec = sourceSpec,
             highlightState = highlightState,
             liveRecordingOverlayState = liveRecordingOverlayState,
@@ -186,6 +185,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             hikerPositionState = hikerPositionState,
             initialCameraState = cameraState
         )
+        HikingRouteSignImagesEffect(mapState = mapState, defaultDispatcher = defaultDispatcher)
 
         BindTrailMapEffects(
             mapState = mapState,
@@ -340,6 +340,7 @@ private fun rememberTrailMapState(
     basemapProvider: OpenHikesBasemapTileProvider,
     extrasProvider: OpenHikesExtrasTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
+    hikingRoutesTileProvider: HikingRoutesTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     highlightState: StateFlow<MapRouteHighlight?>,
     liveRecordingOverlayState: StateFlow<MapRouteOverlay?>,
@@ -361,7 +362,12 @@ private fun rememberTrailMapState(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
             contourTileProviderFactory = contourTileProviderFactory,
-            sourceSpec = sourceSpec
+            sourceSpec = sourceSpec,
+            belowPois = {
+                // On the OpenHikes maps the routes go over the paths and under the points of
+                // interest, so a hut or a spring is never hidden by a route's sign.
+                if (stylePlan.showsHikingRoutes) HikingRoutesLayers(provider = hikingRoutesTileProvider)
+            }
         )
     }
     stylePlan.baseRasterTileUrl?.let { rasterTileUrl ->
@@ -379,19 +385,8 @@ private fun rememberTrailMapState(
             )
         }
     }
-    stylePlan.hikingRoutesTileUrl?.let { tileUrl ->
-        val hikingSource = rememberRasterTileSource(
-            tiles = listOf(tileUrl),
-            tileSize = WAYMARKED_TILE_SIZE
-        ) {
-            minZoom = WAYMARKED_MIN_ZOOM
-            maxZoom = WAYMARKED_MAX_ZOOM
-        }
-        RasterLayer(
-            id = HIKING_ROUTES_LAYER_ID,
-            source = hikingSource,
-            opacity = const(HIKING_ROUTES_OPACITY)
-        )
+    if (stylePlan.showsHikingRoutes && !stylePlan.usesOpenHikesVector) {
+        HikingRoutesLayers(provider = hikingRoutesTileProvider)
     }
     CountryOutlineLayers(outlines = overlayState.countryOutlines)
     CommunityFadedRouteLayers(communityOverlayState = communityOverlayState)
@@ -496,16 +491,10 @@ private suspend fun executeCameraCommand(mapState: MapState, command: MapCameraC
 private val ApplyAtOnce = CameraAnimation.Ease { duration = Duration.ZERO }
 
 internal const val OPENFREEMAP_LIBERTY_STYLE_URL = MapStyleCatalog.OPENFREEMAP_LIBERTY_STYLE_URL
-internal const val WAYMARKED_HIKING_TILES_URL = "https://tile.waymarkedtrails.org/hiking/{z}/{x}/{y}.png"
 private const val BASE_RASTER_LAYER_ID = "openhikes-base-raster-tiles"
 private const val RASTER_TILE_SIZE = 256
 private const val RASTER_MIN_ZOOM = 0
 private const val DEFAULT_RASTER_MAX_ZOOM = 19
-private const val HIKING_ROUTES_LAYER_ID = "openhikes-waymarked-hiking-routes"
-private const val WAYMARKED_TILE_SIZE = 256
-private const val WAYMARKED_MIN_ZOOM = 0
-private const val WAYMARKED_MAX_ZOOM = 18
-private const val HIKING_ROUTES_OPACITY = 0.85f
 
 private const val FULL_CIRCLE_DEGREES = 360.0
 private const val MIN_LATITUDE = -90.0

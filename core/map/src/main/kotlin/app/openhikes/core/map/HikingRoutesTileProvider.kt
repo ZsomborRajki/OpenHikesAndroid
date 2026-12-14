@@ -1,0 +1,141 @@
+package app.openhikes.core.map
+
+import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.model.RouteSquare
+import app.openhikes.core.model.TileAddress
+import app.openhikes.core.network.HikingRouteSquareDataSource
+import app.openhikes.core.network.HikingRouteSquaresAnswer
+import app.openhikes.core.network.TileNetworkPolicy
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import org.maplibre.compose.sources.GeometryTileProvider
+import org.maplibre.compose.sources.TileCoordinate
+import org.maplibre.spatialk.geojson.FeatureCollection
+import org.maplibre.spatialk.geojson.LineString
+
+/**
+ * The hiking-routes layer's [GeometryTileProvider]: each 512-pixel tile drawn from OpenHikes's own
+ * route squares, never from a raster tile server.
+ *
+ * **A tile waits for every square it overlaps** ([HikingRoutesTileFeatures.neededSquares]). It
+ * suspends on MapLibre's tile worker, never on a render thread, while [HikingRouteSquareDataSource]
+ * reads them from memory, disk, or the network the interactive tile policy allows; and a tile that
+ * cannot have all of them is drawn empty rather than with a line stopping at a square's edge, and is
+ * remembered so [collectInvalidations] can have it drawn again.
+ */
+@Singleton
+internal class HikingRoutesTileProvider @Inject constructor(
+    private val squares: HikingRouteSquareDataSource,
+    private val tileNetworkPolicy: TileNetworkPolicy,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+) : GeometryTileProvider {
+    private val retries = HikingRoutesTileRetries()
+
+    override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<LineString, JsonObject> =
+        loadTile(TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt()))
+
+    suspend fun loadTile(address: TileAddress): FeatureCollection<LineString, JsonObject> {
+        val needed = if (address.isValid) HikingRoutesTileFeatures.neededSquares(address) else emptyList()
+        if (needed.isEmpty()) return HikingRoutesTileFeatures.EMPTY
+        val allowNetwork = tileNetworkPolicy.allowsInteractiveRequests.value
+        return when (val answer = squares.squares(needed, allowNetwork)) {
+            HikingRouteSquaresAnswer.Unavailable -> {
+                retries.markIncomplete(address, needed.toSet())
+                HikingRoutesTileFeatures.EMPTY
+            }
+            is HikingRouteSquaresAnswer.Squares -> {
+                retries.markComplete(address)
+                withContext(defaultDispatcher) { HikingRoutesTileFeatures.build(address, answer.squares) }
+            }
+        }
+    }
+
+    /**
+     * Has every tile drawn empty for want of a square drawn again ([onInvalidate]) when one of its
+     * squares arrives, when the network comes back, and a minute after it was drawn, while the
+     * network allows. Runs until cancelled.
+     */
+    suspend fun collectInvalidations(onInvalidate: (TileAddress) -> Unit) {
+        retries.collect(
+            arrivals = squares.arrivals,
+            networkAllowed = tileNetworkPolicy.allowsInteractiveRequests,
+            onInvalidate = onInvalidate
+        )
+    }
+}
+
+/**
+ * The tiles a [HikingRoutesTileProvider] drew empty for want of a square, and when to ask for each
+ * again. A tile that is not on screen is asked for too: MapLibre only forgets its empty answer then,
+ * and asks again once the tile is shown.
+ */
+internal class HikingRoutesTileRetries(private val retryAfter: Duration = RETRY_AFTER_MILLIS.milliseconds) {
+    private val lock = Any()
+    private val pending = object : LinkedHashMap<TileAddress, Set<RouteSquare>>(
+        MAX_TRACKED_TILES + 1,
+        LOAD_FACTOR,
+        true
+    ) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<TileAddress, Set<RouteSquare>>?): Boolean =
+            size > MAX_TRACKED_TILES
+    }
+    private val marked = Channel<Unit>(Channel.CONFLATED)
+
+    fun markIncomplete(tile: TileAddress, squares: Set<RouteSquare>) {
+        synchronized(lock) { pending[tile] = squares }
+        marked.trySend(Unit)
+    }
+
+    fun markComplete(tile: TileAddress) {
+        synchronized(lock) { pending.remove(tile) }
+    }
+
+    suspend fun collect(
+        arrivals: Flow<Set<RouteSquare>>,
+        networkAllowed: StateFlow<Boolean>,
+        onInvalidate: (TileAddress) -> Unit
+    ) = coroutineScope {
+        launch {
+            arrivals.collect { arrived -> takeWhere { needed -> needed.any { it in arrived } }.forEach(onInvalidate) }
+        }
+        launch {
+            networkAllowed.drop(1).filter { it }.collect { takeWhere { true }.forEach(onInvalidate) }
+        }
+        launch {
+            while (true) {
+                marked.receive()
+                // Waits out the minute, however many tiles are marked meanwhile; one marked after the
+                // wait starts is drawn again with the rest, a little early, and marks itself again
+                // when its square has not come. Offline, they wait for the network instead.
+                delay(retryAfter)
+                if (networkAllowed.value) takeWhere { true }.forEach(onInvalidate)
+            }
+        }
+    }
+
+    private fun takeWhere(predicate: (Set<RouteSquare>) -> Boolean): List<TileAddress> = synchronized(lock) {
+        val taken = pending.filterValues(predicate).keys.toList()
+        taken.forEach(pending::remove)
+        taken
+    }
+
+    companion object {
+        /** A square that failed is left this long by its source, so the tile asks again just after. */
+        const val RETRY_AFTER_MILLIS = 61_000L
+        private const val MAX_TRACKED_TILES = 64
+        private const val LOAD_FACTOR = 0.75f
+    }
+}

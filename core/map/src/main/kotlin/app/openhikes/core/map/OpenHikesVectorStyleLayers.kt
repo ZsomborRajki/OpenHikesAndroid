@@ -166,7 +166,10 @@ internal fun OpenHikesVectorBaseLayers(
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
-    sourceSpec: OpenHikesVectorSourceSpec
+    sourceSpec: OpenHikesVectorSourceSpec,
+    belowPois:
+    @Composable @MaplibreComposable
+    () -> Unit = {}
 ) {
     val palette = openHikesVectorPaletteFor(paletteId)
 
@@ -206,6 +209,7 @@ internal fun OpenHikesVectorBaseLayers(
         }
         OpenHikesWaterAndRoadLayers(source = basemapSource, palette = palette)
         OpenHikesExtrasWayLayers(source = extrasSource, palette = palette)
+        belowPois()
         OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
         OpenHikesPoiLayers(source = extrasSource, idPrefix = "openhikes-extras-pois", palette = palette)
     }

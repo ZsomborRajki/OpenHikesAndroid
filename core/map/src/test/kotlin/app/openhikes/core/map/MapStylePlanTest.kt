@@ -11,7 +11,7 @@ import org.maplibre.compose.style.BaseStyle
 
 class MapStylePlanTest {
     @Test
-    fun openHikesUsesCustomVectorLayersOfflineAndOnline() {
+    fun openHikesUsesCustomVectorLayersAndDrawsHikingRoutesOfflineAndOnline() {
         val offlinePlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES, showsHikingRoutes = true),
             allowRemoteRequests = false,
@@ -22,7 +22,7 @@ class MapStylePlanTest {
         assertThat(offlinePlan.reliefStyle).isNull()
         assertThat(offlinePlan.baseStyle).isEqualTo(BaseStyle.Empty)
         assertThat(offlinePlan.baseRasterTileUrl).isNull()
-        assertThat(offlinePlan.hikingRoutesTileUrl).isNull()
+        assertThat(offlinePlan.showsHikingRoutes).isTrue()
 
         val onlinePlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES, showsHikingRoutes = true),
@@ -30,7 +30,7 @@ class MapStylePlanTest {
             hasLoadedRemoteStyle = false
         )
         assertThat(onlinePlan.usesOpenHikesVector).isTrue()
-        assertThat(onlinePlan.hikingRoutesTileUrl).isEqualTo(WAYMARKED_HIKING_TILES_URL)
+        assertThat(onlinePlan.showsHikingRoutes).isTrue()
     }
 
     @Test
@@ -43,6 +43,7 @@ class MapStylePlanTest {
         assertThat(darkPlan.usesOpenHikesVector).isTrue()
         assertThat(darkPlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.DARK)
         assertThat(darkPlan.reliefStyle).isNull()
+        assertThat(darkPlan.showsHikingRoutes).isFalse()
 
         val terrainPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN, showsHikingRoutes = true),
@@ -73,7 +74,7 @@ class MapStylePlanTest {
         assertThat(online.usesOpenHikesVector).isFalse()
         assertThat(online.baseStyle).isEqualTo(BaseStyle.Uri(OPENFREEMAP_LIBERTY_STYLE_URL))
         assertThat(online.baseRasterTileUrl).isNull()
-        assertThat(online.hikingRoutesTileUrl).isNull()
+        assertThat(online.showsHikingRoutes).isFalse()
 
         val offline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENFREEMAP, showsHikingRoutes = true),
@@ -81,7 +82,7 @@ class MapStylePlanTest {
             hasLoadedRemoteStyle = false
         )
         assertThat(offline.baseStyle).isEqualTo(BaseStyle.Empty)
-        assertThat(offline.hikingRoutesTileUrl).isNull()
+        assertThat(offline.showsHikingRoutes).isTrue()
     }
 
     @Test
@@ -95,7 +96,7 @@ class MapStylePlanTest {
         assertThat(osmOnline.baseStyle).isEqualTo(BaseStyle.Empty)
         assertThat(osmOnline.baseRasterTileUrl).isEqualTo(MapStyleCatalog.OSM_RASTER_URL_TEMPLATE)
         assertThat(osmOnline.baseRasterMaxZoom).isEqualTo(19)
-        assertThat(osmOnline.hikingRoutesTileUrl).isEqualTo(WAYMARKED_HIKING_TILES_URL)
+        assertThat(osmOnline.showsHikingRoutes).isTrue()
 
         val stadiaWithoutKey = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_OUTDOORS, showsHikingRoutes = false),

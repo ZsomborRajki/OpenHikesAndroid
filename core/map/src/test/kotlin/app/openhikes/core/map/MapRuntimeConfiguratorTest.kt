@@ -17,12 +17,13 @@ class MapRuntimeConfiguratorTest {
             )
         ).containsExactly(OpenHikesUserAgent.HEADER_NAME, userAgent)
 
+        // The hiking routes are drawn from OpenHikes's own squares, so the map asks Waymarked Trails nothing.
         assertThat(
             openHikesMapRequestHeaders(
                 url = "https://tile.waymarkedtrails.org/hiking/14/8782/5716.png",
                 userAgent = userAgent
             )
-        ).containsExactly(OpenHikesUserAgent.HEADER_NAME, userAgent)
+        ).isEmpty()
 
         assertThat(
             openHikesMapRequestHeaders(

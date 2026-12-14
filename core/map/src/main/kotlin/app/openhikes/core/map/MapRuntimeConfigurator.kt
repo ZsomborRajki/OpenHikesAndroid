@@ -13,7 +13,6 @@ import org.maplibre.compose.resource.MapRequestInterceptor
 
 private val IDENTIFIED_TILE_HOSTS = setOf(
     "tile.openstreetmap.org",
-    "tile.waymarkedtrails.org",
     "tiles.openfreemap.org"
 )
 
