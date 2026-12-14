@@ -495,11 +495,15 @@ private fun TrailPlaceCardActions(
         verticalArrangement = Arrangement.spacedBy(ActionSpacing)
     ) {
         if (card.isDroppedPin) {
+            // Beside the start of a route that has not come back, closing the loop leads and
+            // Add Stop stands beside it.
+            if (card.offersClosingLoop) CloseLoopButton(isProminent = true, onAction = onAction)
             PlaceCardPrimaryActionButton(
                 label = stringResource(R.string.trail_place_add_stop),
                 iconRes = OpenHikesIcons.Add,
                 testTag = OpenHikesTestTags.TRAIL_PLACE_ADD_STOP,
                 isDestructive = false,
+                isProminent = !card.offersClosingLoop,
                 onClick = { onAction(TrailMakerAction.AddStopFromPlaceCard) }
             )
             FilledTonalButton(
@@ -518,6 +522,7 @@ private fun TrailPlaceCardActions(
                 isDestructive = true,
                 onClick = { onAction(TrailMakerAction.RemoveStopFromPlaceCard(card.waypointId)) }
             )
+            if (card.offersClosingLoop) CloseLoopButton(isProminent = false, onAction = onAction)
         }
         FilledTonalButton(
             onClick = onShare,
@@ -536,21 +541,35 @@ private fun TrailPlaceCardActions(
     }
 }
 
+/** *Close Loop*: the route goes back to where it began. */
+@Composable
+private fun CloseLoopButton(isProminent: Boolean, onAction: (TrailMakerAction) -> Unit) {
+    PlaceCardPrimaryActionButton(
+        label = stringResource(R.string.trail_place_close_loop),
+        iconRes = OpenHikesIcons.Loop,
+        testTag = OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP,
+        isDestructive = false,
+        isProminent = isProminent,
+        onClick = { onAction(TrailMakerAction.CloseLoopFromPlaceCard) }
+    )
+}
+
 @Composable
 private fun PlaceCardPrimaryActionButton(
     label: String,
     iconRes: Int,
     testTag: String,
     isDestructive: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    isProminent: Boolean = true
 ) {
-    val colors = if (isDestructive) {
-        ButtonDefaults.buttonColors(
+    val colors = when {
+        isDestructive -> ButtonDefaults.buttonColors(
             containerColor = MaterialTheme.colorScheme.error,
             contentColor = MaterialTheme.colorScheme.onError
         )
-    } else {
-        ButtonDefaults.buttonColors()
+        isProminent -> ButtonDefaults.buttonColors()
+        else -> ButtonDefaults.filledTonalButtonColors()
     }
     Button(
         onClick = onClick,

@@ -69,8 +69,23 @@ data class MapTrailDraftOverlay(
     val snapsToPaths: Boolean = true,
     val draggedPinIndex: Int? = null,
     val draggedCoordinate: GeoCoordinate? = null,
-    val shadedStretches: List<RouteShadeStretch> = emptyList()
-)
+    val shadedStretches: List<RouteShadeStretch> = emptyList(),
+    val returnsToStart: Boolean = false
+) {
+    /**
+     * The two ends of leg [legIndex] while a pin is held, or `null` when the held pin is neither.
+     * A loop's last leg arrives back at the first pin, so holding the start bends that leg too.
+     */
+    fun bentLegEnds(legIndex: Int): List<GeoCoordinate>? {
+        val held = draggedPinIndex
+        val heldAt = draggedCoordinate
+        val endIndex = if (returnsToStart && legIndex == pins.lastIndex) 0 else legIndex + 1
+        if (held == null || heldAt == null || (held != legIndex && held != endIndex)) return null
+        val start = if (held == legIndex) heldAt else pins.getOrNull(legIndex)?.coordinate
+        val end = if (held == endIndex) heldAt else pins.getOrNull(endIndex)?.coordinate
+        return if (start != null && end != null) listOf(start, end) else null
+    }
+}
 
 /**
  * Callbacks bridging map long-presses, pin drags, pin taps, and alternative taps into Trail Maker.

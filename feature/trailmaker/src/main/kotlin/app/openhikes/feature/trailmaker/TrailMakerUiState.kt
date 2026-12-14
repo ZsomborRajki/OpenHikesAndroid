@@ -53,6 +53,18 @@ data class TrailStopRowItem(
 )
 
 /**
+ * *Back to Start* under a route long enough to be a loop: the row that closes it, and once it is
+ * closed the row that stands for the way back. A fact about the route rather than a stop, so it is
+ * no row of the reordering list.
+ */
+@Immutable
+data class TrailReturnRowState(
+    val isClosed: Boolean,
+    val loopDistanceMeters: Double = 0.0,
+    val wayBackSnap: TrailLegSnap? = null
+)
+
+/**
  * Immutable state for the active Stop Search sheet.
  */
 @Immutable
@@ -77,6 +89,7 @@ data class TrailPlaceCardState(
     val waypointId: String?,
     val role: TrailStopRole?,
     val title: String,
+    val offersClosingLoop: Boolean = false,
     val nameForStop: String,
     val distanceAlongRouteMeters: Double?,
     val coordinate: GeoCoordinate,
@@ -107,6 +120,7 @@ enum class TrailDraftCloseFailure {
 data class TrailMakerUiState(
     val travelMode: TrailTravelMode = TrailTravelMode.HIKING,
     val rows: List<TrailStopRowItem> = emptyList(),
+    val returnRow: TrailReturnRowState? = null,
     val distanceMeters: Double = 0.0,
     val travelTimeSeconds: Double? = null,
     val elevationSummary: RouteElevationSummary? = null,
@@ -177,6 +191,10 @@ sealed interface TrailMakerAction {
     data object RemoveDroppedPin : TrailMakerAction
 
     data class RemoveStopFromPlaceCard(val waypointId: String) : TrailMakerAction
+
+    data class SetReturnsToStart(val returns: Boolean) : TrailMakerAction
+
+    data object CloseLoopFromPlaceCard : TrailMakerAction
 
     data object DismissCloseDialog : TrailMakerAction
 

@@ -138,6 +138,14 @@ internal fun TrailRouteCard(
                     onDelete = row.waypointId?.let { id -> { onAction(TrailMakerAction.DeleteStop(id)) } }
                 )
             }
+            uiState.returnRow?.let { returnRow ->
+                TrailReturnRow(
+                    state = returnRow,
+                    distanceUnit = uiState.distanceUnit,
+                    enabled = editingEnabled,
+                    onSetReturnsToStart = { onAction(TrailMakerAction.SetReturnsToStart(it)) }
+                )
+            }
             if (uiState.canBeSaved) {
                 TrailAddStopRow(
                     enabled = editingEnabled,

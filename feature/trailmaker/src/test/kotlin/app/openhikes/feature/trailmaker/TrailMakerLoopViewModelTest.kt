@@ -1,0 +1,247 @@
+package app.openhikes.feature.trailmaker
+
+import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.model.TrailLegGap
+import app.openhikes.core.model.TrailLegRoute
+import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailWaypoint
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.FakeTrailLegRouter
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
+import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * *Back to Start* and *Close Loop*: a drawn route that returns to where it began, with the way back
+ * routed like every other leg and flagged when it could not follow a mapped path.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TrailMakerLoopViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(testDispatcher)
+
+    private val south = TrailWaypoint.at(GeoCoordinate(47.7180, 12.8300), name = "Thumsee", id = "a")
+    private val aside = TrailWaypoint.at(GeoCoordinate(47.7200, 12.8350), name = "Hut", id = "b")
+    private val north = TrailWaypoint.at(GeoCoordinate(47.7220, 12.8300), name = "Viewpoint", id = "c")
+    private val besideTheStart = GeoCoordinate(47.7185, 12.8300)
+    private val far = GeoCoordinate(47.7300, 12.8400)
+    private val wayBack = TrailLegEnds.between(north, south)
+
+    private val draftRepository = FakeTrailDraftRepository(
+        initialDraft = StoredTrailDraft(waypoints = listOf(south, aside, north))
+    )
+    private val hikeRepository = FakeHikeRepository()
+    private val overlayState = TrailDraftOverlayState()
+
+    private fun TestScope.openMaker(
+        router: FakeTrailLegRouter = FakeTrailLegRouter(),
+        draft: FakeTrailDraftRepository = draftRepository
+    ): TrailMakerViewModel {
+        val viewModel = TrailMakerViewModel(
+            trailDraftRepository = draft,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailLegRouter = router,
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+            stopPlaceSearchSource = FakeStopPlaceSearchSource(),
+            locationFeed = FakeLocationFeed(),
+            clock = TestClock(1_780_000_000_000L),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailDraftOverlayState = overlayState,
+            draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    @Test
+    fun backToStartClosesTheRouteAndRoutesTheWayBackLikeAnyLeg() = runTest(testDispatcher) {
+        val router = FakeTrailLegRouter()
+        val viewModel = openMaker(router)
+        val open = viewModel.uiState.value.distanceMeters
+        assertThat(viewModel.uiState.value.returnRow).isEqualTo(TrailReturnRowState(isClosed = false))
+        assertThat(viewModel.uiState.value.rows.last().role).isEqualTo(TrailStopRole.End)
+        val askedBefore = router.requestedLegs.size
+
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        val returnRow = requireNotNull(state.returnRow)
+        assertThat(returnRow.isClosed).isTrue()
+        assertThat(returnRow.wayBackSnap).isEqualTo(TrailLegSnap.Snapped)
+        assertThat(returnRow.loopDistanceMeters).isWithin(0.1).of(state.distanceMeters)
+        assertThat(state.distanceMeters).isWithin(0.1).of(open + wayBack.straightDistanceMeters)
+        assertThat(state.rows.last().role).isEqualTo(TrailStopRole.Stop(2))
+        assertThat(router.requestedLegs.drop(askedBefore).map { it.first }).containsExactly(wayBack)
+        val overlay = requireNotNull(overlayState.overlay.value)
+        assertThat(overlay.returnsToStart).isTrue()
+        assertThat(overlay.legs.last().ends).isEqualTo(wayBack)
+        assertThat(draftRepository.currentStoredDraft.returnsToStart).isTrue()
+    }
+
+    @Test
+    fun aWayBackWithNoMappedPathIsFlaggedAndRemovingItOpensTheRouteAgain() = runTest(testDispatcher) {
+        val router = FakeTrailLegRouter(
+            handler = { ends, _ ->
+                val snap = if (ends == wayBack) TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) else TrailLegSnap.Snapped
+                TrailLegRoute.straight(ends, snap)
+            }
+        )
+        val viewModel = openMaker(router)
+
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.returnRow?.wayBackSnap)
+            .isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+        assertThat(viewModel.uiState.value.worstLegSnap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(false))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.returnRow).isEqualTo(TrailReturnRowState(isClosed = false))
+        assertThat(overlayState.overlay.value?.legs).hasSize(2)
+        assertThat(viewModel.uiState.value.worstLegSnap).isNull()
+        assertThat(draftRepository.currentStoredDraft.returnsToStart).isFalse()
+    }
+
+    @Test
+    fun aRouteOfTwoPointsOffersNoWayBack() = runTest(testDispatcher) {
+        val twoPoints = FakeTrailDraftRepository(initialDraft = StoredTrailDraft(waypoints = listOf(south, north)))
+        val viewModel = openMaker(draft = twoPoints)
+
+        assertThat(viewModel.uiState.value.returnRow).isNull()
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.returnRow).isNull()
+        assertThat(overlayState.overlay.value?.legs).hasSize(1)
+    }
+
+    @Test
+    fun aPinDroppedBesideTheStartClosesTheLoopAndLeavesNothingBehind() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        val handler = requireNotNull(overlayState.interactionHandler)
+
+        handler.onDropPin(far, legEnds = null)
+        assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isFalse()
+        // A card that does not offer the loop cannot be made to close it.
+        viewModel.onAction(TrailMakerAction.CloseLoopFromPlaceCard)
+        assertThat(viewModel.uiState.value.returnRow?.isClosed).isFalse()
+        assertThat(viewModel.uiState.value.placeCard).isNotNull()
+
+        handler.onDropPin(besideTheStart, legEnds = null)
+        assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isTrue()
+        viewModel.onAction(TrailMakerAction.CloseLoopFromPlaceCard)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.returnRow?.isClosed).isTrue()
+        assertThat(viewModel.uiState.value.placeCard).isNull()
+        assertThat(overlayState.overlay.value?.droppedPin).isNull()
+        assertThat(viewModel.uiState.value.rows.count { !it.isOpen }).isEqualTo(3)
+
+        // Closed already: a pin beside the start is only a stop again.
+        handler.onDropPin(besideTheStart, legEnds = null)
+        assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isFalse()
+    }
+
+    @Test
+    fun onlyTheStartsOwnCardOffersToCloseTheLoop() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        val handler = requireNotNull(overlayState.interactionHandler)
+
+        handler.onTapStopPin(aside.id)
+        assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isFalse()
+        handler.onTapStopPin(south.id)
+        assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isTrue()
+
+        viewModel.onAction(TrailMakerAction.CloseLoopFromPlaceCard)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.returnRow?.isClosed).isTrue()
+        assertThat(viewModel.uiState.value.placeCard).isNull()
+        handler.onTapStopPin(south.id)
+        assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isFalse()
+    }
+
+    @Test
+    fun aStopAddedToALoopGoesInBeforeTheWayBack() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+        val handler = requireNotNull(overlayState.interactionHandler)
+
+        handler.onDropPin(GeoCoordinate(47.7200, 12.8300), legEnds = wayBack)
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+
+        val legs = requireNotNull(overlayState.overlay.value?.legs)
+        assertThat(legs).hasSize(4)
+        assertThat(legs.last().ends).isEqualTo(TrailLegEnds(GeoCoordinate(47.7200, 12.8300), south.coordinate))
+        assertThat(viewModel.uiState.value.returnRow?.isClosed).isTrue()
+        assertThat(draftRepository.currentStoredDraft.waypoints).hasSize(4)
+        assertThat(draftRepository.currentStoredDraft.returnsToStart).isTrue()
+    }
+
+    @Test
+    fun aRestoredLoopComesBackClosedAndSavesARouteThatEndsWhereItBegan() = runTest(testDispatcher) {
+        val closed = FakeTrailDraftRepository(
+            initialDraft = StoredTrailDraft(waypoints = listOf(south, aside, north), returnsToStart = true)
+        )
+        val viewModel = openMaker(draft = closed)
+        assertThat(viewModel.uiState.value.returnRow?.isClosed).isTrue()
+
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onAction(TrailMakerAction.UpdateNameDraft("Thumsee Round"))
+        var savedId: HikeId? = null
+        viewModel.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+
+        val hike = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        assertThat(hike.route.first().coordinate).isEqualTo(hike.route.last().coordinate)
+        assertThat(hike.route.first().coordinate).isEqualTo(south.coordinate)
+        assertThat(closed.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
+    fun theLoopIsNotTouchedWhileTheTrailIsSaving() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave { }
+        // Saving has begun: the draft no longer takes edits.
+        assertThat(viewModel.uiState.value.isEditingEnabled).isFalse()
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        assertThat(viewModel.uiState.value.returnRow?.isClosed).isFalse()
+        advanceUntilIdle()
+    }
+}

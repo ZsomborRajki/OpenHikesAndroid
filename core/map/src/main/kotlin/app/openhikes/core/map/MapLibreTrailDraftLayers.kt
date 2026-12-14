@@ -159,35 +159,16 @@ private fun partitionDraftLines(overlay: MapTrailDraftOverlay): TrailDraftLineBu
     val solid = ArrayList<List<GeoCoordinate>>()
     val routing = ArrayList<List<GeoCoordinate>>()
     val degraded = ArrayList<List<GeoCoordinate>>()
-    val dragIdx = overlay.draggedPinIndex
-    val dragCoord = overlay.draggedCoordinate
 
     overlay.legs.forEachIndexed { legIndex, leg ->
-        val isBent = dragIdx != null && dragCoord != null && (legIndex == dragIdx - 1 || legIndex == dragIdx)
-        if (isBent) {
-            appendBentDraftLeg(overlay, legIndex, dragIdx, dragCoord, routing, solid)
-        } else {
-            appendSettledDraftLeg(leg, routing, degraded, solid, alts)
+        val bent = overlay.bentLegEnds(legIndex)
+        when {
+            bent == null -> appendSettledDraftLeg(leg, routing, degraded, solid, alts)
+            overlay.snapsToPaths -> routing.add(bent)
+            else -> solid.add(bent)
         }
     }
     return TrailDraftLineBuckets(alternatives = alts, solid = solid, routing = routing, degraded = degraded)
-}
-
-@Suppress("LongParameterList")
-private fun appendBentDraftLeg(
-    overlay: MapTrailDraftOverlay,
-    legIndex: Int,
-    dragIdx: Int,
-    dragCoord: GeoCoordinate,
-    routing: MutableList<List<GeoCoordinate>>,
-    solid: MutableList<List<GeoCoordinate>>
-) {
-    val start = if (dragIdx == legIndex) dragCoord else overlay.pins.getOrNull(legIndex)?.coordinate
-    val end = if (dragIdx == legIndex + 1) dragCoord else overlay.pins.getOrNull(legIndex + 1)?.coordinate
-    if (start != null && end != null) {
-        val band = listOf(start, end)
-        if (overlay.snapsToPaths) routing.add(band) else solid.add(band)
-    }
 }
 
 private fun appendSettledDraftLeg(

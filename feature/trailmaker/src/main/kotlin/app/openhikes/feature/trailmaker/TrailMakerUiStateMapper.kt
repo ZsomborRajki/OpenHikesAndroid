@@ -52,6 +52,7 @@ internal object TrailMakerUiStateMapper {
         return TrailMakerUiState(
             travelMode = engine.travelMode,
             rows = rows,
+            returnRow = buildReturnRow(engine),
             distanceMeters = engine.distanceMeters,
             travelTimeSeconds = if (engine.canBeSaved) engine.travelTimeSeconds(climb) else null,
             elevationSummary = input.elevationSummary,
@@ -131,6 +132,16 @@ internal object TrailMakerUiStateMapper {
             }
         }
 
+    private fun buildReturnRow(engine: TrailDraftEngine): TrailReturnRowState? = when {
+        engine.returnsToStart -> TrailReturnRowState(
+            isClosed = true,
+            loopDistanceMeters = engine.distanceMeters,
+            wayBackSnap = engine.returnLeg?.snap
+        )
+        engine.offersReturnToStart -> TrailReturnRowState(isClosed = false)
+        else -> null
+    }
+
     private fun buildPlaceCard(
         engine: TrailDraftEngine,
         droppedPin: TrailDraftDroppedPin?,
@@ -144,6 +155,8 @@ internal object TrailMakerUiStateMapper {
                 waypointId = null,
                 role = null,
                 title = spot.name.ifBlank { "Dropped Pin" },
+                // Beside the start of a route that has not come back, the loop is what the pin is most likely for.
+                offersClosingLoop = engine.closesLoop(spot.coordinate),
                 nameForStop = spot.name,
                 distanceAlongRouteMeters = null,
                 coordinate = spot.coordinate,
@@ -164,6 +177,7 @@ internal object TrailMakerUiStateMapper {
                     waypointId = wp.id,
                     role = role,
                     title = wp.name.ifBlank { TrailMakerOverlayBuilder.roleFallbackLabel(role) },
+                    offersClosingLoop = index == 0 && engine.offersReturnToStart,
                     nameForStop = wp.name,
                     distanceAlongRouteMeters = engine.distanceAlongLineToWaypointAt(index).takeIf { it > 0.0 },
                     coordinate = wp.coordinate,

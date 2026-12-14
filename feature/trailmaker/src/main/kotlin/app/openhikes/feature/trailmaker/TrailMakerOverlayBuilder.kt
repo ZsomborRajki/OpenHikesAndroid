@@ -54,7 +54,8 @@ internal object TrailMakerOverlayBuilder {
             snapsToPaths = engine.snapsToPaths,
             draggedPinIndex = engine.drag?.index,
             draggedCoordinate = engine.drag?.coordinate,
-            shadedStretches = shadedStretches
+            shadedStretches = shadedStretches,
+            returnsToStart = engine.returnsToStart
         )
     }
 

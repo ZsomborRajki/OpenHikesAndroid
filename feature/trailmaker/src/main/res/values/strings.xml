@@ -22,6 +22,8 @@
     <string name="trail_stop_move_up">Move Up</string>
     <string name="trail_stop_move_down">Move Down</string>
     <string name="trail_stop_along_route">%1$s along the route</string>
+    <string name="trail_return_to_start">Back to Start</string>
+    <string name="trail_return_to_start_action">End the route where it starts</string>
 
     <string name="trail_draft_empty_hint">Choose a start and a destination above, or press and hold the map.</string>
     <string name="trail_draft_try_again">Try Again</string>
@@ -79,6 +81,7 @@
     <string name="trail_place_add_stop">Add Stop</string>
     <string name="trail_place_remove_stop">Remove Stop</string>
     <string name="trail_place_remove_pin">Remove Pin</string>
+    <string name="trail_place_close_loop">Close Loop</string>
     <string name="trail_place_share">Share</string>
     <string name="trail_place_close_description">Close place details</string>
     <string name="trail_place_coordinates_label">Coordinates</string>

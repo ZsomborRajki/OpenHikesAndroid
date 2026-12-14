@@ -264,6 +264,8 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerAction.PickMyLocation -> pickMyLocation()
             is TrailMakerAction.RemoveRecentStop -> removeRecentStop(action.id)
             is TrailMakerAction.DismissTip -> firstRunTipsRepository.dismiss(action.tip)
+            is TrailMakerAction.SetReturnsToStart -> setReturnsToStart(action.returns)
+            TrailMakerAction.CloseLoopFromPlaceCard -> closeLoopFromPlaceCard()
             else -> onEditingOrDialogAction(action)
         }
     }
@@ -705,6 +707,35 @@ class TrailMakerViewModel @Inject constructor(
             preferredLegEnds = spot.legEnds
         )
         firstRunTipsRepository.markUsed(FirstRunTip.MAKER_MAP_STOPS)
+        commitLineAndRoute()
+    }
+
+    /**
+     * Closes the route into a loop or opens it again: *Back to Start* and its remove button. The way
+     * back is a leg like the others, so it is routed over the trail graph the same way.
+     */
+    private fun setReturnsToStart(returns: Boolean) {
+        if (!canMutateDraft || !engine.setReturnsToStart(returns)) return
+        commitLineAndRoute()
+    }
+
+    /**
+     * *Close Loop* on the card of a pin dropped beside the start, which then has nothing left to
+     * mark, or on the start's own card. Checked against the drawing as it is now, not as the card
+     * was drawn.
+     */
+    private fun closeLoopFromPlaceCard() {
+        if (!canMutateDraft) return
+        val closes = when (val current = selection) {
+            TrailDraftSelection.DroppedPin -> droppedPin?.let { engine.closesLoop(it.coordinate) } == true
+            is TrailDraftSelection.Stop ->
+                engine.offersReturnToStart && engine.waypoints.firstOrNull()?.id == current.waypointId
+            null -> false
+        }
+        if (!closes) return
+        if (selection == TrailDraftSelection.DroppedPin) droppedPin = null
+        selection = null
+        engine.setReturnsToStart(true)
         commitLineAndRoute()
     }
 
