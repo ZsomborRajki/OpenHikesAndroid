@@ -103,10 +103,13 @@ class RecordingInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use {
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), 5_000)
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.RECORD_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), 5_000)
-            composeRule.waitUntil(5_000) { recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX }
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN))
+            composeRule.waitUntil(DEVICE_WAIT_MILLIS) {
+                recordingController.state.value.phase ==
+                    RecordingPhase.WAITING_FOR_FIX
+            }
 
             runBlocking {
                 locationFeed.emitFix(
@@ -131,18 +134,18 @@ class RecordingInstrumentedTest {
                     )
                 )
             }
-            composeRule.waitUntil(5_000) { recordingController.stats.value.pointCount == 2 }
+            composeRule.waitUntil(DEVICE_WAIT_MILLIS) { recordingController.stats.value.pointCount == 2 }
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_PAUSE_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON))
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG))
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_SAVE_BUTTON).performClick()
 
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000)
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }

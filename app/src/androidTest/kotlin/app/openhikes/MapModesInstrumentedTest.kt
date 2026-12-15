@@ -52,9 +52,9 @@ class MapModesInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             // The style carousel is a lazy row and OpenFreeMap follows the four OpenHikes styles, so
@@ -62,25 +62,18 @@ class MapModesInstrumentedTest {
             // row scrolls to it.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OPENFREEMAP)
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)) and isSelected(),
-                timeoutMillis = 5_000L
+            composeRule.awaitExactlyOne(
+                hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)) and isSelected()
             )
 
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("hiking-routes")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKING_ROUTES_OFF).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.HIKING_ROUTES_OFF) and isSelected(),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKING_ROUTES_OFF) and isSelected())
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("offline-maps")
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_OFFLINE_MAPS).performClick()
-            composeRule.waitUntilAtLeastOneExists(
-                hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitAtLeastOne(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL))
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_USE_OPENHIKES_MAP).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }

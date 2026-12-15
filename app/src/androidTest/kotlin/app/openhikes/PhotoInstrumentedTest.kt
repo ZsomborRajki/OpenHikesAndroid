@@ -55,33 +55,21 @@ class PhotoInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
-            composeRule.waitUntilAtLeastOneExists(
-                hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitAtLeastOne(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE))
             composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP))
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID))
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }
     }

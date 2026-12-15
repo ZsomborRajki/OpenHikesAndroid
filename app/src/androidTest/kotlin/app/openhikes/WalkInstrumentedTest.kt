@@ -69,13 +69,13 @@ class WalkInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use {
-            composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
+            composeRule.awaitAtLeastOne(hasText("Thumsee Loop", substring = true))
             composeRule.onNode(hasText("Thumsee Loop", substring = true)).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_CONTROLS), WAIT_TIMEOUT_MILLIS)
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.WALK_CONTROLS))
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             val seededWalk = awaitSeededHalfLoopWalk()
@@ -86,18 +86,15 @@ class WalkInstrumentedTest {
             // The active walk card sits above the history and the list is lazy, so on a phone's
             // half-height sheet the walk's row is not composed until the list scrolls to it.
             val detailList = hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
-            composeRule.waitUntilExactlyOneExists(detailList and hasLazyItemKey(seededWalk.id), WAIT_TIMEOUT_MILLIS)
+            composeRule.awaitExactlyOne(detailList and hasLazyItemKey(seededWalk.id))
             composeRule.onNode(detailList).performScrollToKey(seededWalk.id)
             val walkRow = hasTestTag(OpenHikesTestTags.walkRow(seededWalk.id))
-            composeRule.waitUntilExactlyOneExists(walkRow, WAIT_TIMEOUT_MILLIS)
+            composeRule.awaitExactlyOne(walkRow)
             composeRule.onNode(walkRow and hasText("50%", substring = true)).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
             composeRule.onNode(walkRow).performClick()
 
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN),
-                WAIT_TIMEOUT_MILLIS
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.WALK_SUMMARY_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.WALK_COMPLETION)
                 .assertIsDisplayed()
                 .assertContentDescriptionContains("50 percent complete", substring = true)
@@ -112,7 +109,7 @@ class WalkInstrumentedTest {
     private fun awaitSeededHalfLoopWalk(): HikeWalk {
         val hikeId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.single().id }
         var walks = emptyList<HikeWalk>()
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+        composeRule.waitUntil(DEVICE_WAIT_MILLIS) {
             walks = runBlocking { hikeRepository.observeWalks(hikeId).first() }
             walks.isNotEmpty()
         }
@@ -125,7 +122,6 @@ class WalkInstrumentedTest {
     }
 
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
         const val HALF_LOOP_FRACTION = 0.5
         const val FRACTION_TOLERANCE = 0.001
     }

@@ -52,16 +52,10 @@ class TrailMakerInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
 
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsNotEnabled()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
@@ -70,14 +64,14 @@ class TrailMakerInstrumentedTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("route_card")
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_FIELD))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_HERE).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_CANCEL).performClick()
-            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_SHEET))
+            composeRule.awaitNone(hasTestTag(OpenHikesTestTags.TRAIL_STOP_SEARCH_SHEET))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON))
         }
     }
 }

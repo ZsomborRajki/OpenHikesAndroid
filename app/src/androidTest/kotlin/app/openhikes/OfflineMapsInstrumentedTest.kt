@@ -55,40 +55,28 @@ class OfflineMapsInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("offline-maps")
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_OFFLINE_MAPS).performClick()
-            composeRule.waitUntilAtLeastOneExists(
-                hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitAtLeastOne(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL))
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH).performTextReplacement("wa")
-            composeRule.waitUntilAtLeastOneExists(
-                hasTestTag(OpenHikesTestTags.offlineCountry("US-WA")),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitAtLeastOne(hasTestTag(OpenHikesTestTags.offlineCountry("US-WA")))
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_CLEAR_SEARCH).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).performClick()
 
-            composeRule.waitUntilAtLeastOneExists(
-                hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitAtLeastOne(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE))
             composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("actions")
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG))
             composeRule.onNodeWithText("Download Germany", substring = true).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }
@@ -107,21 +95,15 @@ class OfflineMapsInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_MODES_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_MODES_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_SCREEN).performScrollToKey("offline-maps")
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_OFFLINE_MAPS).performClick()
-            composeRule.waitUntilAtLeastOneExists(
-                hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitAtLeastOne(hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL))
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
-            composeRule.waitUntilAtLeastOneExists(
-                hasTestTag(OpenHikesTestTags.offlineCountryRemoveOffer("SI")),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitAtLeastOne(hasTestTag(OpenHikesTestTags.offlineCountryRemoveOffer("SI")))
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }
     }

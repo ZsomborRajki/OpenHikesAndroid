@@ -44,15 +44,15 @@ class MainActivityInstrumentedTest {
         composeRule.onRoot().tryPerformAccessibilityChecks()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_BUTTON).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
+        composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN))
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("offline_photos")
         composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE)
             .performScrollTo()
             .performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE) and isOn())
+        composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE) and isOn())
         composeRule.onRoot().tryPerformAccessibilityChecks()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLOSE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SEARCH))
+        composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.MAP_SEARCH))
     }
 }

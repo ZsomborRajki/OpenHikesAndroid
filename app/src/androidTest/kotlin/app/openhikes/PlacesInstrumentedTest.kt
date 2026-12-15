@@ -55,15 +55,9 @@ class PlacesInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
-            composeRule.waitUntilAtLeastOneExists(
-                hasText(TestFixtures.THUMSEE_LOOP_PLACES_TITLE),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitAtLeastOne(hasText(TestFixtures.THUMSEE_LOOP_PLACES_TITLE))
             composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_PLACES_TITLE).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACES).assertIsDisplayed()
@@ -71,21 +65,18 @@ class PlacesInstrumentedTest {
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithText("Boathouse").performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT).assertIsDisplayed()
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
+            composeRule.awaitDisplayed(OpenHikesTestTags.HIKE_PLACE_EDIT)
             composeRule.onRoot().tryPerformAccessibilityChecks()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_BACK).performClick()
 
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SEARCH).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.PLACES_AROUND_ON_TRAIL),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.PLACES_AROUND_ON_TRAIL))
             composeRule.onRoot().tryPerformAccessibilityChecks()
             composeRule.onNodeWithTag(OpenHikesTestTags.PLACES_AROUND_BACK).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
         }
     }
 }

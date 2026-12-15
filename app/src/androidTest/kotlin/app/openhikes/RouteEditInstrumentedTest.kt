@@ -55,26 +55,20 @@ class RouteEditInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
-            composeRule.waitUntilAtLeastOneExists(
-                hasText(TestFixtures.THUMSEE_WALK_THEN_DRIVE_TITLE),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitAtLeastOne(hasText(TestFixtures.THUMSEE_WALK_THEN_DRIVE_TITLE))
             composeRule.onNodeWithText(TestFixtures.THUMSEE_WALK_THEN_DRIVE_TITLE).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("closing_actions")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_EDIT_ROUTE).performClick()
 
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END),
-                timeoutMillis = 5_000L
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END))
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_END).assertContentDescriptionEquals("End of route")
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             val editorList = composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN)
             editorList.performScrollToKey("steps")
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STRETCH_BEGIN).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_STRETCH_FOLLOW))
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.ROUTE_STRETCH_FOLLOW))
 
             // The chart and Steps are separate items of the lazy editor list, so on a phone the
             // chart is not composed while the list shows Steps.

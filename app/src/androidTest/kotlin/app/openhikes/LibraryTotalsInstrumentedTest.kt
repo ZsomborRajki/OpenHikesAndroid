@@ -57,7 +57,7 @@ class LibraryTotalsInstrumentedTest {
         }
 
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
-            composeRule.waitUntilAtLeastOneExists(hasText("Malerwinkel Loop"), timeoutMillis = 5_000)
+            composeRule.awaitAtLeastOne(hasText("Malerwinkel Loop"))
             showFullLibrary(scenario.shellLayout())
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).assertIsDisplayed()
@@ -70,10 +70,7 @@ class LibraryTotalsInstrumentedTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN))
             val totalsList = composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN)
             totalsList.performScrollToKey("month_chart")
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_MONTH_CHART).assertIsDisplayed()
@@ -81,10 +78,7 @@ class LibraryTotalsInstrumentedTest {
 
             totalsList.performScrollToKey("records")
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_RECORD_LONGEST).assertIsDisplayed().performClick()
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000
-            )
+            composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onRoot().tryPerformAccessibilityChecks()
         }
     }
