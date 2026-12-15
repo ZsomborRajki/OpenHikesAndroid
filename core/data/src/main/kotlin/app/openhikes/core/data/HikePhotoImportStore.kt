@@ -215,6 +215,11 @@ internal class HikePhotoImportStore(
 
         HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
             runPhotoCatching {
+                // Shared as *with Photos*, an archive without one photograph would be the GPX file
+                // under the wrong name; saved to Files it still carries the places, so it is written.
+                if (hike.orderedPhotos.none { !it.recordsPlaceOnly && photoStore.originalFile(it) != null }) {
+                    throw IOException("No photo originals to share")
+                }
                 val stem = HikePhotoArchiveBuilder.archiveStem(hike)
                 shareFiles.write(HikePhotoArchiveBuilder.fileName(hike), format.mimeType, archiveWriter(hike, stem))
             }
@@ -284,6 +289,7 @@ internal class HikePhotoImportStore(
                 claimedThumbnailNames = claimedThumbnails,
                 nowEpochMillis = clock.now().toEpochMilli()
             )
+            shareFiles.sweepExpired()
             Result.success(reclaimed)
         }
     }

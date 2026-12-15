@@ -67,6 +67,21 @@ class HikeShareFileStoreTest {
     }
 
     @Test
+    fun storageUpkeepSweepsExpiredSharesWithoutWritingOne() = runTest {
+        val store = store()
+        val old = store.write("Old.gpx", GPX_MIME) { it.write(1) }.getOrThrow()
+        clock.advanceBy(Duration.ofMinutes(50))
+        val recent = store.write("Recent.gpx", GPX_MIME) { it.write(2) }.getOrThrow()
+
+        clock.advanceBy(Duration.ofMinutes(20))
+        store.sweepExpired()
+
+        assertThat(old.file.parentFile?.exists()).isFalse()
+        assertThat(recent.file.exists()).isTrue()
+        assertThat(shareRoot.listFiles().orEmpty()).hasLength(1)
+    }
+
+    @Test
     fun aFailedWriteLeavesNothingBehind() = runTest {
         val store = store()
 

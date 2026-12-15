@@ -321,6 +321,41 @@ class HikePhotoImportStoreTest {
     }
 
     @Test
+    fun aHikeWhosePhotoOriginalsAreGoneSharesNoArchiveOfItsGpxAlone() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(7),
+            capturedAtEpochMillis = 1_780_000_120_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        ).getOrThrow()
+        photosDir.listFiles()!!.filter { it.isFile }.forEach { it.delete() }
+
+        val shared = repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE)
+
+        assertThat(shared.isFailure).isTrue()
+        val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+            .isEmpty()
+    }
+
+    @Test
+    fun storageUpkeepAlsoSweepsSharedFilesPastTheirHour() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = TestClock(1_780_000_000_000L)
+        val repo = createRepository(dispatcher, clock = clock)
+        val hikeId = importFixtureHike(repo)
+        val shared = repo.prepareShareFile(hikeId, HikeExportFormat.GPX).getOrThrow()
+        clock.advanceBy(java.time.Duration.ofMillis(HikeShareFileStore.RETENTION_MILLIS))
+
+        repo.reclaimOrphanedPhotos().getOrThrow()
+
+        assertThat(shared.file.exists()).isFalse()
+    }
+
+    @Test
     fun uniqueAssetIndexAllowsMultipleNullCameraPhotosAndRejectsDuplicateAssetRows() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val repo = createRepository(dispatcher)

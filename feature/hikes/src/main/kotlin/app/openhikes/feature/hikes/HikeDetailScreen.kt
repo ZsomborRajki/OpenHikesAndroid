@@ -463,7 +463,8 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
         HikeDetailActionsRow(
             onZoomToRoute = callbacks.onZoomToRoute,
             onShareAction = callbacks.onShareAction,
-            hasPhotos = uiState.orderedPhotos.isNotEmpty(),
+            // Place markers from a GPX file are not photographs an archive could carry.
+            hasPhotos = uiState.orderedPhotos.any { !it.recordsPlaceOnly },
             isPreparingShare = uiState.share.preparing != null,
             offlineCoverage = uiState.offlineCoverage,
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog

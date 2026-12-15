@@ -25,6 +25,7 @@ import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.RouteCoordinate
@@ -174,7 +175,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = {},
                     onBack = {},
                     onZoomToRoute = {},
-                    onExportGpx = {},
+                    onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
                     onTitleDraftChange = {},
@@ -358,7 +359,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = {},
                     onBack = {},
                     onZoomToRoute = {},
-                    onExportGpx = {},
+                    onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
                     onTitleDraftChange = {},
@@ -381,6 +382,45 @@ class HikeDetailScreenTest {
     }
 
     @Test
+    fun offersTheArchiveOnlyForAHikeWithPhotographsNotJustPlaceMarkers() {
+        val marker = HikePhoto(id = "marker", hikeId = HikeId("hike"), capturedAtEpochMillis = 0L, isPlaceOnly = true)
+        var uiState by mutableStateOf(sampleDetailUiState().copy(orderedPhotos = listOf(marker)))
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onShareAction = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {}
+                )
+            }
+        }
+
+        val list = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
+        list.performScrollToKey("actions")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON).performClick()
+
+        uiState = uiState.copy(orderedPhotos = listOf(marker, marker.copy(id = "photo", isPlaceOnly = false)))
+        list.performScrollToKey("actions")
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON).assertIsDisplayed()
+    }
+
+    @Test
     fun offersToFetchTheCommunityPhotosASaveMissedAndHoldsTheButtonWhileRetrying() {
         var uiState by mutableStateOf(sampleDetailUiState().copy(missingCommunityPhotoCount = 2))
         val actions = mutableListOf<HikePhotoAction>()
@@ -393,7 +433,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = {},
                     onBack = {},
                     onZoomToRoute = {},
-                    onExportGpx = {},
+                    onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
                     onTitleDraftChange = {},

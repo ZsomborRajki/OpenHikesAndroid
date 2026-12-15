@@ -26,8 +26,9 @@ data class PreparedShareFile(val file: File, val displayName: String, val mimeTy
  *
  * The receiving app reads the file when it gets to it, after the share sheet has closed, and
  * nothing tells OpenHikes when it has. So each share sweeps the folders written more than
- * [RETENTION_MILLIS] before it, by when any app that took a file has long read it; the system
- * may clear the cache sooner. A folder whose time can't be read, or that is dated that far in the
+ * [RETENTION_MILLIS] before it, by when any app that took a file has long read it, and so
+ * does the storage upkeep the app runs at startup ([sweepExpired]); the system may clear the
+ * cache sooner. A folder whose time can't be read, or that is dated that far in the
  * future after the clock was turned back, goes too.
  */
 internal class HikeShareFileStore(
@@ -63,6 +64,14 @@ internal class HikeShareFileStore(
             folder.deleteRecursively()
             Result.failure(error)
         }
+    }
+
+    /**
+     * Sweeps the share folders past [RETENTION_MILLIS] without writing one, for storage upkeep, so
+     * a file shared once does not stay in the cache until the hiker happens to share again.
+     */
+    suspend fun sweepExpired() = withContext(ioDispatcher) {
+        sweep(shareRoot(), clock.nowEpochMillis())
     }
 
     private fun sweep(root: File, nowMillis: Long) {
