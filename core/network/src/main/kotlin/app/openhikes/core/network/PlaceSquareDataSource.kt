@@ -116,14 +116,17 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
      * The squares a downloaded area holds, decoded; a square whose bytes this build cannot read is
      * left to the cache and the server as if no download held it.
      */
-    private suspend fun readDownloadedSquares(squares: List<PlaceSquare>): Map<PlaceSquare, PlaceSquareFile> {
-        val raw = withContext(ioDispatcher) { downloadedSquares.placeSquares(squares) }
-        val decoded = LinkedHashMap<PlaceSquare, PlaceSquareFile>(raw.size)
-        for ((square, bytes) in raw) {
-            runCatching { PlaceSquareFile.decode(bytes) }.getOrNull()?.let { decoded[square] = it }
+    private suspend fun readDownloadedSquares(squares: List<PlaceSquare>): Map<PlaceSquare, PlaceSquareFile> =
+        withContext(ioDispatcher) {
+            // Inflating up to a search's worth of whole squares is no work for the caller's thread,
+            // which may be Main, so decoding stays here with the read, as the cache and server paths do.
+            val raw = downloadedSquares.placeSquares(squares)
+            val decoded = LinkedHashMap<PlaceSquare, PlaceSquareFile>(raw.size)
+            for ((square, bytes) in raw) {
+                runCatching { PlaceSquareFile.decode(bytes) }.getOrNull()?.let { decoded[square] = it }
+            }
+            decoded
         }
-        return decoded
-    }
 
     private suspend fun readSquare(square: PlaceSquare): SingleSquareResult {
         val existing = inFlight[square]

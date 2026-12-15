@@ -214,7 +214,8 @@ class RecordingTrailMatchingPersistenceTest {
             bundledFixtureSource = object : BundledTrailGraphFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            offlineArchives = OfflineCountryArchives()
         )
         val coord = GeoCoordinate(47.7185, 12.8317)
 

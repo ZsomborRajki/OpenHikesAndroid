@@ -68,8 +68,13 @@ internal class AssetBundledTrailGraphFixtureSource @Inject constructor(
 internal class ArchiveTrailGraphProvider @Inject constructor(
     private val routingSquareDataSource: RoutingGraphSquareDataSource,
     private val bundledFixtureSource: BundledTrailGraphFixtureSource,
-    private val launchConfigHolder: LaunchConfigHolder
+    private val launchConfigHolder: LaunchConfigHolder,
+    private val offlineArchives: OfflineTileArchiveSource
 ) : TrailGraphProvider {
+    /** Downloaded areas answer before the cache and the server, so their changes change the graph. */
+    override val coverageRevision: Long
+        get() = offlineArchives.archiveRevision.value
+
     private val fixtureMutex = Mutex()
     private var cachedFixtureName: String? = null
     private var cachedFixtureGraph: TrailGraph? = null
@@ -203,6 +208,7 @@ internal class OsmTrailLegRouter @Inject constructor(
 ) : TrailLegRouter {
     private val stateMutex = Mutex()
     private val cache = TrailLegAnswerCache()
+    private var cacheRevision = 0L
     private var builtGraph: TrailGraph? = null
     private var builtIndex: TrailGraphIndex? = null
 
@@ -216,7 +222,16 @@ internal class OsmTrailLegRouter @Inject constructor(
     }
 
     private suspend fun routeHikingLeg(ends: TrailLegEnds): TrailLegRoute {
-        val cached = stateMutex.withLock { cache[ends] }
+        val revision = graphProvider.coverageRevision
+        val cached = stateMutex.withLock {
+            // An area installed, updated, or removed since these answers can route the same stops
+            // differently, or at all, so answers from an older graph are not reused.
+            if (revision != cacheRevision) {
+                cache.clear()
+                cacheRevision = revision
+            }
+            cache[ends]
+        }
         if (cached != null) return cached
 
         val finalRoute = if (ends.straightDistanceMeters > TrailGraphLegRouter.MAXIMUM_LEG_METERS) {
@@ -238,7 +253,14 @@ internal class OsmTrailLegRouter @Inject constructor(
         }
 
         if (!finalRoute.snap.isRetryable) {
-            stateMutex.withLock { cache.store(ends, finalRoute) }
+            stateMutex.withLock {
+                // Coverage that changed while this leg was routed may already have outdated it.
+                if (cacheRevision == revision &&
+                    graphProvider.coverageRevision == revision
+                ) {
+                    cache.store(ends, finalRoute)
+                }
+            }
         }
         return finalRoute
     }

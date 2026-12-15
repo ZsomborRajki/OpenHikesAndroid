@@ -142,7 +142,8 @@ class HikeTrailAnalysisTest {
             bundledFixtureSource = object : BundledTrailGraphFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            offlineArchives = OfflineCountryArchives()
         )
 
         val cached = provider.cachedGraphOnly(listOf(GeoCoordinate(47.718, 12.831), GeoCoordinate(47.719, 12.831)))
@@ -320,7 +321,8 @@ class HikeTrailAnalysisTest {
         bundledFixtureSource = object : BundledTrailGraphFixtureSource {
             override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
         },
-        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+        offlineArchives = OfflineCountryArchives()
     )
 
     private fun singleWayGraph(

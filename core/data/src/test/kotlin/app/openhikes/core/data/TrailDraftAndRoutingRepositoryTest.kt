@@ -192,6 +192,39 @@ class TrailDraftAndRoutingRepositoryTest {
     }
 
     @Test
+    fun aDownloadedAreaChangingCoverageDropsAnswersFoundOverTheOlderGraph() = runTest {
+        val graph = Json {
+            ignoreUnknownKeys = true
+        }.decodeFromString(TrailGraph.serializer(), TestFixtures.thumseeRidgePathGraphJson())
+        var installed = false
+        var revision = 0L
+        var calls = 0
+        val provider = object : TrailGraphProvider {
+            override val coverageRevision: Long
+                get() = revision
+
+            override suspend fun assembledGraph(covering: List<GeoCoordinate>): AssembledTrailGraph {
+                calls += 1
+                return AssembledTrailGraph(graph = if (installed) graph else TrailGraph.Empty, outage = null)
+            }
+        }
+        val router = OsmTrailLegRouter(provider, UnconfinedTestDispatcher(testScheduler))
+        val ends = TrailLegEnds(GeoCoordinate(47.71836, 12.83171), GeoCoordinate(47.71889, 12.83171))
+
+        assertThat(router.route(ends, TrailTravelMode.HIKING)?.snap)
+            .isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+        installed = true
+        assertThat(router.route(ends, TrailTravelMode.HIKING)?.snap)
+            .isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+        assertThat(calls).isEqualTo(1)
+
+        revision = 1L
+        assertThat(router.route(ends, TrailTravelMode.HIKING)?.snap).isEqualTo(TrailLegSnap.Snapped)
+        assertThat(router.route(ends, TrailTravelMode.HIKING)?.snap).isEqualTo(TrailLegSnap.Snapped)
+        assertThat(calls).isEqualTo(2)
+    }
+
+    @Test
     fun archiveProviderFetchesIntermediateCornerTileSoShortDiagonalLegSnaps() = runTest {
         val nw = TrailGraphRegion(zoom = 12, x = 2047, y = 2047)
         val sw = TrailGraphRegion(zoom = 12, x = 2047, y = 2048)
@@ -229,7 +262,8 @@ class TrailDraftAndRoutingRepositoryTest {
             bundledFixtureSource = object : BundledTrailGraphFixtureSource {
                 override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
             },
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production)
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            offlineArchives = OfflineCountryArchives()
         )
         val router = OsmTrailLegRouter(provider, UnconfinedTestDispatcher(testScheduler))
         val ends = TrailLegEnds(n1.coordinate, n4.coordinate)

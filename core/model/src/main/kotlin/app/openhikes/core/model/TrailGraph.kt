@@ -520,6 +520,13 @@ interface TrailGraphProvider {
     val isAvailable: Boolean
         get() = true
 
+    /**
+     * Advances whenever the graph's sources change, such as an offline area installed, updated, or
+     * removed, so a router drops answers it found over the graph as it was before.
+     */
+    val coverageRevision: Long
+        get() = 0L
+
     suspend fun assembledGraph(covering: List<GeoCoordinate>): AssembledTrailGraph
 
     /**
