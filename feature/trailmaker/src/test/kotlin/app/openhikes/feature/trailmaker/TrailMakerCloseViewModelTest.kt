@@ -158,6 +158,66 @@ class TrailMakerCloseViewModelTest {
     }
 
     @Test
+    fun savingTheUnchangedDrawingAgainAfterKeepDrawingFinishesTheClearInsteadOfASecondHike() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val hikeRepo = FakeHikeRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, hikeRepository = hikeRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+
+        draftRepo.writeFailure = IOException("Disk full")
+        vm.onAction(TrailMakerAction.OpenSaveDialog)
+        vm.onAction(TrailMakerAction.UpdateNameDraft("Saturday Ridge"))
+        vm.onConfirmSave { }
+        advanceUntilIdle()
+        vm.onAction(TrailMakerAction.DismissCloseFailure)
+        assertThat(vm.uiState.value.closeFailure).isNull()
+        val saved = hikeRepo.hikes.first().single()
+
+        // Save on the same drawing offers the clear again, not the name dialog for a new hike.
+        draftRepo.writeFailure = null
+        vm.onAction(TrailMakerAction.OpenSaveDialog)
+        assertThat(vm.uiState.value.showNameDialog).isFalse()
+        assertThat(vm.uiState.value.closeFailure).isEqualTo(TrailDraftCloseFailure.CLEAR_AFTER_SAVE)
+        var savedId: HikeId? = null
+        vm.onRetryClose(onClose = {}, onSaved = { savedId = it })
+        advanceUntilIdle()
+
+        assertThat(savedId).isEqualTo(saved.id)
+        assertThat(hikeRepo.hikes.first()).hasSize(1)
+        assertThat(draftRepo.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
+    fun changingTheDrawingAfterASavedClearFailureSavesItAsANewHike() = runTest(testDispatcher) {
+        val draftRepo = FakeTrailDraftRepository()
+        val hikeRepo = FakeHikeRepository()
+        val overlayState = TrailDraftOverlayState()
+        val vm = createViewModel(draftRepository = draftRepo, hikeRepository = hikeRepo, overlayState = overlayState)
+        advanceUntilIdle()
+        addDroppedStop(vm, overlayState, startCoord)
+        addDroppedStop(vm, overlayState, endCoord)
+        advanceUntilIdle()
+
+        draftRepo.writeFailure = IOException("Disk full")
+        vm.onAction(TrailMakerAction.OpenSaveDialog)
+        vm.onConfirmSave { }
+        advanceUntilIdle()
+        vm.onAction(TrailMakerAction.DismissCloseFailure)
+        draftRepo.writeFailure = null
+
+        addDroppedStop(vm, overlayState, GeoCoordinate(endCoord.latitude + 0.002, endCoord.longitude))
+        advanceUntilIdle()
+        vm.onAction(TrailMakerAction.OpenSaveDialog)
+
+        assertThat(vm.uiState.value.showNameDialog).isTrue()
+        assertThat(vm.uiState.value.closeFailure).isNull()
+    }
+
+    @Test
     fun freezesEditsWhileADiscardIsBeingWritten() = runTest(testDispatcher) {
         val clearGate = CompletableDeferred<Unit>()
         val backing = FakeTrailDraftRepository()

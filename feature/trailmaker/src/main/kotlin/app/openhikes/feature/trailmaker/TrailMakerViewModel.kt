@@ -95,6 +95,13 @@ class TrailMakerViewModel @Inject constructor(
     private var isSaving: Boolean = false
     private var isClosing: Boolean = false
     private var failedExit: TrailMakerExit? = null
+
+    /**
+     * A hike already saved from the drawing whose stored draft could not be cleared, with the
+     * drawing as it was saved. Save on that unchanged drawing finishes the clear for the saved hike
+     * instead of adding a second copy to My Hikes.
+     */
+    private var savedAwaitingClear: Pair<HikeId, StoredTrailDraft>? = null
     private var refusal: TrailDraftRefusal? = null
     private var stopSearchState: TrailStopSearchUiState? = null
     private var searchJob: Job? = null
@@ -690,6 +697,12 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun openSaveDialog() {
         if (!canMutateDraft) return
+        val alreadySaved = savedAwaitingClear?.takeIf { (_, drawing) -> drawing == engine.toStoredDraft() }
+        if (alreadySaved != null) {
+            failedExit = TrailMakerExit.FinishSave(alreadySaved.first)
+            publishUiState()
+            return
+        }
         val now = clock.nowEpochMillis()
         namingStartedAtEpochMillis = now
         nameDraft = ""
@@ -719,10 +732,12 @@ class TrailMakerViewModel @Inject constructor(
             isClosing = false
             if (written.isFailure) {
                 failedExit = exit
+                if (exit is TrailMakerExit.FinishSave) savedAwaitingClear = exit.hikeId to engine.toStoredDraft()
                 publishAll()
                 resolveLegs(retryingRefusals = false)
                 return@launch
             }
+            savedAwaitingClear = null
             when (exit) {
                 TrailMakerExit.KeepForLater -> {
                     publishUiState()
