@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.backup.LibraryArchiveLayout
+import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveManifest
 import app.openhikes.core.common.backup.LibraryArchiveWriter
 import app.openhikes.core.database.OpenHikesDatabase
@@ -32,7 +33,9 @@ internal class LibraryArchiveExporter(
     private val hikePhotoDao: HikePhotoDao,
     private val photoStore: HikePhotoStore,
     private val clock: OpenHikesClock,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    /** The largest original a backup carries: what [LibraryArchiveLimits] lets a restore stage. */
+    private val maxPhotoBytes: () -> Long = { LibraryArchiveLimits.STANDARD_MAX_PHOTO_BYTES }
 ) {
     /** Streams the library into [output], which must be called on an I/O thread, and closes it. */
     suspend fun export(output: OutputStream, onProgress: (completed: Int, total: Int) -> Unit): LibraryBackupOutcome {
@@ -40,6 +43,7 @@ internal class LibraryArchiveExporter(
         onProgress(0, hikeIds.size)
         var hikeCount = 0
         var photoCount = 0
+        var photosLeftOut = 0
         LibraryArchiveWriter(output).use { writer ->
             writer.writeManifest(
                 LibraryArchiveManifest(createdAtEpochMillis = clock.nowEpochMillis(), hikeCount = hikeIds.size)
@@ -48,13 +52,20 @@ internal class LibraryArchiveExporter(
                 currentCoroutineContext().ensureActive()
                 val snapshot = readSnapshot(hikeId)
                 if (snapshot != null) {
-                    photoCount += writeHike(writer, snapshot)
+                    val written = writeHike(writer, snapshot)
+                    photoCount += written.photoCount
+                    photosLeftOut += written.photosLeftOut
                     hikeCount += 1
                 }
                 onProgress(index + 1, hikeIds.size)
             }
+            writer.writeCompletion()
         }
-        return LibraryBackupOutcome.BackedUp(hikeCount = hikeCount, photoCount = photoCount)
+        return LibraryBackupOutcome.BackedUp(
+            hikeCount = hikeCount,
+            photoCount = photoCount,
+            photosLeftOut = photosLeftOut
+        )
     }
 
     /** `null` when the hike was deleted after the backup listed it. */
@@ -67,18 +78,26 @@ internal class LibraryArchiveExporter(
                 rawRouteChunks = hikeDao.getRawRouteChunks(hikeId),
                 places = trailPointDao.getByHikeId(hikeId),
                 walks = hikeWalkDao.getByHikeId(hikeId),
-                photos = hikePhotoDao.getByHikeId(hikeId)
+                photos = hikePhotoDao.getByHikeId(hikeId),
+                pendingCommunityPhotos = hikePhotoDao.getPendingCommonsPhotos(hikeId)
             )
         }
     }
 
-    private suspend fun writeHike(writer: LibraryArchiveWriter, snapshot: LibraryHikeSnapshot): Int {
+    private class WrittenHike(val photoCount: Int, val photosLeftOut: Int)
+
+    private suspend fun writeHike(writer: LibraryArchiveWriter, snapshot: LibraryHikeSnapshot): WrittenHike {
         val originals = LinkedHashMap<String, File>()
         val paths = HashMap<String, String>()
+        var leftOut = 0
         for (entity in snapshot.photos) {
             val photo = entity.toDomain()
             val file = if (photo.recordsPlaceOnly) null else photoStore.originalFile(photo)
-            if (file != null) {
+            // An original past what a restore accepts would make the whole backup unrestorable;
+            // its record still goes in, as a photo whose original was not on this phone.
+            val tooLarge = file != null && file.length() > maxPhotoBytes()
+            if (tooLarge) leftOut += 1
+            if (file != null && !tooLarge) {
                 val path = LibraryArchiveLayout.photoFile(originals.size + 1, photo.pathExtension)
                 originals[path] = file
                 paths[photo.id] = path
@@ -86,8 +105,9 @@ internal class LibraryArchiveExporter(
         }
         val archived = withContext(defaultDispatcher) { snapshot.toArchivedHike(paths) }
         // A photo removed since it was listed keeps its record; only its original is left out.
-        return writer.writeHike(archived) { photo ->
+        val written = writer.writeHike(archived) { photo ->
             photo.file?.let(originals::get)?.let { file -> runCatching { file.inputStream() }.getOrNull() }
         }
+        return WrittenHike(photoCount = written, photosLeftOut = leftOut)
     }
 }

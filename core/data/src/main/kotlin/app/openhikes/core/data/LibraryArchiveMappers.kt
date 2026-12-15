@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.common.backup.ArchivedHike
+import app.openhikes.core.common.backup.ArchivedPendingCommunityPhoto
 import app.openhikes.core.common.backup.ArchivedPhoto
 import app.openhikes.core.common.backup.ArchivedPlace
 import app.openhikes.core.common.backup.ArchivedRoutePoint
@@ -15,6 +16,7 @@ import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
+import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
 import app.openhikes.core.database.entity.TrailPointEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -35,12 +37,14 @@ internal class LibraryHikeSnapshot(
     val rawRouteChunks: List<HikeRawRouteChunkEntity>,
     val places: List<TrailPointEntity>,
     val walks: List<HikeWalkEntity>,
-    val photos: List<HikePhotoEntity>
+    val photos: List<HikePhotoEntity>,
+    val pendingCommunityPhotos: List<PendingCommonsPhotoEntity> = emptyList()
 )
 
 /**
  * The rows a restored hike adds to the portable library, plus its derived device-local cache.
  */
+@Suppress("LongParameterList") // One field per table a restored hike writes.
 internal class RestoredHikeRows(
     val hike: HikeEntity,
     val routeChunks: List<HikeRouteChunkEntity>,
@@ -49,6 +53,7 @@ internal class RestoredHikeRows(
     val places: List<TrailPointEntity>,
     val walks: List<HikeWalkEntity>,
     val photos: List<HikePhotoEntity>,
+    val pendingCommunityPhotos: List<PendingCommonsPhotoEntity>,
     val localState: HikeLocalStateEntity
 )
 
@@ -82,7 +87,19 @@ internal fun LibraryHikeSnapshot.toArchivedHike(photoFiles: Map<String, String>)
     rawRoute = decodeArchivedRoute(rawRouteChunks.map { it.chunkIndex to it.chunkBlob }),
     places = places.sortedBy { it.sortOrder }.map { it.toArchivedPlace() },
     walks = walks.sortedBy { it.startedAtEpochMillis }.map { it.toArchivedWalk() },
-    photos = photos.map { it.toArchivedPhoto(photoFiles[it.id]) }
+    photos = photos.map { it.toArchivedPhoto(photoFiles[it.id]) },
+    pendingCommunityPhotos = pendingCommunityPhotos.map { pending ->
+        ArchivedPendingCommunityPhoto(
+            commonsId = pending.commonsId,
+            pageId = pending.pageId,
+            latitude = pending.latitude,
+            longitude = pending.longitude,
+            capturedAtEpochMillis = pending.capturedAtEpochMillis,
+            thumbnailUrl = pending.thumbnailUrl,
+            creditJson = pending.creditJson,
+            distanceAlongRouteMeters = pending.distanceAlongRouteMeters?.takeIf { it.isFinite() }
+        )
+    }
 )
 
 private fun decodeArchivedRoute(chunks: List<Pair<Int, ByteArray>>): List<ArchivedRoutePoint> =
@@ -158,6 +175,19 @@ internal fun ArchivedHike.toRestoredRows(photoExtensions: Map<String, String>): 
         places = places.mapIndexed { index, place -> place.toTrailPoint(id).toEntity(id, sortOrder = index) },
         walks = walks.map { it.toEntity(id) },
         photos = photos.map { photo -> photo.toEntity(id, photoExtensions[photo.id]) },
+        pendingCommunityPhotos = pendingCommunityPhotos.map { pending ->
+            PendingCommonsPhotoEntity(
+                hikeId = id,
+                commonsId = pending.commonsId,
+                pageId = pending.pageId,
+                latitude = pending.latitude,
+                longitude = pending.longitude,
+                capturedAtEpochMillis = pending.capturedAtEpochMillis,
+                thumbnailUrl = pending.thumbnailUrl,
+                creditJson = pending.creditJson,
+                distanceAlongRouteMeters = pending.distanceAlongRouteMeters
+            )
+        },
         localState = HikeLocalStateEntity(
             hikeId = id,
             listOrder = null,

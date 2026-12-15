@@ -151,6 +151,12 @@ internal class LibraryArchiveImporter(
         if (rows.places.isNotEmpty()) trailPointDao.insertAll(rows.places)
         for (walk in rows.walks) hikeWalkDao.insert(walk)
         if (rows.photos.isNotEmpty()) hikePhotoDao.insertAll(rows.photos)
+        // The retry link for Community photos the hike is still owed comes back with it.
+        if (rows.pendingCommunityPhotos.isNotEmpty()) {
+            hikePhotoDao.insertPendingCommonsPhotos(
+                rows.pendingCommunityPhotos
+            )
+        }
     }
 
     /** The photo store names an original and its thumbnail by id and extension alone. */

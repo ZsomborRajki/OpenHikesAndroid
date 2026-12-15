@@ -80,6 +80,9 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
 ) : LibraryBackupRepository {
     private val stagingRoot = File(context.cacheDir, STAGING_DIR_NAME)
     private val busy = AtomicBoolean(false)
+
+    /** The largest photo original a backup includes; tests lower it to avoid writing 64 MiB files. */
+    internal var maxExportedPhotoBytes: Long = LibraryArchiveLimits.STANDARD_MAX_PHOTO_BYTES
     private val mutableState = MutableStateFlow<LibraryBackupState>(LibraryBackupState.Idle)
     private val exporter = LibraryArchiveExporter(
         database = database,
@@ -89,7 +92,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         hikePhotoDao = hikePhotoDao,
         photoStore = photoStore,
         clock = clock,
-        defaultDispatcher = defaultDispatcher
+        defaultDispatcher = defaultDispatcher,
+        maxPhotoBytes = { maxExportedPhotoBytes }
     )
     private val importer = LibraryArchiveImporter(
         database = database,

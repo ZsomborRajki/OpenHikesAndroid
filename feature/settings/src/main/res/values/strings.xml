@@ -50,6 +50,10 @@
         <item quantity="one">Includes %d photo.</item>
         <item quantity="other">Includes %d photos.</item>
     </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d photo was too large to include.</item>
+        <item quantity="other">%d photos were too large to include.</item>
+    </plurals>
     <plurals name="settings_restore_done">
         <item quantity="one">Restored %d hike.</item>
         <item quantity="other">Restored %d hikes.</item>

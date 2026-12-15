@@ -13,7 +13,7 @@ import kotlinx.serialization.json.decodeFromStream
 import kotlinx.serialization.json.encodeToStream
 
 /**
- * JSON encoding of [LibraryArchiveManifest] and [ArchivedHike] records.
+ * JSON encoding of [LibraryArchiveManifest], [LibraryArchiveCompletion], and [ArchivedHike] records.
  *
  * Defaults are written so an old backup never takes a later version's defaults, nulls are left out,
  * unknown keys are ignored so a newer minor addition still reads, and non-finite numbers are allowed
@@ -35,6 +35,18 @@ object LibraryArchiveCodec {
     /** The manifest in [bytes], or `null` when they are not one. */
     fun decodeManifest(bytes: ByteArray): LibraryArchiveManifest? = try {
         json.decodeFromString(LibraryArchiveManifest.serializer(), bytes.toString(Charsets.UTF_8))
+    } catch (_: SerializationException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+    fun encodeCompletion(completion: LibraryArchiveCompletion): ByteArray =
+        json.encodeToString(LibraryArchiveCompletion.serializer(), completion).toByteArray(Charsets.UTF_8)
+
+    /** The completion record in [bytes], or `null` when they are not one. */
+    fun decodeCompletion(bytes: ByteArray): LibraryArchiveCompletion? = try {
+        json.decodeFromString(LibraryArchiveCompletion.serializer(), bytes.toString(Charsets.UTF_8))
     } catch (_: SerializationException) {
         null
     } catch (_: IllegalArgumentException) {

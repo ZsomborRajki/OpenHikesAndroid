@@ -200,6 +200,15 @@ private fun outcomeMessage(outcome: LibraryBackupOutcome): String = when (outcom
             pluralStringResource(R.plurals.settings_backup_done_photos, outcome.photoCount, outcome.photoCount)
         } else {
             null
+        },
+        if (outcome.photosLeftOut > 0) {
+            pluralStringResource(
+                R.plurals.settings_backup_photos_left_out,
+                outcome.photosLeftOut,
+                outcome.photosLeftOut
+            )
+        } else {
+            null
         }
     ).joinToString(" ")
     is LibraryBackupOutcome.Restored -> restoredMessage(outcome)

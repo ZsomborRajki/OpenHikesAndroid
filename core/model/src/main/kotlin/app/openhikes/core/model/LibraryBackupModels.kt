@@ -37,7 +37,11 @@ enum class LibraryBackupFailure {
 sealed interface LibraryBackupOutcome {
     val operation: LibraryBackupOperation
 
-    data class BackedUp(val hikeCount: Int, val photoCount: Int) : LibraryBackupOutcome {
+    /**
+     * [photosLeftOut] counts photos whose originals pass the size a restore accepts, so the backup
+     * keeps their records without the files rather than becoming one that cannot be restored.
+     */
+    data class BackedUp(val hikeCount: Int, val photoCount: Int, val photosLeftOut: Int = 0) : LibraryBackupOutcome {
         override val operation: LibraryBackupOperation
             get() = LibraryBackupOperation.BACK_UP
     }

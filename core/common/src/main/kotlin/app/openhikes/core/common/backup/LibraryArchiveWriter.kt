@@ -9,12 +9,14 @@ import java.util.zip.ZipOutputStream
 
 /**
  * Streams a library backup into [output] one hike at a time, so neither the library nor any
- * hike's photos are ever held in memory together. [close] finishes the zip and closes [output].
+ * hike's photos are ever held in memory together. [writeCompletion] marks the backup whole once
+ * every hike is in; [close] finishes the zip and closes [output].
  */
 class LibraryArchiveWriter(output: OutputStream) : Closeable {
     private val zip = ZipOutputStream(output)
     private val buffer = ByteArray(STREAM_BUFFER_BYTES)
     private var hikeIndex = 0
+    private var photoCount = 0
 
     fun writeManifest(manifest: LibraryArchiveManifest) {
         zip.setLevel(Deflater.DEFAULT_COMPRESSION)
@@ -46,7 +48,16 @@ class LibraryArchiveWriter(output: OutputStream) : Closeable {
                 written += 1
             }
         }
+        photoCount += written
         return written
+    }
+
+    /** Writes the completion record for every hike and photo written so far; call it last. */
+    fun writeCompletion() {
+        zip.setLevel(Deflater.DEFAULT_COMPRESSION)
+        zip.putNextEntry(ZipEntry(LibraryArchiveLayout.COMPLETION_FILE_NAME))
+        zip.write(LibraryArchiveCodec.encodeCompletion(LibraryArchiveCompletion(hikeIndex, photoCount)))
+        zip.closeEntry()
     }
 
     override fun close() {

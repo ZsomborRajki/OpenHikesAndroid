@@ -13,6 +13,7 @@ import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
 import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
+import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
@@ -28,6 +29,7 @@ import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -199,6 +201,28 @@ class LibraryBackupRepositoryTest {
     }
 
     @Test
+    fun anOriginalLargerThanARestoreAcceptsKeepsItsRecordButStaysOutSoTheBackupStillRestores() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newPhone(dispatcher)
+        val seeded = seedLibrary(source)
+        val photoIds = source.db.hikePhotoDao().getByHikeId(seeded.styledHikeId).map { it.id }
+        val largest = source.db.hikePhotoDao().getByHikeId(seeded.styledHikeId)
+            .maxOf { source.photoStore.originalFile(it.toDomain())!!.length() }
+        source.backup.maxExportedPhotoBytes = largest - 1
+
+        val backedUp = source.backup.backUp(BACKUP_URI)
+
+        assertThat(backedUp).isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0, photosLeftOut = 2))
+        val fresh = newPhone(dispatcher)
+        assertThat(fresh.backup.restore(BACKUP_URI)).isEqualTo(
+            LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 0, unreadableCount = 0)
+        )
+        val restored = fresh.db.hikePhotoDao().getByHikeId(seeded.styledHikeId)
+        assertThat(restored.map { it.id }).containsExactlyElementsIn(photoIds)
+        assertThat(restored.mapNotNull { fresh.photoStore.originalFile(it.toDomain()) }).isEmpty()
+    }
+
+    @Test
     fun backupThatFailsPartWayIsDeletedInsteadOfLeftTruncated() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newPhone(dispatcher)
@@ -285,6 +309,21 @@ class LibraryBackupRepositoryTest {
                 routeRevision = "revision-1"
             )
         )
+        phone.db.hikePhotoDao().insertPendingCommonsPhotos(
+            listOf(
+                PendingCommonsPhotoEntity(
+                    hikeId = withPlaces.value,
+                    commonsId = "M123",
+                    pageId = 123,
+                    latitude = NEAR_THUMSEE.latitude,
+                    longitude = NEAR_THUMSEE.longitude,
+                    capturedAtEpochMillis = 1_780_000_200_000L,
+                    thumbnailUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lake.jpg/1280px-Lake.jpg",
+                    creditJson = """{"author":"A. Hiker"}""",
+                    distanceAlongRouteMeters = 420.0
+                )
+            )
+        )
         repository.createOrClaimRecordingDraft(HikeId("recording-draft"), 1_780_001_000_000L, "Draft").getOrThrow()
         repository.saveCustomHikeOrder(listOf(drive, withPlaces, styled)).getOrThrow()
         return SeededLibrary(
@@ -345,6 +384,8 @@ class LibraryBackupRepositoryTest {
         assertThat(fresh.db.hikeWalkDao().getByHikeId(hikeId)).isEqualTo(source.db.hikeWalkDao().getByHikeId(hikeId))
         assertThat(fresh.db.hikePhotoDao().getByHikeId(hikeId))
             .isEqualTo(source.db.hikePhotoDao().getByHikeId(hikeId).map { it.copy(assetLocalIdentifier = null) })
+        assertThat(fresh.db.hikePhotoDao().getPendingCommonsPhotos(hikeId))
+            .isEqualTo(source.db.hikePhotoDao().getPendingCommonsPhotos(hikeId))
     }
 
     private suspend fun importFixture(repository: OfflineFirstHikeRepository, bytes: ByteArray, name: String): HikeId =
@@ -403,6 +444,8 @@ class LibraryBackupRepositoryTest {
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
             photoFileIo = TestPhotoFileIo(),
+            commonsPhotoSource = FakeCommonsPhotoSource(),
+            communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },

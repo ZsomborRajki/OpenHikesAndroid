@@ -21,6 +21,11 @@ import kotlinx.serialization.json.JsonElement
  *     library.json                       LibraryArchiveManifest
  *     hikes/<n>/hike.json                ArchivedHike, one folder per hike
  *     hikes/<n>/photos/<k>.<ext>         photo originals named by ArchivedPhoto.file
+ *     library-complete.json              LibraryArchiveCompletion, always the last entry
+ *
+ * A zip read as a stream can end cleanly between two entries, so a backup cut short (a full disk,
+ * a sync that stopped) would look whole; the completion record, written only after every hike,
+ * is what tells a whole backup from one that lost its last hikes.
  *
  * Only portable hike data is written. Device-bound state (`HikeLocalState`, recording and Trail
  * Maker drafts, track journals, offline archives, photo-library asset ids) never is. Folder and file
@@ -31,6 +36,7 @@ object LibraryArchiveLayout {
     const val HIKES_DIRECTORY_NAME = "hikes"
     const val HIKE_RECORD_FILE_NAME = "hike.json"
     const val PHOTOS_DIRECTORY_NAME = "photos"
+    const val COMPLETION_FILE_NAME = "library-complete.json"
     const val FORMAT_ID = "openhikes-library"
     const val CURRENT_VERSION = 1
 
@@ -46,6 +52,13 @@ data class LibraryArchiveManifest(
     val createdAtEpochMillis: Long,
     val hikeCount: Int
 )
+
+/**
+ * Written after the last hike: how many hike records and photo originals the backup holds, so a
+ * restore can tell it received all of them.
+ */
+@Serializable
+data class LibraryArchiveCompletion(val hikeCount: Int, val photoCount: Int)
 
 /**
  * One hike's portable record: the `hikes` row, its current, original (pre-edit), and raw
@@ -76,7 +89,24 @@ data class ArchivedHike(
     val rawRoute: List<ArchivedRoutePoint> = emptyList(),
     val places: List<ArchivedPlace> = emptyList(),
     val walks: List<ArchivedWalk> = emptyList(),
-    val photos: List<ArchivedPhoto> = emptyList()
+    val photos: List<ArchivedPhoto> = emptyList(),
+    val pendingCommunityPhotos: List<ArchivedPendingCommunityPhoto> = emptyList()
+)
+
+/**
+ * A Wikimedia Commons photo a community import still owes its hike: the hike keeps offering to
+ * fetch it, on this phone or the one a backup is restored to. [creditJson] is kept as stored.
+ */
+@Serializable
+data class ArchivedPendingCommunityPhoto(
+    val commonsId: String,
+    val pageId: Int,
+    @SerialName("lat") val latitude: Double,
+    @SerialName("lon") val longitude: Double,
+    val capturedAtEpochMillis: Long,
+    val thumbnailUrl: String,
+    val creditJson: String,
+    val distanceAlongRouteMeters: Double? = null
 )
 
 @Serializable

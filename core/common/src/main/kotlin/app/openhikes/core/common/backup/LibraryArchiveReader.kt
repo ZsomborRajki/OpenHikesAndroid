@@ -95,6 +95,13 @@ object LibraryArchiveReader {
         return if (isOutside || segments.isEmpty()) null else segments.joinToString("/")
     }
 
+    /** [name]'s segments, or `null` for a path leaving the archive, a resource fork, or a hidden file. */
+    private fun entrySegments(name: String): List<String>? {
+        val segments = relativePath(name)?.split('/') ?: return null
+        val isSkipped = segments.first() == MAC_RESOURCE_FORK_DIRECTORY || segments.last().startsWith(".")
+        return if (isSkipped) null else segments
+    }
+
     /** A hike folder's place in the archive: the folder holding `hikes/`, and the folder's own name. */
     private data class FolderKey(val root: String, val folder: String)
 
@@ -108,6 +115,8 @@ object LibraryArchiveReader {
         private val folders = LinkedHashMap<FolderKey, MutableStagedHike>()
         private var manifestRoot: String? = null
         private var manifest: LibraryArchiveManifest? = null
+        private var completionRoot: String? = null
+        private var completion: LibraryArchiveCompletion? = null
         private var entryCount = 0
         private var recordCount = 0
         private var photoCount = 0
@@ -131,6 +140,7 @@ object LibraryArchiveReader {
         private fun readEntry(zip: ZipInputStream, segments: List<String>?): LibraryBackupFailure? = when {
             segments == null -> drain(zip)
             segments.last() == LibraryArchiveLayout.MANIFEST_FILE_NAME -> readManifest(zip, segments)
+            segments.last() == LibraryArchiveLayout.COMPLETION_FILE_NAME -> readCompletion(zip, segments)
             isRecord(segments) -> stageRecord(zip, folderKey(segments, RECORD_DEPTH))
             isPhoto(
                 segments
@@ -168,6 +178,25 @@ object LibraryArchiveReader {
                     LibraryBackupFailure.NOT_A_BACKUP
                 decoded.version > LibraryArchiveLayout.CURRENT_VERSION -> LibraryBackupFailure.NEWER_VERSION
                 else -> null
+            }
+        }
+
+        private fun readCompletion(zip: ZipInputStream, segments: List<String>): LibraryBackupFailure? {
+            val out = ByteArrayOutputStream()
+            val copied = if (completionRoot == null) {
+                copyBounded(zip, out, minOf(limits.maxManifestBytes, remainingBytes()))
+            } else {
+                null
+            }
+            if (copied != null) {
+                totalBytes += copied
+                completionRoot = segments.dropLast(1).joinToString("/")
+                completion = LibraryArchiveCodec.decodeCompletion(out.toByteArray())
+            }
+            return when {
+                copied != null -> null
+                completionRoot != null -> LibraryBackupFailure.NOT_A_BACKUP
+                else -> LibraryBackupFailure.TOO_LARGE
             }
         }
 
@@ -251,13 +280,17 @@ object LibraryArchiveReader {
             val hikes = folders.filterKeys { it.root == root }.values.map { folder ->
                 StagedArchiveHike(recordFile = folder.recordFile, photoFiles = folder.photoFiles)
             }
-            return LibraryArchiveReadResult.Staged(manifest = found, hikes = hikes)
-        }
-
-        private fun entrySegments(name: String): List<String>? {
-            val segments = relativePath(name)?.split('/') ?: return null
-            val isSkipped = segments.first() == MAC_RESOURCE_FORK_DIRECTORY || segments.last().startsWith(".")
-            return if (isSkipped) null else segments
+            // Without its completion record, or short of what that record counts, the backup lost
+            // its end: restoring the hikes that arrived would report a whole library restored.
+            val whole = completion?.takeIf { completionRoot == root }?.let { done ->
+                hikes.count { it.recordFile != null } >= done.hikeCount &&
+                    hikes.sumOf { it.photoFiles.size } >= done.photoCount
+            } == true
+            return if (whole) {
+                LibraryArchiveReadResult.Staged(manifest = found, hikes = hikes)
+            } else {
+                LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
+            }
         }
     }
 }

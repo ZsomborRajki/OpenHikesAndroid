@@ -66,8 +66,28 @@ object LibraryArchiveSanitizer {
             rawRoute = hike.rawRoute.mapNotNull(::sanitizePoint),
             places = places,
             walks = hike.walks.map(::sanitizeWalk),
-            photos = hike.photos.map { photo -> sanitizePhoto(photo, placeIds) }
+            photos = hike.photos.map { photo -> sanitizePhoto(photo, placeIds) },
+            pendingCommunityPhotos = hike.pendingCommunityPhotos
+                .take(limits.maxPhotosPerHike)
+                .mapNotNull(::sanitizePendingCommunityPhoto)
+                .distinctBy { it.commonsId }
         )
+    }
+
+    /**
+     * A photo a community import still owes: kept only with a usable id and a spot on the globe.
+     * Its download URL is checked again by the Commons client before anything is fetched.
+     */
+    private fun sanitizePendingCommunityPhoto(photo: ArchivedPendingCommunityPhoto): ArchivedPendingCommunityPhoto? {
+        val usable = isOnGlobe(photo.latitude, photo.longitude) &&
+            reference(photo.commonsId) != null &&
+            reference(photo.thumbnailUrl) != null &&
+            photo.creditJson.length <= MAX_REFERENCE_CHARACTERS
+        return if (usable) {
+            photo.copy(distanceAlongRouteMeters = nonNegative(photo.distanceAlongRouteMeters))
+        } else {
+            null
+        }
     }
 
     private fun sanitizePoint(point: ArchivedRoutePoint): ArchivedRoutePoint? =

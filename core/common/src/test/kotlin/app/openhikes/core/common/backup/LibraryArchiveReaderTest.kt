@@ -155,7 +155,8 @@ class LibraryArchiveReaderTest {
             "library.json" to LibraryArchiveCodec.encodeManifest(manifest()),
             "../hikes/1/hike.json" to "{}".toByteArray(),
             "/abs/hikes/1/photos/evil.jpeg" to byteArrayOf(1),
-            "hikes/1/photos/../../../escape.jpeg" to byteArrayOf(1)
+            "hikes/1/photos/../../../escape.jpeg" to byteArrayOf(1),
+            "library-complete.json" to LibraryArchiveCodec.encodeCompletion(LibraryArchiveCompletion(0, 0))
         )
 
         val result = LibraryArchiveReader.read(ByteArrayInputStream(archive), staging)
@@ -167,6 +168,33 @@ class LibraryArchiveReaderTest {
         assertThat(LibraryArchiveReader.relativePath("photos/../../x")).isNull()
         assertThat(LibraryArchiveReader.relativePath("file:///etc/passwd")).isNull()
     }
+
+    @Test
+    fun aBackupCutShortBetweenEntriesIsRefusedRatherThanRestoredInPart() {
+        val whole = writeArchive(
+            hikes = listOf(hike("alpha", photos = listOf(photo("p1", file = "photos/1.jpeg"))), hike("beta"))
+        )
+        val entries = entriesOf(whole)
+        // Every entry up to the last hike arrived, and the zip still ends cleanly.
+        val lostItsEnd = zipOf(*entries.dropLast(2).toTypedArray())
+        val lostAHike = zipOf(*(entries.dropLast(2) + entries.last()).toTypedArray())
+        val lostAPhoto = zipOf(*entries.filterNot { it.first.endsWith(".jpeg") }.toTypedArray())
+        val unreadable = LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE)
+
+        for (bytes in listOf(lostItsEnd, lostAHike, lostAPhoto)) {
+            assertThat(LibraryArchiveReader.read(ByteArrayInputStream(bytes), tempFolder.newFolder()))
+                .isEqualTo(unreadable)
+        }
+        assertThat(
+            LibraryArchiveReader.read(ByteArrayInputStream(zipOf(*entries.toTypedArray())), tempFolder.newFolder())
+        )
+            .isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
+    }
+
+    private fun entriesOf(archive: ByteArray): List<Pair<String, ByteArray>> =
+        ZipInputStream(ByteArrayInputStream(archive)).use { input ->
+            generateSequence { input.nextEntry }.map { it.name to input.readAllBytes() }.toList()
+        }
 
     private fun writeArchive(
         hikes: List<ArchivedHike>,
@@ -180,6 +208,7 @@ class LibraryArchiveReaderTest {
             for (hike in hikes) {
                 writer.writeHike(hike) { photo -> ByteArrayInputStream(photoBytes(photo)) }
             }
+            writer.writeCompletion()
         }
         return out.toByteArray()
     }
