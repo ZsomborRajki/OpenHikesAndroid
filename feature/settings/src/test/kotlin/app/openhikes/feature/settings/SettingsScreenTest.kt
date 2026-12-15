@@ -33,6 +33,7 @@ import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLibraryBackupRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -139,6 +140,7 @@ class SettingsScreenTest {
             OpenHikesTestTags.HIKE_REMINDERS_TOGGLE,
             OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
             OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE,
+            OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE,
             OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE
         ).inOrder()
         composeRule.onNodeWithText("Auto-Save Tiles").assertDoesNotExist()
@@ -297,7 +299,8 @@ class SettingsScreenTest {
             offlineCountryRepository = FakeOfflineCountryRepository(),
             hikeRepository = FakeHikeRepository(),
             libraryBackupRepository = FakeLibraryBackupRepository(),
-            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1)
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
+            healthConnectGateway = FakeHealthConnectGateway()
         )
 
         composeRule.setContent {

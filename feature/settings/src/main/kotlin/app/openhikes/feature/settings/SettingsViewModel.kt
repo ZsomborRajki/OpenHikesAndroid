@@ -82,7 +82,13 @@ class SettingsViewModel @Inject constructor(
         photoStorageBytesState,
         writeTrackerState.map { it.toSaveError() }.distinctUntilChanged(),
         combine(libraryBackupState, healthConnectState, healthConnectPromptState, ::Triple)
-    ) { settings, offlineInstalledBytes, photoStorageBytes, saveError, (libraryBackupAndHikes, healthConnect, healthConnectPrompt) ->
+    ) {
+            settings,
+            offlineInstalledBytes,
+            photoStorageBytes,
+            saveError,
+            (libraryBackupAndHikes, healthConnect, healthConnectPrompt)
+        ->
         val (libraryBackup, hasHikes) = libraryBackupAndHikes
         SettingsUiState(
             settings = settings,
@@ -161,7 +167,9 @@ class SettingsViewModel @Inject constructor(
     fun onSavesHikesToHealthConnectChange(enabled: Boolean) {
         if (!enabled) {
             healthConnectState.update { it.copy(wasDenied = false) }
-            persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) { userSettingsRepository.setSavesHikesToHealthConnect(false) }
+            persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) {
+                userSettingsRepository.setSavesHikesToHealthConnect(false)
+            }
             return
         }
         val availability = healthConnectGateway.availability()
@@ -173,7 +181,9 @@ class SettingsViewModel @Inject constructor(
                 val canWrite = canWriteSessions()
                 healthConnectState.update { it.copy(canWriteSessions = canWrite) }
                 if (canWrite) {
-                    persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) { userSettingsRepository.setSavesHikesToHealthConnect(true) }
+                    persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) {
+                        userSettingsRepository.setSavesHikesToHealthConnect(true)
+                    }
                 } else {
                     prompt(HealthConnectPrompt.Kind.REQUEST_PERMISSION)
                 }
@@ -186,7 +196,9 @@ class SettingsViewModel @Inject constructor(
             it.copy(isLoaded = true, canWriteSessions = canWriteSessions, wasDenied = !canWriteSessions)
         }
         if (canWriteSessions) {
-            persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) { userSettingsRepository.setSavesHikesToHealthConnect(true) }
+            persistPreference(SettingsPreference.SAVES_HIKES_TO_HEALTH_CONNECT) {
+                userSettingsRepository.setSavesHikesToHealthConnect(true)
+            }
         }
     }
 

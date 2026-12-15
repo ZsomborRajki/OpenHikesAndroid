@@ -80,10 +80,13 @@ internal class PlatformHealthConnectGateway @Inject constructor(
             return@withContext HealthConnectOutcome.REFUSED
         }
         if (records.isEmpty()) return@withContext HealthConnectOutcome.REFUSED
-        val written = call { healthConnect.insertRecords(records) }
+        var written = call { healthConnect.insertRecords(records) }
         if (written == HealthConnectOutcome.DONE) {
+            // A record this version no longer has (a climb trimmed away) must go too, or Health
+            // Connect keeps the old figure; the write is idempotent, so a failed cleanup stays owed.
             for ((recordType, clientId) in HealthConnectRecords.staleRecordsFor(session, types)) {
-                call { healthConnect.deleteRecords(recordType, emptyList(), listOf(clientId)) }
+                val removed = call { healthConnect.deleteRecords(recordType, emptyList(), listOf(clientId)) }
+                if (removed == HealthConnectOutcome.FAILED) written = HealthConnectOutcome.FAILED
             }
         }
         written

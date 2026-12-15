@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
     lateinit var quickSettingsCommandRelay: QuickSettingsCommandRelay
 
     private val incomingGpxImports: IncomingGpxImportViewModel by viewModels()
+
     @Inject
     lateinit var hikeHealthExport: HikeHealthExport
 

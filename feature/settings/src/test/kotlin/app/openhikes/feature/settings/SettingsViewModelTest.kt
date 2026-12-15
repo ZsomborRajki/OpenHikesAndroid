@@ -5,13 +5,13 @@ import app.cash.turbine.test
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HealthConnectAvailability
+import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
-import app.openhikes.core.model.HealthConnectAvailability
-import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHealthConnectGateway

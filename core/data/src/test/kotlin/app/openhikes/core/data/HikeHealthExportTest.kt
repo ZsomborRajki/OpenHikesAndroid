@@ -17,6 +17,7 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteTrim
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHealthConnectGateway
@@ -243,6 +244,50 @@ class HikeHealthExportTest {
     }
 
     @Test
+    fun aReturnToTheForegroundDuringADeletionLeavesTheSessionForTheDeletionToRemove() = runTest {
+        val (repository, export, library) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+
+        // The foreground pass runs between the filing and the deletion's commit: it must not write
+        // the hike as it still is and settle the version filed for its deletion.
+        export.fileChange(
+            hikeId = HIKE,
+            change = {
+                export.onAppForegrounded().join()
+                library.deleteHike(HIKE)
+            },
+            committed = { it.isSuccess }
+        )
+        awaitHealthConnect()
+
+        assertThat(gateway.writeCount).isEqualTo(1)
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+    }
+
+    @Test
+    fun aDeletionWhileAPermissionIsWithdrawnStaysOwedUntilEveryRecordCanGo() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        recordHike(repository, HIKE)
+        awaitHealthConnect()
+        gateway.grantedTypes = setOf(HealthConnectDataType.EXERCISE)
+
+        repository.deleteHike(HIKE).getOrThrow()
+        awaitHealthConnect()
+
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        gateway.grantedTypes = HealthConnectDataType.entries.toSet()
+        export.onAppForegrounded().join()
+
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+        assertThat(gateway.deleteCount).isEqualTo(2)
+    }
+
+    @Test
     fun anImportedHikeNeverReachesHealthConnectEvenWhenEdited() = runTest {
         val (repository, export) = createRepository()
         switchOn(grant = HealthConnectDataType.entries.toSet())
@@ -321,7 +366,7 @@ class HikeHealthExportTest {
         return route
     }
 
-    private fun TestScope.createRepository(): Pair<HikeRepository, HealthConnectHikeExport> {
+    private fun TestScope.createRepository(): Wiring {
         val dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -336,6 +381,8 @@ class HikeHealthExportTest {
             photoStore = photoStore,
             photoLibraryMirror = TestPhotoLibraryMirror(),
             photoFileIo = TestPhotoFileIo(),
+            commonsPhotoSource = FakeCommonsPhotoSource(),
+            communityStagingManager = createTestStagingManager(dispatcher),
             gpxFileSource = object : GpxFileSource {
                 override suspend fun read(uriString: String): GpxFilePayload? = null
             },
@@ -359,8 +406,15 @@ class HikeHealthExportTest {
             applicationScope = CoroutineScope(applicationJob + dispatcher),
             ioDispatcher = dispatcher
         )
-        return HealthConnectAwareHikeRepository(library, export) to export
+        return Wiring(HealthConnectAwareHikeRepository(library, export), export, library)
     }
+
+    /** The repository screens use, the export it files with, and the library underneath both. */
+    private data class Wiring(
+        val repository: HikeRepository,
+        val export: HealthConnectHikeExport,
+        val library: OfflineFirstHikeRepository
+    )
 
     private companion object {
         val HIKE = HikeId("recorded-hike")

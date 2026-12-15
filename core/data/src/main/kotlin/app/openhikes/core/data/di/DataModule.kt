@@ -49,7 +49,6 @@ import app.openhikes.core.data.OfflineCountryPlaceSquares
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.OfflineCountryTrailCells
 import app.openhikes.core.data.OfflineCountryTrailGraphSquares
-import app.openhikes.core.data.OfflineFirstHikeRepository
 import app.openhikes.core.data.OfflineFirstTrailDraftRepository
 import app.openhikes.core.data.OfflineFirstUserSettingsRepository
 import app.openhikes.core.data.OfflineTileArchiveSource

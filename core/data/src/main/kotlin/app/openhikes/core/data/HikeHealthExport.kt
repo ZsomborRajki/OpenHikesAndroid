@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -85,19 +86,47 @@ internal class HealthConnectHikeExport @Inject constructor(
 ) : HikeHealthExport {
     private val turn = Mutex()
 
+    /**
+     * Hikes whose local change is filed but not yet committed, counted per hike. A turn leaves them
+     * alone, or it could write the hike as it was and settle the version filed for the change.
+     * Held in memory only: after a restart whatever was filed is owed, and its turn reads the hike
+     * as the change left it, or as it was if the change never landed, which is right either way.
+     */
+    private val changing = HashMap<String, Int>()
+    private val changingLock = Mutex()
+
     /** Files a recording about to be saved as owed, when the hiker has the switch on. */
     suspend fun fileFinishedRecording(hikeId: HikeId) {
         if (!isSwitchedOn()) return
         storage { exportDao.fileOwed(hikeId.value, clock.nowEpochMillis()) }
     }
 
-    /** Files an edit or a deletion as owed, for a hike that already has a filing. */
-    suspend fun fileChange(hikeId: HikeId) {
-        storage {
-            if (exportDao.getByHikeId(hikeId.value) != null) {
-                exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
+    /**
+     * Files an edit or a deletion of [hikeId] as owed, when the hike already has a filing, around
+     * [change], the local mutation it is for: no turn settles the hike until [change] returns, and
+     * one is queued afterwards when [committed] says the change landed.
+     */
+    suspend fun <T> fileChange(hikeId: HikeId, change: suspend () -> T, committed: (T) -> Boolean): T {
+        changingLock.withLock {
+            changing[hikeId.value] = (changing[hikeId.value] ?: 0) + 1
+            storage {
+                if (exportDao.getByHikeId(hikeId.value) != null) {
+                    exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
+                }
             }
         }
+        val result = try {
+            change()
+        } finally {
+            withContext(NonCancellable) {
+                changingLock.withLock {
+                    val left = (changing[hikeId.value] ?: 1) - 1
+                    if (left > 0) changing[hikeId.value] = left else changing.remove(hikeId.value)
+                }
+            }
+        }
+        if (committed(result)) settleLater(hikeId)
+        return result
     }
 
     /** Settles what [hikeId] owes on the application's scope, after whatever is ahead of it. */
@@ -110,7 +139,11 @@ internal class HealthConnectHikeExport @Inject constructor(
 
     private suspend fun settle(hikeId: HikeId) = turn.withLock {
         withContext(ioDispatcher) {
-            val filing = storage { exportDao.getByHikeId(hikeId.value) }
+            // Read under the same lock a change files under, so a filing read here is never one
+            // whose change is still to commit; the change's own turn settles it once it has.
+            val filing = changingLock.withLock {
+                if (hikeId.value in changing) null else storage { exportDao.getByHikeId(hikeId.value) }
+            }
             if (filing != null && filing.isOwed) settle(filing, lookUp(hikeId))
         }
     }
@@ -143,6 +176,11 @@ internal class HealthConnectHikeExport @Inject constructor(
         }
     }
 
+    /**
+     * Takes the hike's records out. The link is forgotten only once every kind of record OpenHikes
+     * writes could be removed: deleting the session leaves its distance or climb behind when that
+     * permission was withdrawn since, so the removal stays owed until the hiker grants it again.
+     */
     private suspend fun remove(filing: HealthConnectExportEntity) {
         val types = writableTypes() ?: return
         val outcome = if (HealthConnectDataType.EXERCISE in types) {
@@ -150,7 +188,7 @@ internal class HealthConnectHikeExport @Inject constructor(
         } else {
             HealthConnectOutcome.REFUSED
         }
-        if (outcome != HealthConnectOutcome.FAILED) forget(filing)
+        if (outcome == HealthConnectOutcome.DONE && types.containsAll(HealthConnectDataType.entries)) forget(filing)
     }
 
     /**

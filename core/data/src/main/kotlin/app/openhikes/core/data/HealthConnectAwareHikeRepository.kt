@@ -48,27 +48,24 @@ internal class HealthConnectAwareHikeRepository @Inject constructor(
         hikeId: HikeId,
         expectedCurrentRoute: List<RouteCoordinate>,
         edited: EditedLine
-    ): RouteEditOutcome {
-        healthExport.fileChange(hikeId)
-        val outcome = library.applyRouteEdit(hikeId, expectedCurrentRoute, edited)
-        if (outcome is RouteEditOutcome.Saved) healthExport.settleLater(hikeId)
-        return outcome
-    }
+    ): RouteEditOutcome = healthExport.fileChange(
+        hikeId = hikeId,
+        change = { library.applyRouteEdit(hikeId, expectedCurrentRoute, edited) },
+        committed = { it is RouteEditOutcome.Saved }
+    )
 
     override suspend fun revertRouteEdit(
         hikeId: HikeId,
         expectedCurrentRoute: List<RouteCoordinate>
-    ): RouteEditOutcome {
-        healthExport.fileChange(hikeId)
-        val outcome = library.revertRouteEdit(hikeId, expectedCurrentRoute)
-        if (outcome is RouteEditOutcome.Saved) healthExport.settleLater(hikeId)
-        return outcome
-    }
+    ): RouteEditOutcome = healthExport.fileChange(
+        hikeId = hikeId,
+        change = { library.revertRouteEdit(hikeId, expectedCurrentRoute) },
+        committed = { it is RouteEditOutcome.Saved }
+    )
 
-    override suspend fun deleteHike(hikeId: HikeId): Result<Unit> {
-        healthExport.fileChange(hikeId)
-        val deleted = library.deleteHike(hikeId)
-        if (deleted.isSuccess) healthExport.settleLater(hikeId)
-        return deleted
-    }
+    override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = healthExport.fileChange(
+        hikeId = hikeId,
+        change = { library.deleteHike(hikeId) },
+        committed = { it.isSuccess }
+    )
 }

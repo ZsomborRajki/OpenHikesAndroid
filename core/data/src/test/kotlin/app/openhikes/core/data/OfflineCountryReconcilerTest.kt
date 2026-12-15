@@ -415,5 +415,8 @@ class OfflineCountryReconcilerTest {
 
         override suspend fun setWalkShareLayout(layout: WalkShareLayout) =
             state.update { it.copy(walkShareLayout = layout) }
+
+        override suspend fun setSavesHikesToHealthConnect(enabled: Boolean) =
+            state.update { it.copy(savesHikesToHealthConnect = enabled) }
     }
 }
