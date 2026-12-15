@@ -17,6 +17,7 @@ import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherPlaceNameSource
 import app.openhikes.core.model.WeatherPollingPolicy
 import app.openhikes.core.model.WeatherReadingSource
+import app.openhikes.core.model.WeatherRefreshState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherRequestReason
 import app.openhikes.core.model.WeatherRequestState
@@ -108,7 +109,7 @@ class DefaultWeatherRepository internal constructor(
     private val pendingWidgetStates = Channel<WeatherBadgeState>(Channel.CONFLATED)
 
     private val badgeStateFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
-    private val refreshStatusFlow = MutableStateFlow(WeatherRefreshStatus.IDLE)
+    private val refreshStateFlow = MutableStateFlow(WeatherRefreshState())
     private val resolvedCityNameFlow = MutableStateFlow<String?>(null)
     private val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
 
@@ -130,7 +131,7 @@ class DefaultWeatherRepository internal constructor(
     private var placesSnapshot: Map<String, KnownPlace> = emptyMap()
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
-    override val refreshStatus: StateFlow<WeatherRefreshStatus> = refreshStatusFlow.asStateFlow()
+    override val refreshState: StateFlow<WeatherRefreshState> = refreshStateFlow.asStateFlow()
     override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
     override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
 
@@ -474,12 +475,13 @@ class DefaultWeatherRepository internal constructor(
 
     private fun syncRefreshStatus() {
         val key = focusState.subject?.key
-        refreshStatusFlow.value = when {
+        val status = when {
             key == null -> WeatherRefreshStatus.IDLE
             key in askingKeys -> WeatherRefreshStatus.REFRESHING
             requestState.hasPendingFailure(key) -> WeatherRefreshStatus.FAILED
             else -> WeatherRefreshStatus.IDLE
         }
+        refreshStateFlow.value = WeatherRefreshState(subjectKey = key, status = status)
     }
 
     private fun handleResolvePlace(completion: CompletableDeferred<Unit>, loopScope: CoroutineScope) {

@@ -109,6 +109,19 @@ enum class WeatherRefreshStatus {
 }
 
 /**
+ * The refresh status of the badge's forecast, keyed by the [WeatherSubject.key] it describes, so a
+ * reader pairing it with the badge can ignore a status that still belongs to the previous subject.
+ */
+data class WeatherRefreshState(
+    val subjectKey: String? = null,
+    val status: WeatherRefreshStatus = WeatherRefreshStatus.IDLE
+) {
+    /** The status for [subjectKey], or [WeatherRefreshStatus.IDLE] when this state describes another subject. */
+    fun statusFor(subjectKey: String?): WeatherRefreshStatus =
+        if (subjectKey != null && subjectKey == this.subjectKey) status else WeatherRefreshStatus.IDLE
+}
+
+/**
  * State emitted by an independent place forecast stream, pairing the visible [badgeState] with
  * its live [refreshStatus] so a failed refresh preserves any cached reading without hiding the
  * failure.

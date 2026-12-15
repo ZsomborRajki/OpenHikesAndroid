@@ -294,7 +294,7 @@ class DefaultWeatherRepositoryTest {
 
         repo.focusOnTrail(HikeId("h-1"), "Thumsee Loop", listOf(thumsee))
         runCurrent()
-        assertThat(repo.refreshStatus.value).isEqualTo(WeatherRefreshStatus.IDLE)
+        assertThat(repo.refreshState.value.status).isEqualTo(WeatherRefreshStatus.IDLE)
         assertThat((repo.badgeState.value as WeatherBadgeState.Reading).snapshot.temperatureCelsius)
             .isWithin(1e-6).of(12.0)
 
@@ -305,7 +305,7 @@ class DefaultWeatherRepositoryTest {
         runCurrent()
         assertThat((repo.badgeState.value as WeatherBadgeState.Reading).snapshot.temperatureCelsius)
             .isWithin(1e-6).of(12.0)
-        assertThat(repo.refreshStatus.value).isEqualTo(WeatherRefreshStatus.FAILED)
+        assertThat(repo.refreshState.value.status).isEqualTo(WeatherRefreshStatus.FAILED)
 
         // Connectivity returns and hiker taps Retry -> recovers and clears failure status.
         shouldFail = false
@@ -314,7 +314,7 @@ class DefaultWeatherRepositoryTest {
         runCurrent()
         assertThat((repo.badgeState.value as WeatherBadgeState.Reading).snapshot.temperatureCelsius)
             .isWithin(1e-6).of(19.0)
-        assertThat(repo.refreshStatus.value).isEqualTo(WeatherRefreshStatus.IDLE)
+        assertThat(repo.refreshState.value.status).isEqualTo(WeatherRefreshStatus.IDLE)
     }
 
     @Test

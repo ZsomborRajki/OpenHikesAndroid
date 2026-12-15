@@ -12,6 +12,7 @@ import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherRefreshState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +27,7 @@ import kotlinx.coroutines.flow.flow
  */
 class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeState.Idle) : WeatherRepository {
     val badgeStateFlow = MutableStateFlow(initialBadgeState)
-    val refreshStatusFlow = MutableStateFlow(WeatherRefreshStatus.IDLE)
+    val refreshStateFlow = MutableStateFlow(WeatherRefreshState())
     val resolvedCityNameFlow = MutableStateFlow<String?>(null)
     val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
 
@@ -44,7 +45,7 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
     var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WalkDaylight? = { _, _ -> null }
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
-    override val refreshStatus: StateFlow<WeatherRefreshStatus> = refreshStatusFlow.asStateFlow()
+    override val refreshState: StateFlow<WeatherRefreshState> = refreshStateFlow.asStateFlow()
     override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
     override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
 

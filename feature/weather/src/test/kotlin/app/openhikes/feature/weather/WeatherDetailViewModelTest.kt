@@ -4,6 +4,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherRefreshState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.MainDispatcherRule
@@ -115,7 +116,7 @@ class WeatherDetailViewModelTest {
             temperatureCelsius = 17.0
         )
         val weatherRepo = FakeWeatherRepository(WeatherBadgeState.Reading(cachedSnapshot, trail)).apply {
-            refreshStatusFlow.value = WeatherRefreshStatus.FAILED
+            refreshStateFlow.value = WeatherRefreshState(trail.key, WeatherRefreshStatus.FAILED)
         }
         val viewModel = WeatherDetailViewModel(
             weatherRepository = weatherRepo,
@@ -132,15 +133,49 @@ class WeatherDetailViewModelTest {
         assertThat(viewModel.uiState.value.showRefreshNotice).isTrue()
 
         viewModel.onRetry()
-        weatherRepo.refreshStatusFlow.value = WeatherRefreshStatus.REFRESHING
+        weatherRepo.refreshStateFlow.value = WeatherRefreshState(trail.key, WeatherRefreshStatus.REFRESHING)
         runCurrent()
         assertThat(weatherRepo.refreshCalls).isEqualTo(1)
         assertThat(viewModel.uiState.value.showRefreshNotice).isTrue()
 
         weatherRepo.badgeStateFlow.value = WeatherBadgeState.Reading(freshSnapshot, trail)
-        weatherRepo.refreshStatusFlow.value = WeatherRefreshStatus.IDLE
+        weatherRepo.refreshStateFlow.value = WeatherRefreshState(trail.key, WeatherRefreshStatus.IDLE)
         runCurrent()
         assertThat(viewModel.uiState.value.snapshot).isEqualTo(freshSnapshot)
+        assertThat(viewModel.uiState.value.showRefreshNotice).isFalse()
+        collector.cancel()
+    }
+
+    @Test
+    fun refreshFailureOfPreviousSubjectNeverCarriesIntoNewSubject() = runTest {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val trail = WeatherSubject.Trail(WeatherTestFixtures.THUMSEE_COORDINATE, HikeId("h-1"), "Thumsee Loop")
+        val me = WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
+        val snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now)
+        val weatherRepo = FakeWeatherRepository(WeatherBadgeState.Reading(snapshot, trail)).apply {
+            refreshStateFlow.value = WeatherRefreshState(trail.key, WeatherRefreshStatus.FAILED)
+        }
+        val viewModel = WeatherDetailViewModel(
+            weatherRepository = weatherRepo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = TestClock(Instant.ofEpochMilli(now))
+        )
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        runCurrent()
+        assertThat(viewModel.uiState.value.hasRefreshFailure).isTrue()
+
+        // The badge moves to the hiker before the repository republishes its refresh status.
+        weatherRepo.badgeStateFlow.value = WeatherBadgeState.Reading(snapshot, me)
+        runCurrent()
+        assertThat(viewModel.uiState.value.refreshStatus).isEqualTo(WeatherRefreshStatus.IDLE)
+        assertThat(viewModel.uiState.value.hasRefreshFailure).isFalse()
+
+        weatherRepo.refreshStateFlow.value = WeatherRefreshState(me.key, WeatherRefreshStatus.REFRESHING)
+        runCurrent()
+        assertThat(viewModel.uiState.value.refreshStatus).isEqualTo(WeatherRefreshStatus.REFRESHING)
+        assertThat(viewModel.uiState.value.hasRefreshFailure).isFalse()
         assertThat(viewModel.uiState.value.showRefreshNotice).isFalse()
         collector.cancel()
     }

@@ -53,9 +53,11 @@ class WeatherDetailViewModel @Inject constructor(
 
     private val badgeAndRefresh: Flow<BadgeRefreshRecord> = combine(
         weatherRepository.badgeState,
-        weatherRepository.refreshStatus
-    ) { badgeState, refreshStatus ->
-        badgeState to refreshStatus
+        weatherRepository.refreshState
+    ) { badgeState, refreshState ->
+        // The badge and its refresh status update separately; a status still keyed to the
+        // previous subject says nothing about this one.
+        badgeState to refreshState.statusFor(badgeState.subject?.key)
     }.runningFold<Pair<WeatherBadgeState, WeatherRefreshStatus>, BadgeRefreshRecord?>(null) { previous, current ->
         val (badgeState, refreshStatus) = current
         val sameSubject = previous?.badgeState?.subject?.key == badgeState.subject?.key
@@ -97,7 +99,8 @@ class WeatherDetailViewModel @Inject constructor(
             resolvedCityName = weatherRepository.resolvedCityName.value,
             forecastTimeZoneId = weatherRepository.forecastTimeZoneId.value,
             nowEpochMillis = clock.nowEpochMillis(),
-            refreshStatus = weatherRepository.refreshStatus.value
+            refreshStatus = weatherRepository.refreshState.value
+                .statusFor(weatherRepository.badgeState.value.subject?.key)
         )
     )
 

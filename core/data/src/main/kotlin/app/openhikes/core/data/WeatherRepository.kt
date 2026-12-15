@@ -7,6 +7,7 @@ import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherRefreshState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
 import kotlinx.coroutines.flow.Flow
@@ -15,8 +16,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flowOf
 
-private val IdleRefreshStatus: StateFlow<WeatherRefreshStatus> =
-    MutableStateFlow(WeatherRefreshStatus.IDLE).asStateFlow()
+private val IdleRefreshState: StateFlow<WeatherRefreshState> =
+    MutableStateFlow(WeatherRefreshState()).asStateFlow()
 
 /**
  * Single source of truth for the floating weather badge, cached forecasts, reverse-geocoded
@@ -25,8 +26,10 @@ private val IdleRefreshStatus: StateFlow<WeatherRefreshStatus> =
 @Suppress("TooManyFunctions")
 interface WeatherRepository {
     val badgeState: StateFlow<WeatherBadgeState>
-    val refreshStatus: StateFlow<WeatherRefreshStatus>
-        get() = IdleRefreshStatus
+
+    /** The badge forecast's refresh status, keyed by the subject it belongs to. */
+    val refreshState: StateFlow<WeatherRefreshState>
+        get() = IdleRefreshState
     val resolvedCityName: StateFlow<String?>
     val forecastTimeZoneId: StateFlow<String?>
 
