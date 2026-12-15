@@ -21,9 +21,16 @@ data class InstalledCountryRecord(
 
 /**
  * Download in progress persisted in `pending.json` so interrupted transfers recover cleanly across launches.
+ *
+ * [pausedConserving] remembers a download held back by Battery Saver or heat, so a relaunch during
+ * WorkManager's backoff shows it paused, with its retry still scheduled, rather than failed.
  */
 @Serializable
-data class PendingCountryDownload(val country: OfflineCountry, val roles: List<OfflineFileRole>) {
+data class PendingCountryDownload(
+    val country: OfflineCountry,
+    val roles: List<OfflineFileRole>,
+    val pausedConserving: Boolean = false
+) {
     val files: List<OfflineCountryFile>
         get() = country.files.filter { it.role in roles }
 }

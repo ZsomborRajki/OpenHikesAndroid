@@ -53,6 +53,9 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             transform: (OfflineCountryDownload) -> OfflineCountryDownload
         )
         fun failDownload(countryId: String, attemptId: Long, failure: OfflineDownloadFailure)
+
+        /** Writes `pending.json` again, so a conserving pause (or its end) survives process death. */
+        suspend fun persistPending()
         suspend fun failVerificationDamaged(
             countryId: String,
             download: OfflineCountryDownload,
@@ -72,6 +75,12 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             checkSpeculativePolicy(countryId, download.attemptId, callbacks)
         } else {
             null
+        }
+        if (download != null && preflight == null && download.phase == OfflineDownloadPhase.PAUSED_CONSERVING) {
+            callbacks.updateDownload(countryId, download.attemptId) {
+                it.copy(phase = OfflineDownloadPhase.DOWNLOADING)
+            }
+            callbacks.persistPending()
         }
         return when {
             download == null -> OfflineDownloadExecutionResult.CANCELLED
@@ -145,7 +154,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
      * scheduled retry all stay, so the download resumes on its own once the device stops
      * conserving. Only a download the hiker starts while conserving is refused outright.
      */
-    private fun checkSpeculativePolicy(
+    private suspend fun checkSpeculativePolicy(
         countryId: String,
         attemptId: Long,
         callbacks: Callbacks
@@ -156,9 +165,11 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         return when (reason) {
             TileNetworkDenialReason.LOW_POWER_MODE,
             TileNetworkDenialReason.THERMAL -> {
+                val wasPaused = callbacks.currentDownload(countryId)?.phase == OfflineDownloadPhase.PAUSED_CONSERVING
                 callbacks.updateDownload(countryId, attemptId) {
                     it.copy(phase = OfflineDownloadPhase.PAUSED_CONSERVING, failure = null, inFlightRoles = emptySet())
                 }
+                if (!wasPaused) callbacks.persistPending()
                 OfflineDownloadExecutionResult.RETRY_LATER
             }
 
@@ -321,7 +332,7 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         }
     }
 
-    private fun resolveTransferOutcome(
+    private suspend fun resolveTransferOutcome(
         countryId: String,
         progress: TransferProgress,
         outcome: TransferAttemptOutcome,

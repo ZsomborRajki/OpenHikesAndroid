@@ -313,11 +313,23 @@ class DefaultOfflineCountryRepositoryTest {
         ).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         assertThat(partialFile.length()).isEqualTo(pausedLength)
 
+        // Reopening the app during WorkManager's backoff still shows the pause, not a failure to retry.
+        val relaunched = harness.newRepository()
+        relaunched.start()
+        val restored = relaunched.state.value.downloads.getValue("AT")
+        assertThat(restored.phase).isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
+        assertThat(restored.failure).isNull()
+        // Try Again is no answer for a pause: it neither cancels the scheduled retry nor fails preflight.
+        relaunched.retryDownload("AT")
+        assertThat(relaunched.state.value.downloads.getValue("AT").phase)
+            .isEqualTo(OfflineDownloadPhase.PAUSED_CONSERVING)
+        assertThat(harness.scheduler.cancelledIds).isEmpty()
+
         // Once Battery Saver is off, the scheduled retry resumes from the partial file with no Try Again.
         harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = false))
-        assertThat(harness.repository.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
-        assertThat(harness.repository.state.value.installed.keys).containsExactly("AT")
-        assertThat(harness.repository.state.value.downloads).isEmpty()
+        assertThat(relaunched.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        assertThat(relaunched.state.value.installed.keys).containsExactly("AT")
+        assertThat(relaunched.state.value.downloads).isEmpty()
         harness.archives.close()
     }
 

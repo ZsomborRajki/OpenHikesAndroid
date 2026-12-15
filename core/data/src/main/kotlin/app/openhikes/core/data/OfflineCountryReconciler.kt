@@ -137,7 +137,13 @@ internal class OfflineCountryReconciler @Inject constructor(
     }
 
     suspend fun persistPending(downloads: Collection<OfflineCountryDownload>): Boolean {
-        val pending = downloads.map { PendingCountryDownload(it.country, it.roles) }
+        val pending = downloads.map {
+            PendingCountryDownload(
+                country = it.country,
+                roles = it.roles,
+                pausedConserving = it.phase == OfflineDownloadPhase.PAUSED_CONSERVING
+            )
+        }
         return withContext(ioDispatcher) {
             runCatching { store.writePending(pending) }.isSuccess
         }
@@ -287,11 +293,16 @@ internal class OfflineCountryReconciler @Inject constructor(
             }
         }
         val isStaged = files.isNotEmpty() && files.all { it.role in staged }
+        val phase = when {
+            isStaged -> OfflineDownloadPhase.CHECKING
+            item.pausedConserving -> OfflineDownloadPhase.PAUSED_CONSERVING
+            else -> OfflineDownloadPhase.FAILED
+        }
         val download = OfflineCountryDownload(
             country = item.country,
             roles = item.roles,
-            phase = if (isStaged) OfflineDownloadPhase.CHECKING else OfflineDownloadPhase.FAILED,
-            failure = if (isStaged) null else OfflineDownloadFailure.CONNECTION,
+            phase = phase,
+            failure = if (phase == OfflineDownloadPhase.FAILED) OfflineDownloadFailure.CONNECTION else null,
             writtenBytes = written,
             totalBytes = files.sumOf { it.byteCount },
             stagedRoles = staged,

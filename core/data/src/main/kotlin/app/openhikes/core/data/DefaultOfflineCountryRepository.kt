@@ -77,6 +77,10 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
             }
         }
 
+        override suspend fun persistPending() {
+            reconciler.persistPending(stateFlow.value.downloads.values)
+        }
+
         override fun failDownload(countryId: String, attemptId: Long, failure: OfflineDownloadFailure) {
             stateFlow.update { current ->
                 val existing = current.downloads[countryId]
