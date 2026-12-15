@@ -25,7 +25,6 @@ import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.ExportedGpx
 import app.openhikes.core.model.ExportedHikeArchive
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeElevationFill
@@ -90,7 +89,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     photoFileIo: PhotoFileIo,
     commonsPhotoSource: CommonsPhotoSource,
     communityStagingManager: CommunityStagingManager,
-    private val gpxFileSource: GpxFileSource,
+    gpxFileSource: GpxFileSource,
     private val gpxFileSink: GpxFileSink,
     private val bundledGpxFixtureSource: BundledGpxFixtureSource,
     private val launchConfigHolder: LaunchConfigHolder,
@@ -117,12 +116,16 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
     )
-    private val hikeArchiveImportStore = HikeArchiveImportStore(
-        stagingRoot = File(context.cacheDir, HikeArchiveImportStore.STAGING_DIR_NAME),
+    private val documentImporter = GpxDocumentImporter(
+        gpxFileSource = gpxFileSource,
         gpxImportStore = gpxImportStore,
-        photoStore = photoStore,
-        ioDispatcher = ioDispatcher,
-        defaultDispatcher = defaultDispatcher
+        archiveImportStore = HikeArchiveImportStore(
+            stagingRoot = File(context.cacheDir, HikeArchiveImportStore.STAGING_DIR_NAME),
+            gpxImportStore = gpxImportStore,
+            photoStore = photoStore,
+            ioDispatcher = ioDispatcher,
+            defaultDispatcher = defaultDispatcher
+        )
     )
     private val recordingDraftStore = RecordingDraftStore(
         database = database,
@@ -276,19 +279,10 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     override suspend fun importGpxBytes(bytes: ByteArray, fileName: String?): GpxImportResult =
         gpxImportStore.importBytes(bytes, fileName)
 
-    override suspend fun importGpxUri(uriString: String): GpxImportResult =
-        if (hikeArchiveImportStore.isArchive(gpxFileSource, uriString)) {
-            hikeArchiveImportStore.restore(gpxFileSource, uriString)
-        } else {
-            gpxFileSource.read(uriString)?.let { payload -> importGpxBytes(payload.bytes, payload.fileName) }
-                ?: GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
-        }
+    override suspend fun importGpxUri(uriString: String): GpxImportResult = documentImporter.import(uriString)
 
-    override suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult {
-        val isNamedGpx = !requireGpxFileName ||
-            gpxFileSource.displayName(uriString)?.endsWith(".gpx", ignoreCase = true) == true
-        return if (isNamedGpx) importGpxUri(uriString) else GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
-    }
+    override suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult =
+        documentImporter.importIncoming(uriString, requireGpxFileName)
 
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withContext(defaultDispatcher) {
         val hike = observeHike(hikeId).first()

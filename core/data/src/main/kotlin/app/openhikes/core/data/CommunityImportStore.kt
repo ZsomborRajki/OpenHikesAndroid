@@ -34,6 +34,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -69,6 +71,8 @@ internal class CommunityImportStore(
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher
 ) {
+    private val pendingPhotoMutex = Mutex()
+
     suspend fun importTrail(
         listing: CommunityListing,
         route: List<RouteCoordinate>,
@@ -198,22 +202,25 @@ internal class CommunityImportStore(
         stagedPhotos: List<CommonsTrailPhoto>,
         downloadsMissing: Boolean
     ): CommunityPhotoCopyResult {
-        val pending = hikePhotoDao.getPendingCommonsPhotos(hikeId.value)
-        if (pending.isEmpty()) return CommunityPhotoCopyResult(importedCount = 0)
-        val sources = PendingPhotoSources(stagedPhotos, downloadsMissing)
-        var importedCount = 0
-        try {
-            for (row in pending) {
-                currentCoroutineContext().ensureActive()
-                if (settlePendingPhoto(hikeId, listingId, row, sources)) importedCount += 1
+        // One settlement at a time, so two retries never download and attach the same photograph.
+        return pendingPhotoMutex.withLock {
+            val pending = hikePhotoDao.getPendingCommonsPhotos(hikeId.value)
+            if (pending.isEmpty()) return@withLock CommunityPhotoCopyResult(importedCount = 0)
+            val sources = PendingPhotoSources(stagedPhotos, downloadsMissing)
+            var importedCount = 0
+            try {
+                for (row in pending) {
+                    currentCoroutineContext().ensureActive()
+                    if (settlePendingPhoto(hikeId, listingId, row, sources)) importedCount += 1
+                }
+            } finally {
+                sources.close()
             }
-        } finally {
-            sources.close()
+            CommunityPhotoCopyResult(
+                importedCount = importedCount,
+                missingCount = hikePhotoDao.countPendingCommonsPhotos(hikeId.value)
+            )
         }
-        return CommunityPhotoCopyResult(
-            importedCount = importedCount,
-            missingCount = hikePhotoDao.countPendingCommonsPhotos(hikeId.value)
-        )
     }
 
     /**
@@ -277,13 +284,16 @@ internal class CommunityImportStore(
             placeId = null,
             licenseJson = Json.encodeToString(photo.toHikePhotoLicense())
         )
-        return runCatching {
+        // The photo is attached only while it is still owed: one settled or removed meanwhile is not
+        // attached again, and only an attach this call made is counted.
+        val attached = runCatching {
             database.withTransaction {
-                hikePhotoDao.insert(entity)
-                hikePhotoDao.deletePendingCommonsPhoto(hikeId.value, photo.id)
+                val stillOwed = hikePhotoDao.deletePendingCommonsPhoto(hikeId.value, photo.id) > 0
+                if (stillOwed) hikePhotoDao.insert(entity)
+                stillOwed
             }
-            true
-        }.getOrElse {
+        }.getOrDefault(false)
+        if (!attached && hikePhotoDao.getById(photoId) == null) {
             photoStore.deleteFiles(
                 HikePhoto(
                     id = photoId,
@@ -292,8 +302,8 @@ internal class CommunityImportStore(
                     pathExtension = extension
                 )
             )
-            false
         }
+        return attached
     }
 
     /**

@@ -378,7 +378,6 @@ class HikeDetailScreenTest {
         assertThat(actions).contains(HikeOfflineAction.Cancel("AT"))
     }
 
-
     @Test
     fun offersToFetchTheCommunityPhotosASaveMissedAndHoldsTheButtonWhileRetrying() {
         var uiState by mutableStateOf(sampleDetailUiState().copy(missingCommunityPhotoCount = 2))

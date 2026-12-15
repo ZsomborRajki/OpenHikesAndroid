@@ -16,8 +16,10 @@ import java.io.File
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -204,6 +206,45 @@ class CommunityImportStoreTest {
         assertThat(photos.all { relaunched.hasPhotoFile(it) }).isTrue()
         assertThat(relaunched.observeMissingCommunityPhotoCount(hikeId).first()).isEqualTo(0)
         assertThat(repairStagingDirectories()).isEmpty()
+    }
+
+    @Test
+    fun overlappingRetriesAttachAnOwedPhotoOnceAndNeverBringBackOneTheHikerRemoved() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val trail = CommunityTestFixtures.almbachklammTrail()
+        val vanishedPhotos = CommunityTestFixtures.sampleCommonsPhotos(
+            localFilePath = File(stagingDir, "never-landed.jpg").absolutePath
+        )
+        val repo = createRepository(dispatcher)
+        val hikeId = repo.importCommunityTrail(
+            listing = trail.toListing(),
+            route = trail.route,
+            commonsPhotos = vanishedPhotos
+        ).getOrThrow().hikeId
+        val first = vanishedPhotos.first().id
+        commonsSource.downloadableBytesById = mapOf(first to SeededPhotoGenerator.generateJpeg(1))
+        val held = CompletableDeferred<Unit>()
+        var heldOnce = false
+        commonsSource.onDownloadStarted = { id ->
+            if (id == first && !heldOnce) {
+                heldOnce = true
+                held.await()
+            }
+        }
+
+        // The first retry stalls mid-download while a second retry for the same hike starts.
+        val firstRetry = async(dispatcher) { repo.retryCommunityPhotoImport(hikeId).getOrThrow() }
+        val secondRetry = async(dispatcher) { repo.retryCommunityPhotoImport(hikeId).getOrThrow() }
+        held.complete(Unit)
+        val imported = firstRetry.await().importedCount + secondRetry.await().importedCount
+
+        assertThat(imported).isEqualTo(1)
+        val attached = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(repo.hasPhotoFile(attached)).isTrue()
+
+        repo.removePhoto(hikeId, attached.id).getOrThrow()
+        assertThat(repo.retryCommunityPhotoImport(hikeId).getOrThrow().importedCount).isEqualTo(0)
+        assertThat(repo.observeHike(hikeId).first()!!.photos).isEmpty()
     }
 
     @Test

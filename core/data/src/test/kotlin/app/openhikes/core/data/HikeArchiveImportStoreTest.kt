@@ -17,6 +17,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -321,6 +322,8 @@ class HikeArchiveImportStoreTest {
                 photoStore = store,
                 photoLibraryMirror = TestPhotoLibraryMirror(),
                 photoFileIo = fileIo,
+                commonsPhotoSource = FakeCommonsPhotoSource(),
+                communityStagingManager = createTestStagingManager(dispatcher),
                 gpxFileSource = object : GpxFileSource {
                     override suspend fun read(uriString: String): GpxFilePayload? = documents[uriString]
                 },

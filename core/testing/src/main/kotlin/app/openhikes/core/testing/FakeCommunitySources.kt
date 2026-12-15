@@ -106,8 +106,12 @@ class FakeCommonsPhotoSource(
     var downloadableBytesById: Map<String, ByteArray> = emptyMap()
     val downloadRequests = mutableListOf<String>()
 
+    /** Runs as each download starts; a test can suspend here to hold one mid-download. */
+    var onDownloadStarted: suspend (photoId: String) -> Unit = {}
+
     override suspend fun downloadPhoto(photo: CommonsTrailPhoto, stagingDirectoryPath: String): CommonsTrailPhoto? {
         downloadRequests.add(photo.id)
+        onDownloadStarted(photo.id)
         val bytes = downloadableBytesById[photo.id] ?: return null
         val file = File(stagingDirectoryPath, "commons-${photo.pageId}.jpg")
         file.parentFile?.mkdirs()
