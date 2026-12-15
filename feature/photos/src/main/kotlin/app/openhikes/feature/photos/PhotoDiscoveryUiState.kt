@@ -63,6 +63,8 @@ sealed interface PhotoDiscoveryAction {
 
     data object PermissionResultReceived : PhotoDiscoveryAction
 
+    data object LifecyclePaused : PhotoDiscoveryAction
+
     data object LifecycleResumed : PhotoDiscoveryAction
 
     data object ConsumePermissionRequest : PhotoDiscoveryAction

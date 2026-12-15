@@ -16,8 +16,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.TestFixtures
@@ -49,6 +51,9 @@ class PhotoDiscoveryJourneyTest {
 
     @Inject
     lateinit var hikeRepository: HikeRepository
+
+    @Inject
+    lateinit var launchConfigHolder: LaunchConfigHolder
 
     @Before
     fun setUp() {
@@ -164,6 +169,33 @@ class PhotoDiscoveryJourneyTest {
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsSelected()
+        }
+    }
+
+    @Test
+    fun returningFromBackgroundDropsDeletedPhotoAndKeepsUntickedTileUnticked() {
+        ActivityScenario.launch<MainActivity>(discoveryIntent(stubCount = 3)).use { scenario ->
+            openSeededHikeAndDiscovery()
+
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
+                timeoutMillis = 5_000L
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsNotSelected()
+
+            // Background the app, delete the third photo elsewhere, and come back with the same
+            // full access: the grid must drop the deleted photo without re-ticking the first.
+            scenario.moveToState(Lifecycle.State.CREATED)
+            launchConfigHolder.mergeWith { it.copy(stubPhotoLibraryCount = 2) }
+            scenario.moveToState(Lifecycle.State.RESUMED)
+
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.discoveredPhoto(2)),
+                timeoutMillis = 5_000L
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsNotSelected()
+            composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(1)).assertIsSelected()
         }
     }
 

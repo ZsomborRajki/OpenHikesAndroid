@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -22,9 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -60,7 +59,10 @@ fun PhotoDiscoveryRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    ObserveDiscoveryResume(onResumed = { viewModel.onAction(PhotoDiscoveryAction.LifecycleResumed) })
+    ObserveDiscoveryLifecycle(
+        onPaused = { viewModel.onAction(PhotoDiscoveryAction.LifecyclePaused) },
+        onResumed = { viewModel.onAction(PhotoDiscoveryAction.LifecycleResumed) }
+    )
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -112,18 +114,25 @@ fun PhotoDiscoveryRoute(
     )
 }
 
+/**
+ * Forwards pauses and resumes so discovery looks at the library again on the way back, as Android’s
+ * partial photo access guidance asks. A pause for a configuration change is not forwarded, since the
+ * activity comes straight back to the same library. Every resume is, the first one included: a hiker
+ * who left the app can come back to an activity recreated while they were away, and the view model
+ * ignores a resume with nothing to look at.
+ */
 @Composable
-private fun ObserveDiscoveryResume(onResumed: () -> Unit) {
+private fun ObserveDiscoveryLifecycle(onPaused: () -> Unit, onResumed: () -> Unit) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    var hasObservedInitialResume by remember { mutableStateOf(false) }
-    DisposableEffect(lifecycleOwner) {
+    val activity = LocalActivity.current
+    val currentOnPaused by rememberUpdatedState(onPaused)
+    val currentOnResumed by rememberUpdatedState(onResumed)
+    DisposableEffect(lifecycleOwner, activity) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                if (hasObservedInitialResume) {
-                    onResumed()
-                } else {
-                    hasObservedInitialResume = true
-                }
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> if (activity?.isChangingConfigurations != true) currentOnPaused()
+                Lifecycle.Event.ON_RESUME -> currentOnResumed()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

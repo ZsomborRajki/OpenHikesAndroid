@@ -32,8 +32,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Orchestrates *Find Photos of This Hike*: verifies route/walk time availability before requesting
- * library permissions, queries merged search windows off-main, preserves selection across rotations
- * and live route-fingerprint refreshes, and imports selected photos sequentially.
+ * library permissions, queries merged search windows off-main, preserves selection across rotations,
+ * live route-fingerprint refreshes, and returns from the background, and imports selected photos
+ * sequentially.
  */
 @Suppress("TooManyFunctions")
 @HiltViewModel(assistedFactory = PhotoDiscoveryViewModel.Factory::class)
@@ -59,6 +60,17 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
     private var hasPromptedPermissions = false
     private var untickedIds: Set<String> = emptySet()
 
+    /**
+     * Set when the screen pauses. While OpenHikes is away the hiker can delete or add photos, or
+     * change which ones a partial grant shares, all without the access level moving, so the next
+     * resume searches again. A search started while paused does not clear it: a trail walk saving
+     * progress in the background can start one before the photo it should see is taken.
+     */
+    private var libraryMayHaveChanged = false
+
+    /** Whether the screen is resumed, so an import that ends while it is can run the refresh it held. */
+    private var isResumed = false
+
     val uiState: StateFlow<PhotoDiscoveryUiState> = stateFlow.asStateFlow()
 
     init {
@@ -74,8 +86,20 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
             PhotoDiscoveryAction.RetrySearch -> startSearch(promptIfDenied = true)
             PhotoDiscoveryAction.SelectMorePhotos ->
                 stateFlow.update { it.copy(shouldRequestLimitedMoreToken = tokenGenerator.incrementAndGet()) }
-            PhotoDiscoveryAction.PermissionResultReceived -> onPermissionResult()
-            PhotoDiscoveryAction.LifecycleResumed -> onLifecycleResumed()
+            PhotoDiscoveryAction.PermissionResultReceived -> {
+                // The result lands as the hiker comes back, so this search already sees the library
+                // the resume that follows would look at.
+                libraryMayHaveChanged = false
+                onPermissionResult()
+            }
+            PhotoDiscoveryAction.LifecyclePaused -> {
+                isResumed = false
+                libraryMayHaveChanged = true
+            }
+            PhotoDiscoveryAction.LifecycleResumed -> {
+                isResumed = true
+                onLifecycleResumed()
+            }
             PhotoDiscoveryAction.ConsumePermissionRequest ->
                 stateFlow.update { it.copy(shouldRequestPermissionsToken = 0L) }
             PhotoDiscoveryAction.ConsumeLimitedMoreRequest ->
@@ -124,26 +148,42 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
         startSearch(promptIfDenied = false)
     }
 
+    /**
+     * A changed access level searches again behind the spinner, since what can be offered may have
+     * changed entirely. An unchanged readable one searches again only after a pause, and keeps the
+     * grid up while it does: coming back to the app shows the same review rather than a spinner,
+     * with photos that were deleted or are no longer shared gone from it and new ones ticked.
+     */
     private fun onLifecycleResumed() {
-        val phase = stateFlow.value.phase
-        if (phase is PhotoDiscoveryPhase.Searching ||
-            phase is PhotoDiscoveryPhase.Importing ||
-            phase is PhotoDiscoveryPhase.Unsupported
-        ) {
-            return
-        }
+        if (!canSearchOnResume()) return
         viewModelScope.launch {
             val currentAccess = photoLibrarySource.currentAccess()
-            if (currentAccess != lastObservedAccess) {
+            if (stateFlow.value.phase is PhotoDiscoveryPhase.Importing) return@launch
+            val accessChanged = currentAccess != lastObservedAccess
+            val libraryChanged = libraryMayHaveChanged &&
+                (currentAccess == PhotoLibraryAccess.GRANTED || currentAccess == PhotoLibraryAccess.LIMITED)
+            libraryMayHaveChanged = false
+            if (accessChanged || libraryChanged) {
                 captureUntickedIds()
-                startSearch(promptIfDenied = false)
+                startSearch(promptIfDenied = false, showProgress = accessChanged)
             }
         }
     }
 
-    private fun startSearch(promptIfDenied: Boolean) {
+    /**
+     * A search under way answers for the library as it was when it began, so it is asked again only
+     * if the screen has paused since; an import runs to its end first, and leaves a pause for the
+     * next resume.
+     */
+    private fun canSearchOnResume(): Boolean = when (stateFlow.value.phase) {
+        PhotoDiscoveryPhase.Searching -> libraryMayHaveChanged
+        PhotoDiscoveryPhase.Unsupported, is PhotoDiscoveryPhase.Importing -> false
+        else -> true
+    }
+
+    private fun startSearch(promptIfDenied: Boolean, showProgress: Boolean = true) {
         searchJob?.cancel()
-        stateFlow.update { it.copy(phase = PhotoDiscoveryPhase.Searching) }
+        if (showProgress) stateFlow.update { it.copy(phase = PhotoDiscoveryPhase.Searching) }
         searchJob = viewModelScope.launch {
             runSearch(promptIfDenied = promptIfDenied)
         }
@@ -226,6 +266,8 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
     }
 
     private fun publishMatches(matches: List<LibraryPhotoMatch>, isLimited: Boolean) {
+        // A search that kept the grid up let the hiker go on ticking while it ran.
+        captureUntickedIds()
         if (matches.isEmpty()) {
             stateFlow.update { it.copy(phase = PhotoDiscoveryPhase.Empty(isLimitedAccess = isLimited)) }
         } else {
@@ -263,6 +305,8 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
         val expectedFingerprint = activeFingerprint
         val targets = current?.matches?.filter { it.id in current.selectedIds }.orEmpty()
         if (current != null && expectedFingerprint != null && targets.isNotEmpty()) {
+            // A search that kept the grid up must not land its grid over the import.
+            searchJob?.cancel()
             importJob?.cancel()
             importJob = viewModelScope.launch {
                 executeSequentialImport(
@@ -317,6 +361,8 @@ class PhotoDiscoveryViewModel @AssistedInject constructor(
                     )
                 )
             }
+            // A return to the app during the import skipped its refresh; run it now, over the grid.
+            if (isResumed && libraryMayHaveChanged) onLifecycleResumed()
         }
     }
 
