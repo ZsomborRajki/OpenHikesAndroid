@@ -47,11 +47,10 @@ internal class AndroidWeatherPlaceNameSource internal constructor(
     )
 
     override suspend fun resolvePlace(coordinate: GeoCoordinate): WeatherPlaceDescription? {
-        val canLookUp = !launchConfigHolder.current.value.isUiTesting &&
-            geocoder.isPresent() &&
-            tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
-        if (!canLookUp) return null
+        if (launchConfigHolder.current.value.isUiTesting || !geocoder.isPresent() || !networkAllows()) return null
         return withContext(ioDispatcher) {
+            // The network may have changed while this waited for an IO thread.
+            if (!networkAllows()) return@withContext null
             val address = runCatching { geocoder.firstAddress(context, coordinate) }
                 .getOrNull()
                 ?: return@withContext null
@@ -60,4 +59,6 @@ internal class AndroidWeatherPlaceNameSource internal constructor(
             if (city == null) null else WeatherPlaceDescription(cityName = city, timeZoneId = null)
         }
     }
+
+    private fun networkAllows(): Boolean = tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed
 }

@@ -11,6 +11,8 @@ import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.network.TileNetworkPolicy
 import java.util.Locale
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -71,6 +73,19 @@ internal class TestTileNetworkPolicy(initialConditions: TileNetworkConditions = 
     private companion object {
         fun allowsInteractive(conditions: TileNetworkConditions): Boolean =
             TileNetworkPolicyEvaluator.evaluate(TileNetworkPurpose.INTERACTIVE, conditions).isAllowed
+    }
+}
+
+/** Holds every dispatched block until [release], standing in for an IO pool that is busy. */
+internal class HeldDispatcher : CoroutineDispatcher() {
+    private val held = ArrayDeque<Runnable>()
+
+    override fun dispatch(context: CoroutineContext, block: Runnable) {
+        held.addLast(block)
+    }
+
+    fun release() {
+        while (held.isNotEmpty()) held.removeFirst().run()
     }
 }
 

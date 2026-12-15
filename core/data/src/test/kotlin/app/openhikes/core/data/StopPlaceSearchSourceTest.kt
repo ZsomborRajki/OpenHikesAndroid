@@ -6,7 +6,9 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.TileNetworkConditions
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -63,13 +65,35 @@ class StopPlaceSearchSourceTest {
         assertThat(geocoder.reverseCoordinates).containsExactly(THUMSEE, THUMSEE)
     }
 
-    private fun TestScope.sourceWith(policy: TestTileNetworkPolicy): AndroidStopPlaceSearchSource =
-        AndroidStopPlaceSearchSource(
-            context = ApplicationProvider.getApplicationContext<Context>(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
-            tileNetworkPolicy = policy,
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
-            forwardGeocoder = geocoder,
-            reverseGeocoder = geocoder
-        )
+    @Test
+    fun lookupsQueuedBeforeTheNetworkDropsNeverReachTheGeocoder() = runTest {
+        val policy = TestTileNetworkPolicy(TileNetworkConditions(isOnline = true))
+        val io = HeldDispatcher()
+        val source = sourceWith(policy, io)
+        val caller = UnconfinedTestDispatcher(testScheduler)
+
+        val search = async(caller) { source.search("Thumsee").getOrThrow() }
+        val name = async(caller) { source.reverseName(THUMSEE) }
+        val address = async(caller) { source.reverseAddress(THUMSEE) }
+        policy.setConditions(TileNetworkConditions(isMetered = true, isDataSaverEnabled = true))
+        io.release()
+
+        assertThat(search.await()).isEmpty()
+        assertThat(name.await()).isNull()
+        assertThat(address.await()).isNull()
+        assertThat(geocoder.forwardQueries).isEmpty()
+        assertThat(geocoder.reverseCoordinates).isEmpty()
+    }
+
+    private fun TestScope.sourceWith(
+        policy: TestTileNetworkPolicy,
+        ioDispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
+    ): AndroidStopPlaceSearchSource = AndroidStopPlaceSearchSource(
+        context = ApplicationProvider.getApplicationContext<Context>(),
+        launchConfigHolder = LaunchConfigHolder(LaunchConfig()),
+        tileNetworkPolicy = policy,
+        ioDispatcher = ioDispatcher,
+        forwardGeocoder = geocoder,
+        reverseGeocoder = geocoder
+    )
 }

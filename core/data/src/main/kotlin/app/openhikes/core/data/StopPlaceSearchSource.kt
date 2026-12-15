@@ -64,6 +64,8 @@ internal class AndroidStopPlaceSearchSource internal constructor(
         } else {
             withContext(ioDispatcher) {
                 runCatching {
+                    // The network may have changed while this waited for an IO thread.
+                    if (!canLookUp(isGeocoderPresent = true)) return@runCatching emptyList()
                     val addresses = queryForward(trimmed, biasBounds)
                     addresses.mapIndexedNotNull { index, address -> address.toSearchResultOrNull(index) }
                 }
@@ -74,9 +76,7 @@ internal class AndroidStopPlaceSearchSource internal constructor(
     override suspend fun reverseName(coordinate: GeoCoordinate): String? {
         if (!canLookUp(reverseGeocoder.isPresent())) return null
         return withContext(ioDispatcher) {
-            val address = runCatching { reverseGeocoder.firstAddress(context, coordinate) }
-                .getOrNull()
-                ?: return@withContext null
+            val address = lookUpAddressNow(coordinate) ?: return@withContext null
             formatStopName(address, coordinate)
         }
     }
@@ -84,12 +84,21 @@ internal class AndroidStopPlaceSearchSource internal constructor(
     override suspend fun reverseAddress(coordinate: GeoCoordinate): String? {
         if (!canLookUp(reverseGeocoder.isPresent())) return null
         return withContext(ioDispatcher) {
-            val address = runCatching { reverseGeocoder.firstAddress(context, coordinate) }
-                .getOrNull()
-                ?: return@withContext null
+            val address = lookUpAddressNow(coordinate) ?: return@withContext null
             formatFullAddress(address)
         }
     }
+
+    /**
+     * Asks the reverse geocoder about [coordinate] only if the policy still allows it now, on the IO
+     * thread: the network may have changed while the lookup waited to be dispatched.
+     */
+    private suspend fun lookUpAddressNow(coordinate: GeoCoordinate): Address? =
+        if (canLookUp(isGeocoderPresent = true)) {
+            runCatching { reverseGeocoder.firstAddress(context, coordinate) }.getOrNull()
+        } else {
+            null
+        }
 
     /**
      * The platform geocoder answers from a network service, so stop search and reverse lookups follow
