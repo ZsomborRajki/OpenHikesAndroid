@@ -306,6 +306,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return importGpxBytes(bytes, fileName)
     }
 
+    override suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult {
+        val fileName = uriPayloads[uriString]?.first
+        return if (requireGpxFileName && fileName?.endsWith(".gpx", ignoreCase = true) != true) {
+            GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
+        } else {
+            importGpxUri(uriString)
+        }
+    }
+
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> {
         val failure = nextExportFailure?.also { nextExportFailure = null }
         val hike = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null

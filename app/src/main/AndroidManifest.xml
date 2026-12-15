@@ -40,9 +40,13 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- singleTask: a file opened from another app, or a widget or tile, reaches the map session
+             already running through onNewIntent, rather than a second instance with its own back
+             stack beside an open route edit or drawing. -->
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTask">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -71,6 +75,17 @@
                 <data android:mimeType="*/*" />
                 <data android:pathSuffix=".gpx" />
                 <data android:pathSuffix=".GPX" />
+            </intent-filter>
+            <!-- The Downloads provider names a file by an opaque document ID (document/msf:1234) and
+                 keeps weekend.gpx only as its display name, typed with whatever the server sent.
+                 Accept those generic types; the import checks the display name before reading. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="text/xml" />
             </intent-filter>
             <!-- A GPX file shared to OpenHikes. -->
             <intent-filter>

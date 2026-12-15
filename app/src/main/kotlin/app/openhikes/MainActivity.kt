@@ -181,7 +181,12 @@ class MainActivity : ComponentActivity() {
             null -> Unit
         }
         IncomingGpxIntent.contentUri(targetIntent) { authority -> IncomingGpxIntent.isOwnAuthority(this, authority) }
-            ?.let { fileUri -> incomingGpxImports.onIncomingGpx(fileUri.toString()) }
+            ?.let { fileUri ->
+                incomingGpxImports.onIncomingGpx(
+                    uriString = fileUri.toString(),
+                    requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, fileUri)
+                )
+            }
     }
 
     private fun handleStartRecordingCommand() {

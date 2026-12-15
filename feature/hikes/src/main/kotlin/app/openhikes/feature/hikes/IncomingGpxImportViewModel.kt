@@ -40,25 +40,29 @@ data class IncomingGpxImportUiState(val hikeToOpen: ImportedHikeToOpen? = null, 
 @HiltViewModel
 class IncomingGpxImportViewModel @Inject constructor(private val hikeRepository: HikeRepository) : ViewModel() {
     private val state = MutableStateFlow(IncomingGpxImportUiState())
-    private val pendingUris = Channel<String>(Channel.UNLIMITED)
+    private val pendingFiles = Channel<Pair<String, Boolean>>(Channel.UNLIMITED)
     private var nextToken = 0L
 
     val uiState: StateFlow<IncomingGpxImportUiState> = state.asStateFlow()
 
     init {
         viewModelScope.launch {
-            for (uriString in pendingUris) {
-                importFile(uriString)
+            for ((uriString, requireGpxFileName) in pendingFiles) {
+                importFile(uriString, requireGpxFileName)
             }
         }
     }
 
-    fun onIncomingGpx(uriString: String) {
-        pendingUris.trySend(uriString)
+    /**
+     * Queues the file at [uriString]. [requireGpxFileName] is set for a file handed over with a
+     * generic type, which is imported only if its display name ends in `.gpx`.
+     */
+    fun onIncomingGpx(uriString: String, requireGpxFileName: Boolean = false) {
+        pendingFiles.trySend(uriString to requireGpxFileName)
     }
 
-    private suspend fun importFile(uriString: String) {
-        when (val result = hikeRepository.importGpxUri(uriString)) {
+    private suspend fun importFile(uriString: String, requireGpxFileName: Boolean) {
+        when (val result = hikeRepository.importIncomingGpxUri(uriString, requireGpxFileName)) {
             is GpxImportResult.Success -> {
                 val first = result.importedHikes.firstOrNull() ?: return
                 nextToken += 1

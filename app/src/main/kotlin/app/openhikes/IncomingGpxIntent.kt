@@ -34,6 +34,19 @@ internal object IncomingGpxIntent {
         return uri.takeIf { isForeignContent }
     }
 
+    /**
+     * Whether the import must check that [uri]'s display name ends in `.gpx` before reading it: a
+     * file opened with a generic type (`application/octet-stream`, XML) whose URI does not name a
+     * `.gpx` file, such as a Downloads entry with an opaque document ID. A GPX type, or a share
+     * (whose filter accepts GPX types only), is taken at its word.
+     */
+    fun needsGpxFileName(intent: Intent, uri: Uri): Boolean = intent.action == Intent.ACTION_VIEW &&
+        intent.type?.lowercase() !in GPX_MIME_TYPES &&
+        uri.path?.endsWith(GPX_EXTENSION, ignoreCase = true) != true
+
+    private const val GPX_EXTENSION = ".gpx"
+    private val GPX_MIME_TYPES = setOf("application/gpx+xml", "application/gpx", "application/x-gpx+xml")
+
     /** Whether [authority] names one of the content providers of this app's own package. */
     fun isOwnAuthority(context: Context, authority: String): Boolean {
         val flags = PackageManager.PackageInfoFlags.of(PackageManager.GET_PROVIDERS.toLong())

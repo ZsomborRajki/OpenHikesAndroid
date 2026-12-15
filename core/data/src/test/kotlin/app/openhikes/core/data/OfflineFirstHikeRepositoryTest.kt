@@ -99,6 +99,31 @@ class OfflineFirstHikeRepositoryTest {
     }
 
     @Test
+    fun genericallyTypedIncomingFileImportsOnlyWhenItsDisplayNameIsGpx() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val gpx = TestFixtures.thumseeLoopFastGpxBytes()
+        val downloadsGpx = "content://com.android.providers.downloads.documents/document/msf%3A1234"
+        val downloadsPdf = "content://com.android.providers.downloads.documents/document/msf%3A5678"
+        val repo = createRepository(
+            LaunchConfigHolder(LaunchConfig.Production),
+            LinkedHashMap(),
+            dispatcher,
+            documents = mapOf(
+                downloadsGpx to GpxFilePayload(fileName = "weekend.GPX", bytes = gpx),
+                downloadsPdf to GpxFilePayload(fileName = "ticket.pdf", bytes = gpx)
+            )
+        )
+
+        val refused = repo.importIncomingGpxUri(downloadsPdf, requireGpxFileName = true)
+        assertThat(refused).isEqualTo(GpxImportResult.Failure(GpxImportFailure.UNREADABLE))
+        assertThat(repo.hikes.first()).isEmpty()
+
+        val imported = repo.importIncomingGpxUri(downloadsGpx, requireGpxFileName = true)
+        assertThat(imported).isInstanceOf(GpxImportResult.Success::class.java)
+        assertThat(repo.hikes.first()).hasSize(1)
+    }
+
+    @Test
     fun simulatesFirstSaveFailureOnceAndHandlesUriImportErrors() = runTest {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val launchConfigHolder = LaunchConfigHolder(LaunchConfig(failsFirstSave = true))
@@ -281,7 +306,8 @@ class OfflineFirstHikeRepositoryTest {
         launchConfigHolder: LaunchConfigHolder,
         writtenUris: MutableMap<String, String>,
         dispatcher: CoroutineDispatcher,
-        localStateDao: HikeLocalStateDao = localDb.hikeLocalStateDao()
+        localStateDao: HikeLocalStateDao = localDb.hikeLocalStateDao(),
+        documents: Map<String, GpxFilePayload> = emptyMap()
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -297,7 +323,7 @@ class OfflineFirstHikeRepositoryTest {
             photoLibraryMirror = TestPhotoLibraryMirror(),
             photoFileIo = TestPhotoFileIo(),
             gpxFileSource = object : GpxFileSource {
-                override suspend fun read(uriString: String): GpxFilePayload? = null
+                override suspend fun read(uriString: String): GpxFilePayload? = documents[uriString]
             },
             gpxFileSink = object : GpxFileSink {
                 override suspend fun write(uriString: String, xml: String): Result<Unit> {

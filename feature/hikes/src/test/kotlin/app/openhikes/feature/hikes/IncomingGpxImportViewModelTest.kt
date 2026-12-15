@@ -37,6 +37,25 @@ class IncomingGpxImportViewModelTest {
     }
 
     @Test
+    fun genericallyTypedFileIsImportedOnlyWhenItsDisplayNameIsGpx() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "notes.txt")
+        val viewModel = IncomingGpxImportViewModel(repo)
+
+        viewModel.onIncomingGpx(TRAVERSE_URI, requireGpxFileName = true)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.failure).isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(repo.hikes.first()).isEmpty()
+
+        viewModel.onDismissFailure()
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        viewModel.onIncomingGpx(LOOP_URI, requireGpxFileName = true)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.failure).isNull()
+        assertThat(viewModel.uiState.value.hikeToOpen).isNotNull()
+    }
+
+    @Test
     fun explainsWhyAFileCouldNotBeImportedUntilDismissed() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "Broken.gpx")

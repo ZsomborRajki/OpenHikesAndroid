@@ -70,6 +70,14 @@ interface HikeRepository {
 
     suspend fun importGpxUri(uriString: String): GpxImportResult
 
+    /**
+     * Imports a file another app handed OpenHikes like [importGpxUri]. With [requireGpxFileName],
+     * a document whose display name does not end in `.gpx` is refused as unreadable before any of
+     * it is read: it arrived with a generic type that says nothing about GPX.
+     */
+    suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult =
+        importGpxUri(uriString)
+
     suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx>
 
     suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit>

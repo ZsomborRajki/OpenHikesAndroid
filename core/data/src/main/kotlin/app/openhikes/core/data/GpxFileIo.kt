@@ -35,6 +35,9 @@ data class GpxFilePayload(val fileName: String?, val bytes: ByteArray) {
 interface GpxFileSource {
     suspend fun read(uriString: String): GpxFilePayload?
 
+    /** The document's display name, without reading its contents; `null` when it has none. */
+    suspend fun displayName(uriString: String): String? = read(uriString)?.fileName
+
     /**
      * Hands the document at [uriString] to [consume] as one stream with no size cap of its own, for a
      * reader that bounds what it keeps (a hike archive's photos outgrow [read]'s GPX cap). Returns
@@ -63,6 +66,10 @@ internal class AndroidGpxFileSource @Inject constructor(
         val bytes = readBoundedBytes(uri, GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES + 1)
             ?: return@withContext null
         GpxFilePayload(fileName = displayName, bytes = bytes)
+    }
+
+    override suspend fun displayName(uriString: String): String? = withContext(ioDispatcher) {
+        runCatching { uriString.toUri() }.getOrNull()?.let(::queryDisplayName)
     }
 
     override suspend fun <T> stream(uriString: String, consume: (InputStream) -> T): T? = withContext(ioDispatcher) {

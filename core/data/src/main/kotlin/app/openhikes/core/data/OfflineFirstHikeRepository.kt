@@ -276,6 +276,12 @@ internal class OfflineFirstHikeRepository @Inject constructor(
                 ?: GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         }
 
+    override suspend fun importIncomingGpxUri(uriString: String, requireGpxFileName: Boolean): GpxImportResult {
+        val isNamedGpx = !requireGpxFileName ||
+            gpxFileSource.displayName(uriString)?.endsWith(".gpx", ignoreCase = true) == true
+        return if (isNamedGpx) importGpxUri(uriString) else GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
+    }
+
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withContext(defaultDispatcher) {
         val hike = observeHike(hikeId).first()
             ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
