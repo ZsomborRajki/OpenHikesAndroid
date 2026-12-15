@@ -49,10 +49,30 @@ class LibraryLineOutlineTest {
         val droppedGapMidpoint = GeoCoordinate(47.0 + 32 * 0.002 + 0.0015, 12.0)
         assertThat(LibraryLineHitTest.nearestHikeId(droppedGapMidpoint, zoom = 16.0, lines = listOf(line))).isNull()
 
-        // Even with pauseBudget = 0, a pause is never bridged (only the single longest piece is kept).
+        // Even with pauseBudget = 0, a pause is never bridged (only the piece the hike began on is kept).
         val singlePiece = LibraryLineOutline.runs(route, maximumPoints = 256, pauseBudget = 0)
         assertThat(singlePiece).hasSize(1)
         assertThat(singlePiece.single()).hasSize(2)
+        assertThat(singlePiece.single().first().latitude).isEqualTo(47.0)
+    }
+
+    @Test
+    fun keepsTheShortFirstPieceSoTheOutlineStillStartsWhereTheHikeDid() {
+        val route = buildList {
+            for (segment in 0 until 34) {
+                val baseLat = 47.0 + segment * 0.002
+                val pieceSpan = if (segment == 0) 0.0001 else 0.001
+                val boundary = if (segment == 0) null else RouteBoundary.PAUSED
+                add(RouteCoordinate(baseLat, 12.0, boundary = boundary))
+                add(RouteCoordinate(baseLat + pieceSpan, 12.0))
+            }
+        }
+
+        val runs = LibraryLineOutline.runs(route, maximumPoints = 256, pauseBudget = 32)
+
+        assertThat(runs).hasSize(33)
+        assertThat(runs.first().first()).isEqualTo(GeoCoordinate(47.0, 12.0))
+        assertThat(HikeLineSketch.fit(runs)?.runs).hasSize(33)
     }
 
     @Test

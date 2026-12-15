@@ -104,8 +104,10 @@ internal data class LibraryLineHitBounds(
 /**
  * Two-pass route thinning producing compact map outlines (`<= 256` points) split at pause
  * boundaries without ever bridging across a pause or GPX `<trkseg>` break. When a route has
- * more walked pieces than can fit under [pauseBudget] or [maximumPoints], the longest walked
- * pieces are retained in route order and shorter pieces are omitted.
+ * more walked pieces than can fit under [pauseBudget] or [maximumPoints], the first walked piece
+ * and the longest of the rest are retained in route order and shorter pieces are omitted. The
+ * first is kept whatever its length because it is where the hike began: a list row marks the
+ * outline's first point as the start, and a map line that began further on would misplace it.
  */
 object LibraryLineOutline {
     const val MAXIMUM_POINTS = 256
@@ -133,20 +135,23 @@ object LibraryLineOutline {
 
     /**
      * Returns at most `pauseBudget + 1` contiguous walked pieces from [route] without ever
-     * bridging across a pause boundary. Excess shorter pieces are omitted rather than merged.
+     * bridging across a pause boundary: always the first, then the longest of the others. Excess
+     * shorter pieces are omitted rather than merged.
      */
     fun keptRuns(route: List<RouteCoordinate>, pauseBudget: Int): List<IntRange> {
         val walkedRuns = route.toTrailRuns().walkedRuns
         val maxPieces = max(0, pauseBudget) + 1
         if (walkedRuns.size <= maxPieces) return walkedRuns
         val lengths = DoubleArray(walkedRuns.size) { index -> runLengthMeters(route, walkedRuns[index]) }
-        val keptIndices = walkedRuns.indices
-            .sortedWith { left, right ->
-                val lengthOrder = lengths[right].compareTo(lengths[left])
-                if (lengthOrder != 0) lengthOrder else left.compareTo(right)
-            }
-            .take(maxPieces)
-            .sorted()
+        val keptIndices = (
+            listOf(0) +
+                (1 until walkedRuns.size)
+                    .sortedWith { left, right ->
+                        val lengthOrder = lengths[right].compareTo(lengths[left])
+                        if (lengthOrder != 0) lengthOrder else left.compareTo(right)
+                    }
+                    .take(maxPieces - 1)
+            ).sorted()
         return keptIndices.map { walkedRuns[it] }
     }
 

@@ -94,7 +94,8 @@ class HikeLibraryViewModelTest {
             recordingController = FakeRecordingController(),
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState()
+            routeHighlightState = RouteHighlightState(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
         viewModel.uiState.test {
