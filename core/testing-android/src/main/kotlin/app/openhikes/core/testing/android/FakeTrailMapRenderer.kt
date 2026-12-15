@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -104,6 +105,13 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     /** The extra room camera moves were last asked to keep clear, beyond [lastViewportPadding]. */
     val lastCameraFocusPadding: StateFlow<PaddingValues?> = cameraFocusPaddingFlow.asStateFlow()
+
+    /**
+     * Reads where the shell last said a bottom sheet over the map begins, in pixels from the map's
+     * top, or [Float.POSITIVE_INFINITY] when no sheet covers it.
+     */
+    var sheetTop: () -> Float = { Float.POSITIVE_INFINITY }
+        private set
 
     /** The focus padding each handled camera command was applied with, by command id. */
     val commandFocusPaddings: StateFlow<Map<Long, PaddingValues>> = commandFocusPaddingsFlow.asStateFlow()
@@ -262,7 +270,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         hikerPositionState: StateFlow<HikerPosition?>,
         hikerTrackingModeState: StateFlow<HikerTrackingMode>,
         cameraFocusPadding: PaddingValues,
-        placeMarkerState: StateFlow<MapPlaceMarker?>
+        placeMarkerState: StateFlow<MapPlaceMarker?>,
+        sheetTopProvider: () -> Float
     ) {
         latestOnMapTap = interactions.onMapTap
         latestOnMapLongPress = interactions.onMapLongPress
@@ -276,6 +285,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
         val focusPadding = rememberUpdatedState(cameraFocusPadding)
         LaunchedEffect(cameraFocusPadding) { cameraFocusPaddingFlow.value = cameraFocusPadding }
+        SideEffect { sheetTop = sheetTopProvider }
         ObserveOverlayFlows(
             cameraState = cameraState,
             cameraCommand = cameraCommand,
@@ -482,18 +492,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     }
 
     @Composable
-    private fun FakeHikerPositionDot(hikerPositionState: StateFlow<HikerPosition?>) {
-        val position by hikerPositionState.collectAsStateWithLifecycle()
-        if (position == null) return
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                .semantics { contentDescription = "Your location" }
-                .testTag(OpenHikesTestTags.MAP_HIKER_POSITION)
-        )
-    }
-
-    @Composable
     private fun FakePlaceMarker(placeMarkerState: StateFlow<MapPlaceMarker?>) {
         val marker by placeMarkerState.collectAsStateWithLifecycle()
         LaunchedEffect(marker) { placeMarkerFlow.value = marker }
@@ -673,34 +671,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         }
     }
 
-    @Composable
-    private fun FakeHandleNode(
-        handle: RouteTrimHandle,
-        label: String,
-        tag: String,
-        handlerProvider: () -> RouteEditMapInteractionHandler?,
-        modifier: Modifier = Modifier
-    ) {
-        Box(
-            modifier = modifier
-                .size(48.dp)
-                .semantics {
-                    contentDescription = label
-                    customActions = listOf(
-                        CustomAccessibilityAction("Move forward along route") {
-                            handlerProvider()?.onAdjustHandle(handle, 1)
-                            true
-                        },
-                        CustomAccessibilityAction("Move backward along route") {
-                            handlerProvider()?.onAdjustHandle(handle, -1)
-                            true
-                        }
-                    )
-                }
-                .testTag(tag)
-        )
-    }
-
     private fun applyCommand(current: MapCameraState, command: MapCameraCommand): MapCameraState = when (command) {
         is MapCameraCommand.MoveTo -> current.copy(
             center = command.center,
@@ -726,4 +696,44 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         const val FIT_POINT_ZOOM = 14.0
         const val DEFAULT_PULL_REACH_METERS = 500.0
     }
+}
+
+@Composable
+private fun FakeHikerPositionDot(hikerPositionState: StateFlow<HikerPosition?>) {
+    val position by hikerPositionState.collectAsStateWithLifecycle()
+    if (position == null) return
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .semantics { contentDescription = "Your location" }
+            .testTag(OpenHikesTestTags.MAP_HIKER_POSITION)
+    )
+}
+
+@Composable
+private fun FakeHandleNode(
+    handle: RouteTrimHandle,
+    label: String,
+    tag: String,
+    handlerProvider: () -> RouteEditMapInteractionHandler?,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .semantics {
+                contentDescription = label
+                customActions = listOf(
+                    CustomAccessibilityAction("Move forward along route") {
+                        handlerProvider()?.onAdjustHandle(handle, 1)
+                        true
+                    },
+                    CustomAccessibilityAction("Move backward along route") {
+                        handlerProvider()?.onAdjustHandle(handle, -1)
+                        true
+                    }
+                )
+            }
+            .testTag(tag)
+    )
 }

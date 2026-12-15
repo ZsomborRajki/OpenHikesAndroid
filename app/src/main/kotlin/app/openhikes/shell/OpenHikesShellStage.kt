@@ -48,6 +48,7 @@ import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapInteractionEvents
 import app.openhikes.core.map.MapOverlayState
 import app.openhikes.core.map.MapRouteHighlight
+import app.openhikes.core.map.NoSheetTop
 import app.openhikes.core.map.TrailMapHost
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.FirstRunTip
@@ -274,6 +275,13 @@ private fun ShellMapLayer(
             overlayState = chromeUiState.overlayState,
             viewportPadding = metrics.viewportPadding,
             cameraFocusPadding = metrics.cameraFocusPadding,
+            // Only a compact sheet that shows covers the map from below; the side panel sits in the
+            // viewport padding, and a hidden sheet has slid away.
+            sheetTopProvider = if (shellLayout == ShellLayout.BOTTOM_SHEET && !isChromeHidden) {
+                sheetTopOffsetProvider
+            } else {
+                NoSheetTop
+            },
             cameraActions = bareMapTaps.cameraActions,
             routeHighlightState = routeHighlightState,
             mapOverlays = mapOverlays,
@@ -373,6 +381,7 @@ private fun ShellTrailMap(
     overlayState: MapOverlayState,
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
+    sheetTopProvider: () -> Float,
     cameraActions: ShellMapCameraActions,
     routeHighlightState: StateFlow<MapRouteHighlight?>,
     mapOverlays: ShellMapOverlays,
@@ -417,7 +426,8 @@ private fun ShellTrailMap(
         hikerPositionState = mapOverlays.hikerPositionState,
         hikerTrackingModeState = mapOverlays.hikerTrackingModeState,
         cameraFocusPadding = cameraFocusPadding,
-        placeMarkerState = mapOverlays.placeMarkerState
+        placeMarkerState = mapOverlays.placeMarkerState,
+        sheetTopProvider = sheetTopProvider
     )
 }
 

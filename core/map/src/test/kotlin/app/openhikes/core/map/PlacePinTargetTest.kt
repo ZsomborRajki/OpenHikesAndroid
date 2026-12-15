@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -98,6 +100,25 @@ class PlacePinTargetTest {
     }
 
     @Test
+    fun anExpandedSheetCoversAPinTheHalfHeightInsetsLeaveClear() {
+        var sheetTop by mutableStateOf<Dp?>(null)
+        // The camera insets stop at half height (bottom 60 dp), which leaves this pin (180-228 dp) clear.
+        setMapContent(
+            candidateAt = { DpOffset(120.dp, 180.dp) },
+            usablePadding = { PaddingValues(bottom = 60.dp) },
+            sheetTop = { sheetTop }
+        )
+        candidateNode().assertIsUsableButton("Viewpoint")
+
+        // Expanded, the sheet's edge reaches above the pin although the insets have not moved.
+        sheetTop = 200.dp
+        candidateNode().assertIsDecorativeOnly()
+
+        sheetTop = 260.dp
+        candidateNode().assertIsUsableButton("Viewpoint")
+    }
+
+    @Test
     fun sidePanelOnTheStartEdgeCoversTheRightSideInRightToLeftLayouts() {
         var position by mutableStateOf(DpOffset(40.dp, 120.dp))
         setMapContent(
@@ -143,6 +164,7 @@ class PlacePinTargetTest {
         candidateAt: () -> DpOffset,
         savedAt: () -> DpOffset? = { null },
         usablePadding: () -> PaddingValues = { SheetPeekPadding },
+        sheetTop: () -> Dp? = { null },
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
         onCandidateClick: () -> Unit = {}
     ) {
@@ -150,6 +172,10 @@ class PlacePinTargetTest {
             OpenHikesTheme(dynamicColor = false) {
                 CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
                     val targets = remember { MapMarkerTargets() }
+                    val density = LocalDensity.current
+                    TrackSheetTop(targets) {
+                        sheetTop()?.let { with(density) { it.toPx() } } ?: Float.POSITIVE_INFINITY
+                    }
                     // Stands in for the map overlay, which places each pin as a direct child at its
                     // screen position whatever the layout direction.
                     Box(contentAlignment = AbsoluteAlignment.TopLeft, modifier = Modifier.size(MapSize)) {

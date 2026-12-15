@@ -156,6 +156,33 @@ class SheetCameraFramingJourneyTest {
         }
     }
 
+    @Test
+    fun anExpandedSheetTellsTheMapItsOwnEdgeAboveTheHalfHeightTheCameraFramesFor() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { focusBottom() > 0.dp }
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE)
+                .performCustomAccessibilityActionWithLabel("Expand sheet")
+
+            // Place pins use this edge to stay out of accessibility under the sheet, where the half
+            // height camera inset would still count them as clear.
+            val halfSheetTopPx = (WINDOW_HEIGHT - HALF_SHEET_BOTTOM).value * density()
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { renderer.sheetTop() < halfSheetTopPx - 1f }
+            assertThat(focusBottom().value).isWithin(1f).of(HALF_SHEET_BOTTOM.value - PEEK_SHEET_BOTTOM.value)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    fun theSidePanelTellsTheMapNoSheetCoversItFromBelow() {
+        ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), JOURNEY_WAIT_MILLIS)
+            composeRule.waitForIdle()
+            assertThat(renderer.sheetTop()).isPositiveInfinity()
+        }
+    }
+
+    private fun density(): Float = ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.density
+
     private fun focusBottom(): Dp = renderer.lastCameraFocusPadding.value?.calculateBottomPadding() ?: 0.dp
 
     private fun appliedBottom(): Dp = renderer.appliedCameraPadding.value?.calculateBottomPadding() ?: 0.dp
@@ -194,6 +221,7 @@ class SheetCameraFramingJourneyTest {
         // The 891dp window has no system bars under Robolectric: the sheet peeks 112dp, and at
         // half height its top rests 48% of the way down.
         val PEEK_SHEET_BOTTOM = 112.dp
-        val HALF_SHEET_BOTTOM = 891.dp * 0.52f
+        val WINDOW_HEIGHT = 891.dp
+        val HALF_SHEET_BOTTOM = WINDOW_HEIGHT * 0.52f
     }
 }

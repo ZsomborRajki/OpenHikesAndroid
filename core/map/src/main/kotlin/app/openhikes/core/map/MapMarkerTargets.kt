@@ -4,6 +4,11 @@ import android.view.View
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -31,14 +36,21 @@ import androidx.compose.ui.unit.LayoutDirection
  * shows of them, but clear their semantics, so screen readers and switches reach those places
  * through the screen's place list, or once the map is panned to show them whole.
  *
+ * A bottom sheet over the map bounds the usable map too, at its actual edge rather than the camera
+ * insets, which stop at half height while an expanded sheet reaches higher.
+ *
  * The markers re-decide once after each layout pass that moves one of them, when the usable
- * padding changes, and when markers come or go. The decision is posted to run after the pass,
+ * padding or the sheet's edge changes, and when markers come or go. The decision is posted to run after the pass,
  * since during it a marker laid out later still reports where it was a frame earlier.
  */
 internal class MapMarkerTargets {
     private val markers = ArrayList<MapMarkerTargetNode>()
     private var view: View? = null
     private var isDecisionPending = false
+
+    /** Where a bottom sheet over the map begins, in pixels from the overlay's top; see [TrackSheetTop]. */
+    var sheetTop: Float = Float.POSITIVE_INFINITY
+        private set
     private val decide = Runnable {
         isDecisionPending = false
         decideAccessibleMarkers()
@@ -52,6 +64,12 @@ internal class MapMarkerTargets {
 
     fun remove(marker: MapMarkerTargetNode) {
         markers -= marker
+        scheduleDecision()
+    }
+
+    fun onSheetTopChanged(top: Float) {
+        if (top == sheetTop) return
+        sheetTop = top
         scheduleDecision()
     }
 
@@ -79,6 +97,19 @@ internal class MapMarkerTargets {
 
     private companion object {
         val TopmostFirst = compareByDescending<MapMarkerTargetNode> { it.stackIndex }
+    }
+}
+
+/**
+ * Keeps [targets] told where the bottom sheet over the map begins, read from [sheetTopProvider] in
+ * pixels from the map's top. The provider reads snapshot state, such as the sheet's drag offset, so
+ * dragging the sheet re-decides the markers without recomposing anything.
+ */
+@Composable
+internal fun TrackSheetTop(targets: MapMarkerTargets, sheetTopProvider: () -> Float) {
+    val currentProvider by rememberUpdatedState(sheetTopProvider)
+    LaunchedEffect(targets) {
+        snapshotFlow { currentProvider() }.collect(targets::onSheetTopChanged)
     }
 }
 
@@ -219,6 +250,7 @@ internal class MapMarkerTargetNode(
         }
         val leftPx = if (layoutDirection == LayoutDirection.Ltr) startPx else endPx
         val rightPx = if (layoutDirection == LayoutDirection.Ltr) endPx else startPx
-        return left >= leftPx && top >= topPx && right <= mapWidth - rightPx && bottom <= mapHeight - bottomPx
+        val usableBottom = minOf(mapHeight - bottomPx, targets.sheetTop)
+        return left >= leftPx && top >= topPx && right <= mapWidth - rightPx && bottom <= usableBottom
     }
 }

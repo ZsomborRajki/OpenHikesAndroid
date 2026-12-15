@@ -115,7 +115,8 @@ private fun ShellPreviewHost(
                 hikerPositionState: StateFlow<HikerPosition?>,
                 hikerTrackingModeState: StateFlow<HikerTrackingMode>,
                 cameraFocusPadding: PaddingValues,
-                placeMarkerState: StateFlow<MapPlaceMarker?>
+                placeMarkerState: StateFlow<MapPlaceMarker?>,
+                sheetTopProvider: () -> Float
             ) {
                 Box(
                     modifier = modifier

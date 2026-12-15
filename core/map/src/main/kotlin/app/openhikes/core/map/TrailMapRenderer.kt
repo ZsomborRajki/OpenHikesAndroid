@@ -40,9 +40,13 @@ interface TrailMapRenderer {
         hikerPositionState: StateFlow<HikerPosition?> = remember { MutableStateFlow(null) },
         hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) },
         cameraFocusPadding: PaddingValues = NoCameraFocusPadding,
-        placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) }
+        placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) },
+        sheetTopProvider: () -> Float = NoSheetTop
     )
 }
+
+/** No sheet covers the map from below: [TrailMapHost]'s `sheetTopProvider` when none is showing. */
+val NoSheetTop: () -> Float = { Float.POSITIVE_INFINITY }
 
 /** No extra room beyond the viewport padding: camera moves frame into the whole viewport. */
 val NoCameraFocusPadding: PaddingValues = PaddingValues(0.dp)

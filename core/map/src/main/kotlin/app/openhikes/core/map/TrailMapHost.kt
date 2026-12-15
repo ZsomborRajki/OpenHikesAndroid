@@ -16,8 +16,11 @@ import kotlinx.coroutines.flow.StateFlow
  * side panel, the peeking sheet. [cameraFocusPadding] is extra room that only camera moves framing
  * something keep clear, such as a bottom sheet raised above its peek height. Camera commands and
  * following the hiker apply it with each move instead of to the viewport, so raising or lowering
- * the sheet never shifts a map the hiker is just browsing. Place pins count both as covered map:
- * a pin offers itself to accessibility services only while its whole target shows clear of them.
+ * the sheet never shifts a map the hiker is just browsing. [sheetTopProvider] reads, in pixels from
+ * the map's top, where a bottom sheet showing over the map begins right now, or [NoSheetTop]. Place
+ * pins count both paddings and the sheet as covered map: a pin offers itself to accessibility
+ * services only while its whole target shows clear of them. The camera insets alone are not enough
+ * for that, since an expanded sheet covers more of the map than the half height it frames for.
  */
 @Composable
 fun TrailMapHost(
@@ -45,7 +48,8 @@ fun TrailMapHost(
     hikerPositionState: StateFlow<HikerPosition?> = remember { MutableStateFlow(null) },
     hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) },
     cameraFocusPadding: PaddingValues = NoCameraFocusPadding,
-    placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) }
+    placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) },
+    sheetTopProvider: () -> Float = NoSheetTop
 ) {
     renderer.Render(
         cameraState = cameraState,
@@ -71,6 +75,7 @@ fun TrailMapHost(
         hikerPositionState = hikerPositionState,
         hikerTrackingModeState = hikerTrackingModeState,
         cameraFocusPadding = cameraFocusPadding,
-        placeMarkerState = placeMarkerState
+        placeMarkerState = placeMarkerState,
+        sheetTopProvider = sheetTopProvider
     )
 }

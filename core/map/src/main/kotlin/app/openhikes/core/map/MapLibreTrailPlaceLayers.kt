@@ -67,6 +67,7 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
     mapState: MapState,
     viewportPadding: PaddingValues,
     cameraFocusPadding: PaddingValues,
+    sheetTopProvider: () -> Float,
     trailPlacesOverlayState: StateFlow<MapTrailPlacesOverlay?>,
     interactionHandlerProvider: () -> TrailPlacesMapInteractionHandler?
 ) {
@@ -77,6 +78,9 @@ internal fun MapOverlayScope.TrailPlacesInteractiveOverlay(
     // A sheet raised above its peek covers the map as well, so pins under it are not usable either.
     val usablePadding = remember(viewportPadding, cameraFocusPadding) { viewportPadding + cameraFocusPadding }
     val pinTargets = remember { MapMarkerTargets() }
+    // An expanded sheet reaches above the half height the camera insets stop at, so the sheet's
+    // own edge bounds the usable map too.
+    TrackSheetTop(targets = pinTargets, sheetTopProvider = sheetTopProvider)
 
     if (current.allowLongPressDrop) {
         PlaceLongPressDropSurface(
