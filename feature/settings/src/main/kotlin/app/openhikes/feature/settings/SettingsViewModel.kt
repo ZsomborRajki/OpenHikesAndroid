@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Coordinates Settings screen state and persists user preference changes via [UserSettingsRepository].
@@ -37,6 +39,7 @@ class SettingsViewModel @Inject constructor(
     private val writeTokenGenerator = AtomicLong(0L)
     private val writeTrackerState = MutableStateFlow(WriteTrackerState())
     private val photoStorageBytesState = MutableStateFlow<Long?>(null)
+    private val writeLocks = SettingsPreference.entries.associateWith { Mutex() }
 
     init {
         viewModelScope.launch {
@@ -182,39 +185,45 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun executeWrite(preference: SettingsPreference, token: Long, persist: suspend () -> Unit) {
-        if (writeTrackerState.value.latestTokens[preference] != token) return
-        try {
-            persist()
-            writeTrackerState.update { current ->
-                if (current.latestTokens[preference] != token) {
-                    current
-                } else {
-                    current.withoutFailure(
-                        preference = preference,
-                        nextErrorId = errorIdGenerator::incrementAndGet
-                    )
+    /**
+     * Writes one preference under that preference's lock, so a retried older value can never land
+     * after a newer selection: the newer write waits for the retry to finish, then re-checks its
+     * own token and stores the latest value last.
+     */
+    private suspend fun executeWrite(preference: SettingsPreference, token: Long, persist: suspend () -> Unit) =
+        writeLocks.getValue(preference).withLock {
+            if (writeTrackerState.value.latestTokens[preference] != token) return@withLock
+            try {
+                persist()
+                writeTrackerState.update { current ->
+                    if (current.latestTokens[preference] != token) {
+                        current
+                    } else {
+                        current.withoutFailure(
+                            preference = preference,
+                            nextErrorId = errorIdGenerator::incrementAndGet
+                        )
+                    }
                 }
-            }
-        } catch (_: IOException) {
-            writeTrackerState.update { current ->
-                if (current.latestTokens[preference] != token) {
-                    current
-                } else {
-                    val failed = FailedPreferenceWrite(
-                        preference = preference,
-                        token = token,
-                        persist = persist
-                    )
-                    current.copy(
-                        failedWrites = current.failedWrites + (preference to failed),
-                        retryingPreferences = current.retryingPreferences - preference,
-                        errorId = errorIdGenerator.incrementAndGet()
-                    )
+            } catch (_: IOException) {
+                writeTrackerState.update { current ->
+                    if (current.latestTokens[preference] != token) {
+                        current
+                    } else {
+                        val failed = FailedPreferenceWrite(
+                            preference = preference,
+                            token = token,
+                            persist = persist
+                        )
+                        current.copy(
+                            failedWrites = current.failedWrites + (preference to failed),
+                            retryingPreferences = current.retryingPreferences - preference,
+                            errorId = errorIdGenerator.incrementAndGet()
+                        )
+                    }
                 }
             }
         }
-    }
 
     private data class FailedPreferenceWrite(
         val preference: SettingsPreference,

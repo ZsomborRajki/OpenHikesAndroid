@@ -294,13 +294,15 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().saveError?.failedPreferences)
-                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+            // The newer write waits for the slow one, so nothing has failed yet.
+            assertThat(viewModel.uiState.value.saveError).isNull()
 
+            // The slow write meets the queued failure, but it is stale, so it stays silent; the
+            // newer Metric write then runs alone and lands last.
             slowDistanceGate.complete(null)
             advanceUntilIdle()
-            assertThat(viewModel.uiState.value.saveError?.failedPreferences)
-                .containsExactly(SettingsPreference.DISTANCE_UNIT)
+            assertThat(viewModel.uiState.value.saveError).isNull()
+            assertThat(repository.currentSettings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
 
             viewModel.onAutoPauseChange(false)
             advanceUntilIdle()
@@ -308,9 +310,41 @@ class SettingsViewModelTest {
             advanceUntilIdle()
             slowAutoPauseGate.complete(IOException("Stale failure"))
             advanceUntilIdle()
+            assertThat(viewModel.uiState.value.saveError).isNull()
+            assertThat(repository.currentSettings.autoPauseEnabled).isTrue()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun retainedRetryNeverOverwritesNewerSelectionOfTheSamePreference() = runTest {
+        val repository = ControllableUserSettingsRepository()
+        repository.enqueueFailure(SettingsPreference.DISTANCE_UNIT)
+        val viewModel = createViewModel(repository)
+
+        viewModel.uiState.test {
+            awaitItem() // loading
+            awaitItem() // loaded
+
+            viewModel.onDistanceUnitChange(DistanceUnit.IMPERIAL)
+            advanceUntilIdle()
+            viewModel.onAutoPauseChange(false)
+            advanceUntilIdle()
             assertThat(viewModel.uiState.value.saveError?.failedPreferences)
                 .containsExactly(SettingsPreference.DISTANCE_UNIT)
 
+            val retryGate = repository.enqueueGate(SettingsPreference.DISTANCE_UNIT)
+            viewModel.onRetrySave()
+            advanceUntilIdle()
+            viewModel.onDistanceUnitChange(DistanceUnit.METRIC)
+            advanceUntilIdle()
+
+            retryGate.complete(null)
+            advanceUntilIdle()
+
+            assertThat(repository.currentSettings.distanceUnit).isEqualTo(DistanceUnit.METRIC)
+            assertThat(viewModel.uiState.value.saveError).isNull()
             cancelAndIgnoreRemainingEvents()
         }
     }
