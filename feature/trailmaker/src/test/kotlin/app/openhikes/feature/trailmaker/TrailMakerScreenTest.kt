@@ -142,6 +142,7 @@ class TrailMakerScreenTest {
                     onDiscardTrail = {},
                     onKeepForLater = {},
                     onConfirmSave = {},
+                    onRetryClose = {},
                     onSharePlace = { _, _ -> },
                     onAction = {}
                 )
