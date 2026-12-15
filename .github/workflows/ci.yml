@@ -192,10 +192,20 @@ jobs:
           SH
           sed -i "s|__LOG_DIR__|$GITHUB_WORKSPACE/build/emulator-logs|" "$emulator"
           chmod +x "$emulator"
+          # The setup task's emulator can outlive the task while it shuts
+          # down; booting the same AVD again then fails with "Another emulator
+          # instance is running". Wait for it to exit, end it if it hangs,
+          # and clear the locks it leaves behind.
+          for _ in $(seq 1 60); do
+            pgrep -f qemu-system > /dev/null || break
+            sleep 1
+          done
+          pkill -9 -f qemu-system || true
           # Managed AVDs live under $XDG_CONFIG_HOME/.android on hosted runners.
           while IFS= read -r avd; do
-            echo "Dropping the setup snapshot of $avd"
+            echo "Dropping the setup snapshot and locks of $avd"
             rm -rf "$avd/snapshots"
+            find "$avd" -maxdepth 1 -name '*.lock' -exec rm -rf {} +
           done < <(find "$HOME" -maxdepth 6 -type d -path '*/avd/gradle-managed/*.avd' -prune -print 2>/dev/null)
 
       - name: Build the app and test APKs
