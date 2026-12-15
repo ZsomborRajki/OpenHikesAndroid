@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Chubascos de nieve</string>
     <string name="weather_cond_thunderstorm">Tormenta</string>
     <string name="weather_cond_thunderstorm_hail">Tormenta con granizo</string>
+    <string name="weather_refresh_button">Actualizar</string>
+    <string name="weather_refreshing_button">Actualizando…</string>
+    <string name="weather_refresh_failed_title">No se pudo actualizar el pronóstico</string>
+    <string name="weather_refreshing_title">Actualizando el pronóstico…</string>
+    <string name="weather_stale_title">Puede que el pronóstico esté desactualizado</string>
+    <string name="weather_last_updated_ago">Última actualización hace %1$s</string>
 </resources>

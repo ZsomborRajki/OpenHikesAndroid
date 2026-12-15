@@ -67,4 +67,5 @@
     <string name="photo_discovery_evidence_time_and_place">idő és hely alapján is egyeztetve</string>
     <string name="photo_discovery_evidence_walk">elhelyezve aszerint, hogy hol tartott a túrán</string>
     <string name="photo_discovery_cell_description">Fotó, készült: %1$s, %2$s</string>
+    <string name="photo_discovery_limited_results_body">Az OpenHikes csak a megosztott fotókat látja. Ossz meg többet, hogy a túra további fotóit is megtalálja.</string>
 </resources>

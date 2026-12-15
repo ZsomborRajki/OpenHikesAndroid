@@ -69,4 +69,11 @@
     <string name="route_edit_check_spoken_gps">Zadrži snimljenu liniju, %1$s</string>
     <string name="route_edit_check_spoken_straight">Ravno preko praznine, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Neimenovana staza</string>
+    <string name="route_edit_unmapped_section">Izvan ucrtanih staza</string>
+    <string name="route_edit_unmapped_close_loop">Kružna staza zatvorena je ravnom crtom. Između njezinih krajeva nije pronađena ucrtana staza.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d povučeni dio nacrtan je ravno jer nije pronađena ucrtana staza.</item>
+        <item quantity="few">%1$d povučena dijela nacrtana su ravno jer nije pronađena ucrtana staza.</item>
+        <item quantity="other">%1$d povučenih dijelova nacrtano je ravno jer nije pronađena ucrtana staza.</item>
+    </plurals>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_alert_channel_name">Погодные предупреждения</string>
+    <string name="weather_alert_channel_description">Предупреждения о непогоде во время записи или следования по маршруту</string>
+    <string name="weather_alert_title">Предупреждение о непогоде</string>
+    <string name="weather_alert_title_at_place">Предупреждение о непогоде — %1$s</string>
+</resources>

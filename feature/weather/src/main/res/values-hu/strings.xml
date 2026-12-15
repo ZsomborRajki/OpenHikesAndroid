@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Hózáporok</string>
     <string name="weather_cond_thunderstorm">Zivatar</string>
     <string name="weather_cond_thunderstorm_hail">Zivatar jégesővel</string>
+    <string name="weather_refresh_button">Frissítés</string>
+    <string name="weather_refreshing_button">Frissítés…</string>
+    <string name="weather_refresh_failed_title">Nem sikerült frissíteni az előrejelzést</string>
+    <string name="weather_refreshing_title">Előrejelzés frissítése…</string>
+    <string name="weather_stale_title">Az előrejelzés elavult lehet</string>
+    <string name="weather_last_updated_ago">Utoljára frissítve: %1$s ezelőtt</string>
 </resources>

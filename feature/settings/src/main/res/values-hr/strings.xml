@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Prikazuje udaljenost, proteklo vrijeme i napredak na stazi u stalnoj obavijesti tijekom snimanja ili praćenja.</string>
     <string name="settings_keep_screen_awake_title">Drži zaslon uključenim</string>
     <string name="settings_keep_screen_awake_summary">Drži zaslon uključenim dok je tura aktivna u prvom planu. Troši više baterije.</string>
-    <string name="settings_section_offline_photos">Izvanmrežne karte i fotografije</string>
     <string name="settings_offline_maps_title">Izvanmrežne karte</string>
     <string name="settings_offline_maps_empty">Nema preuzimanja</string>
     <string name="settings_photos_storage_title">Fotografije</string>
-    <string name="settings_auto_save_tiles_title">Automatski spremaj pločice</string>
-    <string name="settings_auto_save_tiles_summary">Zadržava pločice karte uz odabranu turu dok pregledavate. Preuzimanja zemalja su neovisna.</string>
     <string name="settings_save_photos_title">Spremi i u Foto</string>
     <string name="settings_save_photos_summary">Fotografije u svakom slučaju ostaju uz svoju turu. Uključite ovo kako biste kopiju izvezli i u galeriju uređaja.</string>
     <string name="settings_section_about">O aplikaciji</string>
@@ -33,4 +30,82 @@
     <string name="settings_save_error_message">Postavku nije moguće spremiti. Provjerite dostupnu pohranu i pokušajte ponovno.</string>
     <string name="settings_save_error_retry">Pokušaj ponovno</string>
     <string name="settings_save_error_dismiss">Odbaci</string>
+    <string name="settings_section_health">Zdravlje</string>
+    <string name="settings_health_connect_title">Spremaj ture u Health Connect</string>
+    <string name="settings_health_connect_summary">Svaku snimljenu turu sprema kao planinarsku aktivnost s rutom, udaljenošću, usponom i pauzama. Uređivanje ture ažurira aktivnost, a brisanje ture je uklanja.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect nije dopustio aplikaciji OpenHikes spremanje vježbi. Uključite ovo da ponovno zatražite ili to dopustite u Health Connectu.</string>
+    <string name="settings_health_connect_update_summary">Ažurirajte Health Connect da biste u njega spremali ture.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect nije dostupan na ovom uređaju.</string>
+    <string name="settings_section_photos">Fotografije</string>
+    <string name="settings_section_storage">Pohrana</string>
+    <string name="settings_storage_on_this_device">Na ovom uređaju</string>
+    <string name="settings_storage_measuring_description">Mjerenje</string>
+    <string name="settings_map_cache_title">Predmemorija karte</string>
+    <string name="settings_clear_map_cache">Očisti predmemoriju karte</string>
+    <string name="settings_map_cache_footer">Predmemorija karte sadrži nedavno pregledane karte i podatke o stazama, koji se ponovno učitavaju kad ste na mreži. Čišćenje ne dira izvanmrežne karte, fotografije ni vaše ture.</string>
+    <string name="settings_commons_photos_title">Dodaj fotografije s Wikimedia Commonsa</string>
+    <string name="settings_commons_photos_summary">Kad prvi put otvorite turu bez fotografija, OpenHikes dodaje fotografije pod otvorenom licencom snimljene duž njezine rute.</string>
+    <string name="settings_section_backup">Sigurnosna kopija</string>
+    <string name="settings_backup_title">Sigurnosno kopiraj biblioteku</string>
+    <string name="settings_backup_summary">Sprema svaku turu s njezinim prolascima, mjestima i fotografijama u jednu datoteku koju odaberete.</string>
+    <string name="settings_backup_summary_empty">Još nema tura za sigurnosnu kopiju.</string>
+    <string name="settings_restore_title">Vrati biblioteku</string>
+    <string name="settings_restore_summary">Dodaje ture iz sigurnosne kopije. Ture koje su već na ovom telefonu ostaju kakve jesu.</string>
+    <string name="settings_backup_footer">Sigurnosna kopija je datoteka koju čuvate gdje želite. OpenHikes nema račun ni poslužitelj. Izvanmrežne karte i ture koje snimate ostaju na ovom telefonu.</string>
+    <string name="settings_backup_running">Sigurnosno kopiranje biblioteke…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Kopiranje %1$d od %2$d ture…</item>
+        <item quantity="few">Kopiranje %1$d od %2$d ture…</item>
+        <item quantity="other">Kopiranje %1$d od %2$d tura…</item>
+    </plurals>
+    <string name="settings_restore_running">Čitanje sigurnosne kopije…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Vraćanje %1$d od %2$d ture…</item>
+        <item quantity="few">Vraćanje %1$d od %2$d ture…</item>
+        <item quantity="other">Vraćanje %1$d od %2$d tura…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Kopirana je %d tura.</item>
+        <item quantity="few">Kopirane su %d ture.</item>
+        <item quantity="other">Kopirano je %d tura.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Sadrži %d fotografiju.</item>
+        <item quantity="few">Sadrži %d fotografije.</item>
+        <item quantity="other">Sadrži %d fotografija.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d fotografija bila je prevelika za uključivanje.</item>
+        <item quantity="few">%d fotografije bile su prevelike za uključivanje.</item>
+        <item quantity="other">%d fotografija bilo je preveliko za uključivanje.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Vraćena je %d tura.</item>
+        <item quantity="few">Vraćene su %d ture.</item>
+        <item quantity="other">Vraćeno je %d tura.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Nema novih tura za vraćanje.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d je već bila na ovom telefonu.</item>
+        <item quantity="few">%d su već bile na ovom telefonu.</item>
+        <item quantity="other">%d ih je već bilo na ovom telefonu.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d nije bilo moguće pročitati.</item>
+        <item quantity="few">%d nije bilo moguće pročitati.</item>
+        <item quantity="other">%d nije bilo moguće pročitati.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Sigurnosnu kopiju nije moguće spremiti. Provjerite ima li odabrano mjesto prostora pa pokušajte ponovno.</string>
+    <string name="settings_restore_error_not_backup">Ova datoteka nije sigurnosna kopija biblioteke OpenHikes.</string>
+    <string name="settings_restore_error_newer">Ova sigurnosna kopija dolazi iz novije verzije aplikacije OpenHikes. Ažurirajte aplikaciju pa pokušajte ponovno.</string>
+    <string name="settings_restore_error_too_large">Ova sigurnosna kopija je prevelika za vraćanje. Oslobodite prostor pa pokušajte ponovno.</string>
+    <string name="settings_restore_error_unreadable">Ovu sigurnosnu kopiju nije moguće pročitati. Možda je oštećena ili nepotpuna.</string>
+    <string name="settings_restore_error_save">Nije moguće spremiti sve vraćene ture. Provjerite slobodnu pohranu i ponovno pokrenite vraćanje da dodate ostatak.</string>
+    <string name="settings_backup_outcome_dismiss">Zatvori</string>
+    <string name="settings_save_error_single_message">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Nije moguće spremiti %1$d postavku. Provjerite slobodnu pohranu i pokušajte ponovno.</item>
+        <item quantity="few">Nije moguće spremiti %1$d postavke. Provjerite slobodnu pohranu i pokušajte ponovno.</item>
+        <item quantity="other">Nije moguće spremiti %1$d postavki. Provjerite slobodnu pohranu i pokušajte ponovno.</item>
+    </plurals>
 </resources>

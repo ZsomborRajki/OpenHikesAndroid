@@ -56,4 +56,5 @@
     <string name="recording_on_mapped_trail">Su un sentiero mappato</string>
     <string name="recording_followed_trail">Sentiero seguito: %1$s</string>
     <string name="recording_current_trail_spoken_named">Su %1$s</string>
+    <string name="recording_failure_discard">Impossibile completare l’eliminazione della registrazione. Riprova per rimuoverla dal dispositivo.</string>
 </resources>

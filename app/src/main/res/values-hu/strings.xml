@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Eltávolodott ettől: %1$s. Továbbra is ezt az útvonalat követi, vagy inkább a saját nyomvonalát rögzíti?</string>
     <string name="walk_off_trail_keep">Követés folytatása</string>
     <string name="walk_off_trail_record">Inkább rögzítés</string>
-    <string name="home_search_placeholder">Keresés a Térképekben</string>
+    <string name="home_search_placeholder">Keresés a térképen</string>
     <string name="home_search_clear_description">Keresés törlése</string>
     <string name="home_search_close_description">Keresés bezárása</string>
     <string name="home_settings_description">Beállítások</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">Szüneteltetve</string>
     <string name="qs_tile_stop_recording_description">Túra rögzítésének leállítása</string>
     <string name="qs_tile_stop_paused_description">Szüneteltetett túrarögzítés leállítása</string>
+    <string name="map_drop_pin_action">Gombostű a térkép közepére</string>
+    <string name="shortcut_record_hike_short">Túra rögzítése</string>
+    <string name="shortcut_record_hike_long">Túra rögzítése</string>
+    <string name="shortcut_make_trail_short">Útvonal készítése</string>
+    <string name="shortcut_make_trail_long">Útvonal készítése</string>
+    <string name="shortcut_hike_fallback_label">Túra</string>
+    <string name="shortcut_hike_deleted">Ez a túra törölve lett</string>
+    <string name="trail_widget_config_save_error">Nem sikerült menteni ezt a választást, ezért a widget nem változott. Próbáld újra.</string>
+    <string name="trail_widget_config_try_again">Újra</string>
+    <string name="qs_tile_retry_save">Mentés újra</string>
+    <string name="qs_tile_subtitle_save_failed">Sikertelen mentés</string>
+    <string name="qs_tile_retry_save_description">A túra nincs mentve. Nyisd meg a rögzítést a mentés újrapróbálásához.</string>
 </resources>

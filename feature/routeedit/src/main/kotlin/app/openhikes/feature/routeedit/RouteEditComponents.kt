@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -51,6 +52,7 @@ import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderFilledActionEndPadding
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.flow.StateFlow
 
@@ -147,7 +149,7 @@ private fun StatFigureColumn(label: String, value: String, modifier: Modifier = 
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = label.uppercase(),
+            text = label.uppercaseForLabel(LocalConfiguration.current.locales[0]),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

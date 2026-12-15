@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">V-ați îndepărtat de %1$s. Continuați pe acest traseu sau înregistrați în schimb propriul traseu?</string>
     <string name="walk_off_trail_keep">Continuați pe traseu</string>
     <string name="walk_off_trail_record">Treceți la înregistrare</string>
-    <string name="home_search_placeholder">Căutare în Hărți</string>
+    <string name="home_search_placeholder">Caută pe hartă</string>
     <string name="home_search_clear_description">Ștergeți căutarea</string>
     <string name="home_search_close_description">Închideți căutarea</string>
     <string name="home_settings_description">Setări</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">În pauză</string>
     <string name="qs_tile_stop_recording_description">Opriți înregistrarea drumeției</string>
     <string name="qs_tile_stop_paused_description">Opriți înregistrarea suspendată a drumeției</string>
+    <string name="map_drop_pin_action">Plasează un reper în centrul hărții</string>
+    <string name="shortcut_record_hike_short">Înregistrează</string>
+    <string name="shortcut_record_hike_long">Înregistrează o drumeție</string>
+    <string name="shortcut_make_trail_short">Creează traseu</string>
+    <string name="shortcut_make_trail_long">Creează un traseu</string>
+    <string name="shortcut_hike_fallback_label">Drumeție</string>
+    <string name="shortcut_hike_deleted">Această drumeție a fost ștearsă</string>
+    <string name="trail_widget_config_save_error">Alegerea nu a putut fi salvată, așa că widgetul nu s-a schimbat. Încearcă din nou.</string>
+    <string name="trail_widget_config_try_again">Încearcă din nou</string>
+    <string name="qs_tile_retry_save">Salvează din nou</string>
+    <string name="qs_tile_subtitle_save_failed">Salvare eșuată</string>
+    <string name="qs_tile_retry_save_description">Drumeția nu a fost salvată. Deschide înregistrarea ca să încerci din nou.</string>
 </resources>

@@ -69,4 +69,11 @@
     <string name="route_edit_check_spoken_gps">Păstrați linia înregistrată, %1$s</string>
     <string name="route_edit_check_spoken_straight">Drept peste întrerupere, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Traseu fără nume</string>
+    <string name="route_edit_unmapped_section">În afara potecilor cartografiate</string>
+    <string name="route_edit_unmapped_close_loop">Bucla este închisă cu o linie dreaptă. Nu s-a găsit nicio potecă cartografiată între capetele ei.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d porțiune trasă este desenată drept, unde nu s-a găsit potecă cartografiată.</item>
+        <item quantity="few">%1$d porțiuni trase sunt desenate drept, unde nu s-a găsit potecă cartografiată.</item>
+        <item quantity="other">%1$d de porțiuni trase sunt desenate drept, unde nu s-a găsit potecă cartografiată.</item>
+    </plurals>
 </resources>

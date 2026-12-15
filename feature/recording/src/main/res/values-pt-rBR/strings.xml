@@ -56,4 +56,5 @@
     <string name="recording_on_mapped_trail">Em uma trilha mapeada</string>
     <string name="recording_followed_trail">Trilha seguida: %1$s</string>
     <string name="recording_current_trail_spoken_named">Em %1$s</string>
+    <string name="recording_failure_discard">Não foi possível terminar de descartar esta gravação. Tente de novo para removê-la do aparelho.</string>
 </resources>

@@ -69,4 +69,12 @@
     <string name="route_edit_check_spoken_gps">Zachowaj nagraną linię, %1$s</string>
     <string name="route_edit_check_spoken_straight">Prosto przez lukę, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Szlak bez nazwy</string>
+    <string name="route_edit_unmapped_section">Poza zmapowanymi szlakami</string>
+    <string name="route_edit_unmapped_close_loop">Pętla jest zamknięta prostą linią. Między jej końcami nie znaleziono zmapowanego szlaku.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d przeciągnięty odcinek jest narysowany prosto, bo nie znaleziono zmapowanego szlaku.</item>
+        <item quantity="few">%1$d przeciągnięte odcinki są narysowane prosto, bo nie znaleziono zmapowanego szlaku.</item>
+        <item quantity="many">%1$d przeciągniętych odcinków jest narysowanych prosto, bo nie znaleziono zmapowanego szlaku.</item>
+        <item quantity="other">%1$d przeciągniętego odcinka jest narysowane prosto, bo nie znaleziono zmapowanego szlaku.</item>
+    </plurals>
 </resources>

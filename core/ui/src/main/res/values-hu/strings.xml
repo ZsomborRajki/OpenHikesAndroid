@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Tartsa lenyomva a térképet egy gombostű leszúrásához, majd koppintson a Megálló hozzáadása gombra. Tartsa lenyomva egy megálló gombostűjét, majd húzza el.</string>
     <string name="first_run_tip_maker_route_choice_title">Másik út választása</string>
     <string name="first_run_tip_maker_route_choice_message">Koppintson egy alternatíva időbuborékára, hogy azt az útvonalat használja.</string>
+    <string name="activity_walk_start_refused_title">Nem sikerült elindítani a túrát</string>
+    <string name="activity_walk_start_refused_body">A túra nem indult el. Próbáld újra egy pillanat múlva.</string>
 </resources>

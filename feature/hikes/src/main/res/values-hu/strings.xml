@@ -62,7 +62,6 @@
     <string name="hikes_export_success_message">GPX-fájl mentve.</string>
     <string name="hike_detail_not_found">Ez a túra már nincs a könyvtárában.</string>
     <string name="hike_detail_zoom_to_route">Nagyítás az útvonalra</string>
-    <string name="hike_detail_export_gpx">GPX exportálása</string>
     <string name="hike_detail_offline_action_label">Offline</string>
     <string name="hike_detail_offline_saved">Mentve</string>
     <string name="hike_detail_offline_partly_saved">Részben mentve</string>
@@ -169,4 +168,58 @@
     <string name="walk_reason_ended">Befejezve</string>
     <string name="walk_error_location_denied">Engedélyezze a helyhozzáférést egy útvonal követéséhez.</string>
     <string name="walk_error_precise_location_required">Engedélyezze a pontos helyhez való hozzáférést egy útvonal pontos követéséhez.</string>
+    <string name="hikes_open_gpx_failed_title">Nem sikerült importálni a GPX-fájlt</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
+    <string name="hikes_track_choice_title">Nyomvonalak importálása</string>
+    <string name="hikes_track_choice_body">Minden megtartott nyomvonalból külön túra lesz.</string>
+    <string name="hikes_track_choice_cancel">Mégse</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">%1$d túra importálása</item>
+        <item quantity="other">%1$d túra importálása</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s pont</item>
+        <item quantity="other">%1$s pont</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d útpont egyik nyomvonalon sincs rajta, ezért nem lesz importálva.</item>
+        <item quantity="other">%1$d útpont egyik nyomvonalon sincs rajta, ezért nem lesznek importálva.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Még %1$d hely van ezeken a nyomvonalakon, de nem lesz importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+        <item quantity="other">Még %1$d hely van ezeken a nyomvonalakon, de nem lesznek importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">%1$d túra importálva.</item>
+        <item quantity="other">%1$d túra importálva.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">%2$d nyomvonalból %1$d importálva.</item>
+        <item quantity="other">%2$d nyomvonalból %1$d importálva.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d útpont egyik nyomvonalon sem volt rajta, ezért nem lett importálva.</item>
+        <item quantity="other">%1$d útpont egyik nyomvonalon sem volt rajta, ezért nem lettek importálva.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">További %1$d hely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+        <item quantity="other">További %1$d hely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbáld újra.</string>
+    <string name="hike_detail_share">Megosztás</string>
+    <string name="hike_detail_share_preparing">Megosztás előkészítése</string>
+    <string name="hike_detail_share_gpx">GPX-fájl megosztása</string>
+    <string name="hike_detail_save_gpx">GPX mentése a Fájlokba</string>
+    <string name="hike_detail_save_with_photos">Túra mentése fotókkal a Fájlokba</string>
+    <string name="hike_detail_share_sheet_title">Túra megosztása</string>
+    <string name="hike_detail_offline_paused_conserving">A letöltés szünetel, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl, aztán magától folytatódik.</string>
+    <string name="hike_detail_community_photos_try_again">Újra</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d fotót nem sikerült a túrához menteni.</item>
+        <item quantity="other">%1$d fotót nem sikerült a túrához menteni.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Fotók keresése az útvonal mentén…</string>
+    <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsról, mindegyik saját licenccel. Nyiss meg egyet, hogy lásd, ki készítette.</string>
 </resources>

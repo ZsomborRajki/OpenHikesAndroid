@@ -27,6 +27,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeExportFormat
@@ -118,7 +119,7 @@ private fun HikeShareButton(isPreparing: Boolean, onClick: () -> Unit, modifier:
             )
         }
         Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-        Text(text = stringResource(R.string.hike_detail_share), maxLines = 1)
+        Text(text = stringResource(R.string.hike_detail_share), textAlign = TextAlign.Center)
     }
 }
 

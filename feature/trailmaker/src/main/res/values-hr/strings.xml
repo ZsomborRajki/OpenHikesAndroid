@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Adresa</string>
     <string name="trail_place_share_chooser">Dijeli mjesto</string>
     <string name="trail_alternative_spoken">Alternativna ruta, %1$s</string>
+    <string name="trail_return_to_start">Natrag na početak</string>
+    <string name="trail_return_to_start_action">Završi rutu tamo gdje počinje</string>
+    <string name="trail_maker_coloring_save_error">Bojanje nije spremljeno pa karta zadržava vaš zadnji odabir. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
+    <string name="trail_close_failure_keep_title">Ovu stazu nije moguće zadržati za kasnije.</string>
+    <string name="trail_close_failure_keep_message">Vaš crtež je još ovdje. Provjerite ima li uređaj slobodne pohrane pa pokušajte ponovno.</string>
+    <string name="trail_close_failure_discard_title">Ovu stazu nije moguće odbaciti.</string>
+    <string name="trail_close_failure_discard_message">Još je spremljena na ovom uređaju i vratit će se kad sljedeći put izrađujete stazu. Pokušajte je ponovno odbaciti.</string>
+    <string name="trail_close_failure_saved_title">Vaša staza je spremljena, ali njezin crtež nije moguće izbrisati.</string>
+    <string name="trail_close_failure_saved_message">Nalazi se u Mojim turama. Pokušajte ponovno izbrisati crtež ili će se vratiti kad sljedeći put izrađujete stazu.</string>
+    <string name="trail_place_close_loop">Zatvori krug</string>
 </resources>

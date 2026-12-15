@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Rovesci di neve</string>
     <string name="weather_cond_thunderstorm">Temporale</string>
     <string name="weather_cond_thunderstorm_hail">Temporale con grandine</string>
+    <string name="weather_refresh_button">Aggiorna</string>
+    <string name="weather_refreshing_button">Aggiornamento…</string>
+    <string name="weather_refresh_failed_title">Impossibile aggiornare le previsioni</string>
+    <string name="weather_refreshing_title">Aggiornamento delle previsioni…</string>
+    <string name="weather_stale_title">Le previsioni potrebbero non essere aggiornate</string>
+    <string name="weather_last_updated_ago">Ultimo aggiornamento %1$s fa</string>
 </resources>

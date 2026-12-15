@@ -298,28 +298,10 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
         return builder.build()
     }
 
+    /** Creates both channels, or renames them into the current language: see [reminderChannels]. */
     private fun ensureChannels() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_SAFETY_ID) == null) {
-            val safetyChannel = NotificationChannel(
-                CHANNEL_SAFETY_ID,
-                context.getString(R.string.reminder_channel_safety_name),
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = context.getString(R.string.reminder_channel_safety_description)
-            }
-            manager.createNotificationChannel(safetyChannel)
-        }
-        if (manager.getNotificationChannel(CHANNEL_ACTIVITY_ID) == null) {
-            val activityChannel = NotificationChannel(
-                CHANNEL_ACTIVITY_ID,
-                context.getString(R.string.reminder_channel_activity_name),
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = context.getString(R.string.reminder_channel_activity_description)
-            }
-            manager.createNotificationChannel(activityChannel)
-        }
+        reminderChannels(context).forEach(manager::createNotificationChannel)
     }
 
     private fun createOpenAppIntent(kind: HikeReminderKind, hikeId: HikeId?): PendingIntent {
@@ -366,3 +348,24 @@ internal class AndroidHikeReminderNotifier @Inject constructor(
         private const val REQUEST_CODE_ACTION_BASE = 4400
     }
 }
+
+/**
+ * The reminder channels, named in the app's current language. Recreating a channel under its id
+ * changes only its name and description, never the hiker's settings for it.
+ */
+internal fun reminderChannels(context: Context): List<NotificationChannel> = listOf(
+    NotificationChannel(
+        AndroidHikeReminderNotifier.CHANNEL_SAFETY_ID,
+        context.getString(R.string.reminder_channel_safety_name),
+        NotificationManager.IMPORTANCE_HIGH
+    ).apply {
+        description = context.getString(R.string.reminder_channel_safety_description)
+    },
+    NotificationChannel(
+        AndroidHikeReminderNotifier.CHANNEL_ACTIVITY_ID,
+        context.getString(R.string.reminder_channel_activity_name),
+        NotificationManager.IMPORTANCE_DEFAULT
+    ).apply {
+        description = context.getString(R.string.reminder_channel_activity_description)
+    }
+)

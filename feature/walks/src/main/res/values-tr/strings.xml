@@ -26,17 +26,14 @@
     <string name="walk_summary_show_on_map">Haritada Göster</string>
     <string name="walk_summary_share_description">Yürüyüş kartını paylaş</string>
     <string name="walk_summary_trail_changed">Bu parkur yürüyüşten sonra değişti, bu yüzden katettiği kesimler artık onun boyunca çizilemez.</string>
-    <string name="walk_share_picker_title">Fotoğraf Seçin</string>
     <string name="walk_share_close_description">Kapat</string>
     <string name="walk_share_choose_from_library">Arşivden Seç</string>
-    <string name="walk_share_hike_photos_heading">Bu Yürüyüşün Fotoğrafları</string>
     <string name="walk_share_photo_tile_description">Fotoğraf %1$d</string>
     <string name="walk_share_photo_load_failed">Bu fotoğraf açılamadı.</string>
     <string name="walk_share_export_failed">Bu yürüyüş kartı paylaşılamadı.</string>
     <string name="walk_share_ok">Tamam</string>
     <string name="walk_share_fallback_hike_title">Yürüyüş</string>
     <string name="walk_share_editor_title">Yürüyüşü Paylaş</string>
-    <string name="walk_share_editor_back_description">Başka bir fotoğraf seç</string>
     <string name="walk_share_send_label">Paylaş</string>
     <string name="walk_share_send_description">Yürüyüş kartını paylaş</string>
     <string name="walk_share_chooser_title">Yürüyüş kartını paylaş</string>
@@ -79,4 +76,9 @@
     <string name="walk_share_region_bottom">Alt</string>
     <string name="walk_share_region_bottom_right">Sağ alt</string>
     <string name="walk_share_spoken_placement">%1$s, %%%2$d konumunda</string>
+    <string name="walk_share_map">Harita</string>
+    <string name="walk_share_format_story">Hikâye</string>
+    <string name="walk_share_format_portrait">Dikey</string>
+    <string name="walk_share_format_square">Kare</string>
+    <string name="walk_share_line_color_black">Siyah</string>
 </resources>

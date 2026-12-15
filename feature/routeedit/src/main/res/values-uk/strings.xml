@@ -69,4 +69,12 @@
     <string name="route_edit_check_spoken_gps">Залишити записану лінію, %1$s</string>
     <string name="route_edit_check_spoken_straight">Прямо через розрив, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Стежка без назви</string>
+    <string name="route_edit_unmapped_section">Поза нанесеними стежками</string>
+    <string name="route_edit_unmapped_close_loop">Петлю замкнено прямою лінією. Між її кінцями не знайдено нанесеної стежки.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d переміщену ділянку намальовано прямо там, де не знайдено нанесеної стежки.</item>
+        <item quantity="few">%1$d переміщені ділянки намальовано прямо там, де не знайдено нанесеної стежки.</item>
+        <item quantity="many">%1$d переміщених ділянок намальовано прямо там, де не знайдено нанесеної стежки.</item>
+        <item quantity="other">%1$d переміщеної ділянки намальовано прямо там, де не знайдено нанесеної стежки.</item>
+    </plurals>
 </resources>

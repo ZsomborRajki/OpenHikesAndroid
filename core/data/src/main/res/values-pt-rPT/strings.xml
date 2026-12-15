@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_alert_channel_name">Avisos meteorológicos</string>
+    <string name="weather_alert_channel_description">Avisos de mau tempo durante a gravação ou ao seguir um trilho</string>
+    <string name="weather_alert_title">Aviso de mau tempo</string>
+    <string name="weather_alert_title_at_place">Aviso de mau tempo — %1$s</string>
+</resources>

@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Adresa</string>
     <string name="trail_place_share_chooser">Sdílet místo</string>
     <string name="trail_alternative_spoken">Alternativní trasa, %1$s</string>
+    <string name="trail_return_to_start">Zpět na start</string>
+    <string name="trail_return_to_start_action">Ukončit trasu tam, kde začíná</string>
+    <string name="trail_maker_coloring_save_error">Toto zbarvení se nepodařilo uložit, mapa proto ponechává vaši poslední volbu. Zkontrolujte volné místo a zkuste to znovu.</string>
+    <string name="trail_close_failure_keep_title">Tuto trasu se nepodařilo uschovat na později.</string>
+    <string name="trail_close_failure_keep_message">Vaše kresba tu stále je. Zkontrolujte, že má zařízení volné místo, a zkuste to znovu.</string>
+    <string name="trail_close_failure_discard_title">Tuto trasu se nepodařilo zahodit.</string>
+    <string name="trail_close_failure_discard_message">Je stále uložená v tomto zařízení a vrátí se, až budete příště vytvářet trasu. Zkuste ji zahodit znovu.</string>
+    <string name="trail_close_failure_saved_title">Trasa je uložena, ale kresbu se nepodařilo vymazat.</string>
+    <string name="trail_close_failure_saved_message">Najdete ji v Mých túrách. Zkuste kresbu vymazat znovu, jinak se vrátí, až budete příště vytvářet trasu.</string>
+    <string name="trail_place_close_loop">Uzavřít okruh</string>
 </resources>

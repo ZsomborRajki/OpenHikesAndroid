@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Oddalasz się od szlaku %1$s. Iść dalej tym szlakiem czy zamiast tego nagrywać własny ślad?</string>
     <string name="walk_off_trail_keep">Idź dalej szlakiem</string>
     <string name="walk_off_trail_record">Zamiast tego nagrywaj</string>
-    <string name="home_search_placeholder">Szukaj w Mapach</string>
+    <string name="home_search_placeholder">Szukaj na mapie</string>
     <string name="home_search_clear_description">Wyczyść wyszukiwanie</string>
     <string name="home_search_close_description">Zamknij wyszukiwanie</string>
     <string name="home_settings_description">Ustawienia</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">Wstrzymano</string>
     <string name="qs_tile_stop_recording_description">Zatrzymaj nagrywanie wędrówki</string>
     <string name="qs_tile_stop_paused_description">Zatrzymaj wstrzymane nagrywanie wędrówki</string>
+    <string name="map_drop_pin_action">Upuść pinezkę na środku mapy</string>
+    <string name="shortcut_record_hike_short">Nagraj wędrówkę</string>
+    <string name="shortcut_record_hike_long">Nagraj wędrówkę</string>
+    <string name="shortcut_make_trail_short">Utwórz szlak</string>
+    <string name="shortcut_make_trail_long">Utwórz szlak</string>
+    <string name="shortcut_hike_fallback_label">Wędrówka</string>
+    <string name="shortcut_hike_deleted">Ta wędrówka została usunięta</string>
+    <string name="trail_widget_config_save_error">Nie udało się zapisać tego wyboru, więc widżet się nie zmienił. Spróbuj ponownie.</string>
+    <string name="trail_widget_config_try_again">Spróbuj ponownie</string>
+    <string name="qs_tile_retry_save">Zapisz ponownie</string>
+    <string name="qs_tile_subtitle_save_failed">Nie zapisano</string>
+    <string name="qs_tile_retry_save_description">Wędrówka nie została zapisana. Otwórz nagrywanie, aby spróbować ponownie.</string>
 </resources>

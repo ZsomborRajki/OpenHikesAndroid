@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Mantén pulsado el mapa para colocar una chincheta y luego toca «Añadir parada». Mantén pulsada la chincheta de una parada y arrástrala.</string>
     <string name="first_run_tip_maker_route_choice_title">Tomar otro camino</string>
     <string name="first_run_tip_maker_route_choice_message">Toca la burbuja de tiempo de una alternativa para usar esa ruta.</string>
+    <string name="activity_walk_start_refused_title">No se pudo iniciar la excursión</string>
+    <string name="activity_walk_start_refused_body">Tu excursión no se ha iniciado. Vuelve a intentarlo en un momento.</string>
 </resources>

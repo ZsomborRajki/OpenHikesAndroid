@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Dirección</string>
     <string name="trail_place_share_chooser">Compartir lugar</string>
     <string name="trail_alternative_spoken">Ruta alternativa, %1$s</string>
+    <string name="trail_return_to_start">Volver al inicio</string>
+    <string name="trail_return_to_start_action">Terminar la ruta donde empieza</string>
+    <string name="trail_maker_coloring_save_error">No se pudo guardar ese coloreado, así que el mapa mantiene tu última elección. Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
+    <string name="trail_close_failure_keep_title">No se pudo guardar este sendero para más tarde.</string>
+    <string name="trail_close_failure_keep_message">Tu dibujo sigue aquí. Comprueba que el dispositivo tenga almacenamiento disponible y vuelve a intentarlo.</string>
+    <string name="trail_close_failure_discard_title">No se pudo descartar este sendero.</string>
+    <string name="trail_close_failure_discard_message">Sigue guardado en este dispositivo y volverá la próxima vez que crees un sendero. Vuelve a intentar descartarlo.</string>
+    <string name="trail_close_failure_saved_title">Tu sendero está guardado, pero no se pudo borrar su dibujo.</string>
+    <string name="trail_close_failure_saved_message">Está en Mis excursiones. Vuelve a intentar borrar el dibujo o volverá la próxima vez que crees un sendero.</string>
+    <string name="trail_place_close_loop">Cerrar circuito</string>
 </resources>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+    <string name="tile_label">Wanderung auf deinem Telefon</string>
+    <string name="tile_description">Zeigt die Wanderung, die dein Telefon aufzeichnet, und pausiert oder setzt sie fort.</string>
+    <string name="tile_open">Öffnen</string>
+    <string name="phone_recording_title">Auf deinem Telefon</string>
+    <string name="phone_paused_title">Auf dem Telefon pausiert</string>
+    <string name="phone_checking">Telefon wird geprüft…</string>
+    <string name="phone_out_of_reach_title">Telefon außer Reichweite</string>
+    <string name="phone_out_of_reach_body">Bring dein Telefon näher, um seine Wanderung hier zu sehen.</string>
+    <string name="phone_not_recording_title">Keine Wanderung auf deinem Telefon</string>
+    <string name="phone_not_recording_body">Starte die Aufzeichnung in OpenHikes auf deinem Telefon, dann erscheint sie hier.</string>
+    <string name="time_hiking">Wanderzeit</string>
+    <string name="trail_last_on">Zuletzt auf %1$s</string>
+    <string name="paused_by_hand_note">Pausiert. Die Strecke, die du jetzt zurücklegst, gehört nicht zur Wanderung.</string>
+    <string name="auto_paused_note">Automatisch pausiert. Die Aufzeichnung geht weiter, sobald du weitergehst.</string>
+    <string name="action_pause">Pausieren</string>
+    <string name="action_resume">Fortsetzen</string>
+    <string name="action_pause_description">Aufzeichnung auf dem Telefon pausieren</string>
+    <string name="action_resume_description">Aufzeichnung auf dem Telefon fortsetzen</string>
+    <string name="action_stop_description">Aufzeichnung auf dem Telefon beenden</string>
+    <string name="action_pausing">Wird pausiert…</string>
+    <string name="action_resuming">Wird fortgesetzt…</string>
+    <string name="action_stopping">Wird beendet…</string>
+    <string name="stop_confirm_title">Beenden und diese Wanderung sichern?</string>
+    <string name="stop_confirm_body">Dein Telefon sichert sie unter dem vorgeschlagenen Namen.</string>
+    <string name="refusal_no_active_recording">Auf deinem Telefon wird nichts aufgezeichnet.</string>
+    <string name="refusal_busy_finishing">Dein Telefon sichert noch eine Wanderung. Versuche es gleich noch einmal.</string>
+    <string name="refusal_finish_on_phone">Schließe diese Wanderung auf deinem Telefon ab.</string>
+    <string name="refusal_phone_unreachable">Dein Telefon ist nicht erreichbar. Versuche es erneut.</string>
+    <string name="refusal_recording_changed">Diese Wanderung wurde auf deinem Telefon beendet.</string>
+    <string name="refusal_stale_button">Diese Taste war veraltet. Prüfe die Wanderung und versuche es erneut.</string>
+    <string name="refusal_dismiss">Schließen</string>
+    <string name="ongoing_channel_name">Wanderung auf deinem Telefon</string>
+    <string name="ongoing_channel_description">Zeigt die Wanderung, die dein Telefon aufzeichnet, während du nicht in der App bist.</string>
+    <string name="ongoing_recording_title">Aufzeichnung auf deinem Telefon</string>
+    <string name="ongoing_paused_title">Auf dem Telefon pausiert</string>
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="distance_feet">%1$s ft</string>
+    <string name="distance_miles">%1$s mi</string>
+    <string name="elapsed_minutes">%1$d Min.</string>
+    <string name="elapsed_hours_minutes">%1$d Std. %2$02d Min.</string>
+</resources>

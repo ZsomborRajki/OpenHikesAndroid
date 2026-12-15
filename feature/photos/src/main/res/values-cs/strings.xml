@@ -69,4 +69,5 @@
     <string name="photo_discovery_evidence_time_and_place">přiřazeno podle času i místa</string>
     <string name="photo_discovery_evidence_walk">umístěno podle toho, kam až jste na túře došli</string>
     <string name="photo_discovery_cell_description">Fotka pořízená v %1$s, %2$s</string>
+    <string name="photo_discovery_limited_results_body">OpenHikes vidí jen fotky, které jste mu zpřístupnili. Zpřístupněte další, abyste našli jiné z této túry.</string>
 </resources>

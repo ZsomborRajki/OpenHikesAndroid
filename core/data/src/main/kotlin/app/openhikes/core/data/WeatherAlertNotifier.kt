@@ -41,9 +41,9 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
         if (!canDeliverAlert()) return false
         ensureChannel()
         val title = if (placeName.isNullOrBlank()) {
-            "Severe weather warning"
+            context.getString(R.string.weather_alert_title)
         } else {
-            "Severe weather warning — $placeName"
+            context.getString(R.string.weather_alert_title_at_place, placeName)
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
@@ -73,20 +73,27 @@ internal class AndroidWeatherAlertNotifier @Inject constructor(
 
     private fun ensureChannel() {
         val platformManager = context.getSystemService(NotificationManager::class.java) ?: return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            CHANNEL_NAME,
-            NotificationManager.IMPORTANCE_HIGH
-        ).apply {
-            description = CHANNEL_DESCRIPTION
-        }
-        platformManager.createNotificationChannel(channel)
+        platformManager.createNotificationChannel(WeatherAlertChannel.create(context))
     }
 
     companion object {
-        const val CHANNEL_ID = "openhikes_weather_alerts"
-        private const val CHANNEL_NAME = "Weather warnings"
-        private const val CHANNEL_DESCRIPTION = "Severe weather alerts while recording or following a trail"
+        const val CHANNEL_ID = WeatherAlertChannel.ID
         private const val NOTIFICATION_ID = 4201
+    }
+}
+
+/**
+ * The severe-weather channel, named in the app's current language. Posting an alert creates it, and
+ * a language change renames it in place (see `NotificationChannelLocalizer`).
+ */
+object WeatherAlertChannel {
+    const val ID = "openhikes_weather_alerts"
+
+    fun create(context: Context): NotificationChannel = NotificationChannel(
+        ID,
+        context.getString(R.string.weather_alert_channel_name),
+        NotificationManager.IMPORTANCE_HIGH
+    ).apply {
+        description = context.getString(R.string.weather_alert_channel_description)
     }
 }

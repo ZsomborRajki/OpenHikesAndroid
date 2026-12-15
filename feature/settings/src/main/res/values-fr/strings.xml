@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Affiche la distance, la durée et la progression sur le sentier dans une notification permanente pendant l’enregistrement ou le suivi.</string>
     <string name="settings_keep_screen_awake_title">Garder l’écran allumé</string>
     <string name="settings_keep_screen_awake_summary">Garde l’écran allumé tant qu’une randonnée est active au premier plan. Consomme plus de batterie.</string>
-    <string name="settings_section_offline_photos">Cartes hors ligne et photos</string>
     <string name="settings_offline_maps_title">Cartes hors ligne</string>
     <string name="settings_offline_maps_empty">Aucun téléchargement</string>
     <string name="settings_photos_storage_title">Photos</string>
-    <string name="settings_auto_save_tiles_title">Enregistrement automatique des tuiles</string>
-    <string name="settings_auto_save_tiles_summary">Conserve les tuiles de carte autour de la randonnée sélectionnée pendant que vous naviguez. Les téléchargements de pays sont indépendants.</string>
     <string name="settings_save_photos_title">Enregistrer aussi dans Photos</string>
     <string name="settings_save_photos_summary">Les photos restent dans chaque randonnée dans tous les cas. Activez cette option pour en exporter aussi une copie dans la photothèque de votre appareil.</string>
     <string name="settings_section_about">À propos</string>
@@ -33,4 +30,82 @@
     <string name="settings_save_error_message">Impossible d’enregistrer le réglage. Vérifiez l’espace de stockage disponible et réessayez.</string>
     <string name="settings_save_error_retry">Réessayer</string>
     <string name="settings_save_error_dismiss">Fermer</string>
+    <string name="settings_section_health">Santé</string>
+    <string name="settings_health_connect_title">Enregistrer les randonnées dans Health Connect</string>
+    <string name="settings_health_connect_summary">Enregistre chaque randonnée enregistrée comme une séance de randonnée avec son itinéraire, sa distance, son dénivelé et ses pauses. Modifier la randonnée met la séance à jour, et la supprimer la retire.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect n’a pas autorisé OpenHikes à enregistrer des exercices. Activez cette option pour redemander, ou autorisez-le dans Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Mettez à jour Health Connect pour y enregistrer des randonnées.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect n’est pas disponible sur cet appareil.</string>
+    <string name="settings_section_photos">Photos</string>
+    <string name="settings_section_storage">Stockage</string>
+    <string name="settings_storage_on_this_device">Sur cet appareil</string>
+    <string name="settings_storage_measuring_description">Mesure en cours</string>
+    <string name="settings_map_cache_title">Cache de la carte</string>
+    <string name="settings_clear_map_cache">Vider le cache de la carte</string>
+    <string name="settings_map_cache_footer">Le cache de la carte contient les cartes et données de sentiers consultées récemment, rechargées quand vous êtes en ligne. Le vider n’affecte ni les cartes hors ligne, ni les photos, ni vos randonnées.</string>
+    <string name="settings_commons_photos_title">Ajouter des photos de Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">La première fois que vous ouvrez une randonnée sans photos, OpenHikes ajoute des photos sous licence libre prises le long de son itinéraire.</string>
+    <string name="settings_section_backup">Sauvegarde</string>
+    <string name="settings_backup_title">Sauvegarder la bibliothèque</string>
+    <string name="settings_backup_summary">Enregistre chaque randonnée avec ses parcours, lieux et photos dans un seul fichier de votre choix.</string>
+    <string name="settings_backup_summary_empty">Aucune randonnée à sauvegarder pour l’instant.</string>
+    <string name="settings_restore_title">Restaurer la bibliothèque</string>
+    <string name="settings_restore_summary">Ajoute les randonnées d’une sauvegarde. Celles déjà présentes sur ce téléphone restent telles quelles.</string>
+    <string name="settings_backup_footer">Une sauvegarde est un fichier que vous gardez où vous voulez. OpenHikes n’a ni compte ni serveur. Les cartes hors ligne et les randonnées en cours d’enregistrement restent sur ce téléphone.</string>
+    <string name="settings_backup_running">Sauvegarde de votre bibliothèque…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Sauvegarde de %1$d randonnée sur %2$d…</item>
+        <item quantity="many">Sauvegarde de %1$d randonnées sur %2$d…</item>
+        <item quantity="other">Sauvegarde de %1$d randonnées sur %2$d…</item>
+    </plurals>
+    <string name="settings_restore_running">Lecture de la sauvegarde…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Restauration de %1$d randonnée sur %2$d…</item>
+        <item quantity="many">Restauration de %1$d randonnées sur %2$d…</item>
+        <item quantity="other">Restauration de %1$d randonnées sur %2$d…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">%d randonnée sauvegardée.</item>
+        <item quantity="many">%d de randonnées sauvegardées.</item>
+        <item quantity="other">%d randonnées sauvegardées.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Comprend %d photo.</item>
+        <item quantity="many">Comprend %d de photos.</item>
+        <item quantity="other">Comprend %d photos.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d photo était trop volumineuse pour être incluse.</item>
+        <item quantity="many">%d de photos étaient trop volumineuses pour être incluses.</item>
+        <item quantity="other">%d photos étaient trop volumineuses pour être incluses.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d randonnée restaurée.</item>
+        <item quantity="many">%d de randonnées restaurées.</item>
+        <item quantity="other">%d randonnées restaurées.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Aucune nouvelle randonnée à restaurer.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d était déjà sur ce téléphone.</item>
+        <item quantity="many">%d étaient déjà sur ce téléphone.</item>
+        <item quantity="other">%d étaient déjà sur ce téléphone.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d n’a pas pu être lue.</item>
+        <item quantity="many">%d n’ont pas pu être lues.</item>
+        <item quantity="other">%d n’ont pas pu être lues.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Impossible d’enregistrer la sauvegarde. Vérifiez que l’emplacement choisi a de la place, puis réessayez.</string>
+    <string name="settings_restore_error_not_backup">Ce fichier n’est pas une sauvegarde de bibliothèque OpenHikes.</string>
+    <string name="settings_restore_error_newer">Cette sauvegarde provient d’une version plus récente d’OpenHikes. Mettez l’app à jour, puis réessayez.</string>
+    <string name="settings_restore_error_too_large">Cette sauvegarde est trop volumineuse pour être restaurée. Libérez de l’espace, puis réessayez.</string>
+    <string name="settings_restore_error_unreadable">Impossible de lire cette sauvegarde. Elle est peut-être endommagée ou incomplète.</string>
+    <string name="settings_restore_error_save">Toutes les randonnées restaurées n’ont pas pu être enregistrées. Vérifiez l’espace disponible, puis restaurez à nouveau pour ajouter le reste.</string>
+    <string name="settings_backup_outcome_dismiss">Fermer</string>
+    <string name="settings_save_error_single_message">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Impossible d’enregistrer %1$d réglage. Vérifiez l’espace disponible et réessayez.</item>
+        <item quantity="many">Impossible d’enregistrer %1$d de réglages. Vérifiez l’espace disponible et réessayez.</item>
+        <item quantity="other">Impossible d’enregistrer %1$d réglages. Vérifiez l’espace disponible et réessayez.</item>
+    </plurals>
 </resources>

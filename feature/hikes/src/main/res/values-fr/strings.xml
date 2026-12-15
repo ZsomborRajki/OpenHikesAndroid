@@ -63,7 +63,6 @@
     <string name="hikes_export_success_message">Fichier GPX enregistré.</string>
     <string name="hike_detail_not_found">Cette randonnée n’est plus dans votre bibliothèque.</string>
     <string name="hike_detail_zoom_to_route">Zoomer sur l’itinéraire</string>
-    <string name="hike_detail_export_gpx">Exporter en GPX</string>
     <string name="hike_detail_offline_action_label">Hors ligne</string>
     <string name="hike_detail_offline_saved">Enregistré</string>
     <string name="hike_detail_offline_partly_saved">Enregistré en partie</string>
@@ -173,4 +172,67 @@
     <string name="walk_reason_ended">Arrêté</string>
     <string name="walk_error_location_denied">Autorisez l’accès à la position pour suivre un sentier.</string>
     <string name="walk_error_precise_location_required">Autorisez l’accès à la position exacte pour suivre un sentier avec précision.</string>
+    <string name="hikes_open_gpx_failed_title">Impossible d’importer le fichier GPX</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
+    <string name="hikes_track_choice_title">Importer des traces</string>
+    <string name="hikes_track_choice_body">Chaque trace conservée devient une randonnée à part entière.</string>
+    <string name="hikes_track_choice_cancel">Annuler</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Importer %1$d randonnée</item>
+        <item quantity="many">Importer %1$d de randonnées</item>
+        <item quantity="other">Importer %1$d randonnées</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s point</item>
+        <item quantity="many">%1$s de points</item>
+        <item quantity="other">%1$s points</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d point de passage ne se trouve sur aucune de ces traces et ne sera pas importé.</item>
+        <item quantity="many">%1$d de points de passage ne se trouvent sur aucune de ces traces et ne seront pas importés.</item>
+        <item quantity="other">%1$d points de passage ne se trouvent sur aucune de ces traces et ne seront pas importés.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">%1$d lieu de plus se trouve sur ces traces mais ne sera pas importé, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="many">%1$d de lieux de plus se trouvent sur ces traces mais ne seront pas importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="other">%1$d lieux de plus se trouvent sur ces traces mais ne seront pas importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">%1$d randonnée importée.</item>
+        <item quantity="many">%1$d de randonnées importées.</item>
+        <item quantity="other">%1$d randonnées importées.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">%1$d trace sur %2$d importée.</item>
+        <item quantity="many">%1$d traces sur %2$d importées.</item>
+        <item quantity="other">%1$d traces sur %2$d importées.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d point de passage ne se trouvait sur aucune trace et n’a pas été importé.</item>
+        <item quantity="many">%1$d de points de passage ne se trouvaient sur aucune trace et n’ont pas été importés.</item>
+        <item quantity="other">%1$d points de passage ne se trouvaient sur aucune trace et n’ont pas été importés.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">%1$d lieu de plus n’a pas été importé, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="many">%1$d de lieux de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="other">%1$d lieux de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Impossible de préparer cette randonnée pour le partage. Veuillez réessayer.</string>
+    <string name="hike_detail_share">Partager</string>
+    <string name="hike_detail_share_preparing">Préparation du partage</string>
+    <string name="hike_detail_share_gpx">Partager le fichier GPX</string>
+    <string name="hike_detail_save_gpx">Enregistrer le GPX dans Fichiers</string>
+    <string name="hike_detail_save_with_photos">Enregistrer la randonnée avec photos dans Fichiers</string>
+    <string name="hike_detail_share_sheet_title">Partager la randonnée</string>
+    <string name="hike_detail_offline_paused_conserving">Le téléchargement est en pause jusqu’à la désactivation de l’économiseur de batterie et le refroidissement de l’appareil, puis il reprend tout seul.</string>
+    <string name="hike_detail_community_photos_try_again">Réessayer</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d photo n’a pas pu être enregistrée dans cette randonnée.</item>
+        <item quantity="many">%1$d de photos n’ont pas pu être enregistrées dans cette randonnée.</item>
+        <item quantity="other">%1$d photos n’ont pas pu être enregistrées dans cette randonnée.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Recherche de photos le long du sentier…</string>
+    <string name="hike_detail_commons_attribution">Photos de Wikimedia Commons, chacune sous sa propre licence. Ouvrez-en une pour voir qui l’a prise.</string>
 </resources>

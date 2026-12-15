@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Показує відстань, час і поступ на стежці в постійному сповіщенні під час запису чи руху стежкою.</string>
     <string name="settings_keep_screen_awake_title">Не вимикати екран</string>
     <string name="settings_keep_screen_awake_summary">Не дає екрану згаснути, поки похід активний на передньому плані. Витрачає більше заряду.</string>
-    <string name="settings_section_offline_photos">Офлайн-карти й фото</string>
     <string name="settings_offline_maps_title">Офлайн-карти</string>
     <string name="settings_offline_maps_empty">Немає завантажень</string>
     <string name="settings_photos_storage_title">Фото</string>
-    <string name="settings_auto_save_tiles_title">Автозбереження тайлів</string>
-    <string name="settings_auto_save_tiles_summary">Зберігає плитки карти вздовж вибраного походу, поки ви її переглядаєте. Завантаження країн від цього не залежать.</string>
     <string name="settings_save_photos_title">Також зберігати до Фотографій</string>
     <string name="settings_save_photos_summary">Фото в будь-якому разі залишаються в кожному поході. Увімкніть, щоб також експортувати копію в галерею пристрою.</string>
     <string name="settings_section_about">Інформація</string>
@@ -33,4 +30,91 @@
     <string name="settings_save_error_message">Не вдалося зберегти налаштування. Перевірте вільне місце й спробуйте ще раз.</string>
     <string name="settings_save_error_retry">Повторити</string>
     <string name="settings_save_error_dismiss">Закрити</string>
+    <string name="settings_section_health">Здоров’я</string>
+    <string name="settings_health_connect_title">Зберігати походи в Health Connect</string>
+    <string name="settings_health_connect_summary">Зберігає кожен записаний похід як сеанс пішого туризму з маршрутом, відстанню, набором висоти й паузами. Редагування походу оновлює сеанс, а видалення — прибирає його.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect не дозволив OpenHikes зберігати тренування. Увімкніть цей параметр, щоб попросити знову, або дозвольте це в Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Оновіть Health Connect, щоб зберігати в ньому походи.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect недоступний на цьому пристрої.</string>
+    <string name="settings_section_photos">Фото</string>
+    <string name="settings_section_storage">Сховище</string>
+    <string name="settings_storage_on_this_device">На цьому пристрої</string>
+    <string name="settings_storage_measuring_description">Вимірювання</string>
+    <string name="settings_map_cache_title">Кеш карти</string>
+    <string name="settings_clear_map_cache">Очистити кеш карти</string>
+    <string name="settings_map_cache_footer">У кеші карти зберігаються нещодавно переглянуті карти й дані про стежки, які знову завантажаться, коли ви будете онлайн. Очищення не зачіпає офлайн-карти, фото та ваші походи.</string>
+    <string name="settings_commons_photos_title">Додавати фото з Вікісховища</string>
+    <string name="settings_commons_photos_summary">Коли ви вперше відкриваєте похід без фото, OpenHikes додає знімки з відкритою ліцензією, зроблені вздовж його маршруту.</string>
+    <string name="settings_section_backup">Резервна копія</string>
+    <string name="settings_backup_title">Створити резервну копію</string>
+    <string name="settings_backup_summary">Зберігає кожен похід із проходженнями, місцями й фото в один вибраний вами файл.</string>
+    <string name="settings_backup_summary_empty">Поки немає походів для резервного копіювання.</string>
+    <string name="settings_restore_title">Відновити бібліотеку</string>
+    <string name="settings_restore_summary">Додає походи з резервної копії. Походи, що вже є на телефоні, лишаються без змін.</string>
+    <string name="settings_backup_footer">Резервна копія — це файл, який ви зберігаєте де завгодно. OpenHikes не має облікового запису чи сервера. Офлайн-карти й походи, які ви зараз записуєте, лишаються на цьому телефоні.</string>
+    <string name="settings_backup_running">Створення резервної копії…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Копіювання %1$d з %2$d походу…</item>
+        <item quantity="few">Копіювання %1$d з %2$d походів…</item>
+        <item quantity="many">Копіювання %1$d з %2$d походів…</item>
+        <item quantity="other">Копіювання %1$d з %2$d походу…</item>
+    </plurals>
+    <string name="settings_restore_running">Читання резервної копії…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Відновлення %1$d з %2$d походу…</item>
+        <item quantity="few">Відновлення %1$d з %2$d походів…</item>
+        <item quantity="many">Відновлення %1$d з %2$d походів…</item>
+        <item quantity="other">Відновлення %1$d з %2$d походу…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Скопійовано %d похід.</item>
+        <item quantity="few">Скопійовано %d походи.</item>
+        <item quantity="many">Скопійовано %d походів.</item>
+        <item quantity="other">Скопійовано %d походу.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Містить %d фото.</item>
+        <item quantity="few">Містить %d фото.</item>
+        <item quantity="many">Містить %d фото.</item>
+        <item quantity="other">Містить %d фото.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d фото було завеликим, щоб його включити.</item>
+        <item quantity="few">%d фото були завеликими, щоб їх включити.</item>
+        <item quantity="many">%d фото були завеликими, щоб їх включити.</item>
+        <item quantity="other">%d фото були завеликими, щоб їх включити.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Відновлено %d похід.</item>
+        <item quantity="few">Відновлено %d походи.</item>
+        <item quantity="many">Відновлено %d походів.</item>
+        <item quantity="other">Відновлено %d походу.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Немає нових походів для відновлення.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d вже був на телефоні.</item>
+        <item quantity="few">%d вже були на телефоні.</item>
+        <item quantity="many">%d вже були на телефоні.</item>
+        <item quantity="other">%d вже були на телефоні.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d не вдалося прочитати.</item>
+        <item quantity="few">%d не вдалося прочитати.</item>
+        <item quantity="many">%d не вдалося прочитати.</item>
+        <item quantity="other">%d не вдалося прочитати.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Не вдалося зберегти резервну копію. Переконайтеся, що у вибраному місці є вільне місце, і спробуйте ще раз.</string>
+    <string name="settings_restore_error_not_backup">Цей файл не є резервною копією бібліотеки OpenHikes.</string>
+    <string name="settings_restore_error_newer">Цю резервну копію створено в новішій версії OpenHikes. Оновіть застосунок і спробуйте ще раз.</string>
+    <string name="settings_restore_error_too_large">Ця резервна копія завелика для відновлення. Звільніть місце й спробуйте ще раз.</string>
+    <string name="settings_restore_error_unreadable">Не вдалося прочитати резервну копію. Можливо, вона пошкоджена або неповна.</string>
+    <string name="settings_restore_error_save">Не вдалося зберегти всі відновлені походи. Перевірте вільне місце й відновіть знову, щоб додати решту.</string>
+    <string name="settings_backup_outcome_dismiss">Закрити</string>
+    <string name="settings_save_error_single_message">Не вдалося зберегти «%1$s». Перевірте вільне місце й спробуйте ще раз.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Не вдалося зберегти %1$d параметр. Перевірте вільне місце й спробуйте ще раз.</item>
+        <item quantity="few">Не вдалося зберегти %1$d параметри. Перевірте вільне місце й спробуйте ще раз.</item>
+        <item quantity="many">Не вдалося зберегти %1$d параметрів. Перевірте вільне місце й спробуйте ще раз.</item>
+        <item quantity="other">Не вдалося зберегти %1$d параметра. Перевірте вільне місце й спробуйте ще раз.</item>
+    </plurals>
 </resources>

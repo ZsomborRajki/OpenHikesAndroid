@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Адреса</string>
     <string name="trail_place_share_chooser">Поділитися місцем</string>
     <string name="trail_alternative_spoken">Альтернативний маршрут, %1$s</string>
+    <string name="trail_return_to_start">Назад до старту</string>
+    <string name="trail_return_to_start_action">Завершити маршрут там, де він починається</string>
+    <string name="trail_maker_coloring_save_error">Не вдалося зберегти це розфарбування, тому карта залишає ваш останній вибір. Перевірте вільне місце та спробуйте ще раз.</string>
+    <string name="trail_close_failure_keep_title">Не вдалося зберегти цей маршрут на потім.</string>
+    <string name="trail_close_failure_keep_message">Ваш малюнок на місці. Перевірте, чи є на пристрої вільне місце, і спробуйте ще раз.</string>
+    <string name="trail_close_failure_discard_title">Не вдалося видалити цей маршрут.</string>
+    <string name="trail_close_failure_discard_message">Він досі збережений на пристрої й повернеться, коли ви наступного разу створюватимете маршрут. Спробуйте видалити його ще раз.</string>
+    <string name="trail_close_failure_saved_title">Маршрут збережено, але його малюнок не вдалося очистити.</string>
+    <string name="trail_close_failure_saved_message">Він у розділі «Мої походи». Спробуйте очистити малюнок ще раз, інакше він повернеться, коли ви наступного разу створюватимете маршрут.</string>
+    <string name="trail_place_close_loop">Замкнути петлю</string>
 </resources>

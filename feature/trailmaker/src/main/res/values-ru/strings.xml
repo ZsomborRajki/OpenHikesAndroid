@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Адрес</string>
     <string name="trail_place_share_chooser">Поделиться местом</string>
     <string name="trail_alternative_spoken">Альтернативный маршрут, %1$s</string>
+    <string name="trail_return_to_start">Назад к старту</string>
+    <string name="trail_return_to_start_action">Завершить маршрут в точке старта</string>
+    <string name="trail_maker_coloring_save_error">Не удалось сохранить эту раскраску, поэтому карта сохраняет прежний выбор. Проверьте свободное место и попробуйте снова.</string>
+    <string name="trail_close_failure_keep_title">Не удалось сохранить этот маршрут на потом.</string>
+    <string name="trail_close_failure_keep_message">Ваш рисунок на месте. Проверьте, есть ли на устройстве свободное место, и попробуйте снова.</string>
+    <string name="trail_close_failure_discard_title">Не удалось удалить этот маршрут.</string>
+    <string name="trail_close_failure_discard_message">Он всё ещё сохранён на устройстве и вернётся, когда вы снова начнёте создавать маршрут. Попробуйте удалить его ещё раз.</string>
+    <string name="trail_close_failure_saved_title">Маршрут сохранён, но его рисунок не удалось очистить.</string>
+    <string name="trail_close_failure_saved_message">Он в разделе «Мои походы». Попробуйте очистить рисунок ещё раз, иначе он вернётся, когда вы снова начнёте создавать маршрут.</string>
+    <string name="trail_place_close_loop">Замкнуть петлю</string>
 </resources>

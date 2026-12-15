@@ -56,4 +56,5 @@
     <string name="recording_on_mapped_trail">Na ucrtanoj stazi</string>
     <string name="recording_followed_trail">Praćeno: %1$s</string>
     <string name="recording_current_trail_spoken_named">Na stazi %1$s</string>
+    <string name="recording_failure_discard">Odbacivanje snimke nije dovršeno. Pokušajte ponovno da je uklonite s ovog uređaja.</string>
 </resources>

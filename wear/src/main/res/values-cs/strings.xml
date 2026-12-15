@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+    <string name="tile_label">Túra v telefonu</string>
+    <string name="tile_description">Zobrazuje túru, kterou telefon zaznamenává, a pozastaví nebo obnoví ji.</string>
+    <string name="tile_open">Otevřít</string>
+    <string name="phone_recording_title">V telefonu</string>
+    <string name="phone_paused_title">Pozastaveno v telefonu</string>
+    <string name="phone_checking">Kontrola telefonu…</string>
+    <string name="phone_out_of_reach_title">Telefon je mimo dosah</string>
+    <string name="phone_out_of_reach_body">Přibližte telefon, abyste tu viděli jeho túru.</string>
+    <string name="phone_not_recording_title">V telefonu neprobíhá túra</string>
+    <string name="phone_not_recording_body">Spusťte záznam v OpenHikes v telefonu a objeví se tady.</string>
+    <string name="time_hiking">Čas na túře</string>
+    <string name="trail_last_on">Naposledy na: %1$s</string>
+    <string name="paused_by_hand_note">Pozastaveno. Úsek, který teď ujdete, není součástí túry.</string>
+    <string name="auto_paused_note">Automaticky pozastaveno. Záznam pokračuje, až vyrazíte dál.</string>
+    <string name="action_pause">Pozastavit</string>
+    <string name="action_resume">Pokračovat</string>
+    <string name="action_pause_description">Pozastavit záznam v telefonu</string>
+    <string name="action_resume_description">Obnovit záznam v telefonu</string>
+    <string name="action_stop_description">Ukončit záznam v telefonu</string>
+    <string name="action_pausing">Pozastavování…</string>
+    <string name="action_resuming">Obnovování…</string>
+    <string name="action_stopping">Ukončování…</string>
+    <string name="stop_confirm_title">Ukončit a uložit túru?</string>
+    <string name="stop_confirm_body">Telefon ji uloží pod navrženým názvem.</string>
+    <string name="refusal_no_active_recording">V telefonu se nic nezaznamenává.</string>
+    <string name="refusal_busy_finishing">Telefon ještě ukládá túru. Zkuste to za chvíli.</string>
+    <string name="refusal_finish_on_phone">Dokončete tuto túru v telefonu.</string>
+    <string name="refusal_phone_unreachable">Telefon není dostupný. Zkuste to znovu.</string>
+    <string name="refusal_recording_changed">Tato túra v telefonu skončila.</string>
+    <string name="refusal_stale_button">Tlačítko bylo zastaralé. Zkontrolujte túru a zkuste to znovu.</string>
+    <string name="refusal_dismiss">Zavřít</string>
+    <string name="ongoing_channel_name">Túra v telefonu</string>
+    <string name="ongoing_channel_description">Zobrazuje túru, kterou telefon zaznamenává, i když nejste v aplikaci.</string>
+    <string name="ongoing_recording_title">Záznam v telefonu</string>
+    <string name="ongoing_paused_title">Pozastaveno v telefonu</string>
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="distance_feet">%1$s ft</string>
+    <string name="distance_miles">%1$s mi</string>
+    <string name="elapsed_minutes">%1$d min</string>
+    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+</resources>

@@ -69,4 +69,5 @@
     <string name="photo_discovery_evidence_time_and_place">зіставлено і за часом, і за місцем</string>
     <string name="photo_discovery_evidence_walk">розміщено за тим, скільки ви встигли пройти</string>
     <string name="photo_discovery_cell_description">Фото знято о %1$s, %2$s</string>
+    <string name="photo_discovery_limited_results_body">OpenHikes бачить лише фото, до яких ви надали доступ. Надайте доступ до інших, щоб знайти знімки цього походу.</string>
 </resources>

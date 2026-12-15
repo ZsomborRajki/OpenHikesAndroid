@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Você se afastou de %1$s. Continuar seguindo esta trilha ou gravar seu próprio traçado?</string>
     <string name="walk_off_trail_keep">Continuar Seguindo</string>
     <string name="walk_off_trail_record">Gravar em Vez Disso</string>
-    <string name="home_search_placeholder">Buscar no App Mapas</string>
+    <string name="home_search_placeholder">Buscar no mapa</string>
     <string name="home_search_clear_description">Limpar busca</string>
     <string name="home_search_close_description">Fechar busca</string>
     <string name="home_settings_description">Configurações</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">Pausada</string>
     <string name="qs_tile_stop_recording_description">Parar a gravação da trilha</string>
     <string name="qs_tile_stop_paused_description">Parar a gravação pausada da trilha</string>
+    <string name="map_drop_pin_action">Marcar um alfinete no centro do mapa</string>
+    <string name="shortcut_record_hike_short">Gravar trilha</string>
+    <string name="shortcut_record_hike_long">Gravar uma trilha</string>
+    <string name="shortcut_make_trail_short">Criar trilha</string>
+    <string name="shortcut_make_trail_long">Criar uma trilha</string>
+    <string name="shortcut_hike_fallback_label">Trilha</string>
+    <string name="shortcut_hike_deleted">Esta trilha foi apagada</string>
+    <string name="trail_widget_config_save_error">Não foi possível salvar essa escolha, então o widget não mudou. Tente de novo.</string>
+    <string name="trail_widget_config_try_again">Tentar de novo</string>
+    <string name="qs_tile_retry_save">Salvar de novo</string>
+    <string name="qs_tile_subtitle_save_failed">Falha ao salvar</string>
+    <string name="qs_tile_retry_save_description">A trilha não foi salva. Abra a gravação para tentar salvar de novo.</string>
 </resources>

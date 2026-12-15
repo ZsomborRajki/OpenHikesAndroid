@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Během záznamu nebo sledování zobrazuje vzdálenost, uplynulý čas a postup na trase v trvalém oznámení.</string>
     <string name="settings_keep_screen_awake_title">Nechat obrazovku zapnutou</string>
     <string name="settings_keep_screen_awake_summary">Nechá displej zapnutý, dokud je túra aktivní v popředí. Spotřebovává více baterie.</string>
-    <string name="settings_section_offline_photos">Offline mapy a fotky</string>
     <string name="settings_offline_maps_title">Offline mapy</string>
     <string name="settings_offline_maps_empty">Žádná stažení</string>
     <string name="settings_photos_storage_title">Fotky</string>
-    <string name="settings_auto_save_tiles_title">Automaticky ukládat dlaždice</string>
-    <string name="settings_auto_save_tiles_summary">Při procházení uchovává mapové dlaždice podél vybrané túry. Stahování zemí je na tom nezávislé.</string>
     <string name="settings_save_photos_title">Ukládat i do Fotek</string>
     <string name="settings_save_photos_summary">Fotky v každém případě zůstávají u své túry. Zapněte, chcete-li kopii exportovat i do galerie zařízení.</string>
     <string name="settings_section_about">Informace</string>
@@ -33,4 +30,91 @@
     <string name="settings_save_error_message">Nastavení se nepodařilo uložit. Zkontrolujte dostupné úložiště a zkuste to znovu.</string>
     <string name="settings_save_error_retry">Opakovat</string>
     <string name="settings_save_error_dismiss">Zavřít</string>
+    <string name="settings_section_health">Zdraví</string>
+    <string name="settings_health_connect_title">Ukládat túry do Health Connect</string>
+    <string name="settings_health_connect_summary">Každou zaznamenanou túru uloží jako turistickou aktivitu s trasou, vzdáleností, stoupáním a pauzami. Úprava túry aktivitu aktualizuje a smazání túry ji odstraní.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect nepovolil OpenHikes ukládat cvičení. Zapněte tuto volbu a požádejte znovu, nebo to povolte v Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Aktualizujte Health Connect, abyste do něj mohli ukládat túry.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect není v tomto zařízení k dispozici.</string>
+    <string name="settings_section_photos">Fotky</string>
+    <string name="settings_section_storage">Úložiště</string>
+    <string name="settings_storage_on_this_device">V tomto zařízení</string>
+    <string name="settings_storage_measuring_description">Měření</string>
+    <string name="settings_map_cache_title">Mezipaměť map</string>
+    <string name="settings_clear_map_cache">Vymazat mezipaměť map</string>
+    <string name="settings_map_cache_footer">Mezipaměť map obsahuje nedávno zobrazené mapy a data o stezkách, které se po připojení znovu načtou. Vymazání se nedotkne offline map, fotek ani vašich túr.</string>
+    <string name="settings_commons_photos_title">Přidávat fotky z Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">Když poprvé otevřete túru bez fotek, OpenHikes přidá otevřeně licencované fotky pořízené podél její trasy.</string>
+    <string name="settings_section_backup">Záloha</string>
+    <string name="settings_backup_title">Zálohovat knihovnu</string>
+    <string name="settings_backup_summary">Uloží všechny túry s jejich průchody, místy a fotkami do jednoho souboru, který vyberete.</string>
+    <string name="settings_backup_summary_empty">Zatím nejsou žádné túry k zálohování.</string>
+    <string name="settings_restore_title">Obnovit knihovnu</string>
+    <string name="settings_restore_summary">Přidá túry ze zálohy. Túry, které už v telefonu jsou, zůstanou beze změny.</string>
+    <string name="settings_backup_footer">Záloha je soubor, který si uložíte, kam chcete. OpenHikes nemá žádný účet ani server. Offline mapy a túry, které právě zaznamenáváte, zůstávají v tomto telefonu.</string>
+    <string name="settings_backup_running">Zálohování knihovny…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Zálohování %1$d z %2$d túry…</item>
+        <item quantity="few">Zálohování %1$d z %2$d túr…</item>
+        <item quantity="many">Zálohování %1$d z %2$d túry…</item>
+        <item quantity="other">Zálohování %1$d z %2$d túr…</item>
+    </plurals>
+    <string name="settings_restore_running">Čtení zálohy…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Obnovování %1$d z %2$d túry…</item>
+        <item quantity="few">Obnovování %1$d z %2$d túr…</item>
+        <item quantity="many">Obnovování %1$d z %2$d túry…</item>
+        <item quantity="other">Obnovování %1$d z %2$d túr…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Zálohována %d túra.</item>
+        <item quantity="few">Zálohovány %d túry.</item>
+        <item quantity="many">Zálohováno %d túry.</item>
+        <item quantity="other">Zálohováno %d túr.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Obsahuje %d fotku.</item>
+        <item quantity="few">Obsahuje %d fotky.</item>
+        <item quantity="many">Obsahuje %d fotky.</item>
+        <item quantity="other">Obsahuje %d fotek.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d fotka byla příliš velká na zahrnutí.</item>
+        <item quantity="few">%d fotky byly příliš velké na zahrnutí.</item>
+        <item quantity="many">%d fotky bylo příliš velké na zahrnutí.</item>
+        <item quantity="other">%d fotek bylo příliš velkých na zahrnutí.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Obnovena %d túra.</item>
+        <item quantity="few">Obnoveny %d túry.</item>
+        <item quantity="many">Obnoveno %d túry.</item>
+        <item quantity="other">Obnoveno %d túr.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Žádné nové túry k obnovení.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d už v telefonu byla.</item>
+        <item quantity="few">%d už v telefonu byly.</item>
+        <item quantity="many">%d už v telefonu bylo.</item>
+        <item quantity="other">%d už v telefonu bylo.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d se nepodařilo přečíst.</item>
+        <item quantity="few">%d se nepodařilo přečíst.</item>
+        <item quantity="many">%d se nepodařilo přečíst.</item>
+        <item quantity="other">%d se nepodařilo přečíst.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Zálohu se nepodařilo uložit. Ověřte, že ve vybraném umístění je místo, a zkuste to znovu.</string>
+    <string name="settings_restore_error_not_backup">Tento soubor není záloha knihovny OpenHikes.</string>
+    <string name="settings_restore_error_newer">Tato záloha pochází z novější verze OpenHikes. Aktualizujte aplikaci a zkuste to znovu.</string>
+    <string name="settings_restore_error_too_large">Tato záloha je pro obnovení příliš velká. Uvolněte místo a zkuste to znovu.</string>
+    <string name="settings_restore_error_unreadable">Tuto zálohu se nepodařilo přečíst. Může být poškozená nebo neúplná.</string>
+    <string name="settings_restore_error_save">Nepodařilo se uložit všechny obnovené túry. Zkontrolujte volné místo a obnovte znovu, abyste přidali zbytek.</string>
+    <string name="settings_backup_outcome_dismiss">Zavřít</string>
+    <string name="settings_save_error_single_message">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
+        <item quantity="few">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
+        <item quantity="many">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
+        <item quantity="other">%1$d nastavení se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</item>
+    </plurals>
 </resources>

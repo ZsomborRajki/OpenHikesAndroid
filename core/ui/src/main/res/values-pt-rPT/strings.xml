@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Mantenha premido o mapa para afixar um alfinete e depois toque em Adicionar paragem. Mantenha premido o alfinete de uma paragem e arraste-o.</string>
     <string name="first_run_tip_maker_route_choice_title">Seguir outro caminho</string>
     <string name="first_run_tip_maker_route_choice_message">Toque no balão de tempo de uma alternativa para usar esse percurso.</string>
+    <string name="activity_walk_start_refused_title">Não foi possível iniciar a caminhada</string>
+    <string name="activity_walk_start_refused_body">A sua caminhada não começou. Tente iniciá-la novamente daqui a pouco.</string>
 </resources>

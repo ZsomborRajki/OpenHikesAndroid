@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Morada</string>
     <string name="trail_place_share_chooser">Partilhar local</string>
     <string name="trail_alternative_spoken">Percurso alternativo, %1$s</string>
+    <string name="trail_return_to_start">Voltar ao início</string>
+    <string name="trail_return_to_start_action">Terminar o percurso onde começa</string>
+    <string name="trail_maker_coloring_save_error">Não foi possível guardar esta coloração, por isso o mapa mantém a sua última escolha. Verifique o armazenamento disponível e tente novamente.</string>
+    <string name="trail_close_failure_keep_title">Não foi possível guardar este trilho para mais tarde.</string>
+    <string name="trail_close_failure_keep_message">O seu desenho continua aqui. Verifique se o dispositivo tem armazenamento disponível e tente novamente.</string>
+    <string name="trail_close_failure_discard_title">Não foi possível descartar este trilho.</string>
+    <string name="trail_close_failure_discard_message">Continua guardado neste dispositivo e voltará da próxima vez que criar um trilho. Tente descartá-lo novamente.</string>
+    <string name="trail_close_failure_saved_title">O seu trilho foi guardado, mas não foi possível apagar o desenho.</string>
+    <string name="trail_close_failure_saved_message">Está em As minhas caminhadas. Tente apagar o desenho novamente, ou ele voltará da próxima vez que criar um trilho.</string>
+    <string name="trail_place_close_loop">Fechar circuito</string>
 </resources>

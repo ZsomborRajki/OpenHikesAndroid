@@ -58,4 +58,5 @@
     <string name="recording_on_mapped_trail">На тропе, нанесенной на карту</string>
     <string name="recording_followed_trail">Пройденная тропа: %1$s</string>
     <string name="recording_current_trail_spoken_named">На тропе «%1$s»</string>
+    <string name="recording_failure_discard">Не удалось удалить эту запись. Попробуйте снова, чтобы убрать её с устройства.</string>
 </resources>

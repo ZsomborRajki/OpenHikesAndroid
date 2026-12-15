@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Halte die Karte gedrückt, um eine Stecknadel zu setzen, und tippe dann auf „Stopp hinzufügen“. Halte eine Stopp-Stecknadel gedrückt, um sie zu verschieben.</string>
     <string name="first_run_tip_maker_route_choice_title">Anderen Weg nehmen</string>
     <string name="first_run_tip_maker_route_choice_message">Tippe auf die Zeitblase einer Alternative, um diese Route zu nehmen.</string>
+    <string name="activity_walk_start_refused_title">Wanderung konnte nicht gestartet werden</string>
+    <string name="activity_walk_start_refused_body">Deine Wanderung wurde nicht gestartet. Versuche es gleich noch einmal.</string>
 </resources>

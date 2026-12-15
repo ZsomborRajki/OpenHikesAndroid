@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Schneeschauer</string>
     <string name="weather_cond_thunderstorm">Gewitter</string>
     <string name="weather_cond_thunderstorm_hail">Gewitter mit Hagel</string>
+    <string name="weather_refresh_button">Aktualisieren</string>
+    <string name="weather_refreshing_button">Wird aktualisiert…</string>
+    <string name="weather_refresh_failed_title">Vorhersage konnte nicht aktualisiert werden</string>
+    <string name="weather_refreshing_title">Vorhersage wird aktualisiert…</string>
+    <string name="weather_stale_title">Vorhersage ist möglicherweise veraltet</string>
+    <string name="weather_last_updated_ago">Zuletzt vor %1$s aktualisiert</string>
 </resources>

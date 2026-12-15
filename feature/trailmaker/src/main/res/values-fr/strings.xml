@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Adresse</string>
     <string name="trail_place_share_chooser">Partager le lieu</string>
     <string name="trail_alternative_spoken">Autre itinéraire, %1$s</string>
+    <string name="trail_return_to_start">Retour au départ</string>
+    <string name="trail_return_to_start_action">Terminer l’itinéraire à son point de départ</string>
+    <string name="trail_maker_coloring_save_error">Impossible d’enregistrer cette coloration, la carte garde donc votre dernier choix. Vérifiez l’espace disponible et réessayez.</string>
+    <string name="trail_close_failure_keep_title">Impossible de garder ce sentier pour plus tard.</string>
+    <string name="trail_close_failure_keep_message">Votre tracé est toujours là. Vérifiez que l’appareil dispose d’espace libre, puis réessayez.</string>
+    <string name="trail_close_failure_discard_title">Impossible de supprimer ce sentier.</string>
+    <string name="trail_close_failure_discard_message">Il est toujours enregistré sur cet appareil et reviendra la prochaine fois que vous créerez un sentier. Réessayez de le supprimer.</string>
+    <string name="trail_close_failure_saved_title">Votre sentier est enregistré, mais son tracé n’a pas pu être effacé.</string>
+    <string name="trail_close_failure_saved_message">Il se trouve dans Mes randonnées. Réessayez d’effacer le tracé, sinon il reviendra la prochaine fois que vous créerez un sentier.</string>
+    <string name="trail_place_close_loop">Fermer la boucle</string>
 </resources>

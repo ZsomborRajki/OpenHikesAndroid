@@ -59,4 +59,10 @@
         <item quantity="many">%1$d oblasti</item>
         <item quantity="other">%1$d oblastí</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Země se nepodařilo obnovit</string>
+    <string name="offline_maps_refresh_error_body">Mohou chybět nové země a aktualizace. Zkontrolujte připojení a zkuste to znovu.</string>
+    <string name="offline_maps_refresh_retry_description">Zkusit znovu obnovit země</string>
+    <string name="offline_maps_refreshing">Obnovování…</string>
+    <string name="offline_maps_refreshing_description">Obnovování zemí</string>
+    <string name="offline_maps_status_paused_conserving">Pozastaveno, dokud se nevypne spořič baterie a zařízení nevychladne</string>
 </resources>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+    <string name="tile_label">Похід на телефоні</string>
+    <string name="tile_description">Показує похід, який записує телефон, і призупиняє або продовжує його.</string>
+    <string name="tile_open">Відкрити</string>
+    <string name="phone_recording_title">На телефоні</string>
+    <string name="phone_paused_title">Призупинено на телефоні</string>
+    <string name="phone_checking">Перевірка телефона…</string>
+    <string name="phone_out_of_reach_title">Телефон поза зоною досяжності</string>
+    <string name="phone_out_of_reach_body">Піднесіть телефон ближче, щоб побачити похід тут.</string>
+    <string name="phone_not_recording_title">На телефоні немає походу</string>
+    <string name="phone_not_recording_body">Почніть запис в OpenHikes на телефоні, і він з’явиться тут.</string>
+    <string name="time_hiking">Час у дорозі</string>
+    <string name="trail_last_on">Останнє: %1$s</string>
+    <string name="paused_by_hand_note">Призупинено. Шлях, який ви проходите зараз, не входить у похід.</string>
+    <string name="auto_paused_note">Автопауза. Запис продовжиться, коли ви рушите далі.</string>
+    <string name="action_pause">Пауза</string>
+    <string name="action_resume">Продовжити</string>
+    <string name="action_pause_description">Призупинити запис на телефоні</string>
+    <string name="action_resume_description">Продовжити запис на телефоні</string>
+    <string name="action_stop_description">Зупинити запис на телефоні</string>
+    <string name="action_pausing">Призупинення…</string>
+    <string name="action_resuming">Продовження…</string>
+    <string name="action_stopping">Зупинення…</string>
+    <string name="stop_confirm_title">Зупинити й зберегти похід?</string>
+    <string name="stop_confirm_body">Телефон збереже його під запропонованою назвою.</string>
+    <string name="refusal_no_active_recording">На телефоні нічого не записується.</string>
+    <string name="refusal_busy_finishing">Телефон ще зберігає похід. Спробуйте за мить.</string>
+    <string name="refusal_finish_on_phone">Завершіть цей похід на телефоні.</string>
+    <string name="refusal_phone_unreachable">Не вдалося зв’язатися з телефоном. Спробуйте ще раз.</string>
+    <string name="refusal_recording_changed">Цей похід завершено на телефоні.</string>
+    <string name="refusal_stale_button">Ця кнопка застаріла. Перевірте похід і спробуйте ще раз.</string>
+    <string name="refusal_dismiss">Закрити</string>
+    <string name="ongoing_channel_name">Похід на телефоні</string>
+    <string name="ongoing_channel_description">Показує похід, який записує телефон, поки ви поза застосунком.</string>
+    <string name="ongoing_recording_title">Запис на телефоні</string>
+    <string name="ongoing_paused_title">Призупинено на телефоні</string>
+    <string name="distance_meters">%1$s м</string>
+    <string name="distance_kilometers">%1$s км</string>
+    <string name="distance_feet">%1$s фт</string>
+    <string name="distance_miles">%1$s мі</string>
+    <string name="elapsed_minutes">%1$d хв</string>
+    <string name="elapsed_hours_minutes">%1$d год %2$02d хв</string>
+</resources>

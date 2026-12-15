@@ -64,7 +64,6 @@
     <string name="hikes_export_success_message">Файл GPX збережено.</string>
     <string name="hike_detail_not_found">Цього походу більше немає у вашій бібліотеці.</string>
     <string name="hike_detail_zoom_to_route">Показати весь маршрут</string>
-    <string name="hike_detail_export_gpx">Експорт GPX</string>
     <string name="hike_detail_offline_action_label">Офлайн</string>
     <string name="hike_detail_offline_saved">Збережено</string>
     <string name="hike_detail_offline_partly_saved">Збережено частково</string>
@@ -177,4 +176,76 @@
     <string name="walk_reason_ended">Зупинено</string>
     <string name="walk_error_location_denied">Дозвольте доступ до геопозиції, щоб іти стежкою.</string>
     <string name="walk_error_precise_location_required">Дозвольте доступ до точної геопозиції, щоб точно йти стежкою.</string>
+    <string name="hikes_open_gpx_failed_title">Не вдалося імпортувати файл GPX</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
+    <string name="hikes_track_choice_title">Імпорт треків</string>
+    <string name="hikes_track_choice_body">Кожен залишений трек стане окремим походом.</string>
+    <string name="hikes_track_choice_cancel">Скасувати</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Імпортувати %1$d похід</item>
+        <item quantity="few">Імпортувати %1$d походи</item>
+        <item quantity="many">Імпортувати %1$d походів</item>
+        <item quantity="other">Імпортувати %1$d походу</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s точка</item>
+        <item quantity="few">%1$s точки</item>
+        <item quantity="many">%1$s точок</item>
+        <item quantity="other">%1$s точки</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d шляхова точка не лежить на жодному з цих треків і не буде імпортована.</item>
+        <item quantity="few">%1$d шляхові точки не лежать на жодному з цих треків і не будуть імпортовані.</item>
+        <item quantity="many">%1$d шляхових точок не лежать на жодному з цих треків і не будуть імпортовані.</item>
+        <item quantity="other">%1$d шляхової точки не лежать на жодному з цих треків і не будуть імпортовані.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Ще %1$d місце лежить на цих треках, але не буде імпортоване: один файл може принести лише обмежену кількість.</item>
+        <item quantity="few">Ще %1$d місця лежать на цих треках, але не будуть імпортовані: один файл може принести лише обмежену кількість.</item>
+        <item quantity="many">Ще %1$d місць лежать на цих треках, але не будуть імпортовані: один файл може принести лише обмежену кількість.</item>
+        <item quantity="other">Ще %1$d місця лежать на цих треках, але не будуть імпортовані: один файл може принести лише обмежену кількість.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">Імпортовано %1$d похід.</item>
+        <item quantity="few">Імпортовано %1$d походи.</item>
+        <item quantity="many">Імпортовано %1$d походів.</item>
+        <item quantity="other">Імпортовано %1$d походу.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">Імпортовано %1$d з %2$d треку.</item>
+        <item quantity="few">Імпортовано %1$d з %2$d треків.</item>
+        <item quantity="many">Імпортовано %1$d з %2$d треків.</item>
+        <item quantity="other">Імпортовано %1$d з %2$d треку.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d шляхова точка не лежала на жодному треку й не була імпортована.</item>
+        <item quantity="few">%1$d шляхові точки не лежали на жодному треку й не були імпортовані.</item>
+        <item quantity="many">%1$d шляхових точок не лежали на жодному треку й не були імпортовані.</item>
+        <item quantity="other">%1$d шляхової точки не лежали на жодному треку й не були імпортовані.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">Ще %1$d місце не імпортовано: один файл може принести лише обмежену кількість.</item>
+        <item quantity="few">Ще %1$d місця не імпортовано: один файл може принести лише обмежену кількість.</item>
+        <item quantity="many">Ще %1$d місць не імпортовано: один файл може принести лише обмежену кількість.</item>
+        <item quantity="other">Ще %1$d місця не імпортовано: один файл може принести лише обмежену кількість.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Не вдалося підготувати похід до надсилання. Спробуйте ще раз.</string>
+    <string name="hike_detail_share">Поділитися</string>
+    <string name="hike_detail_share_preparing">Підготовка до надсилання</string>
+    <string name="hike_detail_share_gpx">Надіслати файл GPX</string>
+    <string name="hike_detail_save_gpx">Зберегти GPX у файли</string>
+    <string name="hike_detail_save_with_photos">Зберегти похід із фото у файли</string>
+    <string name="hike_detail_share_sheet_title">Поділитися походом</string>
+    <string name="hike_detail_offline_paused_conserving">Завантаження призупинено, доки не вимкнеться енергозбереження й пристрій не охолоне, потім воно продовжиться саме.</string>
+    <string name="hike_detail_community_photos_try_again">Повторити</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">Не вдалося зберегти %1$d фото в цьому поході.</item>
+        <item quantity="few">Не вдалося зберегти %1$d фото в цьому поході.</item>
+        <item quantity="many">Не вдалося зберегти %1$d фото в цьому поході.</item>
+        <item quantity="other">Не вдалося зберегти %1$d фото в цьому поході.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Пошук фото вздовж маршруту…</string>
+    <string name="hike_detail_commons_attribution">Фото з Вікісховища, кожне з власною ліцензією. Відкрийте знімок, щоб дізнатися автора.</string>
 </resources>

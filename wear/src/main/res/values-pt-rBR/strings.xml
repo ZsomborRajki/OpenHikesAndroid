@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+    <string name="tile_label">Trilha no celular</string>
+    <string name="tile_description">Mostra a trilha que o celular está gravando e a pausa ou retoma.</string>
+    <string name="tile_open">Abrir</string>
+    <string name="phone_recording_title">No celular</string>
+    <string name="phone_paused_title">Pausada no celular</string>
+    <string name="phone_checking">Verificando o celular…</string>
+    <string name="phone_out_of_reach_title">Celular fora de alcance</string>
+    <string name="phone_out_of_reach_body">Aproxime o celular para ver a trilha dele aqui.</string>
+    <string name="phone_not_recording_title">Nenhuma trilha no celular</string>
+    <string name="phone_not_recording_body">Comece a gravar no OpenHikes no celular e ela vai aparecer aqui.</string>
+    <string name="time_hiking">Tempo de caminhada</string>
+    <string name="trail_last_on">Por último em %1$s</string>
+    <string name="paused_by_hand_note">Pausada. O caminho que você percorrer agora não faz parte da trilha.</string>
+    <string name="auto_paused_note">Pausada automaticamente. A gravação continua quando você voltar a andar.</string>
+    <string name="action_pause">Pausar</string>
+    <string name="action_resume">Retomar</string>
+    <string name="action_pause_description">Pausar a gravação no celular</string>
+    <string name="action_resume_description">Retomar a gravação no celular</string>
+    <string name="action_stop_description">Parar a gravação no celular</string>
+    <string name="action_pausing">Pausando…</string>
+    <string name="action_resuming">Retomando…</string>
+    <string name="action_stopping">Parando…</string>
+    <string name="stop_confirm_title">Parar e salvar esta trilha?</string>
+    <string name="stop_confirm_body">O celular a salva com o nome sugerido.</string>
+    <string name="refusal_no_active_recording">Nada está sendo gravado no celular.</string>
+    <string name="refusal_busy_finishing">O celular ainda está salvando uma trilha. Tente de novo daqui a pouco.</string>
+    <string name="refusal_finish_on_phone">Termine esta trilha no celular.</string>
+    <string name="refusal_phone_unreachable">Não foi possível alcançar o celular. Tente de novo.</string>
+    <string name="refusal_recording_changed">Essa trilha terminou no celular.</string>
+    <string name="refusal_stale_button">Esse botão estava desatualizado. Confira a trilha e tente de novo.</string>
+    <string name="refusal_dismiss">Dispensar</string>
+    <string name="ongoing_channel_name">Trilha no celular</string>
+    <string name="ongoing_channel_description">Mostra a trilha que o celular está gravando enquanto você está fora do app.</string>
+    <string name="ongoing_recording_title">Gravando no celular</string>
+    <string name="ongoing_paused_title">Pausada no celular</string>
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="distance_feet">%1$s ft</string>
+    <string name="distance_miles">%1$s mi</string>
+    <string name="elapsed_minutes">%1$d min</string>
+    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+</resources>

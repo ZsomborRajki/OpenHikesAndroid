@@ -28,17 +28,14 @@
     <string name="walk_summary_show_on_map">Afișați pe hartă</string>
     <string name="walk_summary_share_description">Partajați imaginea drumeției</string>
     <string name="walk_summary_trail_changed">Acest traseu s-a modificat după drumeție, așa că porțiunile parcurse nu mai pot fi desenate pe el.</string>
-    <string name="walk_share_picker_title">Alegeți o poză</string>
     <string name="walk_share_close_description">Închideți</string>
     <string name="walk_share_choose_from_library">Alegeți din bibliotecă</string>
-    <string name="walk_share_hike_photos_heading">Pozele acestei drumeții</string>
     <string name="walk_share_photo_tile_description">Poza %1$d</string>
     <string name="walk_share_photo_load_failed">Nu s-a putut deschide această poză.</string>
     <string name="walk_share_export_failed">Fișa acestei drumeții nu a putut fi trimisă.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Drumeție</string>
     <string name="walk_share_editor_title">Partajați drumeția</string>
-    <string name="walk_share_editor_back_description">Alegeți altă poză</string>
     <string name="walk_share_send_label">Partajați</string>
     <string name="walk_share_send_description">Partajați imaginea drumeției</string>
     <string name="walk_share_chooser_title">Partajați imaginea drumeției</string>
@@ -81,4 +78,9 @@
     <string name="walk_share_region_bottom">Jos</string>
     <string name="walk_share_region_bottom_right">Dreapta jos</string>
     <string name="walk_share_spoken_placement">%1$s, la %2$d %%</string>
+    <string name="walk_share_map">Hartă</string>
+    <string name="walk_share_format_story">Story</string>
+    <string name="walk_share_format_portrait">Portret</string>
+    <string name="walk_share_format_square">Pătrat</string>
+    <string name="walk_share_line_color_black">Negru</string>
 </resources>

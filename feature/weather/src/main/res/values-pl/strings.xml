@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Przelotne opady śniegu</string>
     <string name="weather_cond_thunderstorm">Burza</string>
     <string name="weather_cond_thunderstorm_hail">Burza z gradem</string>
+    <string name="weather_refresh_button">Odśwież</string>
+    <string name="weather_refreshing_button">Odświeżanie…</string>
+    <string name="weather_refresh_failed_title">Nie udało się odświeżyć prognozy</string>
+    <string name="weather_refreshing_title">Odświeżanie prognozy…</string>
+    <string name="weather_stale_title">Prognoza może być nieaktualna</string>
+    <string name="weather_last_updated_ago">Ostatnia aktualizacja %1$s temu</string>
 </resources>

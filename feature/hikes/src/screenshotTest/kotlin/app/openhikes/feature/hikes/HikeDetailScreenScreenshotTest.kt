@@ -40,6 +40,28 @@ fun HikeDetailLargeFontPreview() {
     HikeDetailPreviewSurface(darkTheme = false)
 }
 
+// A compact phone in the languages whose action labels run longest: they wrap instead of being cut.
+@PreviewTest
+@Preview(name = "Hike Detail Compact French", showBackground = true, widthDp = 393, heightDp = 851, locale = "fr")
+@Composable
+fun HikeDetailCompactFrenchPreview() {
+    HikeDetailPreviewSurface(darkTheme = false)
+}
+
+@PreviewTest
+@Preview(name = "Hike Detail Compact Greek", showBackground = true, widthDp = 393, heightDp = 851, locale = "el")
+@Composable
+fun HikeDetailCompactGreekPreview() {
+    HikeDetailPreviewSurface(darkTheme = false)
+}
+
+@PreviewTest
+@Preview(name = "Hike Detail Compact Russian", showBackground = true, widthDp = 393, heightDp = 851, locale = "ru")
+@Composable
+fun HikeDetailCompactRussianPreview() {
+    HikeDetailPreviewSurface(darkTheme = false)
+}
+
 @Composable
 private fun HikeDetailPreviewSurface(darkTheme: Boolean) {
     val route = sampleDetailRoute()

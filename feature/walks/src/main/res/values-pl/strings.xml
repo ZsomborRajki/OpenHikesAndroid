@@ -30,17 +30,14 @@
     <string name="walk_summary_show_on_map">Pokaż na mapie</string>
     <string name="walk_summary_share_description">Udostępnij kartę wędrówki</string>
     <string name="walk_summary_trail_changed">Ten szlak zmienił się od czasu wędrówki, więc przebytych fragmentów nie da się już narysować wzdłuż niego.</string>
-    <string name="walk_share_picker_title">Wybierz zdjęcie</string>
     <string name="walk_share_close_description">Zamknij</string>
     <string name="walk_share_choose_from_library">Wybierz z biblioteki</string>
-    <string name="walk_share_hike_photos_heading">Zdjęcia z tej wędrówki</string>
     <string name="walk_share_photo_tile_description">Zdjęcie %1$d</string>
     <string name="walk_share_photo_load_failed">Nie udało się otworzyć tego zdjęcia.</string>
     <string name="walk_share_export_failed">Nie udało się udostępnić tej karty wędrówki.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Wędrówka</string>
     <string name="walk_share_editor_title">Udostępnij wędrówkę</string>
-    <string name="walk_share_editor_back_description">Wybierz inne zdjęcie</string>
     <string name="walk_share_send_label">Udostępnij</string>
     <string name="walk_share_send_description">Udostępnij kartę wędrówki</string>
     <string name="walk_share_chooser_title">Udostępnij kartę wędrówki</string>
@@ -83,4 +80,9 @@
     <string name="walk_share_region_bottom">Na dole</string>
     <string name="walk_share_region_bottom_right">Na dole, po prawej</string>
     <string name="walk_share_spoken_placement">%1$s, na %2$d%%</string>
+    <string name="walk_share_map">Mapa</string>
+    <string name="walk_share_format_story">Relacja</string>
+    <string name="walk_share_format_portrait">Pionowo</string>
+    <string name="walk_share_format_square">Kwadrat</string>
+    <string name="walk_share_line_color_black">Czarny</string>
 </resources>

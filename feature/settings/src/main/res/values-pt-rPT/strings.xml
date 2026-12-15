@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Mostra a distância, o tempo decorrido e o progresso no trilho numa notificação contínua durante a gravação ou o seguimento.</string>
     <string name="settings_keep_screen_awake_title">Manter o ecrã ligado</string>
     <string name="settings_keep_screen_awake_summary">Mantém o ecrã ligado enquanto uma caminhada está ativa em primeiro plano. Gasta mais bateria.</string>
-    <string name="settings_section_offline_photos">Mapas offline e fotografias</string>
     <string name="settings_offline_maps_title">Mapas offline</string>
     <string name="settings_offline_maps_empty">Sem transferências</string>
     <string name="settings_photos_storage_title">Fotografias</string>
-    <string name="settings_auto_save_tiles_title">Guardar blocos automaticamente</string>
-    <string name="settings_auto_save_tiles_summary">Guarda os mosaicos do mapa ao longo da caminhada selecionada enquanto navega. As transferências de países são independentes.</string>
     <string name="settings_save_photos_title">Guardar também em Fotografias</string>
     <string name="settings_save_photos_summary">As fotografias ficam sempre com cada caminhada. Ative para também exportar uma cópia para a galeria do dispositivo.</string>
     <string name="settings_section_about">Acerca de</string>
@@ -33,4 +30,82 @@
     <string name="settings_save_error_message">Não foi possível guardar a definição. Verifique o armazenamento disponível e volte a tentar.</string>
     <string name="settings_save_error_retry">Tentar novamente</string>
     <string name="settings_save_error_dismiss">Fechar</string>
+    <string name="settings_section_health">Saúde</string>
+    <string name="settings_health_connect_title">Guardar caminhadas no Health Connect</string>
+    <string name="settings_health_connect_summary">Guarda cada caminhada gravada como uma sessão de caminhada com o percurso, a distância, a subida e as pausas. Editar a caminhada atualiza a sessão, e eliminá-la remove-a.</string>
+    <string name="settings_health_connect_denied_summary">O Health Connect não permitiu que o OpenHikes guarde exercício. Ative esta opção para pedir novamente ou permita-o no Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Atualize o Health Connect para guardar caminhadas nele.</string>
+    <string name="settings_health_connect_unavailable_summary">O Health Connect não está disponível neste dispositivo.</string>
+    <string name="settings_section_photos">Fotos</string>
+    <string name="settings_section_storage">Armazenamento</string>
+    <string name="settings_storage_on_this_device">Neste dispositivo</string>
+    <string name="settings_storage_measuring_description">A medir</string>
+    <string name="settings_map_cache_title">Cache do mapa</string>
+    <string name="settings_clear_map_cache">Limpar cache do mapa</string>
+    <string name="settings_map_cache_footer">A cache do mapa guarda mapas e dados de trilhos vistos recentemente, que voltam a carregar quando está online. Limpá-la não afeta mapas offline, fotos nem as suas caminhadas.</string>
+    <string name="settings_commons_photos_title">Adicionar fotos do Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">Na primeira vez que abre uma caminhada sem fotos, o OpenHikes adiciona fotos com licença aberta tiradas ao longo do percurso.</string>
+    <string name="settings_section_backup">Cópia de segurança</string>
+    <string name="settings_backup_title">Fazer cópia da biblioteca</string>
+    <string name="settings_backup_summary">Guarda cada caminhada com os seus percursos, locais e fotos num único ficheiro à sua escolha.</string>
+    <string name="settings_backup_summary_empty">Ainda não há caminhadas para copiar.</string>
+    <string name="settings_restore_title">Restaurar biblioteca</string>
+    <string name="settings_restore_summary">Adiciona as caminhadas de uma cópia de segurança. As que já estão neste telemóvel ficam como estão.</string>
+    <string name="settings_backup_footer">Uma cópia de segurança é um ficheiro que guarda onde quiser. O OpenHikes não tem conta nem servidor. Os mapas offline e as caminhadas que está a gravar ficam neste telemóvel.</string>
+    <string name="settings_backup_running">A copiar a sua biblioteca…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">A copiar %1$d de %2$d caminhada…</item>
+        <item quantity="many">A copiar %1$d de %2$d de caminhadas…</item>
+        <item quantity="other">A copiar %1$d de %2$d caminhadas…</item>
+    </plurals>
+    <string name="settings_restore_running">A ler a cópia de segurança…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">A restaurar %1$d de %2$d caminhada…</item>
+        <item quantity="many">A restaurar %1$d de %2$d de caminhadas…</item>
+        <item quantity="other">A restaurar %1$d de %2$d caminhadas…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">%d caminhada copiada.</item>
+        <item quantity="many">%d de caminhadas copiadas.</item>
+        <item quantity="other">%d caminhadas copiadas.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Inclui %d foto.</item>
+        <item quantity="many">Inclui %d de fotos.</item>
+        <item quantity="other">Inclui %d fotos.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d foto era demasiado grande para incluir.</item>
+        <item quantity="many">%d de fotos eram demasiado grandes para incluir.</item>
+        <item quantity="other">%d fotos eram demasiado grandes para incluir.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d caminhada restaurada.</item>
+        <item quantity="many">%d de caminhadas restauradas.</item>
+        <item quantity="other">%d caminhadas restauradas.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Nenhuma caminhada nova para restaurar.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d já estava neste telemóvel.</item>
+        <item quantity="many">%d já estavam neste telemóvel.</item>
+        <item quantity="other">%d já estavam neste telemóvel.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d não pôde ser lida.</item>
+        <item quantity="many">%d não puderam ser lidas.</item>
+        <item quantity="other">%d não puderam ser lidas.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Não foi possível guardar a cópia de segurança. Verifique se o local escolhido tem espaço e tente novamente.</string>
+    <string name="settings_restore_error_not_backup">Este ficheiro não é uma cópia de segurança da biblioteca do OpenHikes.</string>
+    <string name="settings_restore_error_newer">Esta cópia vem de uma versão mais recente do OpenHikes. Atualize a app e tente novamente.</string>
+    <string name="settings_restore_error_too_large">Esta cópia é demasiado grande para restaurar. Liberte espaço e tente novamente.</string>
+    <string name="settings_restore_error_unreadable">Não foi possível ler esta cópia. Pode estar danificada ou incompleta.</string>
+    <string name="settings_restore_error_save">Não foi possível guardar todas as caminhadas restauradas. Verifique o armazenamento disponível e restaure novamente para adicionar as restantes.</string>
+    <string name="settings_backup_outcome_dismiss">Ignorar</string>
+    <string name="settings_save_error_single_message">Não foi possível guardar «%1$s». Verifique o armazenamento disponível e tente novamente.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Não foi possível guardar %1$d definição. Verifique o armazenamento disponível e tente novamente.</item>
+        <item quantity="many">Não foi possível guardar %1$d de definições. Verifique o armazenamento disponível e tente novamente.</item>
+        <item quantity="other">Não foi possível guardar %1$d definições. Verifique o armazenamento disponível e tente novamente.</item>
+    </plurals>
 </resources>

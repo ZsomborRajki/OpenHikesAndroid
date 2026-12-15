@@ -69,4 +69,10 @@
     <string name="route_edit_check_spoken_gps">Kaydedilen çizgiyi koru, %1$s</string>
     <string name="route_edit_check_spoken_straight">Boşluk boyunca düz, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Adsız parkur</string>
+    <string name="route_edit_unmapped_section">Haritalı patikaların dışında</string>
+    <string name="route_edit_unmapped_close_loop">Döngü düz bir çizgiyle kapatıldı. Uçları arasında haritalı patika bulunamadı.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">Taşıdığınız %1$d bölüm, haritalı patika bulunamadığı için düz çizildi.</item>
+        <item quantity="other">Taşıdığınız %1$d bölüm, haritalı patika bulunamadığı için düz çizildi.</item>
+    </plurals>
 </resources>

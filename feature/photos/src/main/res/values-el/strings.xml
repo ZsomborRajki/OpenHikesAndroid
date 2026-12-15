@@ -67,4 +67,5 @@
     <string name="photo_discovery_evidence_time_and_place">αντιστοίχιση με βάση την ώρα και το σημείο</string>
     <string name="photo_discovery_evidence_walk">τοποθετήθηκε με βάση το πόσο είχε προχωρήσει η πεζοπορία σας</string>
     <string name="photo_discovery_cell_description">Φωτογραφία, λήψη στις %1$s, %2$s</string>
+    <string name="photo_discovery_limited_results_body">Το OpenHikes βλέπει μόνο τις φωτογραφίες που του έχετε επιτρέψει. Επιτρέψτε περισσότερες για να βρείτε κι άλλες από αυτή την πεζοπορία.</string>
 </resources>

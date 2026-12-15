@@ -69,4 +69,10 @@
     <string name="route_edit_check_spoken_gps">Rögzített vonal megtartása, %1$s</string>
     <string name="route_edit_check_spoken_straight">Egyenesen át a hézagon, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Névtelen útvonal</string>
+    <string name="route_edit_unmapped_section">Nem térképezett ösvényen</string>
+    <string name="route_edit_unmapped_close_loop">A kör egyenes vonallal záródik. A két vége között nem található térképezett ösvény.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d áthúzott szakasz egyenesen jelenik meg, mert nem található térképezett ösvény.</item>
+        <item quantity="other">%1$d áthúzott szakasz egyenesen jelenik meg, mert nem található térképezett ösvény.</item>
+    </plurals>
 </resources>

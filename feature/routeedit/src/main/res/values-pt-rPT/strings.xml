@@ -69,4 +69,11 @@
     <string name="route_edit_check_spoken_gps">Manter a linha gravada, %1$s</string>
     <string name="route_edit_check_spoken_straight">A direito pela falha, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Trilho sem nome</string>
+    <string name="route_edit_unmapped_section">Fora de trilhos cartografados</string>
+    <string name="route_edit_unmapped_close_loop">O circuito é fechado com uma linha reta. Não foi encontrado nenhum trilho cartografado entre as extremidades.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d troço que puxou é desenhado a direito onde não foi encontrado trilho cartografado.</item>
+        <item quantity="many">%1$d de troços que puxou são desenhados a direito onde não foi encontrado trilho cartografado.</item>
+        <item quantity="other">%1$d troços que puxou são desenhados a direito onde não foi encontrado trilho cartografado.</item>
+    </plurals>
 </resources>

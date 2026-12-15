@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Adresă</string>
     <string name="trail_place_share_chooser">Trimiteți locul</string>
     <string name="trail_alternative_spoken">Rută alternativă, %1$s</string>
+    <string name="trail_return_to_start">Înapoi la start</string>
+    <string name="trail_return_to_start_action">Încheie traseul acolo unde începe</string>
+    <string name="trail_maker_coloring_save_error">Colorarea nu a putut fi salvată, așa că harta păstrează ultima ta alegere. Verifică spațiul disponibil și încearcă din nou.</string>
+    <string name="trail_close_failure_keep_title">Traseul nu a putut fi păstrat pentru mai târziu.</string>
+    <string name="trail_close_failure_keep_message">Desenul tău este încă aici. Verifică dacă dispozitivul are spațiu liber, apoi încearcă din nou.</string>
+    <string name="trail_close_failure_discard_title">Traseul nu a putut fi eliminat.</string>
+    <string name="trail_close_failure_discard_message">Este încă salvat pe acest dispozitiv și va reveni data viitoare când creezi un traseu. Încearcă din nou să-l elimini.</string>
+    <string name="trail_close_failure_saved_title">Traseul este salvat, dar desenul lui nu a putut fi șters.</string>
+    <string name="trail_close_failure_saved_message">Se află în Drumețiile mele. Încearcă din nou să ștergi desenul, altfel va reveni data viitoare când creezi un traseu.</string>
+    <string name="trail_place_close_loop">Închide bucla</string>
 </resources>

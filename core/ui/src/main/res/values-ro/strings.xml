@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Țineți apăsat pe hartă pentru a plasa un reper, apoi apăsați „Adăugați o oprire”. Țineți apăsat reperul unei opriri, apoi trageți-l.</string>
     <string name="first_run_tip_maker_route_choice_title">Alegeți altă cale</string>
     <string name="first_run_tip_maker_route_choice_message">Apăsați bula cu timpul unei alternative pentru a folosi ruta respectivă.</string>
+    <string name="activity_walk_start_refused_title">Drumeția nu a putut porni</string>
+    <string name="activity_walk_start_refused_body">Drumeția nu a început. Încearcă din nou peste câteva momente.</string>
 </resources>

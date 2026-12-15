@@ -54,4 +54,5 @@
     <string name="recording_on_mapped_trail">Σε χαρτογραφημένο μονοπάτι</string>
     <string name="recording_followed_trail">Ακολουθήθηκε: %1$s</string>
     <string name="recording_current_trail_spoken_named">Στο μονοπάτι «%1$s»</string>
+    <string name="recording_failure_discard">Δεν ολοκληρώθηκε η απόρριψη της καταγραφής. Δοκιμάστε ξανά για να την αφαιρέσετε από τη συσκευή.</string>
 </resources>

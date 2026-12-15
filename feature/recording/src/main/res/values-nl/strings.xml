@@ -54,4 +54,5 @@
     <string name="recording_on_mapped_trail">Op een in kaart gebracht pad</string>
     <string name="recording_followed_trail">Gevolgd: %1$s</string>
     <string name="recording_current_trail_spoken_named">Op %1$s</string>
+    <string name="recording_failure_discard">Kan deze opname niet volledig weggooien. Probeer het opnieuw om haar van dit apparaat te verwijderen.</string>
 </resources>

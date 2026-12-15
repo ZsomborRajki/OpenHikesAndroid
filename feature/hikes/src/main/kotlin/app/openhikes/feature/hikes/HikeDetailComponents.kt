@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -40,6 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -51,6 +53,7 @@ import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
@@ -235,7 +238,8 @@ internal fun HikeDetailActionsRow(
                     modifier = Modifier.size(ButtonDefaults.IconSize)
                 )
                 Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-                Text(text = stringResource(R.string.hike_detail_zoom_to_route), maxLines = 1)
+                // A translation too long for half the row wraps rather than being cut off.
+                Text(text = stringResource(R.string.hike_detail_zoom_to_route), textAlign = TextAlign.Center)
             }
             HikeShareMenuButton(
                 hasPhotos = hasPhotos,
@@ -305,7 +309,7 @@ private fun HeadlineStatItem(label: String, value: String, modifier: Modifier = 
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = label.uppercase(),
+            text = label.uppercaseForLabel(LocalConfiguration.current.locales[0]),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

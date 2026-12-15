@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Muestra la distancia, el tiempo y el progreso en el sendero en una notificación continua mientras grabas o sigues un sendero.</string>
     <string name="settings_keep_screen_awake_title">Mantener la pantalla encendida</string>
     <string name="settings_keep_screen_awake_summary">Mantiene la pantalla encendida mientras una excursión está activa en primer plano. Gasta más batería.</string>
-    <string name="settings_section_offline_photos">Mapas sin conexión y fotos</string>
     <string name="settings_offline_maps_title">Mapas sin conexión</string>
     <string name="settings_offline_maps_empty">Sin descargas</string>
     <string name="settings_photos_storage_title">Fotos</string>
-    <string name="settings_auto_save_tiles_title">Guardado automático de teselas</string>
-    <string name="settings_auto_save_tiles_summary">Guarda las teselas del mapa alrededor de la excursión seleccionada mientras navegas. Las descargas de países son independientes.</string>
     <string name="settings_save_photos_title">Guardar también en Fotos</string>
     <string name="settings_save_photos_summary">Las fotos se quedan siempre con cada excursión. Activa esta opción para exportar también una copia a la galería del dispositivo.</string>
     <string name="settings_section_about">Información</string>
@@ -33,4 +30,82 @@
     <string name="settings_save_error_message">No se ha podido guardar el ajuste. Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="settings_save_error_retry">Reintentar</string>
     <string name="settings_save_error_dismiss">Cerrar</string>
+    <string name="settings_section_health">Salud</string>
+    <string name="settings_health_connect_title">Guardar excursiones en Health Connect</string>
+    <string name="settings_health_connect_summary">Guarda cada excursión que grabes como una sesión de senderismo con su ruta, distancia, desnivel y pausas. Editar la excursión actualiza la sesión, y eliminarla la quita.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect no ha permitido a OpenHikes guardar ejercicio. Activa esta opción para volver a pedirlo o permítelo en Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Actualiza Health Connect para guardar excursiones allí.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect no está disponible en este dispositivo.</string>
+    <string name="settings_section_photos">Fotos</string>
+    <string name="settings_section_storage">Almacenamiento</string>
+    <string name="settings_storage_on_this_device">En este dispositivo</string>
+    <string name="settings_storage_measuring_description">Midiendo</string>
+    <string name="settings_map_cache_title">Caché del mapa</string>
+    <string name="settings_clear_map_cache">Borrar caché del mapa</string>
+    <string name="settings_map_cache_footer">La caché del mapa guarda mapas y datos de senderos que has visto hace poco, que se vuelven a cargar cuando tienes conexión. Borrarla no afecta a los mapas sin conexión, las fotos ni tus excursiones.</string>
+    <string name="settings_commons_photos_title">Añadir fotos de Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">La primera vez que abres una excursión sin fotos, OpenHikes añade fotos con licencia libre tomadas a lo largo de su ruta.</string>
+    <string name="settings_section_backup">Copia de seguridad</string>
+    <string name="settings_backup_title">Hacer copia de la biblioteca</string>
+    <string name="settings_backup_summary">Guarda cada excursión con sus recorridos, lugares y fotos en un único archivo que elijas.</string>
+    <string name="settings_backup_summary_empty">Aún no hay excursiones que copiar.</string>
+    <string name="settings_restore_title">Restaurar biblioteca</string>
+    <string name="settings_restore_summary">Añade las excursiones de una copia de seguridad. Las excursiones que ya están en este teléfono se quedan como están.</string>
+    <string name="settings_backup_footer">Una copia de seguridad es un archivo que guardas donde quieras. OpenHikes no tiene cuenta ni servidor. Los mapas sin conexión y las excursiones que estás grabando se quedan en este teléfono.</string>
+    <string name="settings_backup_running">Haciendo copia de tu biblioteca…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Copiando %1$d de %2$d excursión…</item>
+        <item quantity="many">Copiando %1$d de %2$d de excursiones…</item>
+        <item quantity="other">Copiando %1$d de %2$d excursiones…</item>
+    </plurals>
+    <string name="settings_restore_running">Leyendo la copia de seguridad…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Restaurando %1$d de %2$d excursión…</item>
+        <item quantity="many">Restaurando %1$d de %2$d de excursiones…</item>
+        <item quantity="other">Restaurando %1$d de %2$d excursiones…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Se ha copiado %d excursión.</item>
+        <item quantity="many">Se han copiado %d de excursiones.</item>
+        <item quantity="other">Se han copiado %d excursiones.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Incluye %d foto.</item>
+        <item quantity="many">Incluye %d de fotos.</item>
+        <item quantity="other">Incluye %d fotos.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d foto era demasiado grande para incluirla.</item>
+        <item quantity="many">%d de fotos eran demasiado grandes para incluirlas.</item>
+        <item quantity="other">%d fotos eran demasiado grandes para incluirlas.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Se ha restaurado %d excursión.</item>
+        <item quantity="many">Se han restaurado %d de excursiones.</item>
+        <item quantity="other">Se han restaurado %d excursiones.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">No hay excursiones nuevas que restaurar.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d ya estaba en este teléfono.</item>
+        <item quantity="many">%d ya estaban en este teléfono.</item>
+        <item quantity="other">%d ya estaban en este teléfono.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d no se pudo leer.</item>
+        <item quantity="many">%d no se pudieron leer.</item>
+        <item quantity="other">%d no se pudieron leer.</item>
+    </plurals>
+    <string name="settings_backup_error_write">No se pudo guardar la copia de seguridad. Asegúrate de que el lugar elegido tenga espacio y vuelve a intentarlo.</string>
+    <string name="settings_restore_error_not_backup">Este archivo no es una copia de seguridad de la biblioteca de OpenHikes.</string>
+    <string name="settings_restore_error_newer">Esta copia de seguridad es de una versión más reciente de OpenHikes. Actualiza la app y vuelve a intentarlo.</string>
+    <string name="settings_restore_error_too_large">Esta copia de seguridad es demasiado grande para restaurarla. Libera espacio y vuelve a intentarlo.</string>
+    <string name="settings_restore_error_unreadable">No se pudo leer esta copia de seguridad. Puede que esté dañada o incompleta.</string>
+    <string name="settings_restore_error_save">No se pudieron guardar todas las excursiones restauradas. Comprueba el almacenamiento disponible y vuelve a restaurar para añadir el resto.</string>
+    <string name="settings_backup_outcome_dismiss">Cerrar</string>
+    <string name="settings_save_error_single_message">No se pudo guardar «%1$s». Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">No se pudo guardar %1$d ajuste. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
+        <item quantity="many">No se pudieron guardar %1$d de ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
+        <item quantity="other">No se pudieron guardar %1$d ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
+    </plurals>
 </resources>

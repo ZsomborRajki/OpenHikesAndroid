@@ -67,4 +67,5 @@
     <string name="photo_discovery_evidence_time_and_place">nach Zeit und Ort zugeordnet</string>
     <string name="photo_discovery_evidence_walk">eingeordnet nach deinem Fortschritt auf der Wanderung</string>
     <string name="photo_discovery_cell_description">Foto, aufgenommen um %1$s, %2$s</string>
+    <string name="photo_discovery_limited_results_body">OpenHikes sieht nur die Fotos, die du freigegeben hast. Gib weitere frei, um andere von dieser Wanderung zu finden.</string>
 </resources>

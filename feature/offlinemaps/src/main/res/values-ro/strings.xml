@@ -58,4 +58,10 @@
         <item quantity="few">%1$d regiuni</item>
         <item quantity="other">%1$d de regiuni</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Țările nu au putut fi reîmprospătate</string>
+    <string name="offline_maps_refresh_error_body">Este posibil să lipsească țări noi și actualizări. Verifică conexiunea și încearcă din nou.</string>
+    <string name="offline_maps_refresh_retry_description">Încearcă din nou reîmprospătarea țărilor</string>
+    <string name="offline_maps_refreshing">Se reîmprospătează…</string>
+    <string name="offline_maps_refreshing_description">Se reîmprospătează țările</string>
+    <string name="offline_maps_status_paused_conserving">Întrerupt până se dezactivează Economisirea bateriei și dispozitivul se răcește</string>
 </resources>

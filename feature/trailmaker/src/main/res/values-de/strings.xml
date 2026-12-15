@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Adresse</string>
     <string name="trail_place_share_chooser">Ort teilen</string>
     <string name="trail_alternative_spoken">Alternative Route, %1$s</string>
+    <string name="trail_return_to_start">Zurück zum Start</string>
+    <string name="trail_return_to_start_action">Die Route dort beenden, wo sie beginnt</string>
+    <string name="trail_maker_coloring_save_error">Diese Färbung konnte nicht gespeichert werden, daher behält die Karte deine letzte Wahl. Prüfe den freien Speicher und versuche es erneut.</string>
+    <string name="trail_close_failure_keep_title">Diese Route konnte nicht für später behalten werden.</string>
+    <string name="trail_close_failure_keep_message">Deine Zeichnung ist noch da. Prüfe, ob auf dem Gerät Speicher frei ist, und versuche es erneut.</string>
+    <string name="trail_close_failure_discard_title">Diese Route konnte nicht verworfen werden.</string>
+    <string name="trail_close_failure_discard_message">Sie ist noch auf diesem Gerät gespeichert und kommt zurück, wenn du das nächste Mal eine Route erstellst. Versuche erneut, sie zu verwerfen.</string>
+    <string name="trail_close_failure_saved_title">Deine Route ist gesichert, aber ihre Zeichnung konnte nicht gelöscht werden.</string>
+    <string name="trail_close_failure_saved_message">Sie ist in Meine Wanderungen. Versuche erneut, die Zeichnung zu löschen, sonst kommt sie zurück, wenn du das nächste Mal eine Route erstellst.</string>
+    <string name="trail_place_close_loop">Runde schließen</string>
 </resources>

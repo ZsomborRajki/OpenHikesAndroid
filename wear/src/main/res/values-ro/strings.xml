@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+    <string name="tile_label">Drumeție pe telefon</string>
+    <string name="tile_description">Arată drumeția înregistrată de telefon și o întrerupe sau o reia.</string>
+    <string name="tile_open">Deschide</string>
+    <string name="phone_recording_title">Pe telefon</string>
+    <string name="phone_paused_title">Întrerupt pe telefon</string>
+    <string name="phone_checking">Se verifică telefonul…</string>
+    <string name="phone_out_of_reach_title">Telefon în afara razei</string>
+    <string name="phone_out_of_reach_body">Apropie telefonul ca să vezi aici drumeția lui.</string>
+    <string name="phone_not_recording_title">Nicio drumeție pe telefon</string>
+    <string name="phone_not_recording_body">Pornește înregistrarea în OpenHikes pe telefon și va apărea aici.</string>
+    <string name="time_hiking">Timp de mers</string>
+    <string name="trail_last_on">Ultima dată pe %1$s</string>
+    <string name="paused_by_hand_note">Întrerupt. Distanța parcursă acum nu face parte din drumeție.</string>
+    <string name="auto_paused_note">Întrerupt automat. Înregistrarea se reia când pornești din nou.</string>
+    <string name="action_pause">Pauză</string>
+    <string name="action_resume">Reia</string>
+    <string name="action_pause_description">Întrerupe înregistrarea pe telefon</string>
+    <string name="action_resume_description">Reia înregistrarea pe telefon</string>
+    <string name="action_stop_description">Oprește înregistrarea pe telefon</string>
+    <string name="action_pausing">Se întrerupe…</string>
+    <string name="action_resuming">Se reia…</string>
+    <string name="action_stopping">Se oprește…</string>
+    <string name="stop_confirm_title">Oprești și salvezi drumeția?</string>
+    <string name="stop_confirm_body">Telefonul o salvează cu numele sugerat.</string>
+    <string name="refusal_no_active_recording">Nu se înregistrează nimic pe telefon.</string>
+    <string name="refusal_busy_finishing">Telefonul încă salvează o drumeție. Încearcă din nou peste câteva momente.</string>
+    <string name="refusal_finish_on_phone">Încheie drumeția pe telefon.</string>
+    <string name="refusal_phone_unreachable">Telefonul nu a putut fi contactat. Încearcă din nou.</string>
+    <string name="refusal_recording_changed">Acea drumeție s-a încheiat pe telefon.</string>
+    <string name="refusal_stale_button">Butonul era depășit. Verifică drumeția și încearcă din nou.</string>
+    <string name="refusal_dismiss">Închide</string>
+    <string name="ongoing_channel_name">Drumeție pe telefon</string>
+    <string name="ongoing_channel_description">Arată drumeția înregistrată de telefon cât timp nu ești în aplicație.</string>
+    <string name="ongoing_recording_title">Înregistrare pe telefon</string>
+    <string name="ongoing_paused_title">Întrerupt pe telefon</string>
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="distance_feet">%1$s ft</string>
+    <string name="distance_miles">%1$s mi</string>
+    <string name="elapsed_minutes">%1$d min</string>
+    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+</resources>

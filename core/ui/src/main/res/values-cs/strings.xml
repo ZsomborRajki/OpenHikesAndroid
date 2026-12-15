@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Podržením mapy vložte špendlík a pak klepněte na Přidat zastávku. Podržte špendlík zastávky a přetáhněte ho.</string>
     <string name="first_run_tip_maker_route_choice_title">Jít jinudy</string>
     <string name="first_run_tip_maker_route_choice_message">Klepnutím na bublinu s časem u alternativy použijete tuto trasu.</string>
+    <string name="activity_walk_start_refused_title">Pochůzku nelze spustit</string>
+    <string name="activity_walk_start_refused_body">Vaše túra nezačala. Zkuste ji za chvíli spustit znovu.</string>
 </resources>

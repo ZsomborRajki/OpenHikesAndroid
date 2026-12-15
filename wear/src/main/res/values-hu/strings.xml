@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+    <string name="tile_label">Túra a telefonodon</string>
+    <string name="tile_description">Megmutatja a telefon által rögzített túrát, és szünetelteti vagy folytatja.</string>
+    <string name="tile_open">Megnyitás</string>
+    <string name="phone_recording_title">A telefonodon</string>
+    <string name="phone_paused_title">Szüneteltetve a telefonon</string>
+    <string name="phone_checking">A telefon ellenőrzése…</string>
+    <string name="phone_out_of_reach_title">A telefon hatótávon kívül</string>
+    <string name="phone_out_of_reach_body">Hozd közelebb a telefont, hogy itt lásd a túráját.</string>
+    <string name="phone_not_recording_title">Nincs túra a telefonodon</string>
+    <string name="phone_not_recording_body">Indítsd el a rögzítést az OpenHikesban a telefonodon, és itt megjelenik.</string>
+    <string name="time_hiking">Túraidő</string>
+    <string name="trail_last_on">Legutóbb: %1$s</string>
+    <string name="paused_by_hand_note">Szüneteltetve. A most megtett út nem része a túrának.</string>
+    <string name="auto_paused_note">Automatikus szünet. A rögzítés folytatódik, amikor továbbindulsz.</string>
+    <string name="action_pause">Szünet</string>
+    <string name="action_resume">Folytatás</string>
+    <string name="action_pause_description">Rögzítés szüneteltetése a telefonon</string>
+    <string name="action_resume_description">Rögzítés folytatása a telefonon</string>
+    <string name="action_stop_description">Rögzítés leállítása a telefonon</string>
+    <string name="action_pausing">Szüneteltetés…</string>
+    <string name="action_resuming">Folytatás…</string>
+    <string name="action_stopping">Leállítás…</string>
+    <string name="stop_confirm_title">Leállítod és mented a túrát?</string>
+    <string name="stop_confirm_body">A telefon a javasolt néven menti.</string>
+    <string name="refusal_no_active_recording">Semmi sem rögzül a telefonodon.</string>
+    <string name="refusal_busy_finishing">A telefon még ment egy túrát. Próbáld újra egy pillanat múlva.</string>
+    <string name="refusal_finish_on_phone">Ezt a túrát a telefonon fejezd be.</string>
+    <string name="refusal_phone_unreachable">Nem érhető el a telefon. Próbáld újra.</string>
+    <string name="refusal_recording_changed">Az a túra véget ért a telefonon.</string>
+    <string name="refusal_stale_button">Az a gomb elavult volt. Ellenőrizd a túrát, és próbáld újra.</string>
+    <string name="refusal_dismiss">Bezárás</string>
+    <string name="ongoing_channel_name">Túra a telefonodon</string>
+    <string name="ongoing_channel_description">Megmutatja a telefon által rögzített túrát, amíg nem vagy az alkalmazásban.</string>
+    <string name="ongoing_recording_title">Rögzítés a telefonon</string>
+    <string name="ongoing_paused_title">Szüneteltetve a telefonon</string>
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="distance_feet">%1$s ft</string>
+    <string name="distance_miles">%1$s mi</string>
+    <string name="elapsed_minutes">%1$d perc</string>
+    <string name="elapsed_hours_minutes">%1$d ó %2$02d perc</string>
+</resources>

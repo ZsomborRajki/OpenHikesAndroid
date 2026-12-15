@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_alert_channel_name">Időjárási figyelmeztetések</string>
+    <string name="weather_alert_channel_description">Viharriasztások rögzítés vagy útvonalkövetés közben</string>
+    <string name="weather_alert_title">Viharriasztás</string>
+    <string name="weather_alert_title_at_place">Viharriasztás — %1$s</string>
+</resources>

@@ -69,4 +69,12 @@
     <string name="route_edit_check_spoken_gps">Ponechat zaznamenanou čáru, %1$s</string>
     <string name="route_edit_check_spoken_straight">Přímo přes mezeru, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Trasa bez názvu</string>
+    <string name="route_edit_unmapped_section">Mimo zmapované stezky</string>
+    <string name="route_edit_unmapped_close_loop">Okruh je uzavřen rovnou čarou. Mezi jeho konci nebyla nalezena žádná zmapovaná stezka.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d přetažený úsek je nakreslen rovně, protože nebyla nalezena zmapovaná stezka.</item>
+        <item quantity="few">%1$d přetažené úseky jsou nakresleny rovně, protože nebyla nalezena zmapovaná stezka.</item>
+        <item quantity="many">%1$d přetaženého úseku je nakresleno rovně, protože nebyla nalezena zmapovaná stezka.</item>
+        <item quantity="other">%1$d přetažených úseků je nakresleno rovně, protože nebyla nalezena zmapovaná stezka.</item>
+    </plurals>
 </resources>

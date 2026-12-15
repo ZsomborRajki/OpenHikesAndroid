@@ -59,4 +59,10 @@
         <item quantity="many">%1$d регіонів</item>
         <item quantity="other">%1$d регіону</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Не вдалося оновити країни</string>
+    <string name="offline_maps_refresh_error_body">Нові країни й оновлення можуть бути відсутні. Перевірте з’єднання та спробуйте ще раз.</string>
+    <string name="offline_maps_refresh_retry_description">Повторити оновлення країн</string>
+    <string name="offline_maps_refreshing">Оновлення…</string>
+    <string name="offline_maps_refreshing_description">Оновлення країн</string>
+    <string name="offline_maps_status_paused_conserving">Призупинено, доки не вимкнеться енергозбереження й пристрій не охолоне</string>
 </resources>

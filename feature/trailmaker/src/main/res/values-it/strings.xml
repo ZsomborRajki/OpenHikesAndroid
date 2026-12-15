@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Indirizzo</string>
     <string name="trail_place_share_chooser">Condividi il luogo</string>
     <string name="trail_alternative_spoken">Percorso alternativo, %1$s</string>
+    <string name="trail_return_to_start">Ritorno alla partenza</string>
+    <string name="trail_return_to_start_action">Termina il percorso dove inizia</string>
+    <string name="trail_maker_coloring_save_error">Impossibile salvare questa colorazione, quindi la mappa mantiene l’ultima scelta. Controlla lo spazio disponibile e riprova.</string>
+    <string name="trail_close_failure_keep_title">Impossibile conservare questo sentiero per dopo.</string>
+    <string name="trail_close_failure_keep_message">Il disegno è ancora qui. Verifica che il dispositivo abbia spazio disponibile, poi riprova.</string>
+    <string name="trail_close_failure_discard_title">Impossibile eliminare questo sentiero.</string>
+    <string name="trail_close_failure_discard_message">È ancora salvato su questo dispositivo e tornerà la prossima volta che crei un sentiero. Riprova a eliminarlo.</string>
+    <string name="trail_close_failure_saved_title">Il sentiero è salvato, ma non è stato possibile cancellarne il disegno.</string>
+    <string name="trail_close_failure_saved_message">Si trova in Le mie escursioni. Riprova a cancellare il disegno, altrimenti tornerà la prossima volta che crei un sentiero.</string>
+    <string name="trail_place_close_loop">Chiudi l’anello</string>
 </resources>

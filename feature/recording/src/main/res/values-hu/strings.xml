@@ -54,4 +54,5 @@
     <string name="recording_on_mapped_trail">Feltérképezett útvonalon</string>
     <string name="recording_followed_trail">Követve: %1$s</string>
     <string name="recording_current_trail_spoken_named">Útvonal: %1$s</string>
+    <string name="recording_failure_discard">Nem sikerült elvetni a rögzítést. Próbáld újra, hogy eltávolítsd az eszközről.</string>
 </resources>

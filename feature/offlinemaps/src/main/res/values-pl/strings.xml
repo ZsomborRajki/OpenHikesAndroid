@@ -59,4 +59,10 @@
         <item quantity="many">%1$d regionów</item>
         <item quantity="other">%1$d regionu</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Nie udało się odświeżyć krajów</string>
+    <string name="offline_maps_refresh_error_body">Może brakować nowych krajów i aktualizacji. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="offline_maps_refresh_retry_description">Spróbuj ponownie odświeżyć kraje</string>
+    <string name="offline_maps_refreshing">Odświeżanie…</string>
+    <string name="offline_maps_refreshing_description">Odświeżanie krajów</string>
+    <string name="offline_maps_status_paused_conserving">Wstrzymano do wyłączenia oszczędzania baterii i ochłodzenia urządzenia</string>
 </resources>

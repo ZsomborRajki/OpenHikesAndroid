@@ -57,4 +57,10 @@
         <item quantity="one">%1$d περιοχή</item>
         <item quantity="other">%1$d περιοχές</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Δεν ήταν δυνατή η ανανέωση των χωρών</string>
+    <string name="offline_maps_refresh_error_body">Μπορεί να λείπουν νέες χώρες και ενημερώσεις. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
+    <string name="offline_maps_refresh_retry_description">Νέα προσπάθεια ανανέωσης χωρών</string>
+    <string name="offline_maps_refreshing">Ανανέωση…</string>
+    <string name="offline_maps_refreshing_description">Ανανέωση χωρών</string>
+    <string name="offline_maps_status_paused_conserving">Σε παύση μέχρι να απενεργοποιηθεί η Εξοικονόμηση μπαταρίας και να κρυώσει η συσκευή</string>
 </resources>

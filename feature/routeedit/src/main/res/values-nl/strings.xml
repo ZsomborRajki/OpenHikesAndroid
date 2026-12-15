@@ -69,4 +69,10 @@
     <string name="route_edit_check_spoken_gps">Opgenomen lijn behouden, %1$s</string>
     <string name="route_edit_check_spoken_straight">Recht over het gat, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Naamloos pad</string>
+    <string name="route_edit_unmapped_section">Niet op gekarteerde paden</string>
+    <string name="route_edit_unmapped_close_loop">De lus wordt gesloten met een rechte lijn. Tussen de uiteinden is geen gekarteerd pad gevonden.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d verplaatst stuk is recht getekend waar geen gekarteerd pad is gevonden.</item>
+        <item quantity="other">%1$d verplaatste stukken zijn recht getekend waar geen gekarteerd pad is gevonden.</item>
+    </plurals>
 </resources>

@@ -30,17 +30,14 @@
     <string name="walk_summary_show_on_map">Zobrazit na mapě</string>
     <string name="walk_summary_share_description">Sdílet kartu túry</string>
     <string name="walk_summary_trail_changed">Tato trasa se od túry změnila, takže úseky, které túra pokryla, už po ní nelze nakreslit.</string>
-    <string name="walk_share_picker_title">Vyberte fotku</string>
     <string name="walk_share_close_description">Zavřít</string>
     <string name="walk_share_choose_from_library">Vybrat z knihovny</string>
-    <string name="walk_share_hike_photos_heading">Fotky této túry</string>
     <string name="walk_share_photo_tile_description">Fotka %1$d</string>
     <string name="walk_share_photo_load_failed">Tuto fotku se nepodařilo otevřít.</string>
     <string name="walk_share_export_failed">Tuto kartu túry se nepodařilo sdílet.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Túra</string>
     <string name="walk_share_editor_title">Sdílet túru</string>
-    <string name="walk_share_editor_back_description">Vybrat jinou fotku</string>
     <string name="walk_share_send_label">Sdílet</string>
     <string name="walk_share_send_description">Sdílet kartu túry</string>
     <string name="walk_share_chooser_title">Sdílet kartu túry</string>
@@ -83,4 +80,9 @@
     <string name="walk_share_region_bottom">Dole</string>
     <string name="walk_share_region_bottom_right">Vpravo dole</string>
     <string name="walk_share_spoken_placement">%1$s, na %2$d %%</string>
+    <string name="walk_share_map">Mapa</string>
+    <string name="walk_share_format_story">Příběh</string>
+    <string name="walk_share_format_portrait">Na výšku</string>
+    <string name="walk_share_format_square">Čtverec</string>
+    <string name="walk_share_line_color_black">Černá</string>
 </resources>

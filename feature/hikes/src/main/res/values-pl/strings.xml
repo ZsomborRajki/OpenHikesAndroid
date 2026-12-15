@@ -64,7 +64,6 @@
     <string name="hikes_export_success_message">Zapisano plik GPX.</string>
     <string name="hike_detail_not_found">Tej wędrówki nie ma już w Twojej bibliotece.</string>
     <string name="hike_detail_zoom_to_route">Przybliż do trasy</string>
-    <string name="hike_detail_export_gpx">Eksportuj GPX</string>
     <string name="hike_detail_offline_action_label">Offline</string>
     <string name="hike_detail_offline_saved">Zapisano</string>
     <string name="hike_detail_offline_partly_saved">Zapisano częściowo</string>
@@ -177,4 +176,76 @@
     <string name="walk_reason_ended">Zakończono</string>
     <string name="walk_error_location_denied">Zezwól na dostęp do położenia, aby iść szlakiem.</string>
     <string name="walk_error_precise_location_required">Zezwól na dostęp do dokładnego położenia, aby dokładnie iść szlakiem.</string>
+    <string name="hikes_open_gpx_failed_title">Nie udało się zaimportować pliku GPX</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
+    <string name="hikes_track_choice_title">Importuj ślady</string>
+    <string name="hikes_track_choice_body">Każdy zachowany ślad stanie się osobną wędrówką.</string>
+    <string name="hikes_track_choice_cancel">Anuluj</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Importuj %1$d wędrówkę</item>
+        <item quantity="few">Importuj %1$d wędrówki</item>
+        <item quantity="many">Importuj %1$d wędrówek</item>
+        <item quantity="other">Importuj %1$d wędrówki</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s punkt</item>
+        <item quantity="few">%1$s punkty</item>
+        <item quantity="many">%1$s punktów</item>
+        <item quantity="other">%1$s punktu</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d punkt trasy nie leży na żadnym z tych śladów i nie zostanie zaimportowany.</item>
+        <item quantity="few">%1$d punkty trasy nie leżą na żadnym z tych śladów i nie zostaną zaimportowane.</item>
+        <item quantity="many">%1$d punktów trasy nie leży na żadnym z tych śladów i nie zostanie zaimportowanych.</item>
+        <item quantity="other">%1$d punktu trasy nie leży na żadnym z tych śladów i nie zostanie zaimportowane.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Na tych śladach leży jeszcze %1$d miejsce, ale nie zostanie zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="few">Na tych śladach leżą jeszcze %1$d miejsca, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="many">Na tych śladach leży jeszcze %1$d miejsc, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="other">Na tych śladach leży jeszcze %1$d miejsca, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">Zaimportowano %1$d wędrówkę.</item>
+        <item quantity="few">Zaimportowano %1$d wędrówki.</item>
+        <item quantity="many">Zaimportowano %1$d wędrówek.</item>
+        <item quantity="other">Zaimportowano %1$d wędrówki.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">Zaimportowano %1$d z %2$d śladu.</item>
+        <item quantity="few">Zaimportowano %1$d z %2$d śladów.</item>
+        <item quantity="many">Zaimportowano %1$d z %2$d śladów.</item>
+        <item quantity="other">Zaimportowano %1$d z %2$d śladu.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d punkt trasy nie leżał na żadnym śladzie i nie został zaimportowany.</item>
+        <item quantity="few">%1$d punkty trasy nie leżały na żadnym śladzie i nie zostały zaimportowane.</item>
+        <item quantity="many">%1$d punktów trasy nie leżało na żadnym śladzie i nie zostało zaimportowanych.</item>
+        <item quantity="other">%1$d punktu trasy nie leżało na żadnym śladzie i nie zostało zaimportowane.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">%1$d kolejne miejsce nie zostało zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="few">%1$d kolejne miejsca nie zostały zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="many">%1$d kolejnych miejsc nie zostało zaimportowanych, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="other">%1$d kolejnego miejsca nie zaimportowano, bo jeden plik może przenieść ograniczoną liczbę.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Nie udało się przygotować wędrówki do udostępnienia. Spróbuj ponownie.</string>
+    <string name="hike_detail_share">Udostępnij</string>
+    <string name="hike_detail_share_preparing">Przygotowywanie do udostępnienia</string>
+    <string name="hike_detail_share_gpx">Udostępnij plik GPX</string>
+    <string name="hike_detail_save_gpx">Zapisz GPX w plikach</string>
+    <string name="hike_detail_save_with_photos">Zapisz wędrówkę ze zdjęciami w plikach</string>
+    <string name="hike_detail_share_sheet_title">Udostępnij wędrówkę</string>
+    <string name="hike_detail_offline_paused_conserving">Pobieranie jest wstrzymane do wyłączenia oszczędzania baterii i ochłodzenia urządzenia, potem wznowi się samo.</string>
+    <string name="hike_detail_community_photos_try_again">Spróbuj ponownie</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">Nie udało się zapisać %1$d zdjęcia w tej wędrówce.</item>
+        <item quantity="few">Nie udało się zapisać %1$d zdjęć w tej wędrówce.</item>
+        <item quantity="many">Nie udało się zapisać %1$d zdjęć w tej wędrówce.</item>
+        <item quantity="other">Nie udało się zapisać %1$d zdjęcia w tej wędrówce.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Szukanie zdjęć wzdłuż szlaku…</string>
+    <string name="hike_detail_commons_attribution">Zdjęcia z Wikimedia Commons, każde na własnej licencji. Otwórz jedno, aby zobaczyć autora.</string>
 </resources>

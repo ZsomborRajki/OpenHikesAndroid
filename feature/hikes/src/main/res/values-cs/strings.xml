@@ -64,7 +64,6 @@
     <string name="hikes_export_success_message">Soubor GPX uložen.</string>
     <string name="hike_detail_not_found">Tato túra už ve vaší knihovně není.</string>
     <string name="hike_detail_zoom_to_route">Přiblížit na trasu</string>
-    <string name="hike_detail_export_gpx">Exportovat GPX</string>
     <string name="hike_detail_offline_action_label">Offline</string>
     <string name="hike_detail_offline_saved">Uloženo</string>
     <string name="hike_detail_offline_partly_saved">Částečně uloženo</string>
@@ -177,4 +176,76 @@
     <string name="walk_reason_ended">Ukončeno</string>
     <string name="walk_error_location_denied">Povolte přístup k poloze, abyste mohli sledovat trasu.</string>
     <string name="walk_error_precise_location_required">Povolte přístup k přesné poloze, abyste mohli trasu přesně sledovat.</string>
+    <string name="hikes_open_gpx_failed_title">Soubor GPX se nepodařilo importovat</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
+    <string name="hikes_track_choice_title">Importovat stopy</string>
+    <string name="hikes_track_choice_body">Každá ponechaná stopa se stane samostatnou túrou.</string>
+    <string name="hikes_track_choice_cancel">Zrušit</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Importovat %1$d túru</item>
+        <item quantity="few">Importovat %1$d túry</item>
+        <item quantity="many">Importovat %1$d túry</item>
+        <item quantity="other">Importovat %1$d túr</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s bod</item>
+        <item quantity="few">%1$s body</item>
+        <item quantity="many">%1$s bodu</item>
+        <item quantity="other">%1$s bodů</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d trasový bod neleží na žádné z těchto stop a nebude importován.</item>
+        <item quantity="few">%1$d trasové body neleží na žádné z těchto stop a nebudou importovány.</item>
+        <item quantity="many">%1$d trasového bodu neleží na žádné z těchto stop a nebude importováno.</item>
+        <item quantity="other">%1$d trasových bodů neleží na žádné z těchto stop a nebude importováno.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Na těchto stopách leží ještě %1$d místo, ale nebude importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="few">Na těchto stopách leží ještě %1$d místa, ale nebudou importována, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="many">Na těchto stopách leží ještě %1$d místa, ale nebudou importována, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="other">Na těchto stopách leží ještě %1$d míst, ale nebudou importována, protože jeden soubor jich může přinést jen omezený počet.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">Importována %1$d túra.</item>
+        <item quantity="few">Importovány %1$d túry.</item>
+        <item quantity="many">Importováno %1$d túry.</item>
+        <item quantity="other">Importováno %1$d túr.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">Importováno %1$d z %2$d stopy.</item>
+        <item quantity="few">Importováno %1$d z %2$d stop.</item>
+        <item quantity="many">Importováno %1$d z %2$d stopy.</item>
+        <item quantity="other">Importováno %1$d z %2$d stop.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d trasový bod neležel na žádné stopě a nebyl importován.</item>
+        <item quantity="few">%1$d trasové body neležely na žádné stopě a nebyly importovány.</item>
+        <item quantity="many">%1$d trasového bodu neleželo na žádné stopě a nebylo importováno.</item>
+        <item quantity="other">%1$d trasových bodů neleželo na žádné stopě a nebylo importováno.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">%1$d další místo nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="few">%1$d další místa nebyla importována, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="many">%1$d dalšího místa nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="other">%1$d dalších míst nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Túru se nepodařilo připravit ke sdílení. Zkuste to prosím znovu.</string>
+    <string name="hike_detail_share">Sdílet</string>
+    <string name="hike_detail_share_preparing">Příprava ke sdílení</string>
+    <string name="hike_detail_share_gpx">Sdílet soubor GPX</string>
+    <string name="hike_detail_save_gpx">Uložit GPX do souborů</string>
+    <string name="hike_detail_save_with_photos">Uložit túru s fotkami do souborů</string>
+    <string name="hike_detail_share_sheet_title">Sdílet túru</string>
+    <string name="hike_detail_offline_paused_conserving">Stahování je pozastaveno, dokud se nevypne spořič baterie a zařízení nevychladne. Pak bude pokračovat samo.</string>
+    <string name="hike_detail_community_photos_try_again">Zkusit znovu</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d fotku se nepodařilo uložit k této túře.</item>
+        <item quantity="few">%1$d fotky se nepodařilo uložit k této túře.</item>
+        <item quantity="many">%1$d fotky se nepodařilo uložit k této túře.</item>
+        <item quantity="other">%1$d fotek se nepodařilo uložit k této túře.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Hledání fotek podél trasy…</string>
+    <string name="hike_detail_commons_attribution">Fotky z Wikimedia Commons, každá pod vlastní licencí. Otevřením zjistíte, kdo ji pořídil.</string>
 </resources>

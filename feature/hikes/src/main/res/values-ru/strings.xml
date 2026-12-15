@@ -64,7 +64,6 @@
     <string name="hikes_export_success_message">Файл GPX сохранен.</string>
     <string name="hike_detail_not_found">Этого похода больше нет в вашей библиотеке.</string>
     <string name="hike_detail_zoom_to_route">Показать весь маршрут</string>
-    <string name="hike_detail_export_gpx">Экспорт GPX</string>
     <string name="hike_detail_offline_action_label">Офлайн</string>
     <string name="hike_detail_offline_saved">Сохранено</string>
     <string name="hike_detail_offline_partly_saved">Сохранено частично</string>
@@ -177,4 +176,76 @@
     <string name="walk_reason_ended">Окончено</string>
     <string name="walk_error_location_denied">Разрешите доступ к геопозиции, чтобы следовать по тропе.</string>
     <string name="walk_error_precise_location_required">Разрешите доступ к точной геопозиции, чтобы точно следовать по тропе.</string>
+    <string name="hikes_open_gpx_failed_title">Не удалось импортировать файл GPX</string>
+    <string name="hikes_open_gpx_failed_dismiss">ОК</string>
+    <string name="hikes_track_choice_title">Импорт треков</string>
+    <string name="hikes_track_choice_body">Каждый оставленный трек станет отдельным походом.</string>
+    <string name="hikes_track_choice_cancel">Отмена</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Импортировать %1$d поход</item>
+        <item quantity="few">Импортировать %1$d похода</item>
+        <item quantity="many">Импортировать %1$d походов</item>
+        <item quantity="other">Импортировать %1$d похода</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s точка</item>
+        <item quantity="few">%1$s точки</item>
+        <item quantity="many">%1$s точек</item>
+        <item quantity="other">%1$s точки</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d путевая точка не лежит ни на одном из этих треков и не будет импортирована.</item>
+        <item quantity="few">%1$d путевые точки не лежат ни на одном из этих треков и не будут импортированы.</item>
+        <item quantity="many">%1$d путевых точек не лежат ни на одном из этих треков и не будут импортированы.</item>
+        <item quantity="other">%1$d путевой точки не лежат ни на одном из этих треков и не будут импортированы.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Ещё %1$d место лежит на этих треках, но не будет импортировано: один файл может принести лишь ограниченное число.</item>
+        <item quantity="few">Ещё %1$d места лежат на этих треках, но не будут импортированы: один файл может принести лишь ограниченное число.</item>
+        <item quantity="many">Ещё %1$d мест лежат на этих треках, но не будут импортированы: один файл может принести лишь ограниченное число.</item>
+        <item quantity="other">Ещё %1$d места лежат на этих треках, но не будут импортированы: один файл может принести лишь ограниченное число.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">Импортирован %1$d поход.</item>
+        <item quantity="few">Импортировано %1$d похода.</item>
+        <item quantity="many">Импортировано %1$d походов.</item>
+        <item quantity="other">Импортировано %1$d похода.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">Импортировано %1$d из %2$d трека.</item>
+        <item quantity="few">Импортировано %1$d из %2$d треков.</item>
+        <item quantity="many">Импортировано %1$d из %2$d треков.</item>
+        <item quantity="other">Импортировано %1$d из %2$d трека.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d путевая точка не лежала ни на одном треке и не была импортирована.</item>
+        <item quantity="few">%1$d путевые точки не лежали ни на одном треке и не были импортированы.</item>
+        <item quantity="many">%1$d путевых точек не лежали ни на одном треке и не были импортированы.</item>
+        <item quantity="other">%1$d путевой точки не лежали ни на одном треке и не были импортированы.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">Ещё %1$d место не импортировано: один файл может принести лишь ограниченное число.</item>
+        <item quantity="few">Ещё %1$d места не импортированы: один файл может принести лишь ограниченное число.</item>
+        <item quantity="many">Ещё %1$d мест не импортированы: один файл может принести лишь ограниченное число.</item>
+        <item quantity="other">Ещё %1$d места не импортированы: один файл может принести лишь ограниченное число.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Не удалось подготовить поход к отправке. Попробуйте снова.</string>
+    <string name="hike_detail_share">Поделиться</string>
+    <string name="hike_detail_share_preparing">Подготовка к отправке</string>
+    <string name="hike_detail_share_gpx">Отправить файл GPX</string>
+    <string name="hike_detail_save_gpx">Сохранить GPX в файлы</string>
+    <string name="hike_detail_save_with_photos">Сохранить поход с фото в файлы</string>
+    <string name="hike_detail_share_sheet_title">Поделиться походом</string>
+    <string name="hike_detail_offline_paused_conserving">Загрузка приостановлена, пока не отключится энергосбережение и устройство не остынет, затем продолжится сама.</string>
+    <string name="hike_detail_community_photos_try_again">Повторить</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">Не удалось сохранить %1$d фото в этом походе.</item>
+        <item quantity="few">Не удалось сохранить %1$d фото в этом походе.</item>
+        <item quantity="many">Не удалось сохранить %1$d фото в этом походе.</item>
+        <item quantity="other">Не удалось сохранить %1$d фото в этом походе.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Поиск фото вдоль маршрута…</string>
+    <string name="hike_detail_commons_attribution">Фото из Викисклада, у каждого своя лицензия. Откройте снимок, чтобы узнать автора.</string>
 </resources>

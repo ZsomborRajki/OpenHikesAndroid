@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Udaljili ste se od staze %1$s. Nastaviti pratiti ovu stazu ili umjesto toga snimati vlastiti trag?</string>
     <string name="walk_off_trail_keep">Nastavi pratiti</string>
     <string name="walk_off_trail_record">Umjesto toga snimaj</string>
-    <string name="home_search_placeholder">Traži u Kartama</string>
+    <string name="home_search_placeholder">Traži na karti</string>
     <string name="home_search_clear_description">Očisti pretraživanje</string>
     <string name="home_search_close_description">Zatvori pretraživanje</string>
     <string name="home_settings_description">Postavke</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">Pauzirano</string>
     <string name="qs_tile_stop_recording_description">Zaustavi snimanje ture</string>
     <string name="qs_tile_stop_paused_description">Zaustavi pauzirano snimanje ture</string>
+    <string name="map_drop_pin_action">Postavi pribadaču u središte karte</string>
+    <string name="shortcut_record_hike_short">Snimi turu</string>
+    <string name="shortcut_record_hike_long">Snimi turu</string>
+    <string name="shortcut_make_trail_short">Izradi stazu</string>
+    <string name="shortcut_make_trail_long">Izradi stazu</string>
+    <string name="shortcut_hike_fallback_label">Tura</string>
+    <string name="shortcut_hike_deleted">Ova tura je izbrisana</string>
+    <string name="trail_widget_config_save_error">Odabir nije spremljen pa se widget nije promijenio. Pokušajte ponovno.</string>
+    <string name="trail_widget_config_try_again">Pokušaj ponovno</string>
+    <string name="qs_tile_retry_save">Ponovno spremi</string>
+    <string name="qs_tile_subtitle_save_failed">Spremanje nije uspjelo</string>
+    <string name="qs_tile_retry_save_description">Tura nije spremljena. Otvorite snimanje i pokušajte je ponovno spremiti.</string>
 </resources>

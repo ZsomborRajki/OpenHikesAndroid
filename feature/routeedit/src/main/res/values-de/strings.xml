@@ -69,4 +69,10 @@
     <string name="route_edit_check_spoken_gps">Aufgezeichnete Linie behalten, %1$s</string>
     <string name="route_edit_check_spoken_straight">Gerade über die Lücke, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Unbenannter Weg</string>
+    <string name="route_edit_unmapped_section">Nicht auf kartierten Wegen</string>
+    <string name="route_edit_unmapped_close_loop">Die Runde wird mit einer geraden Linie geschlossen. Zwischen ihren Enden wurde kein kartierter Weg gefunden.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d Abschnitt, den du verschoben hast, ist gerade gezeichnet, weil kein kartierter Weg gefunden wurde.</item>
+        <item quantity="other">%1$d Abschnitte, die du verschoben hast, sind gerade gezeichnet, weil kein kartierter Weg gefunden wurde.</item>
+    </plurals>
 </resources>

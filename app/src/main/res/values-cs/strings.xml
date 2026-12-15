@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Vzdálili jste se od trasy %1$s. Pokračovat po této trase, nebo místo toho zaznamenávat vlastní stopu?</string>
     <string name="walk_off_trail_keep">Dál sledovat trasu</string>
     <string name="walk_off_trail_record">Raději zaznamenávat</string>
-    <string name="home_search_placeholder">Hledat v Mapách</string>
+    <string name="home_search_placeholder">Hledat na mapě</string>
     <string name="home_search_clear_description">Vymazat hledání</string>
     <string name="home_search_close_description">Zavřít hledání</string>
     <string name="home_settings_description">Nastavení</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">Pozastaveno</string>
     <string name="qs_tile_stop_recording_description">Zastavit záznam túry</string>
     <string name="qs_tile_stop_paused_description">Zastavit pozastavený záznam túry</string>
+    <string name="map_drop_pin_action">Umístit špendlík do středu mapy</string>
+    <string name="shortcut_record_hike_short">Zaznamenat túru</string>
+    <string name="shortcut_record_hike_long">Zaznamenat túru</string>
+    <string name="shortcut_make_trail_short">Vytvořit trasu</string>
+    <string name="shortcut_make_trail_long">Vytvořit trasu</string>
+    <string name="shortcut_hike_fallback_label">Túra</string>
+    <string name="shortcut_hike_deleted">Tato túra byla smazána</string>
+    <string name="trail_widget_config_save_error">Volbu se nepodařilo uložit, takže se widget nezměnil. Zkuste to znovu.</string>
+    <string name="trail_widget_config_try_again">Zkusit znovu</string>
+    <string name="qs_tile_retry_save">Znovu uložit</string>
+    <string name="qs_tile_subtitle_save_failed">Uložení selhalo</string>
+    <string name="qs_tile_retry_save_description">Túra nebyla uložena. Otevřete záznam a zkuste ji uložit znovu.</string>
 </resources>

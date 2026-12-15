@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Pokazuje dystans, czas i postęp na szlaku w stałym powiadomieniu podczas nagrywania lub podążania szlakiem.</string>
     <string name="settings_keep_screen_awake_title">Nie wygaszaj ekranu</string>
     <string name="settings_keep_screen_awake_summary">Nie wygasza ekranu, gdy wędrówka jest aktywna na pierwszym planie. Zużywa więcej baterii.</string>
-    <string name="settings_section_offline_photos">Mapy offline i zdjęcia</string>
     <string name="settings_offline_maps_title">Mapy offline</string>
     <string name="settings_offline_maps_empty">Brak pobranych</string>
     <string name="settings_photos_storage_title">Zdjęcia</string>
-    <string name="settings_auto_save_tiles_title">Automatyczne zapisywanie kafelków</string>
-    <string name="settings_auto_save_tiles_summary">Zachowuje kafelki mapy wzdłuż wybranej wędrówki podczas przeglądania. Pobieranie krajów działa niezależnie.</string>
     <string name="settings_save_photos_title">Zapisuj też w Zdjęciach</string>
     <string name="settings_save_photos_summary">Zdjęcia i tak zostają przy każdej wędrówce. Włącz, aby dodatkowo eksportować kopię do galerii urządzenia.</string>
     <string name="settings_section_about">Informacje</string>
@@ -33,4 +30,91 @@
     <string name="settings_save_error_message">Nie udało się zapisać ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <string name="settings_save_error_retry">Ponów</string>
     <string name="settings_save_error_dismiss">Zamknij</string>
+    <string name="settings_section_health">Zdrowie</string>
+    <string name="settings_health_connect_title">Zapisuj wędrówki w Health Connect</string>
+    <string name="settings_health_connect_summary">Zapisuje każdą nagraną wędrówkę jako sesję turystyczną z trasą, dystansem, podejściem i przerwami. Edycja wędrówki aktualizuje sesję, a jej usunięcie usuwa sesję.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect nie pozwolił OpenHikes zapisywać ćwiczeń. Włącz tę opcję, aby poprosić ponownie, lub zezwól na to w Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Zaktualizuj Health Connect, aby zapisywać tam wędrówki.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect nie jest dostępny na tym urządzeniu.</string>
+    <string name="settings_section_photos">Zdjęcia</string>
+    <string name="settings_section_storage">Pamięć</string>
+    <string name="settings_storage_on_this_device">Na tym urządzeniu</string>
+    <string name="settings_storage_measuring_description">Mierzenie</string>
+    <string name="settings_map_cache_title">Pamięć podręczna mapy</string>
+    <string name="settings_clear_map_cache">Wyczyść pamięć podręczną mapy</string>
+    <string name="settings_map_cache_footer">Pamięć podręczna mapy przechowuje ostatnio oglądane mapy i dane szlaków, które wczytają się ponownie po połączeniu z siecią. Wyczyszczenie nie usuwa map offline, zdjęć ani wędrówek.</string>
+    <string name="settings_commons_photos_title">Dodawaj zdjęcia z Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">Gdy po raz pierwszy otworzysz wędrówkę bez zdjęć, OpenHikes doda zdjęcia na wolnej licencji zrobione wzdłuż jej trasy.</string>
+    <string name="settings_section_backup">Kopia zapasowa</string>
+    <string name="settings_backup_title">Utwórz kopię biblioteki</string>
+    <string name="settings_backup_summary">Zapisuje każdą wędrówkę z przejściami, miejscami i zdjęciami w jednym wybranym pliku.</string>
+    <string name="settings_backup_summary_empty">Nie ma jeszcze wędrówek do skopiowania.</string>
+    <string name="settings_restore_title">Przywróć bibliotekę</string>
+    <string name="settings_restore_summary">Dodaje wędrówki z kopii zapasowej. Wędrówki, które już są na tym telefonie, pozostają bez zmian.</string>
+    <string name="settings_backup_footer">Kopia zapasowa to plik, który przechowujesz, gdzie chcesz. OpenHikes nie ma konta ani serwera. Mapy offline i nagrywane właśnie wędrówki zostają na tym telefonie.</string>
+    <string name="settings_backup_running">Tworzenie kopii biblioteki…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Kopiowanie %1$d z %2$d wędrówki…</item>
+        <item quantity="few">Kopiowanie %1$d z %2$d wędrówek…</item>
+        <item quantity="many">Kopiowanie %1$d z %2$d wędrówek…</item>
+        <item quantity="other">Kopiowanie %1$d z %2$d wędrówki…</item>
+    </plurals>
+    <string name="settings_restore_running">Odczytywanie kopii zapasowej…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Przywracanie %1$d z %2$d wędrówki…</item>
+        <item quantity="few">Przywracanie %1$d z %2$d wędrówek…</item>
+        <item quantity="many">Przywracanie %1$d z %2$d wędrówek…</item>
+        <item quantity="other">Przywracanie %1$d z %2$d wędrówki…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Skopiowano %d wędrówkę.</item>
+        <item quantity="few">Skopiowano %d wędrówki.</item>
+        <item quantity="many">Skopiowano %d wędrówek.</item>
+        <item quantity="other">Skopiowano %d wędrówki.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Zawiera %d zdjęcie.</item>
+        <item quantity="few">Zawiera %d zdjęcia.</item>
+        <item quantity="many">Zawiera %d zdjęć.</item>
+        <item quantity="other">Zawiera %d zdjęcia.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d zdjęcie było za duże, aby je dołączyć.</item>
+        <item quantity="few">%d zdjęcia były za duże, aby je dołączyć.</item>
+        <item quantity="many">%d zdjęć było za dużych, aby je dołączyć.</item>
+        <item quantity="other">%d zdjęcia było za duże, aby je dołączyć.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Przywrócono %d wędrówkę.</item>
+        <item quantity="few">Przywrócono %d wędrówki.</item>
+        <item quantity="many">Przywrócono %d wędrówek.</item>
+        <item quantity="other">Przywrócono %d wędrówki.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Brak nowych wędrówek do przywrócenia.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d już była na tym telefonie.</item>
+        <item quantity="few">%d już były na tym telefonie.</item>
+        <item quantity="many">%d już było na tym telefonie.</item>
+        <item quantity="other">%d już było na tym telefonie.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d nie udało się odczytać.</item>
+        <item quantity="few">%d nie udało się odczytać.</item>
+        <item quantity="many">%d nie udało się odczytać.</item>
+        <item quantity="other">%d nie udało się odczytać.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Nie udało się zapisać kopii zapasowej. Upewnij się, że w wybranym miejscu jest wolne miejsce, i spróbuj ponownie.</string>
+    <string name="settings_restore_error_not_backup">Ten plik nie jest kopią zapasową biblioteki OpenHikes.</string>
+    <string name="settings_restore_error_newer">Ta kopia pochodzi z nowszej wersji OpenHikes. Zaktualizuj aplikację i spróbuj ponownie.</string>
+    <string name="settings_restore_error_too_large">Ta kopia jest za duża do przywrócenia. Zwolnij miejsce i spróbuj ponownie.</string>
+    <string name="settings_restore_error_unreadable">Nie udało się odczytać tej kopii. Może być uszkodzona lub niekompletna.</string>
+    <string name="settings_restore_error_save">Nie udało się zapisać wszystkich przywróconych wędrówek. Sprawdź dostępne miejsce i przywróć ponownie, aby dodać resztę.</string>
+    <string name="settings_backup_outcome_dismiss">Zamknij</string>
+    <string name="settings_save_error_single_message">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Nie udało się zapisać %1$d ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
+        <item quantity="few">Nie udało się zapisać %1$d ustawień. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
+        <item quantity="many">Nie udało się zapisać %1$d ustawień. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
+        <item quantity="other">Nie udało się zapisać %1$d ustawienia. Sprawdź dostępne miejsce i spróbuj ponownie.</item>
+    </plurals>
 </resources>

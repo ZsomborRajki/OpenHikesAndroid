@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Нажмите и удерживайте карту, чтобы поставить метку, затем коснитесь «Добавить остановку». Нажмите и удерживайте метку остановки, затем перетащите ее.</string>
     <string name="first_run_tip_maker_route_choice_title">Выбрать другой путь</string>
     <string name="first_run_tip_maker_route_choice_message">Коснитесь пузыря со временем у альтернативы, чтобы выбрать этот маршрут.</string>
+    <string name="activity_walk_start_refused_title">Не удалось начать поход</string>
+    <string name="activity_walk_start_refused_body">Поход не начался. Попробуйте снова через минуту.</string>
 </resources>

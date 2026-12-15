@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Endereço</string>
     <string name="trail_place_share_chooser">Compartilhar lugar</string>
     <string name="trail_alternative_spoken">Rota alternativa, %1$s</string>
+    <string name="trail_return_to_start">Voltar ao início</string>
+    <string name="trail_return_to_start_action">Terminar o percurso onde ele começa</string>
+    <string name="trail_maker_coloring_save_error">Não foi possível salvar essa coloração, então o mapa mantém sua última escolha. Verifique o armazenamento disponível e tente de novo.</string>
+    <string name="trail_close_failure_keep_title">Não foi possível guardar esta trilha para depois.</string>
+    <string name="trail_close_failure_keep_message">Seu desenho continua aqui. Verifique se o aparelho tem armazenamento disponível e tente de novo.</string>
+    <string name="trail_close_failure_discard_title">Não foi possível descartar esta trilha.</string>
+    <string name="trail_close_failure_discard_message">Ela continua salva neste aparelho e vai voltar na próxima vez que você criar uma trilha. Tente descartá-la de novo.</string>
+    <string name="trail_close_failure_saved_title">Sua trilha foi salva, mas o desenho não pôde ser apagado.</string>
+    <string name="trail_close_failure_saved_message">Ela está em Minhas Trilhas. Tente apagar o desenho de novo, ou ele vai voltar na próxima vez que você criar uma trilha.</string>
+    <string name="trail_place_close_loop">Fechar circuito</string>
 </resources>

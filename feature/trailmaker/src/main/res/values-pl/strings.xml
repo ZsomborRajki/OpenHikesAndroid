@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Adres</string>
     <string name="trail_place_share_chooser">Udostępnij miejsce</string>
     <string name="trail_alternative_spoken">Trasa alternatywna, %1$s</string>
+    <string name="trail_return_to_start">Powrót do startu</string>
+    <string name="trail_return_to_start_action">Zakończ trasę tam, gdzie się zaczyna</string>
+    <string name="trail_maker_coloring_save_error">Nie udało się zapisać tego kolorowania, więc mapa zachowuje ostatni wybór. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
+    <string name="trail_close_failure_keep_title">Nie udało się zachować tego szlaku na później.</string>
+    <string name="trail_close_failure_keep_message">Twój rysunek nadal tu jest. Sprawdź, czy urządzenie ma wolne miejsce, i spróbuj ponownie.</string>
+    <string name="trail_close_failure_discard_title">Nie udało się odrzucić tego szlaku.</string>
+    <string name="trail_close_failure_discard_message">Nadal jest zapisany na tym urządzeniu i wróci, gdy następnym razem utworzysz szlak. Spróbuj odrzucić go ponownie.</string>
+    <string name="trail_close_failure_saved_title">Szlak jest zapisany, ale nie udało się wyczyścić jego rysunku.</string>
+    <string name="trail_close_failure_saved_message">Znajdziesz go w Moich wędrówkach. Spróbuj ponownie wyczyścić rysunek, inaczej wróci, gdy następnym razem utworzysz szlak.</string>
+    <string name="trail_place_close_loop">Zamknij pętlę</string>
 </resources>

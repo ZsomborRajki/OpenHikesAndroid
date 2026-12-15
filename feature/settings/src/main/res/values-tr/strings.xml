@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Kayıt veya takip sırasında mesafeyi, geçen süreyi ve parkur ilerlemesini sürekli bir bildirim olarak gösterir.</string>
     <string name="settings_keep_screen_awake_title">Ekranı Açık Tut</string>
     <string name="settings_keep_screen_awake_summary">Bir yürüyüş ön planda etkinken ekranı açık tutar. Daha fazla pil kullanır.</string>
-    <string name="settings_section_offline_photos">Çevrimdışı Haritalar ve Fotoğraflar</string>
     <string name="settings_offline_maps_title">Çevrimdışı Haritalar</string>
     <string name="settings_offline_maps_empty">İndirme yok</string>
     <string name="settings_photos_storage_title">Fotoğraflar</string>
-    <string name="settings_auto_save_tiles_title">Karoları Otomatik Kaydet</string>
-    <string name="settings_auto_save_tiles_summary">Gezinirken seçili yürüyüş boyunca harita karolarını saklar. Ülke indirmeleri bundan bağımsızdır.</string>
     <string name="settings_save_photos_title">Fotoğraflar’a da Kaydet</string>
     <string name="settings_save_photos_summary">Fotoğraflar her durumda yürüyüşleriyle kalır. Aygıt galerinize de bir kopya aktarmak için bunu açın.</string>
     <string name="settings_section_about">Hakkında</string>
@@ -33,4 +30,73 @@
     <string name="settings_save_error_message">Ayar kaydedilemedi. Kullanılabilir saklama alanını denetleyip yeniden deneyin.</string>
     <string name="settings_save_error_retry">Yeniden Dene</string>
     <string name="settings_save_error_dismiss">Kapat</string>
+    <string name="settings_section_health">Sağlık</string>
+    <string name="settings_health_connect_title">Yürüyüşleri Health Connect’e kaydet</string>
+    <string name="settings_health_connect_summary">Kaydettiğiniz her yürüyüşü rota, mesafe, tırmanış ve molalarıyla bir doğa yürüyüşü oturumu olarak kaydeder. Yürüyüşü düzenlemek oturumu günceller, silmek oturumu kaldırır.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect, OpenHikes’ın egzersiz kaydetmesine izin vermedi. Yeniden istemek için bunu açın veya Health Connect’te izin verin.</string>
+    <string name="settings_health_connect_update_summary">Yürüyüşleri oraya kaydetmek için Health Connect’i güncelleyin.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect bu cihazda kullanılamıyor.</string>
+    <string name="settings_section_photos">Fotoğraflar</string>
+    <string name="settings_section_storage">Depolama</string>
+    <string name="settings_storage_on_this_device">Bu cihazda</string>
+    <string name="settings_storage_measuring_description">Ölçülüyor</string>
+    <string name="settings_map_cache_title">Harita önbelleği</string>
+    <string name="settings_clear_map_cache">Harita önbelleğini temizle</string>
+    <string name="settings_map_cache_footer">Harita önbelleği yakın zamanda baktığınız haritaları ve patika verilerini tutar; bunlar çevrimiçi olduğunuzda yeniden yüklenir. Temizlemek çevrimdışı haritalara, fotoğraflara veya yürüyüşlerinize dokunmaz.</string>
+    <string name="settings_commons_photos_title">Wikimedia Commons’tan fotoğraf ekle</string>
+    <string name="settings_commons_photos_summary">Fotoğrafı olmayan bir yürüyüşü ilk kez açtığınızda OpenHikes, rotası boyunca çekilmiş açık lisanslı fotoğraflar ekler.</string>
+    <string name="settings_section_backup">Yedekleme</string>
+    <string name="settings_backup_title">Kitaplığı yedekle</string>
+    <string name="settings_backup_summary">Her yürüyüşü yürüyüşleri, yerleri ve fotoğraflarıyla seçtiğiniz tek bir dosyaya kaydeder.</string>
+    <string name="settings_backup_summary_empty">Henüz yedeklenecek yürüyüş yok.</string>
+    <string name="settings_restore_title">Kitaplığı geri yükle</string>
+    <string name="settings_restore_summary">Bir yedekteki yürüyüşleri ekler. Bu telefonda zaten olan yürüyüşler olduğu gibi kalır.</string>
+    <string name="settings_backup_footer">Yedek, istediğiniz yerde sakladığınız bir dosyadır. OpenHikes’ın hesabı ya da sunucusu yoktur. Çevrimdışı haritalar ve kaydettiğiniz yürüyüşler bu telefonda kalır.</string>
+    <string name="settings_backup_running">Kitaplığınız yedekleniyor…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">%2$d yürüyüşten %1$d tanesi yedekleniyor…</item>
+        <item quantity="other">%2$d yürüyüşten %1$d tanesi yedekleniyor…</item>
+    </plurals>
+    <string name="settings_restore_running">Yedek okunuyor…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">%2$d yürüyüşten %1$d tanesi geri yükleniyor…</item>
+        <item quantity="other">%2$d yürüyüşten %1$d tanesi geri yükleniyor…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">%d yürüyüş yedeklendi.</item>
+        <item quantity="other">%d yürüyüş yedeklendi.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">%d fotoğraf içerir.</item>
+        <item quantity="other">%d fotoğraf içerir.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d fotoğraf eklenemeyecek kadar büyüktü.</item>
+        <item quantity="other">%d fotoğraf eklenemeyecek kadar büyüktü.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d yürüyüş geri yüklendi.</item>
+        <item quantity="other">%d yürüyüş geri yüklendi.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Geri yüklenecek yeni yürüyüş yok.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d tanesi zaten bu telefondaydı.</item>
+        <item quantity="other">%d tanesi zaten bu telefondaydı.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d tanesi okunamadı.</item>
+        <item quantity="other">%d tanesi okunamadı.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Yedek kaydedilemedi. Seçtiğiniz yerde boş alan olduğundan emin olup yeniden deneyin.</string>
+    <string name="settings_restore_error_not_backup">Bu dosya bir OpenHikes kitaplık yedeği değil.</string>
+    <string name="settings_restore_error_newer">Bu yedek OpenHikes’ın daha yeni bir sürümünden. Uygulamayı güncelleyip yeniden deneyin.</string>
+    <string name="settings_restore_error_too_large">Bu yedek geri yüklenemeyecek kadar büyük. Biraz yer açıp yeniden deneyin.</string>
+    <string name="settings_restore_error_unreadable">Bu yedek okunamadı. Hasarlı veya eksik olabilir.</string>
+    <string name="settings_restore_error_save">Geri yüklenen yürüyüşlerin hepsi kaydedilemedi. Kullanılabilir depolamayı kontrol edip kalanları eklemek için yeniden geri yükleyin.</string>
+    <string name="settings_backup_outcome_dismiss">Kapat</string>
+    <string name="settings_save_error_single_message">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">%1$d ayar kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</item>
+        <item quantity="other">%1$d ayar kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</item>
+    </plurals>
 </resources>

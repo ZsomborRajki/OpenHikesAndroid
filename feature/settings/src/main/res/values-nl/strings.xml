@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Toont afstand, verstreken tijd en voortgang op het pad als doorlopende melding tijdens opnemen of volgen.</string>
     <string name="settings_keep_screen_awake_title">Houd scherm aan</string>
     <string name="settings_keep_screen_awake_summary">Houdt het scherm aan terwijl een wandeling actief is op de voorgrond. Gebruikt meer batterij.</string>
-    <string name="settings_section_offline_photos">Offline kaarten en foto’s</string>
     <string name="settings_offline_maps_title">Offline kaarten</string>
     <string name="settings_offline_maps_empty">Geen downloads</string>
     <string name="settings_photos_storage_title">Foto’s</string>
-    <string name="settings_auto_save_tiles_title">Bewaar tegels automatisch</string>
-    <string name="settings_auto_save_tiles_summary">Bewaart kaarttegels rond de geselecteerde wandeling terwijl je rondkijkt. Landdownloads staan hier los van.</string>
     <string name="settings_save_photos_title">Bewaar ook in Foto’s</string>
     <string name="settings_save_photos_summary">Foto’s blijven hoe dan ook bij elke wandeling. Zet dit aan om ook een kopie naar de galerij van je apparaat te exporteren.</string>
     <string name="settings_section_about">Info</string>
@@ -33,4 +30,73 @@
     <string name="settings_save_error_message">Kon instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="settings_save_error_retry">Opnieuw</string>
     <string name="settings_save_error_dismiss">Sluit</string>
+    <string name="settings_section_health">Gezondheid</string>
+    <string name="settings_health_connect_title">Wandelingen bewaren in Health Connect</string>
+    <string name="settings_health_connect_summary">Bewaart elke opgenomen wandeling als wandelsessie met route, afstand, stijging en pauzes. Bewerk je de wandeling, dan wordt de sessie bijgewerkt; verwijder je haar, dan verdwijnt de sessie.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect heeft OpenHikes niet toegestaan training te bewaren. Zet dit aan om het opnieuw te vragen, of sta het toe in Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Werk Health Connect bij om er wandelingen in te bewaren.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect is niet beschikbaar op dit apparaat.</string>
+    <string name="settings_section_photos">Foto’s</string>
+    <string name="settings_section_storage">Opslag</string>
+    <string name="settings_storage_on_this_device">Op dit apparaat</string>
+    <string name="settings_storage_measuring_description">Meten</string>
+    <string name="settings_map_cache_title">Kaartcache</string>
+    <string name="settings_clear_map_cache">Kaartcache wissen</string>
+    <string name="settings_map_cache_footer">De kaartcache bevat recent bekeken kaarten en padgegevens, die opnieuw laden als je online bent. Wissen raakt offline kaarten, foto’s en je wandelingen niet.</string>
+    <string name="settings_commons_photos_title">Foto’s van Wikimedia Commons toevoegen</string>
+    <string name="settings_commons_photos_summary">De eerste keer dat je een wandeling zonder foto’s opent, voegt OpenHikes vrij gelicentieerde foto’s toe die langs de route zijn gemaakt.</string>
+    <string name="settings_section_backup">Reservekopie</string>
+    <string name="settings_backup_title">Bibliotheek back-uppen</string>
+    <string name="settings_backup_summary">Bewaart elke wandeling met haar tochten, plekken en foto’s in één bestand naar keuze.</string>
+    <string name="settings_backup_summary_empty">Nog geen wandelingen om te back-uppen.</string>
+    <string name="settings_restore_title">Bibliotheek herstellen</string>
+    <string name="settings_restore_summary">Voegt de wandelingen uit een reservekopie toe. Wandelingen die al op deze telefoon staan, blijven zoals ze zijn.</string>
+    <string name="settings_backup_footer">Een reservekopie is een bestand dat je bewaart waar je wilt. OpenHikes heeft geen account en geen server. Offline kaarten en wandelingen die je aan het opnemen bent, blijven op deze telefoon.</string>
+    <string name="settings_backup_running">Je bibliotheek wordt geback-upt…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">%1$d van %2$d wandeling back-uppen…</item>
+        <item quantity="other">%1$d van %2$d wandelingen back-uppen…</item>
+    </plurals>
+    <string name="settings_restore_running">Reservekopie lezen…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">%1$d van %2$d wandeling herstellen…</item>
+        <item quantity="other">%1$d van %2$d wandelingen herstellen…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">%d wandeling geback-upt.</item>
+        <item quantity="other">%d wandelingen geback-upt.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Bevat %d foto.</item>
+        <item quantity="other">Bevat %d foto’s.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d foto was te groot om mee te nemen.</item>
+        <item quantity="other">%d foto’s waren te groot om mee te nemen.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d wandeling hersteld.</item>
+        <item quantity="other">%d wandelingen hersteld.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Geen nieuwe wandelingen om te herstellen.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d stond al op deze telefoon.</item>
+        <item quantity="other">%d stonden al op deze telefoon.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d kon niet worden gelezen.</item>
+        <item quantity="other">%d konden niet worden gelezen.</item>
+    </plurals>
+    <string name="settings_backup_error_write">De reservekopie kon niet worden bewaard. Controleer of er ruimte is op de gekozen plek en probeer het opnieuw.</string>
+    <string name="settings_restore_error_not_backup">Dit bestand is geen reservekopie van een OpenHikes-bibliotheek.</string>
+    <string name="settings_restore_error_newer">Deze reservekopie komt uit een nieuwere versie van OpenHikes. Werk de app bij en probeer het opnieuw.</string>
+    <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>
+    <string name="settings_restore_error_unreadable">Deze reservekopie kon niet worden gelezen. Ze is mogelijk beschadigd of onvolledig.</string>
+    <string name="settings_restore_error_save">Niet alle herstelde wandelingen konden worden bewaard. Controleer de beschikbare opslag en herstel opnieuw om de rest toe te voegen.</string>
+    <string name="settings_backup_outcome_dismiss">Sluiten</string>
+    <string name="settings_save_error_single_message">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Kan %1$d instelling niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
+        <item quantity="other">Kan %1$d instellingen niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</item>
+    </plurals>
 </resources>

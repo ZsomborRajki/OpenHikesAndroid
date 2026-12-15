@@ -67,4 +67,5 @@
     <string name="photo_discovery_evidence_time_and_place">gekoppeld op tijd en plaats</string>
     <string name="photo_discovery_evidence_walk">geplaatst op basis van hoe ver je wandeling was</string>
     <string name="photo_discovery_cell_description">Foto gemaakt om %1$s, %2$s</string>
+    <string name="photo_discovery_limited_results_body">OpenHikes ziet alleen de foto’s die je hebt gedeeld. Deel er meer om andere van deze wandeling te vinden.</string>
 </resources>

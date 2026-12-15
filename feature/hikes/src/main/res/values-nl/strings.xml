@@ -62,7 +62,6 @@
     <string name="hikes_export_success_message">GPX-bestand bewaard.</string>
     <string name="hike_detail_not_found">Deze wandeling staat niet meer in je bibliotheek.</string>
     <string name="hike_detail_zoom_to_route">Zoom in op route</string>
-    <string name="hike_detail_export_gpx">Exporteer GPX</string>
     <string name="hike_detail_offline_action_label">Offline</string>
     <string name="hike_detail_offline_saved">Bewaard</string>
     <string name="hike_detail_offline_partly_saved">Deels bewaard</string>
@@ -169,4 +168,58 @@
     <string name="walk_reason_ended">Beëindigd</string>
     <string name="walk_error_location_denied">Sta locatietoegang toe om een pad te volgen.</string>
     <string name="walk_error_precise_location_required">Sta toegang tot je exacte locatie toe om een pad nauwkeurig te volgen.</string>
+    <string name="hikes_open_gpx_failed_title">Kan GPX-bestand niet importeren</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
+    <string name="hikes_track_choice_title">Tracks importeren</string>
+    <string name="hikes_track_choice_body">Elke track die je houdt, wordt een eigen wandeling.</string>
+    <string name="hikes_track_choice_cancel">Annuleren</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">%1$d wandeling importeren</item>
+        <item quantity="other">%1$d wandelingen importeren</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s punt</item>
+        <item quantity="other">%1$s punten</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d waypoint ligt op geen van deze tracks en wordt niet geïmporteerd.</item>
+        <item quantity="other">%1$d waypoints liggen op geen van deze tracks en worden niet geïmporteerd.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Nog %1$d plek ligt op deze tracks, maar wordt niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+        <item quantity="other">Nog %1$d plekken liggen op deze tracks, maar worden niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">%1$d wandeling geïmporteerd.</item>
+        <item quantity="other">%1$d wandelingen geïmporteerd.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">%1$d van %2$d track geïmporteerd.</item>
+        <item quantity="other">%1$d van %2$d tracks geïmporteerd.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d waypoint lag op geen enkele track en is niet geïmporteerd.</item>
+        <item quantity="other">%1$d waypoints lagen op geen enkele track en zijn niet geïmporteerd.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">Nog %1$d plek is niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+        <item quantity="other">Nog %1$d plekken zijn niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Kan deze wandeling niet voorbereiden om te delen. Probeer het opnieuw.</string>
+    <string name="hike_detail_share">Delen</string>
+    <string name="hike_detail_share_preparing">Delen voorbereiden</string>
+    <string name="hike_detail_share_gpx">GPX-bestand delen</string>
+    <string name="hike_detail_save_gpx">GPX bewaren in Bestanden</string>
+    <string name="hike_detail_save_with_photos">Wandeling met foto’s bewaren in Bestanden</string>
+    <string name="hike_detail_share_sheet_title">Wandeling delen</string>
+    <string name="hike_detail_offline_paused_conserving">De download is gepauzeerd tot Batterijbesparing uit staat en het apparaat is afgekoeld, daarna gaat hij vanzelf verder.</string>
+    <string name="hike_detail_community_photos_try_again">Opnieuw proberen</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d foto kon niet bij deze wandeling worden bewaard.</item>
+        <item quantity="other">%1$d foto’s konden niet bij deze wandeling worden bewaard.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Foto’s langs de route zoeken…</string>
+    <string name="hike_detail_commons_attribution">Foto’s van Wikimedia Commons, elk onder een eigen licentie. Open er een om te zien wie hem heeft gemaakt.</string>
 </resources>

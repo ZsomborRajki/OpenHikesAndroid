@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OpenHikes</string>
+    <string name="tile_label">Wędrówka na telefonie</string>
+    <string name="tile_description">Pokazuje wędrówkę nagrywaną przez telefon oraz wstrzymuje lub wznawia ją.</string>
+    <string name="tile_open">Otwórz</string>
+    <string name="phone_recording_title">Na telefonie</string>
+    <string name="phone_paused_title">Wstrzymano na telefonie</string>
+    <string name="phone_checking">Sprawdzanie telefonu…</string>
+    <string name="phone_out_of_reach_title">Telefon poza zasięgiem</string>
+    <string name="phone_out_of_reach_body">Zbliż telefon, aby zobaczyć tu jego wędrówkę.</string>
+    <string name="phone_not_recording_title">Brak wędrówki na telefonie</string>
+    <string name="phone_not_recording_body">Zacznij nagrywanie w OpenHikes na telefonie, a pojawi się tutaj.</string>
+    <string name="time_hiking">Czas marszu</string>
+    <string name="trail_last_on">Ostatnio na: %1$s</string>
+    <string name="paused_by_hand_note">Wstrzymano. Odcinek, który teraz pokonasz, nie jest częścią wędrówki.</string>
+    <string name="auto_paused_note">Wstrzymano automatycznie. Nagrywanie wznowi się, gdy ruszysz dalej.</string>
+    <string name="action_pause">Wstrzymaj</string>
+    <string name="action_resume">Wznów</string>
+    <string name="action_pause_description">Wstrzymaj nagrywanie na telefonie</string>
+    <string name="action_resume_description">Wznów nagrywanie na telefonie</string>
+    <string name="action_stop_description">Zatrzymaj nagrywanie na telefonie</string>
+    <string name="action_pausing">Wstrzymywanie…</string>
+    <string name="action_resuming">Wznawianie…</string>
+    <string name="action_stopping">Zatrzymywanie…</string>
+    <string name="stop_confirm_title">Zatrzymać i zapisać tę wędrówkę?</string>
+    <string name="stop_confirm_body">Telefon zapisze ją pod proponowaną nazwą.</string>
+    <string name="refusal_no_active_recording">Na telefonie nic nie jest nagrywane.</string>
+    <string name="refusal_busy_finishing">Telefon wciąż zapisuje wędrówkę. Spróbuj ponownie za chwilę.</string>
+    <string name="refusal_finish_on_phone">Dokończ tę wędrówkę na telefonie.</string>
+    <string name="refusal_phone_unreachable">Nie można połączyć się z telefonem. Spróbuj ponownie.</string>
+    <string name="refusal_recording_changed">Ta wędrówka zakończyła się na telefonie.</string>
+    <string name="refusal_stale_button">Ten przycisk był nieaktualny. Sprawdź wędrówkę i spróbuj ponownie.</string>
+    <string name="refusal_dismiss">Zamknij</string>
+    <string name="ongoing_channel_name">Wędrówka na telefonie</string>
+    <string name="ongoing_channel_description">Pokazuje wędrówkę nagrywaną przez telefon, gdy nie korzystasz z aplikacji.</string>
+    <string name="ongoing_recording_title">Nagrywanie na telefonie</string>
+    <string name="ongoing_paused_title">Wstrzymano na telefonie</string>
+    <string name="distance_meters">%1$s m</string>
+    <string name="distance_kilometers">%1$s km</string>
+    <string name="distance_feet">%1$s ft</string>
+    <string name="distance_miles">%1$s mi</string>
+    <string name="elapsed_minutes">%1$d min</string>
+    <string name="elapsed_hours_minutes">%1$d godz. %2$02d min</string>
+</resources>

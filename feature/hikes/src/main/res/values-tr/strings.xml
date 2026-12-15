@@ -62,7 +62,6 @@
     <string name="hikes_export_success_message">GPX dosyası kaydedildi.</string>
     <string name="hike_detail_not_found">Bu yürüyüş artık kitaplığınızda değil.</string>
     <string name="hike_detail_zoom_to_route">Rotaya Yakınlaştır</string>
-    <string name="hike_detail_export_gpx">GPX Dışa Aktar</string>
     <string name="hike_detail_offline_action_label">Çevrimdışı</string>
     <string name="hike_detail_offline_saved">Kaydedildi</string>
     <string name="hike_detail_offline_partly_saved">Kısmen Kaydedildi</string>
@@ -169,4 +168,58 @@
     <string name="walk_reason_ended">Sona Erdi</string>
     <string name="walk_error_location_denied">Bir parkuru takip etmek için konum erişimine izin verin.</string>
     <string name="walk_error_precise_location_required">Bir parkuru doğru biçimde takip etmek için hassas konum erişimine izin verin.</string>
+    <string name="hikes_open_gpx_failed_title">GPX dosyası içe aktarılamadı</string>
+    <string name="hikes_open_gpx_failed_dismiss">Tamam</string>
+    <string name="hikes_track_choice_title">İzleri içe aktar</string>
+    <string name="hikes_track_choice_body">Tuttuğunuz her iz ayrı bir yürüyüş olur.</string>
+    <string name="hikes_track_choice_cancel">İptal</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">%1$d yürüyüşü içe aktar</item>
+        <item quantity="other">%1$d yürüyüşü içe aktar</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s nokta</item>
+        <item quantity="other">%1$s nokta</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d yol noktası bu izlerin hiçbirinde değil ve içe aktarılmayacak.</item>
+        <item quantity="other">%1$d yol noktası bu izlerin hiçbirinde değil ve içe aktarılmayacak.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">%1$d yer daha bu izlerde bulunuyor ancak bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmayacak.</item>
+        <item quantity="other">%1$d yer daha bu izlerde bulunuyor ancak bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmayacak.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">%1$d yürüyüş içe aktarıldı.</item>
+        <item quantity="other">%1$d yürüyüş içe aktarıldı.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">%2$d izden %1$d tanesi içe aktarıldı.</item>
+        <item quantity="other">%2$d izden %1$d tanesi içe aktarıldı.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d yol noktası hiçbir izde değildi ve içe aktarılmadı.</item>
+        <item quantity="other">%1$d yol noktası hiçbir izde değildi ve içe aktarılmadı.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">%1$d yer daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
+        <item quantity="other">%1$d yer daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Bu yürüyüş paylaşım için hazırlanamadı. Lütfen yeniden deneyin.</string>
+    <string name="hike_detail_share">Paylaş</string>
+    <string name="hike_detail_share_preparing">Paylaşıma hazırlanıyor</string>
+    <string name="hike_detail_share_gpx">GPX dosyasını paylaş</string>
+    <string name="hike_detail_save_gpx">GPX’i Dosyalar’a kaydet</string>
+    <string name="hike_detail_save_with_photos">Yürüyüşü fotoğraflarla Dosyalar’a kaydet</string>
+    <string name="hike_detail_share_sheet_title">Yürüyüşü paylaş</string>
+    <string name="hike_detail_offline_paused_conserving">İndirme, Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı; ardından kendiliğinden devam eder.</string>
+    <string name="hike_detail_community_photos_try_again">Yeniden Dene</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d fotoğraf bu yürüyüşe kaydedilemedi.</item>
+        <item quantity="other">%1$d fotoğraf bu yürüyüşe kaydedilemedi.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Rota boyunca fotoğraf aranıyor…</string>
+    <string name="hike_detail_commons_attribution">Wikimedia Commons’tan fotoğraflar, her biri kendi lisansıyla. Kimin çektiğini görmek için birini açın.</string>
 </resources>

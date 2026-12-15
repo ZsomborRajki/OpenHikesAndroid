@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Πατήστε παρατεταμένα τον χάρτη για να τοποθετήσετε πινέζα και μετά πατήστε «Προσθήκη στάσης». Πατήστε παρατεταμένα την πινέζα μιας στάσης και σύρετέ την.</string>
     <string name="first_run_tip_maker_route_choice_title">Ακολουθήστε άλλη διαδρομή</string>
     <string name="first_run_tip_maker_route_choice_message">Πατήστε το συννεφάκι χρόνου μιας εναλλακτικής για να χρησιμοποιήσετε αυτήν τη διαδρομή.</string>
+    <string name="activity_walk_start_refused_title">Η πεζοπορία δεν ξεκίνησε</string>
+    <string name="activity_walk_start_refused_body">Η πεζοπορία σας δεν ξεκίνησε. Δοκιμάστε ξανά σε λίγο.</string>
 </resources>

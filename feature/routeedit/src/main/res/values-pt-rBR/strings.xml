@@ -69,4 +69,11 @@
     <string name="route_edit_check_spoken_gps">Manter a linha gravada, %1$s</string>
     <string name="route_edit_check_spoken_straight">Reto pela lacuna, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Trilha sem nome</string>
+    <string name="route_edit_unmapped_section">Fora de trilhas mapeadas</string>
+    <string name="route_edit_unmapped_close_loop">O circuito é fechado com uma linha reta. Nenhuma trilha mapeada foi encontrada entre as pontas.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d trecho que você puxou é desenhado reto onde não foi encontrada trilha mapeada.</item>
+        <item quantity="many">%1$d de trechos que você puxou são desenhados retos onde não foi encontrada trilha mapeada.</item>
+        <item quantity="other">%1$d trechos que você puxou são desenhados retos onde não foi encontrada trilha mapeada.</item>
+    </plurals>
 </resources>

@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Mostra a distância, o tempo decorrido e o progresso na trilha em uma notificação contínua durante a gravação ou o acompanhamento.</string>
     <string name="settings_keep_screen_awake_title">Manter a Tela Ligada</string>
     <string name="settings_keep_screen_awake_summary">Mantém a tela ligada enquanto uma trilha está ativa em primeiro plano. Gasta mais bateria.</string>
-    <string name="settings_section_offline_photos">Mapas Off-line e Fotos</string>
     <string name="settings_offline_maps_title">Mapas Off-line</string>
     <string name="settings_offline_maps_empty">Nenhum download</string>
     <string name="settings_photos_storage_title">Fotos</string>
-    <string name="settings_auto_save_tiles_title">Salvar Blocos Automaticamente</string>
-    <string name="settings_auto_save_tiles_summary">Guarda os blocos do mapa ao longo da trilha selecionada enquanto você navega. Os downloads de países são independentes.</string>
     <string name="settings_save_photos_title">Também Salvar em Fotos</string>
     <string name="settings_save_photos_summary">As fotos ficam com cada trilha de qualquer forma. Ative para também exportar uma cópia para a galeria do dispositivo.</string>
     <string name="settings_section_about">Sobre</string>
@@ -33,4 +30,82 @@
     <string name="settings_save_error_message">Não foi possível salvar o ajuste. Verifique o armazenamento disponível e tente novamente.</string>
     <string name="settings_save_error_retry">Tentar Novamente</string>
     <string name="settings_save_error_dismiss">Fechar</string>
+    <string name="settings_section_health">Saúde</string>
+    <string name="settings_health_connect_title">Salvar trilhas no Health Connect</string>
+    <string name="settings_health_connect_summary">Salva cada trilha gravada como uma sessão de caminhada com percurso, distância, subida e pausas. Editar a trilha atualiza a sessão, e apagá-la a remove.</string>
+    <string name="settings_health_connect_denied_summary">O Health Connect não permitiu que o OpenHikes salve exercícios. Ative esta opção para pedir de novo ou permita no Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Atualize o Health Connect para salvar trilhas nele.</string>
+    <string name="settings_health_connect_unavailable_summary">O Health Connect não está disponível neste aparelho.</string>
+    <string name="settings_section_photos">Fotos</string>
+    <string name="settings_section_storage">Armazenamento</string>
+    <string name="settings_storage_on_this_device">Neste aparelho</string>
+    <string name="settings_storage_measuring_description">Medindo</string>
+    <string name="settings_map_cache_title">Cache do mapa</string>
+    <string name="settings_clear_map_cache">Limpar cache do mapa</string>
+    <string name="settings_map_cache_footer">O cache do mapa guarda mapas e dados de trilhas vistos recentemente, que carregam de novo quando você está online. Limpá-lo não afeta mapas offline, fotos nem suas trilhas.</string>
+    <string name="settings_commons_photos_title">Adicionar fotos do Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">Na primeira vez que você abre uma trilha sem fotos, o OpenHikes adiciona fotos de licença aberta tiradas ao longo do percurso.</string>
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_backup_title">Fazer backup da biblioteca</string>
+    <string name="settings_backup_summary">Salva cada trilha com suas caminhadas, lugares e fotos em um único arquivo que você escolher.</string>
+    <string name="settings_backup_summary_empty">Ainda não há trilhas para fazer backup.</string>
+    <string name="settings_restore_title">Restaurar biblioteca</string>
+    <string name="settings_restore_summary">Adiciona as trilhas de um backup. As trilhas que já estão neste celular continuam como estão.</string>
+    <string name="settings_backup_footer">Um backup é um arquivo que você guarda onde quiser. O OpenHikes não tem conta nem servidor. Mapas offline e trilhas que você está gravando ficam neste celular.</string>
+    <string name="settings_backup_running">Fazendo backup da sua biblioteca…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Fazendo backup de %1$d de %2$d trilha…</item>
+        <item quantity="many">Fazendo backup de %1$d de %2$d de trilhas…</item>
+        <item quantity="other">Fazendo backup de %1$d de %2$d trilhas…</item>
+    </plurals>
+    <string name="settings_restore_running">Lendo o backup…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Restaurando %1$d de %2$d trilha…</item>
+        <item quantity="many">Restaurando %1$d de %2$d de trilhas…</item>
+        <item quantity="other">Restaurando %1$d de %2$d trilhas…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Backup de %d trilha feito.</item>
+        <item quantity="many">Backup de %d de trilhas feito.</item>
+        <item quantity="other">Backup de %d trilhas feito.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Inclui %d foto.</item>
+        <item quantity="many">Inclui %d de fotos.</item>
+        <item quantity="other">Inclui %d fotos.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d foto era grande demais para incluir.</item>
+        <item quantity="many">%d de fotos eram grandes demais para incluir.</item>
+        <item quantity="other">%d fotos eram grandes demais para incluir.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d trilha restaurada.</item>
+        <item quantity="many">%d de trilhas restauradas.</item>
+        <item quantity="other">%d trilhas restauradas.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Nenhuma trilha nova para restaurar.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d já estava neste celular.</item>
+        <item quantity="many">%d já estavam neste celular.</item>
+        <item quantity="other">%d já estavam neste celular.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d não pôde ser lida.</item>
+        <item quantity="many">%d não puderam ser lidas.</item>
+        <item quantity="other">%d não puderam ser lidas.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Não foi possível salvar o backup. Verifique se o local escolhido tem espaço e tente de novo.</string>
+    <string name="settings_restore_error_not_backup">Este arquivo não é um backup da biblioteca do OpenHikes.</string>
+    <string name="settings_restore_error_newer">Este backup vem de uma versão mais nova do OpenHikes. Atualize o app e tente de novo.</string>
+    <string name="settings_restore_error_too_large">Este backup é grande demais para restaurar. Libere espaço e tente de novo.</string>
+    <string name="settings_restore_error_unreadable">Não foi possível ler este backup. Ele pode estar danificado ou incompleto.</string>
+    <string name="settings_restore_error_save">Não foi possível salvar todas as trilhas restauradas. Verifique o armazenamento disponível e restaure de novo para adicionar o restante.</string>
+    <string name="settings_backup_outcome_dismiss">Dispensar</string>
+    <string name="settings_save_error_single_message">Não foi possível salvar “%1$s”. Verifique o armazenamento disponível e tente de novo.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Não foi possível salvar %1$d configuração. Verifique o armazenamento disponível e tente de novo.</item>
+        <item quantity="many">Não foi possível salvar %1$d de configurações. Verifique o armazenamento disponível e tente de novo.</item>
+        <item quantity="other">Não foi possível salvar %1$d configurações. Verifique o armazenamento disponível e tente de novo.</item>
+    </plurals>
 </resources>

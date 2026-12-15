@@ -26,17 +26,14 @@
     <string name="walk_summary_show_on_map">Εμφάνιση στον χάρτη</string>
     <string name="walk_summary_share_description">Κοινή χρήση κάρτας πεζοπορίας</string>
     <string name="walk_summary_trail_changed">Αυτό το μονοπάτι έχει αλλάξει από την πεζοπορία, οπότε τα τμήματα που κάλυψε δεν μπορούν πλέον να σχεδιαστούν πάνω του.</string>
-    <string name="walk_share_picker_title">Επιλογή φωτογραφίας</string>
     <string name="walk_share_close_description">Κλείσιμο</string>
     <string name="walk_share_choose_from_library">Επιλογή από Βιβλιοθήκη</string>
-    <string name="walk_share_hike_photos_heading">Φωτογραφίες αυτής της πεζοπορίας</string>
     <string name="walk_share_photo_tile_description">Φωτογραφία %1$d</string>
     <string name="walk_share_photo_load_failed">Δεν ήταν δυνατό το άνοιγμα αυτής της φωτογραφίας.</string>
     <string name="walk_share_export_failed">Αδυναμία κοινοποίησης αυτής της κάρτας πεζοπορίας.</string>
     <string name="walk_share_ok">ΟΚ</string>
     <string name="walk_share_fallback_hike_title">Πεζοπορία</string>
     <string name="walk_share_editor_title">Κοινή χρήση πεζοπορίας</string>
-    <string name="walk_share_editor_back_description">Επιλογή άλλης φωτογραφίας</string>
     <string name="walk_share_send_label">Κοινή χρήση</string>
     <string name="walk_share_send_description">Κοινή χρήση κάρτας πεζοπορίας</string>
     <string name="walk_share_chooser_title">Κοινή χρήση κάρτας πεζοπορίας</string>
@@ -79,4 +76,9 @@
     <string name="walk_share_region_bottom">Κάτω</string>
     <string name="walk_share_region_bottom_right">Κάτω δεξιά</string>
     <string name="walk_share_spoken_placement">%1$s, στο %2$d%%</string>
+    <string name="walk_share_map">Χάρτης</string>
+    <string name="walk_share_format_story">Ιστορία</string>
+    <string name="walk_share_format_portrait">Κατακόρυφο</string>
+    <string name="walk_share_format_square">Τετράγωνο</string>
+    <string name="walk_share_line_color_black">Μαύρο</string>
 </resources>

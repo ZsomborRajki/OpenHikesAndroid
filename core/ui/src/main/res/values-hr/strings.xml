@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Pritisnite i držite kartu kako biste spustili iglu, a zatim dodirnite “Dodaj zaustavljanje”. Pritisnite i držite iglu zaustavljanja, a zatim je povucite.</string>
     <string name="first_run_tip_maker_route_choice_title">Odaberi drugi put</string>
     <string name="first_run_tip_maker_route_choice_message">Dodirnite oblačić s vremenom uz alternativu kako biste odabrali tu rutu.</string>
+    <string name="activity_walk_start_refused_title">Tura nije pokrenuta</string>
+    <string name="activity_walk_start_refused_body">Vaša tura nije počela. Pokušajte ponovno za trenutak.</string>
 </resources>

@@ -1,8 +1,10 @@
 package app.openhikes
 
 import android.app.Application
+import android.content.res.Configuration as ResourcesConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
@@ -29,11 +31,24 @@ class OpenHikesApplication :
     @Inject
     lateinit var watchRecordingMirror: WatchRecordingMirror
 
+    @Inject
+    lateinit var notificationChannelLocalizer: NotificationChannelLocalizer
+
     override fun onCreate() {
         super.onCreate()
         mapRuntimeConfigurator.ensureConfigured()
         trailWidgetSnapshotCoordinator.start()
         watchRecordingMirror.start()
+    }
+
+    /**
+     * A language picked for OpenHikes alone, or for the whole system, while the app runs: the
+     * channels Android lists in its settings take the new language's names. See
+     * [LocaleChangedReceiver] for a change made while the app was not running.
+     */
+    override fun onConfigurationChanged(newConfig: ResourcesConfiguration) {
+        super.onConfigurationChanged(newConfig)
+        notificationChannelLocalizer.refreshExistingChannels()
     }
 
     override val workManagerConfiguration: Configuration

@@ -63,7 +63,6 @@
     <string name="hikes_export_success_message">Fișierul GPX a fost salvat.</string>
     <string name="hike_detail_not_found">Această drumeție nu mai este în biblioteca dvs.</string>
     <string name="hike_detail_zoom_to_route">Zoom pe rută</string>
-    <string name="hike_detail_export_gpx">Exportați GPX</string>
     <string name="hike_detail_offline_action_label">Offline</string>
     <string name="hike_detail_offline_saved">Salvat</string>
     <string name="hike_detail_offline_partly_saved">Salvat parțial</string>
@@ -173,4 +172,67 @@
     <string name="walk_reason_ended">Încheiată</string>
     <string name="walk_error_location_denied">Permiteți accesul la localizare pentru a urma un traseu.</string>
     <string name="walk_error_precise_location_required">Permiteți accesul la localizarea exactă pentru a urma un traseu cu precizie.</string>
+    <string name="hikes_open_gpx_failed_title">Fișierul GPX nu a putut fi importat</string>
+    <string name="hikes_open_gpx_failed_dismiss">OK</string>
+    <string name="hikes_track_choice_title">Importă trasee</string>
+    <string name="hikes_track_choice_body">Fiecare traseu păstrat devine o drumeție separată.</string>
+    <string name="hikes_track_choice_cancel">Anulează</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Importă %1$d drumeție</item>
+        <item quantity="few">Importă %1$d drumeții</item>
+        <item quantity="other">Importă %1$d de drumeții</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s punct</item>
+        <item quantity="few">%1$s puncte</item>
+        <item quantity="other">%1$s de puncte</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d punct de reper nu se află pe niciunul dintre aceste trasee și nu va fi importat.</item>
+        <item quantity="few">%1$d puncte de reper nu se află pe niciunul dintre aceste trasee și nu vor fi importate.</item>
+        <item quantity="other">%1$d de puncte de reper nu se află pe niciunul dintre aceste trasee și nu vor fi importate.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Încă %1$d loc se află pe aceste trasee, dar nu va fi importat, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="few">Încă %1$d locuri se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="other">Încă %1$d de locuri se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">S-a importat %1$d drumeție.</item>
+        <item quantity="few">S-au importat %1$d drumeții.</item>
+        <item quantity="other">S-au importat %1$d de drumeții.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">S-a importat %1$d din %2$d traseu.</item>
+        <item quantity="few">S-au importat %1$d din %2$d trasee.</item>
+        <item quantity="other">S-au importat %1$d din %2$d de trasee.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d punct de reper nu se afla pe niciun traseu și nu a fost importat.</item>
+        <item quantity="few">%1$d puncte de reper nu se aflau pe niciun traseu și nu au fost importate.</item>
+        <item quantity="other">%1$d de puncte de reper nu se aflau pe niciun traseu și nu au fost importate.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">Încă %1$d loc nu a fost importat, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="few">Încă %1$d locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="other">Încă %1$d de locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Drumeția nu a putut fi pregătită pentru distribuire. Încearcă din nou.</string>
+    <string name="hike_detail_share">Distribuie</string>
+    <string name="hike_detail_share_preparing">Se pregătește distribuirea</string>
+    <string name="hike_detail_share_gpx">Distribuie fișierul GPX</string>
+    <string name="hike_detail_save_gpx">Salvează GPX în Fișiere</string>
+    <string name="hike_detail_save_with_photos">Salvează drumeția cu fotografii în Fișiere</string>
+    <string name="hike_detail_share_sheet_title">Distribuie drumeția</string>
+    <string name="hike_detail_offline_paused_conserving">Descărcarea este întreruptă până se dezactivează Economisirea bateriei și dispozitivul se răcește, apoi continuă singură.</string>
+    <string name="hike_detail_community_photos_try_again">Încearcă din nou</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d fotografie nu a putut fi salvată în această drumeție.</item>
+        <item quantity="few">%1$d fotografii nu au putut fi salvate în această drumeție.</item>
+        <item quantity="other">%1$d de fotografii nu au putut fi salvate în această drumeție.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Se caută fotografii de-a lungul traseului…</string>
+    <string name="hike_detail_commons_attribution">Fotografii din Wikimedia Commons, fiecare sub propria licență. Deschide una ca să vezi cine a făcut-o.</string>
 </resources>

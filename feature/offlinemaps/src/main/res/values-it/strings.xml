@@ -58,4 +58,10 @@
         <item quantity="many">%1$d regioni</item>
         <item quantity="other">%1$d regioni</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Impossibile aggiornare i paesi</string>
+    <string name="offline_maps_refresh_error_body">Potrebbero mancare nuovi paesi e aggiornamenti. Controlla la connessione e riprova.</string>
+    <string name="offline_maps_refresh_retry_description">Riprova ad aggiornare i paesi</string>
+    <string name="offline_maps_refreshing">Aggiornamento…</string>
+    <string name="offline_maps_refreshing_description">Aggiornamento dei paesi</string>
+    <string name="offline_maps_status_paused_conserving">In pausa finché il risparmio energetico non è disattivato e il dispositivo non si raffredda</string>
 </resources>

@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Διεύθυνση</string>
     <string name="trail_place_share_chooser">Κοινοποίηση μέρους</string>
     <string name="trail_alternative_spoken">Εναλλακτική διαδρομή, %1$s</string>
+    <string name="trail_return_to_start">Επιστροφή στην αφετηρία</string>
+    <string name="trail_return_to_start_action">Τερματισμός της διαδρομής στην αφετηρία της</string>
+    <string name="trail_maker_coloring_save_error">Δεν ήταν δυνατή η αποθήκευση αυτού του χρωματισμού, οπότε ο χάρτης κρατά την τελευταία σας επιλογή. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
+    <string name="trail_close_failure_keep_title">Δεν ήταν δυνατή η διατήρηση αυτής της διαδρομής για αργότερα.</string>
+    <string name="trail_close_failure_keep_message">Το σχέδιό σας είναι ακόμη εδώ. Βεβαιωθείτε ότι η συσκευή έχει διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
+    <string name="trail_close_failure_discard_title">Δεν ήταν δυνατή η απόρριψη αυτής της διαδρομής.</string>
+    <string name="trail_close_failure_discard_message">Είναι ακόμη αποθηκευμένη στη συσκευή και θα επανέλθει την επόμενη φορά που θα δημιουργήσετε διαδρομή. Δοκιμάστε ξανά να την απορρίψετε.</string>
+    <string name="trail_close_failure_saved_title">Η διαδρομή σας αποθηκεύτηκε, αλλά το σχέδιό της δεν διαγράφηκε.</string>
+    <string name="trail_close_failure_saved_message">Βρίσκεται στις Πεζοπορίες μου. Δοκιμάστε ξανά να διαγράψετε το σχέδιο, αλλιώς θα επανέλθει την επόμενη φορά που θα δημιουργήσετε διαδρομή.</string>
+    <string name="trail_place_close_loop">Κλείσιμο κύκλου</string>
 </resources>

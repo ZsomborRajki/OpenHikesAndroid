@@ -30,17 +30,14 @@
     <string name="walk_summary_show_on_map">Показати на карті</string>
     <string name="walk_summary_share_description">Поширити картку походу</string>
     <string name="walk_summary_trail_changed">Після походу ця стежка змінилася, тому пройдені відрізки більше не можна намалювати вздовж неї.</string>
-    <string name="walk_share_picker_title">Виберіть фото</string>
     <string name="walk_share_close_description">Закрити</string>
     <string name="walk_share_choose_from_library">Вибрати з фототеки</string>
-    <string name="walk_share_hike_photos_heading">Фото цього походу</string>
     <string name="walk_share_photo_tile_description">Фото %1$d</string>
     <string name="walk_share_photo_load_failed">Не вдалося відкрити це фото.</string>
     <string name="walk_share_export_failed">Не вдалося поділитися карткою походу.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Похід</string>
     <string name="walk_share_editor_title">Поширити похід</string>
-    <string name="walk_share_editor_back_description">Вибрати інше фото</string>
     <string name="walk_share_send_label">Поширити</string>
     <string name="walk_share_send_description">Поширити картку походу</string>
     <string name="walk_share_chooser_title">Поширити картку походу</string>
@@ -83,4 +80,9 @@
     <string name="walk_share_region_bottom">Внизу</string>
     <string name="walk_share_region_bottom_right">Внизу справа</string>
     <string name="walk_share_spoken_placement">%1$s, на %2$d%%</string>
+    <string name="walk_share_map">Карта</string>
+    <string name="walk_share_format_story">Історія</string>
+    <string name="walk_share_format_portrait">Вертикально</string>
+    <string name="walk_share_format_square">Квадрат</string>
+    <string name="walk_share_line_color_black">Чорний</string>
 </resources>

@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Mostra distanza, tempo trascorso e avanzamento sul sentiero in una notifica continua mentre registri o segui un sentiero.</string>
     <string name="settings_keep_screen_awake_title">Mantieni lo schermo acceso</string>
     <string name="settings_keep_screen_awake_summary">Mantiene acceso lo schermo mentre un’escursione è attiva in primo piano. Consuma più batteria.</string>
-    <string name="settings_section_offline_photos">Mappe offline e foto</string>
     <string name="settings_offline_maps_title">Mappe offline</string>
     <string name="settings_offline_maps_empty">Nessun download</string>
     <string name="settings_photos_storage_title">Foto</string>
-    <string name="settings_auto_save_tiles_title">Salvataggio automatico dei tasselli</string>
-    <string name="settings_auto_save_tiles_summary">Conserva i riquadri della mappa lungo l’escursione selezionata mentre navighi. I download dei Paesi sono indipendenti.</string>
     <string name="settings_save_photos_title">Salva anche in Foto</string>
     <string name="settings_save_photos_summary">Le foto restano comunque con ogni escursione. Attiva questa opzione per esportarne anche una copia nella galleria del dispositivo.</string>
     <string name="settings_section_about">Info</string>
@@ -33,4 +30,82 @@
     <string name="settings_save_error_message">Impossibile salvare l’impostazione. Controlla lo spazio di archiviazione disponibile e riprova.</string>
     <string name="settings_save_error_retry">Riprova</string>
     <string name="settings_save_error_dismiss">Chiudi</string>
+    <string name="settings_section_health">Salute</string>
+    <string name="settings_health_connect_title">Salva escursioni in Connessione Salute</string>
+    <string name="settings_health_connect_summary">Salva ogni escursione registrata come sessione di escursionismo con percorso, distanza, dislivello e pause. Modificare l’escursione aggiorna la sessione, eliminarla la rimuove.</string>
+    <string name="settings_health_connect_denied_summary">Connessione Salute non ha consentito a OpenHikes di salvare l’attività fisica. Attiva l’opzione per chiederlo di nuovo o consentilo in Connessione Salute.</string>
+    <string name="settings_health_connect_update_summary">Aggiorna Connessione Salute per salvarvi le escursioni.</string>
+    <string name="settings_health_connect_unavailable_summary">Connessione Salute non è disponibile su questo dispositivo.</string>
+    <string name="settings_section_photos">Foto</string>
+    <string name="settings_section_storage">Spazio di archiviazione</string>
+    <string name="settings_storage_on_this_device">Su questo dispositivo</string>
+    <string name="settings_storage_measuring_description">Misurazione</string>
+    <string name="settings_map_cache_title">Cache della mappa</string>
+    <string name="settings_clear_map_cache">Svuota cache della mappa</string>
+    <string name="settings_map_cache_footer">La cache della mappa conserva mappe e dati dei sentieri visti di recente, che si ricaricano quando sei online. Svuotarla non tocca le mappe offline, le foto né le tue escursioni.</string>
+    <string name="settings_commons_photos_title">Aggiungi foto da Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">La prima volta che apri un’escursione senza foto, OpenHikes aggiunge foto con licenza libera scattate lungo il percorso.</string>
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_backup_title">Backup della libreria</string>
+    <string name="settings_backup_summary">Salva ogni escursione con percorrenze, luoghi e foto in un unico file a tua scelta.</string>
+    <string name="settings_backup_summary_empty">Ancora nessuna escursione da salvare.</string>
+    <string name="settings_restore_title">Ripristina libreria</string>
+    <string name="settings_restore_summary">Aggiunge le escursioni da un backup. Quelle già presenti su questo telefono restano come sono.</string>
+    <string name="settings_backup_footer">Un backup è un file che conservi dove preferisci. OpenHikes non ha account né server. Le mappe offline e le escursioni che stai registrando restano su questo telefono.</string>
+    <string name="settings_backup_running">Backup della libreria in corso…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Backup di %1$d escursione su %2$d…</item>
+        <item quantity="many">Backup di %1$d escursioni su %2$d…</item>
+        <item quantity="other">Backup di %1$d escursioni su %2$d…</item>
+    </plurals>
+    <string name="settings_restore_running">Lettura del backup…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Ripristino di %1$d escursione su %2$d…</item>
+        <item quantity="many">Ripristino di %1$d escursioni su %2$d…</item>
+        <item quantity="other">Ripristino di %1$d escursioni su %2$d…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">%d escursione salvata.</item>
+        <item quantity="many">%d di escursioni salvate.</item>
+        <item quantity="other">%d escursioni salvate.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Include %d foto.</item>
+        <item quantity="many">Include %d di foto.</item>
+        <item quantity="other">Include %d foto.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d foto era troppo grande per essere inclusa.</item>
+        <item quantity="many">%d di foto erano troppo grandi per essere incluse.</item>
+        <item quantity="other">%d foto erano troppo grandi per essere incluse.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d escursione ripristinata.</item>
+        <item quantity="many">%d di escursioni ripristinate.</item>
+        <item quantity="other">%d escursioni ripristinate.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Nessuna nuova escursione da ripristinare.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d era già su questo telefono.</item>
+        <item quantity="many">%d erano già su questo telefono.</item>
+        <item quantity="other">%d erano già su questo telefono.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d non è stata letta.</item>
+        <item quantity="many">%d non sono state lette.</item>
+        <item quantity="other">%d non sono state lette.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Impossibile salvare il backup. Verifica che la posizione scelta abbia spazio, poi riprova.</string>
+    <string name="settings_restore_error_not_backup">Questo file non è un backup della libreria di OpenHikes.</string>
+    <string name="settings_restore_error_newer">Questo backup proviene da una versione più recente di OpenHikes. Aggiorna l’app, poi riprova.</string>
+    <string name="settings_restore_error_too_large">Questo backup è troppo grande da ripristinare. Libera spazio, poi riprova.</string>
+    <string name="settings_restore_error_unreadable">Impossibile leggere questo backup. Potrebbe essere danneggiato o incompleto.</string>
+    <string name="settings_restore_error_save">Impossibile salvare tutte le escursioni ripristinate. Controlla lo spazio disponibile e ripristina di nuovo per aggiungere le altre.</string>
+    <string name="settings_backup_outcome_dismiss">Chiudi</string>
+    <string name="settings_save_error_single_message">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Impossibile salvare %1$d impostazione. Controlla lo spazio disponibile e riprova.</item>
+        <item quantity="many">Impossibile salvare %1$d di impostazioni. Controlla lo spazio disponibile e riprova.</item>
+        <item quantity="other">Impossibile salvare %1$d impostazioni. Controlla lo spazio disponibile e riprova.</item>
+    </plurals>
 </resources>

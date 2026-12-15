@@ -22,9 +22,9 @@
     <string name="map_modes_open_credit_action">Deschideți %1$s</string>
     <string name="map_search_section_your_hikes">Drumețiile dvs.</string>
     <string name="map_search_section_community">Drumeții din comunitate</string>
-    <string name="map_search_section_maps">Hărți</string>
+    <string name="map_search_section_maps">Pe hartă</string>
     <string name="map_search_section_near_here">Aproape de aici</string>
-    <string name="map_search_fallback_title">Căutați „%1$s” în Hărți</string>
+    <string name="map_search_fallback_title">Caută „%1$s” pe hartă</string>
     <string name="map_search_osm_credit">Trasee furnizate de contribuitorii OpenStreetMap.</string>
     <string name="map_search_saved_badge">Salvat</string>
     <string name="map_search_error_no_results_title">Niciun loc nu corespunde căutării.</string>

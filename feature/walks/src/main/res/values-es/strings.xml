@@ -28,17 +28,14 @@
     <string name="walk_summary_show_on_map">Mostrar en el mapa</string>
     <string name="walk_summary_share_description">Compartir la imagen de la excursión</string>
     <string name="walk_summary_trail_changed">Este sendero ha cambiado desde la excursión, así que los tramos recorridos ya no se pueden dibujar sobre él.</string>
-    <string name="walk_share_picker_title">Elegir una foto</string>
     <string name="walk_share_close_description">Cerrar</string>
     <string name="walk_share_choose_from_library">Elegir de la fototeca</string>
-    <string name="walk_share_hike_photos_heading">Fotos de esta excursión</string>
     <string name="walk_share_photo_tile_description">Foto %1$d</string>
     <string name="walk_share_photo_load_failed">No se ha podido abrir esta foto.</string>
     <string name="walk_share_export_failed">No se ha podido compartir esta tarjeta de la excursión.</string>
     <string name="walk_share_ok">Aceptar</string>
     <string name="walk_share_fallback_hike_title">Excursión</string>
     <string name="walk_share_editor_title">Compartir excursión</string>
-    <string name="walk_share_editor_back_description">Elegir otra foto</string>
     <string name="walk_share_send_label">Compartir</string>
     <string name="walk_share_send_description">Compartir la imagen de la excursión</string>
     <string name="walk_share_chooser_title">Compartir la imagen de la excursión</string>
@@ -81,4 +78,9 @@
     <string name="walk_share_region_bottom">Abajo</string>
     <string name="walk_share_region_bottom_right">Abajo a la derecha</string>
     <string name="walk_share_spoken_placement">%1$s, al %2$d %%</string>
+    <string name="walk_share_map">Mapa</string>
+    <string name="walk_share_format_story">Historia</string>
+    <string name="walk_share_format_portrait">Vertical</string>
+    <string name="walk_share_format_square">Cuadrado</string>
+    <string name="walk_share_line_color_black">Negro</string>
 </resources>

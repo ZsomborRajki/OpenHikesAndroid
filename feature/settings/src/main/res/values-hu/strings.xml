@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Rögzítés vagy követés közben folyamatos értesítésben mutatja a távolságot, az eltelt időt és az útvonalon való haladást.</string>
     <string name="settings_keep_screen_awake_title">Képernyő bekapcsolva tartása</string>
     <string name="settings_keep_screen_awake_summary">Bekapcsolva tartja a kijelzőt, amíg egy túra az előtérben aktív. Több akkumulátort használ.</string>
-    <string name="settings_section_offline_photos">Offline térképek és fotók</string>
     <string name="settings_offline_maps_title">Offline térképek</string>
     <string name="settings_offline_maps_empty">Nincs letöltés</string>
     <string name="settings_photos_storage_title">Fotók</string>
-    <string name="settings_auto_save_tiles_title">Csempék automatikus mentése</string>
-    <string name="settings_auto_save_tiles_summary">Böngészés közben megtartja a térképcsempéket a kiválasztott túra mentén. Az országletöltések ettől függetlenek.</string>
     <string name="settings_save_photos_title">Mentés a Fotókba is</string>
     <string name="settings_save_photos_summary">A fotók mindenképp a túrájuknál maradnak. Kapcsolja be, ha egy példányt a készülék galériájába is exportálni szeretne.</string>
     <string name="settings_section_about">Névjegy</string>
@@ -33,4 +30,73 @@
     <string name="settings_save_error_message">Nem sikerült menteni a beállítást. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="settings_save_error_retry">Újra</string>
     <string name="settings_save_error_dismiss">Bezárás</string>
+    <string name="settings_section_health">Egészség</string>
+    <string name="settings_health_connect_title">Túrák mentése a Health Connectbe</string>
+    <string name="settings_health_connect_summary">Minden rögzített túrát túrázási munkamenetként ment az útvonallal, távolsággal, emelkedéssel és szünetekkel. A túra szerkesztése frissíti a munkamenetet, a törlése eltávolítja.</string>
+    <string name="settings_health_connect_denied_summary">A Health Connect nem engedélyezte az OpenHikes számára az edzések mentését. Kapcsold be az újbóli kéréshez, vagy engedélyezd a Health Connectben.</string>
+    <string name="settings_health_connect_update_summary">Frissítsd a Health Connectet, hogy túrákat menthess oda.</string>
+    <string name="settings_health_connect_unavailable_summary">A Health Connect nem érhető el ezen az eszközön.</string>
+    <string name="settings_section_photos">Fotók</string>
+    <string name="settings_section_storage">Tárhely</string>
+    <string name="settings_storage_on_this_device">Ezen az eszközön</string>
+    <string name="settings_storage_measuring_description">Mérés</string>
+    <string name="settings_map_cache_title">Térkép-gyorsítótár</string>
+    <string name="settings_clear_map_cache">Térkép-gyorsítótár törlése</string>
+    <string name="settings_map_cache_footer">A térkép-gyorsítótár a nemrég megnézett térképeket és ösvényadatokat tárolja, amelyek online újra betöltődnek. A törlés nem érinti az offline térképeket, a fotókat és a túráidat.</string>
+    <string name="settings_commons_photos_title">Fotók hozzáadása a Wikimedia Commonsról</string>
+    <string name="settings_commons_photos_summary">Amikor először nyitsz meg egy fotók nélküli túrát, az OpenHikes szabad licencű fotókat ad hozzá, amelyek az útvonala mentén készültek.</string>
+    <string name="settings_section_backup">Biztonsági mentés</string>
+    <string name="settings_backup_title">Könyvtár mentése</string>
+    <string name="settings_backup_summary">Minden túrát a bejárásaival, helyeivel és fotóival együtt egyetlen, általad választott fájlba ment.</string>
+    <string name="settings_backup_summary_empty">Még nincs menthető túra.</string>
+    <string name="settings_restore_title">Könyvtár visszaállítása</string>
+    <string name="settings_restore_summary">Hozzáadja a túrákat egy biztonsági mentésből. A telefonon már meglévő túrák változatlanok maradnak.</string>
+    <string name="settings_backup_footer">A biztonsági mentés egy fájl, amelyet ott tartasz, ahol szeretnél. Az OpenHikesnak nincs fiókja és szervere. Az offline térképek és a folyamatban lévő rögzítések ezen a telefonon maradnak.</string>
+    <string name="settings_backup_running">A könyvtár mentése…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">%2$d túrából %1$d mentése…</item>
+        <item quantity="other">%2$d túrából %1$d mentése…</item>
+    </plurals>
+    <string name="settings_restore_running">A biztonsági mentés olvasása…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">%2$d túrából %1$d visszaállítása…</item>
+        <item quantity="other">%2$d túrából %1$d visszaállítása…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">%d túra mentve.</item>
+        <item quantity="other">%d túra mentve.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">%d fotót tartalmaz.</item>
+        <item quantity="other">%d fotót tartalmaz.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d fotó túl nagy volt ahhoz, hogy bekerüljön.</item>
+        <item quantity="other">%d fotó túl nagy volt ahhoz, hogy bekerüljön.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d túra visszaállítva.</item>
+        <item quantity="other">%d túra visszaállítva.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Nincs új visszaállítható túra.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d már a telefonon volt.</item>
+        <item quantity="other">%d már a telefonon volt.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d nem volt olvasható.</item>
+        <item quantity="other">%d nem volt olvasható.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Nem sikerült menteni a biztonsági mentést. Ellenőrizd, hogy van-e hely a kiválasztott helyen, majd próbáld újra.</string>
+    <string name="settings_restore_error_not_backup">Ez a fájl nem OpenHikes-könyvtármentés.</string>
+    <string name="settings_restore_error_newer">Ez a mentés az OpenHikes egy újabb verziójából származik. Frissítsd az alkalmazást, majd próbáld újra.</string>
+    <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadíts fel helyet, majd próbáld újra.</string>
+    <string name="settings_restore_error_unreadable">Nem sikerült beolvasni ezt a mentést. Lehet, hogy sérült vagy hiányos.</string>
+    <string name="settings_restore_error_save">Nem sikerült minden visszaállított túrát menteni. Ellenőrizd a szabad tárhelyet, és állítsd vissza újra a többi hozzáadásához.</string>
+    <string name="settings_backup_outcome_dismiss">Bezárás</string>
+    <string name="settings_save_error_single_message">Nem sikerült menteni: „%1$s”. Ellenőrizd a szabad tárhelyet, és próbáld újra.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">%1$d beállítást nem sikerült menteni. Ellenőrizd a szabad tárhelyet, és próbáld újra.</item>
+        <item quantity="other">%1$d beállítást nem sikerült menteni. Ellenőrizd a szabad tárhelyet, és próbáld újra.</item>
+    </plurals>
 </resources>

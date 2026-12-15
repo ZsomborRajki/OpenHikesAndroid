@@ -58,4 +58,5 @@
     <string name="recording_on_mapped_trail">На нанесеній на карту стежці</string>
     <string name="recording_followed_trail">Пройдена стежка: %1$s</string>
     <string name="recording_current_trail_spoken_named">На стежці «%1$s»</string>
+    <string name="recording_failure_discard">Не вдалося скасувати цей запис. Спробуйте ще раз, щоб прибрати його з пристрою.</string>
 </resources>

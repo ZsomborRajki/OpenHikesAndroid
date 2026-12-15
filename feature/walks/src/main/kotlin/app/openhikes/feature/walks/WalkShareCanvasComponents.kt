@@ -66,6 +66,7 @@ import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.model.fitFactor
+import app.openhikes.core.ui.format.uppercaseForLabel
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -188,7 +189,7 @@ private fun measureStatsBoxDp(
         var rowWidthPx = 0
         var rowHeightPx = 0
         for ((index, entry) in pair.withIndex()) {
-            val caption = (inputs.captions[entry.first] ?: entry.first.rawValue).uppercase(inputs.locale)
+            val caption = (inputs.captions[entry.first] ?: entry.first.rawValue).uppercaseForLabel(inputs.locale)
             val labelSize = textMeasurer.measure(caption, style = styles.label, maxLines = 1, softWrap = false).size
             val valueSize = textMeasurer.measure(entry.second, style = styles.value, maxLines = 1, softWrap = false)
                 .size
@@ -354,7 +355,7 @@ private fun StatsTwoColumnGrid(
                         )
                     ) {
                         Text(
-                            text = stringResource(WalkShareFormatting.captionRes(stat)).uppercase(locale),
+                            text = stringResource(WalkShareFormatting.captionRes(stat)).uppercaseForLabel(locale),
                             style = labelStyle,
                             maxLines = 1,
                             softWrap = false

@@ -69,4 +69,11 @@
     <string name="route_edit_check_spoken_gps">Mantieni la linea registrata, %1$s</string>
     <string name="route_edit_check_spoken_straight">Dritto attraverso l’interruzione, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Sentiero senza nome</string>
+    <string name="route_edit_unmapped_section">Fuori dai sentieri mappati</string>
+    <string name="route_edit_unmapped_close_loop">L’anello è chiuso con una linea retta. Non è stato trovato alcun sentiero mappato tra le sue estremità.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d tratto spostato è disegnato dritto dove non è stato trovato un sentiero mappato.</item>
+        <item quantity="many">%1$d di tratti spostati sono disegnati dritti dove non è stato trovato un sentiero mappato.</item>
+        <item quantity="other">%1$d tratti spostati sono disegnati dritti dove non è stato trovato un sentiero mappato.</item>
+    </plurals>
 </resources>

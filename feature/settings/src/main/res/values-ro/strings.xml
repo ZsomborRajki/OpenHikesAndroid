@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Afișează distanța, timpul scurs și progresul pe traseu într-o notificare permanentă în timpul înregistrării sau al urmăririi unui traseu.</string>
     <string name="settings_keep_screen_awake_title">Mențineți ecranul aprins</string>
     <string name="settings_keep_screen_awake_summary">Menține ecranul aprins cât timp o drumeție este activă în prim-plan. Consumă mai multă baterie.</string>
-    <string name="settings_section_offline_photos">Hărți offline și poze</string>
     <string name="settings_offline_maps_title">Hărți offline</string>
     <string name="settings_offline_maps_empty">Nicio descărcare</string>
     <string name="settings_photos_storage_title">Poze</string>
-    <string name="settings_auto_save_tiles_title">Salvare automată a dalelor</string>
-    <string name="settings_auto_save_tiles_summary">Păstrează dalele hărții de-a lungul drumeției selectate în timp ce navigați. Descărcările de țări sunt independente.</string>
     <string name="settings_save_photos_title">Salvare și în Poze</string>
     <string name="settings_save_photos_summary">Pozele rămân oricum la fiecare drumeție. Activați opțiunea pentru a exporta și o copie în galeria dispozitivului.</string>
     <string name="settings_section_about">Informații</string>
@@ -33,4 +30,82 @@
     <string name="settings_save_error_message">Setarea nu a putut fi salvată. Verificați spațiul de stocare disponibil și reîncercați.</string>
     <string name="settings_save_error_retry">Reîncercați</string>
     <string name="settings_save_error_dismiss">Închideți</string>
+    <string name="settings_section_health">Sănătate</string>
+    <string name="settings_health_connect_title">Salvează drumețiile în Health Connect</string>
+    <string name="settings_health_connect_summary">Salvează fiecare drumeție înregistrată ca sesiune de drumeție cu traseul, distanța, urcarea și pauzele. Editarea drumeției actualizează sesiunea, iar ștergerea o elimină.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect nu a permis OpenHikes să salveze exerciții. Activează opțiunea ca să ceri din nou sau permite-o în Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Actualizează Health Connect ca să salvezi drumeții acolo.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect nu este disponibil pe acest dispozitiv.</string>
+    <string name="settings_section_photos">Fotografii</string>
+    <string name="settings_section_storage">Stocare</string>
+    <string name="settings_storage_on_this_device">Pe acest dispozitiv</string>
+    <string name="settings_storage_measuring_description">Se măsoară</string>
+    <string name="settings_map_cache_title">Cache-ul hărții</string>
+    <string name="settings_clear_map_cache">Golește cache-ul hărții</string>
+    <string name="settings_map_cache_footer">Cache-ul hărții păstrează hărțile și datele de potecă văzute recent, care se încarcă din nou când ești online. Golirea nu atinge hărțile offline, fotografiile sau drumețiile tale.</string>
+    <string name="settings_commons_photos_title">Adaugă fotografii din Wikimedia Commons</string>
+    <string name="settings_commons_photos_summary">Prima dată când deschizi o drumeție fără fotografii, OpenHikes adaugă fotografii cu licență liberă făcute de-a lungul traseului.</string>
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_backup_title">Fă backup bibliotecii</string>
+    <string name="settings_backup_summary">Salvează fiecare drumeție cu parcursurile, locurile și fotografiile ei într-un singur fișier ales de tine.</string>
+    <string name="settings_backup_summary_empty">Încă nu există drumeții pentru backup.</string>
+    <string name="settings_restore_title">Restaurează biblioteca</string>
+    <string name="settings_restore_summary">Adaugă drumețiile dintr-un backup. Drumețiile deja aflate pe acest telefon rămân neschimbate.</string>
+    <string name="settings_backup_footer">Un backup este un fișier pe care îl păstrezi unde vrei. OpenHikes nu are cont și nici server. Hărțile offline și drumețiile pe care le înregistrezi rămân pe acest telefon.</string>
+    <string name="settings_backup_running">Se face backup bibliotecii…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Se copiază %1$d din %2$d drumeție…</item>
+        <item quantity="few">Se copiază %1$d din %2$d drumeții…</item>
+        <item quantity="other">Se copiază %1$d din %2$d de drumeții…</item>
+    </plurals>
+    <string name="settings_restore_running">Se citește backupul…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Se restaurează %1$d din %2$d drumeție…</item>
+        <item quantity="few">Se restaurează %1$d din %2$d drumeții…</item>
+        <item quantity="other">Se restaurează %1$d din %2$d de drumeții…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">S-a făcut backup pentru %d drumeție.</item>
+        <item quantity="few">S-a făcut backup pentru %d drumeții.</item>
+        <item quantity="other">S-a făcut backup pentru %d de drumeții.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Include %d fotografie.</item>
+        <item quantity="few">Include %d fotografii.</item>
+        <item quantity="other">Include %d de fotografii.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d fotografie a fost prea mare pentru a fi inclusă.</item>
+        <item quantity="few">%d fotografii au fost prea mari pentru a fi incluse.</item>
+        <item quantity="other">%d de fotografii au fost prea mari pentru a fi incluse.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">S-a restaurat %d drumeție.</item>
+        <item quantity="few">S-au restaurat %d drumeții.</item>
+        <item quantity="other">S-au restaurat %d de drumeții.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Nu există drumeții noi de restaurat.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d era deja pe acest telefon.</item>
+        <item quantity="few">%d erau deja pe acest telefon.</item>
+        <item quantity="other">%d erau deja pe acest telefon.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d nu a putut fi citită.</item>
+        <item quantity="few">%d nu au putut fi citite.</item>
+        <item quantity="other">%d nu au putut fi citite.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Backupul nu a putut fi salvat. Verifică dacă locul ales are spațiu, apoi încearcă din nou.</string>
+    <string name="settings_restore_error_not_backup">Acest fișier nu este un backup al bibliotecii OpenHikes.</string>
+    <string name="settings_restore_error_newer">Acest backup provine dintr-o versiune mai nouă a OpenHikes. Actualizează aplicația, apoi încearcă din nou.</string>
+    <string name="settings_restore_error_too_large">Acest backup este prea mare pentru restaurare. Eliberează spațiu, apoi încearcă din nou.</string>
+    <string name="settings_restore_error_unreadable">Backupul nu a putut fi citit. Poate fi deteriorat sau incomplet.</string>
+    <string name="settings_restore_error_save">Nu s-au putut salva toate drumețiile restaurate. Verifică spațiul disponibil și restaurează din nou ca să adaugi restul.</string>
+    <string name="settings_backup_outcome_dismiss">Închide</string>
+    <string name="settings_save_error_single_message">„%1$s” nu a putut fi salvat. Verifică spațiul disponibil și încearcă din nou.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">%1$d setare nu a putut fi salvată. Verifică spațiul disponibil și încearcă din nou.</item>
+        <item quantity="few">%1$d setări nu au putut fi salvate. Verifică spațiul disponibil și încearcă din nou.</item>
+        <item quantity="other">%1$d de setări nu au putut fi salvate. Verifică spațiul disponibil și încearcă din nou.</item>
+    </plurals>
 </resources>

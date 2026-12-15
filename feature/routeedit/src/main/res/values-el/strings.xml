@@ -69,4 +69,10 @@
     <string name="route_edit_check_spoken_gps">Διατήρηση της καταγεγραμμένης γραμμής, %1$s</string>
     <string name="route_edit_check_spoken_straight">Ευθεία πάνω από το κενό, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Μονοπάτι χωρίς όνομα</string>
+    <string name="route_edit_unmapped_section">Εκτός χαρτογραφημένων μονοπατιών</string>
+    <string name="route_edit_unmapped_close_loop">Ο κύκλος κλείνει με ευθεία γραμμή. Δεν βρέθηκε χαρτογραφημένο μονοπάτι ανάμεσα στα άκρα του.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d τμήμα που μετακινήσατε σχεδιάζεται ευθύ, όπου δεν βρέθηκε χαρτογραφημένο μονοπάτι.</item>
+        <item quantity="other">%1$d τμήματα που μετακινήσατε σχεδιάζονται ευθέα, όπου δεν βρέθηκε χαρτογραφημένο μονοπάτι.</item>
+    </plurals>
 </resources>

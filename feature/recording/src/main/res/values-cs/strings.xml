@@ -58,4 +58,5 @@
     <string name="recording_on_mapped_trail">Na zmapované cestě</string>
     <string name="recording_followed_trail">Sledovaná trasa: %1$s</string>
     <string name="recording_current_trail_spoken_named">Na trase „%1$s“</string>
+    <string name="recording_failure_discard">Záznam se nepodařilo zahodit. Zkuste to znovu a odstraňte ho z tohoto zařízení.</string>
 </resources>

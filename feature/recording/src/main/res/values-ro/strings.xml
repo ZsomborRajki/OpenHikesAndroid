@@ -56,4 +56,5 @@
     <string name="recording_on_mapped_trail">Pe un traseu cartografiat</string>
     <string name="recording_followed_trail">Traseu urmat: %1$s</string>
     <string name="recording_current_trail_spoken_named">Pe %1$s</string>
+    <string name="recording_failure_discard">Înregistrarea nu a putut fi eliminată complet. Încearcă din nou ca s-o ștergi de pe dispozitiv.</string>
 </resources>

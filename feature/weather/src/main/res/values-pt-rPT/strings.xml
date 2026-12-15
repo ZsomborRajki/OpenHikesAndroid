@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Aguaceiros de neve</string>
     <string name="weather_cond_thunderstorm">Trovoada</string>
     <string name="weather_cond_thunderstorm_hail">Trovoada com granizo</string>
+    <string name="weather_refresh_button">Atualizar</string>
+    <string name="weather_refreshing_button">A atualizar…</string>
+    <string name="weather_refresh_failed_title">Não foi possível atualizar a previsão</string>
+    <string name="weather_refreshing_title">A atualizar a previsão…</string>
+    <string name="weather_stale_title">A previsão pode estar desatualizada</string>
+    <string name="weather_last_updated_ago">Atualizado há %1$s</string>
 </resources>

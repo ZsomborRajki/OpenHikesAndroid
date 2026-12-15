@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Ti sei allontanato da %1$s. Vuoi continuare a seguire questo sentiero o registrare invece la tua traccia?</string>
     <string name="walk_off_trail_keep">Continua a seguire</string>
     <string name="walk_off_trail_record">Registra invece</string>
-    <string name="home_search_placeholder">Cerca in Mappe</string>
+    <string name="home_search_placeholder">Cerca sulla mappa</string>
     <string name="home_search_clear_description">Cancella la ricerca</string>
     <string name="home_search_close_description">Chiudi la ricerca</string>
     <string name="home_settings_description">Impostazioni</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">In pausa</string>
     <string name="qs_tile_stop_recording_description">Interrompi la registrazione dell’escursione</string>
     <string name="qs_tile_stop_paused_description">Interrompi la registrazione in pausa dell’escursione</string>
+    <string name="map_drop_pin_action">Inserisci un segnaposto al centro della mappa</string>
+    <string name="shortcut_record_hike_short">Registra escursione</string>
+    <string name="shortcut_record_hike_long">Registra un’escursione</string>
+    <string name="shortcut_make_trail_short">Crea un sentiero</string>
+    <string name="shortcut_make_trail_long">Crea un sentiero</string>
+    <string name="shortcut_hike_fallback_label">Escursione</string>
+    <string name="shortcut_hike_deleted">Questa escursione è stata eliminata</string>
+    <string name="trail_widget_config_save_error">Impossibile salvare questa scelta, quindi il widget non è cambiato. Riprova.</string>
+    <string name="trail_widget_config_try_again">Riprova</string>
+    <string name="qs_tile_retry_save">Riprova a salvare</string>
+    <string name="qs_tile_subtitle_save_failed">Salvataggio non riuscito</string>
+    <string name="qs_tile_retry_save_description">Escursione non salvata. Apri la registrazione per riprovare a salvarla.</string>
 </resources>

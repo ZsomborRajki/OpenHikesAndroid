@@ -26,17 +26,14 @@
     <string name="walk_summary_show_on_map">Megjelenítés a térképen</string>
     <string name="walk_summary_share_description">Túrakártya megosztása</string>
     <string name="walk_summary_trail_changed">Ez az útvonal a túra óta megváltozott, így a bejárt szakaszok már nem rajzolhatók rá.</string>
-    <string name="walk_share_picker_title">Fotó kiválasztása</string>
     <string name="walk_share_close_description">Bezárás</string>
     <string name="walk_share_choose_from_library">Választás a fotókönyvtárból</string>
-    <string name="walk_share_hike_photos_heading">A túra fotói</string>
     <string name="walk_share_photo_tile_description">%1$d. fotó</string>
     <string name="walk_share_photo_load_failed">Ezt a fotót nem sikerült megnyitni.</string>
     <string name="walk_share_export_failed">Nem sikerült megosztani ezt a túrakártyát.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Túra</string>
     <string name="walk_share_editor_title">Túra megosztása</string>
-    <string name="walk_share_editor_back_description">Másik fotó kiválasztása</string>
     <string name="walk_share_send_label">Megosztás</string>
     <string name="walk_share_send_description">Túrakártya megosztása</string>
     <string name="walk_share_chooser_title">Túrakártya megosztása</string>
@@ -79,4 +76,9 @@
     <string name="walk_share_region_bottom">Lent</string>
     <string name="walk_share_region_bottom_right">Lent jobbra</string>
     <string name="walk_share_spoken_placement">%1$s, %2$d%%-nál</string>
+    <string name="walk_share_map">Térkép</string>
+    <string name="walk_share_format_story">Történet</string>
+    <string name="walk_share_format_portrait">Álló</string>
+    <string name="walk_share_format_square">Négyzet</string>
+    <string name="walk_share_line_color_black">Fekete</string>
 </resources>

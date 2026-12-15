@@ -58,4 +58,10 @@
         <item quantity="few">%1$d regije</item>
         <item quantity="other">%1$d regija</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Zemlje nije moguće osvježiti</string>
+    <string name="offline_maps_refresh_error_body">Možda nedostaju nove zemlje i ažuriranja. Provjerite vezu i pokušajte ponovno.</string>
+    <string name="offline_maps_refresh_retry_description">Ponovno pokušaj osvježiti zemlje</string>
+    <string name="offline_maps_refreshing">Osvježavanje…</string>
+    <string name="offline_maps_refreshing_description">Osvježavanje zemalja</string>
+    <string name="offline_maps_status_paused_conserving">Pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi</string>
 </resources>

@@ -69,4 +69,12 @@
     <string name="route_edit_check_spoken_gps">Оставить записанную линию, %1$s</string>
     <string name="route_edit_check_spoken_straight">Прямо через разрыв, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Тропа без названия</string>
+    <string name="route_edit_unmapped_section">Вне нанесённых троп</string>
+    <string name="route_edit_unmapped_close_loop">Петля замкнута прямой линией. Между её концами не найдено нанесённой тропы.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d перемещённый участок нарисован прямо там, где не найдено нанесённой тропы.</item>
+        <item quantity="few">%1$d перемещённых участка нарисованы прямо там, где не найдено нанесённой тропы.</item>
+        <item quantity="many">%1$d перемещённых участков нарисованы прямо там, где не найдено нанесённой тропы.</item>
+        <item quantity="other">%1$d перемещённого участка нарисованы прямо там, где не найдено нанесённой тропы.</item>
+    </plurals>
 </resources>

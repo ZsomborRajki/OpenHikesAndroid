@@ -22,9 +22,9 @@
     <string name="map_modes_open_credit_action">Open %1$s</string>
     <string name="map_search_section_your_hikes">Je wandelingen</string>
     <string name="map_search_section_community">Communitywandelingen</string>
-    <string name="map_search_section_maps">Kaarten</string>
+    <string name="map_search_section_maps">Op de kaart</string>
     <string name="map_search_section_near_here">Hier in de buurt</string>
-    <string name="map_search_fallback_title">Zoek in Kaarten naar ‘%1$s’</string>
+    <string name="map_search_fallback_title">Op de kaart zoeken naar ‘%1$s’</string>
     <string name="map_search_osm_credit">Padroutes van bijdragers aan OpenStreetMap.</string>
     <string name="map_search_saved_badge">Bewaard</string>
     <string name="map_search_error_no_results_title">Geen plaatsen gevonden voor deze zoekopdracht.</string>

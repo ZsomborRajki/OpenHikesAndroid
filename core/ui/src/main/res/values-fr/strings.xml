@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Maintenez le doigt sur la carte pour placer une épingle, puis touchez « Ajouter une étape ». Maintenez le doigt sur l’épingle d’une étape, puis faites-la glisser.</string>
     <string name="first_run_tip_maker_route_choice_title">Prendre un autre chemin</string>
     <string name="first_run_tip_maker_route_choice_message">Touchez la bulle de temps d’une alternative pour prendre cet itinéraire.</string>
+    <string name="activity_walk_start_refused_title">Impossible de démarrer la randonnée</string>
+    <string name="activity_walk_start_refused_body">Votre randonnée n’a pas démarré. Réessayez dans un instant.</string>
 </resources>

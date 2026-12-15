@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Показывает расстояние, время и прогресс на тропе в постоянном уведомлении во время записи или движения по тропе.</string>
     <string name="settings_keep_screen_awake_title">Не выключать экран</string>
     <string name="settings_keep_screen_awake_summary">Не дает экрану погаснуть, пока поход активен на переднем плане. Расходует больше заряда.</string>
-    <string name="settings_section_offline_photos">Офлайн-карты и фото</string>
     <string name="settings_offline_maps_title">Офлайн-карты</string>
     <string name="settings_offline_maps_empty">Нет загрузок</string>
     <string name="settings_photos_storage_title">Фото</string>
-    <string name="settings_auto_save_tiles_title">Автосохранение тайлов</string>
-    <string name="settings_auto_save_tiles_summary">Сохраняет тайлы карты вдоль выбранного похода, пока вы ее просматриваете. Загрузки стран от этого не зависят.</string>
     <string name="settings_save_photos_title">Сохранять также в Фото</string>
     <string name="settings_save_photos_summary">Фото в любом случае остаются в каждом походе. Включите, чтобы также экспортировать копию в галерею устройства.</string>
     <string name="settings_section_about">Сведения</string>
@@ -33,4 +30,91 @@
     <string name="settings_save_error_message">Не удалось сохранить настройку. Проверьте свободное место и повторите попытку.</string>
     <string name="settings_save_error_retry">Повторить</string>
     <string name="settings_save_error_dismiss">Закрыть</string>
+    <string name="settings_section_health">Здоровье</string>
+    <string name="settings_health_connect_title">Сохранять походы в Health Connect</string>
+    <string name="settings_health_connect_summary">Сохраняет каждый записанный поход как сеанс пешего туризма с маршрутом, расстоянием, набором высоты и паузами. Правка похода обновляет сеанс, а удаление — убирает его.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect не разрешил OpenHikes сохранять тренировки. Включите этот параметр, чтобы запросить снова, или разрешите это в Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Обновите Health Connect, чтобы сохранять в нём походы.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect недоступен на этом устройстве.</string>
+    <string name="settings_section_photos">Фото</string>
+    <string name="settings_section_storage">Хранилище</string>
+    <string name="settings_storage_on_this_device">На этом устройстве</string>
+    <string name="settings_storage_measuring_description">Измерение</string>
+    <string name="settings_map_cache_title">Кеш карты</string>
+    <string name="settings_clear_map_cache">Очистить кеш карты</string>
+    <string name="settings_map_cache_footer">В кеше карты хранятся недавно просмотренные карты и данные о тропах, которые снова загрузятся при подключении к сети. Очистка не затрагивает офлайн-карты, фото и ваши походы.</string>
+    <string name="settings_commons_photos_title">Добавлять фото из Викисклада</string>
+    <string name="settings_commons_photos_summary">Когда вы впервые открываете поход без фото, OpenHikes добавляет снимки под свободной лицензией, сделанные вдоль его маршрута.</string>
+    <string name="settings_section_backup">Резервная копия</string>
+    <string name="settings_backup_title">Создать резервную копию</string>
+    <string name="settings_backup_summary">Сохраняет каждый поход с прохождениями, местами и фото в один выбранный вами файл.</string>
+    <string name="settings_backup_summary_empty">Пока нет походов для резервного копирования.</string>
+    <string name="settings_restore_title">Восстановить библиотеку</string>
+    <string name="settings_restore_summary">Добавляет походы из резервной копии. Походы, уже имеющиеся на телефоне, остаются без изменений.</string>
+    <string name="settings_backup_footer">Резервная копия — это файл, который вы храните где угодно. У OpenHikes нет ни аккаунта, ни сервера. Офлайн-карты и походы, которые вы сейчас записываете, остаются на этом телефоне.</string>
+    <string name="settings_backup_running">Создание резервной копии…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">Копирование %1$d из %2$d похода…</item>
+        <item quantity="few">Копирование %1$d из %2$d походов…</item>
+        <item quantity="many">Копирование %1$d из %2$d походов…</item>
+        <item quantity="other">Копирование %1$d из %2$d похода…</item>
+    </plurals>
+    <string name="settings_restore_running">Чтение резервной копии…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">Восстановление %1$d из %2$d похода…</item>
+        <item quantity="few">Восстановление %1$d из %2$d походов…</item>
+        <item quantity="many">Восстановление %1$d из %2$d походов…</item>
+        <item quantity="other">Восстановление %1$d из %2$d похода…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">Скопирован %d поход.</item>
+        <item quantity="few">Скопировано %d похода.</item>
+        <item quantity="many">Скопировано %d походов.</item>
+        <item quantity="other">Скопировано %d похода.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Включает %d фото.</item>
+        <item quantity="few">Включает %d фото.</item>
+        <item quantity="many">Включает %d фото.</item>
+        <item quantity="other">Включает %d фото.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d фото было слишком большим, чтобы его включить.</item>
+        <item quantity="few">%d фото были слишком большими, чтобы их включить.</item>
+        <item quantity="many">%d фото были слишком большими, чтобы их включить.</item>
+        <item quantity="other">%d фото были слишком большими, чтобы их включить.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">Восстановлен %d поход.</item>
+        <item quantity="few">Восстановлено %d похода.</item>
+        <item quantity="many">Восстановлено %d походов.</item>
+        <item quantity="other">Восстановлено %d похода.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Нет новых походов для восстановления.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d уже был на телефоне.</item>
+        <item quantity="few">%d уже были на телефоне.</item>
+        <item quantity="many">%d уже были на телефоне.</item>
+        <item quantity="other">%d уже были на телефоне.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d не удалось прочитать.</item>
+        <item quantity="few">%d не удалось прочитать.</item>
+        <item quantity="many">%d не удалось прочитать.</item>
+        <item quantity="other">%d не удалось прочитать.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Не удалось сохранить резервную копию. Убедитесь, что в выбранном месте есть свободное место, и попробуйте снова.</string>
+    <string name="settings_restore_error_not_backup">Этот файл не является резервной копией библиотеки OpenHikes.</string>
+    <string name="settings_restore_error_newer">Эта резервная копия создана в более новой версии OpenHikes. Обновите приложение и попробуйте снова.</string>
+    <string name="settings_restore_error_too_large">Эта резервная копия слишком велика для восстановления. Освободите место и попробуйте снова.</string>
+    <string name="settings_restore_error_unreadable">Не удалось прочитать резервную копию. Возможно, она повреждена или неполная.</string>
+    <string name="settings_restore_error_save">Не удалось сохранить все восстановленные походы. Проверьте свободное место и восстановите снова, чтобы добавить остальные.</string>
+    <string name="settings_backup_outcome_dismiss">Закрыть</string>
+    <string name="settings_save_error_single_message">Не удалось сохранить «%1$s». Проверьте свободное место и попробуйте снова.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">Не удалось сохранить %1$d параметр. Проверьте свободное место и попробуйте снова.</item>
+        <item quantity="few">Не удалось сохранить %1$d параметра. Проверьте свободное место и попробуйте снова.</item>
+        <item quantity="many">Не удалось сохранить %1$d параметров. Проверьте свободное место и попробуйте снова.</item>
+        <item quantity="other">Не удалось сохранить %1$d параметра. Проверьте свободное место и попробуйте снова.</item>
+    </plurals>
 </resources>

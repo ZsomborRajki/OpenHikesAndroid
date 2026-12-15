@@ -60,6 +60,7 @@ import app.openhikes.core.model.WeatherFeel
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.format.WeatherReadingFormatter
+import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.text.NumberFormat
 
@@ -180,7 +181,7 @@ internal fun WeatherHero(
     ) {
         if (eyebrow != null) {
             Text(
-                text = eyebrow.uppercase(locale),
+                text = eyebrow.uppercaseForLabel(locale),
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = palette.primaryText,

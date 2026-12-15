@@ -54,4 +54,5 @@
     <string name="recording_on_mapped_trail">Auf einem kartierten Weg</string>
     <string name="recording_followed_trail">Gefolgt: %1$s</string>
     <string name="recording_current_trail_spoken_named">Auf %1$s</string>
+    <string name="recording_failure_discard">Die Aufzeichnung konnte nicht vollständig verworfen werden. Versuche es erneut, um sie von diesem Gerät zu entfernen.</string>
 </resources>

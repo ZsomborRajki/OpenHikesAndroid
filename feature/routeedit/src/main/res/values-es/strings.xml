@@ -69,4 +69,11 @@
     <string name="route_edit_check_spoken_gps">Mantener la línea grabada, %1$s</string>
     <string name="route_edit_check_spoken_straight">Recto a través del hueco, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Sendero sin nombre</string>
+    <string name="route_edit_unmapped_section">Fuera de senderos cartografiados</string>
+    <string name="route_edit_unmapped_close_loop">El circuito se cierra con una línea recta. No se encontró ningún sendero cartografiado entre sus extremos.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d tramo que has movido se dibuja recto donde no se encontró ningún sendero cartografiado.</item>
+        <item quantity="many">%1$d de tramos que has movido se dibujan rectos donde no se encontró ningún sendero cartografiado.</item>
+        <item quantity="other">%1$d tramos que has movido se dibujan rectos donde no se encontró ningún sendero cartografiado.</item>
+    </plurals>
 </resources>

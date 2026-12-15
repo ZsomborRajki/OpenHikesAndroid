@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Houd de kaart ingedrukt om een speld te plaatsen en tik dan op ‘Voeg stop toe’. Houd de speld van een stop ingedrukt en sleep hem.</string>
     <string name="first_run_tip_maker_route_choice_title">Neem een andere weg</string>
     <string name="first_run_tip_maker_route_choice_message">Tik op de tijdballon van een alternatief om die route te nemen.</string>
+    <string name="activity_walk_start_refused_title">Kan wandeling niet starten</string>
+    <string name="activity_walk_start_refused_body">Je wandeling is niet gestart. Probeer het zo meteen opnieuw.</string>
 </resources>

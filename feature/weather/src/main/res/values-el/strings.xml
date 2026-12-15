@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Μπόρες χιονιού</string>
     <string name="weather_cond_thunderstorm">Καταιγίδα</string>
     <string name="weather_cond_thunderstorm_hail">Καταιγίδα με χαλάζι</string>
+    <string name="weather_refresh_button">Ανανέωση</string>
+    <string name="weather_refreshing_button">Ανανέωση…</string>
+    <string name="weather_refresh_failed_title">Δεν ήταν δυνατή η ανανέωση της πρόγνωσης</string>
+    <string name="weather_refreshing_title">Ανανέωση πρόγνωσης…</string>
+    <string name="weather_stale_title">Η πρόγνωση ίσως δεν είναι ενημερωμένη</string>
+    <string name="weather_last_updated_ago">Τελευταία ενημέρωση πριν από %1$s</string>
 </resources>

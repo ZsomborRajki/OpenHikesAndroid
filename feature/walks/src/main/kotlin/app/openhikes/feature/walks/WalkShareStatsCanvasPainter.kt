@@ -16,6 +16,7 @@ import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.model.clampedCenter
 import app.openhikes.core.model.fitFactor
+import app.openhikes.core.ui.format.uppercaseForLabel
 import kotlin.math.max
 
 /**
@@ -177,7 +178,7 @@ internal object WalkShareStatsCanvasPainter {
         val columnWidths = FloatArray(STATS_COLUMNS)
         val cells = rows.chunked(STATS_COLUMNS).map { pair ->
             pair.mapIndexed { colIndex, (stat, value) ->
-                val caption = (input.statCaptions[stat] ?: stat.rawValue).uppercase(input.locale)
+                val caption = (input.statCaptions[stat] ?: stat.rawValue).uppercaseForLabel(input.locale)
                 val cellWidth = max(paints.label.measureText(caption), paints.value.measureText(value))
                 columnWidths[colIndex] = max(columnWidths[colIndex], cellWidth)
                 MeasuredStatCell(caption = caption, value = value)

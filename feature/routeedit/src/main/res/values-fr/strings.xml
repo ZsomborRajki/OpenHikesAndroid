@@ -69,4 +69,11 @@
     <string name="route_edit_check_spoken_gps">Garder la ligne enregistrée, %1$s</string>
     <string name="route_edit_check_spoken_straight">Tout droit à travers l’interruption, %1$s</string>
     <string name="route_edit_check_unnamed_trail">Sentier sans nom</string>
+    <string name="route_edit_unmapped_section">Hors des sentiers cartographiés</string>
+    <string name="route_edit_unmapped_close_loop">La boucle est fermée par une ligne droite. Aucun sentier cartographié n’a été trouvé entre ses extrémités.</string>
+    <plurals name="route_edit_unmapped_pull">
+        <item quantity="one">%1$d tronçon déplacé est tracé en ligne droite, faute de sentier cartographié.</item>
+        <item quantity="many">%1$d de tronçons déplacés sont tracés en ligne droite, faute de sentier cartographié.</item>
+        <item quantity="other">%1$d tronçons déplacés sont tracés en ligne droite, faute de sentier cartographié.</item>
+    </plurals>
 </resources>

@@ -77,4 +77,10 @@
     <string name="weather_cond_snow_showers">Снігопади</string>
     <string name="weather_cond_thunderstorm">Гроза</string>
     <string name="weather_cond_thunderstorm_hail">Гроза з градом</string>
+    <string name="weather_refresh_button">Оновити</string>
+    <string name="weather_refreshing_button">Оновлення…</string>
+    <string name="weather_refresh_failed_title">Не вдалося оновити прогноз</string>
+    <string name="weather_refreshing_title">Оновлення прогнозу…</string>
+    <string name="weather_stale_title">Прогноз може бути застарілим</string>
+    <string name="weather_last_updated_ago">Оновлено %1$s тому</string>
 </resources>

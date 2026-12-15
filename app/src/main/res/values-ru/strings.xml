@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Вы отошли от маршрута %1$s. Продолжить идти по этой тропе или записывать собственный трек?</string>
     <string name="walk_off_trail_keep">Идти дальше по тропе</string>
     <string name="walk_off_trail_record">Начать запись</string>
-    <string name="home_search_placeholder">Поиск в Картах</string>
+    <string name="home_search_placeholder">Поиск на карте</string>
     <string name="home_search_clear_description">Очистить поиск</string>
     <string name="home_search_close_description">Закрыть поиск</string>
     <string name="home_settings_description">Настройки</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">На паузе</string>
     <string name="qs_tile_stop_recording_description">Остановить запись похода</string>
     <string name="qs_tile_stop_paused_description">Остановить приостановленную запись похода</string>
+    <string name="map_drop_pin_action">Поставить метку в центре карты</string>
+    <string name="shortcut_record_hike_short">Записать поход</string>
+    <string name="shortcut_record_hike_long">Записать поход</string>
+    <string name="shortcut_make_trail_short">Создать маршрут</string>
+    <string name="shortcut_make_trail_long">Создать маршрут</string>
+    <string name="shortcut_hike_fallback_label">Поход</string>
+    <string name="shortcut_hike_deleted">Этот поход удалён</string>
+    <string name="trail_widget_config_save_error">Не удалось сохранить выбор, поэтому виджет не изменился. Попробуйте снова.</string>
+    <string name="trail_widget_config_try_again">Повторить</string>
+    <string name="qs_tile_retry_save">Сохранить снова</string>
+    <string name="qs_tile_subtitle_save_failed">Не сохранено</string>
+    <string name="qs_tile_retry_save_description">Поход не сохранён. Откройте запись, чтобы повторить сохранение.</string>
 </resources>

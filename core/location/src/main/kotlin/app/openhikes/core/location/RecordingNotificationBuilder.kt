@@ -25,20 +25,13 @@ import javax.inject.Singleton
  */
 @Singleton
 class RecordingNotificationBuilder @Inject constructor(@ApplicationContext private val context: Context) {
+    /**
+     * Creates the channel, or renames it into the current language when it exists: recreating a
+     * channel under its id changes only its name and description, never the hiker's settings for it.
+     */
     fun ensureChannel() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.recording_notification_channel_name),
-            NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = context.getString(R.string.recording_notification_channel_description)
-            setShowBadge(false)
-            enableVibration(false)
-            setSound(null, null)
-        }
-        manager.createNotificationChannel(channel)
+        manager.createNotificationChannel(recordingChannel(context))
     }
 
     fun build(payload: LiveUpdatePayload, distanceUnit: DistanceUnit, requestPromoted: Boolean): Notification {
@@ -209,4 +202,16 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
         private val COLOR_ACTIVE_SEGMENT = Color.rgb(27, 127, 59)
         private val COLOR_PAUSED_SEGMENT = Color.rgb(120, 128, 122)
     }
+}
+
+/** The recording channel, named in the app's current language. */
+internal fun recordingChannel(context: Context): NotificationChannel = NotificationChannel(
+    RecordingNotificationBuilder.CHANNEL_ID,
+    context.getString(R.string.recording_notification_channel_name),
+    NotificationManager.IMPORTANCE_LOW
+).apply {
+    description = context.getString(R.string.recording_notification_channel_description)
+    setShowBadge(false)
+    enableVibration(false)
+    setSound(null, null)
 }

@@ -39,6 +39,7 @@ import app.openhikes.core.model.WeatherIcon
 import app.openhikes.core.model.WeatherSky
 import app.openhikes.core.model.WeatherTint
 import app.openhikes.core.ui.format.WeatherReadingFormatter
+import app.openhikes.core.ui.format.uppercaseForLabel
 
 internal val WeatherCardCornerRadius = 22.dp
 internal val WeatherCardSpacing = 12.dp
@@ -136,7 +137,7 @@ internal fun WeatherCardHeading(
             modifier = Modifier.size(WeatherHeadingIconSize)
         )
         Text(
-            text = title.uppercase(locale),
+            text = title.uppercaseForLabel(locale),
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
             color = palette.quietText,

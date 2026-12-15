@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="weather_alert_channel_name">Weather warnings</string>
+    <string name="weather_alert_channel_description">Severe weather alerts while recording or following a trail</string>
+    <string name="weather_alert_title">Severe weather warning</string>
+    <string name="weather_alert_title_at_place">Severe weather warning — %1$s</string>
+</resources>

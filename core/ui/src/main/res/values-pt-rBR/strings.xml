@@ -146,4 +146,6 @@
     <string name="first_run_tip_maker_stops_message">Toque e segure o mapa para fixar um alfinete e depois toque em Adicionar Parada. Toque e segure o alfinete de uma parada e arraste-o.</string>
     <string name="first_run_tip_maker_route_choice_title">Pegar Outro Caminho</string>
     <string name="first_run_tip_maker_route_choice_message">Toque no balão de tempo de uma alternativa para usar essa rota.</string>
+    <string name="activity_walk_start_refused_title">Não foi possível iniciar a trilha</string>
+    <string name="activity_walk_start_refused_body">Sua trilha não começou. Tente iniciá-la de novo daqui a pouco.</string>
 </resources>

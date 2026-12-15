@@ -63,7 +63,6 @@
     <string name="hikes_export_success_message">GPX datoteka spremljena.</string>
     <string name="hike_detail_not_found">Ova tura više nije u vašoj biblioteci.</string>
     <string name="hike_detail_zoom_to_route">Zumiraj na rutu</string>
-    <string name="hike_detail_export_gpx">Izvezi GPX</string>
     <string name="hike_detail_offline_action_label">Izvanmrežno</string>
     <string name="hike_detail_offline_saved">Spremljeno</string>
     <string name="hike_detail_offline_partly_saved">Djelomično spremljeno</string>
@@ -173,4 +172,67 @@
     <string name="walk_reason_ended">Završeno</string>
     <string name="walk_error_location_denied">Dopustite pristup lokaciji kako biste pratili stazu.</string>
     <string name="walk_error_precise_location_required">Dopustite pristup preciznoj lokaciji kako biste točno pratili stazu.</string>
+    <string name="hikes_open_gpx_failed_title">GPX datoteku nije moguće uvesti</string>
+    <string name="hikes_open_gpx_failed_dismiss">U redu</string>
+    <string name="hikes_track_choice_title">Uvezi tragove</string>
+    <string name="hikes_track_choice_body">Svaki trag koji zadržite postaje zasebna tura.</string>
+    <string name="hikes_track_choice_cancel">Odustani</string>
+    <plurals name="hikes_track_choice_import">
+        <item quantity="one">Uvezi %1$d turu</item>
+        <item quantity="few">Uvezi %1$d ture</item>
+        <item quantity="other">Uvezi %1$d tura</item>
+    </plurals>
+    <plurals name="hikes_track_choice_points">
+        <item quantity="one">%1$s točka</item>
+        <item quantity="few">%1$s točke</item>
+        <item quantity="other">%1$s točaka</item>
+    </plurals>
+    <string name="hikes_track_choice_detail">%1$s · %2$s</string>
+    <string name="hikes_track_choice_detail_dated">%1$s · %2$s · %3$s</string>
+    <plurals name="hikes_track_choice_off_track">
+        <item quantity="one">%1$d točka puta nije ni na jednom od ovih tragova i neće se uvesti.</item>
+        <item quantity="few">%1$d točke puta nisu ni na jednom od ovih tragova i neće se uvesti.</item>
+        <item quantity="other">%1$d točaka puta nije ni na jednom od ovih tragova i neće se uvesti.</item>
+    </plurals>
+    <plurals name="hikes_track_choice_past_limit">
+        <item quantity="one">Na ovim tragovima je još %1$d mjesto, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="few">Na ovim tragovima su još %1$d mjesta, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="other">Na ovim tragovima je još %1$d mjesta, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported">
+        <item quantity="one">Uvezena je %1$d tura.</item>
+        <item quantity="few">Uvezene su %1$d ture.</item>
+        <item quantity="other">Uvezeno je %1$d tura.</item>
+    </plurals>
+    <plurals name="hikes_import_report_imported_of">
+        <item quantity="one">Uvezeno %1$d od %2$d traga.</item>
+        <item quantity="few">Uvezeno %1$d od %2$d traga.</item>
+        <item quantity="other">Uvezeno %1$d od %2$d tragova.</item>
+    </plurals>
+    <plurals name="hikes_import_report_off_track">
+        <item quantity="one">%1$d točka puta nije bila ni na jednom tragu i nije uvezena.</item>
+        <item quantity="few">%1$d točke puta nisu bile ni na jednom tragu i nisu uvezene.</item>
+        <item quantity="other">%1$d točaka puta nije bilo ni na jednom tragu i nisu uvezene.</item>
+    </plurals>
+    <plurals name="hikes_import_report_past_limit">
+        <item quantity="one">Još %1$d mjesto nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="few">Još %1$d mjesta nisu uvezena jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="other">Još %1$d mjesta nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
+    </plurals>
+    <string name="hikes_share_failed_error">Turu nije moguće pripremiti za dijeljenje. Pokušajte ponovno.</string>
+    <string name="hike_detail_share">Podijeli</string>
+    <string name="hike_detail_share_preparing">Priprema za dijeljenje</string>
+    <string name="hike_detail_share_gpx">Podijeli GPX datoteku</string>
+    <string name="hike_detail_save_gpx">Spremi GPX u datoteke</string>
+    <string name="hike_detail_save_with_photos">Spremi turu s fotografijama u datoteke</string>
+    <string name="hike_detail_share_sheet_title">Podijeli turu</string>
+    <string name="hike_detail_offline_paused_conserving">Preuzimanje je pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi, a zatim se samo nastavlja.</string>
+    <string name="hike_detail_community_photos_try_again">Pokušaj ponovno</string>
+    <plurals name="hike_detail_community_photos_missing">
+        <item quantity="one">%1$d fotografiju nije moguće spremiti uz ovu turu.</item>
+        <item quantity="few">%1$d fotografije nije moguće spremiti uz ovu turu.</item>
+        <item quantity="other">%1$d fotografija nije moguće spremiti uz ovu turu.</item>
+    </plurals>
+    <string name="hike_detail_commons_searching">Traženje fotografija duž staze…</string>
+    <string name="hike_detail_commons_attribution">Fotografije s Wikimedia Commonsa, svaka pod vlastitom licencom. Otvorite jednu da vidite tko ju je snimio.</string>
 </resources>

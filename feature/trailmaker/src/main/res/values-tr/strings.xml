@@ -68,4 +68,14 @@
     <string name="trail_place_address_label">Adres</string>
     <string name="trail_place_share_chooser">Yeri paylaş</string>
     <string name="trail_alternative_spoken">Alternatif rota, %1$s</string>
+    <string name="trail_return_to_start">Başlangıca dön</string>
+    <string name="trail_return_to_start_action">Rotayı başladığı yerde bitir</string>
+    <string name="trail_maker_coloring_save_error">Bu renklendirme kaydedilemedi, bu yüzden harita son seçiminizi koruyor. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
+    <string name="trail_close_failure_keep_title">Bu rota sonrası için saklanamadı.</string>
+    <string name="trail_close_failure_keep_message">Çiziminiz hâlâ burada. Cihazda boş alan olduğunu kontrol edip yeniden deneyin.</string>
+    <string name="trail_close_failure_discard_title">Bu rota silinemedi.</string>
+    <string name="trail_close_failure_discard_message">Hâlâ bu cihazda kayıtlı ve bir dahaki rota oluşturuşunuzda geri gelecek. Silmeyi yeniden deneyin.</string>
+    <string name="trail_close_failure_saved_title">Rotanız kaydedildi ancak çizimi temizlenemedi.</string>
+    <string name="trail_close_failure_saved_message">Yürüyüşlerim’de. Çizimi temizlemeyi yeniden deneyin, yoksa bir dahaki rota oluşturuşunuzda geri gelir.</string>
+    <string name="trail_place_close_loop">Döngüyü kapat</string>
 </resources>

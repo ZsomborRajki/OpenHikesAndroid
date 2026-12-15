@@ -56,4 +56,5 @@
     <string name="recording_on_mapped_trail">Sur un sentier cartographié</string>
     <string name="recording_followed_trail">Sentier suivi : %1$s</string>
     <string name="recording_current_trail_spoken_named">Sur %1$s</string>
+    <string name="recording_failure_discard">Impossible de terminer la suppression de cet enregistrement. Réessayez pour le retirer de cet appareil.</string>
 </resources>

@@ -51,7 +51,7 @@
     <string name="walk_off_trail_body">Απομακρυνθήκατε από το %1$s. Να συνεχίσετε σε αυτό το μονοπάτι ή να καταγράψετε το δικό σας ίχνος;</string>
     <string name="walk_off_trail_keep">Συνέχιση ακολούθησης</string>
     <string name="walk_off_trail_record">Εγγραφή αντί γι’ αυτό</string>
-    <string name="home_search_placeholder">Αναζήτηση στους Χάρτες</string>
+    <string name="home_search_placeholder">Αναζήτηση στον χάρτη</string>
     <string name="home_search_clear_description">Εκκαθάριση αναζήτησης</string>
     <string name="home_search_close_description">Κλείσιμο αναζήτησης</string>
     <string name="home_settings_description">Ρυθμίσεις</string>
@@ -92,4 +92,16 @@
     <string name="qs_tile_subtitle_paused">Σε παύση</string>
     <string name="qs_tile_stop_recording_description">Διακοπή εγγραφής πεζοπορίας</string>
     <string name="qs_tile_stop_paused_description">Διακοπή εγγραφής πεζοπορίας σε παύση</string>
+    <string name="map_drop_pin_action">Τοποθέτηση καρφίτσας στο κέντρο του χάρτη</string>
+    <string name="shortcut_record_hike_short">Καταγραφή πεζοπορίας</string>
+    <string name="shortcut_record_hike_long">Καταγραφή μιας πεζοπορίας</string>
+    <string name="shortcut_make_trail_short">Δημιουργία διαδρομής</string>
+    <string name="shortcut_make_trail_long">Δημιουργία διαδρομής</string>
+    <string name="shortcut_hike_fallback_label">Πεζοπορία</string>
+    <string name="shortcut_hike_deleted">Αυτή η πεζοπορία διαγράφηκε</string>
+    <string name="trail_widget_config_save_error">Δεν ήταν δυνατή η αποθήκευση αυτής της επιλογής, οπότε το widget δεν άλλαξε. Δοκιμάστε ξανά.</string>
+    <string name="trail_widget_config_try_again">Δοκιμή ξανά</string>
+    <string name="qs_tile_retry_save">Νέα αποθήκευση</string>
+    <string name="qs_tile_subtitle_save_failed">Η αποθήκευση απέτυχε</string>
+    <string name="qs_tile_retry_save_description">Η πεζοπορία δεν αποθηκεύτηκε. Ανοίξτε την καταγραφή για να δοκιμάσετε ξανά.</string>
 </resources>

@@ -13,12 +13,9 @@
     <string name="settings_live_updates_summary">Zeigt Distanz, Dauer und Fortschritt auf dem Weg als laufende Benachrichtigung, während du aufzeichnest oder einem Weg folgst.</string>
     <string name="settings_keep_screen_awake_title">Bildschirm eingeschaltet lassen</string>
     <string name="settings_keep_screen_awake_summary">Hält das Display an, während eine Wanderung im Vordergrund aktiv ist. Verbraucht mehr Akku.</string>
-    <string name="settings_section_offline_photos">Offlinekarten und Fotos</string>
     <string name="settings_offline_maps_title">Offlinekarten</string>
     <string name="settings_offline_maps_empty">Keine Downloads</string>
     <string name="settings_photos_storage_title">Fotos</string>
-    <string name="settings_auto_save_tiles_title">Kacheln automatisch speichern</string>
-    <string name="settings_auto_save_tiles_summary">Speichert beim Stöbern Kartenkacheln entlang der ausgewählten Wanderung. Länder-Downloads sind davon unabhängig.</string>
     <string name="settings_save_photos_title">Auch in Fotos speichern</string>
     <string name="settings_save_photos_summary">Fotos bleiben in jedem Fall bei ihrer Wanderung. Aktiviere dies, um zusätzlich eine Kopie in die Mediathek deines Geräts zu exportieren.</string>
     <string name="settings_section_about">Über</string>
@@ -33,4 +30,73 @@
     <string name="settings_save_error_message">Einstellung konnte nicht gespeichert werden. Prüfe den verfügbaren Speicher und versuche es erneut.</string>
     <string name="settings_save_error_retry">Wiederholen</string>
     <string name="settings_save_error_dismiss">Schließen</string>
+    <string name="settings_section_health">Gesundheit</string>
+    <string name="settings_health_connect_title">Wanderungen in Health Connect sichern</string>
+    <string name="settings_health_connect_summary">Sichert jede aufgezeichnete Wanderung als Wandereinheit mit Route, Strecke, Anstieg und Pausen. Wenn du die Wanderung bearbeitest, wird die Einheit aktualisiert; löschst du sie, wird die Einheit entfernt.</string>
+    <string name="settings_health_connect_denied_summary">Health Connect hat OpenHikes nicht erlaubt, Trainings zu sichern. Schalte dies ein, um erneut zu fragen, oder erlaube es in Health Connect.</string>
+    <string name="settings_health_connect_update_summary">Aktualisiere Health Connect, um Wanderungen dort zu sichern.</string>
+    <string name="settings_health_connect_unavailable_summary">Health Connect ist auf diesem Gerät nicht verfügbar.</string>
+    <string name="settings_section_photos">Fotos</string>
+    <string name="settings_section_storage">Speicher</string>
+    <string name="settings_storage_on_this_device">Auf diesem Gerät</string>
+    <string name="settings_storage_measuring_description">Wird gemessen</string>
+    <string name="settings_map_cache_title">Karten-Cache</string>
+    <string name="settings_clear_map_cache">Karten-Cache leeren</string>
+    <string name="settings_map_cache_footer">Der Karten-Cache enthält kürzlich angesehene Karten und Wegdaten, die online erneut geladen werden. Leeren betrifft weder Offlinekarten noch Fotos oder deine Wanderungen.</string>
+    <string name="settings_commons_photos_title">Fotos aus Wikimedia Commons hinzufügen</string>
+    <string name="settings_commons_photos_summary">Wenn du eine Wanderung ohne Fotos zum ersten Mal öffnest, fügt OpenHikes frei lizenzierte Fotos hinzu, die entlang ihrer Route aufgenommen wurden.</string>
+    <string name="settings_section_backup">Backup</string>
+    <string name="settings_backup_title">Bibliothek sichern</string>
+    <string name="settings_backup_summary">Sichert jede Wanderung mit ihren Begehungen, Orten und Fotos in einer Datei deiner Wahl.</string>
+    <string name="settings_backup_summary_empty">Noch keine Wanderungen zum Sichern.</string>
+    <string name="settings_restore_title">Bibliothek wiederherstellen</string>
+    <string name="settings_restore_summary">Fügt die Wanderungen aus einem Backup hinzu. Wanderungen, die schon auf diesem Telefon sind, bleiben unverändert.</string>
+    <string name="settings_backup_footer">Ein Backup ist eine Datei, die du aufbewahrst, wo du willst. OpenHikes hat kein Konto und keinen Server. Offlinekarten und Wanderungen, die du gerade aufzeichnest, bleiben auf diesem Telefon.</string>
+    <string name="settings_backup_running">Bibliothek wird gesichert…</string>
+    <plurals name="settings_backup_progress">
+        <item quantity="one">%1$d von %2$d Wanderung wird gesichert…</item>
+        <item quantity="other">%1$d von %2$d Wanderungen werden gesichert…</item>
+    </plurals>
+    <string name="settings_restore_running">Backup wird gelesen…</string>
+    <plurals name="settings_restore_progress">
+        <item quantity="one">%1$d von %2$d Wanderung wird wiederhergestellt…</item>
+        <item quantity="other">%1$d von %2$d Wanderungen werden wiederhergestellt…</item>
+    </plurals>
+    <plurals name="settings_backup_done">
+        <item quantity="one">%d Wanderung gesichert.</item>
+        <item quantity="other">%d Wanderungen gesichert.</item>
+    </plurals>
+    <plurals name="settings_backup_done_photos">
+        <item quantity="one">Enthält %d Foto.</item>
+        <item quantity="other">Enthält %d Fotos.</item>
+    </plurals>
+    <plurals name="settings_backup_photos_left_out">
+        <item quantity="one">%d Foto war zu groß, um es aufzunehmen.</item>
+        <item quantity="other">%d Fotos waren zu groß, um sie aufzunehmen.</item>
+    </plurals>
+    <plurals name="settings_restore_done">
+        <item quantity="one">%d Wanderung wiederhergestellt.</item>
+        <item quantity="other">%d Wanderungen wiederhergestellt.</item>
+    </plurals>
+    <string name="settings_restore_nothing_new">Keine neuen Wanderungen zum Wiederherstellen.</string>
+    <plurals name="settings_restore_already_present">
+        <item quantity="one">%d war schon auf diesem Telefon.</item>
+        <item quantity="other">%d waren schon auf diesem Telefon.</item>
+    </plurals>
+    <plurals name="settings_restore_unreadable">
+        <item quantity="one">%d konnte nicht gelesen werden.</item>
+        <item quantity="other">%d konnten nicht gelesen werden.</item>
+    </plurals>
+    <string name="settings_backup_error_write">Das Backup konnte nicht gesichert werden. Prüfe, ob am gewählten Ort Platz ist, und versuche es erneut.</string>
+    <string name="settings_restore_error_not_backup">Diese Datei ist kein OpenHikes-Bibliotheksbackup.</string>
+    <string name="settings_restore_error_newer">Dieses Backup stammt aus einer neueren Version von OpenHikes. Aktualisiere die App und versuche es erneut.</string>
+    <string name="settings_restore_error_too_large">Dieses Backup ist zu groß zum Wiederherstellen. Gib Speicher frei und versuche es erneut.</string>
+    <string name="settings_restore_error_unreadable">Dieses Backup konnte nicht gelesen werden. Es ist möglicherweise beschädigt oder unvollständig.</string>
+    <string name="settings_restore_error_save">Nicht alle wiederhergestellten Wanderungen konnten gesichert werden. Prüfe den freien Speicher und stelle erneut wieder her, um den Rest hinzuzufügen.</string>
+    <string name="settings_backup_outcome_dismiss">Schließen</string>
+    <string name="settings_save_error_single_message">„%1$s“ konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
+    <plurals name="settings_save_error_multiple_message">
+        <item quantity="one">%1$d Einstellung konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</item>
+        <item quantity="other">%1$d Einstellungen konnten nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</item>
+    </plurals>
 </resources>

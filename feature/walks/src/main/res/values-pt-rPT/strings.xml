@@ -28,17 +28,14 @@
     <string name="walk_summary_show_on_map">Mostrar no mapa</string>
     <string name="walk_summary_share_description">Partilhar o cartão da caminhada</string>
     <string name="walk_summary_trail_changed">Este trilho mudou desde a caminhada, por isso os troços que ela cobriu já não podem ser desenhados ao longo dele.</string>
-    <string name="walk_share_picker_title">Escolher uma fotografia</string>
     <string name="walk_share_close_description">Fechar</string>
     <string name="walk_share_choose_from_library">Escolher da fototeca</string>
-    <string name="walk_share_hike_photos_heading">Fotografias desta caminhada</string>
     <string name="walk_share_photo_tile_description">Fotografia %1$d</string>
     <string name="walk_share_photo_load_failed">Não foi possível abrir esta fotografia.</string>
     <string name="walk_share_export_failed">Não foi possível partilhar este cartão da caminhada.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Caminhada</string>
     <string name="walk_share_editor_title">Partilhar caminhada</string>
-    <string name="walk_share_editor_back_description">Escolher outra fotografia</string>
     <string name="walk_share_send_label">Partilhar</string>
     <string name="walk_share_send_description">Partilhar o cartão da caminhada</string>
     <string name="walk_share_chooser_title">Partilhar o cartão da caminhada</string>
@@ -81,4 +78,9 @@
     <string name="walk_share_region_bottom">Em baixo</string>
     <string name="walk_share_region_bottom_right">Em baixo à direita</string>
     <string name="walk_share_spoken_placement">%1$s, a %2$d%%</string>
+    <string name="walk_share_map">Mapa</string>
+    <string name="walk_share_format_story">História</string>
+    <string name="walk_share_format_portrait">Retrato</string>
+    <string name="walk_share_format_square">Quadrado</string>
+    <string name="walk_share_line_color_black">Preto</string>
 </resources>

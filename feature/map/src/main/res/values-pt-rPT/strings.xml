@@ -22,9 +22,9 @@
     <string name="map_modes_open_credit_action">Abrir %1$s</string>
     <string name="map_search_section_your_hikes">As suas caminhadas</string>
     <string name="map_search_section_community">Caminhadas da comunidade</string>
-    <string name="map_search_section_maps">Mapas</string>
+    <string name="map_search_section_maps">No mapa</string>
     <string name="map_search_section_near_here">Perto daqui</string>
-    <string name="map_search_fallback_title">Pesquisar “%1$s” na aplicação Mapas</string>
+    <string name="map_search_fallback_title">Pesquisar “%1$s” no mapa</string>
     <string name="map_search_osm_credit">Trilhos de colaboradores do OpenStreetMap.</string>
     <string name="map_search_saved_badge">Guardado</string>
     <string name="map_search_error_no_results_title">Nenhum local corresponde a essa pesquisa.</string>

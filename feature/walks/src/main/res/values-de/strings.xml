@@ -26,17 +26,14 @@
     <string name="walk_summary_show_on_map">Auf Karte zeigen</string>
     <string name="walk_summary_share_description">Bild der Wanderung teilen</string>
     <string name="walk_summary_trail_changed">Dieser Weg hat sich seit der Wanderung geändert, daher können die zurückgelegten Abschnitte nicht mehr entlang des Weges gezeichnet werden.</string>
-    <string name="walk_share_picker_title">Foto auswählen</string>
     <string name="walk_share_close_description">Schließen</string>
     <string name="walk_share_choose_from_library">Aus Mediathek wählen</string>
-    <string name="walk_share_hike_photos_heading">Fotos dieser Wanderung</string>
     <string name="walk_share_photo_tile_description">Foto %1$d</string>
     <string name="walk_share_photo_load_failed">Dieses Foto konnte nicht geöffnet werden.</string>
     <string name="walk_share_export_failed">Diese Wanderkarte konnte nicht geteilt werden.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Wanderung</string>
     <string name="walk_share_editor_title">Wanderung teilen</string>
-    <string name="walk_share_editor_back_description">Anderes Foto auswählen</string>
     <string name="walk_share_send_label">Teilen</string>
     <string name="walk_share_send_description">Bild der Wanderung teilen</string>
     <string name="walk_share_chooser_title">Bild der Wanderung teilen</string>
@@ -79,4 +76,9 @@
     <string name="walk_share_region_bottom">Unten</string>
     <string name="walk_share_region_bottom_right">Unten rechts</string>
     <string name="walk_share_spoken_placement">%1$s, bei %2$d %%</string>
+    <string name="walk_share_map">Karte</string>
+    <string name="walk_share_format_story">Story</string>
+    <string name="walk_share_format_portrait">Hochformat</string>
+    <string name="walk_share_format_square">Quadrat</string>
+    <string name="walk_share_line_color_black">Schwarz</string>
 </resources>

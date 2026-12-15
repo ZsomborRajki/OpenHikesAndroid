@@ -57,4 +57,10 @@
         <item quantity="one">%1$d bölge</item>
         <item quantity="other">%1$d bölge</item>
     </plurals>
+    <string name="offline_maps_refresh_error_title">Ülkeler yenilenemedi</string>
+    <string name="offline_maps_refresh_error_body">Yeni ülkeler ve güncellemeler eksik olabilir. Bağlantınızı kontrol edip yeniden deneyin.</string>
+    <string name="offline_maps_refresh_retry_description">Ülkeleri yenilemeyi yeniden dene</string>
+    <string name="offline_maps_refreshing">Yenileniyor…</string>
+    <string name="offline_maps_refreshing_description">Ülkeler yenileniyor</string>
+    <string name="offline_maps_status_paused_conserving">Pil Tasarrufu kapanıp cihaz soğuyana kadar duraklatıldı</string>
 </resources>

@@ -22,9 +22,9 @@
     <string name="map_modes_open_credit_action">Abrir %1$s</string>
     <string name="map_search_section_your_hikes">Tus excursiones</string>
     <string name="map_search_section_community">Excursiones de la comunidad</string>
-    <string name="map_search_section_maps">Mapas</string>
+    <string name="map_search_section_maps">En el mapa</string>
     <string name="map_search_section_near_here">Cerca de aquí</string>
-    <string name="map_search_fallback_title">Buscar «%1$s» en Mapas</string>
+    <string name="map_search_fallback_title">Buscar «%1$s» en el mapa</string>
     <string name="map_search_osm_credit">Rutas de senderismo de colaboradores de OpenStreetMap.</string>
     <string name="map_search_saved_badge">Guardado</string>
     <string name="map_search_error_no_results_title">Ningún lugar coincide con esa búsqueda.</string>

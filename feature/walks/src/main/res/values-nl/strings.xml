@@ -26,17 +26,14 @@
     <string name="walk_summary_show_on_map">Toon op kaart</string>
     <string name="walk_summary_share_description">Deel kaart van wandeling</string>
     <string name="walk_summary_trail_changed">Dit pad is veranderd sinds de wandeling, dus de stukken die ze afdekte, kunnen er niet meer langs worden getekend.</string>
-    <string name="walk_share_picker_title">Kies een foto</string>
     <string name="walk_share_close_description">Sluit</string>
     <string name="walk_share_choose_from_library">Kies uit bibliotheek</string>
-    <string name="walk_share_hike_photos_heading">Foto’s van deze wandeling</string>
     <string name="walk_share_photo_tile_description">Foto %1$d</string>
     <string name="walk_share_photo_load_failed">Deze foto kon niet worden geopend.</string>
     <string name="walk_share_export_failed">Kon deze wandelkaart niet delen.</string>
     <string name="walk_share_ok">OK</string>
     <string name="walk_share_fallback_hike_title">Wandeling</string>
     <string name="walk_share_editor_title">Deel wandeling</string>
-    <string name="walk_share_editor_back_description">Kies een andere foto</string>
     <string name="walk_share_send_label">Deel</string>
     <string name="walk_share_send_description">Deel kaart van wandeling</string>
     <string name="walk_share_chooser_title">Deel kaart van wandeling</string>
@@ -79,4 +76,9 @@
     <string name="walk_share_region_bottom">Onder</string>
     <string name="walk_share_region_bottom_right">Rechtsonder</string>
     <string name="walk_share_spoken_placement">%1$s, op %2$d%%</string>
+    <string name="walk_share_map">Kaart</string>
+    <string name="walk_share_format_story">Story</string>
+    <string name="walk_share_format_portrait">Staand</string>
+    <string name="walk_share_format_square">Vierkant</string>
+    <string name="walk_share_line_color_black">Zwart</string>
 </resources>
