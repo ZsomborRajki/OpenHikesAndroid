@@ -250,6 +250,25 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Test
+    fun keepsTheWalkPausedWhenItsFirstCheckpointCannotBeTakenBackAfterServiceRefusal() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+
+        serviceBridge.nextEnsureStartedError = IllegalStateException("Not allowed in background")
+        hikeRepository.nextClearFailure = IOException("Disk full")
+        // The checkpoint stays on disk, so the walk is kept, paused, instead of reported as never started.
+        assertThat(controller.startByHand(hike.id)).isTrue()
+
+        assertThat(controller.sessionState.value.isWalkActive).isTrue()
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.PAUSED)
+        assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow().single().phase)
+            .isEqualTo(TrailWalkPhase.PAUSED)
+        val relaunched = createController()
+        relaunched.restoreAtLaunch()
+        assertThat(relaunched.sessionState.value.walkedHikeId).isEqualTo(hike.id)
+    }
+
+    @Test
     fun offTrailDwellRaisesQuestionAndJunctionWarningsSpeakAheadCue() = runTest {
         stubJunctions = listOf(
             TrailJunction(
@@ -594,6 +613,7 @@ class DefaultTrailWalkControllerTest {
         )
         private val openWalks = LinkedHashMap<HikeId, TrailWalkRecord>()
         var nextPersistFailure: Throwable? = null
+        var nextClearFailure: Throwable? = null
         var nextFinishFailure: Throwable? = null
 
         fun seedOpenWalk(record: TrailWalkRecord) {
@@ -657,6 +677,12 @@ class DefaultTrailWalkControllerTest {
             nextPersistFailure?.let {
                 nextPersistFailure = null
                 return Result.failure(it)
+            }
+            if (record == null) {
+                nextClearFailure?.let {
+                    nextClearFailure = null
+                    return Result.failure(it)
+                }
             }
             if (record == null) openWalks.remove(hikeId) else openWalks[hikeId] = record
             return Result.success(Unit)

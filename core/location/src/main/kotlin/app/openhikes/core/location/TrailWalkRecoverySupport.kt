@@ -70,7 +70,7 @@ internal class TrailWalkRecoverySupport(
     private suspend fun restoreLiveWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         when {
             record.phase != TrailWalkPhase.FOLLOWING -> restorePausedWalkLocked(record, hike, profile, now)
-            !runtime.verifyFineLocationPermission() -> pauseRestoredWalkLocked(record, hike, profile, now)
+            !runtime.verifyFineLocationPermission() -> pauseWalkWithoutServiceLocked(record, hike, profile, now)
             else -> {
                 runtime.adoptWalk(record, hike, profile)
                 runtime.syncWalkPauseReminder(record, hike)
@@ -80,7 +80,7 @@ internal class TrailWalkRecoverySupport(
                     runtime.syncLocationFeed()
                     syncJunctionGuide()
                 } else {
-                    pauseRestoredWalkLocked(record, hike, profile, now)
+                    pauseWalkWithoutServiceLocked(record, hike, profile, now)
                 }
             }
         }
@@ -98,7 +98,11 @@ internal class TrailWalkRecoverySupport(
         runtime.syncLocationFeed()
     }
 
-    private suspend fun pauseRestoredWalkLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
+    /**
+     * Adopts [record] paused and saves that, for a walk whose foreground service can't start: at
+     * launch, or when a fresh start's first checkpoint can't be taken back off disk.
+     */
+    suspend fun pauseWalkWithoutServiceLocked(record: TrailWalkRecord, hike: Hike, profile: RouteProfile, now: Long) {
         val paused = record.pausedAt(now)
         runtime.adoptWalk(paused, hike, profile)
         runtime.persistMilestone(paused, now)

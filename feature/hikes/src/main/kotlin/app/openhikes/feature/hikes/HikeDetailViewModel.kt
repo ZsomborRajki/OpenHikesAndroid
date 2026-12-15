@@ -784,9 +784,12 @@ class HikeDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             when (action) {
                 PendingWalkPermissionAction.START -> {
-                    // A permission refusal is already shown from the session's permission issue.
+                    // A permission refusal is already shown from the session's permission issue, and a
+                    // repeated tap that queued behind a start that went through finds this hike walking.
                     val started = trailWalkController.startByHand(hikeId)
-                    if (!started && trailWalkController.sessionState.value.permissionIssue == null) {
+                    val session = trailWalkController.sessionState.value
+                    val isWalkingThisHike = session.isWalkActive && session.walkedHikeId == hikeId
+                    if (!started && session.permissionIssue == null && !isWalkingThisHike) {
                         showStartWalkRefusedDialogState.value = true
                     }
                 }

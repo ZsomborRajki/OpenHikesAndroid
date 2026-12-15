@@ -98,6 +98,8 @@ class FakeTrailWalkController(
     override suspend fun startByHand(hikeId: HikeId): Boolean {
         startByHandCalls += 1
         if (nextStartByHandResult?.also { nextStartByHandResult = null } == false) return false
+        // Like the real controller, a walk already under way refuses another start.
+        if (sessionFlow.value.walkedHikeId != null) return false
         val startedAt = nextFakeStartEpochMillis
         nextFakeStartEpochMillis += FAKE_START_STEP_MILLIS
         sessionFlow.update {

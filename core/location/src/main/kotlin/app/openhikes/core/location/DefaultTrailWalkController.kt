@@ -597,19 +597,25 @@ internal class DefaultTrailWalkController @Inject constructor(
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
         val serviceStarted = runtime.tryEnsureServiceStarted()
-        if (serviceStarted) {
-            runtime.syncLocationFeed()
-            syncJunctionGuideLocked()
-        } else {
-            runtime.clearActiveWalkState()
-            hikeRepository.saveWalkInProgress(hike.id, null)
-            hikeReminderController.walkDidResumeOrEnd()
-            hikeReminderController.walkDidStopFollowing()
-            notificationController.endFollowing()
-            runtime.syncLocationFeed()
-            publishFlowsLocked(now)
+        when {
+            serviceStarted -> {
+                runtime.syncLocationFeed()
+                syncJunctionGuideLocked()
+            }
+            hikeRepository.saveWalkInProgress(hike.id, null).isSuccess -> {
+                runtime.clearActiveWalkState()
+                hikeReminderController.walkDidResumeOrEnd()
+                hikeReminderController.walkDidStopFollowing()
+                notificationController.endFollowing()
+                runtime.syncLocationFeed()
+                publishFlowsLocked(now)
+            }
+            // The first checkpoint can't be taken back, so a relaunch would restore this walk. Keep
+            // it, paused like a restored walk whose service can't start, rather than report that it
+            // never began.
+            else -> recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
-        return serviceStarted
+        return serviceStarted || runtime.activeRecord?.hikeId == hike.id.value
     }
 
     private suspend fun endIfAbandonedLocked(nowEpochMillis: Long) {

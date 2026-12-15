@@ -200,6 +200,30 @@ class HikeDetailViewModelTest {
     }
 
     @Test
+    fun repeatedStartTapQueuedBehindASuccessfulStartShowsNoRefusal() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike = hike, walkController = walkController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            // Both taps land before the first start has gone through.
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+
+            val state = expectMostRecentItem()
+            assertThat(walkController.startByHandCalls).isEqualTo(2)
+            assertThat(state.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+            assertThat(state.showStartWalkRefusedDialog).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun startRefusedForLocationShowsPermissionIssueInsteadOfStartRefusal() = runTest {
         val hike = sampleDetailHike()
         val walkController = FakeTrailWalkController()
