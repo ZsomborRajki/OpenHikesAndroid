@@ -59,20 +59,20 @@ class HikeLibraryInstrumentedTest {
         ActivityScenario.launch<MainActivity>(intent).use {
             composeRule.waitUntilAtLeastOneExists(
                 hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-                timeoutMillis = 5_000
+                timeoutMillis = SCREEN_TIMEOUT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            awaitTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
             composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             val detailList = composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
             detailList.performScrollToKey("on_map")
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_ROW).performScrollTo().performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_STYLE_SCREEN))
+            awaitTag(OpenHikesTestTags.ROUTE_STYLE_SCREEN)
             composeRule.onNodeWithTag(OpenHikesTestTags.routeColorSwatch(RouteTint.palette[1])).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_SCREEN).performScrollToKey("line")
             composeRule.onNodeWithTag(OpenHikesTestTags.routePattern(RouteLinePattern.DASHED.id))
@@ -81,18 +81,15 @@ class HikeLibraryInstrumentedTest {
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STYLE_BACK).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
+            awaitTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN)
 
             detailList.performScrollToKey("closing_actions")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RENAME_BUTTON).performScrollTo().performClick()
             detailList.performScrollToKey("header")
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.HIKE_TITLE_FIELD),
-                timeoutMillis = 5_000
-            )
+            awaitTag(OpenHikesTestTags.HIKE_TITLE_FIELD)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_TITLE_FIELD).performTextReplacement("Thumsee Renamed")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RENAME_SAVE_BUTTON).performClick()
-            composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Renamed"))
+            composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Renamed"), timeoutMillis = SCREEN_TIMEOUT_MILLIS)
 
             detailList.performScrollToKey("closing_actions")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_BUTTON).performScrollTo().performClick()
@@ -100,7 +97,18 @@ class HikeLibraryInstrumentedTest {
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_CONFIRM_BUTTON).performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE))
+            awaitTag(OpenHikesTestTags.HIKE_EMPTY_STATE)
         }
     }
+
+    private fun awaitTag(tag: String) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(tag), timeoutMillis = SCREEN_TIMEOUT_MILLIS)
+    }
 }
+
+/**
+ * How long a step may take to show its screen. A cold managed emulator on a hosted CI runner can
+ * take well over Compose's default second to navigate or commit a Room write; a wait still returns
+ * as soon as its condition holds.
+ */
+private const val SCREEN_TIMEOUT_MILLIS = 10_000L
