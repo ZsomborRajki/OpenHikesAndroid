@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
-import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
+import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.OfflineCountryRepository
@@ -145,6 +145,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val pendingExportState = MutableStateFlow<ExportedGpx?>(null)
     private val pendingArchiveFileNameState = MutableStateFlow<String?>(null)
     private val exportSuccessState = MutableStateFlow(false)
+    private val isPreparingArchiveState = MutableStateFlow(false)
     private val shareState = MutableStateFlow(HikeShareState())
     private val showOfflineDialogState = MutableStateFlow(false)
     private val selectedTabState = MutableStateFlow(HikeDetailTab.DETAILS)
@@ -214,9 +215,22 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingArchiveFileNameState,
             exportSuccessState,
             shareState,
-            combine(isReadingElevationState, commonsPhotoQuestion.isSearching, ::Pair)
-        ) { pending, archiveFileName, success, share, (readingElevation, searchingCommons) ->
-            ExportAndElevationTransient(pending, archiveFileName, success, share, readingElevation, searchingCommons)
+            combine(
+                isPreparingArchiveState,
+                isReadingElevationState,
+                commonsPhotoQuestion.isSearching,
+                ::Triple
+            )
+        ) { pending, archiveFileName, success, share, (preparingArchive, readingElevation, searchingCommons) ->
+            ExportAndElevationTransient(
+                pendingExport = pending,
+                pendingArchiveFileName = archiveFileName,
+                exportSuccess = success,
+                isPreparingArchive = preparingArchive,
+                share = share,
+                isReadingElevation = readingElevation,
+                isSearchingCommonsPhotos = searchingCommons
+            )
         }
     ) { isRenaming, draft, showDelete, error, exportTransient ->
         TransientDetailState(
@@ -227,6 +241,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingExport = exportTransient.pendingExport,
             pendingArchiveFileName = exportTransient.pendingArchiveFileName,
             exportSuccess = exportTransient.exportSuccess,
+            isPreparingArchive = exportTransient.isPreparingArchive,
             share = exportTransient.share,
             isReadingElevation = exportTransient.isReadingElevation,
             isSearchingCommonsPhotos = exportTransient.isSearchingCommonsPhotos
@@ -379,6 +394,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             pendingExport = transient.pendingExport,
             pendingArchiveFileName = transient.pendingArchiveFileName,
             exportSuccess = transient.exportSuccess,
+            isPreparingArchive = transient.isPreparingArchive,
             share = transient.share,
             orderedPhotos = bundle.placesBundle.photosSummary.orderedPhotos,
             anchoredPhotoCount = bundle.placesBundle.photosSummary.anchoredCount,
@@ -569,15 +585,20 @@ class HikeDetailViewModel @AssistedInject constructor(
      * is still being written or waiting for the sheet is dropped, so a double tap shares once.
      */
     private fun requestShare(format: HikeExportFormat) {
-        if (shareState.value.isBusy) return
+        if (shareState.value.isBusy || isPreparingArchiveState.value) return
         actionErrorState.value = null
         exportSuccessState.value = false
         shareState.value = HikeShareState(preparing = format)
         viewModelScope.launch {
-            val prepared = hikeRepository.prepareShareFile(hikeId, format).getOrNull()
+            val result = hikeRepository.prepareShareFile(hikeId, format)
+            val prepared = result.getOrNull()
             shareState.value = HikeShareState(ready = prepared)
             if (prepared == null) {
-                actionErrorState.value = HikeDetailError.SHARE_FAILED
+                actionErrorState.value = if (result.exceptionOrNull() is HikeArchiveTooLargeException) {
+                    HikeDetailError.ARCHIVE_TOO_LARGE
+                } else {
+                    HikeDetailError.SHARE_FAILED
+                }
             }
         }
     }
@@ -594,13 +615,23 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     private fun requestExportArchive() {
+        if (isPreparingArchiveState.value || pendingArchiveFileNameState.value != null || shareState.value.isBusy) {
+            return
+        }
         actionErrorState.value = null
         exportSuccessState.value = false
-        val currentHike = uiState.value.hike
-        if (currentHike != null) {
-            pendingArchiveFileNameState.value = HikePhotoArchiveBuilder.fileName(currentHike)
-        } else {
-            actionErrorState.value = HikeDetailError.EXPORT_FAILED
+        isPreparingArchiveState.value = true
+        viewModelScope.launch {
+            try {
+                val result = hikeRepository.prepareHikeArchiveFileName(hikeId)
+                result.onSuccess { fileName ->
+                    pendingArchiveFileNameState.value = fileName
+                }.onFailure { error ->
+                    actionErrorState.value = archiveExportErrorFor(error)
+                }
+            } finally {
+                isPreparingArchiveState.value = false
+            }
         }
     }
 
@@ -613,9 +644,15 @@ class HikeDetailViewModel @AssistedInject constructor(
             if (result.isSuccess) {
                 exportSuccessState.value = true
             } else {
-                actionErrorState.value = HikeDetailError.EXPORT_FAILED
+                actionErrorState.value = archiveExportErrorFor(result.exceptionOrNull())
             }
         }
+    }
+
+    private fun archiveExportErrorFor(error: Throwable?): HikeDetailError = if (error is HikeArchiveTooLargeException) {
+        HikeDetailError.ARCHIVE_TOO_LARGE
+    } else {
+        HikeDetailError.EXPORT_FAILED
     }
 
     private data class TrailBreakdownObservation(
@@ -1088,6 +1125,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val pendingExport: ExportedGpx?,
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,
+        val isPreparingArchive: Boolean,
         val share: HikeShareState,
         val isReadingElevation: Boolean,
         val isSearchingCommonsPhotos: Boolean
@@ -1103,6 +1141,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val pendingExport: ExportedGpx?,
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,
+        val isPreparingArchive: Boolean,
         val share: HikeShareState,
         val isReadingElevation: Boolean,
         val isSearchingCommonsPhotos: Boolean

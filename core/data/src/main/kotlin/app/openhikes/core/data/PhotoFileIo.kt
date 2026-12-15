@@ -8,12 +8,14 @@ import androidx.core.net.toUri
 import app.openhikes.core.common.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -42,6 +44,8 @@ interface PhotoFileIo {
     suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit>
 
     suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit>
+
+    suspend fun deleteUri(uriString: String) {}
 }
 
 @Singleton
@@ -66,7 +70,8 @@ internal class AndroidPhotoFileIo @Inject constructor(
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatching {
+            var succeeded = false
+            try {
                 val uri = uriString.toUri()
                 val stream = context.contentResolver.openOutputStream(uri, "w")
                     ?: context.contentResolver.openOutputStream(uri)
@@ -75,8 +80,42 @@ internal class AndroidPhotoFileIo @Inject constructor(
                     writer(output)
                     output.flush()
                 }
+                succeeded = true
+                Result.success(Unit)
+            } catch (error: IOException) {
+                Result.failure(error)
+            } catch (error: IllegalStateException) {
+                Result.failure(error)
+            } catch (error: SecurityException) {
+                Result.failure(error)
+            } catch (error: IllegalArgumentException) {
+                Result.failure(error)
+            } finally {
+                if (!succeeded) {
+                    withContext(NonCancellable) { deleteUriInternal(uriString) }
+                }
             }
         }
+
+    override suspend fun deleteUri(uriString: String) {
+        withContext(ioDispatcher) {
+            deleteUriInternal(uriString)
+        }
+    }
+
+    private fun deleteUriInternal(uriString: String) {
+        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return
+        if (uri.scheme == "file") {
+            uri.path?.let { File(it).delete() }
+            return
+        }
+        val deletedDoc = runCatching {
+            DocumentsContract.deleteDocument(context.contentResolver, uri)
+        }.getOrDefault(false)
+        if (!deletedDoc) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+        }
+    }
 
     private fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = runCatching {
         context.contentResolver.openInputStream(uri)?.use { stream ->
