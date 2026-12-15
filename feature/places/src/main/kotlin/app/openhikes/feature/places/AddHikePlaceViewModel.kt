@@ -257,8 +257,11 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 coordinate = draft.coordinate.takeIf { it != saved.coordinate }
             )
         }
-        if (result.isSuccess) savedPlace = draft
-        return result.isSuccess
+        // An edit that changed no row (the place was removed meanwhile) is no saved edit: the form
+        // and its staged photos stay for the refusal alert rather than going to a missing place.
+        val isSaved = if (saved == null) result.isSuccess else result.getOrNull() == true
+        if (isSaved) savedPlace = draft
+        return isSaved
     }
 
     fun onContinueWithoutFailedPhotos() {

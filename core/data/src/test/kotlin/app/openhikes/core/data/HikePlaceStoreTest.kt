@@ -160,6 +160,30 @@ class HikePlaceStoreTest {
         assertThat(relocated.elevationMeters).isNull()
     }
 
+    @Test
+    fun storageErrorDuringAPlaceEditComesBackAsAFailedResult() = runTest {
+        val repo = createRepository(UnconfinedTestDispatcher(testScheduler))
+        val hikeId = importFixtureHike(repo)
+        val bench = TrailPoint(
+            id = "bench-2",
+            hikeId = hikeId,
+            coordinate = GeoCoordinate(47.7190, 12.8310),
+            name = "Bench",
+            symbol = TrailPlaceSymbol.VIEWPOINT.rawValue
+        )
+        assertThat(repo.addPlace(hikeId, bench).getOrThrow()).isTrue()
+        portableDb.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER block_place_update BEFORE UPDATE ON trail_points " +
+                "BEGIN SELECT RAISE(ABORT, 'disk I/O error'); END"
+        )
+
+        val moved = GeoCoordinate(47.7201, 12.8322)
+        val result = repo.editPlace(hikeId, bench.id, "Upper Bench", TrailPlaceSymbol.SHELTER, "", moved)
+
+        assertThat(result.isFailure).isTrue()
+        assertThat(repo.observeHike(hikeId).first()!!.places.single { it.id == bench.id }.name).isEqualTo("Bench")
+    }
+
     private suspend fun importFixtureHike(repo: OfflineFirstHikeRepository): HikeId {
         val imported = repo.importGpxBytes(
             bytes = TestFixtures.thumseeLoopPlacesGpxBytes(),

@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import android.database.SQLException
 import androidx.room.withTransaction
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.OpenHikesClock
@@ -15,6 +16,7 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
@@ -75,10 +77,30 @@ internal class HikePlaceStore(
         if (shouldFailFirstSave()) {
             return@withContext Result.failure(IOException("Simulated place edit failure"))
         }
+        try {
+            writePlaceEdit(hikeId, placeId, name, symbol, note, coordinate)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: SQLException) {
+            Result.failure(error)
+        } catch (error: IllegalStateException) {
+            Result.failure(error)
+        }
+    }
+
+    /** `success(false)` when the place is gone, not the hiker's own, or no row changed. */
+    private suspend fun writePlaceEdit(
+        hikeId: HikeId,
+        placeId: String,
+        name: String,
+        symbol: TrailPlaceSymbol?,
+        note: String,
+        coordinate: GeoCoordinate?
+    ): Result<Boolean> {
         val entity = trailPointDao.getById(placeId)
         val domain = entity?.takeIf { it.hikeId == hikeId.value }?.toDomain()
         if (domain == null || !domain.isHikersOwn) {
-            return@withContext Result.success(false)
+            return Result.success(false)
         }
         val boundedName = BoundedText.boundedOrEmpty(name, TextBound.TITLE)
         val boundedNote = BoundedText.boundedOrEmpty(note, TextBound.NOTES)
@@ -94,7 +116,7 @@ internal class HikePlaceStore(
                 longitude = coordinate.longitude
             )
         }
-        Result.success(updated > 0)
+        return Result.success(updated > 0)
     }
 
     suspend fun removePlace(hikeId: HikeId, placeId: String): Result<Unit> = withContext(ioDispatcher) {

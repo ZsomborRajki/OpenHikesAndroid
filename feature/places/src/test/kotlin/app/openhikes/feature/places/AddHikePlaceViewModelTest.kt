@@ -324,6 +324,56 @@ class AddHikePlaceViewModelTest {
     }
 
     @Test
+    fun editOfAPlaceRemovedMeanwhileIsRefusedAndKeepsFormAndPhotos() = runTest {
+        val hikeId = HikeId("h-edit-removed")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val repo = FakeHikeRepository(
+            listOf(
+                Hike(
+                    id = hikeId,
+                    title = "Ridge Loop",
+                    distanceMeters = 1_000.0,
+                    dateEpochMillis = 10_000L,
+                    route = listOf(RouteCoordinate(47.7184, 12.8317), RouteCoordinate(47.7220, 12.8290))
+                )
+            )
+        )
+        val viewModel = AddHikePlaceViewModel(
+            rawHikeId = hikeId.value,
+            initialLatitude = initial.latitude,
+            initialLongitude = initial.longitude,
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            photoCaptureController = PhotoCaptureController()
+        )
+        advanceUntilIdle()
+
+        viewModel.onNameChange("Ridge Bench")
+        viewModel.onStageLibraryPhotos(listOf(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())))
+        repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+        viewModel.onDismissPhotoAttachError()
+
+        // The place is removed elsewhere, so the edit changes no row and must not count as saved.
+        val placeId = repo.observeHike(hikeId).first()!!.places.single().id
+        repo.removePlace(hikeId, placeId).getOrThrow()
+        viewModel.onNameChange("Upper Ridge Bench")
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+
+        val refused = viewModel.uiState.value
+        assertThat(refused.showSaveRefusal).isTrue()
+        assertThat(refused.addedPlaceId).isNull()
+        assertThat(refused.name).isEqualTo("Upper Ridge Bench")
+        assertThat(refused.stagedPhotos).hasSize(1)
+        assertThat(repo.observeHike(hikeId).first()!!.photos).isEmpty()
+    }
+
+    @Test
     fun continueWithoutFailedPhotosNavigatesAndKeepsSavedPlace() = runTest {
         val hikeId = HikeId("h-continue")
         val initial = GeoCoordinate(47.7185, 12.8318)
