@@ -81,8 +81,25 @@ class FakeTrailWalkController(
         }
     }
 
-    fun emitOffTrailQuestion(hikeId: HikeId, title: String) {
-        sessionFlow.update { it.copy(offTrailQuestion = OffTrailQuestion(hikeId, title)) }
+    fun emitOffTrailQuestion(
+        hikeId: HikeId,
+        title: String,
+        walkStartedAtEpochMillis: Long? = null,
+        handOffFailed: Boolean = false
+    ) {
+        sessionFlow.update { current ->
+            val startedAt = walkStartedAtEpochMillis
+                ?: current.walkStartedAtEpochMillis?.takeIf { current.walkedHikeId == hikeId }
+                ?: 0L
+            current.copy(
+                offTrailQuestion = OffTrailQuestion(
+                    hikeId = hikeId,
+                    trailTitle = title,
+                    walkStartedAtEpochMillis = startedAt,
+                    handOffFailed = handOffFailed
+                )
+            )
+        }
     }
 
     override fun activeSeconds(): Double = activeSecondsValue
@@ -212,12 +229,24 @@ class FakeTrailWalkController(
         sessionFlow.update { it.copy(startNotice = null) }
     }
 
-    override fun keepFollowingAfterOffTrail() {
-        sessionFlow.update { it.copy(offTrailQuestion = null) }
+    override fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey?) {
+        sessionFlow.update { current ->
+            if (expectedWalk == null || current.offTrailQuestion?.walkKey == expectedWalk) {
+                current.copy(offTrailQuestion = null)
+            } else {
+                current
+            }
+        }
     }
 
     override fun consumeLastEndedWalk() {
         sessionFlow.update { it.copy(lastEndedWalk = null) }
+    }
+
+    override fun consumeLastEndedWalk(walkId: String) {
+        sessionFlow.update { current ->
+            if (current.lastEndedWalk?.id == walkId) current.copy(lastEndedWalk = null) else current
+        }
     }
 
     override fun onLocationPermissionDenied(hasCoarse: Boolean) {

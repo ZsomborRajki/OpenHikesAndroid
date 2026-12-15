@@ -19,7 +19,15 @@ data class TrailWalkStartNotice(val hikeId: HikeId, val title: String)
 /**
  * Prompt raised once per committed off-trail departure while actively following a hike.
  */
-data class OffTrailQuestion(val hikeId: HikeId, val trailTitle: String, val handOffFailed: Boolean = false)
+data class OffTrailQuestion(
+    val hikeId: HikeId,
+    val trailTitle: String,
+    val walkStartedAtEpochMillis: Long = 0L,
+    val handOffFailed: Boolean = false
+) {
+    val walkKey: AskedWalkKey
+        get() = AskedWalkKey(hikeId, walkStartedAtEpochMillis)
+}
 
 /**
  * Outcome of ending an active trail walk.
@@ -148,9 +156,15 @@ interface TrailWalkController {
 
     fun dismissStartNotice()
 
-    fun keepFollowingAfterOffTrail()
+    fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey? = null)
 
     fun consumeLastEndedWalk()
+
+    fun consumeLastEndedWalk(walkId: String) {
+        if (sessionState.value.lastEndedWalk?.id == walkId) {
+            consumeLastEndedWalk()
+        }
+    }
 
     fun onLocationPermissionDenied(hasCoarse: Boolean)
 
