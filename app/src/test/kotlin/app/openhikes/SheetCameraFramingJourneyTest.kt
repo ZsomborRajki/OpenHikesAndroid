@@ -74,7 +74,7 @@ class SheetCameraFramingJourneyTest {
     @Test
     fun followingTheHikerAboveTheHalfSheetKeepsTheSheetClear() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
-            composeRule.waitUntil(timeoutMillis = 5_000L) { focusBottom() > 0.dp }
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { focusBottom() > 0.dp }
             assertThat(focusBottom().value).isWithin(1f).of(HALF_SHEET_BOTTOM.value - PEEK_SHEET_BOTTOM.value)
             assertThat(viewportBottom()).isEqualTo(PEEK_SHEET_BOTTOM)
 
@@ -82,7 +82,7 @@ class SheetCameraFramingJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_HIKER_POSITION), 5_000L)
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
 
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW &&
                     renderer.lastCameraState.value.center == THUMSEE
             }
@@ -93,14 +93,14 @@ class SheetCameraFramingJourneyTest {
     @Test
     fun loweringTheSheetWhileBrowsingLeavesTheViewportAndCameraWhereTheyWere() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
-            composeRule.waitUntil(timeoutMillis = 5_000L) { focusBottom() > 0.dp }
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { focusBottom() > 0.dp }
             val viewportBefore = viewportBottom()
             val cameraBefore = renderer.lastCameraState.value
 
             composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE)
                 .performCustomAccessibilityActionWithLabel("Collapse sheet")
 
-            composeRule.waitUntil(timeoutMillis = 5_000L) { focusBottom() == 0.dp }
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { focusBottom() == 0.dp }
             assertThat(viewportBottom()).isEqualTo(viewportBefore)
             assertThat(renderer.lastCameraState.value).isEqualTo(cameraBefore)
             assertThat(renderer.handledCommands.value).isEmpty()
@@ -121,7 +121,7 @@ class SheetCameraFramingJourneyTest {
             ).performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
             }
             val fit = renderer.handledCommands.value.last { it is MapCameraCommand.FitBounds }
@@ -137,13 +137,13 @@ class SheetCameraFramingJourneyTest {
     fun turningIntoTheSidePanelDropsThePaddingAFitForTheHalfSheetLeftOnTheCamera() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = false, importGpx = true)).use { scenario ->
             openThumseeFromSearch()
-            composeRule.waitUntil(timeoutMillis = 5_000L) { appliedBottom() > 0.dp }
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { appliedBottom() > 0.dp }
 
             RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
             scenario.recreate()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), 5_000L)
-            composeRule.waitUntil(timeoutMillis = 5_000L) { appliedBottom() == 0.dp }
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { appliedBottom() == 0.dp }
         }
     }
 
@@ -151,7 +151,7 @@ class SheetCameraFramingJourneyTest {
     @Config(qualifiers = "w800dp-h400dp-land")
     fun theSidePanelAlreadyLeavesTheMapOutOfTheViewportSoMovesNeedNoExtraRoom() {
         ActivityScenario.launch<MainActivity>(baseIntent(expandedSheet = true)).use { _ ->
-            composeRule.waitUntil(timeoutMillis = 5_000L) { renderer.lastCameraFocusPadding.value != null }
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { renderer.lastCameraFocusPadding.value != null }
             assertThat(focusBottom()).isEqualTo(0.dp)
         }
     }
@@ -169,7 +169,7 @@ class SheetCameraFramingJourneyTest {
                 hasAnyAncestor(hasTestTag(OpenHikesTestTags.MAP_SEARCH_RESULTS))
         ).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
         }
     }

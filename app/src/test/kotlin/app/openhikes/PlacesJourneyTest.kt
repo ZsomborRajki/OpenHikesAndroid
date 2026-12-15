@@ -113,9 +113,9 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE) and isOff(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailPlacesOverlay.value?.pins.isNullOrEmpty()
             }
             composeRule.onNodeWithText("Boathouse").assertIsDisplayed()
@@ -124,9 +124,9 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE) and isOn(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailPlacesOverlay.value?.pins?.size == 2
             }
 
@@ -141,7 +141,7 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SAVE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_PLACE_TITLE) and hasText("North Boathouse"),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_BACK).performClick()
 
@@ -178,7 +178,7 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).assertDoesNotExist()
             assertThat(renderer.lastTrailPlacesOverlay.value?.showCenterPlacementPin).isTrue()
             // Portrait Add Place reserves bottom viewport above the half sheet so the reticle stays visible.
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 (renderer.lastViewportPadding.value?.calculateBottomPadding() ?: 0.dp) > 400.dp
             }
 
@@ -212,9 +212,9 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SEARCH).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PLACES_AROUND_ON_TRAIL),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.title == "Thumsee Kopf" } == true
             }
             composeRule.waitForIdle()
@@ -283,11 +283,11 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             runBlocking {
                 locationFeed.emitFix(
@@ -302,14 +302,14 @@ class PlacesJourneyTest {
                     )
                 )
             }
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 recordingController.trace.value.points.isNotEmpty()
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_PLACE_SHEET))
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.RECORDING_PLACE_ADD_OWN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_PLACES_NEARBY).assertIsDisplayed().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PLACES_NEARBY_SCREEN))
@@ -319,12 +319,12 @@ class PlacesJourneyTest {
     private fun openSeededHike() {
         composeRule.waitUntilAtLeastOneExists(
             hasText(TestFixtures.THUMSEE_LOOP_PLACES_TITLE),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_PLACES_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 

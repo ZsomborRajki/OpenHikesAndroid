@@ -64,7 +64,7 @@ class RouteEditJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).assertIsNotEnabled()
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_REVERT).assertDoesNotExist()
@@ -72,20 +72,20 @@ class RouteEditJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END).performClick()
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).assertIsEnabled().performClick()
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             // Reopen Edit Route: drive offer is gone and Revert to Original is available.
             openEditRouteFromDetail()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ROUTE_TRIM_END),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("revert")
@@ -95,14 +95,14 @@ class RouteEditJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             // Reopen again: original drive is back and Revert is gone.
             openEditRouteFromDetail()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_REVERT).assertDoesNotExist()
         }
@@ -113,7 +113,10 @@ class RouteEditJourneyTest {
         ActivityScenario.launch<MainActivity>(driveIntent()).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             openEditRouteFromLibrary()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_TRIM_END), timeoutMillis = 5_000L)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.ROUTE_TRIM_END),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).assertIsNotEnabled()
 
             // Drag the chart's end handle left.
@@ -139,7 +142,10 @@ class RouteEditJourneyTest {
     fun stretchStraightenUndoSaveAndCancelPreserveInvariants() {
         ActivityScenario.launch<MainActivity>(driveIntent()).use { _ ->
             openEditRouteFromLibrary()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_TRIM_END), timeoutMillis = 5_000L)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.ROUTE_TRIM_END),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
 
             // Canceling a stretch leaves nothing changed; Follow Trails stays hidden without mapped routing.
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("steps")
@@ -178,11 +184,14 @@ class RouteEditJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             openEditRouteFromDetail()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_TRIM_END), timeoutMillis = 5_000L)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.ROUTE_TRIM_END),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("steps")
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_STEP_UNDO).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("revert")
@@ -197,7 +206,7 @@ class RouteEditJourneyTest {
             openEditRouteFromLibrary()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ROUTE_TRIM_REMOVE_END),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("steps")
@@ -230,7 +239,10 @@ class RouteEditJourneyTest {
             composeRule.runOnIdle {
                 assertThat(renderer.simulateRoutePull(routePoint, pulledTo)).isTrue()
             }
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_STEP_UNDO), timeoutMillis = 5_000L)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.ROUTE_STEP_UNDO),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).assertIsEnabled()
 
             // No trail graph here, so the pulled stretch is drawn straight and the sheet says so beside
@@ -243,7 +255,7 @@ class RouteEditJourneyTest {
     private fun openEditRouteFromLibrary() {
         composeRule.waitUntilAtLeastOneExists(
             hasText(TestFixtures.THUMSEE_WALK_THEN_DRIVE_TITLE),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithText(TestFixtures.THUMSEE_WALK_THEN_DRIVE_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))

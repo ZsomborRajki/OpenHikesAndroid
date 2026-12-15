@@ -78,9 +78,9 @@ class TrailMakerJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntilAtLeastOneExists(hasText("Saturday Ridge"), timeoutMillis = 5_000L)
+            composeRule.waitUntilAtLeastOneExists(hasText("Saturday Ridge"), timeoutMillis = JOURNEY_WAIT_MILLIS)
 
             // Saved drawn trail is an ordinary hike that opens cleanly in Edit Route.
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("closing_actions")
@@ -140,7 +140,7 @@ class TrailMakerJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             composeRule.waitUntilAtLeastOneExists(
                 hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             // Home shows Make a trail; pushing HikeDetail hides it; popping restores it.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).assertIsDisplayed()
@@ -161,7 +161,7 @@ class TrailMakerJourneyTest {
             addStopViaMapDrop(renderer, GeoCoordinate(47.724008, 12.829098))
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_ROUTE_TIME),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.snap)
                 .isEqualTo(TrailLegSnap.Snapped)
@@ -169,7 +169,7 @@ class TrailMakerJourneyTest {
             // Turning Follow Paths off keeps stops and Save enabled, switching leg to Freehand.
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.snap == TrailLegSnap.Freehand
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
@@ -180,7 +180,7 @@ class TrailMakerJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("cycling")).performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasText("No route found for this travel mode"),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
         }
@@ -213,7 +213,7 @@ class TrailMakerJourneyTest {
             // Add 2 stops, insert a 3rd into the leg, reorder, delete one, then rotate to landscape.
             addStopViaMapDrop(renderer, GeoCoordinate(47.71842, 12.83177))
             addStopViaMapDrop(renderer, GeoCoordinate(47.72450, 12.82900))
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailDraftOverlay.value?.legs?.size == 1
             }
             val legEnds = requireNotNull(renderer.lastTrailDraftOverlay.value?.legs?.single()?.ends)
@@ -240,12 +240,12 @@ class TrailMakerJourneyTest {
     private fun openTrailMaker() {
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 

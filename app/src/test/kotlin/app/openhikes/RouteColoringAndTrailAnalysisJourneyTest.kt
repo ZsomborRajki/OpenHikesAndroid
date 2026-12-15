@@ -77,36 +77,42 @@ class RouteColoringAndTrailAnalysisJourneyTest {
     private fun openSeededThumseeLoopDetail() {
         composeRule.waitUntilAtLeastOneExists(
             hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 
     private fun verifySurfaceAndDifficultySections() {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             runCatching {
                 composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("surface")
             }.isSuccess
         }
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SURFACE_BAR), timeoutMillis = 5_000L)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.SURFACE_BAR),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.SURFACE_BAR)
             .assert(stateDescriptionContains("Gravel"))
             .assert(stateDescriptionContains("Ground"))
             .assert(stateDescriptionContains("Paved"))
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("difficulty")
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.DIFFICULTY_BAR), timeoutMillis = 5_000L)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.DIFFICULTY_BAR),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.DIFFICULTY_BAR)
             .assert(stateDescriptionContains("Hiking"))
             .assert(stateDescriptionContains("Mountain Hiking"))
     }
 
     private fun verifyRouteColoringOverlaySwitches(renderer: FakeTrailMapRenderer) {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             renderer.lastOverlayState.value?.routes?.firstOrNull { it.isSelected }?.shadedStretches?.isNotEmpty() ==
                 true
         }
@@ -120,9 +126,9 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             .performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.ROUTE_SHADE_KEY) and hasContentDescription("Difficulty colors"),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             val shades = selectedRouteShades(renderer)
             RouteShade.EASIEST in shades && RouteShade.EASY in shades
         }
@@ -132,18 +138,18 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             .performClick()
         composeRule.waitUntilAtLeastOneExists(
             hasText("Every hike is drawn in its own route color."),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = 5_000L) { selectedRouteShades(renderer).isEmpty() }
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { selectedRouteShades(renderer).isEmpty() }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.routeColoringOption("difficulty"))
             .performScrollTo()
             .performClick()
         composeRule.waitUntilAtLeastOneExists(
             hasText("Colors the line by its OpenStreetMap difficulty grade. Applies to every hike."),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = 5_000L) { selectedRouteShades(renderer).isNotEmpty() }
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { selectedRouteShades(renderer).isNotEmpty() }
     }
 
     private fun verifyRouteColoringPersistsAcrossReopen() {
@@ -152,7 +158,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
         openRouteStyleAndScrollToColoring()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.ROUTE_SHADE_KEY) and hasContentDescription("Difficulty colors"),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 
@@ -179,7 +185,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN))
@@ -189,9 +195,9 @@ class RouteColoringAndTrailAnalysisJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_ROUTE_TIME),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailDraftOverlay.value?.shadedStretches?.isNotEmpty() == true
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("on_map")
@@ -203,9 +209,9 @@ class RouteColoringAndTrailAnalysisJourneyTest {
                 .performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasText("Every hike is drawn in its own route color."),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailDraftOverlay.value?.shadedStretches?.isEmpty() == true
             }
             assertThat(renderer.lastTrailDraftOverlay.value?.shadedStretches).isEmpty()

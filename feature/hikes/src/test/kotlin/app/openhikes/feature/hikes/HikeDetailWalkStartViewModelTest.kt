@@ -1,0 +1,149 @@
+package app.openhikes.feature.hikes
+
+import app.cash.turbine.test
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.location.TrailWalkPermissionIssue
+import app.openhikes.core.map.AddPlaceRequestRelay
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.PhotoCaptureController
+import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailWalkPhase
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.FakeTrailPointSource
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeOfflineCountryRepository
+import app.openhikes.core.testing.android.FakeRecordingController
+import app.openhikes.core.testing.android.FakeTrailWalkController
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HikeDetailWalkStartViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun refusedStartShowsDialogUntilDismissedAndStartCanBeTriedAgain() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike = hike, walkController = walkController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            walkController.nextStartByHandResult = false
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+            val refused = expectMostRecentItem()
+            assertThat(refused.showStartWalkRefusedDialog).isTrue()
+            assertThat(refused.isWalkingThisHike).isFalse()
+
+            viewModel.onWalkAction(HikeWalkAction.DismissStartRefused) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().showStartWalkRefusedDialog).isFalse()
+
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+            val started = expectMostRecentItem()
+            assertThat(started.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+            assertThat(started.showStartWalkRefusedDialog).isFalse()
+            assertThat(walkController.startByHandCalls).isEqualTo(2)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun repeatedStartTapQueuedBehindASuccessfulStartShowsNoRefusal() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike = hike, walkController = walkController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            // Both taps land before the first start has gone through.
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+
+            val state = expectMostRecentItem()
+            assertThat(walkController.startByHandCalls).isEqualTo(2)
+            assertThat(state.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+            assertThat(state.showStartWalkRefusedDialog).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun startRefusedForLocationShowsPermissionIssueInsteadOfStartRefusal() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike = hike, walkController = walkController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            walkController.onLocationPermissionDenied(hasCoarse = false)
+            walkController.nextStartByHandResult = false
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            advanceUntilIdle()
+            val refused = expectMostRecentItem()
+            assertThat(refused.walkSession.permissionIssue).isEqualTo(TrailWalkPermissionIssue.LOCATION_DENIED)
+            assertThat(refused.showStartWalkRefusedDialog).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun createViewModel(hike: Hike, walkController: FakeTrailWalkController): HikeDetailViewModel =
+        HikeDetailViewModel(
+            rawHikeId = hike.id.value,
+            hikeRepository = FakeHikeRepository(listOf(hike)),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            trailWalkController = walkController,
+            recordingController = FakeRecordingController(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            trailPointSource = FakeTrailPointSource(),
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+            mapProviderKeys = MapProviderKeys.Empty,
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+    private fun sampleDetailHike(): Hike = Hike(
+        id = HikeId("h1"),
+        title = "Thumsee Loop",
+        distanceMeters = 1500.0,
+        dateEpochMillis = 20_000L,
+        route = listOf(
+            RouteCoordinate(47.7180, 12.8300, elevationMeters = 530.0, timestampEpochMillis = 0L),
+            RouteCoordinate(47.7200, 12.8320, elevationMeters = 560.0, timestampEpochMillis = 600_000L)
+        )
+    )
+}

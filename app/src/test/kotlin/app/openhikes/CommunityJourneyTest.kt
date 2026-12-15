@@ -97,7 +97,7 @@ class CommunityJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).assertIsDisplayed()
 
             renderer.simulateCommunityPinTap(ridgeId)
-            composeRule.waitUntilAtLeastOneExists(hasText("Schwarzbach Steig"), timeoutMillis = 5_000L)
+            composeRule.waitUntilAtLeastOneExists(hasText("Schwarzbach Steig"), timeoutMillis = JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)), 5_000L)
 
@@ -107,7 +107,7 @@ class CommunityJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
-            composeRule.waitUntilExactlyOneExists(hasText("Saved"), timeoutMillis = 5_000L)
+            composeRule.waitUntilExactlyOneExists(hasText("Saved"), timeoutMillis = JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), 5_000L)
         }
@@ -130,12 +130,12 @@ class CommunityJourneyTest {
             openCommunityTab()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE_DISMISS).performClick()
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.COMMUNITY_CURATED_NOTICE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
         }
     }
@@ -146,10 +146,10 @@ class CommunityJourneyTest {
             openCommunityTab()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.COMMUNITY_NEARBY_EMPTY),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             // The empty state can exist a frame before the sheet has laid it out on screen.
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_TRY_AGAIN).isDisplayed()
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_CREDIT).assertDoesNotExist()
@@ -179,7 +179,7 @@ class CommunityJourneyTest {
         composeRule.onNodeWithText("1 of 3 · by Clara Berg").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_LICENSE_CREDIT).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.NEXT_PHOTO_BUTTON).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("2 of 3 · by Lukas Weber"), timeoutMillis = 5_000L)
+        composeRule.waitUntilExactlyOneExists(hasText("2 of 3 · by Lukas Weber"), timeoutMillis = JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
         waitUntilCondition { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
@@ -208,7 +208,7 @@ class CommunityJourneyTest {
     }
 
     private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             ShadowLooper.idleMainLooper()
             condition()
         }
@@ -217,7 +217,7 @@ class CommunityJourneyTest {
     private fun openCommunityTab() {
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
     }

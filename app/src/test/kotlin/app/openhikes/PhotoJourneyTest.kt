@@ -63,7 +63,7 @@ class PhotoJourneyTest {
             // Library root never exposes floating camera or library buttons.
             composeRule.waitUntilAtLeastOneExists(
                 hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_CAMERA_BUTTON).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON).assertDoesNotExist()
@@ -112,11 +112,11 @@ class PhotoJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).assertIsDisplayed()
 
@@ -160,7 +160,7 @@ class PhotoJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_NOT_ON_THIS_DEVICE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).performClick()
@@ -192,7 +192,7 @@ class PhotoJourneyTest {
             // Show on map narrows side panel back beside the live map.
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
             waitUntilCondition {
@@ -215,7 +215,7 @@ class PhotoJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE) and isOn(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE).assertIsOn()
         }
@@ -235,7 +235,7 @@ class PhotoJourneyTest {
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
             composeRule.waitUntilAtLeastOneExists(
                 hasText(TestFixtures.THUMSEE_LOOP_PLACES_TITLE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_PLACES_TITLE).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
@@ -252,7 +252,7 @@ class PhotoJourneyTest {
     }
 
     private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             ShadowLooper.idleMainLooper()
             condition()
         }
@@ -261,12 +261,12 @@ class PhotoJourneyTest {
     private fun openSeededHike() {
         composeRule.waitUntilAtLeastOneExists(
             hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 

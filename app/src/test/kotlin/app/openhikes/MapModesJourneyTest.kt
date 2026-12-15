@@ -78,7 +78,7 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKING_ROUTES_OFF).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKING_ROUTES_OFF) and isSelected(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastOverlayState.value?.showsHikingRoutes).isFalse()
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover").assertIsDisplayed()
@@ -89,7 +89,7 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)) and isSelected(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
             composeRule.onNodeWithText("© OpenFreeMap, OpenMapTiles, OpenStreetMap").assertIsDisplayed()
@@ -98,7 +98,7 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OSM_RASTER)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OSM_RASTER)) and isSelected(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OSM_RASTER)
             composeRule.onNodeWithText("© OpenStreetMap").assertIsDisplayed()
@@ -135,7 +135,7 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)) and isSelected(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Waymarked Trails").assertIsDisplayed()
@@ -143,7 +143,7 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN)) and isSelected(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_TERRAIN)
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Copernicus, Waymarked Trails")
@@ -154,7 +154,7 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN_DARK)).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN_DARK)) and isSelected(),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_TERRAIN_DARK)
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Copernicus, Waymarked Trails")
@@ -209,7 +209,7 @@ class MapModesJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             composeRule.waitUntilAtLeastOneExists(
                 hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
@@ -230,7 +230,7 @@ class MapModesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_OFFLINE_MAPS).performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_BACK).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))

@@ -673,16 +673,9 @@ class DefaultTrailWalkControllerTest {
         ): Result<Boolean> = Result.success(false)
         override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = Result.success(Unit)
         override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> {
-            nextPersistFailure?.let {
-                nextPersistFailure = null
-                return Result.failure(it)
-            }
-            if (record == null) {
-                nextClearFailure?.let {
-                    nextClearFailure = null
-                    return Result.failure(it)
-                }
-            }
+            val failure = nextPersistFailure?.also { nextPersistFailure = null }
+                ?: nextClearFailure?.takeIf { record == null }?.also { nextClearFailure = null }
+            if (failure != null) return Result.failure(failure)
             if (record == null) openWalks.remove(hikeId) else openWalks[hikeId] = record
             return Result.success(Unit)
         }

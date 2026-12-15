@@ -75,23 +75,23 @@ class LibraryTotalsAndOrderJourneyTest {
     }
 
     private fun verifySortingAndReordering() {
-        composeRule.waitUntilAtLeastOneExists(hasText("Malerwinkel Loop"), timeoutMillis = 5_000)
+        composeRule.waitUntilAtLeastOneExists(hasText("Malerwinkel Loop"), timeoutMillis = JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.SHEET_DRAG_HANDLE).performClick()
         composeRule.waitForIdle()
-        composeRule.waitUntilAtLeastOneExists(hasText("Rinnkendlsteig"), timeoutMillis = 5_000)
-        composeRule.waitUntilAtLeastOneExists(hasText("Gotzenalm"), timeoutMillis = 5_000)
+        composeRule.waitUntilAtLeastOneExists(hasText("Rinnkendlsteig"), timeoutMillis = JOURNEY_WAIT_MILLIS)
+        composeRule.waitUntilAtLeastOneExists(hasText("Gotzenalm"), timeoutMillis = JOURNEY_WAIT_MILLIS)
 
         // Sort alphabetically: Gotzenalm appears above Rinnkendlsteig.
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeSortOption(HikeListSort.ALPHABETICAL.rawValue)).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             rowTopY("Gotzenalm") < rowTopY("Rinnkendlsteig")
         }
 
         // Sort by Hilliest: Rinnkendlsteig (630 m) sorts above Gotzenalm (585 m) and Malerwinkel Loop (230 m).
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_BUTTON).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.hikeSortOption(HikeListSort.HILLIEST.rawValue)).performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             rowTopY("Rinnkendlsteig") < rowTopY("Gotzenalm") &&
                 rowTopY("Gotzenalm") < rowTopY("Malerwinkel Loop")
         }
@@ -101,7 +101,7 @@ class LibraryTotalsAndOrderJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_REORDER_ACTION).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Move Gotzenalm up").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             rowTopY("Gotzenalm") < rowTopY("Rinnkendlsteig")
         }
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ORDER_DONE_BUTTON).performClick()
@@ -112,7 +112,7 @@ class LibraryTotalsAndOrderJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN),
-            timeoutMillis = 5_000
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         val totalsList = composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN)
         totalsList.performScrollToKey("month_chart")
@@ -123,21 +123,24 @@ class LibraryTotalsAndOrderJourneyTest {
 
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-            timeoutMillis = 5_000
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
 
         // Pop detail then totals back to library.
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN),
-            timeoutMillis = 5_000
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_BACK).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.HIKE_LIST),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
     }
 
     private fun verifyMapLibraryLineTap(renderer: FakeTrailMapRenderer, scenario: ActivityScenario<MainActivity>) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             (renderer.lastOverlayState.value?.libraryLines?.size ?: 0) >= 4
         }
         assertThat(renderer.lastOverlayState.value?.routes).isEmpty()
@@ -151,18 +154,24 @@ class LibraryTotalsAndOrderJourneyTest {
 
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText("Gotzenalm"),
-            timeoutMillis = 5_000
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             renderer.lastOverlayState.value?.routes?.size == 1 &&
                 renderer.lastOverlayState.value?.libraryLines?.size == 3
         }
 
         // Navigate back to the library and recreate the activity (rotation): consumed tap must not re-open detail.
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.HIKE_LIST),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
         scenario.recreate()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.HIKE_LIST),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).assertDoesNotExist()
     }
 

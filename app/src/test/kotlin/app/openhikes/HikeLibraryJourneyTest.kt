@@ -81,7 +81,7 @@ class HikeLibraryJourneyTest {
     private fun openSeededHikeDetailAndScrub(renderer: FakeTrailMapRenderer) {
         composeRule.waitUntilAtLeastOneExists(
             hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-            timeoutMillis = 5_000
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST).assertIsDisplayed()
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).assertIsDisplayed()
@@ -95,7 +95,7 @@ class HikeLibraryJourneyTest {
         ).performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             renderer.lastOverlayState.value?.routes?.any { it.isSelected } == true &&
                 renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
         }
@@ -103,7 +103,7 @@ class HikeLibraryJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).performTouchInput {
             click(Offset(width * 0.65f, centerY))
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { renderer.lastHighlight.value != null }
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { renderer.lastHighlight.value != null }
     }
 
     private fun editStyleZoomRenameAndDelete(renderer: FakeTrailMapRenderer) {
@@ -120,7 +120,7 @@ class HikeLibraryJourneyTest {
             .performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_PATTERN_CAPTION)
             .assertTextEquals("Dashed")
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             val overlay = renderer.lastOverlayState.value?.routes?.firstOrNull()
             overlay?.tintHex == updatedColor && overlay.linePattern == RouteLinePattern.DASHED
         }
@@ -131,7 +131,7 @@ class HikeLibraryJourneyTest {
         val fitCountBefore = renderer.handledCommands.value.count { it is MapCameraCommand.FitBounds }
         detailList.performScrollToKey("actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON).performScrollTo().performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             renderer.handledCommands.value.count { it is MapCameraCommand.FitBounds } > fitCountBefore
         }
 
@@ -143,11 +143,11 @@ class HikeLibraryJourneyTest {
         detailList.performScrollToKey("header")
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_TITLE_FIELD),
-            timeoutMillis = 5_000
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_TITLE_FIELD).performTextReplacement("Morning Thumsee")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_RENAME_SAVE_BUTTON).performClick()
-        composeRule.waitUntilAtLeastOneExists(hasText("Morning Thumsee"), timeoutMillis = 5_000)
+        composeRule.waitUntilAtLeastOneExists(hasText("Morning Thumsee"), timeoutMillis = JOURNEY_WAIT_MILLIS)
 
         detailList.performScrollToKey("closing_actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_BUTTON).performScrollTo().performClick()

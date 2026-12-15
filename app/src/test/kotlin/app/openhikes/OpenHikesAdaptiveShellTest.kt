@@ -133,7 +133,7 @@ class OpenHikesAdaptiveShellTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKING_ROUTES_OFF).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKING_ROUTES_OFF) and isSelected(),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.waitForIdle()
         assertThat(fakeRenderer.lastOverlayState.value?.showsHikingRoutes).isFalse()

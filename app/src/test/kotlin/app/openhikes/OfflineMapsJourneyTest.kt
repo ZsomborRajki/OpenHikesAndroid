@@ -74,7 +74,7 @@ class OfflineMapsJourneyTest {
 
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(renderer.lastOverlayState.value?.countryOutlines).hasSize(10)
 
@@ -86,12 +86,12 @@ class OfflineMapsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("head")
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")
-            composeRule.waitUntilAtLeastOneExists(hasText("735 MB"), timeoutMillis = 5_000)
+            composeRule.waitUntilAtLeastOneExists(hasText("735 MB"), timeoutMillis = JOURNEY_WAIT_MILLIS)
 
             // Selecting Austria highlights its row and frames the map camera.
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsSelected()
-            composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
             }
 
@@ -100,7 +100,7 @@ class OfflineMapsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryGroup("US")).assertIsDisplayed().performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.offlineCountryGroup("US")) and hasStateDescription("Expanded"),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("group-US-US-CO")
             composeRule.onNodeWithText("Colorado").assertIsDisplayed()
@@ -114,14 +114,14 @@ class OfflineMapsJourneyTest {
             openOfflineMapsFromToolbar()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             // Search "wa" puts Washington, United States above Norway and hides sort button.
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH).performTextReplacement("wa")
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.offlineCountry("US-WA")),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_ORDER_BUTTON).assertDoesNotExist()
             val waBounds = composeRule
@@ -134,25 +134,28 @@ class OfflineMapsJourneyTest {
 
             // Search "united" matches Colorado, United States; "Atlantis" shows empty state.
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH).performTextReplacement("united")
-            composeRule.waitUntilAtLeastOneExists(hasText("Colorado, United States"), timeoutMillis = 5_000)
+            composeRule.waitUntilAtLeastOneExists(
+                hasText("Colorado, United States"),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
 
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SEARCH).performTextReplacement("Atlantis")
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EMPTY_SEARCH),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             // Clear search and sort by Largest -> France appears above Germany.
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_CLEAR_SEARCH).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_ORDER_BUTTON),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_ORDER_BUTTON).performClick()
             composeRule.onNodeWithText("Largest").performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_ORDER_BUTTON) and hasStateDescription("Largest"),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("section-all-countries")
             val frBounds = composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("FR")).getUnclippedBoundsInRoot()
@@ -161,7 +164,7 @@ class OfflineMapsJourneyTest {
 
             // Map tap inside Germany selects DE directly.
             renderer.simulateMapTap(GeoCoordinate(latitude = 50.0, longitude = 10.5))
-            composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastOverlayState.value?.countryOutlines?.any { it.countryId == "DE" && it.isSelected } == true
             }
         }
@@ -176,7 +179,7 @@ class OfflineMapsJourneyTest {
 
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
             openOfflineMapsFromToolbar()
-            composeRule.waitUntilAtLeastOneExists(hasText("Nearby"), timeoutMillis = 5_000)
+            composeRule.waitUntilAtLeastOneExists(hasText("Nearby"), timeoutMillis = JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("section-nearby")
             val deBounds = composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("DE")).getUnclippedBoundsInRoot()
             val atBounds = composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).getUnclippedBoundsInRoot()
@@ -191,7 +194,7 @@ class OfflineMapsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_OFFLINE_MAPS).performScrollTo().performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsDisplayed()
@@ -207,14 +210,14 @@ class OfflineMapsJourneyTest {
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
             composeRule.waitUntilAtLeastOneExists(
                 hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("actions")
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_BUTTON).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG))
@@ -229,7 +232,7 @@ class OfflineMapsJourneyTest {
             openOfflineMapsFromToolbar()
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_EXTRA_DETAIL),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsDisplayed()
@@ -243,7 +246,7 @@ class OfflineMapsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.offlineCountryRemoveOffer("SI")),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithText("Downloaded without elevation · 396 MB").assertIsDisplayed()
             composeRule.onNodeWithText("Remove Extra Detail · 199 MB").assertIsDisplayed()
@@ -252,7 +255,7 @@ class OfflineMapsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryRemoveOffer("SI")).performClick()
             composeRule.waitUntilAtLeastOneExists(
                 hasText("Downloaded without elevation · 198 MB"),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountryRemoveOffer("SI")).assertDoesNotExist()
 
@@ -262,7 +265,7 @@ class OfflineMapsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
             composeRule.waitUntilAtLeastOneExists(
                 hasTestTag(OpenHikesTestTags.offlineCountryAddOffer("SI")),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithText("Add Extra Detail · 199 MB").assertIsDisplayed()
             composeRule.onNodeWithText("Downloaded without elevation · 198 MB").assertIsDisplayed()
@@ -278,7 +281,7 @@ class OfflineMapsJourneyTest {
             openOfflineMapsFromToolbar()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_LOAD_ERROR),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithText("Couldn’t Load Countries").assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsDisplayed()
@@ -288,7 +291,7 @@ class OfflineMapsJourneyTest {
     @Test
     fun downloadedCountryWithRefusedRefreshShowsRetryAndRecoversWhenRestored() {
         ActivityScenario.launch<MainActivity>(seededIntent(scenario = "downloaded")).use { _ ->
-            composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 "SI" in offlineCountryRepository.state.value.installed
             }
 
@@ -298,7 +301,7 @@ class OfflineMapsJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_LOAD_ERROR).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsDisplayed()
@@ -317,7 +320,7 @@ class OfflineMapsJourneyTest {
 
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE),
-                timeoutMillis = 5_000
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             assertThat(offlineCountryRepository.state.value.listPhase).isEqualTo(OfflineListPhase.LOADED)
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")

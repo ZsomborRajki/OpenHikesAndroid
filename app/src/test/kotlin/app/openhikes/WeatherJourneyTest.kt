@@ -65,7 +65,7 @@ class WeatherJourneyTest {
         ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.SEEDED)).use { _ ->
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_BADGE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
                 .assertIsDisplayed()
@@ -73,7 +73,7 @@ class WeatherJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             // Attribution and hero are visible right at the top without scrolling.
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_MARK).assertIsDisplayed()
@@ -88,7 +88,7 @@ class WeatherJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DONE).performClick()
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertIsDisplayed()
         }
@@ -103,28 +103,28 @@ class WeatherJourneyTest {
         ActivityScenario.launch<MainActivity>(intent).use { _ ->
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_LIST),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_BADGE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             composeRule.onNodeWithText("Thumsee Loop", substring = true).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DONE).performClick()
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).assertIsDisplayed()
         }
@@ -135,12 +135,12 @@ class WeatherJourneyTest {
         ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.ALERTS)).use { _ ->
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_BADGE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertCountEquals(2)
         }
@@ -151,12 +151,12 @@ class WeatherJourneyTest {
         ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.UNAVAILABLE)).use { _ ->
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_BADGE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_UNAVAILABLE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY).assertIsDisplayed()
         }
@@ -167,12 +167,12 @@ class WeatherJourneyTest {
         ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.STALE)).use { _ ->
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_BADGE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_REFRESH_STATUS).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_RETRY).assertIsDisplayed()
@@ -191,23 +191,23 @@ class WeatherJourneyTest {
         ActivityScenario.launch<MainActivity>(weatherIntent(WeatherLaunchScenarios.SEEDED)).use { _ ->
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_BADGE),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             // Open weather inside docked landscape side panel.
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_DONE).performClick()
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             // Verify Open-Meteo credit in Settings About.

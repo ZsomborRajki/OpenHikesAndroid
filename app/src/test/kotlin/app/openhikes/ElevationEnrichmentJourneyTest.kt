@@ -72,7 +72,7 @@ class ElevationEnrichmentJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN))
@@ -91,7 +91,7 @@ class ElevationEnrichmentJourneyTest {
                 .assertIsEnabled()
                 .performClick()
 
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastTrailDraftOverlay.value?.shadedStretches?.isNotEmpty() == true
             }
 
@@ -103,13 +103,13 @@ class ElevationEnrichmentJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ELEVATION_CHART),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 renderer.lastOverlayState.value?.routes?.firstOrNull { it.isSelected }
                     ?.shadedStretches?.isNotEmpty() == true
             }
@@ -135,15 +135,15 @@ class ElevationEnrichmentJourneyTest {
             baseIntent(elevationScenario = ElevationScenarios.SEEDED)
         ).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
-            composeRule.waitUntilAtLeastOneExists(hasText("Flat Ridge"), timeoutMillis = 5_000L)
+            composeRule.waitUntilAtLeastOneExists(hasText("Flat Ridge"), timeoutMillis = JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithText("Flat Ridge").performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ELEVATION_CHART),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                 val stretches = renderer.lastOverlayState.value?.routes
                     ?.firstOrNull { it.isSelected }
                     ?.shadedStretches
@@ -172,13 +172,13 @@ class ElevationEnrichmentJourneyTest {
         ActivityScenario.launch<MainActivity>(
             baseIntent(elevationScenario = ElevationScenarios.REFUSED)
         ).use { _ ->
-            composeRule.waitUntilAtLeastOneExists(hasText("Offline Flat Trail"), timeoutMillis = 5_000L)
+            composeRule.waitUntilAtLeastOneExists(hasText("Offline Flat Trail"), timeoutMillis = JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithText("Offline Flat Trail").performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.ELEVATION_PLACEHOLDER),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithText("No elevation data for this hike").assertIsDisplayed()
 

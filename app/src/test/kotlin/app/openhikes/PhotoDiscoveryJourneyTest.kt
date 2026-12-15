@@ -62,7 +62,7 @@ class PhotoDiscoveryJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(1)).assertIsSelected()
@@ -82,7 +82,7 @@ class PhotoDiscoveryJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP))
@@ -91,7 +91,7 @@ class PhotoDiscoveryJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_EMPTY),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_DONE_BUTTON).performClick()
@@ -106,7 +106,7 @@ class PhotoDiscoveryJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_EMPTY),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_SELECT_MORE_BUTTON).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_ADD_BUTTON).assertDoesNotExist()
@@ -120,7 +120,7 @@ class PhotoDiscoveryJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_LIMITED_NOTICE).assertIsDisplayed()
@@ -138,7 +138,7 @@ class PhotoDiscoveryJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsNotSelected()
@@ -149,7 +149,7 @@ class PhotoDiscoveryJourneyTest {
             scenario.recreate()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsNotSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(1)).assertIsSelected()
@@ -161,7 +161,7 @@ class PhotoDiscoveryJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsSelected()
         }
@@ -190,14 +190,14 @@ class PhotoDiscoveryJourneyTest {
                     madeOnEpochMillis = 1_750_000_000_000L
                 )
             }
-            composeRule.waitUntilAtLeastOneExists(hasText("Untimed Ridge Sketch"), timeoutMillis = 5_000L)
+            composeRule.waitUntilAtLeastOneExists(hasText("Untimed Ridge Sketch"), timeoutMillis = JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithText("Untimed Ridge Sketch").performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_UNSUPPORTED),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
         }
     }
@@ -205,12 +205,12 @@ class PhotoDiscoveryJourneyTest {
     private fun openSeededHikeAndDiscovery() {
         composeRule.waitUntilAtLeastOneExists(
             hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
         composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DISCOVERY_BUTTON).performClick()
