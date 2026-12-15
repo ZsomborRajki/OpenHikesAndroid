@@ -9,6 +9,8 @@ import app.openhikes.core.model.TrailTravelMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -27,6 +29,9 @@ internal class TrailDraftBackgroundQueues(
     private var routingJob: Job? = null
     private val legsInFlight = HashSet<TrailLegEnds>()
 
+    /** How many legs are asked of the router or still queued for it; see [awaitRoutingSettled]. */
+    private val inFlightCount = MutableStateFlow(0)
+
     private data class NamingQuestion(val waypointId: String, val coordinate: GeoCoordinate)
 
     private var namingChannel: Channel<NamingQuestion>? = null
@@ -42,6 +47,7 @@ internal class TrailDraftBackgroundQueues(
         engine.beginRouting(pending)
         onRoutingUpdate()
         val asking = pending.filter { legsInFlight.add(it) }
+        inFlightCount.value = legsInFlight.size
         if (asking.isNotEmpty()) {
             val channel = routingChannel ?: startRoutingConsumer(mode)
             for (ends in asking) channel.trySend(ends)
@@ -54,7 +60,16 @@ internal class TrailDraftBackgroundQueues(
         routingJob?.cancel()
         routingJob = null
         legsInFlight.clear()
+        inFlightCount.value = 0
         engine.stopRouting()
+    }
+
+    /**
+     * Returns once every leg asked of the router has its answer, or routing was cancelled, so a
+     * save captures routed legs rather than the straight lines drawn while they were asked.
+     */
+    suspend fun awaitRoutingSettled() {
+        inFlightCount.first { it == 0 }
     }
 
     fun enqueueUnnamedStops() {
@@ -100,6 +115,8 @@ internal class TrailDraftBackgroundQueues(
                     }
                     onRoutingUpdate()
                 }
+                // Counted only once the leg's answer is on the drawing.
+                inFlightCount.value = legsInFlight.size
             }
         }
         return channel

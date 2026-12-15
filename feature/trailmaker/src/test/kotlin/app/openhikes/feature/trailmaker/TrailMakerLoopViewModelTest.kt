@@ -24,6 +24,7 @@ import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
 import app.openhikes.core.testing.android.FakeTrailDraftRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -231,6 +232,80 @@ class TrailMakerLoopViewModelTest {
         assertThat(hike.route.first().coordinate).isEqualTo(hike.route.last().coordinate)
         assertThat(hike.route.first().coordinate).isEqualTo(south.coordinate)
         assertThat(closed.currentStoredDraft.isEmpty).isTrue()
+    }
+
+    @Test
+    fun saveWaitsForTheWayBackToRouteAndKeepsItsPath() = runTest(testDispatcher) {
+        val detour = GeoCoordinate(47.7230, 12.8250)
+        val answer = CompletableDeferred<Unit>()
+        val router = FakeTrailLegRouter(
+            handler = { ends, _ ->
+                if (ends == wayBack) {
+                    answer.await()
+                    TrailLegRoute(
+                        coordinates = listOf(north.coordinate, detour, south.coordinate),
+                        distanceMeters = 1_400.0,
+                        snap = TrailLegSnap.Snapped
+                    )
+                } else {
+                    TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
+                }
+            }
+        )
+        val viewModel = openMaker(router)
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onAction(TrailMakerAction.UpdateNameDraft("Thumsee Round"))
+        var savedId: HikeId? = null
+        viewModel.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+        // The way back is still being asked: nothing is saved, and the draft takes no edits.
+        assertThat(savedId).isNull()
+        assertThat(viewModel.uiState.value.isEditingEnabled).isFalse()
+
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        val hike = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        assertThat(hike.route.map { it.coordinate }).contains(detour)
+        assertThat(hike.route.last().coordinate).isEqualTo(south.coordinate)
+    }
+
+    @Test
+    fun aWayBackThatFindsNoPathWhileSavingStopsTheSaveUntilTheHikerSavesAgain() = runTest(testDispatcher) {
+        val answer = CompletableDeferred<Unit>()
+        val router = FakeTrailLegRouter(
+            handler = { ends, _ ->
+                if (ends == wayBack) {
+                    answer.await()
+                    TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+                } else {
+                    TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
+                }
+            }
+        )
+        val viewModel = openMaker(router)
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        advanceUntilIdle()
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        var savedId: HikeId? = null
+        viewModel.onConfirmSave { savedId = it }
+        answer.complete(Unit)
+        advanceUntilIdle()
+
+        // The straight way back is flagged and the draft is the hiker's again, unsaved.
+        assertThat(savedId).isNull()
+        assertThat(viewModel.uiState.value.returnRow?.wayBackSnap)
+            .isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+        assertThat(viewModel.uiState.value.isEditingEnabled).isTrue()
+
+        // Saving again, the line known to be straight, keeps it.
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+        assertThat(savedId).isNotNull()
     }
 
     @Test

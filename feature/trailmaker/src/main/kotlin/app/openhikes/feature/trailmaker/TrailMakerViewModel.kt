@@ -342,6 +342,37 @@ class TrailMakerViewModel @Inject constructor(
             publishUiState()
             return
         }
+        if (engine.isRouting) saveOnceRouted(madeOn, onSaved) else saveDrawing(madeOn, onSaved)
+    }
+
+    /**
+     * A leg still asked of the router, often the way back *Back to Start* just added, is drawn
+     * straight until it answers: the save waits for it rather than keep that line. A leg that comes
+     * back without a mapped path stops the save and shows its warning, so a straight line is only
+     * saved when the hiker taps Save again knowing it is one.
+     */
+    private fun saveOnceRouted(madeOn: Long, onSaved: (HikeId) -> Unit) {
+        val degradedBefore = degradedLegEnds()
+        isSaving = true
+        publishUiState()
+        viewModelScope.launch {
+            backgroundQueues.awaitRoutingSettled()
+            isSaving = false
+            // Checked again as the drawing is now, not as it was when Save was tapped.
+            if (!engine.canBeSaved) {
+                publishUiState()
+            } else if ((degradedLegEnds() - degradedBefore).isNotEmpty()) {
+                publishAll()
+            } else {
+                saveDrawing(madeOn, onSaved)
+            }
+        }
+    }
+
+    private fun degradedLegEnds(): Set<TrailLegEnds> =
+        engine.legs.filter { it.snap.isDegraded }.mapTo(HashSet()) { it.ends }
+
+    private fun saveDrawing(madeOn: Long, onSaved: (HikeId) -> Unit) {
         val titleInput = nameDraft
         val distanceMeters = engine.distanceMeters
         val rawRoute = engine.routeCoordinates

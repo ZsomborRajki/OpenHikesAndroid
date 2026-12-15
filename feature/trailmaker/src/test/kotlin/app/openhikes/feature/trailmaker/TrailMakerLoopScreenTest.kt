@@ -85,6 +85,7 @@ class TrailMakerLoopScreenTest {
                     onCloseRequested = {},
                     onDiscardTrail = {},
                     onKeepForLater = {},
+                    onRetryClose = {},
                     onConfirmSave = {},
                     onSharePlace = { _, _ -> },
                     onAction = { actions.add(it) }
