@@ -212,10 +212,19 @@ class LibraryBackupRepositoryTest {
 
         val backedUp = source.backup.backUp(BACKUP_URI)
 
-        assertThat(backedUp).isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0, photosLeftOut = 2))
+        assertThat(backedUp).isEqualTo(
+            LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0, oversizedPhotoCount = 2)
+        )
+        assertThat((backedUp as LibraryBackupOutcome.BackedUp).photosLeftOut).isEqualTo(2)
         val fresh = newPhone(dispatcher)
         assertThat(fresh.backup.restore(BACKUP_URI)).isEqualTo(
-            LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 0, unreadableCount = 0)
+            LibraryBackupOutcome.Restored(
+                restoredHikeCount = 3,
+                alreadyPresentCount = 0,
+                unreadableCount = 0,
+                missingPhotoCount = 2,
+                invalidPhotoCount = 0
+            )
         )
         val restored = fresh.db.hikePhotoDao().getByHikeId(seeded.styledHikeId)
         assertThat(restored.map { it.id }).containsExactlyElementsIn(photoIds)

@@ -79,6 +79,12 @@
         <item quantity="many">%d de fotos eram grandes demais para incluir.</item>
         <item quantity="other">%d fotos eram grandes demais para incluir.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">O original de %d foto não estava neste celular ou não pôde ser lido.</item>
+        <item quantity="many">Os originais de %d de fotos não estavam neste celular ou não puderam ser lidos.</item>
+        <item quantity="other">Os originais de %d fotos não estavam neste celular ou não puderam ser lidos.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Os detalhes das trilhas e os lugares das fotos ainda foram salvos. Antes de trocar este celular, confira suas trilhas ou sua fototeca e guarde cópias separadas das fotos que ficaram de fora.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d trilha restaurada.</item>
         <item quantity="many">%d de trilhas restauradas.</item>
@@ -95,6 +101,17 @@
         <item quantity="many">%d não puderam ser lidas.</item>
         <item quantity="other">%d não puderam ser lidas.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d foto não tinha imagem neste backup.</item>
+        <item quantity="many">%d de fotos não tinham imagem neste backup.</item>
+        <item quantity="other">%d fotos não tinham imagem neste backup.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d foto neste backup não era uma imagem válida.</item>
+        <item quantity="many">%d de fotos neste backup não eram imagens válidas.</item>
+        <item quantity="other">%d fotos neste backup não eram imagens válidas.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Os detalhes das trilhas e os lugares das fotos foram salvos sem esses arquivos de imagem. Antes de trocar seu celular antigo, salve dele cópias das fotos que faltam ou não podem ser lidas — restaurar de novo ignora trilhas que já estão neste celular, a menos que você as apague antes.</string>
     <string name="settings_backup_error_write">Não foi possível salvar o backup. Verifique se o local escolhido tem espaço e tente de novo.</string>
     <string name="settings_restore_error_not_backup">Este arquivo não é um backup da biblioteca do OpenHikes.</string>
     <string name="settings_restore_error_newer">Este backup vem de uma versão mais nova do OpenHikes. Atualize o app e tente de novo.</string>

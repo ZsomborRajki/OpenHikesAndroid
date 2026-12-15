@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import androidx.room.withTransaction
 import app.openhikes.core.common.backup.ArchivedChildKind
 import app.openhikes.core.common.backup.ArchivedHike
+import app.openhikes.core.common.backup.ArchivedPhoto
 import app.openhikes.core.common.backup.LibraryArchiveChildIds
 import app.openhikes.core.common.backup.LibraryArchiveCodec
 import app.openhikes.core.common.backup.LibraryArchiveLimits
@@ -17,6 +18,7 @@ import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.LibraryBackupOutcome
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
@@ -48,7 +50,13 @@ internal class LibraryArchiveImporter(
     private val defaultDispatcher: CoroutineDispatcher,
     private val newId: () -> String = { UUID.randomUUID().toString() }
 ) {
-    private enum class HikeOutcome { RESTORED, ALREADY_PRESENT, UNREADABLE }
+    private sealed interface HikeOutcome {
+        data class Restored(val missingPhotoCount: Int, val invalidPhotoCount: Int) : HikeOutcome
+        data object AlreadyPresent : HikeOutcome
+        data object Unreadable : HikeOutcome
+    }
+
+    private class PhotoWriteSummary(val missingPhotoCount: Int, val invalidPhotoCount: Int)
 
     /** Must be called on an I/O thread. Throws [IOException] or a database error if a hike can't be saved. */
     suspend fun restore(
@@ -57,18 +65,31 @@ internal class LibraryArchiveImporter(
         onProgress: (completed: Int, total: Int) -> Unit
     ): LibraryBackupOutcome.Restored {
         val records = staged.filter { it.recordFile != null }
-        val counts = HashMap<HikeOutcome, Int>()
+        var restoredHikeCount = 0
+        var alreadyPresentCount = 0
+        var unreadableCount = 0
+        var missingPhotoCount = 0
+        var invalidPhotoCount = 0
         onProgress(0, records.size)
         for ((index, hike) in records.withIndex()) {
             currentCoroutineContext().ensureActive()
-            val outcome = restoreHike(hike, limits)
-            counts[outcome] = (counts[outcome] ?: 0) + 1
+            when (val outcome = restoreHike(hike, limits)) {
+                is HikeOutcome.Restored -> {
+                    restoredHikeCount += 1
+                    missingPhotoCount += outcome.missingPhotoCount
+                    invalidPhotoCount += outcome.invalidPhotoCount
+                }
+                HikeOutcome.AlreadyPresent -> alreadyPresentCount += 1
+                HikeOutcome.Unreadable -> unreadableCount += 1
+            }
             onProgress(index + 1, records.size)
         }
         return LibraryBackupOutcome.Restored(
-            restoredHikeCount = counts[HikeOutcome.RESTORED] ?: 0,
-            alreadyPresentCount = counts[HikeOutcome.ALREADY_PRESENT] ?: 0,
-            unreadableCount = counts[HikeOutcome.UNREADABLE] ?: 0
+            restoredHikeCount = restoredHikeCount,
+            alreadyPresentCount = alreadyPresentCount,
+            unreadableCount = unreadableCount,
+            missingPhotoCount = missingPhotoCount,
+            invalidPhotoCount = invalidPhotoCount
         )
     }
 
@@ -76,8 +97,8 @@ internal class LibraryArchiveImporter(
         val record = staged.recordFile?.inputStream()?.buffered()?.use(LibraryArchiveCodec::decodeHike)
         val sanitized = record?.let { withContext(defaultDispatcher) { LibraryArchiveSanitizer.sanitize(it, limits) } }
         return when {
-            sanitized == null -> HikeOutcome.UNREADABLE
-            hikeDao.getHikeById(sanitized.id) != null -> HikeOutcome.ALREADY_PRESENT
+            sanitized == null -> HikeOutcome.Unreadable
+            hikeDao.getHikeById(sanitized.id) != null -> HikeOutcome.AlreadyPresent
             else -> commit(withFreshChildIds(sanitized), staged)
         }
     }
@@ -100,8 +121,9 @@ internal class LibraryArchiveImporter(
     private suspend fun commit(hike: ArchivedHike, staged: StagedArchiveHike): HikeOutcome {
         val written = LinkedHashMap<String, String>()
         var committed = false
+        val photoSummary: PhotoWriteSummary
         try {
-            writePhotoOriginals(hike, staged, written)
+            photoSummary = writePhotoOriginals(hike, staged, written)
             val rows = withContext(defaultDispatcher) { hike.toRestoredRows(written) }
             committed = database.withTransaction {
                 if (hikeDao.getHikeById(hike.id) != null) {
@@ -119,29 +141,77 @@ internal class LibraryArchiveImporter(
                 }
             }
         }
-        return if (committed) HikeOutcome.RESTORED else HikeOutcome.ALREADY_PRESENT
+        return if (committed) {
+            HikeOutcome.Restored(photoSummary.missingPhotoCount, photoSummary.invalidPhotoCount)
+        } else {
+            HikeOutcome.AlreadyPresent
+        }
     }
 
     /**
      * Copies each staged original that is a real image into the photo store under its photo's id,
-     * recording the extension its bytes prove. A photo whose original is missing or not an image
-     * keeps its record without a file, as it would on a phone where the file was lost.
+     * recording the extension its bytes prove. Expected originals whose file is absent or invalid
+     * keep their metadata without a file and are counted separately from place-only markers.
      */
+    private enum class PhotoRestoreResult { WRITTEN, SKIPPED_MARKER, MISSING, INVALID }
+
     private suspend fun writePhotoOriginals(
         hike: ArchivedHike,
         staged: StagedArchiveHike,
         written: MutableMap<String, String>
-    ) {
-        for (photo in hike.photos) {
-            val file = staged.photoFileFor(photo.file) ?: continue
-            val bytes = file.readBytes()
-            ImageDataFormat.detectExtension(bytes)?.let { extension ->
-                photoStore.writeOriginal(photo.id, bytes, extension)
-                    .getOrElse { throw IOException("Unable to store a restored photo", it) }
-                written[photo.id] = extension
+    ): PhotoWriteSummary {
+        var missing = 0
+        var invalid = 0
+        val stagedToDelete = HashSet<File>()
+        try {
+            for (photo in hike.photos) {
+                when (restorePhotoOriginal(photo, staged, stagedToDelete, written)) {
+                    PhotoRestoreResult.MISSING -> missing += 1
+                    PhotoRestoreResult.INVALID -> invalid += 1
+                    PhotoRestoreResult.WRITTEN,
+                    PhotoRestoreResult.SKIPPED_MARKER -> Unit
+                }
+            }
+        } finally {
+            for (file in stagedToDelete) {
                 file.delete()
             }
         }
+        return PhotoWriteSummary(missingPhotoCount = missing, invalidPhotoCount = invalid)
+    }
+
+    private suspend fun restorePhotoOriginal(
+        photo: ArchivedPhoto,
+        staged: StagedArchiveHike,
+        stagedToDelete: MutableSet<File>,
+        written: MutableMap<String, String>
+    ): PhotoRestoreResult = if (photo.isPlaceOnly) {
+        PhotoRestoreResult.SKIPPED_MARKER
+    } else {
+        val file = staged.photoFileFor(photo.file)
+        if (file == null) {
+            PhotoRestoreResult.MISSING
+        } else {
+            stagedToDelete.add(file)
+            val bytes = readBytesOrNull(file)
+            val extension = bytes?.let(ImageDataFormat::detectExtension)
+            if (bytes != null && extension != null) {
+                photoStore.writeOriginal(photo.id, bytes, extension)
+                    .getOrElse { throw IOException("Unable to store a restored photo", it) }
+                written[photo.id] = extension
+                PhotoRestoreResult.WRITTEN
+            } else {
+                PhotoRestoreResult.INVALID
+            }
+        }
+    }
+
+    private fun readBytesOrNull(file: File): ByteArray? = try {
+        if (file.isFile) file.readBytes() else null
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
     }
 
     private suspend fun insert(rows: RestoredHikeRows) {
