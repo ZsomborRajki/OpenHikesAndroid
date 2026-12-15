@@ -30,6 +30,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -139,22 +141,46 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         val rawRegions = TrailGraphCorridor.regionsCoveringRuns(
             runs = runs,
             marginMeters = marginMeters,
-            maxRegions = MAX_CORRIDOR_REGIONS + 1
+            maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS + 1
         )
-        val exceededCap = rawRegions.size > MAX_CORRIDOR_REGIONS
-        val regions = if (exceededCap) rawRegions.take(MAX_CORRIDOR_REGIONS) else rawRegions
-        var combined = TrailGraph.Empty
+        val truncated = rawRegions.size > TrailGraphProvider.MAX_ASSEMBLED_REGIONS
+        val regions = if (truncated) rawRegions.take(TrailGraphProvider.MAX_ASSEMBLED_REGIONS) else rawRegions
+        val builder = TrailGraph.Builder()
+        var readAnyRegion = false
         var firstOutage: TrailLegOutage? = null
-        for (region in regions) {
-            when (val answer = routingSquareDataSource.readRegion(region)) {
-                is RoutingSquareReadResult.Graph -> combined = combined.merging(answer.graph)
-                is RoutingSquareReadResult.Failed -> if (firstOutage == null) firstOutage = answer.outage
+        var missingRegion = false
+        for ((index, region) in regions.withIndex()) {
+            currentCoroutineContext().ensureActive()
+            if (index < TrailGraphProvider.MAX_NETWORK_REGIONS) {
+                when (val answer = routingSquareDataSource.readRegion(region)) {
+                    is RoutingSquareReadResult.Graph -> {
+                        readAnyRegion = true
+                        builder.add(answer.graph)
+                    }
+                    is RoutingSquareReadResult.Failed -> {
+                        missingRegion = true
+                        if (firstOutage == null) firstOutage = answer.outage
+                    }
+                }
+            } else {
+                val cached = routingSquareDataSource.readCachedRegion(region)
+                if (cached == null) {
+                    missingRegion = true
+                } else {
+                    readAnyRegion = true
+                    builder.add(cached)
+                }
             }
         }
+        val combined = builder.build()
         return AssembledTrailGraph(
-            graph = if (combined.isEmpty) null else combined,
+            graph = when {
+                !combined.isEmpty -> combined
+                readAnyRegion -> TrailGraph.Empty
+                else -> null
+            },
             outage = firstOutage,
-            isComplete = firstOutage == null && !exceededCap
+            isComplete = firstOutage == null && !missingRegion && !truncated
         )
     }
 
@@ -162,14 +188,14 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         val regions = TrailGraphCorridor.regionsCoveringRuns(
             runs = runs,
             marginMeters = marginMeters,
-            maxRegions = MAX_CORRIDOR_REGIONS
+            maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS
         )
-        var combined = TrailGraph.Empty
+        val builder = TrailGraph.Builder()
         for (region in regions) {
-            val cached = routingSquareDataSource.readCachedRegion(region)
-            if (cached != null) combined = combined.merging(cached)
+            currentCoroutineContext().ensureActive()
+            routingSquareDataSource.readCachedRegion(region)?.let(builder::add)
         }
-        return if (combined.isEmpty) null else combined
+        return builder.build().takeUnless { it.isEmpty }
     }
 
     private suspend fun loadFixture(name: String): TrailGraph? = fixtureMutex.withLock {
@@ -185,16 +211,8 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         }
     }
 
-    /**
-     * UI tests leave the graph dormant unless they bundle a fixture or run the no-signal scenario,
-     * whose live path is answered by the downloaded areas a test wrote, the network being refused.
-     */
     private val LaunchConfig.keepsTrailGraphDormant: Boolean
         get() = isUiTesting && !readsDownloadedAreasWithNoSignal
-
-    private companion object {
-        const val MAX_CORRIDOR_REGIONS = 24
-    }
 }
 
 /**
