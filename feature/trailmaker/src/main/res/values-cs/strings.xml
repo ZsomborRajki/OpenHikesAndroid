@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Trasa je uložena, ale kresbu se nepodařilo vymazat.</string>
     <string name="trail_close_failure_saved_message">Najdete ji v Mých túrách. Zkuste kresbu vymazat znovu, jinak se vrátí, až budete příště vytvářet trasu.</string>
     <string name="trail_place_close_loop">Uzavřít okruh</string>
+    <string name="trail_place_new_end">Nový konec trasy</string>
+    <string name="trail_place_before_return">Poslední zastávka před cestou zpět</string>
+    <string name="trail_place_between">Mezi %1$s a %2$s</string>
+    <string name="trail_place_add_stop_hint">Přidat zastávku: %1$s</string>
 </resources>

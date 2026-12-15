@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Η διαδρομή σας αποθηκεύτηκε, αλλά το σχέδιό της δεν διαγράφηκε.</string>
     <string name="trail_close_failure_saved_message">Βρίσκεται στις Πεζοπορίες μου. Δοκιμάστε ξανά να διαγράψετε το σχέδιο, αλλιώς θα επανέλθει την επόμενη φορά που θα δημιουργήσετε διαδρομή.</string>
     <string name="trail_place_close_loop">Κλείσιμο κύκλου</string>
+    <string name="trail_place_new_end">Νέο τέλος της διαδρομής</string>
+    <string name="trail_place_before_return">Τελευταία στάση πριν από την επιστροφή</string>
+    <string name="trail_place_between">Μεταξύ %1$s και %2$s</string>
+    <string name="trail_place_add_stop_hint">Προσθήκη στάσης: %1$s</string>
 </resources>

@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -44,6 +46,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -400,6 +403,8 @@ internal fun TrailPlaceCardDialog(
         distanceAlong
     )
     val subtitle = if (subtitleParts.isEmpty()) null else subtitleParts.joinToString(" · ")
+    val barePlacementHint = card.placementHint?.let { placeCardPlacementHintText(it) }
+    val headerPlacementHint = card.placementHint?.let { placeCardHeaderPlacementText(it, card.offersClosingLoop) }
     val lat = card.coordinate.latitude
     val lon = card.coordinate.longitude
     val osmLink = "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=15/$lat/$lon"
@@ -414,16 +419,20 @@ internal fun TrailPlaceCardDialog(
                 .testTag(OpenHikesTestTags.TRAIL_PLACE_SHEET)
         ) {
             Column(
-                modifier = Modifier.padding(SheetPadding),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(SheetPadding),
                 verticalArrangement = Arrangement.spacedBy(SheetSpacing)
             ) {
                 TrailPlaceCardHeader(
                     card = card,
                     subtitle = subtitle,
+                    placementHint = headerPlacementHint,
                     onClose = { onAction(TrailMakerAction.ClosePlaceCard) }
                 )
                 TrailPlaceCardActions(
                     card = card,
+                    addStopStateDescription = barePlacementHint,
                     onShare = { onShare(card.title, shareText) },
                     onAction = onAction
                 )
@@ -435,7 +444,12 @@ internal fun TrailPlaceCardDialog(
 }
 
 @Composable
-private fun TrailPlaceCardHeader(card: TrailPlaceCardState, subtitle: String?, onClose: () -> Unit) {
+private fun TrailPlaceCardHeader(
+    card: TrailPlaceCardState,
+    subtitle: String?,
+    placementHint: String?,
+    onClose: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -468,6 +482,14 @@ private fun TrailPlaceCardHeader(card: TrailPlaceCardState, subtitle: String?, o
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            if (placementHint != null) {
+                Text(
+                    text = placementHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+                )
+            }
         }
         IconButton(
             onClick = onClose,
@@ -487,6 +509,7 @@ private fun TrailPlaceCardHeader(card: TrailPlaceCardState, subtitle: String?, o
 @Composable
 private fun TrailPlaceCardActions(
     card: TrailPlaceCardState,
+    addStopStateDescription: String?,
     onShare: () -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
@@ -495,8 +518,6 @@ private fun TrailPlaceCardActions(
         verticalArrangement = Arrangement.spacedBy(ActionSpacing)
     ) {
         if (card.isDroppedPin) {
-            // Beside the start of a route that has not come back, closing the loop leads and
-            // Add Stop stands beside it.
             if (card.offersClosingLoop) CloseLoopButton(isProminent = true, onAction = onAction)
             PlaceCardPrimaryActionButton(
                 label = stringResource(R.string.trail_place_add_stop),
@@ -504,6 +525,7 @@ private fun TrailPlaceCardActions(
                 testTag = OpenHikesTestTags.TRAIL_PLACE_ADD_STOP,
                 isDestructive = false,
                 isProminent = !card.offersClosingLoop,
+                spokenStateDescription = addStopStateDescription,
                 onClick = { onAction(TrailMakerAction.AddStopFromPlaceCard) }
             )
             FilledTonalButton(
@@ -550,6 +572,7 @@ private fun CloseLoopButton(isProminent: Boolean, onAction: (TrailMakerAction) -
         testTag = OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP,
         isDestructive = false,
         isProminent = isProminent,
+        spokenStateDescription = stringResource(R.string.trail_return_to_start_action),
         onClick = { onAction(TrailMakerAction.CloseLoopFromPlaceCard) }
     )
 }
@@ -561,7 +584,8 @@ private fun PlaceCardPrimaryActionButton(
     testTag: String,
     isDestructive: Boolean,
     onClick: () -> Unit,
-    isProminent: Boolean = true
+    isProminent: Boolean = true,
+    spokenStateDescription: String? = null
 ) {
     val colors = when {
         isDestructive -> ButtonDefaults.buttonColors(
@@ -576,6 +600,9 @@ private fun PlaceCardPrimaryActionButton(
         colors = colors,
         modifier = Modifier
             .defaultMinSize(minHeight = SheetTouchTarget)
+            .semantics {
+                if (spokenStateDescription != null) stateDescription = spokenStateDescription
+            }
             .testTag(testTag)
     ) {
         Icon(
