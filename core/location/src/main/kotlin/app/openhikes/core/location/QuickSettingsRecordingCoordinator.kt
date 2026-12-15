@@ -104,6 +104,9 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         if (canRecover) {
             recordingController.recoverOpenSession(automaticallyResume = automaticallyResume)
         }
+        // A cold launch restores a saved walk on another coroutine; until it has, a walk under way
+        // reads as none, and a Start would begin a recording beside it.
+        trailWalkController.restoreAtLaunch()
     }
 
     private fun startFromTile(): QuickSettingsToggleOutcome {

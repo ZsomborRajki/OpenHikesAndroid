@@ -117,6 +117,11 @@ interface TrailWalkController {
 
     fun activeSeconds(): Double
 
+    /**
+     * Restores a walk saved before the process ended. Once per process: a later call (the shell's
+     * launch, a cold shortcut, the Quick Settings tile) waits for the first to finish and then
+     * returns, so whoever asks next sees the walk restored.
+     */
     suspend fun restoreAtLaunch()
 
     fun attachForegroundHike(hike: Hike, profile: RouteProfile)

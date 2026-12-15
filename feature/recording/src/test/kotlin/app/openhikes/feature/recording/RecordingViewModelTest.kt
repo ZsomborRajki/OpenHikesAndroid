@@ -5,6 +5,7 @@ import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.RecordingEntryCoordinator
+import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaimCoordinator
@@ -177,6 +178,40 @@ class RecordingViewModelTest {
             advanceUntilIdle()
             val saved = expectMostRecentItem()
             assertThat(saved.savedHikeId).isNotNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aColdStopQuestionWaitsForTheRecordingItsJournalRestores() = runTest {
+        val controller = FakeRecordingController().apply {
+            holdsKeepsakesForStop = true
+            sessionRecoveredAtLaunch = RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "rec-cold")
+        }
+        val entryCoordinator = RecordingEntryCoordinator()
+        // The link queues its question before the screen opens, ahead of the shell's recovery.
+        entryCoordinator.requestStopQuestion()
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = entryCoordinator,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig())
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+
+            assertThat(controller.state.value.sessionId).isEqualTo("rec-cold")
+            assertThat(expectMostRecentItem().stopDialogStep).isEqualTo(RecordingStopStep.CONFIRM_DISCARD)
+            assertThat(entryCoordinator.pendingStopQuestion.value).isFalse()
+            assertThat(controller.discardCount).isEqualTo(0)
             cancelAndIgnoreRemainingEvents()
         }
     }

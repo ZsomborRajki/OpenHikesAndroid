@@ -242,6 +242,21 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun aColdStartWaitsForTheSavedWalkAndAsksBeforeEndingIt() = runTest {
+        val coordinator = createCoordinator(walk = TileWalkFake(restoredAtLaunch = followingThumsee()))
+
+        assertThat(coordinator.foregroundStartHandoff()).isEqualTo(RecordingStartHandoff.CONFIRM_WALK_END)
+    }
+
+    @Test
+    fun aColdTileStartAlsoSeesTheRestoredWalk() = runTest {
+        val coordinator = createCoordinator(walk = TileWalkFake(restoredAtLaunch = followingThumsee()))
+
+        assertThat(coordinator.toggleRecording())
+            .isEqualTo(QuickSettingsToggleOutcome.NeedsWalkEndConfirmation(walkTitle = "Thumsee Loop"))
+    }
+
+    @Test
     fun foregroundStartShowsARecordingUnderWayEvenWhileATrailIsFollowed() = runTest {
         val recording = TileRecordingFake()
         val coordinator = createCoordinator(recording = recording, walk = TileWalkFake(followingThumsee()))
@@ -364,11 +379,16 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Suppress("TooManyFunctions")
-    private class TileWalkFake(initial: TrailWalkSessionState = TrailWalkSessionState()) : TrailWalkController {
-        override val sessionState: StateFlow<TrailWalkSessionState> = MutableStateFlow(initial)
+    private class TileWalkFake(
+        initial: TrailWalkSessionState = TrailWalkSessionState(),
+        private val restoredAtLaunch: TrailWalkSessionState? = null
+    ) : TrailWalkController {
+        override val sessionState = MutableStateFlow(initial)
         override val progressState: StateFlow<TrailWalkProgressState> = MutableStateFlow(TrailWalkProgressState())
         override fun activeSeconds(): Double = 0.0
-        override suspend fun restoreAtLaunch() = Unit
+        override suspend fun restoreAtLaunch() {
+            restoredAtLaunch?.let { sessionState.value = it }
+        }
         override fun attachForegroundHike(hike: Hike, profile: RouteProfile) = Unit
         override fun detachForegroundHike(hikeId: HikeId) = Unit
         override suspend fun startByHand(hikeId: HikeId): Boolean = false

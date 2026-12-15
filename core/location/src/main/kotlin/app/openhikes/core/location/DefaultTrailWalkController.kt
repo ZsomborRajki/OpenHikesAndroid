@@ -54,6 +54,9 @@ internal class DefaultTrailWalkController @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : TrailWalkController {
     private val mutex = Mutex()
+
+    /** Guarded by [mutex]. */
+    private var hasRestoredAtLaunch = false
     private val engineContext = applicationScope.coroutineContext.minusKey(Job)
     private val runtime = TrailWalkRuntimeState(
         hikeRepository = hikeRepository,
@@ -148,7 +151,10 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     override suspend fun restoreAtLaunch() = withContext(engineContext) {
         mutex.withLock {
-            recoverySupport.restoreAtLaunchLocked()
+            if (!hasRestoredAtLaunch) {
+                hasRestoredAtLaunch = true
+                recoverySupport.restoreAtLaunchLocked()
+            }
         }
     }
 

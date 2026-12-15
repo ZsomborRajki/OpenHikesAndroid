@@ -60,6 +60,9 @@ class FakeRecordingController(
     var lastPhotoCoordinateShutterMillis: Long? = null
         private set
     var holdsKeepsakesForStop: Boolean = false
+
+    /** What [recoverOpenSession] restores from the journal into an idle recorder, as a cold launch does. */
+    var sessionRecoveredAtLaunch: RecordingSessionState? = null
     var nextStopStepOverride: RecordingStopStep? = null
     var nextStopFailure: Throwable? = null
     var nextDiscardFailure: Throwable? = null
@@ -334,6 +337,10 @@ class FakeRecordingController(
 
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) {
         recoverCount += 1
+        val recovered = sessionRecoveredAtLaunch ?: return
+        if (stateFlow.value.phase == RecordingPhase.IDLE && stateFlow.value.sessionId == null) {
+            stateFlow.value = recovered
+        }
     }
 
     override suspend fun flushJournal() {
