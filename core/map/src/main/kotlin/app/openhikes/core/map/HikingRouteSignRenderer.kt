@@ -27,10 +27,6 @@ internal class HikingRouteSignRenderer(private val density: Float) {
         style = Paint.Style.FILL
         color = android.graphics.Color.WHITE
     }
-    private val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = FRAME_WIDTH_DP * density
-    }
 
     /** One sign's width in dp: square, or as wide as its number needs. */
     fun widthDp(sign: WaymarkSign): Float {
@@ -46,15 +42,21 @@ internal class HikingRouteSignRenderer(private val density: Float) {
             height = (SIDE_DP * density).roundToInt().coerceAtLeast(1)
         )
         val canvas = Canvas(bitmap)
+        // MapLibre may resolve several sign images at once through this renderer, so the frame's
+        // color lives in a paint of this render's own, never in one another render could recolor.
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = FRAME_WIDTH_DP * density
+        }
         var left = 0f
         row.signs.forEachIndexed { index, sign ->
-            drawSign(canvas, sign, left * density, widths[index] * density)
+            drawSign(canvas, framePaint, sign, left * density, widths[index] * density)
             left += widths[index] + GAP_DP
         }
         return bitmap
     }
 
-    private fun drawSign(canvas: Canvas, sign: WaymarkSign, left: Float, width: Float) {
+    private fun drawSign(canvas: Canvas, framePaint: Paint, sign: WaymarkSign, left: Float, width: Float) {
         val height = SIDE_DP * density
         val frame = RectF(left, 0f, left + width, height)
         canvas.drawRect(frame, fillPaint)

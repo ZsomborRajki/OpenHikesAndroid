@@ -174,6 +174,32 @@ class HttpHikingRouteSquareDataSourceTest {
     }
 
     @Test
+    fun aStaleSquareDrawnOfflineIsReadAgainOnceTheNetworkComesBack() = runTest {
+        server.enqueue(square(thumsee))
+        val harness = newHarness()
+        harness.source.squares(listOf(detail), allowNetwork = true)
+        harness.clock.advanceBy(Duration.ofDays(31))
+        val source = newHarness(clock = harness.clock).source
+
+        val offline = source.squares(listOf(detail), allowNetwork = false)
+        server.enqueue(MockResponse.Builder().code(503).build())
+        val failed = source.squares(listOf(detail), allowNetwork = true)
+        val withinRetryWindow = source.squares(listOf(detail), allowNetwork = true)
+
+        assertThat(offline).isInstanceOf(HikingRouteSquaresAnswer.Squares::class.java)
+        assertThat(failed).isInstanceOf(HikingRouteSquaresAnswer.Squares::class.java)
+        assertThat(withinRetryWindow).isInstanceOf(HikingRouteSquaresAnswer.Squares::class.java)
+        assertThat(server.requestCount).isEqualTo(2)
+
+        harness.clock.advanceBy(Duration.ofSeconds(61))
+        server.enqueue(square(thumsee))
+        source.squares(listOf(detail), allowNetwork = true)
+        source.squares(listOf(detail), allowNetwork = true)
+
+        assertThat(server.requestCount).isEqualTo(3)
+    }
+
+    @Test
     fun aSquareThatArrivesIsAnnouncedSoTilesDrawnWithoutItAskAgain() = runTest {
         server.enqueue(square(thumsee))
         val harness = newHarness()

@@ -127,6 +127,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         mapRuntimeConfigurator.ensureConfigured()
     }
 
+    // Wiring only: every overlay, provider, and handler the map needs passes through here once.
+    @Suppress("LongMethod")
     @Composable
     override fun Render(
         cameraState: MapCameraState,

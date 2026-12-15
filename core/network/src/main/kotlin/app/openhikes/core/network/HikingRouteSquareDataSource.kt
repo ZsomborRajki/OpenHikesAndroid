@@ -108,16 +108,31 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         if (launchConfigHolder.current.value.isUiTesting) {
             return HikingRouteSquaresAnswer.Squares(squares.map { DrawnRouteSquare.EMPTY })
         }
-        // Every missing square is asked for at once, and the tile waits for them all.
+        // Every missing square is asked for at once, and the tile waits for them all. A held square
+        // past its age is asked for again when the network may be used, and drawn as held meanwhile
+        // or when that read finds nothing newer.
         val pending = squares.map { square ->
-            held[square]?.let { CompletableDeferred<DrawnRouteSquare?>(it) } ?: read(square, allowNetwork)
+            val entry = held[square]
+            if (entry != null && !isDueForRefresh(square, entry, allowNetwork)) {
+                CompletableDeferred<DrawnRouteSquare?>(entry.drawn)
+            } else {
+                read(square, allowNetwork)
+            }
         }
-        val found = pending.awaitAll()
+        val found = pending.awaitAll().mapIndexed { index, drawn -> drawn ?: held[squares[index]]?.drawn }
         return if (found.all { it != null }) {
             HikingRouteSquaresAnswer.Squares(found.filterNotNull())
         } else {
             HikingRouteSquaresAnswer.Unavailable
         }
+    }
+
+    private fun isDueForRefresh(square: RouteSquare, entry: HeldSquare, allowNetwork: Boolean): Boolean {
+        val now = clock.nowEpochMillis()
+        return allowNetwork &&
+            now >= entry.staleAtEpochMillis &&
+            now >= (failedUntil[square] ?: 0L) &&
+            now >= rateLimitedUntilEpochMillis.get()
     }
 
     /** One square from disk or the network, shared by every tile that asks for it meanwhile. */
@@ -144,13 +159,15 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
         val fresh = stored?.takeUnless { it.isStale }
         val now = clock.nowEpochMillis()
         val mayFetch = allowNetwork && now >= (failedUntil[square] ?: 0L) && now >= rateLimitedUntilEpochMillis.get()
-        val file = when {
-            fresh != null -> fresh.file
-            mayFetch -> fetch(square, name) ?: stale?.file
-            else -> stale?.file
-        } ?: return null
+        val fetched = if (fresh == null && mayFetch) fetch(square, name) else null
+        val file = fresh?.file ?: fetched ?: stale?.file ?: return null
+        val staleAt = when {
+            fresh != null -> fresh.staleAtEpochMillis
+            fetched != null -> now + STALE_AFTER_MILLIS
+            else -> now
+        }
         val drawn = DrawnRouteSquare.from(file, square)
-        held.put(square, drawn)
+        held.put(square, HeldSquare(drawn, staleAt))
         if (fresh == null) arrivalEvents.tryEmit(setOf(square))
         return drawn
     }
@@ -219,8 +236,14 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
 
     private fun readStored(name: String): StoredSquare? = storedFile(name)?.takeIf { it.isFile }?.let { target ->
         runCatching { RouteSquareFile.decode(target.readBytes()) }.getOrNull()?.let { file ->
-            val age = clock.nowEpochMillis() - target.lastModified()
-            StoredSquare(file = file, isStale = age !in 0L..STALE_AFTER_MILLIS)
+            val keptAt = target.lastModified()
+            val age = clock.nowEpochMillis() - keptAt
+            StoredSquare(
+                file = file,
+                isStale = age !in 0L..STALE_AFTER_MILLIS,
+                staleAtEpochMillis =
+                keptAt + STALE_AFTER_MILLIS
+            )
         }
     }
 
@@ -264,7 +287,10 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
     private fun storedFile(name: String): File? =
         RouteSquareGrid.squareNamed(name)?.let { File(cacheDir, "$name$FILE_EXTENSION") }
 
-    private class StoredSquare(val file: RouteSquareFile, val isStale: Boolean)
+    private class StoredSquare(val file: RouteSquareFile, val isStale: Boolean, val staleAtEpochMillis: Long)
+
+    /** A square in memory and when it is due to be read again online: at once for one drawn stale. */
+    private class HeldSquare(val drawn: DrawnRouteSquare, val staleAtEpochMillis: Long)
 
     private sealed interface SquareAnswer {
         class Bytes(val payload: ByteArray) : SquareAnswer
@@ -281,20 +307,20 @@ internal class HttpHikingRouteSquareDataSource @Inject constructor(
      * [MAXIMUM_HELD_POINTS] points or [MAXIMUM_HELD_SQUARES] squares are held.
      */
     private class HeldSquares {
-        private val squares = LinkedHashMap<RouteSquare, DrawnRouteSquare>(INITIAL_CAPACITY, LOAD_FACTOR, true)
+        private val squares = LinkedHashMap<RouteSquare, HeldSquare>(INITIAL_CAPACITY, LOAD_FACTOR, true)
         private var points = 0
 
         @Synchronized
-        operator fun get(square: RouteSquare): DrawnRouteSquare? = squares[square]
+        operator fun get(square: RouteSquare): HeldSquare? = squares[square]
 
         @Synchronized
-        fun put(square: RouteSquare, drawn: DrawnRouteSquare) {
-            squares.put(square, drawn)?.let { points -= it.pointCount }
-            points += drawn.pointCount
+        fun put(square: RouteSquare, held: HeldSquare) {
+            squares.put(square, held)?.let { points -= it.drawn.pointCount }
+            points += held.drawn.pointCount
             val iterator = squares.entries.iterator()
             while ((points > MAXIMUM_HELD_POINTS || squares.size > MAXIMUM_HELD_SQUARES) && squares.size > 1) {
                 val eldest = iterator.next()
-                points -= eldest.value.pointCount
+                points -= eldest.value.drawn.pointCount
                 iterator.remove()
             }
         }
