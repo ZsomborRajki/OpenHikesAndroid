@@ -155,7 +155,8 @@ class HikeRecordingTileService : TileService() {
                 requestCode = REQUEST_CODE_STOP_DISCARD
             )
 
-            QuickSettingsToggleOutcome.NeedsSaveRetry -> {
+            QuickSettingsToggleOutcome.NeedsSaveRetry,
+            QuickSettingsToggleOutcome.NeedsDiscardRetry -> {
                 refreshTileFromStore()
                 launchCommandFromTile(
                     command = QuickSettingsCommand.OPEN_SAVE_RETRY,

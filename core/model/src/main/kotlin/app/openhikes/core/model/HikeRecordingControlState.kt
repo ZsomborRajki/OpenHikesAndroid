@@ -74,6 +74,12 @@ sealed interface QuickSettingsToggleOutcome {
      */
     data object NeedsSaveRetry : QuickSettingsToggleOutcome
 
+    /**
+     * The hiker's discard could not delete the recording's journal or draft; the tile opens the
+     * recording screen, where Try Again finishes the discard.
+     */
+    data object NeedsDiscardRetry : QuickSettingsToggleOutcome
+
     data object BusyFinishing : QuickSettingsToggleOutcome
 
     data class Failed(val message: String) : QuickSettingsToggleOutcome

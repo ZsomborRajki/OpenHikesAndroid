@@ -154,6 +154,23 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun failedEmptyDiscardCleanupOpensRecordingScreenAndNextTapFinishesTheDiscard() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording)
+        recording.start()
+        recording.nextStopStep = RecordingStopStep.END_EMPTY
+        recording.nextDiscardIfEmptyResult = EmptySessionDiscardResult.CleanupFailed
+
+        assertThat(coordinator.toggleRecording()).isEqualTo(QuickSettingsToggleOutcome.NeedsDiscardRetry)
+        assertThat(recording.state.value.failure).isInstanceOf(RecordingFailure.Discard::class.java)
+
+        // The next tap finishes the discard the hiker asked for; it never saves the recording.
+        assertThat(coordinator.toggleRecording()).isEqualTo(QuickSettingsToggleOutcome.StoppedEmpty)
+        assertThat(recording.stopCount).isEqualTo(0)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+    }
+
+    @Test
     fun coldStartControlStateFallsBackToStoredRecordingSnapshot() {
         val coordinator = createCoordinator()
         val storedPaused = SharedRecordingSnapshot(
@@ -254,6 +271,13 @@ class QuickSettingsRecordingCoordinatorTest {
             }
             if (result == EmptySessionDiscardResult.Discarded) {
                 stateFlow.value = RecordingSessionState()
+            }
+            if (result == EmptySessionDiscardResult.CleanupFailed) {
+                nextDiscardIfEmptyResult = null
+                stateFlow.value = stateFlow.value.copy(
+                    phase = RecordingPhase.FAILED,
+                    failure = RecordingFailure.Discard("Database is locked")
+                )
             }
             return result
         }

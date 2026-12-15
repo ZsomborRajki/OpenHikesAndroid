@@ -56,7 +56,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
                     if (recordingController.discardSession(sessionId)) {
                         QuickSettingsToggleOutcome.StoppedEmpty
                     } else {
-                        QuickSettingsToggleOutcome.Failed("Unable to discard recording")
+                        QuickSettingsToggleOutcome.NeedsDiscardRetry
                     }
                 } else if (state.sessionId != null && !state.canRetrySave) {
                     recordingController.dismissFailure()
@@ -110,9 +110,7 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             ) {
                 EmptySessionDiscardResult.Discarded -> QuickSettingsToggleOutcome.StoppedEmpty
                 EmptySessionDiscardResult.StaleOrBusy -> QuickSettingsToggleOutcome.BusyFinishing
-                EmptySessionDiscardResult.CleanupFailed -> QuickSettingsToggleOutcome.Failed(
-                    "Unable to discard recording"
-                )
+                EmptySessionDiscardResult.CleanupFailed -> QuickSettingsToggleOutcome.NeedsDiscardRetry
                 is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
                     RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
                     RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
