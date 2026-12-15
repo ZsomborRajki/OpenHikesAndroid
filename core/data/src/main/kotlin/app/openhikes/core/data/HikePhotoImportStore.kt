@@ -5,6 +5,7 @@ import android.database.SQLException
 import android.database.sqlite.SQLiteConstraintException
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
+import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.database.RouteBlobCodec
@@ -172,6 +173,7 @@ internal class HikePhotoImportStore(
 
     suspend fun exportHikeArchive(hike: Hike): Result<ExportedHikeArchive> = withContext(ioDispatcher) {
         runPhotoCatching {
+            requireFitsArchive(hike)
             val bytesById = LinkedHashMap<String, ByteArray>()
             for (photo in hike.orderedPhotos) {
                 photoStore.readOriginalBytes(photo)?.let { bytesById[photo.id] = it }
@@ -188,6 +190,7 @@ internal class HikePhotoImportStore(
 
     suspend fun exportHikeArchiveToUri(hike: Hike, uriString: String): Result<Unit> = withContext(ioDispatcher) {
         runPhotoCatching {
+            requireFitsArchive(hike)
             val ordered = hike.orderedPhotos
             val filesById = LinkedHashMap<String, File>(ordered.size)
             for (photo in ordered) {
@@ -204,6 +207,11 @@ internal class HikePhotoImportStore(
                 )
             }
         }
+    }
+
+    /** An archive restores a hike whole, so export refuses one past the bounds restore accepts. */
+    private fun requireFitsArchive(hike: Hike) {
+        if (!HikeArchiveLimits.fitsArchive(hike)) throw IOException("Too many places or photos for one archive")
     }
 
     suspend fun prepareSharePhotoFile(

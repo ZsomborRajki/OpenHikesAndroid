@@ -99,7 +99,10 @@ object GpxParser {
                 } else {
                     emptyList()
                 }
-                val tracks = if (grouped.size == 1) {
+                val hasExcessWaypoints = parsedPlaces.size > limits.maxPlaces || parsedPhotos.size > limits.maxPhotos
+                val tracks = if (limits.rejectExcessWaypoints && hasExcessWaypoints) {
+                    null
+                } else if (grouped.size == 1) {
                     val (containerIndex, segments) = grouped.first()
                     listOf(
                         GpxTrackAssembler.buildSingleTrack(
@@ -121,7 +124,13 @@ object GpxParser {
                         maxPhotos = limits.maxPhotos
                     )
                 }
-                GpxParseResult.Success(tracks)
+                if (tracks ==
+                    null
+                ) {
+                    GpxParseResult.Failure(GpxImportFailure.TOO_LARGE)
+                } else {
+                    GpxParseResult.Success(tracks)
+                }
             }
         }
     }

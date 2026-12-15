@@ -5,8 +5,11 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.database.dao.HikeLocalStateDao
+import app.openhikes.core.database.entity.HikeLocalStateEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -23,8 +26,10 @@ import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -121,6 +126,59 @@ class HikeArchiveImportStoreTest {
     }
 
     @Test
+    fun restoreCancelledAfterItsRowsCommitKeepsThePhotoFilesTheyReference() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        source.repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(5),
+            capturedAtEpochMillis = FIXTURE_START_MILLIS + 5_000L,
+            coordinate = GeoCoordinate(47.718598, 12.831420)
+        ).getOrThrow()
+        val localStateWrite = LocalStateWriteGate()
+        val restoredDevice = newDevice(
+            dispatcher,
+            documents = mapOf(ARCHIVE_URI to source.exportArchive(hikeId)),
+            localStateWrite = localStateWrite
+        )
+
+        // The hiker leaves while the restore writes local state, after the hike and photo rows commit.
+        val restore = launch { restoredDevice.repo.importGpxUri(ARCHIVE_URI) }
+        localStateWrite.reached.await()
+        restore.cancel()
+        localStateWrite.release.complete(Unit)
+        restore.join()
+
+        val restoredId = restoredDevice.portableDb.hikeDao().getAllFinishedHikes().single().id
+        val restored = requireNotNull(restoredDevice.repo.observeHike(HikeId(restoredId)).first())
+        val photo = restored.photos.single()
+        assertThat(photo.isPlaceOnly).isFalse()
+        assertThat(restoredDevice.repo.hasPhotoFile(photo)).isTrue()
+    }
+
+    @Test
+    fun archiveListingMorePlacesThanTheArchiveBoundIsRefusedRatherThanCut() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        val archive = source.exportArchive(hikeId)
+        val crowded = rewriteGpx(archive.bytes) { gpx ->
+            val extraPlaces = (0..HikeArchiveLimits.STANDARD_MAX_PLACES).joinToString("") { index ->
+                "<wpt lat=\"47.7186\" lon=\"12.8314\"><name>Place $index</name></wpt>"
+            }
+            gpx.replaceFirst("<trk>", "$extraPlaces<trk>")
+        }
+
+        val restoredDevice = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to archive.copy(bytes = crowded)))
+        val result = restoredDevice.repo.importGpxUri(ARCHIVE_URI)
+
+        assertThat(result).isEqualTo(GpxImportResult.Failure(GpxImportFailure.TOO_LARGE))
+        assertThat(restoredDevice.portableDb.hikeDao().getAllFinishedHikes()).isEmpty()
+        assertThat(restoredDevice.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+    }
+
+    @Test
     fun photoMissingFromTheArchiveStaysAPlaceOnlyMarker() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newDevice(dispatcher)
@@ -171,8 +229,45 @@ class HikeArchiveImportStoreTest {
 
     private fun newDevice(
         dispatcher: CoroutineDispatcher,
-        documents: Map<String, GpxFilePayload> = emptyMap()
-    ): TestDevice = TestDevice(dispatcher, documents).also(devices::add)
+        documents: Map<String, GpxFilePayload> = emptyMap(),
+        localStateWrite: LocalStateWriteGate? = null
+    ): TestDevice = TestDevice(dispatcher, documents, localStateWrite).also(devices::add)
+
+    /** Holds the first local-state write until [release], announcing it through [reached]. */
+    private class LocalStateWriteGate {
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        fun wrap(dao: HikeLocalStateDao): HikeLocalStateDao = object : HikeLocalStateDao by dao {
+            override suspend fun upsert(entity: HikeLocalStateEntity) {
+                if (!reached.isCompleted) {
+                    reached.complete(Unit)
+                    release.await()
+                }
+                dao.upsert(entity)
+            }
+        }
+    }
+
+    private fun rewriteGpx(bytes: ByteArray, transform: (String) -> String): ByteArray {
+        val out = ByteArrayOutputStream()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { input ->
+            ZipOutputStream(out).use { output ->
+                var entry = input.nextEntry
+                while (entry != null) {
+                    output.putNextEntry(ZipEntry(entry.name))
+                    if (entry.name.endsWith(".gpx")) {
+                        output.write(transform(input.readBytes().decodeToString()).encodeToByteArray())
+                    } else {
+                        input.copyTo(output)
+                    }
+                    output.closeEntry()
+                    entry = input.nextEntry
+                }
+            }
+        }
+        return out.toByteArray()
+    }
 
     private fun rewriteZip(bytes: ByteArray, keep: (String) -> Boolean): ByteArray {
         val out = ByteArrayOutputStream()
@@ -193,7 +288,11 @@ class HikeArchiveImportStoreTest {
     }
 
     /** One install of the app: its own databases, photo folder, and documents the picker can hand over. */
-    private class TestDevice(dispatcher: CoroutineDispatcher, documents: Map<String, GpxFilePayload>) {
+    private class TestDevice(
+        dispatcher: CoroutineDispatcher,
+        documents: Map<String, GpxFilePayload>,
+        localStateWrite: LocalStateWriteGate?
+    ) {
         private val context = ApplicationProvider.getApplicationContext<Context>()
         val portableDb: OpenHikesDatabase = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
             .allowMainThreadQueries()
@@ -218,7 +317,7 @@ class HikeArchiveImportStoreTest {
                 trailPointDao = portableDb.trailPointDao(),
                 hikePhotoDao = portableDb.hikePhotoDao(),
                 hikeWalkDao = portableDb.hikeWalkDao(),
-                hikeLocalStateDao = localDb.hikeLocalStateDao(),
+                hikeLocalStateDao = localDb.hikeLocalStateDao().let { dao -> localStateWrite?.wrap(dao) ?: dao },
                 photoStore = store,
                 photoLibraryMirror = TestPhotoLibraryMirror(),
                 photoFileIo = fileIo,

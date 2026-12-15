@@ -91,13 +91,13 @@ internal class HikeArchiveImportStore(
             for (file in contents.photoFiles.values) {
                 if (file !in claimed) restorePhoto(file, waypoint = null)?.let(written::add)
             }
-            val result = gpxImportStore.persistRestoredTrack(
+            // The rows own the files from the moment they commit, even if this call is cancelled after.
+            return gpxImportStore.persistRestoredTrack(
                 track = track.copy(photos = markers),
                 fileName = contents.gpxFileName,
-                photos = written
+                photos = written,
+                onCommitted = { committed = true }
             )
-            committed = true
-            return result
         } finally {
             if (!committed) {
                 withContext(NonCancellable) { photoStore.deleteFiles(written.map { it.asStoredFile() }) }
@@ -142,7 +142,14 @@ internal class HikeArchiveImportStore(
     companion object {
         const val STAGING_DIR_NAME = "hike_archive_import"
 
-        /** An archive's `.gpx` links every photo it carries, so its photo markers share the archive's bound. */
-        private val ARCHIVE_GPX_LIMITS = GpxImportLimits(maxPhotos = HikeArchiveLimits.STANDARD_MAX_PHOTOS)
+        /**
+         * An archive's `.gpx` links every photo it carries and lists every saved place, so its markers
+         * share the archive's bounds, and an archive past them fails rather than restoring part of a hike.
+         */
+        private val ARCHIVE_GPX_LIMITS = GpxImportLimits(
+            maxPlaces = HikeArchiveLimits.STANDARD_MAX_PLACES,
+            maxPhotos = HikeArchiveLimits.STANDARD_MAX_PHOTOS,
+            rejectExcessWaypoints = true
+        )
     }
 }

@@ -31,6 +31,7 @@ import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
@@ -89,33 +90,48 @@ internal class GpxImportStore(
      * Persists [track] like [persistTracks] and attaches [photos] beside its place-only photo markers.
      * A photo without a capture time takes the hike's date, the walk it is a picture of.
      */
-    suspend fun persistRestoredTrack(track: GpxTrack, fileName: String?, photos: List<RestoredPhoto>): GpxImportResult =
-        persistPrepared { baseCount ->
-            val record = prepareRecord(track, fileName, baseCount)
-            val restored = photos.map { photo -> photo.toEntity(record.hike.id, record.hike.dateEpochMillis) }
-            listOf(record.copy(photos = restored + record.photos))
-        }
+    suspend fun persistRestoredTrack(
+        track: GpxTrack,
+        fileName: String?,
+        photos: List<RestoredPhoto>,
+        onCommitted: () -> Unit
+    ): GpxImportResult = persistPrepared(onCommitted) { baseCount ->
+        val record = prepareRecord(track, fileName, baseCount)
+        val restored = photos.map { photo -> photo.toEntity(record.hike.id, record.hike.dateEpochMillis) }
+        listOf(record.copy(photos = restored + record.photos))
+    }
 
-    private suspend fun persistPrepared(prepare: (baseCount: Int) -> List<PreparedImportRecord>): GpxImportResult =
-        withContext(ioDispatcher) {
-            val baseCount = hikeDao.getHikeCount()
-            val prepared = withContext(defaultDispatcher) { prepare(baseCount) }
-            database.withTransaction {
-                for (record in prepared) {
-                    hikeDao.insertHikeWithRoute(record.hike, record.routeChunks)
-                    if (record.places.isNotEmpty()) {
-                        trailPointDao.insertAll(record.places)
-                    }
-                    if (record.photos.isNotEmpty()) {
-                        hikePhotoDao.insertAll(record.photos)
-                    }
+    /**
+     * Commits the prepared rows and calls [onCommitted] once they are durable. The commit runs
+     * non-cancellable, so a caller cancelled mid-write still learns whether its rows landed.
+     */
+    private suspend fun persistPrepared(
+        onCommitted: () -> Unit = {},
+        prepare: (baseCount: Int) -> List<PreparedImportRecord>
+    ): GpxImportResult = withContext(ioDispatcher) {
+        val baseCount = hikeDao.getHikeCount()
+        val prepared = withContext(defaultDispatcher) { prepare(baseCount) }
+        withContext(NonCancellable) { commitPrepared(prepared, onCommitted) }
+        GpxImportResult.Success(prepared.map { it.hike.toSummary(it.localState) })
+    }
+
+    private suspend fun commitPrepared(prepared: List<PreparedImportRecord>, onCommitted: () -> Unit) {
+        database.withTransaction {
+            for (record in prepared) {
+                hikeDao.insertHikeWithRoute(record.hike, record.routeChunks)
+                if (record.places.isNotEmpty()) {
+                    trailPointDao.insertAll(record.places)
+                }
+                if (record.photos.isNotEmpty()) {
+                    hikePhotoDao.insertAll(record.photos)
                 }
             }
-            for (record in prepared) {
-                localStateRepairer.upsertBestEffort(record.localState)
-            }
-            GpxImportResult.Success(prepared.map { it.hike.toSummary(it.localState) })
         }
+        onCommitted()
+        for (record in prepared) {
+            localStateRepairer.upsertBestEffort(record.localState)
+        }
+    }
 
     internal data class DrawnTrailDraft(
         val title: String,

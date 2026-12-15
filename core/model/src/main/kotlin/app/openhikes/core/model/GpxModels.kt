@@ -8,7 +8,12 @@ data class GpxImportLimits(
     val maxPointCount: Int = STANDARD_MAX_POINT_COUNT,
     val maxTrackCount: Int = STANDARD_MAX_TRACK_COUNT,
     val maxPlaces: Int = STANDARD_MAX_PLACES,
-    val maxPhotos: Int = STANDARD_MAX_PLACES
+    val maxPhotos: Int = STANDARD_MAX_PLACES,
+    /**
+     * Fails the parse as too large when there are more places or photo markers than the bounds,
+     * instead of keeping the first ones; a restore must bring back everything or nothing.
+     */
+    val rejectExcessWaypoints: Boolean = false
 ) {
     companion object {
         private const val BYTES_PER_MIB = 1024 * 1024

@@ -3,6 +3,7 @@ package app.openhikes.core.common.photos
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
+import app.openhikes.core.model.Hike
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -26,6 +27,13 @@ data class HikeArchiveLimits(
         private const val BYTES_PER_MIB = 1024L * 1024L
         const val STANDARD_MAX_ENTRIES = 4_096
         const val STANDARD_MAX_PHOTOS = 1_000
+
+        /** Saved places a hike archive carries; export refuses a hike with more rather than drop some. */
+        const val STANDARD_MAX_PLACES = 10_000
+
+        /** Whether [hike] fits an archive that restores it whole. */
+        fun fitsArchive(hike: Hike): Boolean =
+            hike.places.size <= STANDARD_MAX_PLACES && hike.photos.size <= STANDARD_MAX_PHOTOS
         const val STANDARD_MAX_PHOTO_BYTES = 64L * BYTES_PER_MIB
         const val STANDARD_MAX_TOTAL_BYTES = 2_048L * BYTES_PER_MIB
     }
