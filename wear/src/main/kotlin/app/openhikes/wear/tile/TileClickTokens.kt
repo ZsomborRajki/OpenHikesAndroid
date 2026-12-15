@@ -15,23 +15,35 @@ import javax.inject.Singleton
  */
 @Singleton
 class TileClickTokens @Inject constructor() {
-    private val issued = LinkedHashMap<String, WatchRecordingAction>()
+    private val issued = LinkedHashMap<String, IssuedPress>()
 
     @Synchronized
-    fun issue(action: WatchRecordingAction): String {
-        val id = "${action.wireKey}:${UUID.randomUUID()}"
-        issued[id] = action
+    fun issue(action: WatchRecordingAction, recordingToken: String?): String {
+        val id = "${PREFIX}${action.wireKey}:${UUID.randomUUID()}"
+        issued[id] = IssuedPress(action, recordingToken)
         while (issued.size > MAX_ISSUED) {
             issued.remove(issued.keys.first())
         }
         return id
     }
 
-    /** The action [clickableId] was issued for, the first time it is seen; `null` otherwise. */
+    /** The press [clickableId] was issued for, the first time it is seen; `null` otherwise. */
     @Synchronized
-    fun consume(clickableId: String): WatchRecordingAction? = issued.remove(clickableId)
+    fun consume(clickableId: String): IssuedPress? = issued.remove(clickableId)
+
+    /**
+     * Whether [clickableId] is a press button's id this process never issued or already used: a
+     * tile drawn before the process was recreated, or a second delivery of one tap.
+     */
+    @Synchronized
+    fun isUnmatchedPress(clickableId: String): Boolean = clickableId.startsWith(PREFIX) && clickableId !in issued
+
+    /** What a press button meant when it was drawn: the action, on the recording then shown. */
+    data class IssuedPress(val action: WatchRecordingAction, val recordingToken: String?)
 
     private companion object {
+        const val PREFIX = "press:"
+
         /** A few redraws' worth, so a tap on a frame drawn just before the latest still counts. */
         const val MAX_ISSUED = 8
     }

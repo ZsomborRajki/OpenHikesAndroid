@@ -44,7 +44,7 @@ class WatchPhoneLinkStateTest {
     @Test
     fun aPendingPressDisablesTheButtonsUntilItsAnswerLands() {
         val held = WatchPhoneLinkState().received(reading(), 10L)
-        val (wait, command) = checkNotNull(held.wait.press(WatchRecordingAction.PAUSE, id = "p"))
+        val (wait, command) = checkNotNull(held.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = null))
         val pressed = held.copy(wait = wait)
 
         assertThat((pressed.display as WatchPhoneRecordingDisplay.Active).acceptsPresses).isFalse()
@@ -63,7 +63,7 @@ class WatchPhoneLinkStateTest {
     @Test
     fun anUndeliveredPressKeepsTheRunningHikeOnScreen() {
         val held = WatchPhoneLinkState().received(reading(), 10L)
-        val (wait, command) = checkNotNull(held.wait.press(WatchRecordingAction.STOP, id = "s"))
+        val (wait, command) = checkNotNull(held.wait.press(WatchRecordingAction.STOP, id = "s", recordingToken = null))
 
         val undelivered = held.copy(wait = wait).answered(WatchCommandAnswer.Undelivered(command.id), 50L)
 
@@ -74,7 +74,7 @@ class WatchPhoneLinkStateTest {
     @Test
     fun losingThePhoneDropsTheReadingAndFreesTheButtons() {
         val held = WatchPhoneLinkState().received(reading(), 10L)
-        val (wait, _) = checkNotNull(held.wait.press(WatchRecordingAction.PAUSE, id = "p"))
+        val (wait, _) = checkNotNull(held.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = null))
 
         val lost = held.copy(wait = wait).phoneLost()
 

@@ -37,11 +37,18 @@ class PhoneRecordingTileService : Material3TileService() {
     lateinit var clock: OpenHikesClock
 
     override suspend fun MaterialScope.tileResponse(requestParams: TileRequest): Tile {
-        clickTokens.consume(requestParams.currentState.lastClickableId)?.let(repository::press)
+        val clicked = requestParams.currentState.lastClickableId
+        val press = clickTokens.consume(clicked)
+        when {
+            press != null -> repository.press(press.action, press.recordingToken)
+            // Drawn by an earlier process: what the button meant is gone, so the tile says so and
+            // redraws with buttons for what the phone is doing now.
+            clickTokens.isUnmatchedPress(clicked) -> repository.staleTap()
+        }
         repository.requestReadingIfQuiet()
         val content = PhoneRecordingTileContent.from(resources, repository.state.value, clock.monotonicMillis())
         val primary = content.primaryAction?.let { action ->
-            clickable(action = loadAction(), id = clickTokens.issue(action))
+            clickable(action = loadAction(), id = clickTokens.issue(action, repository.currentRecordingToken()))
         }
         val layout = phoneRecordingTileLayout(content = content, openApp = openApp(), primary = primary)
         return tile(

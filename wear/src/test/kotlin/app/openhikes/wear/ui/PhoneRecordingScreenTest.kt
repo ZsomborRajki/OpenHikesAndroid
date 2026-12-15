@@ -105,7 +105,7 @@ class PhoneRecordingScreenTest {
     @Test
     fun aWaitingPressDisablesEveryButton() {
         val state = held(WatchPhoneRecordingState.RECORDING)
-        val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p"))
+        val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = "s"))
         show(state.copy(wait = wait))
 
         composeRule.onNodeWithTag(WatchTestTags.PRIMARY_BUTTON).assertIsNotEnabled()

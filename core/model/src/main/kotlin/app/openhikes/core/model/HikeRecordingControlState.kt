@@ -82,5 +82,11 @@ sealed interface QuickSettingsToggleOutcome {
 
     data object BusyFinishing : QuickSettingsToggleOutcome
 
+    /**
+     * A stop asked for one recording found another: the one it was meant for has ended. Only a
+     * caller that names the recording it means (a paired watch) is ever answered this.
+     */
+    data object RecordingChanged : QuickSettingsToggleOutcome
+
     data class Failed(val message: String) : QuickSettingsToggleOutcome
 }

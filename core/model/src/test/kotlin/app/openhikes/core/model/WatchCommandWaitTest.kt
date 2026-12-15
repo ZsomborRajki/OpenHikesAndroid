@@ -12,18 +12,22 @@ class WatchCommandWaitTest {
 
     @Test
     fun aSecondPressWaitsWhileTheFirstIsUnanswered() {
-        val (pausing, command) = checkNotNull(WatchCommandWait().press(WatchRecordingAction.PAUSE, id = "a"))
+        val (pausing, command) = checkNotNull(
+            WatchCommandWait().press(WatchRecordingAction.PAUSE, id = "a", recordingToken = null)
+        )
 
         assertThat(command).isEqualTo(WatchRecordingCommand(id = "a", action = WatchRecordingAction.PAUSE))
         assertThat(pausing.pendingAction).isEqualTo(WatchRecordingAction.PAUSE)
-        assertThat(pausing.press(WatchRecordingAction.STOP, id = "b")).isNull()
+        assertThat(pausing.press(WatchRecordingAction.STOP, id = "b", recordingToken = null)).isNull()
     }
 
     @Test
     fun onlyTheAnswerToTheWaitingPressEndsTheWait() {
-        val (first, _) = checkNotNull(WatchCommandWait().press(WatchRecordingAction.PAUSE, id = "a"))
+        val (first, _) = checkNotNull(
+            WatchCommandWait().press(WatchRecordingAction.PAUSE, id = "a", recordingToken = null)
+        )
         val answeredFirst = first.receive(WatchCommandAnswer.Answered(outcome("a")))
-        val (second, _) = checkNotNull(answeredFirst.press(WatchRecordingAction.STOP, id = "b"))
+        val (second, _) = checkNotNull(answeredFirst.press(WatchRecordingAction.STOP, id = "b", recordingToken = null))
 
         val late = second.receive(
             WatchCommandAnswer.Answered(outcome("a", WatchCommandRefusal.BUSY_FINISHING))
@@ -38,18 +42,24 @@ class WatchCommandWaitTest {
 
     @Test
     fun anUndeliveredPressSaysThePhoneIsUnreachableAndARepressClearsIt() {
-        val (waiting, _) = checkNotNull(WatchCommandWait().press(WatchRecordingAction.RESUME, id = "a"))
+        val (waiting, _) = checkNotNull(
+            WatchCommandWait().press(WatchRecordingAction.RESUME, id = "a", recordingToken = null)
+        )
 
         val undelivered = waiting.receive(WatchCommandAnswer.Undelivered("a"))
 
         assertThat(undelivered.refusal).isEqualTo(WatchCommandRefusal.PHONE_UNREACHABLE)
-        assertThat(checkNotNull(undelivered.press(WatchRecordingAction.RESUME, id = "b")).first.refusal).isNull()
+        assertThat(
+            checkNotNull(undelivered.press(WatchRecordingAction.RESUME, id = "b", recordingToken = null)).first.refusal
+        ).isNull()
         assertThat(undelivered.acknowledgeRefusal().refusal).isNull()
     }
 
     @Test
     fun losingThePhoneFreesTheButtons() {
-        val (waiting, _) = checkNotNull(WatchCommandWait().press(WatchRecordingAction.STOP, id = "a"))
+        val (waiting, _) = checkNotNull(
+            WatchCommandWait().press(WatchRecordingAction.STOP, id = "a", recordingToken = null)
+        )
 
         assertThat(waiting.phoneLost().pending).isNull()
     }
@@ -64,8 +74,18 @@ class WatchCommandWaitTest {
     }
 
     @Test
+    fun aStaleTapSaysSoUnlessAPressIsWaiting() {
+        assertThat(WatchCommandWait().staleTap().refusal).isEqualTo(WatchCommandRefusal.STALE_BUTTON)
+        val (waiting, _) = checkNotNull(
+            WatchCommandWait().press(WatchRecordingAction.PAUSE, id = "a", recordingToken = "s")
+        )
+        assertThat(waiting.staleTap()).isEqualTo(waiting)
+    }
+
+    @Test
     fun thePhoneNeverSendsTheWatchsOwnRefusal() {
         assertThat(WatchCommandRefusal.PHONE_UNREACHABLE.wireKey).isNull()
+        assertThat(WatchCommandRefusal.STALE_BUTTON.wireKey).isNull()
         WatchCommandRefusal.entries.mapNotNull { it.wireKey }.forEach { key ->
             assertThat(WatchCommandRefusal.fromWireKey(key)?.wireKey).isEqualTo(key)
         }

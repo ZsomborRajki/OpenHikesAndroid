@@ -41,10 +41,10 @@ enum class WatchPhoneRecordingState(val wireKey: String) {
  * phone read it, and the watch runs it forward itself. A screen fed a stopwatch would need a message
  * a second for six hours; one fed an anchor needs a message only when a figure changes.
  *
- * Nothing here says which hike is running. The phone is the only authority and every reading
- * replaces the one before, so an identity would only be something for the watch to reconcile. The
- * phone keeps its session id to itself and uses it only to tell a new recording from the last one
- * it sent (see [WatchMirrorPublication]).
+ * The phone is the only authority and every reading replaces the one before, so the watch
+ * reconciles nothing. [recordingToken] names the recording a reading is of, opaquely: the watch
+ * never reads it, only sends it back with a press, so the phone acts on the recording the hiker
+ * saw and refuses a press meant for one that has since ended.
  *
  * [updatedAtEpochMillis] is the phone's clock. The watch compares it only with other readings from
  * the same phone, never with its own clock.
@@ -57,7 +57,8 @@ data class WatchPhoneRecording(
     val trailName: String? = null,
     val isTrailNameStale: Boolean = false,
     val isAutoPaused: Boolean = false,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val recordingToken: String? = null
 ) {
     val isActive: Boolean
         get() = state.isActive

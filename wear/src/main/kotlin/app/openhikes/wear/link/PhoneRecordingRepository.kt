@@ -102,14 +102,26 @@ class PhoneRecordingRepository @Inject constructor(
      * answered within [COMMAND_TIMEOUT_MILLIS] ends as undelivered and is never retried: a button
      * that lands late is worse than one that never lands.
      */
-    fun press(action: WatchRecordingAction): Job? {
+    fun press(action: WatchRecordingAction, recordingToken: String? = currentRecordingToken()): Job? {
         val command = synchronized(lock) {
             val current = mutableState.value
-            val (wait, command) = current.wait.press(action, id = UUID.randomUUID().toString()) ?: return null
+            val (wait, command) = current.wait.press(
+                action = action,
+                id = UUID.randomUUID().toString(),
+                recordingToken = recordingToken
+            ) ?: return null
             mutableState.value = current.copy(wait = wait)
             command
         }
         return scope.launch { deliver(command) }
+    }
+
+    /** The recording the held reading is of, as the phone named it. */
+    fun currentRecordingToken(): String? = mutableState.value.held?.recording?.recordingToken
+
+    /** A tile button whose meaning was lost with its process: say so rather than ignore it. */
+    fun staleTap() {
+        mutate { it.copy(wait = it.wait.staleTap()) }
     }
 
     fun acknowledgeRefusal() {

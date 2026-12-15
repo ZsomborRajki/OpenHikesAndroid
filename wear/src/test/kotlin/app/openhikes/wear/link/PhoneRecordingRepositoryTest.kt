@@ -99,7 +99,7 @@ class PhoneRecordingRepositoryTest {
     @Test
     fun aPressIsSentOnceAndItsAnswerUpdatesTheScreen() = runTest {
         val repository = repository()
-        repository.push(reading())
+        repository.push(reading().copy(recordingToken = "s-1"))
 
         repository.press(WatchRecordingAction.PAUSE)
         assertThat(repository.press(WatchRecordingAction.STOP)).isNull()
@@ -107,6 +107,7 @@ class PhoneRecordingRepositoryTest {
 
         val command = checkNotNull(WatchLinkCodec.decodeCommand(link.sentTo(WatchLinkPaths.COMMAND).single().payload))
         assertThat(command.action).isEqualTo(WatchRecordingAction.PAUSE)
+        assertThat(command.recordingToken).isEqualTo("s-1")
         assertThat(repository.state.value.wait.pendingAction).isEqualTo(WatchRecordingAction.PAUSE)
 
         repository.answer(WatchCommandOutcome(command.id, reading(WatchPhoneRecordingState.PAUSED, at = 2_000L)))

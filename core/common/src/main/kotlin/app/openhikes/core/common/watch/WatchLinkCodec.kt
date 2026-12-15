@@ -60,14 +60,18 @@ object WatchLinkCodec {
         CommandWire(
             schemaVersion = WatchRecordingCommand.SCHEMA_VERSION,
             id = command.id,
-            action = command.action.wireKey
+            action = command.action.wireKey,
+            recordingToken = command.recordingToken
         )
     )
 
     fun decodeCommand(payload: ByteArray): WatchRecordingCommand? = decode<CommandWire>(payload)?.let { wire ->
         val action = WatchRecordingAction.fromWireKey(wire.action)
-        if (wire.schemaVersion == WatchRecordingCommand.SCHEMA_VERSION && wire.id.isNotBlank() && action != null) {
-            WatchRecordingCommand(id = wire.id, action = action)
+        val valid = wire.schemaVersion == WatchRecordingCommand.SCHEMA_VERSION &&
+            wire.id.isNotBlank() &&
+            isValidToken(wire.recordingToken)
+        if (valid && action != null) {
+            WatchRecordingCommand(id = wire.id, action = action, recordingToken = wire.recordingToken)
         } else {
             null
         }
@@ -120,7 +124,8 @@ private fun WatchPhoneRecording.toWire(): RecordingWire = RecordingWire(
     trailName = trailName,
     isTrailNameStale = isTrailNameStale,
     isAutoPaused = isAutoPaused,
-    updatedAtEpochMillis = updatedAtEpochMillis
+    updatedAtEpochMillis = updatedAtEpochMillis,
+    recordingToken = recordingToken
 )
 
 private fun RecordingWire.toModel(): WatchPhoneRecording? {
@@ -134,7 +139,8 @@ private fun RecordingWire.toModel(): WatchPhoneRecording? {
         elapsedSeconds.isFinite() &&
         elapsedSeconds >= 0.0 &&
         distanceMeters.isFinite() &&
-        distanceMeters >= 0.0
+        distanceMeters >= 0.0 &&
+        isValidToken(recordingToken)
     return if (valid && resolvedState != null && unit != null) {
         WatchPhoneRecording(
             state = resolvedState,
@@ -144,13 +150,19 @@ private fun RecordingWire.toModel(): WatchPhoneRecording? {
             trailName = trailName?.takeIf(String::isNotBlank),
             isTrailNameStale = isTrailNameStale,
             isAutoPaused = isAutoPaused,
-            updatedAtEpochMillis = updatedAtEpochMillis
+            updatedAtEpochMillis = updatedAtEpochMillis,
+            recordingToken = recordingToken
         )
     } else {
         null
     }
 }
 
+/** A recording token is optional, but never blank or longer than an id needs. */
+private fun isValidToken(token: String?): Boolean =
+    token == null || (token.isNotBlank() && token.length <= MAX_TOKEN_CHARACTERS)
+
+private const val MAX_TOKEN_CHARACTERS = 128
 private const val UNIT_METRIC = "metric"
 private const val UNIT_IMPERIAL = "imperial"
 
@@ -164,11 +176,17 @@ private data class RecordingWire(
     val trailName: String? = null,
     val isTrailNameStale: Boolean = false,
     val isAutoPaused: Boolean = false,
-    val updatedAtEpochMillis: Long
+    val updatedAtEpochMillis: Long,
+    val recordingToken: String? = null
 )
 
 @Serializable
-private data class CommandWire(val schemaVersion: Int, val id: String, val action: String)
+private data class CommandWire(
+    val schemaVersion: Int,
+    val id: String,
+    val action: String,
+    val recordingToken: String? = null
+)
 
 @Serializable
 private data class OutcomeWire(

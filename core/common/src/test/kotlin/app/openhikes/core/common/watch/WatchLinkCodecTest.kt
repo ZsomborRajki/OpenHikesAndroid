@@ -29,13 +29,26 @@ class WatchLinkCodecTest {
 
     @Test
     fun commandAndOutcomeRoundTrip() {
-        val command = WatchRecordingCommand(id = "press-1", action = WatchRecordingAction.STOP)
-        val outcome = WatchCommandOutcome("press-1", recording, WatchCommandRefusal.FINISH_ON_PHONE)
+        val command = WatchRecordingCommand(id = "press-1", action = WatchRecordingAction.STOP, recordingToken = "s-1")
+        val outcome = WatchCommandOutcome(
+            "press-1",
+            recording.copy(recordingToken = "s-1"),
+            WatchCommandRefusal.RECORDING_CHANGED
+        )
 
         assertThat(WatchLinkCodec.decodeCommand(WatchLinkCodec.encodeCommand(command))).isEqualTo(command)
         assertThat(WatchLinkCodec.decodeOutcome(WatchLinkCodec.encodeOutcome(outcome))).isEqualTo(outcome)
         assertThat(WatchLinkCodec.decodeOutcome(WatchLinkCodec.encodeOutcome(outcome.copy(refusal = null))))
             .isEqualTo(outcome.copy(refusal = null))
+    }
+
+    @Test
+    fun aBlankOrOversizedRecordingTokenIsRefused() {
+        val blank = WatchRecordingCommand(id = "p", action = WatchRecordingAction.PAUSE, recordingToken = " ")
+        val long = recording.copy(recordingToken = "x".repeat(129))
+
+        assertThat(WatchLinkCodec.decodeCommand(WatchLinkCodec.encodeCommand(blank))).isNull()
+        assertThat(WatchLinkCodec.decodeRecording(WatchLinkCodec.encodeRecording(long))).isNull()
     }
 
     @Test

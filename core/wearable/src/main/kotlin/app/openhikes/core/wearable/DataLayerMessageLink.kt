@@ -33,7 +33,13 @@ import kotlinx.coroutines.tasks.await
 class DataLayerMessageLink @Inject constructor(@ApplicationContext private val context: Context) :
     WearableMessageLink {
     private val isPlayServicesAvailable: Boolean by lazy {
-        GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+        try {
+            GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) == ConnectionResult.SUCCESS
+        } catch (_: IllegalStateException) {
+            // A build without Play services' manifest metadata (a test runtime, or a repackaged
+            // build) has no link either; it must never take the app's process down.
+            false
+        }
     }
     private val messageClient: MessageClient by lazy { Wearable.getMessageClient(context) }
     private val capabilityClient: CapabilityClient by lazy { Wearable.getCapabilityClient(context) }

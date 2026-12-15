@@ -82,6 +82,8 @@ object WatchFigureFormatter {
             WatchCommandRefusal.BUSY_FINISHING -> R.string.refusal_busy_finishing
             WatchCommandRefusal.FINISH_ON_PHONE -> R.string.refusal_finish_on_phone
             WatchCommandRefusal.PHONE_UNREACHABLE -> R.string.refusal_phone_unreachable
+            WatchCommandRefusal.RECORDING_CHANGED -> R.string.refusal_recording_changed
+            WatchCommandRefusal.STALE_BUTTON -> R.string.refusal_stale_button
         }
     )
 

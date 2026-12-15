@@ -88,6 +88,21 @@ class QuickSettingsRecordingCoordinatorTest {
     }
 
     @Test
+    fun aStopMeantForAnotherRecordingEndsNothing() = runTest {
+        val recording = TileRecordingFake()
+        val coordinator = createCoordinator(recording = recording)
+
+        recording.start()
+        recording.nextStopStep = RecordingStopStep.ASK_NAME
+        val outcome = coordinator.stopActiveRecording(expectedSessionId = "an-earlier-recording")
+
+        assertThat(outcome).isEqualTo(QuickSettingsToggleOutcome.RecordingChanged)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        assertThat(coordinator.stopActiveRecording(expectedSessionId = "rec-1"))
+            .isEqualTo(QuickSettingsToggleOutcome.StoppedSaved(HikeId("saved-1")))
+    }
+
+    @Test
     fun secondFixArrivingBeforeEmptyDiscardSavesHikeInsteadOfDiscarding() = runTest {
         val recording = TileRecordingFake()
         val coordinator = createCoordinator(recording = recording)

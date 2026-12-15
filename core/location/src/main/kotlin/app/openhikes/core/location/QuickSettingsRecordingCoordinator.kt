@@ -7,6 +7,7 @@ import app.openhikes.core.model.QuickSettingsToggleOutcome
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStopStep
+import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.SharedRecordingSnapshot
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -101,29 +102,36 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
     /**
      * Ends the recording from a surface outside the app's screens (this tile, or a paired watch)
      * under the same rules: a walked leg saves under its suggested title, an empty session ends
-     * cleanly, and a short session holding keepsakes is never discarded here.
+     * cleanly, and a short session holding keepsakes is never discarded here. Given
+     * [expectedSessionId], it ends only that recording.
      */
-    suspend fun stopActiveRecording(): QuickSettingsToggleOutcome {
+    suspend fun stopActiveRecording(expectedSessionId: String? = null): QuickSettingsToggleOutcome {
         val decision = recordingController.settledStopDecision()
-            ?: return QuickSettingsToggleOutcome.BusyFinishing
-        return when (decision.step) {
-            RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
-            RecordingStopStep.END_EMPTY -> when (
-                val result = recordingController.discardSessionIfEmpty(
-                    decision.sessionId
-                )
-            ) {
-                EmptySessionDiscardResult.Discarded -> QuickSettingsToggleOutcome.StoppedEmpty
-                EmptySessionDiscardResult.StaleOrBusy -> QuickSettingsToggleOutcome.BusyFinishing
-                EmptySessionDiscardResult.CleanupFailed -> QuickSettingsToggleOutcome.NeedsDiscardRetry
-                is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
-                    RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
-                    RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
-                    RecordingStopStep.END_EMPTY -> QuickSettingsToggleOutcome.BusyFinishing
-                }
-            }
-            RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
+        return when {
+            decision == null -> QuickSettingsToggleOutcome.BusyFinishing
+            expectedSessionId != null && decision.sessionId != expectedSessionId ->
+                QuickSettingsToggleOutcome.RecordingChanged
+            else -> stop(decision)
         }
+    }
+
+    private suspend fun stop(decision: SettledRecordingStop): QuickSettingsToggleOutcome = when (decision.step) {
+        RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
+        RecordingStopStep.END_EMPTY -> when (
+            val result = recordingController.discardSessionIfEmpty(
+                decision.sessionId
+            )
+        ) {
+            EmptySessionDiscardResult.Discarded -> QuickSettingsToggleOutcome.StoppedEmpty
+            EmptySessionDiscardResult.StaleOrBusy -> QuickSettingsToggleOutcome.BusyFinishing
+            EmptySessionDiscardResult.CleanupFailed -> QuickSettingsToggleOutcome.NeedsDiscardRetry
+            is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
+                RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
+                RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
+                RecordingStopStep.END_EMPTY -> QuickSettingsToggleOutcome.BusyFinishing
+            }
+        }
+        RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
     }
 
     private suspend fun saveSessionFromTile(sessionId: String): QuickSettingsToggleOutcome {

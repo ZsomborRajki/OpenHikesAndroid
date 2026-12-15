@@ -53,10 +53,13 @@ data class WatchMirrorPublication(
             previous == null || sentAt == null -> reading.isActive
             previous.state != reading.state || lastSentSessionId != sessionId -> true
             !reading.isActive -> false
+            // The keepalive is owed whatever the figures do, or a walk that keeps gaining distance
+            // with nobody looking would let the watch's last reading expire.
+            trigger == WatchMirrorTrigger.TICK && nowMillis - sentAt >= KEEPALIVE_MILLIS -> true
             !previous.matchesFigures(reading) ->
                 trigger == WatchMirrorTrigger.STATE_CHANGE ||
                     (isWatching(nowMillis) && nowMillis - sentAt >= UPDATE_FLOOR_MILLIS)
-            else -> trigger == WatchMirrorTrigger.TICK && nowMillis - sentAt >= KEEPALIVE_MILLIS
+            else -> false
         }
     }
 

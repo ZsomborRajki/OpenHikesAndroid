@@ -103,30 +103,35 @@ class WatchRecordingMirror @Inject constructor(
     }
 
     private suspend fun handle(message: WearableMessage) {
+        // A request or a press from a node that is not nearby is not answered at all: the answer
+        // would carry the hike's name and figures over whatever route reaches it.
+        if (!isNearby(message.sourceNodeId)) return
         when (message.path) {
             WatchLinkPaths.RECORDING_REQUEST -> if (WatchLinkCodec.isRecordingRequest(message.payload)) {
-                consider(WatchMirrorTrigger.WATCH_REQUEST, requester = message.sourceNodeId)
+                consider(WatchMirrorTrigger.WATCH_REQUEST)
             }
             WatchLinkPaths.COMMAND -> WatchLinkCodec.decodeCommand(message.payload)?.let { command ->
                 val outcome = perform(command)
-                link.send(message.sourceNodeId, WatchLinkPaths.COMMAND_OUTCOME, WatchLinkCodec.encodeOutcome(outcome))
+                if (isNearby(message.sourceNodeId)) {
+                    link.send(
+                        message.sourceNodeId,
+                        WatchLinkPaths.COMMAND_OUTCOME,
+                        WatchLinkCodec.encodeOutcome(outcome)
+                    )
+                }
             }
         }
     }
 
+    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
+
     private suspend fun perform(command: WatchRecordingCommand): WatchCommandOutcome {
         val state = recordingController.state.value
-        val refusal = state.refusal() ?: when (command.action) {
-            WatchRecordingAction.PAUSE -> {
-                if (state.phase.isCapturingFixes) recordingController.pause(expectedSessionId = state.sessionId)
-                null
-            }
-            WatchRecordingAction.RESUME -> {
-                val paused = state.phase == RecordingPhase.PAUSED
-                if (paused) recordingController.resume(expectedSessionId = state.sessionId)
-                null
-            }
-            WatchRecordingAction.STOP -> stopCoordinator.stopActiveRecording().refusal()
+        val sessionId = state.sessionId
+        val refusal = state.refusal() ?: when {
+            // The press was made on a reading of another recording, or of none: act on nothing.
+            sessionId == null || command.recordingToken != sessionId -> WatchCommandRefusal.RECORDING_CHANGED
+            else -> act(command.action, state, sessionId)
         }
         // A reply is not proof the watch received this state: send it again on the next check.
         publicationMutex.withLock { publication = publication.afterCommand() }
@@ -137,7 +142,23 @@ class WatchRecordingMirror @Inject constructor(
         )
     }
 
-    private suspend fun consider(trigger: WatchMirrorTrigger, requester: String? = null) {
+    private suspend fun act(
+        action: WatchRecordingAction,
+        state: RecordingSessionState,
+        sessionId: String
+    ): WatchCommandRefusal? = when (action) {
+        WatchRecordingAction.PAUSE -> {
+            if (state.phase.isCapturingFixes) recordingController.pause(expectedSessionId = sessionId)
+            null
+        }
+        WatchRecordingAction.RESUME -> {
+            if (state.phase == RecordingPhase.PAUSED) recordingController.resume(expectedSessionId = sessionId)
+            null
+        }
+        WatchRecordingAction.STOP -> stopCoordinator.stopActiveRecording(expectedSessionId = sessionId).refusal()
+    }
+
+    private suspend fun consider(trigger: WatchMirrorTrigger) {
         publicationMutex.withLock {
             val now = clock.nowEpochMillis()
             if (trigger == WatchMirrorTrigger.WATCH_REQUEST) {
@@ -145,7 +166,7 @@ class WatchRecordingMirror @Inject constructor(
             }
             val (reading, sessionId) = currentReading(now)
             if (!publication.shouldPublish(reading, sessionId, now, trigger)) return
-            val peers = (link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY) + listOfNotNull(requester)).distinct()
+            val peers = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
             if (peers.isEmpty()) return
             val payload = WatchLinkCodec.encodeRecording(reading)
             val delivered = peers.map { peer -> link.send(peer, WatchLinkPaths.RECORDING, payload) }.any { it }
@@ -168,7 +189,8 @@ class WatchRecordingMirror @Inject constructor(
             trailName = stats.currentTrail?.name,
             isTrailNameStale = stats.isCurrentTrailStale,
             isAutoPaused = state.isAutoPaused,
-            updatedAtEpochMillis = nowEpochMillis
+            updatedAtEpochMillis = nowEpochMillis,
+            recordingToken = state.sessionId
         )
         return reading to state.sessionId
     }
@@ -193,7 +215,10 @@ class WatchRecordingMirror @Inject constructor(
         is QuickSettingsToggleOutcome.StoppedSaved,
         QuickSettingsToggleOutcome.StoppedEmpty -> null
         QuickSettingsToggleOutcome.BusyFinishing -> WatchCommandRefusal.BUSY_FINISHING
+        QuickSettingsToggleOutcome.RecordingChanged -> WatchCommandRefusal.RECORDING_CHANGED
         QuickSettingsToggleOutcome.NeedsDiscardConfirmation,
+        QuickSettingsToggleOutcome.NeedsSaveRetry,
+        QuickSettingsToggleOutcome.NeedsDiscardRetry,
         QuickSettingsToggleOutcome.NeedsForegroundStart,
         is QuickSettingsToggleOutcome.NeedsWalkEndConfirmation,
         is QuickSettingsToggleOutcome.Failed -> WatchCommandRefusal.FINISH_ON_PHONE

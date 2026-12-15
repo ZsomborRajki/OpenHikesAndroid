@@ -66,6 +66,19 @@ class WatchMirrorPublicationTest {
     }
 
     @Test
+    fun aMovingWalkIsRenewedAtTheKeepaliveEvenWithNobodyLooking() {
+        val sent = WatchMirrorPublication().published(reading(), "s1", 0L)
+        val moved = reading(distanceMeters = 900.0)
+
+        assertThat(
+            sent.shouldPublish(moved, "s1", WatchMirrorPublication.KEEPALIVE_MILLIS - 1, WatchMirrorTrigger.TICK)
+        )
+            .isFalse()
+        assertThat(sent.shouldPublish(moved, "s1", WatchMirrorPublication.KEEPALIVE_MILLIS, WatchMirrorTrigger.TICK))
+            .isTrue()
+    }
+
+    @Test
     fun anIdlePhoneSendsNoKeepalive() {
         val sent = WatchMirrorPublication().published(idle, null, 0L)
 

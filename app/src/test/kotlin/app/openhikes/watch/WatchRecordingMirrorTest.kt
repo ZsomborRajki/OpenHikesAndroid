@@ -65,10 +65,17 @@ class WatchRecordingMirrorTest {
     private fun outcomes(): List<WatchCommandOutcome> =
         link.sentTo(WatchLinkPaths.COMMAND_OUTCOME).map { checkNotNull(WatchLinkCodec.decodeOutcome(it.payload)) }
 
-    private suspend fun press(action: WatchRecordingAction, id: String) = link.deliver(
-        sourceNodeId = WATCH,
+    private suspend fun press(
+        action: WatchRecordingAction,
+        id: String,
+        recordingToken: String? = recording.state.value.sessionId,
+        from: String = WATCH
+    ) = link.deliver(
+        sourceNodeId = from,
         path = WatchLinkPaths.COMMAND,
-        payload = WatchLinkCodec.encodeCommand(WatchRecordingCommand(id = id, action = action))
+        payload = WatchLinkCodec.encodeCommand(
+            WatchRecordingCommand(id = id, action = action, recordingToken = recordingToken)
+        )
     )
 
     private suspend fun watchLooks() =
@@ -124,7 +131,6 @@ class WatchRecordingMirrorTest {
 
     @Test
     fun aWatchThatAsksWhileThePhoneIsIdleIsToldNothingIsRecording() = runTest {
-        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
         startMirror()
 
         watchLooks()
@@ -132,6 +138,65 @@ class WatchRecordingMirrorTest {
 
         assertThat(pushes().single().state).isEqualTo(WatchPhoneRecordingState.IDLE)
         assertThat(link.sent.single().nodeId).isEqualTo(WATCH)
+    }
+
+    @Test
+    fun aWatchNoLongerNearbyIsNeitherAnsweredNorObeyed() = runTest {
+        startMirror()
+        recording.start()
+        walk(500.0)
+        runCurrent()
+        link.clearSent()
+        link.setNearbyPeers(WatchLinkPaths.WATCH_CAPABILITY, emptyList())
+
+        watchLooks()
+        press(WatchRecordingAction.PAUSE, id = "p1")
+        runCurrent()
+
+        assertThat(link.sent).isEmpty()
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+    }
+
+    @Test
+    fun aWalkThatKeepsMovingWithNobodyLookingStillGetsItsKeepalive() = runTest {
+        startMirror()
+        recording.start()
+        walk(100.0)
+        runCurrent()
+        link.clearSent()
+
+        var meters = 100.0
+        repeat((WatchMirrorPublication.KEEPALIVE_MILLIS / WatchMirrorPublication.UPDATE_FLOOR_MILLIS).toInt()) {
+            meters += 50.0
+            walk(meters)
+            advanceTimeBy(WatchMirrorPublication.UPDATE_FLOOR_MILLIS)
+        }
+        runCurrent()
+
+        assertThat(pushes().single().distanceMeters).isEqualTo(meters)
+    }
+
+    @Test
+    fun aPressMadeOnAnotherRecordingIsRefusedAndActsOnNothing() = runTest {
+        startMirror()
+        recording.start()
+        val first = checkNotNull(recording.state.value.sessionId)
+        recording.discardSession(first)
+        recording.start()
+        walk(500.0)
+        runCurrent()
+
+        press(WatchRecordingAction.STOP, id = "s1", recordingToken = first)
+        press(WatchRecordingAction.PAUSE, id = "p1", recordingToken = null)
+        runCurrent()
+
+        assertThat(recording.stopCount).isEqualTo(0)
+        assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+        assertThat(outcomes().map { it.refusal }).containsExactly(
+            WatchCommandRefusal.RECORDING_CHANGED,
+            WatchCommandRefusal.RECORDING_CHANGED
+        )
+        assertThat(pushes().last().recordingToken).isEqualTo(recording.state.value.sessionId)
     }
 
     @Test

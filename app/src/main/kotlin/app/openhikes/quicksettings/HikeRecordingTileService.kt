@@ -138,6 +138,7 @@ class HikeRecordingTileService : TileService() {
             is QuickSettingsToggleOutcome.StoppedSaved,
             QuickSettingsToggleOutcome.StoppedEmpty,
             QuickSettingsToggleOutcome.BusyFinishing,
+            QuickSettingsToggleOutcome.RecordingChanged,
             is QuickSettingsToggleOutcome.Failed -> refreshTileFromStore()
 
             QuickSettingsToggleOutcome.NeedsForegroundStart -> launchCommandFromTile(

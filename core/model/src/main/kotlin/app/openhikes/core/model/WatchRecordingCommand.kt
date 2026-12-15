@@ -19,9 +19,11 @@ enum class WatchRecordingAction(val wireKey: String) {
 
 /**
  * One press, on its way to the phone. [id] tells one press from another, so an answer is matched
- * to the press that earned it and a late answer never ends a newer wait.
+ * to the press that earned it and a late answer never ends a newer wait. [recordingToken] is the
+ * [WatchPhoneRecording.recordingToken] of the reading the hiker pressed it on; the phone acts only
+ * when that is still the recording it runs.
  */
-data class WatchRecordingCommand(val id: String, val action: WatchRecordingAction) {
+data class WatchRecordingCommand(val id: String, val action: WatchRecordingAction, val recordingToken: String? = null) {
     companion object {
         const val SCHEMA_VERSION = 1
     }
@@ -38,6 +40,12 @@ enum class WatchCommandRefusal(val wireKey: String?) {
     BUSY_FINISHING("busyFinishing"),
 
     /**
+     * The press was made on a recording the phone has since ended, or on a reading that named none:
+     * acting on whatever runs now could stop a hike the hiker never saw on the wrist.
+     */
+    RECORDING_CHANGED("recordingChanged"),
+
+    /**
      * The phone needs the hiker: a short hike with photos or places to confirm discarding, or a
      * failed save. That conversation belongs on the phone's screen, not the wrist.
      */
@@ -47,7 +55,13 @@ enum class WatchCommandRefusal(val wireKey: String?) {
      * The watch's own: no answer came back. Never sent by the phone, so it has no wire key, and it
      * says nothing about what the phone's recorder is doing.
      */
-    PHONE_UNREACHABLE(null);
+    PHONE_UNREACHABLE(null),
+
+    /**
+     * The watch's own: a tile button tapped after the tile's process was recreated, so the tap can
+     * no longer be matched to what the tile showed. Never sent by the phone.
+     */
+    STALE_BUTTON(null);
 
     companion object {
         fun fromWireKey(key: String): WatchCommandRefusal? =
@@ -116,9 +130,13 @@ data class WatchCommandWait(val pending: WatchRecordingCommand? = null, val refu
      * another press is still waiting. Send the returned command unchanged; its id is what its
      * answer is matched on.
      */
-    fun press(action: WatchRecordingAction, id: String): Pair<WatchCommandWait, WatchRecordingCommand>? {
+    fun press(
+        action: WatchRecordingAction,
+        id: String,
+        recordingToken: String?
+    ): Pair<WatchCommandWait, WatchRecordingCommand>? {
         if (pending != null) return null
-        val command = WatchRecordingCommand(id = id, action = action)
+        val command = WatchRecordingCommand(id = id, action = action, recordingToken = recordingToken)
         return WatchCommandWait(pending = command, refusal = null) to command
     }
 
@@ -136,4 +154,7 @@ data class WatchCommandWait(val pending: WatchRecordingCommand? = null, val refu
     fun phoneLost(): WatchCommandWait = copy(pending = null)
 
     fun acknowledgeRefusal(): WatchCommandWait = copy(refusal = null)
+
+    /** A tap that can no longer be matched to a press says so, unless a press is waiting. */
+    fun staleTap(): WatchCommandWait = if (pending != null) this else copy(refusal = WatchCommandRefusal.STALE_BUTTON)
 }

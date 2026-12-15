@@ -66,7 +66,7 @@ class PhoneRecordingTileContentTest {
     @Test
     fun aWaitingPressShowsProgressAndOpensTheAppInstead() {
         val state = held(WatchPhoneRecordingState.RECORDING)
-        val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p"))
+        val (wait, _) = checkNotNull(state.wait.press(WatchRecordingAction.PAUSE, id = "p", recordingToken = "s"))
 
         val content = PhoneRecordingTileContent.from(resources, state.copy(wait = wait), 0L)
 
