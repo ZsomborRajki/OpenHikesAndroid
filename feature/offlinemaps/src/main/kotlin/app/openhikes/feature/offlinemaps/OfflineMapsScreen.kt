@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
@@ -41,7 +42,6 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 private val HorizontalPadding = 16.dp
 private val ItemSpacing = 10.dp
 private val ListBottomPadding = 24.dp
-private const val CATALOG_REFRESH_FAILURE_KEY = "catalog-refresh-failure"
 
 /**
  * Stateful Offline Maps route scoped to [overMap] via assisted Hilt ViewModel injection.
@@ -269,6 +269,41 @@ private fun OfflineCountriesLazyList(
         }
     }
 
+    // The failure notice stays above the list rather than inside it: a lazy item inserted above
+    // rows already on screen keeps those rows anchored and would leave the notice, and its only
+    // Retry, scrolled out of view.
+    Column(modifier = modifier.fillMaxSize()) {
+        if (uiState.showCatalogRefreshFailure) {
+            OfflineMapsRefreshFailureBanner(
+                isRetrying = uiState.isRetryingCatalogRefresh,
+                onRetry = onRefresh,
+                modifier = Modifier.padding(start = HorizontalPadding, end = HorizontalPadding, bottom = ItemSpacing)
+            )
+        }
+        OfflineCountriesList(
+            uiState = uiState,
+            listState = listState,
+            actions = actions,
+            onToggleGroup = onToggleGroup,
+            onSetIncludesDetail = onSetIncludesDetail,
+            onSetIncludesElevation = onSetIncludesElevation,
+            onUseOpenHikesMap = onUseOpenHikesMap,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun OfflineCountriesList(
+    uiState: OfflineMapsUiState,
+    listState: LazyListState,
+    actions: CountryRowCallbacks,
+    onToggleGroup: (String) -> Unit,
+    onSetIncludesDetail: (Boolean) -> Unit,
+    onSetIncludesElevation: (Boolean) -> Unit,
+    onUseOpenHikesMap: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -281,14 +316,6 @@ private fun OfflineCountriesLazyList(
         ),
         verticalArrangement = Arrangement.spacedBy(ItemSpacing)
     ) {
-        if (uiState.showCatalogRefreshFailure) {
-            item(key = CATALOG_REFRESH_FAILURE_KEY) {
-                OfflineMapsRefreshFailureBanner(
-                    isRetrying = uiState.isRetryingCatalogRefresh,
-                    onRetry = onRefresh
-                )
-            }
-        }
         if (uiState.isSearching) {
             addSearchItems(uiState = uiState, actions = actions)
         } else {
@@ -486,9 +513,6 @@ private fun SectionHeading(title: String) {
 
 private fun findRevealIndex(uiState: OfflineMapsUiState, targetId: String): Int? {
     val itemCountryIds = buildList {
-        if (uiState.showCatalogRefreshFailure) {
-            add(null)
-        }
         if (uiState.isSearching) {
             uiState.searchResults.forEach { add(it.country.id) }
         } else {

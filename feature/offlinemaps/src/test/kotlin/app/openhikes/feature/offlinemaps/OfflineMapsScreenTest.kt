@@ -479,8 +479,9 @@ class OfflineMapsScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("country-AT")
         composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsDisplayed()
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("catalog-refresh-failure")
-        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
+        // Scrolled well past the head, the notice and its Retry are still on screen.
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsDisplayed().performClick()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertDoesNotExist()

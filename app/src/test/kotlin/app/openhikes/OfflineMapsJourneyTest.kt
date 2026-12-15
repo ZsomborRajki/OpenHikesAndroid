@@ -308,10 +308,11 @@ class OfflineMapsJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsDisplayed().performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsSelected()
 
+            // The notice sits above the list, so its Retry stays on screen however the list scrolls.
+            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).assertIsDisplayed()
+
             // Restore connectivity and retry directly from the open Offline Maps screen.
             launchConfigHolder.mergeWith { it.copy(offlineCountriesScenarioName = "seeded") }
-            composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN)
-                .performScrollToKey("catalog-refresh-failure")
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
 
             composeRule.waitUntilDoesNotExist(
