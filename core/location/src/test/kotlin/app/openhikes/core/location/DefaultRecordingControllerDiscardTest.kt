@@ -141,13 +141,40 @@ class DefaultRecordingControllerDiscardTest {
             harness.hikeRepository.nextDeleteRecordingDraftFailure = IOException("Database is locked")
 
             assertThat(harness.controller.discardSessionIfEmpty(sessionId))
-                .isEqualTo(EmptySessionDiscardResult.StaleOrBusy)
+                .isEqualTo(EmptySessionDiscardResult.CleanupFailed)
             assertThat(harness.controller.state.value.phase).isEqualTo(RecordingPhase.FAILED)
             assertThat(harness.controller.state.value.failure).isInstanceOf(RecordingFailure.Discard::class.java)
             assertThat(harness.hikeRepository.observeHike(HikeId(sessionId)).first()).isNotNull()
 
             assertThat(harness.controller.discardSession(sessionId)).isTrue()
             assertThat(harness.hikeRepository.observeHike(HikeId(sessionId)).first()).isNull()
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun failedDiscardAfterAFailedSaveOffersFinishingTheDiscardNotRetrySave() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val hikeRepository = LocalFakeHikeRepository()
+        val harness = createHarness(dispatcher, tempFolder.newFolder(), hikeRepository)
+        try {
+            val sessionId = harness.startRecordingWithDrawableLeg()
+            hikeRepository.nextFinalizeFailure = IOException("Disk full")
+            assertThat(harness.controller.stop(null, null, sessionId).isFailure).isTrue()
+            assertThat(harness.controller.state.value.canRetrySave).isTrue()
+
+            hikeRepository.nextDeleteRecordingDraftFailure = IOException("Database is locked")
+            assertThat(harness.controller.discardSession(sessionId)).isFalse()
+
+            val failed = harness.controller.state.value
+            assertThat(failed.failure).isInstanceOf(RecordingFailure.Discard::class.java)
+            assertThat(failed.canRetrySave).isFalse()
+            assertThat(harness.controller.retrySave().isFailure).isTrue()
+            assertThat(hikeRepository.observeHike(HikeId(sessionId)).first()?.isRecording).isNotEqualTo(false)
+
+            assertThat(harness.controller.discardSession(sessionId)).isTrue()
+            assertThat(hikeRepository.observeHike(HikeId(sessionId)).first()).isNull()
         } finally {
             harness.scope.cancel()
         }

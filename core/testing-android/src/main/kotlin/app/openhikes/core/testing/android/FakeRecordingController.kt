@@ -309,7 +309,7 @@ class FakeRecordingController(
                 if (stateFlow.value.phase == RecordingPhase.IDLE) {
                     EmptySessionDiscardResult.Discarded
                 } else {
-                    EmptySessionDiscardResult.StaleOrBusy
+                    EmptySessionDiscardResult.CleanupFailed
                 }
             }
         }

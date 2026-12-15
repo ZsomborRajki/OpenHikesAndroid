@@ -347,6 +347,9 @@ internal class RecordingLifecycleSupport(
     suspend fun discard(): Boolean {
         runtime.activeActivationId = null
         runtime.startRequested = false
+        // The hiker chose to discard: a save left waiting for a retry is no longer wanted, and if
+        // the cleanup fails the session must offer finishing the discard, never Retry Save.
+        runtime.pendingPreparedSave = null
         val sessionId = runtime.stateFlow.value.sessionId
         autoPauseSupport.reset()
         hikeReminderController.recordingDidEnd()

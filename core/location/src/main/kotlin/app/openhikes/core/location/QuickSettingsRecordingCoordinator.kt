@@ -4,6 +4,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.HikeRecordingControlState
 import app.openhikes.core.model.QuickSettingsToggleOutcome
+import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.SharedRecordingSnapshot
@@ -43,7 +44,15 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         return when (state.phase) {
             RecordingPhase.IDLE -> startFromTile()
             RecordingPhase.FAILED -> {
-                if (state.sessionId != null && !state.canRetrySave) {
+                val sessionId = state.sessionId
+                if (sessionId != null && state.failure is RecordingFailure.Discard) {
+                    // The hiker already discarded this recording; finish that, never save it.
+                    if (recordingController.discardSession(sessionId)) {
+                        QuickSettingsToggleOutcome.StoppedEmpty
+                    } else {
+                        QuickSettingsToggleOutcome.Failed("Unable to discard recording")
+                    }
+                } else if (state.sessionId != null && !state.canRetrySave) {
                     recordingController.dismissFailure()
                     stopFromTile()
                 } else if (state.sessionId == null) {
@@ -95,6 +104,9 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
             ) {
                 EmptySessionDiscardResult.Discarded -> QuickSettingsToggleOutcome.StoppedEmpty
                 EmptySessionDiscardResult.StaleOrBusy -> QuickSettingsToggleOutcome.BusyFinishing
+                EmptySessionDiscardResult.CleanupFailed -> QuickSettingsToggleOutcome.Failed(
+                    "Unable to discard recording"
+                )
                 is EmptySessionDiscardResult.NotEmpty -> when (result.currentStep) {
                     RecordingStopStep.ASK_NAME -> saveSessionFromTile(decision.sessionId)
                     RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation

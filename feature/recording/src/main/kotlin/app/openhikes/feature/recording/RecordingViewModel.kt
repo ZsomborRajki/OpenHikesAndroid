@@ -426,7 +426,8 @@ class RecordingViewModel @Inject constructor(
                 RecordingStopStep.CONFIRM_DISCARD -> showConfirmDiscardDialog(sessionId)
                 RecordingStopStep.END_EMPTY -> Unit
             }
-            EmptySessionDiscardResult.StaleOrBusy -> Unit
+            EmptySessionDiscardResult.StaleOrBusy,
+            EmptySessionDiscardResult.CleanupFailed -> Unit
         }
     }
 

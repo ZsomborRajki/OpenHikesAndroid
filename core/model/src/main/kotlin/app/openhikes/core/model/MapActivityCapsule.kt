@@ -51,11 +51,14 @@ sealed interface EmptySessionDiscardResult {
 
     data class NotEmpty(val currentStep: RecordingStopStep) : EmptySessionDiscardResult
 
-    /**
-     * Nothing was discarded: the session changed, was busy, or its cleanup failed and it now
-     * waits as [RecordingFailure.Discard] for a retry.
-     */
+    /** Nothing was discarded: the session changed or was busy. */
     data object StaleOrBusy : EmptySessionDiscardResult
+
+    /**
+     * The session was empty, but deleting its journal or draft failed; it now waits as
+     * [RecordingFailure.Discard] until the discard is tried again.
+     */
+    data object CleanupFailed : EmptySessionDiscardResult
 }
 
 /**

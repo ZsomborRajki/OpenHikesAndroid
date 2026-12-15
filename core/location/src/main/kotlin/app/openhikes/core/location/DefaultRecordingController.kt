@@ -335,7 +335,7 @@ internal class DefaultRecordingController @Inject constructor(
                     else -> if (lifecycleSupport.discard()) {
                         EmptySessionDiscardResult.Discarded
                     } else {
-                        EmptySessionDiscardResult.StaleOrBusy
+                        EmptySessionDiscardResult.CleanupFailed
                     }
                 }
             }
