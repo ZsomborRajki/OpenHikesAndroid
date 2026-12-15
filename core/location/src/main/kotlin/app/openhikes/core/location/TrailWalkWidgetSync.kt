@@ -92,16 +92,11 @@ class TrailWalkWidgetSync @Inject constructor(
                 nowEpochMillis = now
             )
         }
-        val selected = snapshotStore.loadSelectedTrail()
-        var wroteAny = false
-        if (selected == null || selected.hikeId == walkedId) {
-            snapshotStore.saveSelectedTrail(snapshot)
-            wroteAny = true
+        val wroteSelected = snapshotStore.updateSelectedTrail { selected ->
+            snapshot.takeIf { selected == null || selected.hikeId == walkedId }
         }
-        if (snapshotStore.loadPinnedTrail(walkedId) != null) {
-            snapshotStore.savePinnedTrail(snapshot)
-            wroteAny = true
-        }
+        val wrotePinned = snapshotStore.updatePinnedTrail(walkedId) { snapshot }
+        val wroteAny = wroteSelected || wrotePinned
         lastWalkedHikeId = walkedId
         lastWalkPhase = phase
         lastPublishedAtMillis = now
@@ -127,22 +122,16 @@ class TrailWalkWidgetSync @Inject constructor(
     }
 
     private suspend fun clearWalkProgressFromStoredSnapshots(hikeId: HikeId, nowEpochMillis: Long) {
-        var updatedAny = false
-        val selected = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hikeId }
-        if (selected != null && selected.hasLiveWalkData()) {
-            snapshotStore.saveSelectedTrail(
-                selected.copy(liveFix = null, walk = null, updatedAtEpochMillis = nowEpochMillis)
-            )
-            updatedAny = true
+        // Each clear is one locked read-and-write, so a route refresh saved meanwhile is kept.
+        val clearedSelected = snapshotStore.updateSelectedTrail { selected ->
+            selected?.takeIf { it.hikeId == hikeId && it.hasLiveWalkData() }
+                ?.copy(liveFix = null, walk = null, updatedAtEpochMillis = nowEpochMillis)
         }
-        val pinned = snapshotStore.loadPinnedTrail(hikeId)
-        if (pinned != null && pinned.hasLiveWalkData()) {
-            snapshotStore.savePinnedTrail(
-                pinned.copy(liveFix = null, walk = null, updatedAtEpochMillis = nowEpochMillis)
-            )
-            updatedAny = true
+        val clearedPinned = snapshotStore.updatePinnedTrail(hikeId) { pinned ->
+            pinned.takeIf { it.hasLiveWalkData() }
+                ?.copy(liveFix = null, walk = null, updatedAtEpochMillis = nowEpochMillis)
         }
-        if (updatedAny) {
+        if (clearedSelected || clearedPinned) {
             updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
         }
     }

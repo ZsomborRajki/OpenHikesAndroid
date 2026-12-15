@@ -93,6 +93,9 @@ class TrailWidgetConfigActivity : ComponentActivity() {
     lateinit var clock: OpenHikesClock
 
     @Inject
+    lateinit var snapshotCoordinator: TrailWidgetSnapshotCoordinator
+
+    @Inject
     @DefaultDispatcher
     lateinit var defaultDispatcher: CoroutineDispatcher
 
@@ -183,6 +186,7 @@ class TrailWidgetConfigActivity : ComponentActivity() {
                         }
                         TrailGlanceWidget().update(this@TrailWidgetConfigActivity, glanceId)
                     }
+                    snapshotCoordinator.onInstalledWidgetsChanged()
                     setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId))
                 } else {
                     setResult(RESULT_OK)

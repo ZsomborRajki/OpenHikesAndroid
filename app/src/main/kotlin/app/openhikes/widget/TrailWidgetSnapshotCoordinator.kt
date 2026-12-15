@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
@@ -30,9 +31,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -50,12 +50,13 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     private val snapshotStore: WidgetSnapshotStore,
     private val updateDispatcher: WidgetUpdateDispatcher,
     private val clock: OpenHikesClock,
+    private val installedWidgetPins: InstalledTrailWidgetPins,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) {
     private val started = AtomicBoolean(false)
-    private val snapshotMutex = Mutex()
     private val selectedHikeIdState = MutableStateFlow<HikeId?>(null)
+    private val installedWidgetsRevision = MutableStateFlow(0L)
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -69,6 +70,14 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
 
     fun onHikeSelected(hikeId: HikeId) {
         selectedHikeIdState.value = hikeId
+    }
+
+    /**
+     * Re-reads which hikes installed Trail widgets pin. Call it after a widget is configured,
+     * reconfigured, or removed, so a pin no widget uses any more stops being observed.
+     */
+    fun onInstalledWidgetsChanged() {
+        installedWidgetsRevision.update { it + 1L }
     }
 
     private fun observeSelectedHike() {
@@ -89,8 +98,10 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
             val observerScope = this
             val activeObservers = HashMap<HikeId, Job>()
             combine(
-                snapshotStore.snapshotVersion
-                    .mapLatest { snapshotStore.listPinnedHikeIds() }
+                // Pins come from the widgets still on a home screen, not from snapshot files: a
+                // file outlives a widget that was reconfigured or removed.
+                installedWidgetsRevision
+                    .mapLatest { installedWidgetPins.pinnedHikeIds() }
                     .distinctUntilChanged(),
                 selectedHikeIdState
             ) { pinnedIds, selectedId ->
@@ -159,60 +170,41 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
     }
 
     private suspend fun publishSelectedTrailSnapshot(hike: Hike) {
-        val initialPreserved = snapshotMutex.withLock {
-            val existingSelected = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hike.id }
-            val existingPinned = snapshotStore.loadPinnedTrail(hike.id)
-            existingSelected ?: existingPinned
-        }
-        val now = clock.nowEpochMillis()
-        val candidate = buildTrailSnapshot(hike = hike, preserved = initialPreserved, nowEpochMillis = now)
-        val updated = snapshotMutex.withLock {
-            if (selectedHikeIdState.value != hike.id) return@withLock false
-            val existingSelected = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hike.id }
-            val existingPinned = snapshotStore.loadPinnedTrail(hike.id)
-            val latestPreserved = existingSelected ?: existingPinned
-            val snapshot = candidate.preservingConcurrentWalkState(
-                before = initialPreserved,
-                latest = latestPreserved
-            )
-            val selectedNeedsSave = existingSelected == null || !existingSelected.hasSameTrailContent(snapshot)
-            val pinnedNeedsSave = existingPinned != null && !existingPinned.hasSameTrailContent(snapshot)
-            if (selectedNeedsSave) {
-                snapshotStore.saveSelectedTrail(snapshot)
+        val preserved = snapshotStore.loadSelectedTrail()?.takeIf { it.hikeId == hike.id }
+            ?: snapshotStore.loadPinnedTrail(hike.id)
+        val candidate = buildTrailSnapshot(hike = hike, preserved = preserved, nowEpochMillis = clock.nowEpochMillis())
+        // A newer emission must not cancel a save before its widget update is requested, or the
+        // next pass finds the route already saved and an idle widget keeps the old drawing.
+        withContext(NonCancellable) {
+            val selectedSaved = snapshotStore.updateSelectedTrail { current ->
+                if (selectedHikeIdState.value != hike.id) return@updateSelectedTrail null
+                val existing = current?.takeIf { it.hikeId == hike.id }
+                candidate.withRouteContentOver(existing)
             }
-            if (pinnedNeedsSave) {
-                snapshotStore.savePinnedTrail(snapshot)
+            val pinnedSaved = snapshotStore.updatePinnedTrail(hike.id) { current ->
+                candidate.withRouteContentOver(current)
             }
-            selectedNeedsSave || pinnedNeedsSave
-        }
-        if (updated) {
-            updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+            if (selectedSaved || pinnedSaved) {
+                updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+            }
         }
     }
 
     private suspend fun refreshPinnedTrailSnapshot(hike: Hike) {
-        val existingBefore = snapshotMutex.withLock {
-            snapshotStore.loadPinnedTrail(hike.id)
-        } ?: return
-        val now = clock.nowEpochMillis()
-        val candidate = buildTrailSnapshot(hike = hike, preserved = existingBefore, nowEpochMillis = now)
-        val updated = snapshotMutex.withLock {
-            val existingPinned = snapshotStore.loadPinnedTrail(hike.id) ?: return@withLock false
-            if (existingPinned.hasSameTrailContent(candidate)) return@withLock false
-            val snapshot = candidate.preservingConcurrentWalkState(
-                before = existingBefore,
-                latest = existingPinned
-            )
-            snapshotStore.savePinnedTrail(snapshot)
-            true
-        }
-        if (updated) {
-            updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+        val preserved = snapshotStore.loadPinnedTrail(hike.id) ?: return
+        val candidate = buildTrailSnapshot(hike = hike, preserved = preserved, nowEpochMillis = clock.nowEpochMillis())
+        withContext(NonCancellable) {
+            val saved = snapshotStore.updatePinnedTrail(hike.id) { current ->
+                candidate.withRouteContentOver(current)
+            }
+            if (saved) {
+                updateDispatcher.requestTrailWidgetUpdateUnlessRecording()
+            }
         }
     }
 
     private suspend fun pruneDeletedSnapshots(validIds: Set<HikeId>) {
-        val changed = snapshotMutex.withLock {
+        val changed = run {
             var removedAny = false
             val selected = snapshotStore.loadSelectedTrail()
             if (selected != null && selected.hikeId !in validIds) {
@@ -235,12 +227,15 @@ class TrailWidgetSnapshotCoordinator @Inject constructor(
         }
     }
 
-    private fun SharedTrailSnapshot.preservingConcurrentWalkState(
-        before: SharedTrailSnapshot?,
-        latest: SharedTrailSnapshot?
-    ): SharedTrailSnapshot = if (latest?.liveFix != before?.liveFix || latest?.walk != before?.walk) {
-        copy(liveFix = latest?.liveFix, walk = latest?.walk)
-    } else {
-        this
+    /**
+     * This snapshot's route content laid over [current], keeping [current]'s live fix and walk
+     * progress: they are read under the store's lock, so a walk that ended (or moved on) while the
+     * route was being rebuilt is never undone. Answers `null` when [current] already shows this
+     * route, so nothing is written.
+     */
+    private fun SharedTrailSnapshot.withRouteContentOver(current: SharedTrailSnapshot?): SharedTrailSnapshot? = when {
+        current == null -> this
+        current.hasSameTrailContent(this) -> null
+        else -> copy(liveFix = current.liveFix, walk = current.walk)
     }
 }

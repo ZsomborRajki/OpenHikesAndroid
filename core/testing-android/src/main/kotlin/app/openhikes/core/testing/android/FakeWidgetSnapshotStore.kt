@@ -38,6 +38,14 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
         snapshotVersionState.update { it + 1L }
     }
 
+    override suspend fun updateSelectedTrail(transform: (SharedTrailSnapshot?) -> SharedTrailSnapshot?): Boolean =
+        mutex.withLock {
+            val next = transform(selectedTrail) ?: return@withLock false
+            selectedTrail = next
+            snapshotVersionState.update { it + 1L }
+            true
+        }
+
     override suspend fun clearSelectedTrail() = mutex.withLock {
         selectedTrail = null
         snapshotVersionState.update { it + 1L }
@@ -50,6 +58,17 @@ class FakeWidgetSnapshotStore @Inject constructor() : WidgetSnapshotStore {
     override suspend fun savePinnedTrail(snapshot: SharedTrailSnapshot) = mutex.withLock {
         pinnedTrails[snapshot.hikeId] = snapshot
         snapshotVersionState.update { it + 1L }
+    }
+
+    override suspend fun updatePinnedTrail(
+        hikeId: HikeId,
+        transform: (SharedTrailSnapshot) -> SharedTrailSnapshot?
+    ): Boolean = mutex.withLock {
+        val current = pinnedTrails[hikeId] ?: return@withLock false
+        val next = transform(current)?.takeIf { it.hikeId == hikeId } ?: return@withLock false
+        pinnedTrails[hikeId] = next
+        snapshotVersionState.update { it + 1L }
+        true
     }
 
     override suspend fun removePinnedTrail(hikeId: HikeId) = mutex.withLock {

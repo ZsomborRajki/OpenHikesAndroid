@@ -139,4 +139,7 @@ abstract class WidgetModule {
     @Binds
     @Singleton
     internal abstract fun bindWidgetUpdateDispatcher(impl: GlanceWidgetUpdateDispatcher): WidgetUpdateDispatcher
+
+    @Binds
+    internal abstract fun bindInstalledTrailWidgetPins(impl: GlanceInstalledTrailWidgetPins): InstalledTrailWidgetPins
 }

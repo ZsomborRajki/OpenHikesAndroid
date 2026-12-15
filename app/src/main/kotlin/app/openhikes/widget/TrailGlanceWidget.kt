@@ -152,6 +152,7 @@ class TrailGlanceWidget : GlanceAppWidget() {
     @InstallIn(SingletonComponent::class)
     internal interface TrailWidgetEntryPoint {
         fun widgetSnapshotStore(): WidgetSnapshotStore
+        fun snapshotCoordinator(): TrailWidgetSnapshotCoordinator
         fun widgetRefreshSignal(): WidgetRefreshSignal
         fun userSettingsRepository(): UserSettingsRepository
         fun clock(): OpenHikesClock
@@ -256,6 +257,17 @@ internal fun TrailGlanceLiveSession(
  */
 class TrailGlanceWidgetReceiver : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = TrailGlanceWidget()
+
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        // Glance clears the removed widgets' state; let the coordinator drop their pins.
+        EntryPointAccessors.fromApplication(
+            context.applicationContext,
+            TrailGlanceWidget.TrailWidgetEntryPoint::class.java
+        )
+            .snapshotCoordinator()
+            .onInstalledWidgetsChanged()
+    }
 }
 
 @Composable
