@@ -2,11 +2,15 @@ package app.openhikes.core.common.weather
 
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherConditionCode
+import app.openhikes.core.model.WeatherConditions
 import app.openhikes.core.model.WeatherDailyPolicy
 import app.openhikes.core.model.WeatherHourlyPolicy
 import app.openhikes.core.model.WeatherIcon
 import app.openhikes.core.model.WeatherUvCategory
+import app.openhikes.core.model.WeatherUvIndex
+import app.openhikes.core.model.WeatherWind
 import com.google.common.truth.Truth.assertThat
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class OpenMeteoResponseDecoderTest {
@@ -27,10 +31,10 @@ class OpenMeteoResponseDecoderTest {
         assertThat(snapshot.conditions.dewPointCelsius).isWithin(1e-6).of(6.0)
         assertThat(snapshot.conditions.humidityFraction).isWithin(1e-6).of(0.72)
         assertThat(snapshot.conditions.visibilityMeters).isWithin(1e-6).of(14_000.0)
-        assertThat(snapshot.conditions.uvIndex.value).isEqualTo(4)
-        assertThat(snapshot.conditions.uvIndex.category).isEqualTo(WeatherUvCategory.MODERATE)
+        assertThat(snapshot.conditions.uvIndex?.value).isEqualTo(4)
+        assertThat(snapshot.conditions.uvIndex?.category).isEqualTo(WeatherUvCategory.MODERATE)
         assertThat(snapshot.conditions.precipitationMmPerHour).isWithin(1e-6).of(1.0)
-        assertThat(snapshot.conditions.wind.gustMetersPerSecond).isWithin(1e-6).of(6.2)
+        assertThat(snapshot.conditions.wind?.gustMetersPerSecond).isWithin(1e-6).of(6.2)
 
         assertThat(snapshot.hourly).hasSize(WeatherHourlyPolicy.HORIZON)
         assertThat(snapshot.days).hasSize(WeatherDailyPolicy.HORIZON)
@@ -130,7 +134,7 @@ class OpenMeteoResponseDecoderTest {
         """.trimIndent()
 
         val snapshot = OpenMeteoResponseDecoder.decode(payload)
-        assertThat(snapshot.conditions.wind.gustMetersPerSecond).isNull()
+        assertThat(snapshot.conditions.wind?.gustMetersPerSecond).isNull()
         assertThat(snapshot.daylight).isNotNull()
         assertThat(snapshot.daylight!!.hasDaylightTimes).isFalse()
         assertThat(snapshot.daylight!!.civilDuskEpochMillis).isNull()
@@ -257,5 +261,196 @@ class OpenMeteoResponseDecoderTest {
               }
             }
         """.trimIndent()
+    }
+
+    @Test
+    fun missingKeysKeepValidTimeAndTemperatureWithoutInventingConditionsOrMeasurements() {
+        val snapshot = OpenMeteoResponseDecoder.decode(
+            """{"current":{"time":1750000000,"temperature_2m":12.4}}"""
+        )
+
+        assertThat(snapshot.capturedAtEpochMillis).isEqualTo(1_750_000_000_000L)
+        assertThat(snapshot.temperatureCelsius).isWithin(1e-6).of(12.4)
+        assertThat(snapshot.conditionCode).isNull()
+        assertThat(snapshot.icon).isNull()
+        assertThat(snapshot.isDaylight).isNull()
+        assertThat(snapshot.conditions.apparentTemperatureCelsius).isNull()
+        assertThat(snapshot.conditions.dewPointCelsius).isNull()
+        assertThat(snapshot.conditions.humidityFraction).isNull()
+        assertThat(snapshot.conditions.cloudCoverFraction).isNull()
+        assertThat(snapshot.conditions.pressureHpa).isNull()
+        assertThat(snapshot.conditions.uvIndex).isNull()
+        assertThat(snapshot.conditions.visibilityMeters).isNull()
+        assertThat(snapshot.conditions.precipitationMmPerHour).isNull()
+        assertThat(snapshot.conditions.wind).isNull()
+        assertThat(snapshot.hourly).isEmpty()
+        assertThat(snapshot.days).isEmpty()
+        assertThat(snapshot.daylight).isNull()
+    }
+
+    @Test
+    fun explicitNullsAndShortHourlyArraysPreserveOnlyRealValuesAndDoNotInferDewPointOrClearSky() {
+        val t0 = 1_750_000_000L
+        val payload = """
+            {
+              "timezone": "Europe/Berlin",
+              "utc_offset_seconds": 7200,
+              "current": {
+                "time": ${t0 + 7_200L}, "interval": 900, "temperature_2m": 15.2,
+                "relative_humidity_2m": null, "apparent_temperature": null, "is_day": null,
+                "precipitation": null, "weather_code": null, "cloud_cover": null,
+                "pressure_msl": 1011.5, "wind_speed_10m": 4.0,
+                "wind_direction_10m": null, "wind_gusts_10m": null
+              },
+              "hourly": {
+                "time": [$t0, ${t0 + 3_600L}, ${t0 + 7_200L}, ${t0 + 10_800L}],
+                "temperature_2m": [14.0, 14.8, 15.2], "dew_point_2m": [8.0, null],
+                "precipitation_probability": [60.0, null], "weather_code": [61, null],
+                "visibility": [12000.0], "uv_index": [5.0], "is_day": [1]
+              },
+              "daily": {
+                "time": [1749938400, 1750024800], "weather_code": [null],
+                "temperature_2m_max": [18.0, 19.0], "temperature_2m_min": [9.0, 10.0],
+                "sunrise": [null, null], "sunset": [null, null],
+                "precipitation_probability_max": [null]
+              }
+            }
+        """.trimIndent()
+
+        val snapshot = OpenMeteoResponseDecoder.decode(payload)
+
+        assertThat(snapshot.conditionCode).isNull()
+        assertThat(snapshot.icon).isNull()
+        assertThat(snapshot.isDaylight).isNull()
+        assertThat(snapshot.conditions).isEqualTo(
+            WeatherConditions(
+                pressureHpa = 1011.5,
+                wind = WeatherWind(speedMetersPerSecond = 4.0)
+            )
+        )
+        assertThat(snapshot.hourly).hasSize(1)
+        assertThat(snapshot.hourly[0].epochMillis).isEqualTo((t0 + 7_200L) * 1_000L)
+        assertThat(snapshot.hourly[0].temperatureCelsius).isWithin(1e-6).of(15.2)
+        assertThat(snapshot.hourly[0].icon).isNull()
+        assertThat(snapshot.hourly[0].precipitationChance).isNull()
+        assertThat(snapshot.days).hasSize(2)
+        assertThat(snapshot.days.all { it.icon == null && it.precipitationChance == null }).isTrue()
+    }
+
+    @Test
+    fun unrecognizedWeatherCodesBecomeNullInsteadOfOvercastOrClear() {
+        val currentSec = 1_750_000_000L
+        val payload = """
+            {
+              "timezone": "UTC",
+              "current": {
+                "time": $currentSec,
+                "temperature_2m": 10.0,
+                "is_day": 1,
+                "weather_code": 999
+              },
+              "hourly": {
+                "time": [$currentSec, ${currentSec + 3_600L}],
+                "temperature_2m": [10.0, 11.0],
+                "weather_code": [45, 4],
+                "is_day": [1, 1]
+              },
+              "daily": {
+                "time": [1749945600, 1750032000],
+                "weather_code": [-1, 63],
+                "temperature_2m_max": [14.0, 15.0],
+                "temperature_2m_min": [6.0, 7.0]
+              }
+            }
+        """.trimIndent()
+
+        val snapshot = OpenMeteoResponseDecoder.decode(payload)
+
+        assertThat(snapshot.conditionCode).isNull()
+        assertThat(snapshot.icon).isNull()
+        assertThat(snapshot.hourly).hasSize(2)
+        assertThat(snapshot.hourly[0].icon).isEqualTo(WeatherIcon.FOG)
+        assertThat(snapshot.hourly[1].icon).isNull()
+        assertThat(snapshot.days).hasSize(2)
+        assertThat(snapshot.days[0].icon).isNull()
+        assertThat(snapshot.days[1].icon).isEqualTo(WeatherIcon.RAIN)
+    }
+
+    @Test
+    fun genuineClearCalmReadingPreservesMeasuredZeroesAndDaylightEstimation() {
+        val currentSec = 1_750_000_000L
+        val payload = """
+            {
+              "timezone": "UTC",
+              "current": {
+                "time": $currentSec,
+                "interval": 900,
+                "temperature_2m": 18.0,
+                "relative_humidity_2m": 50.0,
+                "apparent_temperature": 18.0,
+                "is_day": 1,
+                "precipitation": 0.0,
+                "weather_code": 0,
+                "cloud_cover": 0.0,
+                "pressure_msl": 1020.0,
+                "wind_speed_10m": 0.0,
+                "wind_direction_10m": 0.0,
+                "wind_gusts_10m": 0.0
+              },
+              "hourly": {
+                "time": [$currentSec],
+                "temperature_2m": [18.0],
+                "precipitation_probability": [0.0],
+                "weather_code": [0],
+                "visibility": [0.0],
+                "uv_index": [0.0],
+                "is_day": [1]
+              },
+              "daily": {
+                "time": [1749945600],
+                "weather_code": [0],
+                "temperature_2m_max": [22.0],
+                "temperature_2m_min": [10.0],
+                "precipitation_probability_max": [0.0]
+              }
+            }
+        """.trimIndent()
+
+        val snapshot = OpenMeteoResponseDecoder.decode(payload)
+
+        assertThat(snapshot.conditionCode).isEqualTo(WeatherConditionCode.CLEAR_SKY)
+        assertThat(snapshot.icon).isEqualTo(WeatherIcon.CLEAR_DAY)
+        assertThat(snapshot.conditions.cloudCoverFraction).isWithin(1e-6).of(0.0)
+        assertThat(snapshot.conditions.precipitationMmPerHour).isWithin(1e-6).of(0.0)
+        assertThat(snapshot.conditions.uvIndex).isEqualTo(WeatherUvIndex(0, WeatherUvCategory.LOW))
+        assertThat(snapshot.conditions.visibilityMeters).isWithin(1e-6).of(0.0)
+        assertThat(snapshot.conditions.wind).isEqualTo(
+            WeatherWind(speedMetersPerSecond = 0.0, directionDegrees = 0.0, gustMetersPerSecond = null)
+        )
+        // Humidity IS present (50%) without hourly dew_point_2m, so dew point IS legitimately estimated.
+        assertThat(snapshot.conditions.dewPointCelsius).isNotNull()
+        assertThat(snapshot.hourly.single().icon).isEqualTo(WeatherIcon.CLEAR_DAY)
+        assertThat(snapshot.hourly.single().precipitationChance).isWithin(1e-6).of(0.0)
+        assertThat(snapshot.days.single().icon).isEqualTo(WeatherIcon.CLEAR_DAY)
+        assertThat(snapshot.days.single().precipitationChance).isWithin(1e-6).of(0.0)
+    }
+
+    @Test
+    fun rejectsUnusableCoreReadingsWithMissingNullOrNonFiniteTimeOrTemperature() {
+        val badPayloads = listOf(
+            """{}""",
+            """{"current":null}""",
+            """{"current":{"temperature_2m":12.4}}""",
+            """{"current":{"time":null,"temperature_2m":12.4}}""",
+            """{"current":{"time":0,"temperature_2m":12.4}}""",
+            """{"current":{"time":1750000000}}""",
+            """{"current":{"time":1750000000,"temperature_2m":null}}""",
+            """{"current":{"time":1750000000,"temperature_2m":NaN}}"""
+        )
+        for (bad in badPayloads) {
+            assertThrows(IllegalArgumentException::class.java) {
+                OpenMeteoResponseDecoder.decode(bad)
+            }
+        }
     }
 }

@@ -98,4 +98,103 @@ class WeatherReadingCodecTest {
         assertThat(WeatherReadingCodec.decode("not-json")).isNull()
         assertThat(WeatherReadingCodec.decode("""{"iconKey":"clear_day"}""")).isNull()
     }
+
+    @Test
+    fun roundTripsPartialMissingFieldsWithNullMeasurements() {
+        val partialSnapshot = WeatherSnapshot(
+            icon = null,
+            temperatureCelsius = 12.4,
+            conditionCode = null,
+            isDaylight = null,
+            capturedAtEpochMillis = 1_750_000_000_000L,
+            conditions = WeatherConditions(),
+            hourly = listOf(
+                WeatherHourSummary(
+                    epochMillis = 1_750_000_000_000L,
+                    icon = null,
+                    temperatureCelsius = 12.4,
+                    precipitationChance = null
+                )
+            ),
+            days = listOf(
+                WeatherDaySummary(
+                    epochMillis = 1_749_938_400_000L,
+                    icon = null,
+                    highTemperatureCelsius = 16.0,
+                    lowTemperatureCelsius = 8.0,
+                    precipitationChance = null
+                )
+            ),
+            alerts = WeatherAlerts.Unavailable
+        )
+        val partialReading = StoredWeatherReading(
+            partialSnapshot,
+            WeatherSubject.Me(GeoCoordinate(47.674, 13.019))
+        )
+        assertThat(WeatherReadingCodec.decode(WeatherReadingCodec.encode(partialReading)))
+            .isEqualTo(partialReading)
+    }
+
+    @Test
+    fun roundTripsGenuineZeroCalmMeasurementsDistinctly() {
+        val calmZeroSnapshot = WeatherSnapshot(
+            icon = WeatherIcon.CLEAR_DAY,
+            temperatureCelsius = 18.0,
+            conditionCode = WeatherConditionCode.CLEAR_SKY,
+            isDaylight = true,
+            capturedAtEpochMillis = 1_750_000_000_000L,
+            conditions = WeatherConditions(
+                apparentTemperatureCelsius = 18.0,
+                dewPointCelsius = 7.0,
+                humidityFraction = 0.0,
+                cloudCoverFraction = 0.0,
+                pressureHpa = 1020.0,
+                uvIndex = WeatherUvIndex(0, WeatherUvCategory.LOW),
+                visibilityMeters = 0.0,
+                precipitationMmPerHour = 0.0,
+                wind = WeatherWind(speedMetersPerSecond = 0.0, directionDegrees = 0.0, gustMetersPerSecond = null)
+            ),
+            hourly = listOf(
+                WeatherHourSummary(
+                    epochMillis = 1_750_000_000_000L,
+                    icon = WeatherIcon.CLEAR_DAY,
+                    temperatureCelsius = 18.0,
+                    precipitationChance = 0.0
+                )
+            ),
+            days = listOf(
+                WeatherDaySummary(
+                    epochMillis = 1_749_938_400_000L,
+                    icon = WeatherIcon.CLEAR_DAY,
+                    highTemperatureCelsius = 20.0,
+                    lowTemperatureCelsius = 10.0,
+                    precipitationChance = 0.0
+                )
+            ),
+            alerts = WeatherAlerts.Unavailable
+        )
+        val calmReading = StoredWeatherReading(
+            calmZeroSnapshot,
+            WeatherSubject.Place(GeoCoordinate(47.4979, 19.0402), "Budapest")
+        )
+        assertThat(WeatherReadingCodec.decode(WeatherReadingCodec.encode(calmReading)))
+            .isEqualTo(calmReading)
+    }
+
+    @Test
+    fun rejectsUnusableOrCorruptedStoredReadings() {
+        val base = StoredWeatherReading(sampleSnapshot, WeatherSubject.Me(GeoCoordinate(47.674, 13.019)))
+        val encoded = WeatherReadingCodec.encode(base)
+        val zeroTimestamp = WeatherReadingCodec.encode(
+            base.copy(snapshot = sampleSnapshot.copy(capturedAtEpochMillis = 0L))
+        )
+        val nonFiniteTemp = encoded.replace("\"temperatureCelsius\":11.5", "\"temperatureCelsius\":NaN")
+        val unknownIcon = encoded.replace("\"rain\"", "\"tornado_laser\"")
+        val partialUv = encoded.replace("\"uvCategoryKey\":\"low\"", "\"uvCategoryKey\":null")
+
+        assertThat(WeatherReadingCodec.decode(zeroTimestamp)).isNull()
+        assertThat(WeatherReadingCodec.decode(nonFiniteTemp)).isNull()
+        assertThat(WeatherReadingCodec.decode(unknownIcon)).isNull()
+        assertThat(WeatherReadingCodec.decode(partialUv)).isNull()
+    }
 }

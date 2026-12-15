@@ -124,6 +124,32 @@ class HttpOpenMeteoWeatherDataSourceTest {
         assertThat(server.requestCount).isEqualTo(0)
     }
 
+    @Test
+    fun rejectsUnusableCorePayloadWithIoExceptionAndDecodesMinimalTemperatureReading() = runTest {
+        server.enqueue(MockResponse(code = 200, body = """{"current":{"time":1750000000,"temperature_2m":null}}"""))
+        server.enqueue(MockResponse(code = 200, body = """{"current":{"time":1750000000,"temperature_2m":12.4}}"""))
+
+        val source = HttpOpenMeteoWeatherDataSource(
+            httpClient = OkHttpClient(),
+            tileNetworkPolicy = FakePolicy(online = true),
+            endpointUrl = server.url("/v1/forecast").toString(),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        var failure: Throwable? = null
+        try {
+            source.fetchReading(GeoCoordinate(47.674, 13.019))
+        } catch (error: Throwable) {
+            failure = error
+        }
+        assertThat(failure).isInstanceOf(IOException::class.java)
+
+        val minimal = source.fetchReading(GeoCoordinate(47.674, 13.019))
+        assertThat(minimal.temperatureCelsius).isWithin(1e-6).of(12.4)
+        assertThat(minimal.conditionCode).isNull()
+        assertThat(minimal.icon).isNull()
+    }
+
     private class FakePolicy(private val online: Boolean) : TileNetworkPolicy {
         private val currentConditions = TileNetworkConditions(isOnline = online)
         override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(currentConditions)

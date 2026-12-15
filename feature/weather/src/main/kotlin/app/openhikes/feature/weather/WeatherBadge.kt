@@ -184,12 +184,14 @@ private fun WeatherBadgeContent(state: WeatherBadgeState, distanceUnit: Distance
             )
         }
         is WeatherBadgeState.Reading -> {
-            Icon(
-                painter = painterResource(WeatherPresentationMapper.iconRes(state.snapshot.icon)),
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(BadgeIconSize)
-            )
+            state.snapshot.icon?.let { icon ->
+                Icon(
+                    painter = painterResource(WeatherPresentationMapper.iconRes(icon)),
+                    contentDescription = null,
+                    tint = contentColor,
+                    modifier = Modifier.size(BadgeIconSize)
+                )
+            }
             Text(
                 text = WeatherReadingFormatter.formatTemperatureNarrow(
                     celsius = state.snapshot.temperatureCelsius,

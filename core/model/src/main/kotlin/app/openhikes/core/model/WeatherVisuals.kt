@@ -55,16 +55,17 @@ data class WeatherSky(val cover: WeatherSkyCover, val isDaylight: Boolean) {
         fun fromSnapshot(snapshot: WeatherSnapshot, asOfEpochMillis: Long): WeatherSky = fromIcon(
             icon = snapshot.icon,
             daylight = snapshot.daylight,
-            fallbackIsDaylight = snapshot.isDaylight,
+            fallbackIsDaylight = snapshot.isDaylight ?: true,
             asOfEpochMillis = asOfEpochMillis
         )
 
         fun fromIcon(
-            icon: WeatherIcon,
+            icon: WeatherIcon?,
             daylight: WeatherDaylight?,
             fallbackIsDaylight: Boolean = true,
             asOfEpochMillis: Long
         ): WeatherSky {
+            if (icon == null) return Unknown
             val isDay = icon.explicitDaylightOrNull() ?: run {
                 val sunrise = daylight?.sunriseEpochMillis
                 val sunset = daylight?.sunsetEpochMillis

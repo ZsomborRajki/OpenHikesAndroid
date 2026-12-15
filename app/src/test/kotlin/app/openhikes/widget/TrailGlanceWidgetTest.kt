@@ -27,6 +27,11 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedWeatherReading
 import app.openhikes.core.model.TrailWidgetEntry
+import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherConditions
+import app.openhikes.core.model.WeatherSnapshot
+import app.openhikes.core.model.WeatherSubject
+import app.openhikes.core.model.toSharedWeatherReading
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.testing.android.FakeWidgetSnapshotStore
@@ -148,6 +153,49 @@ class TrailGlanceWidgetTest {
             }
         }
         onNode(hasText("Trail unavailable — tap to open OpenHikes")).assertExists()
+    }
+
+    @Test
+    fun partialWeatherReadingWithoutSkyCodeStillPublishesValidTemperatureToWidget() = runGlanceAppWidgetUnitTest {
+        val trail = checkNotNull(TrailWidgetPreviewData.followedTrailEntry().trail)
+        val partialSnapshot = WeatherSnapshot(
+            icon = null,
+            temperatureCelsius = 12.4,
+            conditionCode = null,
+            isDaylight = null,
+            capturedAtEpochMillis = TrailWidgetPreviewData.PREVIEW_EPOCH_MILLIS,
+            conditions = WeatherConditions()
+        )
+        val widgetWeather = checkNotNull(
+            WeatherBadgeState.Reading(
+                snapshot = partialSnapshot,
+                subject = WeatherSubject.Trail(
+                    coordinate = trail.polyline.first(),
+                    hikeId = trail.hikeId,
+                    name = trail.title
+                )
+            ).toSharedWeatherReading()
+        )
+
+        setContext(ApplicationProvider.getApplicationContext<Context>())
+        setAppWidgetSize(TrailGlanceWidget.MEDIUM_SIZE)
+        provideComposable {
+            GlanceTheme {
+                TrailGlanceWidgetContent(
+                    entry = TrailWidgetEntry(
+                        dateEpochMillis = TrailWidgetPreviewData.PREVIEW_EPOCH_MILLIS,
+                        trail = trail,
+                        recording = null,
+                        weather = widgetWeather
+                    ),
+                    distanceUnit = DistanceUnit.METRIC,
+                    isDarkTheme = false
+                )
+            }
+        }
+
+        onNode(hasText("12°")).assertExists()
+        onNode(hasContentDescription("12 degrees Celsius")).assertExists()
     }
 
     @Test
