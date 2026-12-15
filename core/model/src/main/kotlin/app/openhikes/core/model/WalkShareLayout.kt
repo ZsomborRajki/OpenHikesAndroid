@@ -285,9 +285,9 @@ data class WalkShareLayout(
          * a convenience, and one that fails to decode is worth less than starting over.
          *
          * A layout an earlier build wrote, before the card had a shape of its own, placed two boxes
-         * on a card the shape of that phone's screen. Its figures and line color are the hiker's
-         * choices and still mean the same, so they are kept; the boxes and their styles start from
-         * the new arrangement, which they were never placed on.
+         * on a card the shape of that phone's screen. Its figures, line color, and the two box
+         * styles are the hiker's choices, which every shape honors, so they are kept; only where
+         * the boxes sit starts from the new arrangement, which they were never placed on.
          */
         fun decodeJsonOrStandard(raw: String?): WalkShareLayout {
             if (raw.isNullOrBlank()) return Standard
@@ -295,7 +295,12 @@ data class WalkShareLayout(
                 val element = json.parseToJsonElement(raw).jsonObject
                 if (element.isEarlierLayout()) {
                     val earlier = json.decodeFromJsonElement<EarlierWalkShareLayout>(element)
-                    Standard.copy(shownStats = earlier.shownStats, lineColor = earlier.lineColor).sanitized()
+                    Standard.copy(
+                        shownStats = earlier.shownStats,
+                        lineColor = earlier.lineColor,
+                        statsStyle = earlier.statsStyle,
+                        routeStyle = earlier.routeStyle
+                    ).sanitized()
                 } else {
                     json.decodeFromJsonElement<WalkShareLayout>(element).sanitized()
                 }
@@ -312,6 +317,9 @@ data class WalkShareLayout(
  */
 @Serializable
 private data class EarlierWalkShareLayout(
+    // That build's own defaults: a card under the figures, the route straight on the picture.
+    val statsStyle: WalkShareBoxStyle = WalkShareBoxStyle.CARD,
+    val routeStyle: WalkShareBoxStyle = WalkShareBoxStyle.BARE,
     val lineColor: WalkShareLineColor = WalkShareLineColor.WHITE,
     val shownStats: List<WalkShareStat> = WalkShareStat.defaultShown
 )

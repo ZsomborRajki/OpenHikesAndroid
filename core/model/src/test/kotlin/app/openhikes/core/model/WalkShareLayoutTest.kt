@@ -92,10 +92,10 @@ class WalkShareLayoutTest {
      * screen. Its figures and line color are still the hiker's; its boxes start over.
      */
     @Test
-    fun aLayoutAnEarlierBuildRememberedKeepsItsFiguresAndLineColor() {
+    fun aLayoutAnEarlierBuildRememberedKeepsItsFiguresLineColorAndBoxStyles() {
         val earlier = """
             {"stats":{"center":{"x":0.5,"y":0.27},"scale":1.0},"route":{"center":{"x":0.7,"y":0.72},"scale":1.4},
-            "statsStyle":"CARD","routeStyle":"BARE","lineColor":"TRAIL",
+            "statsStyle":"CARD","routeStyle":"CARD","lineColor":"TRAIL",
             "shownStats":["DISTANCE","ASCENT","TIME","DATE"]}
         """.trimIndent()
 
@@ -107,8 +107,9 @@ class WalkShareLayoutTest {
         assertThat(restored.lineColor).isEqualTo(WalkShareLineColor.TRAIL)
         assertThat(restored.format).isEqualTo(WalkShareFormat.STORY)
         assertThat(restored.story).isEqualTo(WalkShareArrangement.standard(WalkShareFormat.STORY))
-        assertThat(restored.statsStyle).isEqualTo(WalkShareLayout.Standard.statsStyle)
-        assertThat(restored.routeStyle).isEqualTo(WalkShareLayout.Standard.routeStyle)
+        // Both are the hiker's, unlike the bare boxes a new card starts with; only placement resets.
+        assertThat(restored.statsStyle).isEqualTo(WalkShareBoxStyle.CARD)
+        assertThat(restored.routeStyle).isEqualTo(WalkShareBoxStyle.CARD)
     }
 
     @Test

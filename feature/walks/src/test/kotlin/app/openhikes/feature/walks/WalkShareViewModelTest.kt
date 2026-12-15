@@ -301,7 +301,7 @@ class WalkShareViewModelTest {
     }
 
     @Test
-    fun choosingAnotherPictureMidExportKeepsTheBitmapValidAndDropsTheLateShare() = runTest {
+    fun aPictureLandingMidExportStillDeliversTheShareTheHikerTapped() = runTest {
         val hikeId = HikeId("h5")
         val repo = seedRepository(hikeId = hikeId, walkId = "w5")
         val started = CompletableDeferred<Unit>()
@@ -314,7 +314,7 @@ class WalkShareViewModelTest {
                 started.complete(Unit)
                 withContext(NonCancellable) { release.await() }
                 bitmapWasRecycledMidExport = request.photo.isRecycled
-                return Result.success(PreparedSharePhoto(File("/tmp/late.jpeg"), "Late.jpeg"))
+                return Result.success(PreparedSharePhoto(File("/tmp/tapped.jpeg"), "Tapped.jpeg"))
             }
         }
         val viewModel = createViewModel(hikeId, "w5", repo, FakeUserSettingsRepository(), gatedExporter)
@@ -328,6 +328,10 @@ class WalkShareViewModelTest {
             viewModel.onAction(WalkShareAction.SelectLibraryBytes(sampleJpegBytes()))
             advanceUntilIdle()
             assertThat(exportedBitmap?.isRecycled).isFalse()
+            // The new picture is on the card, and the share already tapped is still on its way.
+            val landed = expectMostRecentItem()
+            assertThat(landed.pictureSource).isEqualTo(WalkSharePictureSource.Library)
+            assertThat(landed.isExporting).isTrue()
 
             release.complete(Unit)
             advanceUntilIdle()
@@ -335,8 +339,9 @@ class WalkShareViewModelTest {
             assertThat(bitmapWasRecycledMidExport).isFalse()
             assertThat(exportedBitmap?.isRecycled).isTrue()
             assertThat(afterChoice.pictureSource).isEqualTo(WalkSharePictureSource.Library)
-            assertThat(afterChoice.pendingSharePhoto).isNull()
+            assertThat(afterChoice.pendingSharePhoto?.displayName).isEqualTo("Tapped.jpeg")
             assertThat(afterChoice.isExporting).isFalse()
+            assertThat(afterChoice.exportFailed).isFalse()
             cancelAndIgnoreRemainingEvents()
         }
     }

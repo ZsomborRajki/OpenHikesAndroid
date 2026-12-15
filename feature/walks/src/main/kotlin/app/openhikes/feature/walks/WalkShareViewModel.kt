@@ -347,9 +347,8 @@ class WalkShareViewModel @AssistedInject constructor(
     }
 
     private fun install(bitmap: Bitmap, source: WalkSharePictureSource, mapFormat: WalkShareFormat?) {
-        exportGeneration += 1L
-        exportJob?.cancel()
-        exportJob = null
+        // A share already tapped goes out as the card the hiker saw: its export holds that
+        // picture until it is done, so the new one only changes the card from here on.
         val previous = pictureBitmap
         pictureBitmap = bitmap
         val size = WalkShareSize(width = bitmap.width.toDouble(), height = bitmap.height.toDouble())
@@ -366,10 +365,7 @@ class WalkShareViewModel @AssistedInject constructor(
                 selectedWidget = current.selectedWidget.takeUnless {
                     mapFormat != null && it == WalkShareWidget.ROUTE
                 },
-                photoLoadFailed = false,
-                isExporting = false,
-                exportFailed = false,
-                pendingSharePhoto = null
+                photoLoadFailed = false
             )
         }
         bitmapGuard.retire(previous?.takeIf { it !== bitmap })
