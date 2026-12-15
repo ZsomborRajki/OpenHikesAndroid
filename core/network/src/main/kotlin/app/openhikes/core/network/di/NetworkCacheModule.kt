@@ -4,6 +4,7 @@ import app.openhikes.core.common.storage.DirectoryRefetchableCache
 import app.openhikes.core.common.storage.RefetchableCache
 import app.openhikes.core.network.CommonsPhotoMetaDir
 import app.openhikes.core.network.ElevationSquaresDir
+import app.openhikes.core.network.HikingRouteSquaresDir
 import app.openhikes.core.network.OkHttpRefetchableCache
 import app.openhikes.core.network.OverpassCuratedTrailsDir
 import app.openhikes.core.network.OverpassPlacesDir
@@ -21,7 +22,7 @@ import okhttp3.OkHttpClient
 
 /**
  * Contributes every network-layer store that holds only re-fetchable data to Settings'
- * *Map Cache*: the elevation, routing, place, and trail squares, the Overpass and Commons answers
+ * *Map Cache*: the elevation, routing, place, trail, and hiking-route squares, the Overpass and Commons answers
  * kept for the area on screen, and the map-style preview tiles.
  *
  * Listed in one place on purpose. The catalog's HTTP cache is left out: it is a few kilobytes of
@@ -41,6 +42,7 @@ object NetworkCacheModule {
         @OverpassCuratedTrailsDir curatedTrails: File,
         @OverpassPlacesDir overpassPlaces: File,
         @CommonsPhotoMetaDir commonsPhotoMeta: File,
+        @HikingRouteSquaresDir hikingRouteSquares: File,
         @PreviewTileOkHttpClient previewTileClient: OkHttpClient
     ): Set<RefetchableCache> = buildSet {
         listOf(
@@ -50,7 +52,8 @@ object NetworkCacheModule {
             trailCells,
             curatedTrails,
             overpassPlaces,
-            commonsPhotoMeta
+            commonsPhotoMeta,
+            hikingRouteSquares
         ).mapTo(this, ::DirectoryRefetchableCache)
         previewTileClient.cache?.let { add(OkHttpRefetchableCache(it)) }
     }

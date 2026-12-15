@@ -15,15 +15,21 @@ import kotlinx.coroutines.withContext
  * Main-safe: both calls move to the I/O dispatcher before touching the disk.
  */
 interface MapCacheRepository {
-    /** Bytes every re-fetchable cache takes on disk now. */
-    suspend fun measureBytes(): Long
+    /** What every re-fetchable cache takes on disk now, and whether any holds something to clear. */
+    suspend fun measure(): MapCacheUsage
 
     /**
      * Empties every re-fetchable cache and returns what they take once it is done, measured again
      * rather than assumed to be zero.
      */
-    suspend fun clear(): Long
+    suspend fun clear(): MapCacheUsage
 }
+
+/**
+ * The map cache's disk use, and whether a clear would remove anything. The two differ: an emptied
+ * database keeps its schema's pages, so [bytes] can stay above zero with nothing left to clear.
+ */
+data class MapCacheUsage(val bytes: Long, val hasClearableEntries: Boolean)
 
 /**
  * [MapCacheRepository] over every [RefetchableCache] bound into the graph: the map's ambient tile
@@ -38,17 +44,25 @@ internal class DefaultMapCacheRepository @Inject constructor(
     private val caches: Set<@JvmSuppressWildcards RefetchableCache>,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : MapCacheRepository {
-    override suspend fun measureBytes(): Long = withContext(ioDispatcher) {
-        caches.sumOf { cache ->
+    override suspend fun measure(): MapCacheUsage = withContext(ioDispatcher) {
+        val bytes = caches.sumOf { cache ->
             try {
                 cache.byteCount()
             } catch (_: IOException) {
                 0L
             }
         }
+        val hasEntries = caches.any { cache ->
+            try {
+                cache.hasEntries()
+            } catch (_: IOException) {
+                false
+            }
+        }
+        MapCacheUsage(bytes = bytes, hasClearableEntries = hasEntries)
     }
 
-    override suspend fun clear(): Long {
+    override suspend fun clear(): MapCacheUsage {
         withContext(ioDispatcher) {
             for (cache in caches) {
                 try {
@@ -58,6 +72,6 @@ internal class DefaultMapCacheRepository @Inject constructor(
                 }
             }
         }
-        return measureBytes()
+        return measure()
     }
 }

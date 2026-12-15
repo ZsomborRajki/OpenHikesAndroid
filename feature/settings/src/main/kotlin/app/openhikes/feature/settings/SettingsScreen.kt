@@ -199,6 +199,8 @@ fun SettingsScreen(
     }
 }
 
+// One item a section, in screen order: long only because Settings has many sections.
+@Suppress("LongMethod")
 @Composable
 private fun SettingsPreferenceList(
     uiState: SettingsUiState,
@@ -250,7 +252,7 @@ private fun SettingsPreferenceList(
             )
         }
         item(key = "offline_photos") {
-            SettingsOfflineAndPhotosSection(
+            SettingsPhotosSection(
                 settings = uiState.settings,
                 onSavePhotosToLibraryChange = onSavePhotosToLibraryChange
             )
@@ -260,6 +262,7 @@ private fun SettingsPreferenceList(
                 offlineMapsBytes = uiState.offlineInstalledBytes,
                 photoBytes = uiState.photoStorageBytes,
                 mapCacheBytes = uiState.mapCacheBytes,
+                canClearMapCache = uiState.canClearMapCache,
                 onOpenOfflineMaps = onOpenOfflineMaps,
                 onClearMapCache = onClearMapCache
             )
@@ -416,11 +419,8 @@ private fun SettingsRecordingSection(
 }
 
 @Composable
-private fun SettingsOfflineAndPhotosSection(
-    settings: UserSettings,
-    onSavePhotosToLibraryChange: (Boolean) -> Unit
-) {
-    SettingsSection(title = stringResource(R.string.settings_section_offline_photos)) {
+private fun SettingsPhotosSection(settings: UserSettings, onSavePhotosToLibraryChange: (Boolean) -> Unit) {
+    SettingsSection(title = stringResource(R.string.settings_section_photos)) {
         SettingsSwitchRow(
             title = stringResource(R.string.settings_save_photos_title),
             summary = stringResource(R.string.settings_save_photos_summary),

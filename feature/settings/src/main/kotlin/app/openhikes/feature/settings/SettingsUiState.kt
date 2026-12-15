@@ -63,6 +63,8 @@ data class SettingsUiState(
     val photoStorageBytes: Long? = null,
     /** What every re-fetchable cache takes; `null` until measured and while a clear is under way. */
     val mapCacheBytes: Long? = null,
+    /** Whether any cache holds something a clear would remove; disk use alone can't tell. */
+    val canClearMapCache: Boolean = false,
     val isLoaded: Boolean = false,
     val saveError: SettingsSaveError? = null,
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,

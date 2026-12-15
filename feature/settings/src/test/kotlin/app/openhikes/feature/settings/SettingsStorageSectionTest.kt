@@ -112,12 +112,30 @@ class SettingsStorageSectionTest {
             .assertIsNotEnabled()
     }
 
-    private fun loadedState(offlineBytes: Long, photoBytes: Long?, cacheBytes: Long?) = SettingsUiState(
+    @Test
+    fun offersNoClearWhenTheCacheOnlyTakesTheSpaceOfItsEmptyDatabase() {
+        showSettings(
+            uiState = loadedState(offlineBytes = 0L, photoBytes = 0L, cacheBytes = 8_192L, canClear = false),
+            onClearMapCache = {}
+        )
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_CLEAR_MAP_CACHE)
+            .performScrollTo()
+            .assertIsNotEnabled()
+    }
+
+    private fun loadedState(
+        offlineBytes: Long,
+        photoBytes: Long?,
+        cacheBytes: Long?,
+        canClear: Boolean = (cacheBytes ?: 0L) > 0L
+    ) = SettingsUiState(
         settings = UserSettings(),
         appVersion = "0.1.0 (1)",
         offlineInstalledBytes = offlineBytes,
         photoStorageBytes = photoBytes,
         mapCacheBytes = cacheBytes,
+        canClearMapCache = canClear,
         isLoaded = true
     )
 
@@ -136,7 +154,6 @@ class SettingsStorageSectionTest {
                     onHikeRemindersChange = {},
                     onLiveUpdatesChange = {},
                     onKeepScreenAwakeChange = {},
-                    onAutoSaveTilesChange = {},
                     onSavePhotosToLibraryChange = {},
                     onOpenUrl = {},
                     onOpenOfflineMaps = onOpenOfflineMaps,

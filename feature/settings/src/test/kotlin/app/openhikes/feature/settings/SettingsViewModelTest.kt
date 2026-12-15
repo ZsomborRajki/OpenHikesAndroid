@@ -23,7 +23,6 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -519,6 +518,36 @@ class SettingsViewModelTest {
             assertThat(backup.restoreUris).containsExactly("content://picked/backup.zip")
             awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.RESTORE) }
 
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun clearIsOfferedOnlyWhileACacheHoldsEntriesNotWhileItsEmptyDatabaseTakesSpace() = runTest {
+        val cache = FakeMapCacheRepository(cachedBytes = 20_480L).apply {
+            bytesWithNoEntries = 8_192L
+            bytesLeftAfterClear = 8_192L
+        }
+        val viewModel = SettingsViewModel(
+            userSettingsRepository = FakeUserSettingsRepository(),
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            hikeRepository = FakeHikeRepository(),
+            libraryBackupRepository = FakeLibraryBackupRepository(),
+            mapCacheRepository = cache,
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
+            healthConnectGateway = FakeHealthConnectGateway()
+        )
+
+        viewModel.uiState.test {
+            val measured = awaitState { it.mapCacheBytes == 20_480L }
+            assertThat(measured.canClearMapCache).isTrue()
+
+            viewModel.onClearMapCache()
+            val cleared = awaitState { it.mapCacheBytes == 8_192L }
+            assertThat(cleared.canClearMapCache).isFalse()
+
+            viewModel.onClearMapCache()
+            assertThat(cache.clearCalls).isEqualTo(1)
             cancelAndIgnoreRemainingEvents()
         }
     }

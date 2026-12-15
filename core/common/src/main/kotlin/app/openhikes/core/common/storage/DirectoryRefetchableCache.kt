@@ -24,6 +24,8 @@ class DirectoryRefetchableCache(private val directory: File) : RefetchableCache 
         }
     }
 
+    override suspend fun hasEntries(): Boolean = cachedFiles().isNotEmpty()
+
     override suspend fun clear() {
         for (path in cachedFiles()) {
             try {

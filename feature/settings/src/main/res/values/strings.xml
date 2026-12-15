@@ -24,7 +24,7 @@
     <string name="settings_health_connect_update_summary">Update Health Connect to save hikes there.</string>
     <string name="settings_health_connect_unavailable_summary">Health Connect isn’t available on this device.</string>
 
-    <string name="settings_section_offline_photos">Offline Maps &amp; Photos</string>
+    <string name="settings_section_photos">Photos</string>
     <string name="settings_offline_maps_title">Offline Maps</string>
     <string name="settings_offline_maps_empty">No downloads</string>
     <string name="settings_photos_storage_title">Photos</string>

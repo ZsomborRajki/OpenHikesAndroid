@@ -8,6 +8,7 @@ import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.network.CommonsPhotoMetaDir
 import app.openhikes.core.network.ElevationSquaresDir
+import app.openhikes.core.network.HikingRouteSquaresDir
 import app.openhikes.core.network.OverpassCuratedTrailsDir
 import app.openhikes.core.network.OverpassPlacesDir
 import app.openhikes.core.network.PlaceSquaresDir
@@ -80,6 +81,10 @@ class MapCacheGraphTest {
     @CommonsPhotoMetaDir
     lateinit var commonsPhotoMetaDir: File
 
+    @Inject
+    @HikingRouteSquaresDir
+    lateinit var hikingRouteSquaresDir: File
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -101,7 +106,8 @@ class MapCacheGraphTest {
             seed(trailCellsDir, "c_12_2190_1430.ohtc", bytes = 6_000),
             seed(curatedTrailsDir, "rel_123.json", bytes = 700),
             seed(overpassPlacesDir, "node_456.json", bytes = 300),
-            seed(commonsPhotoMetaDir, "page_789.json", bytes = 200)
+            seed(commonsPhotoMetaDir, "page_789.json", bytes = 200),
+            seed(hikingRouteSquaresDir, "N46E010.ohrs", bytes = 4_000)
         )
         val owned = listOf(
             seed(offlineCountryStore.directory, "AT-20261117.pmtiles", bytes = 50_000),
@@ -118,9 +124,9 @@ class MapCacheGraphTest {
             seed(File(context.cacheDir, "community_staging"), "thumbnail.jpg", bytes = 1_500)
         )
 
-        assertThat(mapCacheRepository.measureBytes()).isEqualTo(cached.sumOf { it.second.toLong() })
+        assertThat(mapCacheRepository.measure().bytes).isEqualTo(cached.sumOf { it.second.toLong() })
 
-        assertThat(mapCacheRepository.clear()).isEqualTo(0L)
+        assertThat(mapCacheRepository.clear().bytes).isEqualTo(0L)
 
         cached.forEach { (file, _) -> assertThat(file.exists()).isFalse() }
         owned.forEach { (file, bytes) -> assertThat(file.length()).isEqualTo(bytes.toLong()) }

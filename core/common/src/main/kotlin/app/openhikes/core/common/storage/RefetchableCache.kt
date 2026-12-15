@@ -14,6 +14,13 @@ interface RefetchableCache {
     /** Bytes the cache takes on disk now. */
     suspend fun byteCount(): Long
 
+    /**
+     * Whether a clear would remove anything. Not the same as a positive [byteCount]: a database
+     * emptied of every entry still takes its schema's pages on disk. Defaults to a positive count
+     * for a store that is nothing but its entries.
+     */
+    suspend fun hasEntries(): Boolean = byteCount() > 0L
+
     /** Removes everything the cache holds. What remains is fetched again when it is next needed. */
     suspend fun clear()
 }

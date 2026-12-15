@@ -63,6 +63,7 @@ internal fun SettingsStorageSection(
     offlineMapsBytes: Long,
     photoBytes: Long?,
     mapCacheBytes: Long?,
+    canClearMapCache: Boolean,
     onOpenOfflineMaps: () -> Unit,
     onClearMapCache: () -> Unit
 ) {
@@ -93,7 +94,7 @@ internal fun SettingsStorageSection(
             testTag = OpenHikesTestTags.SETTINGS_MAP_CACHE_ROW
         )
         SectionDivider()
-        ClearMapCacheRow(enabled = (mapCacheBytes ?: 0L) > 0L, onClick = onClearMapCache)
+        ClearMapCacheRow(enabled = mapCacheBytes != null && canClearMapCache, onClick = onClearMapCache)
     }
 }
 

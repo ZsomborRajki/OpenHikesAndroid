@@ -60,6 +60,7 @@ private fun StorageSectionPreviewSurface(
                     offlineMapsBytes = offlineMapsBytes,
                     photoBytes = photoBytes,
                     mapCacheBytes = mapCacheBytes,
+                    canClearMapCache = (mapCacheBytes ?: 0L) > 0L,
                     onOpenOfflineMaps = {},
                     onClearMapCache = {}
                 )

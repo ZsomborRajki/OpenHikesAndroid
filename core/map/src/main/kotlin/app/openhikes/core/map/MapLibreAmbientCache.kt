@@ -1,6 +1,8 @@
 package app.openhikes.core.map
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import app.openhikes.core.common.storage.RefetchableCache
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -36,13 +38,22 @@ internal fun mapLibreCacheFile(context: Context): File = File(context.cacheDir, 
  * database holds.
  */
 @Singleton
-internal class MapLibreAmbientCache(private val databaseFile: File, private val clearAmbientCache: suspend () -> Unit) :
-    RefetchableCache {
+internal class MapLibreAmbientCache(
+    private val databaseFile: File,
+    private val readHasEntries: (File) -> Boolean = ::mapLibreCacheHasEntries,
+    private val clearAmbientCache: suspend () -> Unit
+) : RefetchableCache {
     @Inject
     constructor(@ApplicationContext context: Context) : this(
         databaseFile = mapLibreCacheFile(context),
         clearAmbientCache = { DefaultMapRuntime.instance.offlineStorage.clearAmbientCache() }
     )
+
+    /**
+     * Whether the database still holds a tile or resource. A cleared and packed database keeps its
+     * schema's pages, so its size alone would keep Clear offered with nothing left to remove.
+     */
+    override suspend fun hasEntries(): Boolean = databaseFile.isFile && readHasEntries(databaseFile)
 
     override suspend fun byteCount(): Long = DATABASE_SIDECAR_SUFFIXES.sumOf { suffix ->
         File(databaseFile.path + suffix).takeIf(File::isFile)?.length() ?: 0L
@@ -63,3 +74,20 @@ internal class MapLibreAmbientCache(private val databaseFile: File, private val 
         if (refusal != null) throw IOException("MapLibre could not clear its ambient cache", refusal)
     }
 }
+
+/**
+ * Reads, without writing, whether MapLibre's cache database holds any tile or resource. SQLite
+ * allows a second connection beside MapLibre's own, so this never disturbs the map. When the
+ * database cannot be read (MapLibre mid-migration, a corrupt file) it answers `true`: offering a
+ * Clear that turns out to do nothing is better than hiding one that would free space.
+ */
+internal fun mapLibreCacheHasEntries(databaseFile: File): Boolean = try {
+    SQLiteDatabase.openDatabase(databaseFile.path, null, SQLiteDatabase.OPEN_READONLY).use { database ->
+        database.rawQuery(HAS_ENTRIES_QUERY, null).use { cursor -> cursor.moveToFirst() && cursor.getInt(0) != 0 }
+    }
+} catch (_: SQLiteException) {
+    true
+}
+
+private const val HAS_ENTRIES_QUERY =
+    "SELECT EXISTS(SELECT 1 FROM tiles) OR EXISTS(SELECT 1 FROM resources)"

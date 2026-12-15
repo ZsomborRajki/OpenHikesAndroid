@@ -38,6 +38,25 @@ class MapLibreAmbientCacheTest {
     }
 
     @Test
+    fun hasEntriesComesFromTheDatabaseNotItsSize() = runTest {
+        val database = tempFolder.newFile("maplibre-cache.db").apply { writeBytes(ByteArray(8_192)) }
+        var holdsEntries = false
+        val cache =
+            MapLibreAmbientCache(databaseFile = database, readHasEntries = { holdsEntries }, clearAmbientCache = {})
+
+        assertThat(cache.hasEntries()).isFalse()
+        holdsEntries = true
+        assertThat(cache.hasEntries()).isTrue()
+        assertThat(
+            MapLibreAmbientCache(
+                databaseFile = File(tempFolder.root, "absent.db"),
+                readHasEntries = { true },
+                clearAmbientCache = {}
+            ).hasEntries()
+        ).isFalse()
+    }
+
+    @Test
     fun clearsThroughMapLibreAndNeverDeletesTheOpenDatabase() = runTest {
         val database = tempFolder.newFile("maplibre-cache.db").apply { writeBytes(ByteArray(4_096)) }
         var clears = 0
