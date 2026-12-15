@@ -233,9 +233,10 @@ class RouteEditJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ROUTE_STEP_UNDO), timeoutMillis = 5_000L)
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).assertIsEnabled()
 
-            // No trail graph here, so the pulled stretch is drawn straight and the sheet says so before saving.
-            composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("unmapped")
+            // No trail graph here, so the pulled stretch is drawn straight and the sheet says so beside
+            // Save, without scrolling the list.
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_UNMAPPED_PULL).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).assertIsDisplayed()
         }
     }
 

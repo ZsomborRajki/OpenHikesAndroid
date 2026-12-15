@@ -71,6 +71,14 @@ fun RouteEditScreen(
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         RouteEditTopBar(canSave = uiState.canSave, onBack = onBack, onSave = onSave)
+        // Pinned under Save rather than listed below the steps: a pull on the map can add a
+        // straight connector while the list is scrolled anywhere, and it must be seen before saving.
+        if (uiState.hasUnmappedConnectors && !uiState.isSelectingStretch) {
+            UnmappedConnectorsCard(
+                uiState = uiState,
+                modifier = Modifier.padding(horizontal = ScreenHorizontalPadding, vertical = 4.dp)
+            )
+        }
         RouteEditBodyList(
             uiState = uiState,
             rangeStateFlow = rangeStateFlow,
@@ -164,9 +172,6 @@ private fun androidx.compose.foundation.lazy.LazyListScope.addRouteEditLoadedIte
         }
     }
     item(key = "steps") { RouteStepsCard(uiState = uiState, onAction = onAction) }
-    if (uiState.hasUnmappedConnectors && !uiState.isSelectingStretch) {
-        item(key = "unmapped") { UnmappedConnectorsCard(uiState = uiState) }
-    }
     if (uiState.checks.isNotEmpty() && !uiState.isSelectingStretch) {
         item(key = "checks") {
             RouteChecksCard(

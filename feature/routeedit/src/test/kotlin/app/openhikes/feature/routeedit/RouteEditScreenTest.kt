@@ -192,7 +192,6 @@ class RouteEditScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_EDIT_SCREEN).performScrollToKey("unmapped")
         composeRule.onNodeWithText("Not on Mapped Trails").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_UNMAPPED_CLOSE_LOOP)
             .assertIsDisplayed()

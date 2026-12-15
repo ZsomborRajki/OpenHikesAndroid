@@ -350,7 +350,7 @@ private fun RouteStretchVerbsCard(uiState: RouteEditUiState, onAction: (RouteEdi
  * so a straight connector is never saved as if it followed a trail. Undo takes one back.
  */
 @Composable
-internal fun UnmappedConnectorsCard(uiState: RouteEditUiState) {
+internal fun UnmappedConnectorsCard(uiState: RouteEditUiState, modifier: Modifier = Modifier) {
     val notes = buildList {
         if (uiState.unmappedLoopClosing) {
             add(OpenHikesTestTags.ROUTE_UNMAPPED_CLOSE_LOOP to stringResource(R.string.route_edit_unmapped_close_loop))
@@ -364,7 +364,7 @@ internal fun UnmappedConnectorsCard(uiState: RouteEditUiState) {
         }
     }
     if (notes.isEmpty()) return
-    RouteEditSectionCard(title = stringResource(R.string.route_edit_unmapped_section)) {
+    RouteEditSectionCard(title = stringResource(R.string.route_edit_unmapped_section), modifier = modifier) {
         notes.forEachIndexed { index, (testTag, text) ->
             if (index > 0) RouteEditCardDivider()
             Row(
@@ -469,8 +469,12 @@ internal fun RouteEditRefusalDialog(refusal: RouteEditRefusal, onDismiss: () -> 
 }
 
 @Composable
-private fun RouteEditSectionCard(title: String?, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+private fun RouteEditSectionCard(
+    title: String?,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
         if (title != null) {
             Text(
                 text = title,
