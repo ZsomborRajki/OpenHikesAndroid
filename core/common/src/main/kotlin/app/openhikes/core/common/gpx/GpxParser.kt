@@ -88,51 +88,59 @@ object GpxParser {
         return when {
             usableSegments.isEmpty() -> GpxParseResult.Failure(GpxImportFailure.NO_USABLE_POINTS)
             grouped.size > limits.maxTrackCount -> GpxParseResult.Failure(GpxImportFailure.TOO_LARGE)
-            else -> {
-                val parsedPlaces = if (hasGeometryOfItsOwn) {
-                    document.waypoints.mapNotNull(GpxTrackAssembler::parsePlace)
-                } else {
-                    emptyList()
-                }
-                val parsedPhotos = if (hasGeometryOfItsOwn) {
-                    document.waypoints.mapNotNull(GpxTrackAssembler::parsePhoto)
-                } else {
-                    emptyList()
-                }
-                val hasExcessWaypoints = parsedPlaces.size > limits.maxPlaces || parsedPhotos.size > limits.maxPhotos
-                val tracks = if (limits.rejectExcessWaypoints && hasExcessWaypoints) {
-                    null
-                } else if (grouped.size == 1) {
-                    val (containerIndex, segments) = grouped.first()
-                    listOf(
-                        GpxTrackAssembler.buildSingleTrack(
-                            document = document,
-                            words = wordsMap[containerIndex] ?: ContainerWords(),
-                            segments = segments,
-                            places = parsedPlaces.take(limits.maxPlaces),
-                            photos = parsedPhotos.take(limits.maxPhotos)
-                        )
-                    )
-                } else {
-                    GpxTrackAssembler.buildSplitTracks(
-                        document = document,
-                        wordsMap = wordsMap,
-                        containers = grouped,
-                        places = parsedPlaces,
-                        photos = parsedPhotos,
-                        maxPlaces = limits.maxPlaces,
-                        maxPhotos = limits.maxPhotos
-                    )
-                }
-                if (tracks ==
-                    null
-                ) {
-                    GpxParseResult.Failure(GpxImportFailure.TOO_LARGE)
-                } else {
-                    GpxParseResult.Success(tracks)
-                }
-            }
+            else -> buildTracks(document, wordsMap, grouped, hasGeometryOfItsOwn, limits)
         }
+    }
+
+    private fun buildTracks(
+        document: ParsedGpxDocument,
+        wordsMap: Map<Int, ContainerWords>,
+        grouped: List<Pair<Int, List<List<ValidatedGpxPoint>>>>,
+        hasGeometryOfItsOwn: Boolean,
+        limits: GpxImportLimits
+    ): GpxParseResult<List<GpxTrack>> {
+        val parsedPlaces = if (hasGeometryOfItsOwn) {
+            document.waypoints.mapNotNull(
+                GpxTrackAssembler::parsePlace
+            )
+        } else {
+            emptyList()
+        }
+        val parsedPhotos = if (hasGeometryOfItsOwn) {
+            document.waypoints.mapNotNull(
+                GpxTrackAssembler::parsePhoto
+            )
+        } else {
+            emptyList()
+        }
+        if (limits.rejectExcessWaypoints &&
+            (parsedPlaces.size > limits.maxPlaces || parsedPhotos.size > limits.maxPhotos)
+        ) {
+            return GpxParseResult.Failure(GpxImportFailure.TOO_LARGE)
+        }
+        val tracks = if (grouped.size == 1) {
+            val (containerIndex, segments) = grouped.first()
+            listOf(
+                GpxTrackAssembler.buildSingleTrack(
+                    document = document,
+                    words = wordsMap[containerIndex] ?: ContainerWords(),
+                    segments = segments,
+                    places = parsedPlaces.take(limits.maxPlaces),
+                    photos = parsedPhotos.take(limits.maxPhotos)
+                )
+            )
+        } else {
+            GpxTrackAssembler.buildSplitTracks(
+                document = document,
+                wordsMap = wordsMap,
+                containers = grouped,
+                places = parsedPlaces,
+                photos = parsedPhotos,
+                maxPlaces = limits.maxPlaces,
+                maxPhotos = limits.maxPhotos
+            )
+        }
+        return GpxParseResult.Success(tracks)
     }
 
     private fun createSafeSaxFactory(): SAXParserFactory {
