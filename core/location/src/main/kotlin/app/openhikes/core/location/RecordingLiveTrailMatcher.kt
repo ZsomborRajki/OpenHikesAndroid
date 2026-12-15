@@ -15,7 +15,7 @@ import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailMatchResult
 import app.openhikes.core.model.TrailMatcher
-import app.openhikes.core.model.sharesBoundaryFix
+import app.openhikes.core.model.appendJoiningRoute
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -128,7 +128,7 @@ internal class RecordingLiveTrailMatcher(
         provisionalCoordinates.isEmpty() -> committedCoordinates.toList()
         else -> ArrayList<RouteCoordinate>(committedCoordinates.size + provisionalCoordinates.size).apply {
             addAll(committedCoordinates)
-            appendJoiningRouteCoordinates(this, provisionalCoordinates)
+            appendJoiningRoute(provisionalCoordinates)
         }
     }
 
@@ -283,7 +283,7 @@ internal class RecordingLiveTrailMatcher(
             provisionalPoints = match.points
         }
 
-        appendJoiningRouteCoordinates(committedCoordinates, stablePoints.map { it.toRouteCoordinate() })
+        committedCoordinates.appendJoiningRoute(stablePoints.map { it.toRouteCoordinate() })
         provisionalCoordinates = (provisionalPoints + newerPoints).map { it.toRouteCoordinate() }
         liveMatchWindow.clear()
         liveMatchWindow.addAll(retainedPoints)
@@ -470,14 +470,3 @@ private fun windowMatchesPrefix(window: List<RecordingPoint>, points: List<Recor
                 current.latitude == expected.latitude &&
                 current.longitude == expected.longitude
         }
-
-private fun appendJoiningRouteCoordinates(target: MutableList<RouteCoordinate>, segment: List<RouteCoordinate>) {
-    if (segment.isEmpty()) return
-    val previous = target.lastOrNull()
-    val joins = previous != null && sharesBoundaryFix(previous, segment.first())
-    if (joins) {
-        for (i in 1 until segment.size) target.add(segment[i])
-    } else {
-        target.addAll(segment)
-    }
-}

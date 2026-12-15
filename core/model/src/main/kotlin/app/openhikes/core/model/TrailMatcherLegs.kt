@@ -238,11 +238,7 @@ internal object TrailMatcherLegs {
             if (alternatives.isNotEmpty()) {
                 ambiguities.add(TrailMatchAmbiguity(prevIndex, segment, alternatives))
             }
-            if (output.isEmpty()) {
-                output.addAll(segment)
-            } else {
-                for (i in 1 until segment.size) output.add(segment[i])
-            }
+            output.appendJoiningRoute(segment)
         }
         return OutputSegmentsResult(output, matchLegs, ambiguities)
     }
