@@ -17,6 +17,7 @@ import app.openhikes.core.data.AssetBundledGpxFixtureSource
 import app.openhikes.core.data.AssetBundledTrailGraphFixtureSource
 import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
+import app.openhikes.core.data.CommonsPhotosConsent
 import app.openhikes.core.data.DataStoreMapViewpointRepository
 import app.openhikes.core.data.DefaultFirstRunTipsRepository
 import app.openhikes.core.data.DefaultHikeCommonsPhotoSearch
@@ -60,6 +61,7 @@ import app.openhikes.core.data.PhotoLibraryMirror
 import app.openhikes.core.data.PhotoLibrarySource
 import app.openhikes.core.data.ReliefSquaresSource
 import app.openhikes.core.data.StopPlaceSearchSource
+import app.openhikes.core.data.StoredCommonsPhotosConsent
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphRouteStretchRouter
 import app.openhikes.core.data.UserSettingsRepository
@@ -100,6 +102,9 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindUserSettingsRepository(impl: OfflineFirstUserSettingsRepository): UserSettingsRepository
+
+    @Binds
+    internal abstract fun bindCommonsPhotosConsent(impl: StoredCommonsPhotosConsent): CommonsPhotosConsent
 
     @Binds
     @Singleton

@@ -44,6 +44,9 @@ class HikeCommonsPhotoSearchTest {
     private val line = CommunityTestFixtures.almbachklammTrail().route
     private val source = FakeCommonsPhotoSource()
 
+    /** The stored switch, as each write asks it; a test can turn it off between asks. */
+    private var consentAnswers: () -> Boolean = { true }
+
     @Before
     fun setUp() {
         database = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
@@ -132,6 +135,34 @@ class HikeCommonsPhotoSearchTest {
     }
 
     @Test
+    fun aSwitchTurnedOffAsAPhotoCommitsKeepsNothingAndLeavesTheHikeUnanswered() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        var asks = 0
+        // On when the photo is read; off by the time its row would commit.
+        consentAnswers = { asks++ % 2 == 0 }
+
+        search.search(hikeId, line, keeps = { true })
+
+        val hike = loadHike()
+        assertThat(hike.photos).isEmpty()
+        assertThat(photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
+        assertThat(HikeCommonsPhotos.isOwed(hike)).isTrue()
+    }
+
+    @Test
+    fun aStoredSwitchThatIsOffAnswersNothingEvenForANoneFound() = runTest {
+        val search = createSearch()
+        insertHike(line)
+        source.trailPhotos = emptyList()
+        consentAnswers = { false }
+
+        search.search(hikeId, line, keeps = { true })
+
+        assertThat(HikeCommonsPhotos.isOwed(loadHike())).isTrue()
+    }
+
+    @Test
     fun aPhotoDeletedWhileTheRestLandStaysDeleted() = runTest {
         val search = createSearch()
         insertHike(line)
@@ -200,6 +231,7 @@ class HikeCommonsPhotoSearchTest {
             ),
             stagingManager = CommunityStagingManager(context, clock, dispatcher),
             launchConfigHolder = LaunchConfigHolder(config),
+            consent = { consentAnswers() },
             ioDispatcher = dispatcher,
             defaultDispatcher = dispatcher
         )

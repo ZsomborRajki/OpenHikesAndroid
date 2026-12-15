@@ -37,7 +37,6 @@ private val PhotoSectionHorizontalPadding = 16.dp
 private val PhotoRowVerticalPadding = 12.dp
 private val PhotoRowIconSize = 20.dp
 private val RetryTouchTarget = 48.dp
-private val SearchingSpinnerStroke = 2.dp
 
 /**
  * Always-visible Photos section on [HikeDetailScreen] displaying chronological photo tiles,
@@ -93,18 +92,7 @@ internal fun HikeDetailPhotosSection(
                 onClick = { onPhotoAction(HikePhotoAction.OpenPhotoDiscovery) }
             )
         }
-        // Whose they are, once any photo came with a license: each one's own credit is on its page
-        // in the viewer, and a strip of tiles has no room for them.
-        if (photos.any { it.license != null }) {
-            Text(
-                text = stringResource(R.string.hike_detail_commons_attribution),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .padding(horizontal = 4.dp)
-                    .testTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION)
-            )
-        }
+        if (photos.any { it.license != null }) CommonsAttributionLine()
         Text(
             text = caption,
             style = MaterialTheme.typography.bodySmall,
@@ -119,6 +107,22 @@ internal fun HikeDetailPhotosSection(
             )
         }
     }
+}
+
+/**
+ * Whose they are, once any photo came with a license: each one's own credit is on its page in the
+ * viewer, and a strip of tiles has no room for them.
+ */
+@Composable
+private fun CommonsAttributionLine() {
+    Text(
+        text = stringResource(R.string.hike_detail_commons_attribution),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .padding(horizontal = 4.dp)
+            .testTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION)
+    )
 }
 
 @Composable

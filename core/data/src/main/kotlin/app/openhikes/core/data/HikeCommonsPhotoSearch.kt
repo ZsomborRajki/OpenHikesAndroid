@@ -13,6 +13,7 @@ import app.openhikes.core.model.RouteCoordinate
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /**
@@ -46,6 +47,7 @@ internal class DefaultHikeCommonsPhotoSearch @Inject constructor(
     private val store: HikeCommonsPhotoStore,
     private val stagingManager: CommunityStagingManager,
     private val launchConfigHolder: LaunchConfigHolder,
+    private val consent: CommonsPhotosConsent,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : HikeCommonsPhotoSearch {
@@ -58,8 +60,12 @@ internal class DefaultHikeCommonsPhotoSearch @Inject constructor(
         // The Commons pages dealt with so far: a photo is copied once at most, and one the hiker
         // deletes after it landed is not copied again from the final answer.
         val handled = HashSet<String>()
+        // Asked as each write commits, not only before: the hiker's switch, as stored, is the say.
+        val permits: suspend () -> Boolean = {
+            keeps() && consent.isGranted()
+        }
         val add: suspend (CommonsTrailPhoto) -> Unit = { photo ->
-            if (keeps() && handled.add(photo.id)) store.addPhoto(hikeId, lineRevision, photo)
+            if (keeps() && handled.add(photo.id)) store.addPhoto(hikeId, lineRevision, photo, permits)
         }
         return try {
             val found = source.photosAlongRoute(route, directory.absolutePath) { progress ->
@@ -68,7 +74,7 @@ internal class DefaultHikeCommonsPhotoSearch @Inject constructor(
             // Each one again, for a source that reports nothing as it goes.
             found.forEach { add(it) }
             // Asked about whole and none found: an answer too.
-            if (found.isEmpty() && keeps()) store.markAnswered(hikeId, lineRevision)
+            if (found.isEmpty() && keeps()) store.markAnswered(hikeId, lineRevision, permits)
             true
         } catch (_: CommonsRouteUnansweredException) {
             false
@@ -80,4 +86,22 @@ internal class DefaultHikeCommonsPhotoSearch @Inject constructor(
     private companion object {
         const val STAGING_PREFIX = "hike"
     }
+}
+
+/**
+ * Whether the hiker's *Add Photos from Wikimedia Commons* switch, as stored, lets a photo land now.
+ * Asked as each write commits, so turning the switch off stops what is already on its way.
+ */
+fun interface CommonsPhotosConsent {
+    suspend fun isGranted(): Boolean
+}
+
+/**
+ * [CommonsPhotosConsent] read from the stored settings. An unreadable store reads as off (see
+ * `OpenHikesPreferencesDataSource`), so a failed read never sends or keeps anything.
+ */
+internal class StoredCommonsPhotosConsent @Inject constructor(
+    private val userSettingsRepository: UserSettingsRepository
+) : CommonsPhotosConsent {
+    override suspend fun isGranted(): Boolean = userSettingsRepository.userSettings.first().commonsPhotosEnabled
 }

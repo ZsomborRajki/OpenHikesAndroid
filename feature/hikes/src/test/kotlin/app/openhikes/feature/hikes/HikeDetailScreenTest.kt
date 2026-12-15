@@ -499,7 +499,7 @@ class HikeDetailScreenTest {
                     onScrubDistance = {},
                     onBack = {},
                     onZoomToRoute = {},
-                    onExportGpx = {},
+                    onShareAction = {},
                     onOpenRouteStyle = {},
                     onStartRename = {},
                     onTitleDraftChange = {},

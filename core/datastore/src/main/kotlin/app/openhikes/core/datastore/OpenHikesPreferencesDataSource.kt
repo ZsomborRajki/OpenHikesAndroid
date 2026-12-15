@@ -22,7 +22,9 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
     val userSettings: Flow<UserSettings> = userPreferences.data
         .catch { exception ->
             if (exception is IOException) {
-                emit(UserPreferences.getDefaultInstance())
+                // Defaults stand in for what could not be read, except a consent that sends the
+                // hiker's line away: an unreadable store never grants what it cannot confirm.
+                emit(UserPreferences.getDefaultInstance().copy { commonsPhotosEnabled = false })
             } else {
                 throw exception
             }

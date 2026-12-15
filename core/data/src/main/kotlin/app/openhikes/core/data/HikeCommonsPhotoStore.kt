@@ -46,36 +46,42 @@ internal class HikeCommonsPhotoStore @Inject constructor(
      * Returns `true` once the photo is on the hike, including when it already was, and `false`
      * when its file could not be read or written, or the hike changed or went.
      */
-    suspend fun addPhoto(hikeId: HikeId, lineRevision: String, photo: CommonsTrailPhoto): Boolean =
-        withContext(ioDispatcher) {
-            val payload = CommonsPhotoCopy.readStaged(photo.localFilePath)
-            currentCoroutineContext().ensureActive()
-            if (payload == null || !writeCatching { holdsLine(hikeId, lineRevision) }) {
-                false
-            } else {
-                // The file and its row land together or not at all, even when the question is
-                // withdrawn halfway through.
-                withContext(NonCancellable) { copy(hikeId, lineRevision, photo, payload) }
-            }
+    suspend fun addPhoto(
+        hikeId: HikeId,
+        lineRevision: String,
+        photo: CommonsTrailPhoto,
+        permits: suspend () -> Boolean
+    ): Boolean = withContext(ioDispatcher) {
+        val payload = CommonsPhotoCopy.readStaged(photo.localFilePath)
+        currentCoroutineContext().ensureActive()
+        if (payload == null || !permits() || !writeCatching { holdsLine(hikeId, lineRevision) }) {
+            false
+        } else {
+            // The file and its row land together or not at all, even when the question is
+            // withdrawn halfway through; [permits] is asked again as the row commits.
+            withContext(NonCancellable) { copy(hikeId, lineRevision, photo, payload, permits) }
         }
+    }
 
     /**
      * Records that Commons answered for [hikeId] with no photos, while it still holds the line at
      * [lineRevision]. Returns whether the answer was kept.
      */
-    suspend fun markAnswered(hikeId: HikeId, lineRevision: String): Boolean = withContext(ioDispatcher) {
-        writeCatching {
-            database.withTransaction {
-                holdsLine(hikeId, lineRevision) && hikeDao.markCommonsPhotosAsked(hikeId.value) > 0
+    suspend fun markAnswered(hikeId: HikeId, lineRevision: String, permits: suspend () -> Boolean): Boolean =
+        withContext(ioDispatcher) {
+            writeCatching {
+                database.withTransaction {
+                    permits() && holdsLine(hikeId, lineRevision) && hikeDao.markCommonsPhotosAsked(hikeId.value) > 0
+                }
             }
         }
-    }
 
     private suspend fun copy(
         hikeId: HikeId,
         lineRevision: String,
         photo: CommonsTrailPhoto,
-        payload: StagedCommonsPhoto
+        payload: StagedCommonsPhoto,
+        permits: suspend () -> Boolean
     ): Boolean {
         val photoId = CommonsPhotoCopy.stablePhotoId(hikeId, photo.id)
         val alreadyHeld = writeCatching { hikePhotoDao.getById(photoId) != null }
@@ -92,7 +98,9 @@ internal class HikeCommonsPhotoStore @Inject constructor(
         )
         val kept = writeCatching {
             database.withTransaction {
-                if (!holdsLine(hikeId, lineRevision)) {
+                // The switch turned off since the question went out: nothing more lands, and the
+                // hike is not written down as answered.
+                if (!permits() || !holdsLine(hikeId, lineRevision)) {
                     false
                 } else {
                     if (hikePhotoDao.getById(photoId) == null) hikePhotoDao.insert(entity)

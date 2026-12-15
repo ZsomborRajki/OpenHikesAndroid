@@ -129,7 +129,8 @@ class OpenHikesPreferencesDataSourceTest {
 
         val settings = dataSource.userSettings.first()
 
-        assertThat(settings).isEqualTo(UserSettings())
+        // Every default stands in, except the consent that would send the hiker's line away.
+        assertThat(settings).isEqualTo(UserSettings(commonsPhotosEnabled = false))
     }
 
     private fun createDataStore(scope: CoroutineScope, file: File): DataStore<UserPreferences> =

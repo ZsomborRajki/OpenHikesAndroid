@@ -739,7 +739,14 @@ class HikeDetailViewModel @AssistedInject constructor(
                     .flowOn(defaultDispatcher),
                 userSettingsRepository.userSettings
                     .catch { exception ->
-                        if (exception is IOException) emit(UserSettings()) else throw exception
+                        // Unreadable settings never send the line to Wikimedia.
+                        if (exception is IOException) {
+                            emit(
+                                UserSettings(commonsPhotosEnabled = false)
+                            )
+                        } else {
+                            throw exception
+                        }
                     }
                     .map { it.commonsPhotosEnabled }
             ) { line, isEnabled ->

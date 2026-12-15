@@ -151,7 +151,8 @@ class SettingsScreenTest {
             OpenHikesTestTags.LIVE_UPDATES_TOGGLE,
             OpenHikesTestTags.KEEP_SCREEN_AWAKE_TOGGLE,
             OpenHikesTestTags.SAVES_HIKES_TO_HEALTH_CONNECT_TOGGLE,
-            OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE
+            OpenHikesTestTags.SAVE_PHOTOS_TO_LIBRARY_TOGGLE,
+            OpenHikesTestTags.COMMONS_PHOTOS_TOGGLE
         ).inOrder()
         composeRule.onNodeWithText("Auto-Save Tiles").assertDoesNotExist()
     }

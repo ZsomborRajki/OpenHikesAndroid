@@ -18,6 +18,7 @@ import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -128,6 +129,7 @@ class HikeDetailShareViewModelTest {
         trailPointSource = FakeTrailPointSource(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+        hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
         mapProviderKeys = MapProviderKeys.Empty,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         defaultDispatcher = mainDispatcherRule.testDispatcher
