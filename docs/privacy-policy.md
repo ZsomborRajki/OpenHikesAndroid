@@ -9,7 +9,7 @@ OpenHikes for Android is designed to keep your hiking data private and on your d
 - OpenHikes does not require an account or sign-in.
 - OpenHikes does not include advertising SDKs, behavioral analytics, or crash telemetry servers controlled by the developer.
 - Saved hikes, recordings, places, photos, cached forecasts, and preferences (such as units, overlay toggles, and map settings) stay stored locally in app-private storage.
-- Automatic Android cloud backup (`android:allowBackup="false"`) and automatic device-to-device data extraction (`data_extraction_rules.xml`) are disabled for app data.
+- Automatic Android cloud backup (`android:allowBackup="false"`) and automatic device-to-device data extraction (`data_extraction_rules.xml`) are disabled for app data, so Android never copies your library to Google’s backup or to a new phone by itself. The only way your whole library leaves the phone is a backup file you make yourself (section 11).
 - Location permission is requested only when you tap **My Location** or start recording or following a hike, never at launch.
 
 ## 2. Online Map Tiles, Styles & Pre-Built Map Data
@@ -87,9 +87,16 @@ When you use Community browsing or inspect OpenStreetMap places that link to Wik
   - Once copied to `Pictures/OpenHikes`, that file lives in Android’s shared media library rather than app-private storage: it is visible to your gallery and other apps with photo access, may be backed up by your device’s cloud photo backup (such as Google Photos) according to your device settings, and is not removed if you later delete the photo inside OpenHikes.
 - **Reading from your device photo library:** Adding photos via Android’s system Photo Picker gives OpenHikes access only to the specific images you select. Opening **Photos of This Hike** requests photo-library permission (and optional media-location access to read EXIF GPS) to scan `MediaStore` locally for photos taken during that hike’s time window and match them on-device; nothing is uploaded and nothing is attached until you tap **Add**.
 
-## 8. External Links & Sharing
+## 8. External Links, Sharing & Exporting a Hike
 
 Links in Settings, map attributions, weather alerts, and trail or place details (such as OpenStreetMap, Wikipedia, Wikimedia Commons, Open-Meteo, Copernicus DEM, or route websites) open in your device’s browser only when you tap them. Sharing a hike, route, place, or photo uses Android’s share sheet and sends only the item you choose to the app you select.
+
+A single hike can be exported in two forms, each either through **Share** or with **Save to Files**, which writes it to a place you pick in Android’s file picker:
+
+- **GPX file:** the hike’s title, description, author, keywords, and date; its current route with each point’s elevation and time, keeping the breaks where a recording was paused; its places with their names and notes; and the location, time, and credit of each photo that has a location. It holds no photos, no earlier versions of an edited route, and no record of the times you followed the hike.
+- **Archive with photos (`.zip`):** the same GPX file, the original files of the hike’s photos that are on this phone, and a `Credits.txt` listing the authors and licenses of openly licensed photos. Photo originals are copied as OpenHikes stores them, so a photo you picked from your gallery keeps whatever location and time its file carries. A photo whose original isn’t on the phone is left out. An archive too large to be opened again as a complete hike is not written.
+
+For **Share**, OpenHikes writes the file to a folder in its app cache that only the app you choose is given read access to, and deletes it about an hour later, when you next share a hike or open the app; Android may clear it sooner. Once another app or the place you saved to has a copy, that copy is under its control, not OpenHikes’s.
 
 ## 9. Health Connect (Optional)
 
@@ -115,6 +122,38 @@ Health Connect stores this data on your device under its own privacy controls. O
 - **When:** Only while the hike’s screen is open, once per hike. If Commons can’t be reached, the hike is asked about again the next time you open it; once Commons has answered (with photos or with none), that hike is never asked about again, and photos you delete are not added back. Requests are blocked when offline or when Android Data Saver restricts metered connections, and stop when you leave the hike or turn the setting off.
 - **Storage:** Copies stay in OpenHikes’s app-private photo store and are never written to your device photo library. They are left out of walk share images, and a hike’s photo archive lists their credits. Commons file details are cached in app-private no-backup storage for up to 30 days.
 
-## 11. Contact
+## 11. Backing Up Your Library
+
+**Back Up Library** (Settings) writes your whole library to one `.zip` file, named like `OpenHikes Library 2026-12-14.zip`, in a place you pick in Android’s file picker: a folder on the phone, a USB drive, or a cloud storage app you have installed. **Restore Library** reads such a file back. No account or server is involved, and nothing is sent to the developer.
+
+- **What a backup holds:** every finished hike, each with its title, description, and route style; its current route, the route as it was before you edited it, and the raw recorded track, with each point’s location, elevation, time, and pause breaks; its places with their notes; the times you followed it; its photos’ details (time, location, credits, and which place they belong to), Wikimedia Commons photos it is still waiting to fetch, and the original photo files. Photo originals are copied as OpenHikes stores them, including any location and time a picked photo’s file carries. Its surface and difficulty figures and how you edited its route are kept too.
+- **What it never holds:** a hike still being recorded or drawn, crash-recovery recording files, offline maps, cached map, place, or photo data, your settings, the progress of a hike you are following, or links to photos in your device photo library.
+- **Photos left out:** an original larger than 64 MiB, or one that is missing or can’t be read on the phone, is left out of the file, while the photo’s details are still saved. When that happens, Settings says how many photos were left out and why, so you can keep separate copies before you replace your phone.
+- **Who controls the file:** the backup is not encrypted, and it is yours. It goes only where you save it, and whoever can open that place (your cloud storage provider, for example) can read it. OpenHikes does not keep access to it after writing it, and never deletes a finished backup. Uninstalling OpenHikes deletes the library inside the app but leaves your backup files, and any GPX or archive files you saved, where you put them. If a backup can’t be written to the end, OpenHikes deletes the partial file.
+- **Restoring:** OpenHikes copies the backup into its app cache, checks it against fixed limits on size and contents and against free space before adding anything, and deletes that copy when the restore ends. Hikes are added by their identifier, so a hike already in your library stays exactly as it is and restoring the same backup twice adds nothing.
+
+Automatic cloud backup and device-to-device transfer stay off whatever you do here (section 1): a library backup only exists when you make one.
+
+## 12. Wear OS Watch
+
+If OpenHikes is installed on a Wear OS watch paired with your phone, the watch can show and control a recording running on the phone. The phone and watch talk through the Wearable Data Layer of Google Play services, using messages sent only to a watch or phone that is directly connected and nearby. OpenHikes does not use the Data Layer’s synced data items, which can travel through Google’s servers, and does not answer a message from a device that isn’t nearby. Without Google Play services or a paired watch running OpenHikes, nothing is sent.
+
+- **What the phone sends:** whether a recording is running, paused, or auto-paused; the time and distance recorded so far and your distance unit; the name of the OpenStreetMap trail you are on, when OpenHikes recognizes one; the phone’s clock time of the reading; and a random token naming the recording, created when it starts. No GPS position, track, hike title, place, photo, or weather is sent.
+- **When:** at once when a recording starts, pauses, resumes, or stops; when the figures change, at most every 20 seconds, while the OpenHikes app or tile is on the watch screen; and otherwise every 5 minutes while a recording runs. The watch asks for the current reading when its app or tile comes on screen.
+- **What the watch sends:** that request, and a press of **Pause**, **Resume**, or **Stop** with a random command identifier and the recording’s token. The phone answers each press with whether it acted and the current reading. When stopping needs a choice from you, such as whether to keep a short hike, the watch does not decide: it asks you to finish on the phone.
+- **What stays on the phone:** the recording itself, its track, and everything in your library. The watch cannot start a recording, has no location access, records nothing, and keeps the latest reading only in memory. Its ongoing notification shows only whether you are recording, the time, and the distance, and its tile shows the time, distance, and trail name.
+- **When the connection drops:** the recording carries on, unchanged, on the phone. Readings for a watch out of reach are dropped, not queued. The watch forgets its reading as soon as the phone goes out of reach, or when it hasn’t heard from the phone for about 11 minutes, and a press not answered within 10 seconds is dropped and never sent again.
+
+Separately from this link, your watch’s own settings decide whether OpenHikes’s phone notifications, such as hike reminders, also appear on the watch.
+
+## 13. Hike Titles Outside the App
+
+Hike titles appear in a few places outside OpenHikes’s own screens. All of them stay on your device; none is sent to the developer or to Google by OpenHikes.
+
+- **Launcher shortcuts:** OpenHikes publishes shortcuts to the two saved hikes you opened most recently, labeled with their titles, wherever your launcher shows app shortcuts (such as when you touch and hold the app icon). You can pin one to your home screen. They are published only through Android’s on-device shortcut service, without Google’s shortcut integration library. A hike being recorded never gets one. When you rename a hike, its shortcut and any pinned copy take the new title. When you delete a hike, its shortcut is removed; a pinned copy can’t be removed by an app, so OpenHikes disables it with the message “This hike was deleted”, and it stays on your home screen, with its last title, until you remove it.
+- **Trail widget:** the home-screen widget shows the title, a simplified line, and figures of the hike you last opened, or of the hike you chose for that widget, and your progress along it while you follow it. During a recording it shows the recording’s figures and line without a title. To draw it, OpenHikes keeps this data in app-private no-backup storage, together with the latest temperature reading, which is not shown after 3 hours. The widget follows a rename. When you delete a hike, its widget data is deleted, and a widget set to that hike shows “Trail unavailable”. The recording’s widget data is deleted when the recording ends.
+- **Notifications and Live Updates:** while you record, the ongoing notification (shown as a Live Update on Android 16 and later, when allowed) shows the recording’s working title, such as “Morning Hike”, with the date, and its figures. While you follow a saved hike, it shows that hike’s title and your progress. Hike reminders such as **Still on the trail?**, **Off the trail**, and **Finishing after dark** name the trail you are following. OpenHikes marks these notifications as safe to show in full on the lock screen; your device’s lock-screen settings decide whether they do. The recording notification goes away when the recording ends, and the following notification when you stop following, including when you delete the hike you are following. Reminders are withdrawn when they no longer apply (following reminders when you stop following, including by deleting the hike) and otherwise stay until you open or dismiss them. Severe weather alerts name the nearby town or, when none is known, the trail or place the forecast is for, and stay until you open or dismiss them.
+
+## 14. Contact
 
 Questions or privacy reports can be submitted via the [OpenHikesAndroid GitHub repository](https://github.com/ZsomborRajki/OpenHikesAndroid/issues).
