@@ -6,6 +6,10 @@ import app.openhikes.core.model.TileAddress
  * Combines Protomaps basemap `water` geometries with optional OpenHikes extras (`intermittent`,
  * `culverts`) into clean MapLibre-ready layers (`water_areas`, `water_intermittent_areas`,
  * `water_lines`) without erasing unaffected waterways or losing base water when extras are missing.
+ *
+ * Telling seasonal and culverted stretches apart costs the product of the two tiles' vertices, so it
+ * runs under a [VectorTileWorkBudget] of [DEFAULT_WORK_BUDGET] steps. A tile that runs out of steps,
+ * or whose extras cannot be used for any other reason, gets the basemap's water as it is.
  */
 object OpenHikesWaterTileComposer {
     const val LAYER_WATER = "water"
@@ -26,47 +30,49 @@ object OpenHikesWaterTileComposer {
     private const val STYLE_TILE_PX = 256.0
     private const val EDGE_TOLERANCE_STYLE_PX = 1.0
     private const val HALF = 0.5
-    private const val LAYER_CAP = 3
 
+    /**
+     * Steps one tile may take: about a tenth of a second on a desktop JVM, measured with a
+     * 2,000-vertex lake under a 2,000-vertex seasonal shore, far more than real tiles need.
+     */
+    const val DEFAULT_WORK_BUDGET = 16_000_000L
+
+    @Suppress("LongParameterList")
     fun compose(
         tileZoom: Int,
         basemapBytes: ByteArray,
         extrasBytes: ByteArray?,
         extrasTile: TileAddress? = null,
-        targetTile: TileAddress? = null
+        targetTile: TileAddress? = null,
+        workBudget: Long = DEFAULT_WORK_BUDGET
     ): ByteArray {
         val waterLayer = decodeWaterLayer(basemapBytes)
         if (waterLayer == null || waterLayer.features.isEmpty()) return ByteArray(0)
 
         val extras = decodeExtrasLayers(extrasBytes)
-        val context = TileProjectionContext(
-            tileZoom = tileZoom,
-            targetExtent = waterLayer.extent,
-            extrasTile = extrasTile,
-            targetTile = targetTile
-        )
         val intermittentLayer = extras?.layers?.get(LAYER_INTERMITTENT)
         val culvertsLayer = extras?.layers?.get(LAYER_CULVERTS)
-
-        val waterAreas = composeAreaFeatures(waterLayer, intermittentLayer, context)
-        val intermittentAreas = buildIntermittentAreaFeatures(intermittentLayer, context)
-        val waterLines = composeLineFeatures(waterLayer, intermittentLayer, culvertsLayer, context)
-
-        val layers = LinkedHashMap<String, MvtLayer>(LAYER_CAP)
-        if (waterAreas.isNotEmpty()) {
-            layers[OUTPUT_WATER_AREAS] = MvtLayer(OUTPUT_WATER_AREAS, waterLayer.extent, waterAreas)
-        }
-        if (intermittentAreas.isNotEmpty()) {
-            layers[OUTPUT_INTERMITTENT_AREAS] = MvtLayer(
-                OUTPUT_INTERMITTENT_AREAS,
-                waterLayer.extent,
-                intermittentAreas
+        val composed = if (intermittentLayer == null && culvertsLayer == null) {
+            null
+        } else {
+            val context = TileProjectionContext(
+                tileZoom = tileZoom,
+                targetExtent = waterLayer.extent,
+                extrasTile = extrasTile,
+                targetTile = targetTile,
+                budget = VectorTileWorkBudget(workBudget)
             )
+            // Out of steps, or extras geometry the matcher cannot use: the basemap's water as it is.
+            runCatching {
+                ComposedWater(
+                    areas = composeAreaFeatures(waterLayer, intermittentLayer, context),
+                    intermittentAreas = buildIntermittentAreaFeatures(intermittentLayer, context),
+                    lines = composeLineFeatures(waterLayer, intermittentLayer, culvertsLayer, context)
+                )
+            }.getOrNull()
         }
-        if (waterLines.isNotEmpty()) {
-            layers[OUTPUT_WATER_LINES] = MvtLayer(OUTPUT_WATER_LINES, waterLayer.extent, waterLines)
-        }
-        return MapboxVectorTile.encode(MapboxVectorTile(layers))
+        val water = composed ?: ComposedWater.base(waterLayer)
+        return water.encode(waterLayer.extent)
     }
 
     private fun decodeWaterLayer(basemapBytes: ByteArray): MvtLayer? {
@@ -105,7 +111,8 @@ object OpenHikesWaterTileComposer {
                 val remaining = PolygonDifference.subtract(
                     subjects = MvtGeometryCodec.decodePolygons(feature.geometry),
                     clips = dryPolygons,
-                    edgeTolerance = EDGE_TOLERANCE_STYLE_PX * context.scale
+                    edgeTolerance = EDGE_TOLERANCE_STYLE_PX * context.scale,
+                    budget = context.budget
                 )
                 val encoded = if (remaining.isEmpty()) IntArray(0) else MvtGeometryCodec.encodePolygons(remaining)
                 if (encoded.isNotEmpty()) {
@@ -200,17 +207,7 @@ object OpenHikesWaterTileComposer {
     ) {
         val encoded = MvtGeometryCodec.encodeLines(parts)
         if (encoded.isEmpty()) return
-        out.add(
-            MvtFeature(
-                type = MvtGeometryType.LINE_STRING,
-                properties = mapOf(
-                    PROP_KIND to MvtValue.Text(kind),
-                    PROP_INTERMITTENT to MvtValue.Bool(intermittent),
-                    PROP_CULVERT to MvtValue.Bool(culvert)
-                ),
-                geometry = encoded
-            )
-        )
+        out.add(ComposedWater.lineFeature(kind, encoded, intermittent = intermittent, culvert = culvert))
     }
 
     private fun buildMatcher(
@@ -235,7 +232,12 @@ object OpenHikesWaterTileComposer {
         return if (stretchLines.isEmpty()) {
             null
         } else {
-            WaterwayStretches(lines = stretchLines, extent = context.targetExtent, pieceLength = pieceLength)
+            WaterwayStretches(
+                lines = stretchLines,
+                extent = context.targetExtent,
+                pieceLength = pieceLength,
+                budget = context.budget
+            )
         }
     }
 
@@ -252,7 +254,7 @@ object OpenHikesWaterTileComposer {
         return out
     }
 
-    private fun resolveWaterwayKind(feature: MvtFeature): String? {
+    internal fun resolveWaterwayKind(feature: MvtFeature): String? {
         val kind = feature.string(PROP_KIND)
         val detail = feature.string(PROP_KIND_DETAIL)
         return when {
@@ -266,7 +268,8 @@ object OpenHikesWaterTileComposer {
         val tileZoom: Int,
         val targetExtent: Int,
         private val extrasTile: TileAddress?,
-        private val targetTile: TileAddress?
+        private val targetTile: TileAddress?,
+        val budget: VectorTileWorkBudget
     ) {
         val scale: Double = targetExtent.toDouble() / STYLE_TILE_PX
 
@@ -279,6 +282,58 @@ object OpenHikesWaterTileComposer {
             }
             else -> points
         }
+    }
+}
+
+/** One tile's composed water, before it is encoded. */
+private class ComposedWater(
+    val areas: List<MvtFeature>,
+    val intermittentAreas: List<MvtFeature>,
+    val lines: List<MvtFeature>
+) {
+    fun encode(extent: Int): ByteArray {
+        val layers = LinkedHashMap<String, MvtLayer>()
+        if (areas.isNotEmpty()) {
+            layers[OpenHikesWaterTileComposer.OUTPUT_WATER_AREAS] =
+                MvtLayer(OpenHikesWaterTileComposer.OUTPUT_WATER_AREAS, extent, areas)
+        }
+        if (intermittentAreas.isNotEmpty()) {
+            layers[OpenHikesWaterTileComposer.OUTPUT_INTERMITTENT_AREAS] =
+                MvtLayer(OpenHikesWaterTileComposer.OUTPUT_INTERMITTENT_AREAS, extent, intermittentAreas)
+        }
+        if (lines.isNotEmpty()) {
+            layers[OpenHikesWaterTileComposer.OUTPUT_WATER_LINES] =
+                MvtLayer(OpenHikesWaterTileComposer.OUTPUT_WATER_LINES, extent, lines)
+        }
+        return MapboxVectorTile.encode(MapboxVectorTile(layers))
+    }
+
+    companion object {
+        /** The basemap's lakes and waterways untouched, in time linear in the tile. */
+        fun base(waterLayer: MvtLayer): ComposedWater {
+            val areas = ArrayList<MvtFeature>()
+            val lines = ArrayList<MvtFeature>()
+            for (feature in waterLayer.features) {
+                val kind = OpenHikesWaterTileComposer.resolveWaterwayKind(feature)
+                when {
+                    feature.type == MvtGeometryType.POLYGON -> areas.add(feature)
+                    feature.type == MvtGeometryType.LINE_STRING && kind != null ->
+                        lines.add(lineFeature(kind, feature.geometry, intermittent = false, culvert = false))
+                }
+            }
+            return ComposedWater(areas = areas, intermittentAreas = emptyList(), lines = lines)
+        }
+
+        fun lineFeature(kind: String, geometry: IntArray, intermittent: Boolean, culvert: Boolean): MvtFeature =
+            MvtFeature(
+                type = MvtGeometryType.LINE_STRING,
+                properties = mapOf(
+                    OpenHikesWaterTileComposer.PROP_KIND to MvtValue.Text(kind),
+                    OpenHikesWaterTileComposer.PROP_INTERMITTENT to MvtValue.Bool(intermittent),
+                    OpenHikesWaterTileComposer.PROP_CULVERT to MvtValue.Bool(culvert)
+                ),
+                geometry = geometry
+            )
     }
 }
 

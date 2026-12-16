@@ -20,7 +20,8 @@ class WaterwayStretches(
     lines: List<WaterwayStretchLine>,
     extent: Int,
     private val pieceLength: Double,
-    buffer: Double = DEFAULT_BUFFER_RATIO * extent
+    buffer: Double = DEFAULT_BUFFER_RATIO * extent,
+    private val budget: VectorTileWorkBudget = VectorTileWorkBudget.unlimited()
 ) {
     private val cellSize: Double = extent.toDouble() / CELLS_ACROSS
     private val minBound: Double = -buffer
@@ -83,6 +84,7 @@ class WaterwayStretches(
             return listOf(p0, p1)
         }
         val count = min(max(ceil(hypot(dx, dy) / pieceLength).toInt(), 1), MAX_PIECES_PER_SEGMENT)
+        budget.spend(count.toLong())
         return List(count + 1) { step ->
             val t = step.toDouble() / count.toDouble()
             Pt(start.x + t * dx, start.y + t * dy)
@@ -108,6 +110,7 @@ class WaterwayStretches(
 
     private fun lies(point: Pt, run: Pt?): Boolean {
         val bucket = cells[cellKey(cellIndex(point.x), cellIndex(point.y))] ?: return false
+        budget.spend(bucket.size.toLong())
         return bucket.any { seg ->
             seg.distanceTo(point) <= seg.reach && (run == null || seg.runsParallel(run))
         }
@@ -146,6 +149,10 @@ class WaterwayStretches(
                 max(part[i].y, part[i + 1].y) + reach
             )
             if (outsideCellBounds(xs, ys, xLimit, yLimit)) continue
+            budget.spend(
+                (min(xs.last, xLimit.last) - max(xs.first, xLimit.first) + 1).toLong() *
+                    (min(ys.last, yLimit.last) - max(ys.first, yLimit.first) + 1)
+            )
             for (cx in max(xs.first, xLimit.first)..min(xs.last, xLimit.last)) {
                 for (cy in max(ys.first, yLimit.first)..min(ys.last, yLimit.last)) {
                     map.getOrPut(cellKey(cx, cy)) { ArrayList(2) }.add(seg)

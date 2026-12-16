@@ -52,4 +52,19 @@ class WaterwayStretchesTest {
         assertThat(split.along.single().first().x).isIn(1850..1950)
         assertThat(split.along.single().last().x).isIn(2050..2150)
     }
+
+    @Test
+    fun stopsMatchingOnceItsStepsRunOut() {
+        val stream = listOf(listOf(MvtPoint(512, 2048), MvtPoint(3584, 2048)))
+        val matcher = WaterwayStretches(
+            lines = listOf(WaterwayStretchLine(parts = stream, reach = 32.0)),
+            extent = 4096,
+            pieceLength = 16.0,
+            budget = VectorTileWorkBudget(steps = 100L)
+        )
+
+        val error = runCatching { matcher.split(stream) }.exceptionOrNull()
+
+        assertThat(error).isInstanceOf(VectorTileWorkBudgetExceeded::class.java)
+    }
 }

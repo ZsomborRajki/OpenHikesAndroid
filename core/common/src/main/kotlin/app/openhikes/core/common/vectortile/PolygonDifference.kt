@@ -22,14 +22,15 @@ object PolygonDifference {
     fun subtract(
         subjects: List<MvtPolygon>,
         clips: List<MvtPolygon>,
-        edgeTolerance: Double = DEFAULT_EDGE_TOLERANCE
+        edgeTolerance: Double = DEFAULT_EDGE_TOLERANCE,
+        budget: VectorTileWorkBudget = VectorTileWorkBudget.unlimited()
     ): List<MvtPolygon> {
         val clipPolys = clips.mapNotNull(::toDoublePolygon)
         if (subjects.isEmpty() || clipPolys.isEmpty()) return subjects
 
         val result = ArrayList<MvtPolygon>(subjects.size)
         for (subject in subjects) {
-            subtractSubject(subject, clipPolys, edgeTolerance, result)
+            subtractSubject(subject, clipPolys, edgeTolerance, budget, result)
         }
         return result
     }
@@ -38,23 +39,28 @@ object PolygonDifference {
         subject: MvtPolygon,
         clipPolys: List<DPoly>,
         edgeTolerance: Double,
+        budget: VectorTileWorkBudget,
         out: MutableList<MvtPolygon>
     ) {
         val dSubject = toDoublePolygon(subject) ?: return
         val overlapping = clipPolys.filter { PolygonBooleanCore.bboxOverlaps(dSubject.bbox, it.bbox, edgeTolerance) }
         if (overlapping.isEmpty()) {
             out.add(subject)
-        } else if (!PolygonCoverDetector.isWhollyCovered(dSubject, overlapping, edgeTolerance)) {
-            subtractOverlapping(dSubject, overlapping).mapNotNullTo(out, ::toMvtPolygon)
+        } else if (!PolygonCoverDetector.isWhollyCovered(dSubject, overlapping, edgeTolerance, budget)) {
+            subtractOverlapping(dSubject, overlapping, budget).mapNotNullTo(out, ::toMvtPolygon)
         }
     }
 
-    private fun subtractOverlapping(dSubject: DPoly, overlapping: List<DPoly>): List<DPoly> {
+    private fun subtractOverlapping(
+        dSubject: DPoly,
+        overlapping: List<DPoly>,
+        budget: VectorTileWorkBudget
+    ): List<DPoly> {
         var remaining = listOf(dSubject)
         for (clip in overlapping) {
             remaining = remaining.flatMap { current ->
                 if (PolygonBooleanCore.bboxOverlaps(current.bbox, clip.bbox, 0.0)) {
-                    PolygonBooleanCore.subtractSingle(current, clip)
+                    PolygonBooleanCore.subtractSingle(current, clip, budget)
                 } else {
                     listOf(current)
                 }
@@ -107,8 +113,14 @@ private object PolygonCoverDetector {
     private const val COVER_SAMPLE_STEP = 64.0
     private const val HALF = 0.5
 
-    fun isWhollyCovered(subject: DPoly, clips: List<DPoly>, edgeTolerance: Double): Boolean {
+    fun isWhollyCovered(
+        subject: DPoly,
+        clips: List<DPoly>,
+        edgeTolerance: Double,
+        budget: VectorTileWorkBudget
+    ): Boolean {
         val ring = subject.outer
+        val stepsPerPoint = clips.sumOf { it.vertexCount }.toLong()
         var allBoundaryCovered = true
         for (i in ring.indices) {
             val a = ring[i]
@@ -117,6 +129,7 @@ private object PolygonCoverDetector {
             for (s in 0 until steps) {
                 val t = s.toDouble() / steps.toDouble()
                 val pt = DPt(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y))
+                budget.spend(stepsPerPoint)
                 if (!isPointCovered(pt, clips, edgeTolerance)) {
                     allBoundaryCovered = false
                     break
@@ -172,7 +185,9 @@ internal data class Bbox(val minX: Double, val minY: Double, val maxX: Double, v
         pt.x >= minX - pad && pt.x <= maxX + pad && pt.y >= minY - pad && pt.y <= maxY + pad
 }
 
-internal data class DPoly(val outer: List<DPt>, val holes: List<List<DPt>>, val bbox: Bbox)
+internal data class DPoly(val outer: List<DPt>, val holes: List<List<DPt>>, val bbox: Bbox) {
+    val vertexCount: Int get() = outer.size + holes.sumOf { it.size }
+}
 
 internal data class PolySeg(val a: DPt, val b: DPt) {
     val midpoint: DPt get() = DPt((a.x + b.x) * HALF, (a.y + b.y) * HALF)
@@ -205,11 +220,15 @@ internal object PolygonBooleanCore {
     private const val SNAP_SCALE = 10_000.0
     private const val LOW_INT32_MASK = 0xFFFF_FFFFL
 
-    fun subtractSingle(subject: DPoly, clip: DPoly): List<DPoly> {
+    fun subtractSingle(subject: DPoly, clip: DPoly, budget: VectorTileWorkBudget): List<DPoly> {
         val subjRaw = SegmentSubdivider.extractEdges(subject)
         val clipRaw = SegmentSubdivider.extractEdges(clip)
+        // Each side's edges are cut at every edge of the other.
+        budget.spend(2L * subjRaw.size * clipRaw.size)
         val subjPieces = SegmentSubdivider.subdivideAll(subjRaw, clipRaw)
         val clipPieces = SegmentSubdivider.subdivideAll(clipRaw, subjRaw)
+        // Each piece's midpoint is tested against the other side's rings.
+        budget.spend(subjPieces.size.toLong() * clip.vertexCount + clipPieces.size.toLong() * subject.vertexCount)
 
         val clipLookup = clipPieces.associateBy { UndirectedKey.of(it.a, it.b) }
         val kept = ArrayList<PolySeg>(subjPieces.size + clipPieces.size)

@@ -97,8 +97,8 @@ internal object MvtWireReader {
     ): MvtFeature {
         var id: Long? = null
         var type = MvtGeometryType.UNKNOWN
-        val tags = ArrayList<Int>()
-        val geometry = ArrayList<Int>()
+        val tags = IntArrayBuilder()
+        val geometry = IntArrayBuilder()
 
         while (reader.hasRemaining()) {
             val tag = reader.readVarint()
@@ -123,11 +123,11 @@ internal object MvtWireReader {
             }
         }
         val properties = buildFeatureProperties(tags, keys, values, keptKeys)
-        return MvtFeature(type = type, properties = properties, geometry = geometry.toIntArray(), id = id)
+        return MvtFeature(type = type, properties = properties, geometry = geometry.toArray(), id = id)
     }
 
     private fun buildFeatureProperties(
-        tags: List<Int>,
+        tags: IntArrayBuilder,
         keys: List<String>,
         values: List<MvtValue?>,
         keptKeys: List<Boolean>
@@ -200,6 +200,32 @@ private object MvtValueDecoder {
     }
 }
 
+/**
+ * Growable unboxed `Int` list: a boxed `List<Int>` of a large tile's geometry costs about ten times
+ * the tile's own bytes.
+ */
+private class IntArrayBuilder {
+    private var items = IntArray(INITIAL_CAPACITY)
+    var size: Int = 0
+        private set
+
+    fun add(value: Int) {
+        if (size == items.size) items = items.copyOf(items.size * 2)
+        items[size++] = value
+    }
+
+    operator fun get(index: Int): Int {
+        if (index !in 0 until size) throw IndexOutOfBoundsException("Index $index out of $size")
+        return items[index]
+    }
+
+    fun toArray(): IntArray = items.copyOf(size)
+
+    private companion object {
+        const val INITIAL_CAPACITY = 16
+    }
+}
+
 private class ProtoReader(private val bytes: ByteArray, private var position: Int, private val end: Int) {
     fun hasRemaining(): Boolean = position < end
 
@@ -255,7 +281,7 @@ private class ProtoReader(private val bytes: ByteArray, private var position: In
 
     fun readFixed64(): Long = readLittleEndian(MvtProtoFields.DOUBLE_BYTES)
 
-    fun readPackedOrSingleUInt32(wireType: Int, into: MutableList<Int>) {
+    fun readPackedOrSingleUInt32(wireType: Int, into: IntArrayBuilder) {
         when (wireType) {
             MvtProtoFields.WIRE_VARINT -> into.add(readVarint().toInt())
             MvtProtoFields.WIRE_LENGTH_DELIMITED -> {
