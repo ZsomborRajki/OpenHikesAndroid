@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Votre sentier est enregistré, mais son tracé n’a pas pu être effacé.</string>
     <string name="trail_close_failure_saved_message">Il se trouve dans Mes randonnées. Réessayez d’effacer le tracé, sinon il reviendra la prochaine fois que vous créerez un sentier.</string>
     <string name="trail_place_close_loop">Fermer la boucle</string>
+    <string name="trail_place_new_end">Nouvelle fin de l’itinéraire</string>
+    <string name="trail_place_before_return">Dernière étape avant le retour</string>
+    <string name="trail_place_between">Entre %1$s et %2$s</string>
+    <string name="trail_place_add_stop_hint">Ajouter une étape : %1$s</string>
 </resources>

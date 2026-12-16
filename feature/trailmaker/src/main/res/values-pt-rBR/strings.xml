@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Sua trilha foi salva, mas o desenho não pôde ser apagado.</string>
     <string name="trail_close_failure_saved_message">Ela está em Minhas Trilhas. Tente apagar o desenho de novo, ou ele vai voltar na próxima vez que você criar uma trilha.</string>
     <string name="trail_place_close_loop">Fechar circuito</string>
+    <string name="trail_place_new_end">Novo fim da rota</string>
+    <string name="trail_place_before_return">Última parada antes da volta</string>
+    <string name="trail_place_between">Entre %1$s e %2$s</string>
+    <string name="trail_place_add_stop_hint">Adicionar Parada: %1$s</string>
 </resources>

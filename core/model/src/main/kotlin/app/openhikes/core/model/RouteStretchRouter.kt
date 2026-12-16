@@ -21,4 +21,10 @@ interface RouteStretchRouter {
         get() = true
 
     suspend fun routeWay(from: GeoCoordinate, to: GeoCoordinate, through: GeoCoordinate? = null): RoutedStretchWay?
+
+    /**
+     * The trail forks [profile]'s walked line passes, which bound a stretch pulled on the map, or
+     * `null` where no trail graph can be had for it. Installed data is read first.
+     */
+    suspend fun forksAlong(profile: RouteProfile): LineForks? = null
 }

@@ -232,6 +232,7 @@
         <item quantity="other">%1$d dalších míst nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
     </plurals>
     <string name="hikes_share_failed_error">Túru se nepodařilo připravit ke sdílení. Zkuste to prosím znovu.</string>
+    <string name="hikes_archive_too_large_error">Tato túra s fotkami je příliš velká pro export do jednoho archivu. Exportujte místo toho soubor GPX nebo sdílejte fotky jednotlivě.</string>
     <string name="hike_detail_share">Sdílet</string>
     <string name="hike_detail_share_preparing">Příprava ke sdílení</string>
     <string name="hike_detail_share_gpx">Sdílet soubor GPX</string>

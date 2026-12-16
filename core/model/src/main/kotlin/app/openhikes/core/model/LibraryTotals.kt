@@ -11,6 +11,10 @@ import kotlin.math.max
  */
 data class LibraryOuting(
     val hikeId: HikeId,
+    /**
+     * When the outing began: a clocked hike's first timestamp, never the date saved with it
+     * (a GPX file's metadata time can lie hours or days off its stamps), or a walk's start.
+     */
     val dateEpochMillis: Long,
     /** Distance summed into totals and compared for Longest (ground covered once for walks). */
     val distanceMeters: Double,
@@ -76,6 +80,13 @@ data class LibraryWalkFacts(
 /**
  * Yearly, prior-year, monthly, and all-time hiking totals plus personal records computed
  * from portable hikes and walk history with same-ground overlap deduplication.
+ *
+ * Every figure is summed as of one moment, the injected clock's now: an outing that begins
+ * after it has not been walked yet, whether a timed GPX stamped ahead or a walk dated by a
+ * clock that ran fast. It stays in the library untouched and counts once now reaches its
+ * start, which [refreshAtEpochMillis] names. The cut is made before overlap removal, so a
+ * clock that has not begun keeps nothing from a walk, and every figure, month, and record is
+ * read from the same eligible outings ([outings] with an `asOfEpochMillis`).
  */
 data class LibraryTotals(
     val year: Int,
@@ -87,7 +98,12 @@ data class LibraryTotals(
     val monthsLastYear: List<MonthDistance>,
     val longest: LibraryRecordCandidate?,
     val highest: LibraryRecordCandidate?,
-    val steepest: LibraryRecordCandidate?
+    val steepest: LibraryRecordCandidate?,
+    /**
+     * The first moment after the one summed at when these figures stop being true by the
+     * passing of time alone: an outing ahead begins, or a new year starts.
+     */
+    val refreshAtEpochMillis: Long
 ) {
     data class Figures(
         val distanceMeters: Double = 0.0,
@@ -160,9 +176,9 @@ data class LibraryTotals(
             hikes: List<LibraryHikeFacts>,
             walks: List<LibraryWalkFacts>,
             asOfEpochMillis: Long,
-            zoneId: ZoneId = ZoneId.systemDefault()
+            zoneId: ZoneId
         ): LibraryTotals {
-            val allOutings = outings(hikes = hikes, walks = walks)
+            val allOutings = outings(hikes = hikes, walks = walks, asOfEpochMillis = asOfEpochMillis)
             val nowZoned = Instant.ofEpochMilli(asOfEpochMillis).atZone(zoneId)
             val currentYear = nowZoned.year
             val priorYear = currentYear - 1
@@ -189,10 +205,31 @@ data class LibraryTotals(
                     .maxWithOrNull(compareBy { it.highestMeters ?: Double.NEGATIVE_INFINITY }),
                 steepest = candidates.filter {
                     it.distanceMeters >= STEEPEST_MINIMUM_METERS && (it.climbMeters ?: 0.0) > 0.0
-                }.maxWithOrNull(compareBy { it.gradient })
+                }.maxWithOrNull(compareBy { it.gradient }),
+                refreshAtEpochMillis = nextStartAfter(hikes, walks, asOfEpochMillis)
+                    ?.coerceAtMost(currentBounds.second)
+                    ?: currentBounds.second
             )
         }
 
+        /**
+         * The outings walked by [asOfEpochMillis]: every one [outings] counts that had begun by
+         * then, one beginning at that moment included. Hikes whose clock begins later are left
+         * out before overlap removal, so a recording still ahead never takes time from a walk.
+         */
+        fun outings(
+            hikes: List<LibraryHikeFacts>,
+            walks: List<LibraryWalkFacts>,
+            asOfEpochMillis: Long
+        ): List<LibraryOuting> {
+            val begun = hikes.filter { hike ->
+                val start = hike.clockStartEpochMillis
+                start == null || start <= asOfEpochMillis
+            }
+            return outings(hikes = begun, walks = walks).filter { it.dateEpochMillis <= asOfEpochMillis }
+        }
+
+        /** Every outing in the library, whenever it began. */
         fun outings(hikes: List<LibraryHikeFacts>, walks: List<LibraryWalkFacts>): List<LibraryOuting> {
             val countedHikes = hikes.filter { it.hasClock && !it.isFromCommunity }
             val clocks = RecordedClocks(
@@ -209,7 +246,8 @@ data class LibraryTotals(
             val clockedOutings = countedHikes.map { hike ->
                 LibraryOuting(
                     hikeId = hike.hikeId,
-                    dateEpochMillis = hike.dateEpochMillis,
+                    // Every counted hike has a clock, so the saved date is never reached.
+                    dateEpochMillis = hike.clockStartEpochMillis ?: hike.dateEpochMillis,
                     distanceMeters = hike.distanceMeters,
                     walkedMeters = hike.distanceMeters,
                     climbMeters = hike.climbMeters ?: 0.0,
@@ -237,6 +275,20 @@ data class LibraryTotals(
         fun couldShareGround(clocked: LibraryFootprint?, walked: LibraryFootprint?): Boolean {
             if (clocked == null || walked == null) return true
             return clocked.meets(walked, SAME_GROUND_MARGIN_METERS)
+        }
+
+        private fun nextStartAfter(
+            hikes: List<LibraryHikeFacts>,
+            walks: List<LibraryWalkFacts>,
+            asOfEpochMillis: Long
+        ): Long? {
+            val hikeStarts = hikes.asSequence()
+                .filter { it.hasClock && !it.isFromCommunity }
+                .mapNotNull { it.clockStartEpochMillis }
+            val walkStarts = walks.asSequence()
+                .filter { !it.isRecordingsOwn }
+                .map { it.startedAtEpochMillis }
+            return (hikeStarts + walkStarts).filter { it > asOfEpochMillis }.minOrNull()
         }
 
         private fun unrecordedShare(walk: LibraryWalkFacts, clocks: RecordedClocks): Double {

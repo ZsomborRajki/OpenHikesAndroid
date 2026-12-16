@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">O seu trilho foi guardado, mas não foi possível apagar o desenho.</string>
     <string name="trail_close_failure_saved_message">Está em As minhas caminhadas. Tente apagar o desenho novamente, ou ele voltará da próxima vez que criar um trilho.</string>
     <string name="trail_place_close_loop">Fechar circuito</string>
+    <string name="trail_place_new_end">Novo fim do percurso</string>
+    <string name="trail_place_before_return">Última paragem antes do regresso</string>
+    <string name="trail_place_between">Entre %1$s e %2$s</string>
+    <string name="trail_place_add_stop_hint">Adicionar paragem: %1$s</string>
 </resources>

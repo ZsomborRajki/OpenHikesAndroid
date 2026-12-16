@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Deine Aufzeichnung ist seit %1$s automatisch angehalten und nutzt weiter deinen Standort. Wenn deine Wanderung vorbei ist, beende die Aufzeichnung.</string>
     <string name="reminder_pause_recording_title">Machst du eine Pause?</string>
     <string name="reminder_pause_recording_body">Du hast dich seit %1$s nicht bewegt. Pausiere die Aufzeichnung, damit der Halt nicht in deine Bewegungszeit einfließt.</string>
+    <string name="junction_warnings_enabled_announcement">Abzweigungshinweise an</string>
+    <string name="junction_cue_keep_left_at_fork">Halte dich an der Gabelung links</string>
+    <string name="junction_cue_keep_left_at_fork_in">%1$s bis zur Gabelung: Halte dich links</string>
+    <string name="junction_cue_keep_right_at_fork">Halte dich an der Gabelung rechts</string>
+    <string name="junction_cue_keep_right_at_fork_in">%1$s bis zur Gabelung: Halte dich rechts</string>
+    <string name="junction_cue_turn_left_at_junction">Biege an der Abzweigung links ab</string>
+    <string name="junction_cue_turn_left_at_junction_in">%1$s bis zur Abzweigung: Biege links ab</string>
+    <string name="junction_cue_turn_right_at_junction">Biege an der Abzweigung rechts ab</string>
+    <string name="junction_cue_turn_right_at_junction_in">%1$s bis zur Abzweigung: Biege rechts ab</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Biege an der Abzweigung scharf links ab</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">%1$s bis zur Abzweigung: Biege scharf links ab</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Biege an der Abzweigung scharf rechts ab</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s bis zur Abzweigung: Biege scharf rechts ab</string>
+    <string name="junction_cue_go_straight_at_junction">Geh an der Abzweigung geradeaus weiter</string>
+    <string name="junction_cue_go_straight_at_junction_in">%1$s bis zur Abzweigung: Geh geradeaus weiter</string>
 </resources>

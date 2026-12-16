@@ -5,6 +5,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
@@ -19,7 +20,15 @@ data class TrailWalkStartNotice(val hikeId: HikeId, val title: String)
 /**
  * Prompt raised once per committed off-trail departure while actively following a hike.
  */
-data class OffTrailQuestion(val hikeId: HikeId, val trailTitle: String, val handOffFailed: Boolean = false)
+data class OffTrailQuestion(
+    val hikeId: HikeId,
+    val trailTitle: String,
+    val walkStartedAtEpochMillis: Long = 0L,
+    val handOffFailed: Boolean = false
+) {
+    val walkKey: AskedWalkKey
+        get() = AskedWalkKey(hikeId, walkStartedAtEpochMillis)
+}
 
 /**
  * Outcome of ending an active trail walk.
@@ -68,7 +77,8 @@ data class TrailWalkSessionState(
     val isJunctionWarningsEnabled: Boolean = false,
     val isJunctionWarningsOffered: Boolean = false,
     val lastJunctionCue: JunctionCue? = null,
-    val permissionIssue: TrailWalkPermissionIssue? = null
+    val permissionIssue: TrailWalkPermissionIssue? = null,
+    val junctionSpeechStatus: JunctionSpeechStatus = JunctionSpeechStatus.IDLE
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null
@@ -148,15 +158,23 @@ interface TrailWalkController {
 
     fun dismissStartNotice()
 
-    fun keepFollowingAfterOffTrail()
+    fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey? = null)
 
     fun consumeLastEndedWalk()
+
+    fun consumeLastEndedWalk(walkId: String) {
+        if (sessionState.value.lastEndedWalk?.id == walkId) {
+            consumeLastEndedWalk()
+        }
+    }
 
     fun onLocationPermissionDenied(hasCoarse: Boolean)
 
     fun dismissPermissionIssue()
 
     suspend fun toggleJunctionWarnings()
+
+    fun retryJunctionSpeech() = Unit
 
     fun onAppForegrounded()
 }

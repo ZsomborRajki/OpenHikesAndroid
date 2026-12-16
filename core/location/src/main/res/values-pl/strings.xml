@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Nagrywanie jest automatycznie wstrzymane od %1$s i nadal używa położenia. Jeśli to koniec wędrówki, zatrzymaj nagrywanie.</string>
     <string name="reminder_pause_recording_title">Robisz przerwę?</string>
     <string name="reminder_pause_recording_body">Stoisz w miejscu od %1$s. Wstrzymaj nagrywanie, aby postój nie wliczał się do czasu w ruchu.</string>
+    <string name="junction_warnings_enabled_announcement">Wskazówki na skrzyżowaniach włączone</string>
+    <string name="junction_cue_keep_left_at_fork">Na rozwidleniu trzymaj się lewej</string>
+    <string name="junction_cue_keep_left_at_fork_in">Do rozwidlenia %1$s: trzymaj się lewej</string>
+    <string name="junction_cue_keep_right_at_fork">Na rozwidleniu trzymaj się prawej</string>
+    <string name="junction_cue_keep_right_at_fork_in">Do rozwidlenia %1$s: trzymaj się prawej</string>
+    <string name="junction_cue_turn_left_at_junction">Na skrzyżowaniu skręć w lewo</string>
+    <string name="junction_cue_turn_left_at_junction_in">Do skrzyżowania %1$s: skręć w lewo</string>
+    <string name="junction_cue_turn_right_at_junction">Na skrzyżowaniu skręć w prawo</string>
+    <string name="junction_cue_turn_right_at_junction_in">Do skrzyżowania %1$s: skręć w prawo</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Na skrzyżowaniu skręć ostro w lewo</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Do skrzyżowania %1$s: skręć ostro w lewo</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Na skrzyżowaniu skręć ostro w prawo</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Do skrzyżowania %1$s: skręć ostro w prawo</string>
+    <string name="junction_cue_go_straight_at_junction">Na skrzyżowaniu idź prosto</string>
+    <string name="junction_cue_go_straight_at_junction_in">Do skrzyżowania %1$s: idź prosto</string>
 </resources>

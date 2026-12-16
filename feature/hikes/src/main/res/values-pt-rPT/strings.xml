@@ -220,6 +220,7 @@
         <item quantity="other">Mais %1$d locais não foram importados, porque um ficheiro só pode trazer um número limitado.</item>
     </plurals>
     <string name="hikes_share_failed_error">Não foi possível preparar esta caminhada para partilhar. Tente novamente.</string>
+    <string name="hikes_archive_too_large_error">Esta caminhada com fotografias é demasiado grande para exportar num único arquivo. Em alternativa, exporte o ficheiro GPX ou partilhe as fotografias em separado.</string>
     <string name="hike_detail_share">Partilhar</string>
     <string name="hike_detail_share_preparing">A preparar para partilhar</string>
     <string name="hike_detail_share_gpx">Partilhar ficheiro GPX</string>

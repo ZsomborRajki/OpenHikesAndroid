@@ -169,19 +169,20 @@ internal class RecordingLiveTrailMatcher(
     }
 
     /**
-     * Loads the cached graph covering [points] plus any gap-bridging corridor, downloading missing
-     * corridor regions within [GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS] only when the recording has gaps.
+     * Loads the cached graph covering the walked runs of [points], fetching missing gap corridors
+     * within [GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS] only when genuine GPS gaps exist.
      */
     suspend fun loadGraphForSave(points: List<RecordingPoint>): TrailGraph? {
-        if (!isEnabled || points.size < 2) return null
-        val corridor = TrailGraphCorridor.gapBridgingCoordinates(points)
-        if (corridor.isNotEmpty()) {
-            prefetchTracker.prefetchCorridorWithinBudget(corridor)
+        val walkedRuns = if (isEnabled && points.size >= 2) TrailGraphCorridor.walkedRuns(points) else emptyList()
+        return if (walkedRuns.isEmpty()) {
+            null
+        } else {
+            val gapRuns = TrailGraphCorridor.gapBridgingRuns(points)
+            if (gapRuns.isNotEmpty()) {
+                prefetchTracker.prefetchCorridorWithinBudget(gapRuns)
+            }
+            runCatching { trailGraphProvider.cachedGraphOnlyForRuns(walkedRuns) }.getOrNull()
         }
-        val covering = ArrayList<GeoCoordinate>(points.size + corridor.size)
-        for (point in points) covering.add(point.coordinate)
-        covering.addAll(corridor)
-        return runCatching { trailGraphProvider.cachedGraphOnly(covering) }.getOrNull()
     }
 
     /**
@@ -244,9 +245,14 @@ internal class RecordingLiveTrailMatcher(
         expectedSessionId: String?,
         expectedGeneration: Long
     ) {
-        val graph = runCatching {
-            trailGraphProvider.cachedGraphOnly(points.map { it.coordinate })
-        }.getOrNull() ?: TrailGraph.Empty
+        val runs = TrailGraphCorridor.walkedRuns(points)
+        val graph = if (runs.isEmpty()) {
+            TrailGraph.Empty
+        } else {
+            runCatching {
+                trailGraphProvider.cachedGraphOnlyForRuns(runs)
+            }.getOrNull() ?: TrailGraph.Empty
+        }
         val match = withContext(defaultDispatcher) {
             TrailMatcher.match(points = points, graph = graph)
         }
@@ -359,9 +365,9 @@ internal class RecordingPrefetchTracker(
         prefetchJobs.add(job)
     }
 
-    suspend fun prefetchCorridorWithinBudget(corridor: List<GeoCoordinate>) {
-        val targets = TrailGraphCorridor.regionsCovering(
-            covering = corridor,
+    suspend fun prefetchCorridorWithinBudget(corridorRuns: List<List<GeoCoordinate>>) {
+        val targets = TrailGraphCorridor.regionsCoveringRuns(
+            runs = corridorRuns,
             maxRegions = TrailGraphCorridor.MAXIMUM_GAP_REGIONS
         ).map { it.toTileAddress().centerCoordinate() }
         if (targets.isEmpty()) return

@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Toca la burbuja de tiempo de una alternativa para usar esa ruta.</string>
     <string name="activity_walk_start_refused_title">No se pudo iniciar la excursión</string>
     <string name="activity_walk_start_refused_body">Tu excursión no se ha iniciado. Vuelve a intentarlo en un momento.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Voz no disponible</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Los avisos por voz no están disponibles en este idioma.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Los avisos por voz no están disponibles ahora mismo.</string>
+    <string name="sheet_action_junction_warnings_retry">Reintentar</string>
 </resources>

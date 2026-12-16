@@ -3,6 +3,7 @@ package app.openhikes
 import android.app.Application
 import android.icu.text.PluralRules
 import android.icu.util.ULocale
+import app.openhikes.core.location.JunctionCueFormatter
 import com.google.common.truth.Truth.assertWithMessage
 import java.io.File
 import java.util.IllegalFormatException
@@ -37,6 +38,9 @@ class TranslationCatalogTest {
         assertWithMessage("locales_config.xml lists English first, then each translation")
             .that(declaredLocales.firstOrNull())
             .isEqualTo(DEVELOPMENT_LOCALE)
+        assertWithMessage("JunctionCueFormatter supports the exact declared locales")
+            .that(JunctionCueFormatter.supportedLocaleTags())
+            .isEqualTo(declaredLocales)
         assertWithMessage("modules with strings").that(modules).isNotEmpty()
         val problems = modules.flatMap { module ->
             (module.translations.keys - translatedLocales).map { "${module.path}: values for undeclared locale $it" }

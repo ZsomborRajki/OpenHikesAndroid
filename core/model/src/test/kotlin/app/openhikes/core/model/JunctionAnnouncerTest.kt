@@ -112,4 +112,27 @@ class JunctionAnnouncerTest {
         assertThat(junctions).hasSize(1)
         assertThat(junctions.first().towardsEnd).isEqualTo(JunctionManeuver.TURN_LEFT)
     }
+
+    @Test
+    fun hasPassedDetectsForkCrossedOrDirectionReversed() {
+        val junctions = listOf(
+            TrailJunction(
+                distanceMeters = 500.0,
+                towardsEnd = JunctionManeuver.KEEP_LEFT,
+                towardsStart = JunctionManeuver.TURN_RIGHT
+            )
+        )
+        val announcer = JunctionAnnouncer(junctions, initialDirection = TrailWalkDirection.TOWARDS_END)
+
+        assertThat(announcer.hasPassed(0, TrailWalkDirection.TOWARDS_END, 495.0)).isFalse()
+        assertThat(announcer.hasPassed(0, TrailWalkDirection.TOWARDS_END, 500.0)).isFalse()
+        assertThat(announcer.hasPassed(0, TrailWalkDirection.TOWARDS_END, 505.0)).isTrue()
+
+        // Two reversal fixes >= 30 m back flip direction to TOWARDS_START.
+        announcer.advance(490.0, isOnTrail = true)
+        announcer.advance(450.0, isOnTrail = true)
+        announcer.advance(410.0, isOnTrail = true)
+        assertThat(announcer.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
+        assertThat(announcer.hasPassed(0, TrailWalkDirection.TOWARDS_END, 410.0)).isTrue()
+    }
 }
