@@ -4,22 +4,32 @@ import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.model.TrailPoint
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
+import org.junit.Assert.assertThrows
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class HikePhotoArchiveBuilderTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     private val hikeId = HikeId("hike-archive")
     private val baseMillis = Instant.parse("2026-07-10T08:00:00Z").toEpochMilli()
 
@@ -176,6 +186,324 @@ class HikePhotoArchiveBuilderTest {
         assertThat(importedPhoto.capturedAtEpochMillis).isEqualTo(baseMillis + 60_000L)
         assertThat(importedPhoto.coordinate.latitude).isWithin(1e-5).of(47.7185)
         assertThat(importedPhoto.authorName).isEqualTo("Maria Alpine")
+    }
+
+    @Test
+    fun rejects260kTimestampedAndElevationPointsPassingOldPlacePhotoCountCheck() {
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val hike = timestampedHike(pointCount = 260_000).copy(
+            photos = listOf(
+                HikePhoto(
+                    id = "p-1",
+                    hikeId = hikeId,
+                    capturedAtEpochMillis = baseMillis + 1_000L,
+                    coordinate = GeoCoordinate(47.7185, 12.8318)
+                )
+            )
+        )
+
+        assertThat(HikeArchiveLimits.fitsArchive(hike)).isFalse()
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.validate(
+                hike = hike,
+                hasPhoto = { true },
+                photoByteCount = { fakeJpeg.size.toLong() }
+            )
+        }
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = { fakeJpeg }, zoneId = ZoneOffset.UTC)
+        }
+    }
+
+    @Test
+    fun timestampedPointsJustUnderGpxCeilingExportAndRoundTripCleanly() {
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+        val hike = timestampedHike(pointCount = 250_000).copy(
+            photos = listOf(
+                HikePhoto(
+                    id = "p-1",
+                    hikeId = hikeId,
+                    capturedAtEpochMillis = baseMillis + 1_000L,
+                    coordinate = GeoCoordinate(47.7185, 12.8318)
+                )
+            )
+        )
+        assertThat(HikeArchiveLimits.fitsArchive(hike)).isTrue()
+
+        val out = ByteArrayOutputStream()
+        HikePhotoArchiveBuilder.writeStreaming(
+            hike = hike,
+            stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC),
+            hasPhoto = { true },
+            photoByteCount = { fakeJpeg.size.toLong() },
+            openPhotoStream = { ByteArrayInputStream(fakeJpeg) },
+            output = out
+        )
+
+        val staging = temporaryFolder.newFolder("staging-250k")
+        val read = HikeArchiveReader.read(ByteArrayInputStream(out.toByteArray()), staging)
+        assertThat(read).isInstanceOf(GpxParseResult.Success::class.java)
+        val contents = (read as GpxParseResult.Success).value
+        assertThat(contents.gpxBytes.size).isAtMost(GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES)
+        val parsed = GpxParser.parseSingle(contents.gpxBytes, HikeArchiveLimits().toGpxImportLimits())
+        assertThat(parsed).isInstanceOf(GpxParseResult.Success::class.java)
+        val track = (parsed as GpxParseResult.Success).value
+        assertThat(track.route).hasSize(250_000)
+        assertThat(track.photos).hasSize(1)
+        assertThat(contents.photoFileFor(track.photos.single().archiveHref!!)?.readBytes()).isEqualTo(fakeJpeg)
+    }
+
+    @Test
+    fun enforcesPointCountLimitAcrossTrackPointsPlacesAndAnchoredPhotos() {
+        val atLimit = bareHike(pointCount = 499_998).copy(
+            places = listOf(TrailPoint(id = "pl-1", hikeId = hikeId, coordinate = GeoCoordinate(47.7185, 12.8318))),
+            photos = listOf(
+                HikePhoto(
+                    id = "p-1",
+                    hikeId = hikeId,
+                    capturedAtEpochMillis = baseMillis + 1_000L,
+                    coordinate = GeoCoordinate(47.7185, 12.8318)
+                )
+            )
+        )
+        val overByOnePoint = atLimit.copy(route = atLimit.route + RouteCoordinate(47.7181, 12.8311))
+        val fakeJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())
+
+        assertThat(HikeArchiveLimits.fitsArchive(atLimit)).isTrue()
+        assertThat(HikeArchiveLimits.fitsArchive(overByOnePoint)).isFalse()
+
+        val out = ByteArrayOutputStream()
+        HikePhotoArchiveBuilder.writeStreaming(
+            hike = atLimit,
+            stem = HikePhotoArchiveBuilder.archiveStem(atLimit, ZoneOffset.UTC),
+            hasPhoto = { true },
+            photoByteCount = { fakeJpeg.size.toLong() },
+            openPhotoStream = { ByteArrayInputStream(fakeJpeg) },
+            output = out
+        )
+        val contents = (
+            HikeArchiveReader.read(
+                ByteArrayInputStream(out.toByteArray()),
+                temporaryFolder.newFolder("staging-500k")
+            ) as GpxParseResult.Success
+            ).value
+        val parsed = GpxParser.parseSingle(contents.gpxBytes, HikeArchiveLimits().toGpxImportLimits())
+        assertThat(parsed).isInstanceOf(GpxParseResult.Success::class.java)
+        assertThat((parsed as GpxParseResult.Success).value.route).hasSize(499_998)
+
+        val streamOut = ByteArrayOutputStream()
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.writeStreaming(
+                hike = overByOnePoint,
+                stem = HikePhotoArchiveBuilder.archiveStem(overByOnePoint, ZoneOffset.UTC),
+                hasPhoto = { true },
+                photoByteCount = { fakeJpeg.size.toLong() },
+                openPhotoStream = { ByteArrayInputStream(fakeJpeg) },
+                output = streamOut
+            )
+        }
+        assertThat(streamOut.size()).isEqualTo(0)
+    }
+
+    @Test
+    fun enforcesPerPhotoLimitAtAndJustOver64MiBWhileStreamingBoundedly() {
+        val hike = bareHike(pointCount = 2).copy(
+            photos = listOf(HikePhoto(id = "big", hikeId = hikeId, capturedAtEpochMillis = baseMillis + 1_000L))
+        )
+        val exactCap = HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES
+        val overCap = exactCap + 1L
+
+        val okOut = ByteArrayOutputStream()
+        HikePhotoArchiveBuilder.writeStreaming(
+            hike = hike,
+            stem = "exact",
+            hasPhoto = { true },
+            photoByteCount = { null },
+            openPhotoStream = { ZeroStream(exactCap) },
+            output = okOut
+        )
+        val staging = temporaryFolder.newFolder("staging-64m")
+        val read = HikeArchiveReader.read(ByteArrayInputStream(okOut.toByteArray()), staging)
+        assertThat(read).isInstanceOf(GpxParseResult.Success::class.java)
+        assertThat((read as GpxParseResult.Success).value.photoFiles.values.single().length()).isEqualTo(exactCap)
+
+        // With declared size, preflight rejects before touching the output stream.
+        val preflightOut = ByteArrayOutputStream()
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.writeStreaming(
+                hike = hike,
+                stem = "over-declared",
+                hasPhoto = { true },
+                photoByteCount = { overCap },
+                openPhotoStream = { ZeroStream(overCap) },
+                output = preflightOut
+            )
+        }
+        assertThat(preflightOut.size()).isEqualTo(0)
+
+        // Without declared size, bounded streaming aborts before writing past the cap.
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.writeStreaming(
+                hike = hike,
+                stem = "over-streamed",
+                hasPhoto = { true },
+                photoByteCount = { null },
+                openPhotoStream = { ZeroStream(overCap) },
+                output = ByteArrayOutputStream()
+            )
+        }
+    }
+
+    @Test
+    fun includesCreditsInAggregateLimitAtAndJustOverBoundary() {
+        val hike = sampleCreditedArchiveHike()
+        val bytesById = mapOf("p-1" to ByteArray(128) { 0x11 }, "p-2" to ByteArray(256) { 0x22 })
+        val entries = unzip(HikePhotoArchiveBuilder.build(hike, { bytesById[it.id] }, ZoneOffset.UTC).zipBytes)
+        val exactTotalBytes = entries.values.sumOf { it.size.toLong() }
+        assertThat(entries.entries.single { it.key.endsWith("Credits.txt") }.value).isNotEmpty()
+
+        val exactLimits = HikeArchiveLimits(maxTotalBytes = exactTotalBytes)
+        val overByOneLimits = HikeArchiveLimits(maxTotalBytes = exactTotalBytes - 1L)
+        val stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC)
+        val okOut = ByteArrayOutputStream()
+        HikePhotoArchiveBuilder.writeStreaming(
+            hike = hike,
+            stem = stem,
+            hasPhoto = { bytesById.containsKey(it.id) },
+            photoByteCount = { bytesById[it.id]?.size?.toLong() },
+            openPhotoStream = { bytesById[it.id]?.let(::ByteArrayInputStream) },
+            output = okOut,
+            limits = exactLimits
+        )
+        assertThat(
+            HikeArchiveReader.read(
+                ByteArrayInputStream(okOut.toByteArray()),
+                temporaryFolder.newFolder("staging-exact-total"),
+                exactLimits
+            )
+        ).isInstanceOf(GpxParseResult.Success::class.java)
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.validate(
+                hike = hike,
+                stem = stem,
+                hasPhoto = { bytesById.containsKey(it.id) },
+                photoByteCount = { bytesById[it.id]?.size?.toLong() },
+                limits = overByOneLimits
+            )
+        }
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.writeStreaming(
+                hike = hike,
+                stem = stem,
+                hasPhoto = { bytesById.containsKey(it.id) },
+                openPhotoStream = { bytesById[it.id]?.let(::ByteArrayInputStream) },
+                output = ByteArrayOutputStream(),
+                limits = overByOneLimits
+            )
+        }
+    }
+
+    private fun sampleCreditedArchiveHike(): Hike = sampleArchiveHike().copy(
+        photos = listOf(
+            HikePhoto(
+                id = "p-1",
+                hikeId = hikeId,
+                capturedAtEpochMillis = baseMillis + 60_000L,
+                coordinate = GeoCoordinate(47.7185, 12.8318),
+                importedAuthorName = "Alex Trail",
+                license = HikePhotoLicense(
+                    name = "CC BY-SA 4.0",
+                    url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                    sourceUrl = "https://commons.wikimedia.org/wiki/File:Thumsee.jpg"
+                )
+            ),
+            HikePhoto(
+                id = "p-2",
+                hikeId = hikeId,
+                capturedAtEpochMillis = baseMillis + 120_000L,
+                pathExtension = "png"
+            )
+        )
+    )
+
+    @Test
+    fun rejects33x64MiBPhotosOverDefault2GiBLimitInPreflight() {
+        val tooManyBytesHike = bareHike(pointCount = 2).copy(
+            photos = (1..33).map { index ->
+                HikePhoto(id = "big-$index", hikeId = hikeId, capturedAtEpochMillis = baseMillis + index * 1_000L)
+            }
+        )
+        assertThrows(HikeArchiveTooLargeException::class.java) {
+            HikePhotoArchiveBuilder.validate(
+                hike = tooManyBytesHike,
+                hasPhoto = { true },
+                photoByteCount = { HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES }
+            )
+        }
+    }
+
+    @Test
+    fun failsInsteadOfSilentlyDroppingPhotoWhenStreamVanishesMidWrite() {
+        val hike = sampleArchiveHike()
+        assertThrows(IOException::class.java) {
+            HikePhotoArchiveBuilder.writeStreaming(
+                hike = hike,
+                stem = HikePhotoArchiveBuilder.archiveStem(hike, ZoneOffset.UTC),
+                hasPhoto = { it.id == "p-1" },
+                openPhotoStream = { null },
+                output = ByteArrayOutputStream()
+            )
+        }
+    }
+
+    private fun timestampedHike(pointCount: Int): Hike {
+        val route = List(pointCount) { index ->
+            RouteCoordinate(
+                latitude = 47.7180 + index * 0.000001,
+                longitude = 12.8310 + index * 0.000001,
+                elevationMeters = 530.0 + (index % 100) * 0.5,
+                timestampEpochMillis = baseMillis + index * 1_000L
+            )
+        }
+        return Hike(
+            id = hikeId,
+            title = "Long Recorded Hike",
+            distanceMeters = 10_000.0,
+            dateEpochMillis = baseMillis,
+            route = route
+        )
+    }
+
+    private fun bareHike(pointCount: Int): Hike {
+        val route = List(pointCount) { index ->
+            RouteCoordinate(
+                latitude = 47.7180 + index * 0.000001,
+                longitude = 12.8310 + index * 0.000001
+            )
+        }
+        return Hike(
+            id = hikeId,
+            title = "Bare Route",
+            distanceMeters = 10_000.0,
+            dateEpochMillis = baseMillis,
+            route = route
+        )
+    }
+
+    private class ZeroStream(private var remaining: Long) : InputStream() {
+        override fun read(): Int {
+            if (remaining <= 0L) return -1
+            remaining -= 1L
+            return 0
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (remaining <= 0L) return -1
+            val count = minOf(len.toLong(), remaining).toInt()
+            b.fill(0, off, off + count)
+            remaining -= count.toLong()
+            return count
+        }
     }
 
     private fun unzip(bytes: ByteArray): Map<String, ByteArray> {

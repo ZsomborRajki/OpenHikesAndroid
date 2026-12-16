@@ -10,6 +10,7 @@ import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -161,19 +162,31 @@ class TrailMakerLoopViewModelTest {
         assertThat(viewModel.uiState.value.returnRow?.isClosed).isFalse()
         assertThat(viewModel.uiState.value.placeCard).isNotNull()
 
+        // A pin beside the start previews the way back while Close Loop leads, and carries Add Stop's hint.
         handler.onDropPin(besideTheStart, legEnds = null)
         assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isTrue()
+        assertThat(viewModel.uiState.value.placeCard?.placementHint)
+            .isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = false))
+        assertThat(overlayState.overlay.value?.previewCoordinates)
+            .containsExactly(north.coordinate, south.coordinate)
+            .inOrder()
         viewModel.onAction(TrailMakerAction.CloseLoopFromPlaceCard)
         advanceUntilIdle()
 
         assertThat(viewModel.uiState.value.returnRow?.isClosed).isTrue()
         assertThat(viewModel.uiState.value.placeCard).isNull()
         assertThat(overlayState.overlay.value?.droppedPin).isNull()
+        assertThat(overlayState.overlay.value?.previewCoordinates).isEmpty()
         assertThat(viewModel.uiState.value.rows.count { !it.isOpen }).isEqualTo(3)
 
-        // Closed already: a pin beside the start is only a stop again.
+        // Closed already: a pin beside the start is only a stop before the way back.
         handler.onDropPin(besideTheStart, legEnds = null)
         assertThat(viewModel.uiState.value.placeCard?.offersClosingLoop).isFalse()
+        assertThat(viewModel.uiState.value.placeCard?.placementHint)
+            .isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = true))
+        assertThat(overlayState.overlay.value?.previewCoordinates)
+            .containsExactly(north.coordinate, besideTheStart, south.coordinate)
+            .inOrder()
     }
 
     @Test
@@ -203,15 +216,32 @@ class TrailMakerLoopViewModelTest {
         val handler = requireNotNull(overlayState.interactionHandler)
 
         handler.onDropPin(GeoCoordinate(47.7200, 12.8300), legEnds = wayBack)
+        assertThat(viewModel.uiState.value.placeCard?.placementHint)
+            .isEqualTo(TrailStopPlacementHint.Between(TrailStopRole.Stop(2), TrailStopRole.Start))
+        assertThat(overlayState.overlay.value?.previewCoordinates)
+            .containsExactly(north.coordinate, GeoCoordinate(47.7200, 12.8300), south.coordinate)
+            .inOrder()
         viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
         advanceUntilIdle()
 
         val legs = requireNotNull(overlayState.overlay.value?.legs)
         assertThat(legs).hasSize(4)
         assertThat(legs.last().ends).isEqualTo(TrailLegEnds(GeoCoordinate(47.7200, 12.8300), south.coordinate))
+        assertThat(overlayState.overlay.value?.previewCoordinates).isEmpty()
         assertThat(viewModel.uiState.value.returnRow?.isClosed).isTrue()
         assertThat(draftRepository.currentStoredDraft.waypoints).hasSize(4)
         assertThat(draftRepository.currentStoredDraft.returnsToStart).isTrue()
+
+        // A distant drop on a closed loop also lands before the way back rather than into an earlier leg.
+        handler.onDropPin(far, legEnds = null)
+        assertThat(viewModel.uiState.value.placeCard?.placementHint)
+            .isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = true))
+        assertThat(overlayState.overlay.value?.previewCoordinates)
+            .containsExactly(GeoCoordinate(47.7200, 12.8300), far, south.coordinate)
+            .inOrder()
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+        assertThat(overlayState.overlay.value?.legs?.last()?.ends).isEqualTo(TrailLegEnds(far, south.coordinate))
     }
 
     @Test

@@ -6,6 +6,9 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.toTrailRuns
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.io.OutputStreamWriter
 import java.text.BreakIterator
 import java.time.Instant
 import java.time.ZoneId
@@ -17,12 +20,6 @@ import java.util.Locale
  * XML 1.0 character safety, and grapheme/byte-safe export filenames.
  */
 object GpxExporter {
-    private const val CREATOR = "OpenHikes"
-    private const val GPX_NAMESPACE = "http://www.topografix.com/GPX/1/1"
-    private const val XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance"
-    private const val SCHEMA_LOCATION =
-        "http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd"
-
     private const val FALLBACK_FILE_STEM = "Hike"
     private const val MAX_FILE_STEM_CHARS = 64
     private const val MAX_FILENAME_UTF8_BYTES = 255
@@ -39,18 +36,45 @@ object GpxExporter {
 
     fun exportXml(hike: Hike, photoArchivePaths: Map<String, String> = emptyMap()): String {
         val sb = StringBuilder(PREAMBLE_BYTES_ESTIMATE + hike.route.size * CHARS_PER_POINT_ESTIMATE)
-        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        sb.append("<gpx version=\"1.1\" creator=\"${escaped(CREATOR)}\"")
-        sb.append(" xmlns=\"$GPX_NAMESPACE\"")
-        sb.append(" xmlns:xsi=\"$XSI_NAMESPACE\"")
-        sb.append(" xsi:schemaLocation=\"$SCHEMA_LOCATION\">\n")
-        appendMetadata(sb, hike)
-        appendPlaces(sb, hike.places)
-        appendPhotos(sb, hike.orderedPhotos, photoArchivePaths)
-        appendTrack(sb, hike)
-        sb.append("</gpx>\n")
+        GpxXmlWriter.appendGpx(sb, hike, photoArchivePaths)
         return sb.toString()
     }
+
+    internal fun countUtf8Bytes(
+        hike: Hike,
+        photoArchivePaths: Map<String, String> = emptyMap(),
+        maxBytes: Long
+    ): Long? {
+        if (maxBytes < 0L) return null
+        val out = BoundedUtf8Buffer(maxBytes = maxBytes, collectBytes = false)
+        return if (writeGpxUtf8(out, hike, photoArchivePaths)) out.byteCount else null
+    }
+
+    internal fun fitsUtf8Bytes(
+        hike: Hike,
+        maxBytes: Long,
+        photoArchivePaths: Map<String, String> = emptyMap()
+    ): Boolean = countUtf8Bytes(hike, photoArchivePaths, maxBytes) != null
+
+    internal fun exportUtf8Bounded(
+        hike: Hike,
+        photoArchivePaths: Map<String, String> = emptyMap(),
+        maxBytes: Long
+    ): ByteArray? {
+        if (maxBytes < 0L) return null
+        val out = BoundedUtf8Buffer(maxBytes = maxBytes, collectBytes = true)
+        return if (writeGpxUtf8(out, hike, photoArchivePaths)) out.toByteArray() else null
+    }
+
+    private fun writeGpxUtf8(out: BoundedUtf8Buffer, hike: Hike, photoArchivePaths: Map<String, String>): Boolean =
+        try {
+            OutputStreamWriter(out, Charsets.UTF_8).use { writer ->
+                GpxXmlWriter.appendGpx(writer, hike, photoArchivePaths)
+            }
+            true
+        } catch (_: LimitExceededSignal) {
+            false
+        }
 
     fun fileName(hike: Hike, zoneId: ZoneId = ZoneId.systemDefault()): String {
         val dateText = Instant.ofEpochMilli(hike.dateEpochMillis).atZone(zoneId).toLocalDate()
@@ -94,119 +118,6 @@ object GpxExporter {
         return out.toString()
     }
 
-    private fun appendMetadata(sb: StringBuilder, hike: Hike) {
-        sb.append("  <metadata>\n")
-        sb.append("    <name>${escaped(hike.displayTitle)}</name>\n")
-        hike.trackDescription?.let { desc ->
-            sb.append("    <desc>${escaped(desc)}</desc>\n")
-        }
-        hike.author?.let { author ->
-            sb.append("    <author>\n")
-            sb.append("      <name>${escaped(author)}</name>\n")
-            sb.append("    </author>\n")
-        }
-        val dateIso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(hike.dateEpochMillis))
-        sb.append("    <time>$dateIso</time>\n")
-        hike.keywords?.let { keywords ->
-            sb.append("    <keywords>${escaped(keywords)}</keywords>\n")
-        }
-        sb.append("  </metadata>\n")
-    }
-
-    private fun appendPlaces(sb: StringBuilder, places: List<TrailPoint>) {
-        for (place in places) {
-            val lat = String.format(Locale.US, "%.7f", place.coordinate.latitude)
-            val lon = String.format(Locale.US, "%.7f", place.coordinate.longitude)
-            sb.append("  <wpt lat=\"$lat\" lon=\"$lon\">\n")
-            place.elevationMeters?.takeIf { it.isFinite() }?.let { ele ->
-                sb.append("    <ele>${String.format(Locale.US, "%.2f", ele)}</ele>\n")
-            }
-            val placeName = place.name.ifBlank { place.symbol ?: "Place" }
-            sb.append("    <name>${escaped(placeName)}</name>\n")
-            if (place.note.isNotBlank()) {
-                sb.append("    <desc>${escaped(place.note)}</desc>\n")
-            }
-            place.osm?.let { osm ->
-                sb.append("    <link href=\"${escaped(osm.url)}\"/>\n")
-            }
-            place.symbol?.takeIf { it.isNotBlank() }?.let { sym ->
-                sb.append("    <sym>${escaped(sym)}</sym>\n")
-            }
-            sb.append("  </wpt>\n")
-        }
-    }
-
-    private fun appendPhotos(sb: StringBuilder, photos: List<HikePhoto>, photoArchivePaths: Map<String, String>) {
-        for (photo in photos) {
-            val coordinate = photo.coordinate ?: continue
-            val lat = String.format(Locale.US, "%.7f", coordinate.latitude)
-            val lon = String.format(Locale.US, "%.7f", coordinate.longitude)
-            val iso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(photo.capturedAtEpochMillis))
-            sb.append("  <wpt lat=\"$lat\" lon=\"$lon\">\n")
-            sb.append("    <time>$iso</time>\n")
-            sb.append("    <name>Photo</name>\n")
-            val author = photo.importedAuthorName?.trim()?.takeIf { it.isNotEmpty() }
-            val licenseName = photo.license?.name?.trim()?.takeIf { it.isNotEmpty() }
-            val credit = when {
-                author != null && licenseName != null -> "Photo by $author · $licenseName"
-                author != null -> "Photo by $author"
-                licenseName != null -> "Photo · $licenseName"
-                else -> null
-            }
-            credit?.let { sb.append("    <desc>${escaped(it)}</desc>\n") }
-            photoArchivePaths[photo.id]?.let { relativePath ->
-                sb.append("    <link href=\"${escaped(relativePath)}\"/>\n")
-            }
-            photo.license?.sourceUrl?.takeIf { it.isNotBlank() }?.let { sourceUrl ->
-                sb.append("    <link href=\"${escaped(sourceUrl)}\"/>\n")
-            }
-            sb.append("    <sym>Photo</sym>\n")
-            sb.append("  </wpt>\n")
-        }
-    }
-
-    private fun appendTrack(sb: StringBuilder, hike: Hike) {
-        sb.append("  <trk>\n")
-        sb.append("    <name>${escaped(hike.displayTitle)}</name>\n")
-        hike.trackDescription?.let { desc ->
-            sb.append("    <desc>${escaped(desc)}</desc>\n")
-        }
-        sb.append("    <trkseg>\n")
-        val runs = hike.route.toTrailRuns()
-        runs.pieces.forEachIndexed { index, range ->
-            if (index > 0) {
-                sb.append("    </trkseg>\n")
-                sb.append("    <trkseg>\n")
-            }
-            for (pointIdx in range) {
-                appendPoint(sb, hike.route[pointIdx])
-            }
-        }
-        sb.append("    </trkseg>\n")
-        sb.append("  </trk>\n")
-    }
-
-    private fun appendPoint(sb: StringBuilder, point: RouteCoordinate) {
-        val lat = String.format(Locale.US, "%.7f", point.latitude)
-        val lon = String.format(Locale.US, "%.7f", point.longitude)
-        val attrs = "lat=\"$lat\" lon=\"$lon\""
-        val elevation = point.elevationMeters?.takeIf { it.isFinite() }
-        val timestamp = point.timestampEpochMillis
-        if (elevation == null && timestamp == null) {
-            sb.append("      <trkpt $attrs/>\n")
-            return
-        }
-        sb.append("      <trkpt $attrs>\n")
-        if (elevation != null) {
-            sb.append("        <ele>${String.format(Locale.US, "%.2f", elevation)}</ele>\n")
-        }
-        if (timestamp != null) {
-            val iso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(timestamp))
-            sb.append("        <time>$iso</time>\n")
-        }
-        sb.append("      </trkpt>\n")
-    }
-
     private fun fileStem(name: String, availableUtf8Bytes: Int): String {
         val sanitized = buildString(name.length) {
             var offset = 0
@@ -242,6 +153,163 @@ object GpxExporter {
         }
         val bounded = trimmed.substring(0, cutEnd).trim { it.isWhitespace() || it == '.' }
         return bounded.ifEmpty { FALLBACK_FILE_STEM }
+    }
+
+    private class LimitExceededSignal : RuntimeException()
+
+    private class BoundedUtf8Buffer(private val maxBytes: Long, collectBytes: Boolean) : OutputStream() {
+        var byteCount: Long = 0L
+            private set
+        private val buffer = if (collectBytes) ByteArrayOutputStream() else null
+
+        override fun write(b: Int) {
+            if (byteCount >= maxBytes) throw LimitExceededSignal()
+            byteCount += 1L
+            buffer?.write(b)
+        }
+
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (len <= 0) return
+            if (len.toLong() > maxBytes - byteCount) throw LimitExceededSignal()
+            byteCount += len.toLong()
+            buffer?.write(b, off, len)
+        }
+
+        fun toByteArray(): ByteArray = buffer?.toByteArray() ?: ByteArray(0)
+    }
+}
+
+private object GpxXmlWriter {
+    private const val CREATOR = "OpenHikes"
+    private const val GPX_NAMESPACE = "http://www.topografix.com/GPX/1/1"
+    private const val XSI_NAMESPACE = "http://www.w3.org/2001/XMLSchema-instance"
+    private const val SCHEMA_LOCATION =
+        "http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd"
+
+    fun appendGpx(sb: Appendable, hike: Hike, photoArchivePaths: Map<String, String>) {
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
+        sb.append("<gpx version=\"1.1\" creator=\"${GpxExporter.escaped(CREATOR)}\"")
+        sb.append(" xmlns=\"$GPX_NAMESPACE\"")
+        sb.append(" xmlns:xsi=\"$XSI_NAMESPACE\"")
+        sb.append(" xsi:schemaLocation=\"$SCHEMA_LOCATION\">\n")
+        appendMetadata(sb, hike)
+        appendPlaces(sb, hike.places)
+        appendPhotos(sb, hike.orderedPhotos, photoArchivePaths)
+        appendTrack(sb, hike)
+        sb.append("</gpx>\n")
+    }
+
+    private fun appendMetadata(sb: Appendable, hike: Hike) {
+        sb.append("  <metadata>\n")
+        sb.append("    <name>${GpxExporter.escaped(hike.displayTitle)}</name>\n")
+        hike.trackDescription?.let { desc ->
+            sb.append("    <desc>${GpxExporter.escaped(desc)}</desc>\n")
+        }
+        hike.author?.let { author ->
+            sb.append("    <author>\n")
+            sb.append("      <name>${GpxExporter.escaped(author)}</name>\n")
+            sb.append("    </author>\n")
+        }
+        val dateIso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(hike.dateEpochMillis))
+        sb.append("    <time>$dateIso</time>\n")
+        hike.keywords?.let { keywords ->
+            sb.append("    <keywords>${GpxExporter.escaped(keywords)}</keywords>\n")
+        }
+        sb.append("  </metadata>\n")
+    }
+
+    private fun appendPlaces(sb: Appendable, places: List<TrailPoint>) {
+        for (place in places) {
+            val lat = String.format(Locale.US, "%.7f", place.coordinate.latitude)
+            val lon = String.format(Locale.US, "%.7f", place.coordinate.longitude)
+            sb.append("  <wpt lat=\"$lat\" lon=\"$lon\">\n")
+            place.elevationMeters?.takeIf { it.isFinite() }?.let { ele ->
+                sb.append("    <ele>${String.format(Locale.US, "%.2f", ele)}</ele>\n")
+            }
+            val placeName = place.name.ifBlank { place.symbol ?: "Place" }
+            sb.append("    <name>${GpxExporter.escaped(placeName)}</name>\n")
+            if (place.note.isNotBlank()) {
+                sb.append("    <desc>${GpxExporter.escaped(place.note)}</desc>\n")
+            }
+            place.osm?.let { osm ->
+                sb.append("    <link href=\"${GpxExporter.escaped(osm.url)}\"/>\n")
+            }
+            place.symbol?.takeIf { it.isNotBlank() }?.let { sym ->
+                sb.append("    <sym>${GpxExporter.escaped(sym)}</sym>\n")
+            }
+            sb.append("  </wpt>\n")
+        }
+    }
+
+    private fun appendPhotos(sb: Appendable, photos: List<HikePhoto>, photoArchivePaths: Map<String, String>) {
+        for (photo in photos) {
+            val coordinate = photo.coordinate ?: continue
+            val lat = String.format(Locale.US, "%.7f", coordinate.latitude)
+            val lon = String.format(Locale.US, "%.7f", coordinate.longitude)
+            val iso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(photo.capturedAtEpochMillis))
+            sb.append("  <wpt lat=\"$lat\" lon=\"$lon\">\n")
+            sb.append("    <time>$iso</time>\n")
+            sb.append("    <name>Photo</name>\n")
+            val author = photo.importedAuthorName?.trim()?.takeIf { it.isNotEmpty() }
+            val licenseName = photo.license?.name?.trim()?.takeIf { it.isNotEmpty() }
+            val credit = when {
+                author != null && licenseName != null -> "Photo by $author · $licenseName"
+                author != null -> "Photo by $author"
+                licenseName != null -> "Photo · $licenseName"
+                else -> null
+            }
+            credit?.let { sb.append("    <desc>${GpxExporter.escaped(it)}</desc>\n") }
+            photoArchivePaths[photo.id]?.let { relativePath ->
+                sb.append("    <link href=\"${GpxExporter.escaped(relativePath)}\"/>\n")
+            }
+            photo.license?.sourceUrl?.takeIf { it.isNotBlank() }?.let { sourceUrl ->
+                sb.append("    <link href=\"${GpxExporter.escaped(sourceUrl)}\"/>\n")
+            }
+            sb.append("    <sym>Photo</sym>\n")
+            sb.append("  </wpt>\n")
+        }
+    }
+
+    private fun appendTrack(sb: Appendable, hike: Hike) {
+        sb.append("  <trk>\n")
+        sb.append("    <name>${GpxExporter.escaped(hike.displayTitle)}</name>\n")
+        hike.trackDescription?.let { desc ->
+            sb.append("    <desc>${GpxExporter.escaped(desc)}</desc>\n")
+        }
+        sb.append("    <trkseg>\n")
+        val runs = hike.route.toTrailRuns()
+        runs.pieces.forEachIndexed { index, range ->
+            if (index > 0) {
+                sb.append("    </trkseg>\n")
+                sb.append("    <trkseg>\n")
+            }
+            for (pointIdx in range) {
+                appendPoint(sb, hike.route[pointIdx])
+            }
+        }
+        sb.append("    </trkseg>\n")
+        sb.append("  </trk>\n")
+    }
+
+    private fun appendPoint(sb: Appendable, point: RouteCoordinate) {
+        val lat = String.format(Locale.US, "%.7f", point.latitude)
+        val lon = String.format(Locale.US, "%.7f", point.longitude)
+        val attrs = "lat=\"$lat\" lon=\"$lon\""
+        val elevation = point.elevationMeters?.takeIf { it.isFinite() }
+        val timestamp = point.timestampEpochMillis
+        if (elevation == null && timestamp == null) {
+            sb.append("      <trkpt $attrs/>\n")
+            return
+        }
+        sb.append("      <trkpt $attrs>\n")
+        if (elevation != null) {
+            sb.append("        <ele>${String.format(Locale.US, "%.2f", elevation)}</ele>\n")
+        }
+        if (timestamp != null) {
+            val iso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(timestamp))
+            sb.append("        <time>$iso</time>\n")
+        }
+        sb.append("      </trkpt>\n")
     }
 }
 

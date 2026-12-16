@@ -537,6 +537,59 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
     }
 
+    @Test
+    fun offTrailQuestionBindsToWalkStartTimeAndConsumeLastEndedWalkMatchesWalkId() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val firstWalkKey = checkNotNull(controller.sessionState.value.activeWalkKey)
+
+        // Cover enough distance to save a walk result when ended.
+        for (coord in TestFixtures.TRAIL_POINTS) {
+            emitCoordinate(coord, stepMillis = 15_000L)
+        }
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 2_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
+        val firstQuestion = checkNotNull(controller.sessionState.value.offTrailQuestion)
+        assertThat(firstQuestion.walkKey).isEqualTo(firstWalkKey)
+
+        // Write refusal leaves both the walk and its off-trail question active until retried.
+        hikeRepository.nextFinishFailure = IOException("Disk full")
+        assertThat(controller.endWalk(firstWalkKey)).isEqualTo(TrailWalkEnd.Refused)
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(firstWalkKey)
+        assertThat(controller.sessionState.value.offTrailQuestion?.walkKey).isEqualTo(firstWalkKey)
+
+        val endedFirst = controller.endWalk(firstWalkKey) as TrailWalkEnd.Kept
+        assertThat(controller.sessionState.value.lastEndedWalk?.id).isEqualTo(endedFirst.walk.id)
+
+        // Start and trigger off-trail question on a second walk sharing the same hike ID.
+        clock.advanceBy(java.time.Duration.ofSeconds(10))
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        val secondWalkKey = checkNotNull(controller.sessionState.value.activeWalkKey)
+        assertThat(secondWalkKey).isNotEqualTo(firstWalkKey)
+
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 2_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
+        val secondQuestion = checkNotNull(controller.sessionState.value.offTrailQuestion)
+        assertThat(secondQuestion.walkKey).isEqualTo(secondWalkKey)
+
+        // Stale Keep Following and stale endWalk for walk 1 must not touch walk 2.
+        controller.keepFollowingAfterOffTrail(firstWalkKey)
+        assertThat(controller.sessionState.value.offTrailQuestion?.walkKey).isEqualTo(secondWalkKey)
+        assertThat(controller.endWalk(firstWalkKey)).isEqualTo(TrailWalkEnd.Stale)
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(secondWalkKey)
+
+        // Consuming an unrelated walk ID leaves the active ended walk intact.
+        for (coord in TestFixtures.TRAIL_POINTS) {
+            emitCoordinate(coord, stepMillis = 15_000L)
+        }
+        val endedSecond = controller.endWalk(secondWalkKey) as TrailWalkEnd.Kept
+        controller.consumeLastEndedWalk(endedFirst.walk.id)
+        assertThat(controller.sessionState.value.lastEndedWalk?.id).isEqualTo(endedSecond.walk.id)
+        controller.consumeLastEndedWalk(endedSecond.walk.id)
+        assertThat(controller.sessionState.value.lastEndedWalk).isNull()
+    }
+
     private fun TestScope.createController(): DefaultTrailWalkController {
         val scope = kotlinx.coroutines.CoroutineScope(
             backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)
@@ -582,10 +635,16 @@ class DefaultTrailWalkControllerTest {
     }
 
     private class RecordingJunctionVoice : JunctionVoice {
+        private val statusFlow = kotlinx.coroutines.flow.MutableStateFlow(
+            app.openhikes.core.model.JunctionSpeechStatus.READY
+        )
+        override val speechStatus: kotlinx.coroutines.flow.StateFlow<app.openhikes.core.model.JunctionSpeechStatus> =
+            statusFlow
         val messages = ArrayList<String>()
 
-        override fun speak(message: String) {
-            messages.add(message)
+        override fun speak(prompt: JunctionSpeechPrompt) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            messages.add(JunctionCueFormatter.formatSpokenPrompt(context, prompt))
         }
 
         override fun stopSpeaking() = Unit

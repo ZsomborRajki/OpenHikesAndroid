@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Deine Route ist gesichert, aber ihre Zeichnung konnte nicht gelöscht werden.</string>
     <string name="trail_close_failure_saved_message">Sie ist in Meine Wanderungen. Versuche erneut, die Zeichnung zu löschen, sonst kommt sie zurück, wenn du das nächste Mal eine Route erstellst.</string>
     <string name="trail_place_close_loop">Runde schließen</string>
+    <string name="trail_place_new_end">Neues Ende der Route</string>
+    <string name="trail_place_before_return">Letzter Stopp vor dem Rückweg</string>
+    <string name="trail_place_between">Zwischen %1$s und %2$s</string>
+    <string name="trail_place_add_stop_hint">Stopp hinzufügen: %1$s</string>
 </resources>

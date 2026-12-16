@@ -174,12 +174,119 @@ class TrailDraftEngine {
         rebuildLegs()
     }
 
-    fun addStop(coordinate: GeoCoordinate, name: String = "", preferredLegEnds: TrailLegEnds? = null) {
-        if (fillOpenField(coordinate, name)) return
-        val preferredIndex = preferredLegEnds?.let { ends -> _legs.indexOfFirst { it.ends == ends } }
-            ?.takeIf { it >= 0 }
-        val targetLeg = preferredIndex ?: nearestLegIndex(coordinate) ?: return
-        insert(coordinate, intoLegAt = targetLeg, name = name)
+    /** Preview line from the last stop to the first when an open route can close into a loop. */
+    val returnPreviewCoordinates: List<GeoCoordinate>
+        get() = if (offersReturnToStart && _waypoints.size >= FEWEST_POINTS_IN_A_LOOP) {
+            listOf(_waypoints.last().coordinate, _waypoints.first().coordinate)
+        } else {
+            emptyList()
+        }
+
+    fun legIndex(ends: TrailLegEnds?): Int? =
+        ends?.let { target -> _legs.indexOfFirst { it.ends == target }.takeIf { it >= 0 } }
+
+    fun placement(
+        coordinate: GeoCoordinate,
+        preferredLegEnds: TrailLegEnds? = null,
+        onLineWithinMeters: Double? = null
+    ): TrailStopPlacement {
+        val openSlot = _slots.firstOrNull { it is TrailStopSlot.Open } as? TrailStopSlot.Open
+        val preferredIndex = legIndex(preferredLegEnds)
+        val withinReach = onLineWithinMeters?.let { reach ->
+            nearestLeg(coordinate)?.takeIf { it.offRouteMeters <= reach }?.index
+        }
+        return when {
+            openSlot != null -> TrailStopPlacement.Field(openSlot.role)
+            preferredIndex != null -> TrailStopPlacement.Leg(preferredIndex)
+            withinReach != null -> TrailStopPlacement.Leg(withinReach)
+            else -> TrailStopPlacement.End
+        }
+    }
+
+    fun previewCoordinates(placement: TrailStopPlacement, coordinate: GeoCoordinate): List<GeoCoordinate> =
+        when (placement) {
+            is TrailStopPlacement.Field -> {
+                val other = _waypoints.firstOrNull()?.coordinate
+                when {
+                    other == null -> emptyList()
+                    placement.role == TrailStopRole.Start -> listOf(coordinate, other)
+                    else -> listOf(other, coordinate)
+                }
+            }
+            is TrailStopPlacement.Leg -> _legs.getOrNull(placement.index)?.let { leg ->
+                listOf(leg.ends.start, coordinate, leg.ends.end)
+            }.orEmpty()
+            TrailStopPlacement.End -> {
+                val last = _waypoints.lastOrNull()?.coordinate
+                if (last == null) {
+                    emptyList()
+                } else {
+                    val back = if (_returnsToStart) listOfNotNull(_waypoints.firstOrNull()?.coordinate) else emptyList()
+                    listOf(last, coordinate) + back
+                }
+            }
+        }
+
+    fun placementHint(placement: TrailStopPlacement): TrailStopPlacementHint? = when (placement) {
+        is TrailStopPlacement.Field -> null
+        TrailStopPlacement.End -> TrailStopPlacementHint.End(beforeReturnLeg = _returnsToStart)
+        is TrailStopPlacement.Leg -> if (_waypoints.isEmpty() || placement.index !in _legs.indices) {
+            null
+        } else {
+            val fromRole = roleOfWaypointAt(placement.index)
+            val toRole = roleOfWaypointAt((placement.index + 1) % _waypoints.size)
+            TrailStopPlacementHint.Between(fromRole = fromRole, toRole = toRole)
+        }
+    }
+
+    fun stopPromise(
+        selection: TrailDraftSelection?,
+        droppedPin: TrailDraftDroppedPin?,
+        onLineWithinMeters: Double? = null
+    ): TrailDraftStopPromise? = when (selection) {
+        null -> null
+        TrailDraftSelection.DroppedPin -> droppedPin?.let { spot ->
+            val resolvedPlacement = placement(
+                coordinate = spot.coordinate,
+                preferredLegEnds = spot.legEnds,
+                onLineWithinMeters = onLineWithinMeters
+            )
+            val closes = closesLoop(spot.coordinate)
+            TrailDraftStopPromise(
+                placement = resolvedPlacement,
+                hint = placementHint(resolvedPlacement),
+                offersClosingLoop = closes,
+                previewCoordinates = if (closes) {
+                    returnPreviewCoordinates
+                } else {
+                    previewCoordinates(resolvedPlacement, spot.coordinate)
+                }
+            )
+        }
+        is TrailDraftSelection.Stop -> _waypoints.indexOfFirst { it.id == selection.waypointId }
+            .takeIf { it >= 0 }
+            ?.let { index ->
+                val closes = index == 0 && offersReturnToStart
+                TrailDraftStopPromise(
+                    placement = null,
+                    hint = null,
+                    offersClosingLoop = closes,
+                    previewCoordinates = if (closes) returnPreviewCoordinates else emptyList()
+                )
+            }
+    }
+
+    fun addStop(
+        coordinate: GeoCoordinate,
+        name: String = "",
+        preferredLegEnds: TrailLegEnds? = null,
+        onLineWithinMeters: Double? = null
+    ) {
+        when (val target = placement(coordinate, preferredLegEnds, onLineWithinMeters)) {
+            is TrailStopPlacement.Field -> fill(target.role, coordinate, name)
+            is TrailStopPlacement.Leg -> insert(coordinate, intoLegAt = target.index, name = name)
+            TrailStopPlacement.End -> append(coordinate, name = name)
+        }
     }
 
     fun insert(coordinate: GeoCoordinate, intoLegAt: Int, name: String = "") {
@@ -411,21 +518,21 @@ class TrailDraftEngine {
         return true
     }
 
-    fun nearestLegIndex(coordinate: GeoCoordinate): Int? {
-        var bestIndex: Int? = null
-        var bestDistance = Double.POSITIVE_INFINITY
+    fun nearestLeg(coordinate: GeoCoordinate): NearestTrailLeg? {
+        var best: NearestTrailLeg? = null
         _legs.forEachIndexed { index, leg ->
             val shape = if (leg.coordinates.size > 1) leg.coordinates else leg.ends.straightCoordinates
             for (i in 0 until shape.lastIndex) {
                 val projection = RouteGeometry.project(coordinate, shape[i], shape[i + 1])
-                if (projection.offRouteMeters < bestDistance) {
-                    bestDistance = projection.offRouteMeters
-                    bestIndex = index
+                if (best == null || projection.offRouteMeters < best.offRouteMeters) {
+                    best = NearestTrailLeg(index = index, offRouteMeters = projection.offRouteMeters)
                 }
             }
         }
-        return bestIndex
+        return best
     }
+
+    fun nearestLegIndex(coordinate: GeoCoordinate): Int? = nearestLeg(coordinate)?.index
 
     /**
      * One leg per adjacent pair, and for a loop one more from the last point back to the first,

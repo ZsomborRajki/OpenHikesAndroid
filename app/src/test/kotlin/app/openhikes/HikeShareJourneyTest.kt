@@ -16,15 +16,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.photos.HikeArchiveLimits
+import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FileProviderRootsRule
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.feature.hikes.R as HikesR
 import app.openhikes.launch.LaunchConfigReader
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
+import java.io.File
+import java.io.RandomAccessFile
 import java.util.zip.ZipInputStream
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -58,6 +63,9 @@ class HikeShareJourneyTest {
 
     @Inject
     lateinit var hikeRepository: HikeRepository
+
+    @Inject
+    lateinit var photoStore: HikePhotoStore
 
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
@@ -134,6 +142,46 @@ class HikeShareJourneyTest {
         }
     }
 
+    @Test
+    fun overLimitArchiveShowsActionableErrorBeforeSaveOrShareWithoutLeavingFilesOrAlteringHike() {
+        ActivityScenario.launch<MainActivity>(seededHikeIntent(photoCount = 1)).use { scenario ->
+            openSeededHike()
+            val hike = runBlocking {
+                val id = hikeRepository.hikes.first().single().id
+                hikeRepository.observeHike(id).first()!!
+            }
+            val photo = hike.photos.single()
+            val photoFile = checkNotNull(runBlocking { photoStore.originalFile(photo) })
+            RandomAccessFile(photoFile, "rw").use {
+                it.setLength(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES + 1L)
+            }
+
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithText(context.getString(HikesR.string.hikes_archive_too_large_error)).assertExists()
+            scenario.onActivity { assertThat(shadowOf(it).peekNextStartedActivity()).isNull() }
+            assertThat(File(context.cacheDir, SHARED_HIKES_DIR).walk().filter { it.isFile }.toList())
+                .isEmpty()
+
+            composeRule.onNodeWithText(context.getString(HikesR.string.hikes_error_dismiss)).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR), WAIT_TIMEOUT_MILLIS)
+
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_ACTION_ERROR), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithText(context.getString(HikesR.string.hikes_archive_too_large_error)).assertExists()
+            scenario.onActivity { assertThat(shadowOf(it).peekNextStartedActivity()).isNull() }
+
+            val preserved = runBlocking { hikeRepository.observeHike(hike.id).first()!! }
+            assertThat(preserved.route).hasSize(hike.route.size)
+            assertThat(preserved.photos.map { it.id }).containsExactly(photo.id)
+            assertThat(runBlocking { hikeRepository.hasPhotoFile(photo) }).isTrue()
+
+            chooseFromShareMenu(scenario, OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON)
+            val gpxChooser = awaitStartedActivity(scenario)
+            assertThat(gpxChooser.action).isEqualTo(Intent.ACTION_CHOOSER)
+        }
+    }
+
     private fun openSeededHike() {
         composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
@@ -202,5 +250,6 @@ class HikeShareJourneyTest {
         const val AUSTRIAN_FLAG = "\uD83C\uDDE6\uD83C\uDDF9"
         const val DATED_SUFFIX = "-\\d{4}-\\d{2}-\\d{2}"
         const val MAX_FILE_NAME_BYTES = 255
+        const val SHARED_HIKES_DIR = "shared_hikes"
     }
 }

@@ -6,6 +6,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailTravelMode
 
@@ -53,4 +54,22 @@ internal fun buildStopSubtitle(isNamed: Boolean, roleLabel: String, distanceText
     val along = distanceText?.let { stringResource(R.string.trail_stop_along_route, it) }
     val parts = listOfNotNull(if (isNamed) roleLabel else null, along)
     return if (parts.isEmpty()) null else parts.joinToString(" · ")
+}
+
+@Composable
+internal fun placeCardPlacementHintText(hint: TrailStopPlacementHint): String = when (hint) {
+    is TrailStopPlacementHint.End -> stringResource(
+        if (hint.beforeReturnLeg) R.string.trail_place_before_return else R.string.trail_place_new_end
+    )
+    is TrailStopPlacementHint.Between -> stringResource(
+        R.string.trail_place_between,
+        stopRoleLabel(hint.fromRole),
+        stopRoleLabel(hint.toRole)
+    )
+}
+
+@Composable
+internal fun placeCardHeaderPlacementText(hint: TrailStopPlacementHint, offersClosingLoop: Boolean): String {
+    val base = placeCardPlacementHintText(hint)
+    return if (offersClosingLoop) stringResource(R.string.trail_place_add_stop_hint, base) else base
 }

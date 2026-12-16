@@ -84,6 +84,13 @@
         <item quantity="many">%d fotky bylo příliš velké na zahrnutí.</item>
         <item quantity="other">%d fotek bylo příliš velkých na zahrnutí.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">Originál %d fotky v tomto telefonu chyběl nebo se ho nepodařilo přečíst.</item>
+        <item quantity="few">Originály %d fotek v tomto telefonu chyběly nebo se je nepodařilo přečíst.</item>
+        <item quantity="many">Originálu %d fotky v tomto telefonu chybělo nebo se ho nepodařilo přečíst.</item>
+        <item quantity="other">Originály %d fotek v tomto telefonu chyběly nebo se je nepodařilo přečíst.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Podrobnosti o túrách a místa fotek zůstaly uloženy. Než tento telefon vyměníte, zkontrolujte své túry nebo knihovnu fotek a uložte si zvlášť kopie všech vynechaných fotek.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">Obnovena %d túra.</item>
         <item quantity="few">Obnoveny %d túry.</item>
@@ -103,6 +110,19 @@
         <item quantity="many">%d se nepodařilo přečíst.</item>
         <item quantity="other">%d se nepodařilo přečíst.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d fotka v této záloze neměla obrázek.</item>
+        <item quantity="few">%d fotky v této záloze neměly obrázek.</item>
+        <item quantity="many">%d fotky v této záloze nemělo obrázek.</item>
+        <item quantity="other">%d fotek v této záloze nemělo obrázek.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d fotka v této záloze nebyla platný obrázek.</item>
+        <item quantity="few">%d fotky v této záloze nebyly platné obrázky.</item>
+        <item quantity="many">%d fotky v této záloze nebylo platný obrázek.</item>
+        <item quantity="other">%d fotek v této záloze nebylo platnými obrázky.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Podrobnosti o túrách a místa fotek byly uloženy bez těchto obrazových souborů. Než vyměníte starý telefon, uložte si z něj kopie chybějících nebo nečitelných fotek — další obnovení přeskočí túry, které už v tomto telefonu jsou, dokud je nesmažete.</string>
     <string name="settings_backup_error_write">Zálohu se nepodařilo uložit. Ověřte, že ve vybraném umístění je místo, a zkuste to znovu.</string>
     <string name="settings_restore_error_not_backup">Tento soubor není záloha knihovny OpenHikes.</string>
     <string name="settings_restore_error_newer">Tato záloha pochází z novější verze OpenHikes. Aktualizujte aplikaci a zkuste to znovu.</string>

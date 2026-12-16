@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Koppintson egy alternatíva időbuborékára, hogy azt az útvonalat használja.</string>
     <string name="activity_walk_start_refused_title">Nem sikerült elindítani a túrát</string>
     <string name="activity_walk_start_refused_body">A túra nem indult el. Próbáld újra egy pillanat múlva.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">A hangos útmutatás nem érhető el</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">A hangos figyelmeztetések ezen a nyelven nem érhetők el.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">A hangos figyelmeztetések jelenleg nem érhetők el.</string>
+    <string name="sheet_action_junction_warnings_retry">Újrapróbálkozás</string>
 </resources>

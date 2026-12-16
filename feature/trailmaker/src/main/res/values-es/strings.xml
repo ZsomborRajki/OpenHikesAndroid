@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Tu sendero está guardado, pero no se pudo borrar su dibujo.</string>
     <string name="trail_close_failure_saved_message">Está en Mis excursiones. Vuelve a intentar borrar el dibujo o volverá la próxima vez que crees un sendero.</string>
     <string name="trail_place_close_loop">Cerrar circuito</string>
+    <string name="trail_place_new_end">Nuevo final de la ruta</string>
+    <string name="trail_place_before_return">Última parada antes de la vuelta</string>
+    <string name="trail_place_between">Entre %1$s y %2$s</string>
+    <string name="trail_place_add_stop_hint">Añadir parada: %1$s</string>
 </resources>

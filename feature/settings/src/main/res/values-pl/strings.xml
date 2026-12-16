@@ -84,6 +84,13 @@
         <item quantity="many">%d zdjęć było za dużych, aby je dołączyć.</item>
         <item quantity="other">%d zdjęcia było za duże, aby je dołączyć.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">Oryginału %d zdjęcia nie było na tym telefonie lub nie udało się go odczytać.</item>
+        <item quantity="few">Oryginałów %d zdjęć nie było na tym telefonie lub nie udało się ich odczytać.</item>
+        <item quantity="many">Oryginałów %d zdjęć nie było na tym telefonie lub nie udało się ich odczytać.</item>
+        <item quantity="other">Oryginału %d zdjęcia nie było na tym telefonie lub nie udało się go odczytać.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Szczegóły wędrówek i miejsca zdjęć zostały mimo to zapisane. Zanim zmienisz ten telefon, sprawdź swoje wędrówki lub bibliotekę zdjęć i zachowaj osobne kopie pominiętych zdjęć.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">Przywrócono %d wędrówkę.</item>
         <item quantity="few">Przywrócono %d wędrówki.</item>
@@ -103,6 +110,19 @@
         <item quantity="many">%d nie udało się odczytać.</item>
         <item quantity="other">%d nie udało się odczytać.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d zdjęcie nie miało obrazu w tej kopii zapasowej.</item>
+        <item quantity="few">%d zdjęcia nie miały obrazu w tej kopii zapasowej.</item>
+        <item quantity="many">%d zdjęć nie miało obrazu w tej kopii zapasowej.</item>
+        <item quantity="other">%d zdjęcia nie miało obrazu w tej kopii zapasowej.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d zdjęcie w tej kopii zapasowej nie było prawidłowym obrazem.</item>
+        <item quantity="few">%d zdjęcia w tej kopii zapasowej nie były prawidłowymi obrazami.</item>
+        <item quantity="many">%d zdjęć w tej kopii zapasowej nie było prawidłowymi obrazami.</item>
+        <item quantity="other">%d zdjęcia w tej kopii zapasowej nie było prawidłowym obrazem.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Szczegóły wędrówek i miejsca zdjęć zostały zapisane bez tych plików obrazów. Zanim wymienisz stary telefon, skopiuj z niego brakujące lub nieczytelne zdjęcia — ponowne przywracanie pomija wędrówki już obecne na tym telefonie, dopóki ich najpierw nie usuniesz.</string>
     <string name="settings_backup_error_write">Nie udało się zapisać kopii zapasowej. Upewnij się, że w wybranym miejscu jest wolne miejsce, i spróbuj ponownie.</string>
     <string name="settings_restore_error_not_backup">Ten plik nie jest kopią zapasową biblioteki OpenHikes.</string>
     <string name="settings_restore_error_newer">Ta kopia pochodzi z nowszej wersji OpenHikes. Zaktualizuj aplikację i spróbuj ponownie.</string>

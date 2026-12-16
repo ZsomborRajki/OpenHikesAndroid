@@ -232,6 +232,7 @@
         <item quantity="other">Ещё %1$d места не импортированы: один файл может принести лишь ограниченное число.</item>
     </plurals>
     <string name="hikes_share_failed_error">Не удалось подготовить поход к отправке. Попробуйте снова.</string>
+    <string name="hikes_archive_too_large_error">Этот поход с фото слишком велик для экспорта в один архив. Экспортируйте файл GPX или отправьте фото по отдельности.</string>
     <string name="hike_detail_share">Поделиться</string>
     <string name="hike_detail_share_preparing">Подготовка к отправке</string>
     <string name="hike_detail_share_gpx">Отправить файл GPX</string>

@@ -208,6 +208,7 @@
         <item quantity="other">További %1$d hely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
     </plurals>
     <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbáld újra.</string>
+    <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumként exportáld. Exportáld inkább a GPX-fájlt, vagy oszd meg külön a fotókat.</string>
     <string name="hike_detail_share">Megosztás</string>
     <string name="hike_detail_share_preparing">Megosztás előkészítése</string>
     <string name="hike_detail_share_gpx">GPX-fájl megosztása</string>

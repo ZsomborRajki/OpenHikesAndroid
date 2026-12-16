@@ -1,0 +1,202 @@
+package app.openhikes.shell
+
+import app.openhikes.core.location.OffTrailQuestion
+import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.location.TrailWalkEnd
+import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.EndWalkForRecordingPromptState
+import app.openhikes.core.model.OffTrailSwitchPromptState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+/**
+ * Coordinates *End Hike and Record* and off-trail *Record Instead* transitions into recording,
+ * pinning each prompt and transition to [AskedWalkKey] so stale or refused answers never end
+ * another walk or lose an unrelated walk result.
+ */
+internal class WalkSwitchRecordingCoordinator(
+    private val recordingController: RecordingController,
+    private val trailWalkController: TrailWalkController,
+    private val scope: CoroutineScope
+) {
+    private val endWalkPromptState = MutableStateFlow(EndWalkForRecordingPromptState())
+    private val offTrailSwitchState = MutableStateFlow(OffTrailSwitchPromptState())
+    private val offTrailQuestionState = MutableStateFlow<OffTrailQuestion?>(null)
+    private val proceedToRecordingRequestState = MutableStateFlow<Long?>(null)
+    private var nextProceedToken: Long = 1L
+
+    val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> = endWalkPromptState.asStateFlow()
+    val offTrailQuestion: StateFlow<OffTrailQuestion?> = offTrailQuestionState.asStateFlow()
+    val proceedToRecordingRequest: StateFlow<Long?> = proceedToRecordingRequestState.asStateFlow()
+
+    init {
+        scope.launch {
+            combine(trailWalkController.sessionState, recordingController.state) { walk, recording ->
+                walk to recording.isActive
+            }.collect { (walk, recordingActive) ->
+                syncFromControllers(walk, recordingActive)
+            }
+        }
+    }
+
+    fun onRequestEndWalkForRecording() {
+        if (recordingController.state.value.isActive) return
+        val session = trailWalkController.sessionState.value
+        val activeWalk = session.activeWalkKey ?: return
+        endWalkPromptState.update { it.openAsk(activeWalk, session.walkedHikeTitle) }
+    }
+
+    fun onCancelEndWalkForRecording() {
+        endWalkPromptState.update { it.dismissDialog() }
+    }
+
+    fun onConfirmEndWalkForRecording(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+        if (recordingController.state.value.isActive) {
+            endWalkPromptState.update { it.dismissDialog() }
+            return
+        }
+        val currentWalk = trailWalkController.sessionState.value.activeWalkKey
+        var confirmedWalk: AskedWalkKey? = null
+        var confirmedTitle = ""
+        endWalkPromptState.update { current ->
+            val (next, target) = current.beginConfirm(currentWalk, expectedWalk)
+            confirmedWalk = target
+            confirmedTitle = current.trailTitle
+            next
+        }
+        val targetWalk = confirmedWalk ?: return
+        launchEndWalkTransition(
+            targetWalk = targetWalk,
+            onProceedToRecording = onProceedToRecording,
+            onSettled = { end ->
+                if (end is TrailWalkEnd.Refused && isStillActiveForSwitch(targetWalk)) {
+                    endWalkPromptState.update { it.showRefused(targetWalk, confirmedTitle) }
+                } else {
+                    endWalkPromptState.update { it.finishInFlight(targetWalk) }
+                }
+            }
+        )
+    }
+
+    fun onKeepFollowingOffTrail(expectedWalk: AskedWalkKey? = null) {
+        val currentSession = trailWalkController.sessionState.value
+        val recordingActive = recordingController.state.value.isActive
+        val resolved = expectedWalk
+            ?: resolveOffTrailQuestion(currentSession, recordingActive, offTrailSwitchState.value)?.walkKey
+            ?: return
+        offTrailSwitchState.update { it.clearFor(resolved) }
+        trailWalkController.keepFollowingAfterOffTrail(resolved)
+        publishOffTrailQuestion(trailWalkController.sessionState.value, recordingController.state.value.isActive)
+    }
+
+    fun onRecordInsteadFromOffTrail(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+        val session = trailWalkController.sessionState.value
+        val question = resolveOffTrailQuestion(
+            walkSession = session,
+            recordingActive = recordingController.state.value.isActive,
+            switchState = offTrailSwitchState.value
+        )?.takeIf { expectedWalk == null || it.walkKey == expectedWalk } ?: return
+        val targetWalk = question.walkKey
+
+        offTrailSwitchState.update { it.beginInFlight(targetWalk) }
+        publishOffTrailQuestion(session, recordingActive = false)
+        launchEndWalkTransition(
+            targetWalk = targetWalk,
+            onProceedToRecording = onProceedToRecording,
+            onSettled = { end ->
+                if (end is TrailWalkEnd.Refused && isStillActiveForSwitch(targetWalk)) {
+                    offTrailSwitchState.update { it.showRefused(targetWalk, question.trailTitle) }
+                } else {
+                    offTrailSwitchState.update { it.clearFor(targetWalk) }
+                }
+                publishOffTrailQuestion(
+                    trailWalkController.sessionState.value,
+                    recordingController.state.value.isActive
+                )
+            }
+        )
+    }
+
+    fun consumeProceedToRecordingRequest(token: Long) {
+        if (proceedToRecordingRequestState.value == token) {
+            proceedToRecordingRequestState.value = null
+        }
+    }
+
+    private fun launchEndWalkTransition(
+        targetWalk: AskedWalkKey,
+        onProceedToRecording: (() -> Unit)?,
+        onSettled: (TrailWalkEnd?) -> Unit
+    ) {
+        scope.launch {
+            var settledResult: TrailWalkEnd? = null
+            try {
+                val end = trailWalkController.endWalk(targetWalk)
+                settledResult = end
+                onSettled(end)
+                when (end) {
+                    is TrailWalkEnd.Kept -> {
+                        trailWalkController.consumeLastEndedWalk(end.walk.id)
+                        dispatchProceed(onProceedToRecording)
+                    }
+                    TrailWalkEnd.Discarded -> dispatchProceed(onProceedToRecording)
+                    TrailWalkEnd.Stale,
+                    TrailWalkEnd.Refused -> Unit
+                }
+            } finally {
+                if (settledResult == null) {
+                    onSettled(null)
+                }
+            }
+        }
+    }
+
+    private fun dispatchProceed(onProceedToRecording: (() -> Unit)?) {
+        if (onProceedToRecording != null) {
+            onProceedToRecording()
+        } else {
+            proceedToRecordingRequestState.value = nextProceedToken++
+        }
+    }
+
+    private fun isStillActiveForSwitch(targetWalk: AskedWalkKey): Boolean = !recordingController.state.value.isActive &&
+        trailWalkController.sessionState.value.activeWalkKey == targetWalk
+
+    private fun syncFromControllers(walkSession: TrailWalkSessionState, recordingActive: Boolean) {
+        val activeWalk = if (recordingActive) null else walkSession.activeWalkKey
+        endWalkPromptState.update { state ->
+            if (recordingActive) state.dismissDialog() else state.syncActiveWalk(activeWalk)
+        }
+        offTrailSwitchState.update { it.syncActiveWalk(activeWalk) }
+        publishOffTrailQuestion(walkSession, recordingActive)
+    }
+
+    private fun publishOffTrailQuestion(walkSession: TrailWalkSessionState, recordingActive: Boolean) {
+        offTrailQuestionState.value = resolveOffTrailQuestion(walkSession, recordingActive, offTrailSwitchState.value)
+    }
+
+    private fun resolveOffTrailQuestion(
+        walkSession: TrailWalkSessionState,
+        recordingActive: Boolean,
+        switchState: OffTrailSwitchPromptState
+    ): OffTrailQuestion? {
+        val activeWalk = walkSession.activeWalkKey
+        return when {
+            activeWalk == null || recordingActive || activeWalk in switchState.inFlightWalks -> null
+            switchState.refusedWalk == activeWalk -> OffTrailQuestion(
+                hikeId = activeWalk.hikeId,
+                trailTitle = switchState.refusedTrailTitle.ifBlank { walkSession.walkedHikeTitle },
+                walkStartedAtEpochMillis = activeWalk.startedAtEpochMillis,
+                handOffFailed = true
+            )
+            else -> walkSession.offTrailQuestion?.takeIf { it.walkKey == activeWalk }
+        }
+    }
+}

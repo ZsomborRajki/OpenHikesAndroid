@@ -3,9 +3,12 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -235,6 +238,130 @@ class TrailMakerJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.trailDraftPoint(2)))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
         }
+    }
+
+    @Test
+    fun pinPlacementCardPreviewAndTalkBackWorkAcrossCompactSheetAndSidePanel() {
+        val pointA = GeoCoordinate(47.00, 12.00)
+        val pointB = GeoCoordinate(47.01, 12.00)
+        val pointC = GeoCoordinate(47.02, 12.00)
+        val pointMid = GeoCoordinate(47.005, 12.00)
+
+        ActivityScenario.launch<MainActivity>(baseIntent()).use { scenario ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertIsDisplayed()
+            openTrailMaker()
+
+            verifyCompactPlacementDismissAndAppend(renderer, pointA, pointB, pointC)
+
+            // Resize to landscape side panel: exercise leg hit, stale leg reference, and open start.
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL))
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET).assertDoesNotExist()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN))
+
+            verifySidePanelLegSplit(renderer, pointA, pointMid, pointB, pointC)
+            verifySidePanelStaleLeg(renderer, pointC)
+            verifySidePanelOpenStart(renderer, pointA, pointC)
+        }
+    }
+
+    private fun verifyCompactPlacementDismissAndAppend(
+        renderer: FakeTrailMapRenderer,
+        pointA: GeoCoordinate,
+        pointB: GeoCoordinate,
+        pointC: GeoCoordinate
+    ) {
+        addStopViaMapDrop(renderer, pointA)
+        addStopViaMapDrop(renderer, pointB)
+        composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(pointC, legEnds = null) }
+        assertPendingStopPreview(renderer, "New end of the route", listOf(pointB, pointC))
+
+        // Dismissing keeps draft [A, B], clears preview, and preserves dropped pin for re-open.
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW).assertDoesNotExist()
+        assertThat(renderer.lastTrailDraftOverlay.value?.pins?.map { it.coordinate })
+            .containsExactly(pointA, pointB)
+            .inOrder()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_DROPPED_PIN).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW).assertDoesNotExist()
+        assertThat(renderer.lastTrailDraftOverlay.value?.pins?.map { it.coordinate })
+            .containsExactly(pointA, pointB, pointC)
+            .inOrder()
+    }
+
+    private fun verifySidePanelLegSplit(
+        renderer: FakeTrailMapRenderer,
+        pointA: GeoCoordinate,
+        pointMid: GeoCoordinate,
+        pointB: GeoCoordinate,
+        pointC: GeoCoordinate
+    ) {
+        val firstLeg = renderer.lastTrailDraftOverlay.value!!.legs.first().ends
+        composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(pointMid, legEnds = firstLeg) }
+        assertPendingStopPreview(renderer, "Between Start and Stop 1", listOf(pointA, pointMid, pointB))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        assertThat(renderer.lastTrailDraftOverlay.value?.pins?.map { it.coordinate })
+            .containsExactly(pointA, pointMid, pointB, pointC)
+            .inOrder()
+    }
+
+    private fun verifySidePanelStaleLeg(renderer: FakeTrailMapRenderer, pointC: GeoCoordinate) {
+        val staleLeg = renderer.lastTrailDraftOverlay.value!!.legs[2].ends
+        val distantD = GeoCoordinate(47.03, 12.00)
+        composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(distantD, legEnds = staleLeg) }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointDelete(3)).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.trailDraftPoint(4)))
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_DROPPED_PIN).performClick()
+        assertPendingStopPreview(renderer, "New end of the route", listOf(pointC, distantD))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_REMOVE).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+    }
+
+    private fun verifySidePanelOpenStart(renderer: FakeTrailMapRenderer, pointA: GeoCoordinate, pointC: GeoCoordinate) {
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointDelete(2)).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointDelete(1)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START))
+        composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(pointA, legEnds = null) }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW).assertIsDisplayed()
+        assertThat(renderer.lastTrailDraftOverlay.value?.previewCoordinates)
+            .containsExactly(pointA, pointC)
+            .inOrder()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        assertThat(renderer.lastTrailDraftOverlay.value?.pins?.map { it.coordinate })
+            .containsExactly(pointA, pointC)
+            .inOrder()
+    }
+
+    private fun assertPendingStopPreview(
+        renderer: FakeTrailMapRenderer,
+        expectedPlacement: String,
+        expectedPreview: List<GeoCoordinate>
+    ) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertIsDisplayed()
+            .assertTextEquals(expectedPlacement)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assert(hasStateDescription(expectedPlacement))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW).assertIsDisplayed()
+        assertThat(renderer.lastTrailDraftOverlay.value?.previewCoordinates)
+            .containsExactlyElementsIn(expectedPreview)
+            .inOrder()
     }
 
     private fun openTrailMaker() {

@@ -378,46 +378,33 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         return moved || addedPause
     }
 
-    fun pullBounds(aroundMeters: Double, reachMeters: Double): ClosedFloatingPointRange<Double>? {
-        val margin = MINIMUM_STRETCH_METERS / 2.0
-        val keptStart = startMeters
-        val keptEnd = max(startMeters, endMeters)
-        val canPull = line != null && !isSelectingStretch && canMakeSteps
-        val insideKept = aroundMeters > keptStart + margin && aroundMeters < keptEnd - margin
-        if (!canPull || !insideKept) return null
-        val before = junctionMeters.lastOrNull {
-            it <= aroundMeters - margin && aroundMeters - it <= MAXIMUM_PULL_METERS
-        }
-        val after = junctionMeters.firstOrNull {
-            it >= aroundMeters + margin && it - aroundMeters <= MAXIMUM_PULL_METERS
-        }
-        val lower = max(before ?: (aroundMeters - max(reachMeters, margin)), keptStart)
-        val upper = min(after ?: (aroundMeters + max(reachMeters, margin)), keptEnd)
-        return if (upper > lower) lower..upper else null
+    fun pullBounds(
+        aroundMeters: Double,
+        reachMeters: Double,
+        runDistanceRange: ClosedFloatingPointRange<Double>? = null
+    ): ClosedFloatingPointRange<Double>? = line?.takeIf { !isSelectingStretch && canMakeSteps }?.let { currentLine ->
+        RouteEditPull.bounds(
+            line = currentLine,
+            aroundMeters = aroundMeters,
+            reachMeters = reachMeters,
+            keptRange = startMeters..max(startMeters, endMeters),
+            junctionMeters = junctionMeters,
+            runDistanceRange = runDistanceRange
+        )
     }
 
     fun beginPull(coordinate: GeoCoordinate, reachMeters: Double): Boolean {
-        val currentLine = line
-        val canStart = currentLine != null && !isSelectingStretch && canMakeSteps
-        val tapToleranceMeters = max(reachMeters * TAP_TO_REACH_RATIO, MIN_PULL_TAP_METERS)
-        val bounds = if (canStart) {
-            currentLine.distanceAt(coordinate, withinReachMeters = tapToleranceMeters)
-                ?.let { along -> pullBounds(aroundMeters = along, reachMeters = reachMeters) }
-        } else {
-            null
-        }
-        val cover = bounds?.let { currentLine?.coordinatesBetween(it.start, it.endInclusive) }
-        val accepted = bounds != null && cover != null && cover.size >= 2
-        if (accepted) {
-            activePull = PullState(
-                stretchStartMeters = bounds.start,
-                stretchEndMeters = bounds.endInclusive,
-                ground = stepGround,
-                coverCoordinates = cover,
-                currentVia = coordinate
-            )
-        }
-        return accepted
+        val currentLine = line?.takeIf { !isSelectingStretch && canMakeSteps } ?: return false
+        val pull = RouteEditPull.begin(
+            line = currentLine,
+            coordinate = coordinate,
+            reachMeters = reachMeters,
+            keptRange = startMeters..max(startMeters, endMeters),
+            junctionMeters = junctionMeters,
+            ground = stepGround
+        )
+        if (pull != null) activePull = pull
+        return pull != null
     }
 
     fun movePull(coordinate: GeoCoordinate): Boolean {
@@ -710,8 +697,6 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         private const val THIRDS = 3.0
         private const val MILLIS_PER_SECOND = 1_000.0
         private const val DEFAULT_ROUTE_WIDTH_DP = 3.0f
-        private const val TAP_TO_REACH_RATIO = 0.45
-        private const val MIN_PULL_TAP_METERS = 40.0
 
         fun detectJunctionDistances(line: RouteTrimLine): List<Double> =
             RouteTurnJunctionDetector.detect(line.profile).map { it.distanceMeters }

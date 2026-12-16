@@ -68,6 +68,130 @@ class TrailDraftEngineTest {
     }
 
     @Test
+    fun addStopWithNoLegHitAppendsBeyondDestination() {
+        val engine = TrailDraftEngine()
+        engine.addStop(GeoCoordinate(47.00, 12.0), name = "A")
+        engine.addStop(GeoCoordinate(47.01, 12.0), name = "B")
+        engine.addStop(GeoCoordinate(47.02, 12.0), name = "C", preferredLegEnds = null)
+
+        assertThat(engine.waypoints.map { it.name }).containsExactly("A", "B", "C").inOrder()
+    }
+
+    @Test
+    fun placementFillsOpenStartAndDestinationBeforeAppendingOrSplittingLeg() {
+        val engine = TrailDraftEngine()
+        assertThat(engine.placement(pointA)).isEqualTo(TrailStopPlacement.Field(TrailStopRole.Start))
+        assertThat(engine.previewCoordinates(TrailStopPlacement.Field(TrailStopRole.Start), pointA)).isEmpty()
+        assertThat(engine.placementHint(TrailStopPlacement.Field(TrailStopRole.Start))).isNull()
+
+        engine.addStop(pointA, name = "A")
+        val openEndPlacement = engine.placement(pointC)
+        assertThat(openEndPlacement).isEqualTo(TrailStopPlacement.Field(TrailStopRole.End))
+        assertThat(engine.previewCoordinates(openEndPlacement, pointC)).containsExactly(pointA, pointC).inOrder()
+        assertThat(engine.placementHint(openEndPlacement)).isNull()
+
+        engine.addStop(pointC, name = "C")
+        val distant = GeoCoordinate(47.7240, 12.8360)
+        val appendPlacement = engine.placement(distant, preferredLegEnds = null)
+        assertThat(appendPlacement).isEqualTo(TrailStopPlacement.End)
+        assertThat(engine.previewCoordinates(appendPlacement, distant)).containsExactly(pointC, distant).inOrder()
+        assertThat(engine.placementHint(appendPlacement)).isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = false))
+
+        val legEnds = engine.legs.first().ends
+        val legPlacement = engine.placement(pointMid, preferredLegEnds = legEnds)
+        assertThat(legPlacement).isEqualTo(TrailStopPlacement.Leg(0))
+        assertThat(engine.previewCoordinates(legPlacement, pointMid))
+            .containsExactly(pointA, pointMid, pointC)
+            .inOrder()
+        assertThat(engine.placementHint(legPlacement))
+            .isEqualTo(TrailStopPlacementHint.Between(TrailStopRole.Start, TrailStopRole.End))
+
+        engine.addStop(pointMid, name = "Mid", preferredLegEnds = legEnds)
+        assertThat(engine.waypoints.map { it.name }).containsExactly("A", "Mid", "C").inOrder()
+    }
+
+    @Test
+    fun placementFillsOpenStartBeforeExistingDestination() {
+        val engine = TrailDraftEngine()
+        engine.fill(TrailStopRole.End, pointB, name = "B")
+
+        val openStartPlacement = engine.placement(pointA)
+        assertThat(openStartPlacement).isEqualTo(TrailStopPlacement.Field(TrailStopRole.Start))
+        assertThat(engine.placementHint(openStartPlacement)).isNull()
+        assertThat(engine.previewCoordinates(openStartPlacement, pointA)).containsExactly(pointA, pointB).inOrder()
+
+        engine.addStop(pointA, name = "A")
+        assertThat(engine.startIsOpen).isFalse()
+        assertThat(engine.waypoints.map { it.name }).containsExactly("A", "B").inOrder()
+    }
+
+    @Test
+    fun staleLegReferenceAppendsInsteadOfSplittingAnotherLeg() {
+        val engine = TrailDraftEngine()
+        engine.addStop(pointA, name = "A")
+        engine.addStop(pointB, name = "B")
+        engine.addStop(pointC, name = "C")
+        val staleEnds = engine.legs[1].ends
+        engine.removeAt(1)
+
+        val nearRemaining = GeoCoordinate(47.7190, 12.8312)
+        val promise = requireNotNull(
+            engine.stopPromise(
+                selection = TrailDraftSelection.DroppedPin,
+                droppedPin = TrailDraftDroppedPin(coordinate = nearRemaining, legEnds = staleEnds)
+            )
+        )
+        assertThat(promise.placement).isEqualTo(TrailStopPlacement.End)
+        assertThat(promise.hint).isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = false))
+        assertThat(promise.previewCoordinates).containsExactly(pointC, nearRemaining).inOrder()
+
+        engine.addStop(nearRemaining, name = "D", preferredLegEnds = staleEnds)
+        assertThat(engine.waypoints.map { it.name }).containsExactly("A", "C", "D").inOrder()
+    }
+
+    @Test
+    fun onLineWithinMetersSplitsNearestLegOnlyWithinReach() {
+        val engine = TrailDraftEngine()
+        engine.addStop(pointA, name = "A")
+        engine.addStop(pointC, name = "C")
+        val besideLine = GeoCoordinate(47.7190, 12.8312)
+        val farOffLine = GeoCoordinate(47.7300, 12.8450)
+
+        assertThat(engine.placement(besideLine, onLineWithinMeters = 50.0)).isEqualTo(TrailStopPlacement.Leg(0))
+        assertThat(engine.placement(farOffLine, onLineWithinMeters = 50.0)).isEqualTo(TrailStopPlacement.End)
+    }
+
+    @Test
+    fun stopPromiseHidesPreviewWhenDismissedAndHonorsClosingLoopBesideStart() {
+        val engine = TrailDraftEngine()
+        engine.append(pointA, name = "A")
+        engine.append(pointB, name = "B")
+        engine.append(pointC, name = "C")
+        val nearStart = GeoCoordinate(pointA.latitude + 0.0003, pointA.longitude)
+        val pin = TrailDraftDroppedPin(coordinate = nearStart, legEnds = null)
+
+        assertThat(engine.stopPromise(selection = null, droppedPin = pin)).isNull()
+
+        val loopPromise = requireNotNull(engine.stopPromise(TrailDraftSelection.DroppedPin, pin))
+        assertThat(loopPromise.offersClosingLoop).isTrue()
+        assertThat(loopPromise.placement).isEqualTo(TrailStopPlacement.End)
+        assertThat(loopPromise.hint).isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = false))
+        assertThat(loopPromise.previewCoordinates).containsExactly(pointC, pointA).inOrder()
+
+        val startPromise = requireNotNull(
+            engine.stopPromise(TrailDraftSelection.Stop(engine.waypoints.first().id), null)
+        )
+        assertThat(startPromise.offersClosingLoop).isTrue()
+        assertThat(startPromise.previewCoordinates).containsExactly(pointC, pointA).inOrder()
+
+        val endPromise = requireNotNull(
+            engine.stopPromise(TrailDraftSelection.Stop(engine.waypoints.last().id), null)
+        )
+        assertThat(endPromise.offersClosingLoop).isFalse()
+        assertThat(endPromise.previewCoordinates).isEmpty()
+    }
+
+    @Test
     fun memoRestoresSnappedShapeAfterDeleteAndReinsertAndRespectsSnappingToggle() {
         val engine = TrailDraftEngine()
         engine.append(pointA)
