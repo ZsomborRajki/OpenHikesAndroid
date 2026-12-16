@@ -116,7 +116,7 @@ object GpxExporter {
     private fun appendPlaces(sb: StringBuilder, places: List<TrailPoint>) {
         for (place in places) {
             val lat = String.format(Locale.US, "%.7f", place.coordinate.latitude)
-            val lon = String.format(Locale.US, "%.7f", place.coordinate.longitude)
+            val lon = GpxCoordinateFormat.longitude(place.coordinate.longitude)
             sb.append("  <wpt lat=\"$lat\" lon=\"$lon\">\n")
             place.elevationMeters?.takeIf { it.isFinite() }?.let { ele ->
                 sb.append("    <ele>${String.format(Locale.US, "%.2f", ele)}</ele>\n")
@@ -140,7 +140,7 @@ object GpxExporter {
         for (photo in photos) {
             val coordinate = photo.coordinate ?: continue
             val lat = String.format(Locale.US, "%.7f", coordinate.latitude)
-            val lon = String.format(Locale.US, "%.7f", coordinate.longitude)
+            val lon = GpxCoordinateFormat.longitude(coordinate.longitude)
             val iso = DateTimeFormatter.ISO_INSTANT.format(Instant.ofEpochMilli(photo.capturedAtEpochMillis))
             sb.append("  <wpt lat=\"$lat\" lon=\"$lon\">\n")
             sb.append("    <time>$iso</time>\n")
@@ -188,7 +188,7 @@ object GpxExporter {
 
     private fun appendPoint(sb: StringBuilder, point: RouteCoordinate) {
         val lat = String.format(Locale.US, "%.7f", point.latitude)
-        val lon = String.format(Locale.US, "%.7f", point.longitude)
+        val lon = GpxCoordinateFormat.longitude(point.longitude)
         val attrs = "lat=\"$lat\" lon=\"$lon\""
         val elevation = point.elevationMeters?.takeIf { it.isFinite() }
         val timestamp = point.timestampEpochMillis
