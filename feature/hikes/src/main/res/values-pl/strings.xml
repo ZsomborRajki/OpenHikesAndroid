@@ -232,6 +232,7 @@
         <item quantity="other">%1$d kolejnego miejsca nie zaimportowano, bo jeden plik może przenieść ograniczoną liczbę.</item>
     </plurals>
     <string name="hikes_share_failed_error">Nie udało się przygotować wędrówki do udostępnienia. Spróbuj ponownie.</string>
+    <string name="hikes_archive_too_large_error">Ta wędrówka ze zdjęciami jest zbyt duża, aby wyeksportować ją jako jedno archiwum. Wyeksportuj plik GPX lub udostępnij zdjęcia osobno.</string>
     <string name="hike_detail_share">Udostępnij</string>
     <string name="hike_detail_share_preparing">Przygotowywanie do udostępnienia</string>
     <string name="hike_detail_share_gpx">Udostępnij plik GPX</string>

@@ -256,6 +256,9 @@ interface HikeRepository {
         photo: HikePhoto
     ): Result<PreparedSharePhoto>
 
+    suspend fun prepareHikeArchiveFileName(hikeId: HikeId): Result<String> =
+        Result.failure(UnsupportedOperationException("Unused"))
+
     suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive>
 
     suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit>
