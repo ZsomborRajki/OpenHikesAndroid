@@ -308,17 +308,22 @@ internal class RecordingLiveTrailMatcher(
         const val LIVE_MATCHING_DURATION_MILLIS = 60_000L
         const val GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS = 8_000L
 
+        /**
+         * Splits [points] at every resume so the graph is read along what was walked, never across
+         * a pause. A run of one fix, as right after a resume, still names the region it lies in:
+         * the matcher snaps that fix too.
+         */
         internal fun walkedRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
             val runs = ArrayList<List<GeoCoordinate>>()
             val current = ArrayList<GeoCoordinate>()
             for (point in points) {
-                if (point.hasFlag(RecordingPointFlags.RESUMED)) {
-                    if (current.size >= 2) runs.add(current.toList())
+                if (point.hasFlag(RecordingPointFlags.RESUMED) && current.isNotEmpty()) {
+                    runs.add(current.toList())
                     current.clear()
                 }
                 current.add(point.coordinate)
             }
-            if (current.size >= 2) runs.add(current.toList())
+            if (current.isNotEmpty()) runs.add(current.toList())
             return runs
         }
 

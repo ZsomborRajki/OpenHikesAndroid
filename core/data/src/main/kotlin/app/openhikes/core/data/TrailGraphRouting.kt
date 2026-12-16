@@ -211,6 +211,10 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
         }
     }
 
+    /**
+     * UI tests leave the graph dormant unless they bundle a fixture or run the no-signal scenario,
+     * whose live path is answered by the downloaded areas a test wrote, the network being refused.
+     */
     private val LaunchConfig.keepsTrailGraphDormant: Boolean
         get() = isUiTesting && !readsDownloadedAreasWithNoSignal
 }

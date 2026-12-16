@@ -76,4 +76,20 @@ class RecordingLiveTrailMatcherTest {
         ).inOrder()
         scope.cancel()
     }
+
+    @Test
+    fun walkedRunsKeepALoneFixAfterAResumeSoItsRegionIsRead() {
+        val points = listOf(
+            RecordingPoint(47.7000, 10.0000, 1_000L, 5.0),
+            RecordingPoint(47.7010, 10.0000, 2_000L, 5.0),
+            RecordingPoint(47.7000, 13.0000, 3_000L, 5.0, flags = RecordingPointFlags.RESUMED)
+        )
+
+        val runs = RecordingLiveTrailMatcher.walkedRuns(points)
+
+        assertThat(runs).containsExactly(
+            listOf(GeoCoordinate(47.7000, 10.0000), GeoCoordinate(47.7010, 10.0000)),
+            listOf(GeoCoordinate(47.7000, 13.0000))
+        ).inOrder()
+    }
 }
