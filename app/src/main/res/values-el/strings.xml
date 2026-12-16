@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Αυτήν τη στιγμή περπατάτε στο %1$s. Με τον τερματισμό αποθηκεύεται η πρόοδός σας πριν ξεκινήσει η εγγραφή.</string>
     <string name="walk_recording_confirm_action">Τερματισμός πεζοπορίας και εγγραφή</string>
     <string name="walk_recording_confirm_cancel">Ακύρωση</string>
+    <string name="walk_recording_refused_title">Δεν ήταν δυνατός ο τερματισμός αυτής της πεζοπορίας</string>
+    <string name="walk_recording_refused_body">Δεν ήταν δυνατή η αποθήκευση της καταχώρισής της, οπότε η πεζοπορία είναι ακόμη σε εξέλιξη. Δοκιμάστε να την τερματίσετε ξανά.</string>
+    <string name="walk_recording_retry">Νέα δοκιμή</string>
     <string name="walk_off_trail_title">Εκτός μονοπατιού;</string>
     <string name="walk_off_trail_body">Απομακρυνθήκατε από το %1$s. Να συνεχίσετε σε αυτό το μονοπάτι ή να καταγράψετε το δικό σας ίχνος;</string>
+    <string name="walk_off_trail_failed_body">Το OpenHikes δεν μπόρεσε να τερματίσει το %1$s για να ξεκινήσει μια εγγραφή, οπότε εξακολουθείτε να το ακολουθείτε. Δοκιμάστε ξανά ή συνεχίστε να το ακολουθείτε.</string>
     <string name="walk_off_trail_keep">Συνέχιση ακολούθησης</string>
     <string name="walk_off_trail_record">Εγγραφή αντί γι’ αυτό</string>
     <string name="home_search_placeholder">Αναζήτηση στον χάρτη</string>

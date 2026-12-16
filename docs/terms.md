@@ -1,6 +1,6 @@
 # Terms & Conditions — OpenHikes for Android
 
-*Last updated: November 2026*
+*Last updated: December 2026*
 
 ## 1. Outdoor Navigation Safety Notice
 
@@ -8,12 +8,28 @@ OpenHikes is a mapping and trail-recording utility provided **as-is** without wa
 
 ## 2. Third-Party Map Data & Attributions
 
-Online map views use public third-party map services subject to their respective licenses and terms:
+Map views use third-party map data and public map services subject to their respective licenses and terms.
+
+**OpenHikes, OpenHikes Dark, OpenHikes Terrain, and OpenHikes Terrain Dark** (the default styles, loaded from the OpenHikes tile server or read from downloaded areas):
+
+- **OpenStreetMap contributors** (ODbL — <https://www.openstreetmap.org/copyright>) — roads, paths, places, and other map features.
+- **ESA WorldCover** (CC BY 4.0 — <https://esa-worldcover.org>) — land cover. © ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) processed by ESA WorldCover consortium.
+- **Copernicus DEM** (<https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM>) — elevation, used for the shaded relief and contour lines of the Terrain styles and for route elevation profiles, online and from downloaded areas that include elevation data. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+
+**OpenFreeMap** style (online only):
 
 - **OpenFreeMap** (<https://openfreemap.org>)
 - **OpenMapTiles** (<https://www.openmaptiles.org/>)
 - **OpenStreetMap contributors** (ODbL — <https://www.openstreetmap.org/copyright>)
-- **Waymarked Trails** (CC BY-SA 3.0 — <https://hiking.waymarkedtrails.org>)
+
+**OpenStreetMap** style (online only):
+
+- **OpenStreetMap contributors** (ODbL — <https://www.openstreetmap.org/copyright>)
+
+**Hiking Routes** (drawn by the app over any style):
+
+- **OpenStreetMap contributors** (ODbL — <https://www.openstreetmap.org/copyright>) — the marked hiking routes, served as map squares by the OpenHikes tile server.
+- **Waymarked Trails** (<https://hiking.waymarkedtrails.org>) — credited for the style the routes are drawn in. The app does not load map tiles from Waymarked Trails.
 
 Offline maps and route data displayed by the app must be used in compliance with those open-data licenses.
 

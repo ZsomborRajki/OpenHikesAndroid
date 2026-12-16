@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Торкніть бульбашку з часом біля альтернативи, щоб вибрати цей маршрут.</string>
     <string name="activity_walk_start_refused_title">Не вдалося почати похід</string>
     <string name="activity_walk_start_refused_body">Похід не розпочався. Спробуйте ще раз за мить.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Голосові підказки недоступні</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Голосові підказки недоступні цією мовою.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Голосові підказки зараз недоступні.</string>
+    <string name="sheet_action_junction_warnings_retry">Ще раз</string>
 </resources>

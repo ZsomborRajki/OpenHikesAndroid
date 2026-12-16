@@ -52,7 +52,7 @@ class TrailDraftMapGesturesTest {
                 Box(modifier = Modifier.size(300.dp)) {
                     TrailDraftLongPressDropSurface(
                         screenToCoordinate = { o ->
-                            GeoCoordinate(47.7200 + (o.y - 150f) * 1e-6, 12.8200 + o.x * 3e-5)
+                            GeoCoordinate(47.7200 + (o.y - 150f) * 1e-5, 12.8200 + o.x * 3e-5)
                         },
                         metersPerDpAtLatitude = { 2.0 },
                         legsProvider = { listOf(leg) },
@@ -87,6 +87,15 @@ class TrailDraftMapGesturesTest {
         composeRule.waitForIdle()
         assertThat(dropped).hasSize(1)
         assertThat(dropped.single().second).isEqualTo(legEnds)
+
+        surface.performTouchInput {
+            down(Offset(120f, 250f))
+            advanceEventTime(TRAIL_DRAFT_DROP_PRESS_TIMEOUT_MS + 50L)
+            up()
+        }
+        composeRule.waitForIdle()
+        assertThat(dropped).hasSize(2)
+        assertThat(dropped.last().second).isNull()
     }
 
     @Test

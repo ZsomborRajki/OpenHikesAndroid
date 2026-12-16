@@ -189,22 +189,58 @@ internal fun EndWalkForRecordingDialog(trailTitle: String, onConfirm: () -> Unit
 }
 
 @Composable
+internal fun EndWalkForRecordingRefusedDialog(onRetry: () -> Unit, onKeepFollowing: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeepFollowing,
+        modifier = Modifier.testTag(OpenHikesTestTags.WALK_RECORDING_REFUSED_DIALOG),
+        title = { Text(text = stringResource(R.string.walk_recording_refused_title)) },
+        text = { Text(text = stringResource(R.string.walk_recording_refused_body)) },
+        confirmButton = {
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.defaultMinSize(minHeight = WalkChromeTouchMin)
+            ) {
+                Text(text = stringResource(R.string.walk_recording_retry))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onKeepFollowing,
+                modifier = Modifier.defaultMinSize(minHeight = WalkChromeTouchMin)
+            ) {
+                Text(text = stringResource(R.string.walk_off_trail_keep))
+            }
+        }
+    )
+}
+
+@Composable
 internal fun OffTrailQuestionDialog(
     question: OffTrailQuestion,
     onKeepFollowing: () -> Unit,
     onRecordInstead: () -> Unit
 ) {
+    val bodyText = if (question.handOffFailed) {
+        stringResource(R.string.walk_off_trail_failed_body, question.trailTitle)
+    } else {
+        stringResource(R.string.walk_off_trail_body, question.trailTitle)
+    }
+    val confirmLabel = if (question.handOffFailed) {
+        stringResource(R.string.walk_recording_retry)
+    } else {
+        stringResource(R.string.walk_off_trail_record)
+    }
     AlertDialog(
         onDismissRequest = onKeepFollowing,
         modifier = Modifier.testTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG),
         title = { Text(text = stringResource(R.string.walk_off_trail_title)) },
-        text = { Text(text = stringResource(R.string.walk_off_trail_body, question.trailTitle)) },
+        text = { Text(text = bodyText) },
         confirmButton = {
             TextButton(
                 onClick = onRecordInstead,
                 modifier = Modifier.defaultMinSize(minHeight = WalkChromeTouchMin)
             ) {
-                Text(text = stringResource(R.string.walk_off_trail_record))
+                Text(text = confirmLabel)
             }
         },
         dismissButton = {

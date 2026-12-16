@@ -11,6 +11,7 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteShadeStretch
 import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
+import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.ui.format.CoordinateFormatter
@@ -27,6 +28,7 @@ internal object TrailMakerOverlayBuilder {
     fun build(
         engine: TrailDraftEngine,
         droppedPin: TrailDraftDroppedPin?,
+        selection: TrailDraftSelection? = null,
         shadedStretches: List<RouteShadeStretch> = emptyList(),
         climb: RouteClimb? = null
     ): MapTrailDraftOverlay {
@@ -35,6 +37,7 @@ internal object TrailMakerOverlayBuilder {
         val tripTimeSeconds = engine.travelTimeSeconds(climb)
         val mapLegs = buildMapLegs(engine, legs, engine.travelTimeSeconds, climbFactor)
         val pins = buildMapPins(engine)
+        val previewCoordinates = engine.stopPromise(selection, droppedPin)?.previewCoordinates.orEmpty()
         val routeBubble = if (legs.isNotEmpty() && !engine.isRouting) {
             routeTimeAnchor(legs)?.let { anchor ->
                 MapTrailDraftTimeBubble(
@@ -50,6 +53,7 @@ internal object TrailMakerOverlayBuilder {
             legs = mapLegs,
             pins = pins,
             droppedPin = droppedPin,
+            previewCoordinates = previewCoordinates,
             routeTimeBubble = routeBubble,
             snapsToPaths = engine.snapsToPaths,
             draggedPinIndex = engine.drag?.index,

@@ -147,44 +147,48 @@ internal object TrailMakerUiStateMapper {
         droppedPin: TrailDraftDroppedPin?,
         selection: TrailDraftSelection?,
         placeCardAddress: String?
-    ): TrailPlaceCardState? = when (selection) {
-        null -> null
-        TrailDraftSelection.DroppedPin -> droppedPin?.let { spot ->
-            TrailPlaceCardState(
-                isDroppedPin = true,
-                waypointId = null,
-                role = null,
-                title = spot.name.ifBlank { "Dropped Pin" },
-                // Beside the start of a route that has not come back, the loop is what the pin is most likely for.
-                offersClosingLoop = engine.closesLoop(spot.coordinate),
-                nameForStop = spot.name,
-                distanceAlongRouteMeters = null,
-                coordinate = spot.coordinate,
-                coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(spot.coordinate),
-                address = placeCardAddress,
-                preferredLegEnds = spot.legEnds
-            )
-        }
-        is TrailDraftSelection.Stop -> {
-            val index = engine.waypoints.indexOfFirst { it.id == selection.waypointId }
-            if (index < 0) {
-                null
-            } else {
-                val wp = engine.waypoints[index]
-                val role = engine.roleOfWaypointAt(index)
+    ): TrailPlaceCardState? {
+        val promise = engine.stopPromise(selection, droppedPin) ?: return null
+        return when (selection) {
+            null -> null
+            TrailDraftSelection.DroppedPin -> droppedPin?.let { spot ->
                 TrailPlaceCardState(
-                    isDroppedPin = false,
-                    waypointId = wp.id,
-                    role = role,
-                    title = wp.name.ifBlank { TrailMakerOverlayBuilder.roleFallbackLabel(role) },
-                    offersClosingLoop = index == 0 && engine.offersReturnToStart,
-                    nameForStop = wp.name,
-                    distanceAlongRouteMeters = engine.distanceAlongLineToWaypointAt(index).takeIf { it > 0.0 },
-                    coordinate = wp.coordinate,
-                    coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(wp.coordinate),
+                    isDroppedPin = true,
+                    waypointId = null,
+                    role = null,
+                    title = spot.name.ifBlank { "Dropped Pin" },
+                    offersClosingLoop = promise.offersClosingLoop,
+                    placementHint = promise.hint,
+                    nameForStop = spot.name,
+                    distanceAlongRouteMeters = null,
+                    coordinate = spot.coordinate,
+                    coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(spot.coordinate),
                     address = placeCardAddress,
-                    preferredLegEnds = null
+                    preferredLegEnds = spot.legEnds
                 )
+            }
+            is TrailDraftSelection.Stop -> {
+                val index = engine.waypoints.indexOfFirst { it.id == selection.waypointId }
+                if (index < 0) {
+                    null
+                } else {
+                    val wp = engine.waypoints[index]
+                    val role = engine.roleOfWaypointAt(index)
+                    TrailPlaceCardState(
+                        isDroppedPin = false,
+                        waypointId = wp.id,
+                        role = role,
+                        title = wp.name.ifBlank { TrailMakerOverlayBuilder.roleFallbackLabel(role) },
+                        offersClosingLoop = promise.offersClosingLoop,
+                        placementHint = null,
+                        nameForStop = wp.name,
+                        distanceAlongRouteMeters = engine.distanceAlongLineToWaypointAt(index).takeIf { it > 0.0 },
+                        coordinate = wp.coordinate,
+                        coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(wp.coordinate),
+                        address = placeCardAddress,
+                        preferredLegEnds = null
+                    )
+                }
             }
         }
     }

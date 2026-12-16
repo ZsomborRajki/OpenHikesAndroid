@@ -79,6 +79,12 @@
         <item quantity="many">%d di foto erano troppo grandi per essere incluse.</item>
         <item quantity="other">%d foto erano troppo grandi per essere incluse.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">L’originale di %d foto non era su questo telefono o non è stato possibile leggerlo.</item>
+        <item quantity="many">Gli originali di %d di foto non erano su questo telefono o non è stato possibile leggerli.</item>
+        <item quantity="other">Gli originali di %d foto non erano su questo telefono o non è stato possibile leggerli.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">I dettagli delle escursioni e i luoghi delle foto sono stati comunque salvati. Prima di sostituire questo telefono, controlla le escursioni o la libreria foto e conserva una copia separata delle foto rimaste fuori.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d escursione ripristinata.</item>
         <item quantity="many">%d di escursioni ripristinate.</item>
@@ -95,6 +101,17 @@
         <item quantity="many">%d non sono state lette.</item>
         <item quantity="other">%d non sono state lette.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d foto non aveva un’immagine in questo backup.</item>
+        <item quantity="many">%d di foto non avevano un’immagine in questo backup.</item>
+        <item quantity="other">%d foto non avevano un’immagine in questo backup.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d foto in questo backup non era un’immagine valida.</item>
+        <item quantity="many">%d di foto in questo backup non erano immagini valide.</item>
+        <item quantity="other">%d foto in questo backup non erano immagini valide.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">I dettagli delle escursioni e i luoghi delle foto sono stati salvati senza questi file immagine. Prima di sostituire il vecchio telefono, salva da lì una copia delle foto mancanti o illeggibili: ripristinare di nuovo salta le escursioni già presenti su questo telefono, a meno che non le elimini prima.</string>
     <string name="settings_backup_error_write">Impossibile salvare il backup. Verifica che la posizione scelta abbia spazio, poi riprova.</string>
     <string name="settings_restore_error_not_backup">Questo file non è un backup della libreria di OpenHikes.</string>
     <string name="settings_restore_error_newer">Questo backup proviene da una versione più recente di OpenHikes. Aggiorna l’app, poi riprova.</string>

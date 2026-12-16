@@ -3,6 +3,7 @@ package app.openhikes
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -16,7 +17,13 @@ class LocaleChangedReceiver : BroadcastReceiver() {
     @Inject
     lateinit var notificationChannelLocalizer: NotificationChannelLocalizer
 
+    @Inject
+    lateinit var junctionVoice: JunctionVoice
+
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_LOCALE_CHANGED) notificationChannelLocalizer.refreshExistingChannels()
+        if (intent.action == Intent.ACTION_LOCALE_CHANGED) {
+            notificationChannelLocalizer.refreshExistingChannels()
+            junctionVoice.onLocaleChanged()
+        }
     }
 }

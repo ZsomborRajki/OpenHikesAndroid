@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Apăsați bula cu timpul unei alternative pentru a folosi ruta respectivă.</string>
     <string name="activity_walk_start_refused_title">Drumeția nu a putut porni</string>
     <string name="activity_walk_start_refused_body">Drumeția nu a început. Încearcă din nou peste câteva momente.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Voce indisponibilă</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Avertizările vocale nu sunt disponibile în această limbă.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Avertizările vocale nu sunt disponibile momentan.</string>
+    <string name="sheet_action_junction_warnings_retry">Reîncercați</string>
 </resources>

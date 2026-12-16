@@ -80,7 +80,7 @@ class TrailMakerCloseViewModelTest {
         assertThat(closedCount).isEqualTo(1)
         assertThat(vm.uiState.value.closeFailure).isNull()
         assertThat(draftRepo.currentStoredDraft.waypoints.map { it.coordinate })
-            .containsExactly(startCoord, midCoord, endCoord)
+            .containsExactly(startCoord, endCoord, midCoord)
             .inOrder()
     }
 

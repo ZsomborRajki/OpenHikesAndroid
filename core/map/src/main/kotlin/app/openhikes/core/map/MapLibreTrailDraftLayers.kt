@@ -49,6 +49,7 @@ private const val ALTERNATIVE_WIDTH_DP = 6.0f
 private const val ALTERNATIVE_OPACITY = 0.42f
 private const val LEG_BORDER_WIDTH_DP = 6.5f
 private const val LEG_STROKE_WIDTH_DP = 4.0f
+private const val PREVIEW_STROKE_WIDTH_DP = 3.0f
 private const val SHORT_DASH_ON = 0.9
 private const val SHORT_DASH_OFF = 2.0
 private const val LONG_DASH_ON = 2.5
@@ -57,11 +58,12 @@ private val BubbleMinHeight = 36.dp
 private val BubblePaddingHorizontal = 10.dp
 private val BubblePaddingVertical = 6.dp
 
-private data class TrailDraftLineBuckets(
+internal data class TrailDraftLineBuckets(
     val alternatives: List<List<GeoCoordinate>>,
     val solid: List<List<GeoCoordinate>>,
     val routing: List<List<GeoCoordinate>>,
-    val degraded: List<List<GeoCoordinate>>
+    val degraded: List<List<GeoCoordinate>>,
+    val preview: List<GeoCoordinate> = emptyList()
 )
 
 @Composable
@@ -80,6 +82,21 @@ internal fun TrailDraftOverlayLayers(trailDraftOverlayState: StateFlow<MapTrailD
             opacity = ALTERNATIVE_OPACITY
         )
     }
+    TrailDraftPrimaryLineLayers(current = current, buckets = buckets)
+    if (buckets.preview.isNotEmpty()) {
+        DraftLineLayer(
+            id = "trail-draft-preview",
+            segments = listOf(buckets.preview),
+            color = TrailDraftAccentColor,
+            widthDp = PREVIEW_STROKE_WIDTH_DP,
+            dashPattern = listOf(SHORT_DASH_ON, SHORT_DASH_OFF)
+        )
+    }
+}
+
+@Composable
+@MaplibreComposable
+private fun TrailDraftPrimaryLineLayers(current: MapTrailDraftOverlay, buckets: TrailDraftLineBuckets) {
     val allMain = remember(buckets) { buckets.solid + buckets.routing + buckets.degraded }
     if (allMain.isNotEmpty()) {
         DraftLineLayer(
@@ -154,7 +171,7 @@ private fun TrailDraftShadedLayer(
     )
 }
 
-private fun partitionDraftLines(overlay: MapTrailDraftOverlay): TrailDraftLineBuckets {
+internal fun partitionDraftLines(overlay: MapTrailDraftOverlay): TrailDraftLineBuckets {
     val alts = ArrayList<List<GeoCoordinate>>()
     val solid = ArrayList<List<GeoCoordinate>>()
     val routing = ArrayList<List<GeoCoordinate>>()
@@ -168,7 +185,18 @@ private fun partitionDraftLines(overlay: MapTrailDraftOverlay): TrailDraftLineBu
             else -> solid.add(bent)
         }
     }
-    return TrailDraftLineBuckets(alternatives = alts, solid = solid, routing = routing, degraded = degraded)
+    val preview = if (overlay.draggedPinIndex == null && overlay.previewCoordinates.size >= 2) {
+        overlay.previewCoordinates
+    } else {
+        emptyList()
+    }
+    return TrailDraftLineBuckets(
+        alternatives = alts,
+        solid = solid,
+        routing = routing,
+        degraded = degraded,
+        preview = preview
+    )
 }
 
 private fun appendSettledDraftLeg(
