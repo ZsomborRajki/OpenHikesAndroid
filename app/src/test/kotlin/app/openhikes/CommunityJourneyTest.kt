@@ -2,22 +2,32 @@ package app.openhikes
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.data.ElevationScenarios
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.CommunityIdentity
 import app.openhikes.core.model.ElevationCredit
@@ -183,6 +193,100 @@ class CommunityJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
         waitUntilCondition { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
+    }
+
+    @Test
+    fun trailPhotoShownOnTheMapOpensItsPinAndThePinReopensTheGalleryAboveTheHalfSheet() {
+        ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = CommunityScenarios.COMMONS)).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            verifyGalleryPinLoop(renderer)
+            // Framed above the half sheet the gallery lowers to, not under it.
+            assertThat(focusBottomOfLastFramingCommand(renderer)).isGreaterThan(0.dp)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun trailPhotoShownOnTheMapOpensItsPinAndThePinReopensTheGalleryBesideTheSidePanel() {
+        ActivityScenario.launch<MainActivity>(baseIntent(communityScenario = CommunityScenarios.COMMONS)).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), JOURNEY_WAIT_MILLIS)
+            verifyGalleryPinLoop(renderer)
+            // The docked panel already sits outside the map's viewport, so framing needs no extra room.
+            assertThat(focusBottomOfLastFramingCommand(renderer)).isEqualTo(0.dp)
+            assertThat(renderer.lastViewportPadding.value?.calculateLeftPadding(LayoutDirection.Ltr))
+                .isGreaterThan(0.dp)
+        }
+    }
+
+    /**
+     * Preview → gallery → Show on Map → second photo → its pin's picture → the same gallery at that
+     * photo, then Back to the preview with no callout left open.
+     */
+    private fun verifyGalleryPinLoop(renderer: FakeTrailMapRenderer) {
+        val loopId = CommunityIdentity.curated(4_811_001L)
+        openCommunityTab()
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)),
+            JOURNEY_WAIT_MILLIS
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityPhotoTile(0)), JOURNEY_WAIT_MILLIS)
+        waitUntilCondition {
+            val pins = renderer.lastTrailPhotosOverlay.value?.pins.orEmpty()
+            val gallery = communitySessionStore.photosForOwner(loopId)
+            gallery.size == 3 && gallery.all { photo -> pins.any { it.contains(photo.id) } }
+        }
+        val photos = communitySessionStore.photosForOwner(loopId)
+        val pinCount = requireNotNull(renderer.lastTrailPhotosOverlay.value).pins.size
+        val firstPhoto = photos[0]
+        val secondPhoto = photos[1]
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityPhotoTile(0)).performScrollTo().performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
+        composeRule.onNodeWithText("1 of 3 · by Clara Berg").assertIsDisplayed()
+        assertThat(renderer.lastTrailPhotosOverlay.value?.selectedPinId).isNull()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_SHOW_ON_MAP).performClick()
+        waitUntilCondition {
+            renderer.lastTrailPhotosOverlay.value?.selectedPin?.contains(firstPhoto.id) == true &&
+                renderer.handledCommands.value.lastOrNull() is MapCameraCommand.FitBounds
+        }
+
+        // Paging with the map revealed moves the open pin and the camera, keeping the hiker's zoom.
+        composeRule.onNodeWithTag(OpenHikesTestTags.NEXT_PHOTO_BUTTON).performSemanticsAction(SemanticsActions.OnClick)
+        waitUntilCondition {
+            val move = renderer.handledCommands.value.lastOrNull() as? MapCameraCommand.MoveTo
+            renderer.lastTrailPhotosOverlay.value?.selectedPin?.contains(secondPhoto.id) == true &&
+                move?.center == secondPhoto.coordinate &&
+                move.zoom == null
+        }
+        val openPin = requireNotNull(renderer.lastTrailPhotosOverlay.value?.selectedPin)
+        composeRule.onAllNodesWithTag(OpenHikesTestTags.PHOTO_PIN).assertCountEquals(pinCount)
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_PIN_PREVIEW)
+            .assert(hasContentDescription(openPin.previewAccessibilityLabel))
+
+        // The pin's picture brings back the same gallery at that photo, with the callout closed.
+        renderer.simulatePhotoCalloutTap(openPin.pin.photo.id)
+        composeRule.waitUntilExactlyOneExists(hasText("2 of 3 · by Lukas Weber"), timeoutMillis = JOURNEY_WAIT_MILLIS)
+        waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.selectedPinId == null }
+        composeRule.onAllNodesWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER).assertCountEquals(1)
+
+        // Leaving the gallery while its pin is open hands the map back to the preview, callout closed.
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_SHOW_ON_MAP).performClick()
+        waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.selectedPin?.contains(secondPhoto.id) == true }
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
+        waitUntilCondition {
+            val overlay = renderer.lastTrailPhotosOverlay.value
+            overlay?.pins?.size == pinCount && overlay.selectedPinId == null
+        }
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_SCREEN).assertExists()
+    }
+
+    private fun focusBottomOfLastFramingCommand(renderer: FakeTrailMapRenderer): Dp {
+        val fit = renderer.handledCommands.value.last { it is MapCameraCommand.FitBounds }
+        return renderer.commandFocusPaddings.value.getValue(fit.id).calculateBottomPadding()
     }
 
     private fun verifyClusterAndSingleAreaPhotoFlows(renderer: FakeTrailMapRenderer) {

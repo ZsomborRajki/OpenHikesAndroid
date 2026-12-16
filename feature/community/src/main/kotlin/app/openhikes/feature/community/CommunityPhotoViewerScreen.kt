@@ -61,11 +61,17 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapPhotoPinItem
+import app.openhikes.core.map.MapTrailPhotosOverlay
+import app.openhikes.core.map.TrailPhotosClaim
+import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoCreditPlacement
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
+import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -78,6 +84,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -112,13 +119,25 @@ data class CommunityPhotoViewerUiState(
 
 /**
  * Scoped ViewModel for [CommunityPhotoViewerRoute].
+ *
+ * A curated trail's gallery shows its photos' pins on the map while it claims it: the preview
+ * route publishes them under its own key, and the shell draws pins only for the deepest claim, so
+ * the viewer mirrors them under its own key (late arrivals included) with handlers of its own.
+ * While the map is revealed the pin of the visible page stays selected and the camera follows
+ * paging without changing the hiker's zoom; tapping the pin's picture brings back this gallery at
+ * that photo. Leaving the gallery withdraws the mirrored pins, so no callout outlives it.
+ *
+ * Area photos ([CommunitySessionStore.AREA_OWNER_KEY]) already stand on the map as Community area
+ * pins under every Community route, so they are not mirrored.
  */
+@Suppress("TooManyFunctions")
 @HiltViewModel(assistedFactory = CommunityPhotoViewerViewModel.Factory::class)
 class CommunityPhotoViewerViewModel @AssistedInject constructor(
     @Assisted("ownerKey") private val ownerKey: String,
     @Assisted("startPhotoId") startPhotoId: String,
     private val sessionStore: CommunitySessionStore,
-    private val mapClaimCoordinator: MapClaimCoordinator
+    private val mapClaimCoordinator: MapClaimCoordinator,
+    private val trailPhotosOverlayState: TrailPhotosOverlayState
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -129,9 +148,33 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     }
 
     private val routeKey = CommunityPhotoViewerRoute(ownerKey = ownerKey, startPhotoId = startPhotoId)
+    private val previewRouteKey: CommunityTrailPreviewRoute? =
+        ownerKey.takeUnless { it == CommunitySessionStore.AREA_OWNER_KEY }?.let(::CommunityTrailPreviewRoute)
     private val tokenGenerator = AtomicLong(0L)
     private val selectedPhotoIdState = MutableStateFlow(startPhotoId)
     private val revealState = MutableStateFlow(RevealChromeState())
+
+    private var mirroredPins: List<MapPhotoPinItem> = emptyList()
+
+    @Volatile
+    private var previewHandler: TrailPhotosMapInteractionHandler? = null
+
+    private val mapHandler = object : TrailPhotosMapInteractionHandler {
+        override fun onTapPhotoPin(pinId: String) {
+            trailPhotosOverlayState.selectPhoto(routeKey, pinId)
+        }
+
+        override fun onTapPhotoCallout(photoId: String) {
+            onOpenFromMapPin(photoId)
+        }
+
+        override fun onDismissPhotoCallout() {
+            trailPhotosOverlayState.selectPhoto(routeKey, null)
+        }
+
+        override suspend fun loadThumbnailBytes(photo: HikePhoto): ByteArray? =
+            previewHandler?.loadThumbnailBytes(photo)
+    }
 
     private val photosFlow = combine(
         sessionStore.snapshot,
@@ -171,11 +214,25 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
                 selectedHikeId = null
             )
         )
+        if (previewRouteKey != null) {
+            viewModelScope.launch {
+                trailPhotosOverlayState.claims
+                    .map { claims -> claims[previewRouteKey]?.let { claim -> claim.overlay.pins to claim.handler } }
+                    .distinctUntilChanged()
+                    .collect { mirrored ->
+                        mirrorPreviewPins(pins = mirrored?.first.orEmpty(), handler = mirrored?.second)
+                    }
+            }
+        }
     }
 
     fun onSelectIndex(index: Int) {
-        val target = uiState.value.photos.getOrNull(index) ?: return
+        val target = currentPhotos().getOrNull(index) ?: return
+        if (selectedPhotoIdState.value == target.id) return
         selectedPhotoIdState.value = target.id
+        if (revealState.value.isMapRevealed) {
+            followPhotoOnMap(target)
+        }
     }
 
     fun onStepPrevious() {
@@ -193,7 +250,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     }
 
     fun onShowOnMap() {
-        val photo = uiState.value.currentPhoto ?: return
+        val photo = currentPhoto() ?: return
         val bounds = TrailPhotosOverlayState.photoSpotBounds(photo.coordinate)
         mapClaimCoordinator.requestCameraCommand(
             routeKey = routeKey,
@@ -202,6 +259,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
                 bounds = bounds
             )
         )
+        trailPhotosOverlayState.selectPhoto(routeKey, photo.id)
         revealState.update {
             it.copy(isMapRevealed = true, revealToken = tokenGenerator.incrementAndGet())
         }
@@ -209,6 +267,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
 
     fun onTapSurface() {
         if (revealState.value.isMapRevealed) {
+            trailPhotosOverlayState.selectPhoto(routeKey, null)
             revealState.update {
                 it.copy(isMapRevealed = false, expandToken = tokenGenerator.incrementAndGet())
             }
@@ -231,7 +290,73 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     }
 
     override fun onCleared() {
+        trailPhotosOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
+    }
+
+    private fun currentPhotos(): List<CommonsTrailPhoto> = sessionStore.photosForOwner(ownerKey)
+
+    private fun currentPhoto(): CommonsTrailPhoto? {
+        val photos = currentPhotos()
+        return photos.firstOrNull { it.id == selectedPhotoIdState.value } ?: photos.firstOrNull()
+    }
+
+    private fun followPhotoOnMap(photo: CommonsTrailPhoto) {
+        trailPhotosOverlayState.selectPhoto(routeKey, photo.id)
+        mapClaimCoordinator.requestCameraCommand(
+            routeKey = routeKey,
+            command = MapCameraCommand.MoveTo(
+                id = mapClaimCoordinator.nextCommandId(),
+                center = photo.coordinate,
+                zoom = null
+            )
+        )
+    }
+
+    /**
+     * Opens this gallery at the photo whose pin picture was tapped. A pin standing for several
+     * photos at one spot shows its first photo, so a gallery already on another photo of that pin
+     * stays where it is.
+     */
+    private fun onOpenFromMapPin(photoId: String) {
+        val photos = currentPhotos()
+        val tappedPin = mirroredPins.firstOrNull { it.contains(photoId) }
+        val current = currentPhoto()
+        val targetId = if (current != null && tappedPin?.contains(current.id) == true) current.id else photoId
+        if (photos.none { it.id == targetId }) return
+        selectedPhotoIdState.value = targetId
+        trailPhotosOverlayState.selectPhoto(routeKey, null)
+        revealState.update {
+            it.copy(isMapRevealed = false, expandToken = tokenGenerator.incrementAndGet())
+        }
+    }
+
+    private fun mirrorPreviewPins(pins: List<MapPhotoPinItem>, handler: TrailPhotosMapInteractionHandler?) {
+        previewHandler = handler
+        mirroredPins = pins
+        if (pins.isEmpty()) {
+            trailPhotosOverlayState.clearClaim(routeKey)
+            return
+        }
+        val existing = trailPhotosOverlayState.claimFor(routeKey)?.overlay
+        val retainedSelection = existing?.selectedPinId?.takeIf { id -> pins.any { it.id == id } }
+        trailPhotosOverlayState.setClaim(
+            TrailPhotosClaim(
+                routeKey = routeKey,
+                overlay = MapTrailPhotosOverlay(
+                    pins = pins,
+                    selectedPinId = retainedSelection,
+                    selectionToken = existing?.selectionToken ?: 0L
+                ),
+                handler = mapHandler
+            )
+        )
+        // A pin landing after Show on Map opens as soon as it arrives.
+        val focusPhotoId = currentPhoto()?.id?.takeIf { revealState.value.isMapRevealed } ?: return
+        val focusPinId = pins.firstOrNull { it.contains(focusPhotoId) }?.id
+        if (focusPinId != null && focusPinId != retainedSelection) {
+            trailPhotosOverlayState.selectPhoto(routeKey, focusPhotoId)
+        }
     }
 
     private fun initialUiState(startPhotoId: String): CommunityPhotoViewerUiState {
