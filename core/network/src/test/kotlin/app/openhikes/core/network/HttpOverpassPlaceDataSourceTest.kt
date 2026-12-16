@@ -1,0 +1,125 @@
+package app.openhikes.core.network
+
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.PlaceSearchArea
+import app.openhikes.core.model.PlaceSearchOutage
+import app.openhikes.core.model.TileNetworkConditions
+import app.openhikes.core.model.TileNetworkDecision
+import app.openhikes.core.model.TileNetworkPolicyEvaluator
+import app.openhikes.core.model.TileNetworkPurpose
+import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPointQuery
+import app.openhikes.core.model.TrailPointSearchResult
+import app.openhikes.core.testing.TestClock
+import com.google.common.truth.Truth.assertThat
+import java.io.File
+import java.nio.file.Files
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class HttpOverpassPlaceDataSourceTest {
+    private lateinit var server: MockWebServer
+    private lateinit var cacheDir: File
+    private val clock = TestClock(1_780_000_000_000L)
+
+    @Before
+    fun setUp() {
+        server = MockWebServer()
+        server.start()
+        cacheDir = Files.createTempDirectory("overpass-places-test").toFile()
+    }
+
+    @After
+    fun tearDown() {
+        server.close()
+        cacheDir.deleteRecursively()
+    }
+
+    @Test
+    fun theDiskCacheStandsInWithTheKindsShownBeforeTheLimitIsSpent() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body(denseValleyJson()).build())
+        val online = dataSource(TileNetworkConditions(isOnline = true), testScheduler)
+        val live = online.queryPlaces(TrailPointQuery.searchBoxes(VALLEY), TrailPlaceSymbol.entries.toSet())
+        assertThat((live as TrailPointSearchResult.Places).places).hasSize(CAR_PARKS + 1)
+
+        val offline = dataSource(TileNetworkConditions(isOnline = false), testScheduler)
+        val summits = offline.readCachedPlaces(VALLEY, setOf(TrailPlaceSymbol.SUMMIT), STAND_IN)
+        val everyKind = offline.readCachedPlaces(VALLEY, TrailPlaceSymbol.entries.toSet(), STAND_IN)
+
+        assertThat(summits.map { it.name }).containsExactly("Watzmann")
+        assertThat(everyKind).hasSize(STAND_IN)
+        assertThat(everyKind.map { it.symbolKind }.toSet()).containsExactly(TrailPlaceSymbol.PARKING)
+        assertThat(offline.readCachedPlaces(VALLEY, emptySet(), STAND_IN)).isEmpty()
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    @Test
+    fun dataSaverOnAMeteredNetworkRefusesTheSearchWithNoRequestAndTheCacheStillAnswers() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body(denseValleyJson()).build())
+        dataSource(TileNetworkConditions(isOnline = true), testScheduler)
+            .queryPlaces(TrailPointQuery.searchBoxes(VALLEY), TrailPlaceSymbol.entries.toSet())
+
+        val saving = dataSource(
+            TileNetworkConditions(isOnline = true, isMetered = true, isDataSaverEnabled = true),
+            testScheduler
+        )
+        val refused = saving.queryPlaces(TrailPointQuery.searchBoxes(VALLEY), setOf(TrailPlaceSymbol.SUMMIT))
+        val standIn = saving.readCachedPlaces(VALLEY, setOf(TrailPlaceSymbol.SUMMIT), STAND_IN)
+
+        assertThat(refused).isEqualTo(TrailPointSearchResult.Failed(PlaceSearchOutage.OFFLINE))
+        assertThat(standIn.map { it.name }).containsExactly("Watzmann")
+        assertThat(server.requestCount).isEqualTo(1)
+    }
+
+    private fun dataSource(
+        network: TileNetworkConditions,
+        scheduler: TestCoroutineScheduler
+    ): HttpOverpassPlaceDataSource {
+        val interactive = TileNetworkPolicyEvaluator.evaluate(TileNetworkPurpose.INTERACTIVE, network)
+        val policy = object : TileNetworkPolicy {
+            override val conditions: StateFlow<TileNetworkConditions> = MutableStateFlow(network)
+            override val allowsInteractiveRequests: StateFlow<Boolean> = MutableStateFlow(interactive.isAllowed)
+            override fun decide(purpose: TileNetworkPurpose): TileNetworkDecision =
+                TileNetworkPolicyEvaluator.evaluate(purpose, network)
+        }
+        return HttpOverpassPlaceDataSource(
+            httpClient = OkHttpClient(),
+            tileNetworkPolicy = policy,
+            retryDeadline = OverpassRetryDeadline(clock),
+            clock = clock,
+            endpointUrl = server.url("/api/interpreter").toString(),
+            cacheDir = cacheDir,
+            ioDispatcher = UnconfinedTestDispatcher(scheduler)
+        )
+    }
+
+    private companion object {
+        const val CAR_PARKS = TrailPointQuery.MAXIMUM_STORED_RESULTS + 50
+        const val STAND_IN = TrailPointQuery.MAXIMUM_STORED_RESULTS
+        val VALLEY = PlaceSearchArea(center = GeoCoordinate(47.62, 12.5), radiusMeters = 4_000.0)
+
+        /** More car parks round the valley's middle than a stand-in reads, and one summit 2.45 km out. */
+        fun denseValleyJson(): String {
+            val parking = List(CAR_PARKS) { index ->
+                val latitude = 47.62 + (index % 10) * 0.0004
+                val longitude = 12.5 - (index / 10) * 0.0004
+                """{"type":"node","id":${1_000 + index},"lat":$latitude,"lon":$longitude,""" +
+                    """"tags":{"amenity":"parking"}}"""
+            }
+            val summit = """{"type":"node","id":1,"lat":47.642,"lon":12.5,""" +
+                """"tags":{"natural":"peak","name":"Watzmann"}}"""
+            return """{"elements":[${(parking + summit).joinToString(",")}]}"""
+        }
+    }
+}

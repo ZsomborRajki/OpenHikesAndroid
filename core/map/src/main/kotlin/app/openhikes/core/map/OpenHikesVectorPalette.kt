@@ -13,6 +13,9 @@ import app.openhikes.core.model.ReliefContours
  */
 internal data class OpenHikesVectorPalette(
     val water: Color,
+    val waterGlow: Color,
+    val waterTunnelFill: Color,
+    val bridgeArea: Color,
     val earth: Color,
     val forest: Color,
     val meadow: Color,
@@ -53,6 +56,9 @@ internal data class OpenHikesVectorPalette(
  */
 internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     water = Color(0xFFAAD3DF),
+    waterGlow = Color(0xFFFFFFFF),
+    waterTunnelFill = Color(0xFFF3F7F7),
+    bridgeArea = Color(0xFFB8B8B8),
     earth = Color(0xFFF2EFE9),
     forest = Color(0xFFADD19E),
     meadow = Color(0xFFCDEBB0),
@@ -112,6 +118,9 @@ internal val OpenHikesTerrainLightPalette = OpenHikesCartoLightPalette.copy(
  */
 internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     water = Color(0xFF215275),
+    waterGlow = Color(0xFF0F1113),
+    waterTunnelFill = Color(0xFF14181B),
+    bridgeArea = Color(0xFF55585C),
     earth = Color(0xFF1C1E20),
     forest = Color(0xFF1B3423),
     meadow = Color(0xFF2C4328),
