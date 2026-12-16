@@ -5,6 +5,9 @@ import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceSearchOutage
+import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
@@ -65,6 +68,40 @@ class RecordingAddPlaceViewModelTest {
             assertThat(persisted.name).isEqualTo("Thumsee Car Park")
             assertThat(persisted.id).isNotEqualTo(picked.id)
             assertThat(afterPick.openedPlaceId).isEqualTo(persisted.id)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun offlineSuggestionsOfferEveryKindWhateverTheSearchFiltersHide() = runTest {
+        val hikeId = HikeId("rec-offline")
+        val here = GeoCoordinate(47.71882, 12.83115) // right beside Thumsee Car Park & Viewpoint
+        val settings = FakeUserSettingsRepository()
+        TrailPointQuery.searchableSymbols.filter { it != TrailPlaceSymbol.SUMMIT }.forEach { symbol ->
+            settings.setPlaceSymbolVisible(symbol, visible = false)
+        }
+        val pointSource = FakeTrailPointSource(
+            cachedList = FakeTrailPointSource.SEEDED_THUMSEE_PLACES,
+            nextOutage = PlaceSearchOutage.OFFLINE
+        )
+        val viewModel = RecordingAddPlaceViewModel(
+            rawHikeId = hikeId.value,
+            latitude = here.latitude,
+            longitude = here.longitude,
+            hikeRepository = FakeHikeRepository(
+                listOf(Hike(id = hikeId, title = "Recording", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+            ),
+            userSettingsRepository = settings,
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailPointSource = pointSource
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val offline = expectMostRecentItem()
+            assertThat(pointSource.lastCachedSymbols).isEqualTo(TrailPlaceSymbol.entries.toSet())
+            assertThat(offline.suggestions.map { it.place.name }).contains("Thumsee Car Park")
             cancelAndIgnoreRemainingEvents()
         }
     }
