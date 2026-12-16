@@ -45,6 +45,12 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         OfflineCountryDigest.isWhole(file, staged)
     }
 
+    internal sealed interface PendingTransitionResult {
+        data class Committed(val download: OfflineCountryDownload) : PendingTransitionResult
+        data object Cancelled : PendingTransitionResult
+        data object FailedPersistence : PendingTransitionResult
+    }
+
     internal interface Callbacks {
         fun currentDownload(countryId: String): OfflineCountryDownload?
         fun updateDownload(
@@ -52,10 +58,17 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
             attemptId: Long,
             transform: (OfflineCountryDownload) -> OfflineCountryDownload
         )
-        fun failDownload(countryId: String, attemptId: Long, failure: OfflineDownloadFailure)
+        fun failDownload(countryId: String, attemptId: Long, failure: OfflineDownloadFailure): Boolean
 
-        /** Writes `pending.json` again, so a conserving pause (or its end) survives process death. */
-        suspend fun persistPending()
+        /** Serializes `pending.json` phase transitions against repository mutations. */
+        suspend fun commitPendingPhase(
+            countryId: String,
+            attemptId: Long,
+            targetPhase: OfflineDownloadPhase,
+            writtenBytes: Long? = null,
+            stagedRoles: Set<OfflineFileRole>? = null
+        ): PendingTransitionResult
+
         suspend fun failVerificationDamaged(
             countryId: String,
             download: OfflineCountryDownload,
@@ -71,26 +84,37 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
 
     suspend fun execute(countryId: String, callbacks: Callbacks): OfflineDownloadExecutionResult {
         val download = callbacks.currentDownload(countryId)
-        val preflight = if (download != null) {
-            checkSpeculativePolicy(countryId, download.attemptId, callbacks)
+        val preflight = download?.let { checkSpeculativePolicy(countryId, it.attemptId, callbacks) }
+        val resumed = if (download != null &&
+            preflight == null &&
+            download.phase == OfflineDownloadPhase.PAUSED_CONSERVING
+        ) {
+            callbacks.commitPendingPhase(
+                countryId = countryId,
+                attemptId = download.attemptId,
+                targetPhase = OfflineDownloadPhase.DOWNLOADING
+            )
         } else {
-            null
-        }
-        if (download != null && preflight == null && download.phase == OfflineDownloadPhase.PAUSED_CONSERVING) {
-            callbacks.updateDownload(countryId, download.attemptId) {
-                it.copy(phase = OfflineDownloadPhase.DOWNLOADING)
-            }
-            callbacks.persistPending()
+            download?.let(PendingTransitionResult::Committed)
         }
         return when {
-            download == null -> OfflineDownloadExecutionResult.CANCELLED
             preflight != null -> preflight
-            download.files.isEmpty() -> {
-                callbacks.failDownload(countryId, download.attemptId, OfflineDownloadFailure.DAMAGED)
-                OfflineDownloadExecutionResult.FAILED
-            }
+            resumed == null || resumed == PendingTransitionResult.Cancelled ->
+                OfflineDownloadExecutionResult.CANCELLED
 
-            else -> executeTransfersAndInstall(countryId, download, callbacks)
+            resumed == PendingTransitionResult.FailedPersistence -> OfflineDownloadExecutionResult.FAILED
+            else -> {
+                val active = (resumed as PendingTransitionResult.Committed).download
+                if (active.files.isEmpty()) {
+                    if (callbacks.failDownload(countryId, active.attemptId, OfflineDownloadFailure.DAMAGED)) {
+                        OfflineDownloadExecutionResult.FAILED
+                    } else {
+                        OfflineDownloadExecutionResult.CANCELLED
+                    }
+                } else {
+                    executeTransfersAndInstall(countryId, active, callbacks)
+                }
+            }
         }
     }
 
@@ -157,30 +181,32 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
     private suspend fun checkSpeculativePolicy(
         countryId: String,
         attemptId: Long,
-        callbacks: Callbacks
+        callbacks: Callbacks,
+        writtenBytes: Long? = null,
+        stagedRoles: Set<OfflineFileRole>? = null
     ): OfflineDownloadExecutionResult? {
         val decision = tileNetworkPolicy.decide(TileNetworkPurpose.SPECULATIVE)
         if (decision is TileNetworkDecision.Allowed) return null
-        val reason = (decision as TileNetworkDecision.Denied).reason
-        return when (reason) {
+        val targetPhase = when ((decision as TileNetworkDecision.Denied).reason) {
             TileNetworkDenialReason.LOW_POWER_MODE,
-            TileNetworkDenialReason.THERMAL -> {
-                val wasPaused = callbacks.currentDownload(countryId)?.phase == OfflineDownloadPhase.PAUSED_CONSERVING
-                callbacks.updateDownload(countryId, attemptId) {
-                    it.copy(phase = OfflineDownloadPhase.PAUSED_CONSERVING, failure = null, inFlightRoles = emptySet())
-                }
-                if (!wasPaused) callbacks.persistPending()
-                OfflineDownloadExecutionResult.RETRY_LATER
-            }
+            TileNetworkDenialReason.THERMAL -> OfflineDownloadPhase.PAUSED_CONSERVING
 
             TileNetworkDenialReason.OFFLINE,
             TileNetworkDenialReason.LOW_DATA_MODE,
-            TileNetworkDenialReason.CELLULAR_SPECULATIVE -> {
-                callbacks.updateDownload(countryId, attemptId) {
-                    it.copy(phase = OfflineDownloadPhase.WAITING_FOR_WIFI)
-                }
-                OfflineDownloadExecutionResult.RETRY_LATER
-            }
+            TileNetworkDenialReason.CELLULAR_SPECULATIVE -> OfflineDownloadPhase.WAITING_FOR_WIFI
+        }
+        return when (
+            callbacks.commitPendingPhase(
+                countryId = countryId,
+                attemptId = attemptId,
+                targetPhase = targetPhase,
+                writtenBytes = writtenBytes,
+                stagedRoles = stagedRoles
+            )
+        ) {
+            is PendingTransitionResult.Committed -> OfflineDownloadExecutionResult.RETRY_LATER
+            PendingTransitionResult.Cancelled -> OfflineDownloadExecutionResult.CANCELLED
+            PendingTransitionResult.FailedPersistence -> OfflineDownloadExecutionResult.FAILED
         }
     }
 
@@ -243,7 +269,13 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         val preflight = when {
             live == null || live.attemptId != progress.attemptId -> OfflineDownloadExecutionResult.CANCELLED
             !hasAttemptBudget(progress) -> OfflineDownloadExecutionResult.CONTINUE_SLICE
-            else -> checkSpeculativePolicy(countryId, progress.attemptId, callbacks)
+            else -> checkSpeculativePolicy(
+                countryId = countryId,
+                attemptId = progress.attemptId,
+                callbacks = callbacks,
+                writtenBytes = progress.bytesByRole.values.sum(),
+                stagedRoles = progress.stagedRoles.toSet()
+            )
         }
         if (preflight != null) return preflight
         callbacks.updateDownload(countryId, progress.attemptId) { current ->
@@ -272,9 +304,16 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         if (callbacks.currentDownload(countryId)?.attemptId != progress.attemptId) {
             OfflineDownloadExecutionResult.CANCELLED
         } else {
-            checkSpeculativePolicy(countryId, progress.attemptId, callbacks) ?: run {
-                callbacks.failDownload(countryId, progress.attemptId, OfflineDownloadFailure.CONNECTION)
+            checkSpeculativePolicy(
+                countryId = countryId,
+                attemptId = progress.attemptId,
+                callbacks = callbacks,
+                writtenBytes = progress.bytesByRole.values.sum(),
+                stagedRoles = progress.stagedRoles.toSet()
+            ) ?: if (callbacks.failDownload(countryId, progress.attemptId, OfflineDownloadFailure.CONNECTION)) {
                 OfflineDownloadExecutionResult.FAILED
+            } else {
+                OfflineDownloadExecutionResult.CANCELLED
             }
         }
     }
@@ -341,29 +380,37 @@ internal class OfflineCountryDownloadExecutor @Inject constructor(
         callbacks.currentDownload(countryId)?.attemptId != progress.attemptId ->
             OfflineDownloadExecutionResult.CANCELLED
 
-        outcome.policyStopped -> checkSpeculativePolicy(countryId, progress.attemptId, callbacks) ?: run {
-            callbacks.updateDownload(countryId, progress.attemptId) {
-                it.copy(
-                    phase = OfflineDownloadPhase.DOWNLOADING,
-                    writtenBytes = progress.bytesByRole.values.sum(),
-                    inFlightRoles = emptySet()
-                )
-            }
-            OfflineDownloadExecutionResult.CONTINUE_SLICE
-        }
+        outcome.policyStopped -> checkSpeculativePolicy(
+            countryId = countryId,
+            attemptId = progress.attemptId,
+            callbacks = callbacks,
+            writtenBytes = progress.bytesByRole.values.sum(),
+            stagedRoles = progress.stagedRoles.toSet()
+        ) ?: continueSliceOrCancelled(countryId, progress, callbacks)
 
-        outcome.status != OfflineFileTransferStatus.COMPLETE -> {
-            callbacks.updateDownload(countryId, progress.attemptId) {
-                it.copy(
-                    phase = OfflineDownloadPhase.DOWNLOADING,
-                    writtenBytes = progress.bytesByRole.values.sum(),
-                    inFlightRoles = emptySet()
-                )
-            }
-            OfflineDownloadExecutionResult.CONTINUE_SLICE
-        }
+        outcome.status != OfflineFileTransferStatus.COMPLETE ->
+            continueSliceOrCancelled(countryId, progress, callbacks)
 
         else -> null
+    }
+
+    private fun continueSliceOrCancelled(
+        countryId: String,
+        progress: TransferProgress,
+        callbacks: Callbacks
+    ): OfflineDownloadExecutionResult {
+        callbacks.updateDownload(countryId, progress.attemptId) {
+            it.copy(
+                phase = OfflineDownloadPhase.DOWNLOADING,
+                writtenBytes = progress.bytesByRole.values.sum(),
+                inFlightRoles = emptySet()
+            )
+        }
+        return if (callbacks.currentDownload(countryId)?.attemptId == progress.attemptId) {
+            OfflineDownloadExecutionResult.CONTINUE_SLICE
+        } else {
+            OfflineDownloadExecutionResult.CANCELLED
+        }
     }
 
     private fun recordFileProgress(

@@ -66,4 +66,20 @@ class PhotoCaptureAndOverlayTest {
         )
         assertThat(northSouthMeters).isWithin(15.0).of(500.0)
     }
+
+    @Test
+    fun busyTokensKeepControllerBusyUntilEveryConcurrentOperationReleases() {
+        val controller = PhotoCaptureController()
+        assertThat(controller.isBusy.value).isFalse()
+
+        val first = controller.acquireBusyToken()
+        val second = controller.acquireBusyToken()
+        assertThat(controller.isBusy.value).isTrue()
+
+        controller.releaseBusyToken(first)
+        assertThat(controller.isBusy.value).isTrue()
+
+        controller.releaseBusyToken(second)
+        assertThat(controller.isBusy.value).isFalse()
+    }
 }
