@@ -125,6 +125,15 @@ class RouteEditForkBoundsTest {
         session.pullBounds(aroundMeters = 300.0, reachMeters = reach).assertIs(200.0, 380.0)
     }
 
+    @Test
+    fun forksAskedForAnEarlierLineAreRefused() {
+        val session = session(forks = null)
+        val stale = session.lineRevision - 1
+
+        assertThat(session.applyForks(stale, LineForks(forkMeters = listOf(150.0, 420.0)))).isFalse()
+        session.pullBounds(aroundMeters = 300.0, reachMeters = reach).assertIs(230.0, 370.0)
+    }
+
     private data class Harness(
         val viewModel: RouteEditViewModel,
         val router: FakeRouteStretchRouter,

@@ -80,12 +80,14 @@ class TrailForkNetwork(graph: TrailGraph) {
      * None for a leg kilometres long, a straight line across a gap, along which no fork is looked for.
      */
     fun forkNodesNear(start: GeoCoordinate, end: GeoCoordinate, reachMeters: Double): List<Long> {
-        if (cells.isEmpty()) return emptyList()
-        val (low, high) = searchedCells(start, end, reachMeters) ?: return emptyList()
+        val searched = if (cells.isEmpty()) null else searchedCells(start, end, reachMeters)
         val found = ArrayList<Long>()
-        for (row in low.row..high.row) {
-            for (column in low.column..high.column) {
-                cells[Cell(row, wrapped(column))]?.let(found::addAll)
+        if (searched != null) {
+            val (low, high) = searched
+            for (row in low.row..high.row) {
+                for (column in low.column..high.column) {
+                    cells[Cell(row, wrapped(column))]?.let(found::addAll)
+                }
             }
         }
         return found
@@ -181,39 +183,51 @@ object TrailForks {
     /** Every pass of [profile]'s walked line by a fork in [network], ordered along the line. */
     fun passes(profile: RouteProfile, network: TrailForkNetwork): List<Pass> {
         if (network.forkNodes.isEmpty()) return emptyList()
-        val line = profile.coordinates
         val distances = profile.distances
         val hits = HashMap<Long, MutableList<Pair<Double, Double>>>()
-        for (index in 0 until line.lastIndex) {
+        walkedLegs(profile) { index, start, end ->
             val length = distances[index + 1] - distances[index]
-            if (index in profile.pausedSegments || length <= 0.0) continue
-            val start = line[index]
-            val end = line[index + 1]
             for (nodeId in network.forkNodesNear(start, end, NODE_REACH_METERS)) {
-                val node = network.nodes[nodeId] ?: continue
-                val projection = RouteGeometry.project(node.coordinate, start, end)
-                if (projection.offRouteMeters <= NODE_REACH_METERS) {
+                val node = network.nodes[nodeId]
+                val projection = node?.let { RouteGeometry.project(it.coordinate, start, end) }
+                if (projection != null && projection.offRouteMeters <= NODE_REACH_METERS) {
                     hits.getOrPut(nodeId) { ArrayList() }
                         .add(distances[index] + projection.fraction * length to projection.offRouteMeters)
                 }
             }
         }
+        return hits.flatMap { (nodeId, nodeHits) -> mergedPasses(nodeId, nodeHits) }
+            .sortedBy { it.distanceMeters }
+            .take(PASS_BUDGET)
+    }
+
+    /** One pass for each run of [hits] (along, off) closer together than [PASS_MERGE_METERS]. */
+    private fun mergedPasses(nodeId: Long, hits: List<Pair<Double, Double>>): List<Pass> {
         val passes = ArrayList<Pass>()
-        for ((nodeId, nodeHits) in hits) {
-            var closest: Pair<Double, Double>? = null
-            var lastAlong = Double.NEGATIVE_INFINITY
-            for (hit in nodeHits.sortedBy { it.first }) {
-                val finished = closest
-                if (hit.first - lastAlong > PASS_MERGE_METERS && finished != null) {
-                    passes.add(Pass(nodeId, finished.first))
-                    closest = null
-                }
-                if (closest == null || hit.second < closest.second) closest = hit
-                lastAlong = hit.first
+        var closest: Pair<Double, Double>? = null
+        var lastAlong = Double.NEGATIVE_INFINITY
+        for (hit in hits.sortedBy { it.first }) {
+            val finished = closest
+            if (hit.first - lastAlong > PASS_MERGE_METERS && finished != null) {
+                passes.add(Pass(nodeId, finished.first))
+                closest = null
             }
-            closest?.let { passes.add(Pass(nodeId, it.first)) }
+            if (closest == null || hit.second < closest.second) closest = hit
+            lastAlong = hit.first
         }
-        return passes.sortedBy { it.distanceMeters }.take(PASS_BUDGET)
+        closest?.let { passes.add(Pass(nodeId, it.first)) }
+        return passes
+    }
+
+    /** Each walked leg of [profile] by its first point's index: never a paused or zero-length one. */
+    private inline fun walkedLegs(profile: RouteProfile, action: (Int, GeoCoordinate, GeoCoordinate) -> Unit) {
+        val line = profile.coordinates
+        val distances = profile.distances
+        for (index in 0 until line.lastIndex) {
+            if (index !in profile.pausedSegments && distances[index + 1] > distances[index]) {
+                action(index, line[index], line[index + 1])
+            }
+        }
     }
 
     /**
@@ -225,25 +239,23 @@ object TrailForks {
         missingRegions: Set<TrailGraphRegion>
     ): List<ClosedFloatingPointRange<Double>> {
         if (missingRegions.isEmpty()) return emptyList()
-        val line = profile.coordinates
         val distances = profile.distances
         val stretches = ArrayList<ClosedFloatingPointRange<Double>>()
-        for (index in 0 until line.lastIndex) {
-            val length = distances[index + 1] - distances[index]
-            if (index in profile.pausedSegments || length <= 0.0) continue
+        walkedLegs(profile) { index, start, end ->
             val crossed = TrailGraphCorridor.regionsCovering(
-                covering = listOf(line[index], line[index + 1]),
+                covering = listOf(start, end),
                 maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS,
                 marginMeters = NODE_REACH_METERS
             )
-            if (crossed.none { it in missingRegions }) continue
-            val from = distances[index]
-            val to = distances[index + 1]
-            val last = stretches.lastOrNull()
-            if (last != null && last.endInclusive >= from) {
-                stretches[stretches.lastIndex] = last.start..to
-            } else {
-                stretches.add(from..to)
+            if (crossed.any { it in missingRegions }) {
+                val from = distances[index]
+                val to = distances[index + 1]
+                val last = stretches.lastOrNull()
+                if (last != null && last.endInclusive >= from) {
+                    stretches[stretches.lastIndex] = last.start..to
+                } else {
+                    stretches.add(from..to)
+                }
             }
         }
         return stretches
