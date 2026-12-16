@@ -276,7 +276,7 @@ private fun TrailStopRowBody(
     val spokenState = listOfNotNull(
         if (isNamed) roleLabel else null,
         distanceText,
-        row.arrivingSnap?.let { legNoticeText(it) }
+        row.arrivingSnap?.let { legRowNoticeText(it) }
     ).joinToString(", ")
     val a11yActions = if (enabled) {
         stopRowReorderActions(

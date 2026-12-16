@@ -97,7 +97,7 @@ class TrailMakerTravelModeJourneyTest {
                 it.snap == TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE)
             }
             assertThat(cycled.coordinates).containsExactly(south, north).inOrder()
-            composeRule.waitUntilExactlyOneExists(hasText(UNSUPPORTED_NOTICE))
+            composeRule.waitUntilExactlyOneExists(hasText(UNSUPPORTED_NOTICE), JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithText(UNSUPPORTED_NOTICE).performScrollTo().assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).assertDoesNotExist()
 
@@ -129,7 +129,7 @@ class TrailMakerTravelModeJourneyTest {
         renderer: FakeTrailMapRenderer,
         condition: (MapTrailDraftLeg) -> Boolean
     ): MapTrailDraftLeg {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             composeRule.onAllNodesWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).fetchSemanticsNodes()
             renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.let(condition) == true
         }
@@ -139,12 +139,12 @@ class TrailMakerTravelModeJourneyTest {
     private fun openTrailMaker() {
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 
@@ -152,9 +152,9 @@ class TrailMakerTravelModeJourneyTest {
         composeRule.runOnIdle {
             renderer.simulateTrailDraftLongPress(coordinate, legEnds = null)
         }
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP), JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
-        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET), JOURNEY_WAIT_MILLIS)
     }
 
     private fun baseIntent(): Intent {

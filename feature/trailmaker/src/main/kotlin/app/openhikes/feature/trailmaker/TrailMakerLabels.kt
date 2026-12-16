@@ -49,6 +49,15 @@ internal fun legNoticeText(snap: TrailLegSnap): String? = when (snap) {
     }
 }
 
+/**
+ * The notice one leg carries in its own row. A travel mode the app cannot route makes every leg
+ * straight for the same reason, so the sheet says that once under the stops and no row repeats it,
+ * to the eye or to TalkBack.
+ */
+@Composable
+internal fun legRowNoticeText(snap: TrailLegSnap): String? =
+    if (snap == TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE)) null else legNoticeText(snap)
+
 @Composable
 internal fun buildStopSubtitle(isNamed: Boolean, roleLabel: String, distanceText: String?): String? {
     val along = distanceText?.let { stringResource(R.string.trail_stop_along_route, it) }
