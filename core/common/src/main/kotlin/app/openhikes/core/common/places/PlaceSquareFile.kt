@@ -6,6 +6,7 @@ import app.openhikes.core.common.routing.PackedReader
 import app.openhikes.core.common.routing.PackedStringTable
 import app.openhikes.core.common.routing.PackedWriter
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.NearestTrailPoints
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -142,6 +143,45 @@ data class PlaceSquareFile(val places: List<Place>, val coordinateScale: Int = S
                 }
             }
             return found
+        }
+
+        /**
+         * Offers [square]'s places of [showing] for which [predicate] holds to [nearest], each
+         * element once across calls sharing [seen]. A place the nearer ones already crowd out is
+         * skipped before its tags are decoded, so a dense square costs a distance per place and
+         * memory bounded by the limit of [nearest], not by how many places it holds.
+         */
+        fun offerNearest(
+            square: PlaceSquareFile,
+            showing: Set<TrailPlaceSymbol>,
+            seen: MutableSet<String>,
+            nearest: NearestTrailPoints,
+            predicate: (pin: GeoCoordinate, ground: PlaceSearchBox) -> Boolean
+        ) {
+            val scale = square.coordinateScale.toDouble()
+            for (entry in square.places) {
+                val pin = GeoCoordinate(
+                    latitude = entry.point.latitude / scale,
+                    longitude = entry.point.longitude / scale
+                )
+                val ground = PlaceSearchBox(
+                    south = entry.box.south / scale,
+                    west = entry.box.west / scale,
+                    north = entry.box.north / scale,
+                    east = entry.box.east / scale
+                )
+                if (predicate(pin, ground) && seen.add("${entry.element.osmName}/${entry.id}")) {
+                    val distance = nearest.distanceIfKept(pin) ?: continue
+                    TrailPointDecoding.place(
+                        elementType = entry.element.osmName,
+                        id = entry.id,
+                        latitude = pin.latitude,
+                        longitude = pin.longitude,
+                        tags = entry.tags,
+                        showing = showing
+                    )?.let { place -> nearest.offer(place, distance) }
+                }
+            }
         }
 
         private fun readPlace(reader: PackedReader, strings: List<String>, cursor: PlaceCursor): Place {

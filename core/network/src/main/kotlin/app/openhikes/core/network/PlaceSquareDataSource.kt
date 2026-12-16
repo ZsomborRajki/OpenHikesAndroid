@@ -4,6 +4,8 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.places.PlaceSquareFile
+import app.openhikes.core.model.NearestTrailPoints
+import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.PlaceSquare
@@ -29,6 +31,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -51,7 +54,11 @@ sealed interface PlaceSquaresAnswer {
 interface PlaceSquareDataSource {
     suspend fun placesInBoxes(boxes: List<PlaceSearchBox>, symbols: Set<TrailPlaceSymbol>): PlaceSquaresAnswer
 
-    suspend fun cachedPlacesInBoxes(boxes: List<PlaceSearchBox>, symbols: Set<TrailPlaceSymbol>): List<TrailPoint>
+    /**
+     * The places of [symbols] within [area] that a downloaded area's squares or the kept squares
+     * hold, nearest its center and at most [limit], with no request; see `CachedPlaceStandIn`.
+     */
+    suspend fun cachedPlacesNear(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>, limit: Int): List<TrailPoint>
 }
 
 @Singleton
@@ -95,21 +102,31 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
         )
     }
 
-    override suspend fun cachedPlacesInBoxes(
-        boxes: List<PlaceSearchBox>,
-        symbols: Set<TrailPlaceSymbol>
+    override suspend fun cachedPlacesNear(
+        area: PlaceSearchArea,
+        symbols: Set<TrailPlaceSymbol>,
+        limit: Int
     ): List<TrailPoint> = withContext(ioDispatcher) {
+        val boxes = TrailPointQuery.searchBoxes(area)
         val squares = boxes.flatMap(PlaceSquareGrid::squaresCovering).distinct()
-        if (squares.isEmpty() || squares.size > TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH) {
+        if (limit <= 0 || symbols.isEmpty() || squares.isEmpty() ||
+            squares.size > TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH
+        ) {
             return@withContext emptyList()
         }
         val downloaded = readDownloadedSquares(squares)
-        val files = squares.mapNotNull { square ->
-            downloaded[square] ?: readCachedSquare(PlaceSquareGrid.recordName(square))
+        val nearest = NearestTrailPoints(area.center, limit)
+        val seen = HashSet<String>()
+        for (square in squares) {
+            // A changed filter cancels the search that asked; stop between squares rather than
+            // decoding the rest of a dense area for an answer nobody will draw.
+            ensureActive()
+            val file = downloaded[square] ?: readCachedSquare(PlaceSquareGrid.recordName(square)) ?: continue
+            PlaceSquareFile.offerNearest(file, symbols, seen, nearest) { pin, ground ->
+                area.contains(pin) && boxes.any { box -> box.overlaps(ground) }
+            }
         }
-        PlaceSquareFile.extractPlaces(files, symbols) { _, ground ->
-            boxes.any { box -> box.overlaps(ground) }
-        }
+        nearest.nearestFirst()
     }
 
     /**
