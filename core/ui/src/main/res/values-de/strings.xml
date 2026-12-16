@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Tippe auf die Zeitblase einer Alternative, um diese Route zu nehmen.</string>
     <string name="activity_walk_start_refused_title">Wanderung konnte nicht gestartet werden</string>
     <string name="activity_walk_start_refused_body">Deine Wanderung wurde nicht gestartet. Versuche es gleich noch einmal.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Sprachausgabe nicht verfügbar</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Gesprochene Hinweise sind in dieser Sprache nicht verfügbar.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Gesprochene Hinweise sind gerade nicht verfügbar.</string>
+    <string name="sheet_action_junction_warnings_retry">Erneut versuchen</string>
 </resources>

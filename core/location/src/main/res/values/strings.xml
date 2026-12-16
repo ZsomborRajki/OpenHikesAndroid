@@ -36,4 +36,19 @@
     <string name="reminder_long_auto_pause_body">Your recording has been auto-paused for %1$s and is still using location. If your hike is over, stop the recording.</string>
     <string name="reminder_pause_recording_title">Taking a break?</string>
     <string name="reminder_pause_recording_body">You haven’t moved for %1$s. Pause the recording to keep the stop out of your moving time.</string>
+    <string name="junction_warnings_enabled_announcement">Junction warnings on</string>
+    <string name="junction_cue_keep_left_at_fork">Keep left at the fork</string>
+    <string name="junction_cue_keep_left_at_fork_in">Keep left at the fork in %1$s</string>
+    <string name="junction_cue_keep_right_at_fork">Keep right at the fork</string>
+    <string name="junction_cue_keep_right_at_fork_in">Keep right at the fork in %1$s</string>
+    <string name="junction_cue_turn_left_at_junction">Turn left at the junction</string>
+    <string name="junction_cue_turn_left_at_junction_in">Turn left at the junction in %1$s</string>
+    <string name="junction_cue_turn_right_at_junction">Turn right at the junction</string>
+    <string name="junction_cue_turn_right_at_junction_in">Turn right at the junction in %1$s</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Turn sharp left at the junction</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Turn sharp left at the junction in %1$s</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Turn sharp right at the junction</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Turn sharp right at the junction in %1$s</string>
+    <string name="junction_cue_go_straight_at_junction">Go straight on at the junction</string>
+    <string name="junction_cue_go_straight_at_junction_in">Go straight on at the junction in %1$s</string>
 </resources>

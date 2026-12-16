@@ -628,3 +628,149 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
     override suspend fun recoverOpenSession(automaticallyResume: Boolean) = Unit
     override suspend fun flushJournal() = Unit
 }
+
+internal data class FakeSpokenCall(
+    val text: String,
+    val queueMode: Int,
+    val utteranceId: String,
+    val voice: JunctionSpeechVoice?,
+    val language: java.util.Locale?
+)
+
+internal class FakeJunctionSpeechBackend(
+    var voices: Set<JunctionSpeechVoice> = emptySet(),
+    val languageAvailability: MutableMap<String, Int> = LinkedHashMap(),
+    var nextSetLanguageResult: Int? = null,
+    var nextSetVoiceResult: Int = android.speech.tts.TextToSpeech.SUCCESS,
+    private val onInit: (JunctionSpeechBackend, Int) -> Unit
+) : JunctionSpeechBackend {
+    var listener: JunctionUtteranceListener? = null
+        private set
+    var selectedVoice: JunctionSpeechVoice? = null
+        private set
+    var selectedLanguage: java.util.Locale? = null
+        private set
+    var audioAttributes: android.media.AudioAttributes? = null
+        private set
+    var stopCount: Int = 0
+        private set
+    var shutdownCount: Int = 0
+        private set
+    var throwOnNextSpeak: Boolean = false
+    val queuedSpeakResults: ArrayDeque<Int> = ArrayDeque()
+    val spokenCalls: MutableList<FakeSpokenCall> = ArrayList()
+
+    fun completeInit(status: Int = android.speech.tts.TextToSpeech.SUCCESS) {
+        onInit(this, status)
+    }
+
+    fun triggerUtteranceStart(utteranceId: String) {
+        listener?.onStart(utteranceId)
+    }
+
+    fun triggerUtteranceDone(utteranceId: String) {
+        listener?.onDone(utteranceId)
+    }
+
+    fun triggerUtteranceError(utteranceId: String) {
+        listener?.onError(utteranceId)
+    }
+
+    override fun availableVoices(): Set<JunctionSpeechVoice> = voices
+
+    override fun isLanguageAvailable(locale: java.util.Locale): Int {
+        val exact = languageAvailability[locale.toLanguageTag()] ?: languageAvailability[locale.language]
+        val match = voices.firstOrNull {
+            it.isInstalled && it.locale.language.equals(locale.language, ignoreCase = true)
+        }
+        return exact ?: if (match != null) {
+            android.speech.tts.TextToSpeech.LANG_AVAILABLE
+        } else {
+            android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED
+        }
+    }
+
+    override fun setVoice(voice: JunctionSpeechVoice): Int {
+        selectedVoice = voice
+        return nextSetVoiceResult
+    }
+
+    override fun setLanguage(locale: java.util.Locale): Int {
+        selectedLanguage = locale
+        return nextSetLanguageResult ?: isLanguageAvailable(locale)
+    }
+
+    override fun setAudioAttributes(attributes: android.media.AudioAttributes): Int {
+        audioAttributes = attributes
+        return android.speech.tts.TextToSpeech.SUCCESS
+    }
+
+    override fun setUtteranceListener(listener: JunctionUtteranceListener?) {
+        this.listener = listener
+    }
+
+    override fun speak(text: String, queueMode: Int, utteranceId: String): Int {
+        if (throwOnNextSpeak) {
+            throwOnNextSpeak = false
+            error("TTS speak threw")
+        }
+        val result = if (queuedSpeakResults.isEmpty()) {
+            android.speech.tts.TextToSpeech.SUCCESS
+        } else {
+            queuedSpeakResults.removeFirst()
+        }
+        if (result == android.speech.tts.TextToSpeech.SUCCESS) {
+            spokenCalls.add(
+                FakeSpokenCall(
+                    text = text,
+                    queueMode = queueMode,
+                    utteranceId = utteranceId,
+                    voice = selectedVoice,
+                    language = selectedLanguage
+                )
+            )
+        }
+        return result
+    }
+
+    override fun stop(): Int {
+        stopCount += 1
+        return android.speech.tts.TextToSpeech.SUCCESS
+    }
+
+    override fun shutdown() {
+        shutdownCount += 1
+    }
+}
+
+internal class FakeJunctionSpeechBackendFactory(
+    var voicesProvider: (attemptIndex: Int) -> Set<JunctionSpeechVoice> = { emptySet() },
+    var autoInitStatuses: ArrayDeque<Int?> = ArrayDeque()
+) : JunctionSpeechBackendFactory {
+    val createdBackends: MutableList<FakeJunctionSpeechBackend> = ArrayList()
+    var throwOnNextCreate: Boolean = false
+
+    val allSpokenCalls: List<FakeSpokenCall>
+        get() = createdBackends.flatMap { it.spokenCalls }
+
+    override fun create(
+        context: android.content.Context,
+        onInit: (backend: JunctionSpeechBackend, status: Int) -> Unit
+    ): JunctionSpeechBackend {
+        if (throwOnNextCreate) {
+            throwOnNextCreate = false
+            error("TTS engine creation threw")
+        }
+        val attempt = createdBackends.size
+        val created = FakeJunctionSpeechBackend(
+            voices = voicesProvider(attempt),
+            onInit = onInit
+        )
+        createdBackends.add(created)
+        val autoStatus = if (autoInitStatuses.isEmpty()) null else autoInitStatuses.removeFirst()
+        if (autoStatus != null) {
+            created.completeInit(autoStatus)
+        }
+        return created
+    }
+}

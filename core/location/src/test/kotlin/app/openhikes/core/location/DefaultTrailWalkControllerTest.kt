@@ -582,10 +582,16 @@ class DefaultTrailWalkControllerTest {
     }
 
     private class RecordingJunctionVoice : JunctionVoice {
+        private val statusFlow = kotlinx.coroutines.flow.MutableStateFlow(
+            app.openhikes.core.model.JunctionSpeechStatus.READY
+        )
+        override val speechStatus: kotlinx.coroutines.flow.StateFlow<app.openhikes.core.model.JunctionSpeechStatus> =
+            statusFlow
         val messages = ArrayList<String>()
 
-        override fun speak(message: String) {
-            messages.add(message)
+        override fun speak(prompt: JunctionSpeechPrompt) {
+            val context = ApplicationProvider.getApplicationContext<Context>()
+            messages.add(JunctionCueFormatter.formatSpokenPrompt(context, prompt))
         }
 
         override fun stopSpeaking() = Unit

@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">A rögzítése %1$s óta automatikus szünetben van, és továbbra is használja a helyzetet. Ha a túrája véget ért, állítsa le a rögzítést.</string>
     <string name="reminder_pause_recording_title">Szünetet tart?</string>
     <string name="reminder_pause_recording_body">%1$s óta nem mozdult. Szüneteltesse a rögzítést, hogy a megálló ne számítson bele a mozgásban töltött időbe.</string>
+    <string name="junction_warnings_enabled_announcement">Elágazási figyelmeztetések bekapcsolva</string>
+    <string name="junction_cue_keep_left_at_fork">Az elágazásnál tartson balra</string>
+    <string name="junction_cue_keep_left_at_fork_in">%1$s múlva az elágazásnál tartson balra</string>
+    <string name="junction_cue_keep_right_at_fork">Az elágazásnál tartson jobbra</string>
+    <string name="junction_cue_keep_right_at_fork_in">%1$s múlva az elágazásnál tartson jobbra</string>
+    <string name="junction_cue_turn_left_at_junction">Az elágazásnál forduljon balra</string>
+    <string name="junction_cue_turn_left_at_junction_in">%1$s múlva az elágazásnál forduljon balra</string>
+    <string name="junction_cue_turn_right_at_junction">Az elágazásnál forduljon jobbra</string>
+    <string name="junction_cue_turn_right_at_junction_in">%1$s múlva az elágazásnál forduljon jobbra</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Az elágazásnál forduljon élesen balra</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">%1$s múlva az elágazásnál forduljon élesen balra</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Az elágazásnál forduljon élesen jobbra</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s múlva az elágazásnál forduljon élesen jobbra</string>
+    <string name="junction_cue_go_straight_at_junction">Az elágazásnál menjen egyenesen tovább</string>
+    <string name="junction_cue_go_straight_at_junction_in">%1$s múlva az elágazásnál menjen egyenesen tovább</string>
 </resources>

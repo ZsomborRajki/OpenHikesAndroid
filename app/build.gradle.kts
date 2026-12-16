@@ -63,6 +63,13 @@ android {
             )
         }
     }
+
+    bundle {
+        language {
+            // Spoken cues can switch to a fallback voice dialect (for example pt-BR vs pt-PT), so keep all catalogs.
+            enableSplit = false
+        }
+    }
 }
 
 // Static launcher shortcuts name their target package, which differs between debug and release.

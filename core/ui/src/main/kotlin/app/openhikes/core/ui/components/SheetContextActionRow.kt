@@ -2,31 +2,52 @@ package app.openhikes.core.ui.components
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.ui.R
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val ActionRowSpacing = 8.dp
+private val NoticeSpacing = 4.dp
+private val NoticeCornerRadius = 12.dp
+private val NoticeIconSize = 18.dp
+private val NoticeHorizontalPadding = 12.dp
+private val NoticeVerticalPadding = 6.dp
+private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
 
 /** Chips are 32dp tall by default; hikers tap these with gloves, on the move. */
 private val ActionChipMinHeight = 48.dp
@@ -38,15 +59,16 @@ val SheetContextActionRowPadding: PaddingValues = PaddingValues(horizontal = 16.
  * Toggle for spoken junction warnings, offered while the hiker follows the trail on screen.
  */
 @Immutable
-data class JunctionWarningsAction(val isEnabled: Boolean, val onToggle: () -> Unit)
+data class JunctionWarningsAction(
+    val isEnabled: Boolean,
+    val onToggle: () -> Unit,
+    val speechStatus: JunctionSpeechStatus = JunctionSpeechStatus.IDLE,
+    val onRetrySpeech: () -> Unit = {}
+)
 
 /**
  * Map-related actions a sheet screen offers for the hike it shows: capturing or adding photos,
  * adding a place, and toggling junction warnings on a followed trail.
- *
- * They live with the content they act on, in a chip row under the sheet's title, instead of in a
- * toolbar floating over the map. Each screen builds this from its own state and forwards the
- * callbacks to its ViewModel.
  */
 @Immutable
 data class SheetContextActions(
@@ -72,37 +94,54 @@ fun SheetContextActionRow(
     contentPadding: PaddingValues = SheetContextActionRowPadding
 ) {
     if (actions.isEmpty) return
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(contentPadding)
-    ) {
-        if (actions.showPhotoActions) {
-            SheetActionChip(
-                iconRes = OpenHikesIcons.PhotoCamera,
-                labelRes = R.string.sheet_action_take_photo,
-                testTag = OpenHikesTestTags.MAP_CAMERA_BUTTON,
-                onClick = actions.onTakePhoto
-            )
-            SheetActionChip(
-                iconRes = OpenHikesIcons.PhotoLibrary,
-                labelRes = R.string.sheet_action_add_photos,
-                testTag = OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON,
-                onClick = actions.onAddPhotosFromLibrary
-            )
+    val junctionWarnings = actions.junctionWarnings
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(contentPadding)
+        ) {
+            if (actions.showPhotoActions) {
+                SheetActionChip(
+                    iconRes = OpenHikesIcons.PhotoCamera,
+                    labelRes = R.string.sheet_action_take_photo,
+                    testTag = OpenHikesTestTags.MAP_CAMERA_BUTTON,
+                    onClick = actions.onTakePhoto
+                )
+                SheetActionChip(
+                    iconRes = OpenHikesIcons.PhotoLibrary,
+                    labelRes = R.string.sheet_action_add_photos,
+                    testTag = OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON,
+                    onClick = actions.onAddPhotosFromLibrary
+                )
+            }
+            if (actions.showAddPlace) {
+                SheetActionChip(
+                    iconRes = OpenHikesIcons.AddLocation,
+                    labelRes = R.string.sheet_action_add_place,
+                    testTag = OpenHikesTestTags.MAP_ADD_PLACE_BUTTON,
+                    onClick = actions.onAddPlace
+                )
+            }
+            junctionWarnings?.let { action ->
+                JunctionWarningsChip(action = action)
+            }
         }
-        if (actions.showAddPlace) {
-            SheetActionChip(
-                iconRes = OpenHikesIcons.AddLocation,
-                labelRes = R.string.sheet_action_add_place,
-                testTag = OpenHikesTestTags.MAP_ADD_PLACE_BUTTON,
-                onClick = actions.onAddPlace
+        if (junctionWarnings != null && junctionWarnings.isEnabled && junctionWarnings.speechStatus.isUnavailable) {
+            val layoutDirection = LocalLayoutDirection.current
+            JunctionSpeechUnavailableNotice(
+                status = junctionWarnings.speechStatus,
+                onRetry = junctionWarnings.onRetrySpeech,
+                modifier = Modifier.padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                    top = NoticeSpacing,
+                    bottom = contentPadding.calculateBottomPadding()
+                )
             )
-        }
-        actions.junctionWarnings?.let { junctionWarnings ->
-            JunctionWarningsChip(action = junctionWarnings)
         }
     }
 }
@@ -127,21 +166,127 @@ private fun SheetActionChip(iconRes: Int, labelRes: Int, testTag: String, onClic
 
 @Composable
 private fun JunctionWarningsChip(action: JunctionWarningsAction) {
+    val isUnavailable = action.isEnabled && action.speechStatus.isUnavailable
+    val unavailableState = stringResource(R.string.sheet_action_junction_warnings_unavailable_state)
+    val iconRes = when {
+        isUnavailable -> OpenHikesIcons.Warning
+        action.isEnabled -> OpenHikesIcons.VolumeUp
+        else -> OpenHikesIcons.VolumeOff
+    }
+    val colors = if (isUnavailable) {
+        FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.errorContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onErrorContainer,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onErrorContainer
+        )
+    } else {
+        FilterChipDefaults.filterChipColors()
+    }
     FilterChip(
         selected = action.isEnabled,
         onClick = action.onToggle,
+        colors = colors,
         label = { Text(text = stringResource(R.string.sheet_action_junction_warnings), maxLines = 1) },
         leadingIcon = {
             Icon(
-                painter = painterResource(
-                    if (action.isEnabled) OpenHikesIcons.VolumeUp else OpenHikesIcons.VolumeOff
-                ),
+                painter = painterResource(iconRes),
                 contentDescription = null,
                 modifier = Modifier.size(FilterChipDefaults.IconSize)
             )
         },
         modifier = Modifier
             .defaultMinSize(minHeight = ActionChipMinHeight)
+            .then(
+                if (isUnavailable) {
+                    Modifier.semantics { stateDescription = unavailableState }
+                } else {
+                    Modifier
+                }
+            )
             .testTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON)
     )
+}
+
+@Composable
+private fun JunctionSpeechUnavailableNotice(
+    status: JunctionSpeechStatus,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val messageRes = if (status == JunctionSpeechStatus.UNSUPPORTED_LANGUAGE) {
+        R.string.sheet_action_junction_warnings_unavailable_language
+    } else {
+        R.string.sheet_action_junction_warnings_unavailable_failed
+    }
+    val showRetry = status == JunctionSpeechStatus.FAILED
+    val isLargeFont = LocalDensity.current.fontScale >= ACCESSIBILITY_FONT_SCALE_THRESHOLD
+
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(NoticeCornerRadius),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        if (isLargeFont && showRetry) {
+            Column(
+                modifier = Modifier.padding(horizontal = NoticeHorizontalPadding, vertical = NoticeVerticalPadding),
+                verticalArrangement = Arrangement.spacedBy(NoticeSpacing)
+            ) {
+                JunctionSpeechNoticeContent(messageRes = messageRes, modifier = Modifier.fillMaxWidth())
+                JunctionSpeechRetryButton(onRetry = onRetry, modifier = Modifier.align(Alignment.End))
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = NoticeHorizontalPadding, vertical = NoticeVerticalPadding)
+            ) {
+                JunctionSpeechNoticeContent(messageRes = messageRes, modifier = Modifier.weight(1f))
+                if (showRetry) {
+                    JunctionSpeechRetryButton(onRetry = onRetry)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JunctionSpeechNoticeContent(messageRes: Int, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
+        modifier = modifier
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.Warning),
+            contentDescription = null,
+            modifier = Modifier.size(NoticeIconSize)
+        )
+        Text(
+            text = stringResource(messageRes),
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .weight(1f)
+                .testTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE)
+        )
+    }
+}
+
+@Composable
+private fun JunctionSpeechRetryButton(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    TextButton(
+        onClick = onRetry,
+        modifier = modifier
+            .defaultMinSize(minHeight = ActionChipMinHeight)
+            .testTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY)
+    ) {
+        Text(
+            text = stringResource(R.string.sheet_action_junction_warnings_retry),
+            color = MaterialTheme.colorScheme.onErrorContainer
+        )
+    }
 }
