@@ -69,6 +69,10 @@ data class JunctionWarningsAction(
 /**
  * Map-related actions a sheet screen offers for the hike it shows: capturing or adding photos,
  * adding a place, and toggling junction warnings on a followed trail.
+ *
+ * They live with the content they act on, in a chip row under the sheet's title, instead of in a
+ * toolbar floating over the map. Each screen builds this from its own state and forwards the
+ * callbacks to its ViewModel.
  */
 @Immutable
 data class SheetContextActions(

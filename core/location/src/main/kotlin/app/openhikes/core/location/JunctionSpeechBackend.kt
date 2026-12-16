@@ -69,8 +69,10 @@ private class AndroidTextToSpeechBackend(
     private val onInit: (backend: JunctionSpeechBackend, status: Int) -> Unit
 ) : JunctionSpeechBackend {
     private val audioManager: AudioManager? = context.getSystemService(AudioManager::class.java)
-    private val focusLock = Any()
-    private var activeFocusRequest: AudioFocusRequest? = null
+    private val focus = UtteranceAudioFocus(
+        acquire = ::requestTransientDuckFocus,
+        release = { request -> audioManager?.let { runCatching { it.abandonAudioFocusRequest(request) } } }
+    )
     private var currentAttributes: AudioAttributes = AndroidTextToSpeechBackendFactory.defaultNavigationAttributes()
 
     @Volatile
@@ -80,15 +82,8 @@ private class AndroidTextToSpeechBackend(
     private var tts: TextToSpeech? = null
 
     init {
-        var earlyStatus: Int? = null
-        var constructed = false
-        val created = TextToSpeech(context) { status ->
-            if (constructed) {
-                onInit(this, status)
-            } else {
-                earlyStatus = status
-            }
-        }
+        val handoff = EngineInitHandoff { status -> onInit(this, status) }
+        val created = TextToSpeech(context, handoff::deliver)
         created.setOnUtteranceProgressListener(
             object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
@@ -96,30 +91,29 @@ private class AndroidTextToSpeechBackend(
                 }
 
                 override fun onDone(utteranceId: String?) {
-                    abandonAudioFocus()
+                    focus.releaseFor(utteranceId)
                     utteranceId?.let { listener?.onDone(it) }
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun onError(utteranceId: String?) {
-                    abandonAudioFocus()
+                    focus.releaseFor(utteranceId)
                     utteranceId?.let { listener?.onError(it) }
                 }
 
                 override fun onError(utteranceId: String?, errorCode: Int) {
-                    abandonAudioFocus()
+                    focus.releaseFor(utteranceId)
                     utteranceId?.let { listener?.onError(it) }
                 }
 
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                    abandonAudioFocus()
+                    focus.releaseFor(utteranceId)
                     utteranceId?.let { listener?.onStop(it) }
                 }
             }
         )
         tts = created
-        constructed = true
-        earlyStatus?.let { status -> onInit(this, status) }
+        handoff.markConstructed()
     }
 
     override fun availableVoices(): Set<JunctionSpeechVoice> {
@@ -167,46 +161,107 @@ private class AndroidTextToSpeechBackend(
 
     override fun speak(text: String, queueMode: Int, utteranceId: String): Int {
         val engine = tts ?: return TextToSpeech.ERROR
-        requestTransientDuckFocus()
+        focus.acquireFor(utteranceId)
         val result = runCatching {
             engine.speak(text, queueMode, null, utteranceId)
         }.getOrElse { TextToSpeech.ERROR }
         if (result != TextToSpeech.SUCCESS) {
-            abandonAudioFocus()
+            focus.releaseFor(utteranceId)
         }
         return result
     }
 
     override fun stop(): Int {
-        abandonAudioFocus()
+        focus.releaseAll()
         return runCatching { tts?.stop() }.getOrNull() ?: TextToSpeech.ERROR
     }
 
     override fun shutdown() {
         listener = null
-        abandonAudioFocus()
+        focus.releaseAll()
         runCatching { tts?.shutdown() }
         tts = null
     }
 
-    private fun requestTransientDuckFocus() {
-        val manager = audioManager ?: return
+    private fun requestTransientDuckFocus(): AudioFocusRequest? {
+        val manager = audioManager ?: return null
         val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
             .setAudioAttributes(currentAttributes)
             .setWillPauseWhenDucked(false)
             .build()
-        synchronized(focusLock) {
-            activeFocusRequest?.let { previous -> runCatching { manager.abandonAudioFocusRequest(previous) } }
-            activeFocusRequest = request
-            runCatching { manager.requestAudioFocus(request) }
+        runCatching { manager.requestAudioFocus(request) }
+        return request
+    }
+}
+
+/**
+ * Hands the engine's init status to its owner only once the backend is fully built.
+ *
+ * `TextToSpeech` reports a bind failure synchronously from its constructor, but a normal start
+ * on the main thread, which can race the constructing thread. Both sides go through one lock so
+ * the status is delivered exactly once and never lost between the two threads.
+ */
+internal class EngineInitHandoff(private val onInit: (status: Int) -> Unit) {
+    private val lock = Any()
+    private var constructed = false
+    private var earlyStatus: Int? = null
+
+    fun deliver(status: Int) {
+        val deliverNow = synchronized(lock) {
+            if (!constructed) earlyStatus = status
+            constructed
         }
+        if (deliverNow) onInit(status)
     }
 
-    private fun abandonAudioFocus() {
-        val manager = audioManager ?: return
-        val request = synchronized(focusLock) {
-            activeFocusRequest.also { activeFocusRequest = null }
-        } ?: return
-        runCatching { manager.abandonAudioFocusRequest(request) }
+    fun markConstructed() {
+        val early = synchronized(lock) {
+            constructed = true
+            earlyStatus.also { earlyStatus = null }
+        }
+        early?.let(onInit)
+    }
+}
+
+/**
+ * Holds transient audio focus for the one utterance that asked for it.
+ *
+ * Speaking with `QUEUE_FLUSH` makes the engine report `onStop` for the utterance it cut off after
+ * the new one has already taken focus; only the utterance that owns the focus may give it back,
+ * so a late callback for a flushed or stale utterance never un-ducks other audio mid-cue.
+ */
+internal class UtteranceAudioFocus<T : Any>(private val acquire: () -> T?, private val release: (T) -> Unit) {
+    private val lock = Any()
+    private var owner: String? = null
+    private var held: T? = null
+
+    fun acquireFor(utteranceId: String) {
+        val previous = synchronized(lock) {
+            val replaced = held
+            held = acquire()
+            owner = utteranceId
+            replaced
+        }
+        previous?.let(release)
+    }
+
+    fun releaseFor(utteranceId: String?) {
+        val released = synchronized(lock) {
+            if (utteranceId == null || utteranceId != owner) return
+            takeLocked()
+        }
+        released?.let(release)
+    }
+
+    fun releaseAll() {
+        val released = synchronized(lock) { takeLocked() }
+        released?.let(release)
+    }
+
+    private fun takeLocked(): T? {
+        val taken = held
+        held = null
+        owner = null
+        return taken
     }
 }
