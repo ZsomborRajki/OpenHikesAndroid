@@ -8,12 +8,14 @@ import androidx.core.net.toUri
 import app.openhikes.core.common.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -41,7 +43,18 @@ interface PhotoFileIo {
 
     suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit>
 
+    /**
+     * Streams [writer] into the document at [uriString]. Once the document has been opened, and so
+     * truncated, a failed write deletes it rather than leave a partial file behind.
+     */
     suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit>
+
+    /**
+     * Deletes the document at [uriString] only while it holds no bytes: the empty file a Save picker
+     * created for an export that was refused before writing began. A file the hiker chose to replace
+     * still has its old contents and is kept.
+     */
+    suspend fun deleteUriIfEmpty(uriString: String)
 }
 
 @Singleton
@@ -66,17 +79,64 @@ internal class AndroidPhotoFileIo @Inject constructor(
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
         withContext(ioDispatcher) {
-            runCatching {
+            var opened = false
+            var succeeded = false
+            try {
                 val uri = uriString.toUri()
                 val stream = context.contentResolver.openOutputStream(uri, "w")
                     ?: context.contentResolver.openOutputStream(uri)
                     ?: throw IOException("Unable to open output stream for $uriString")
+                opened = true
                 stream.use { output ->
                     writer(output)
                     output.flush()
                 }
+                succeeded = true
+                Result.success(Unit)
+            } catch (error: IOException) {
+                Result.failure(error)
+            } catch (error: IllegalStateException) {
+                Result.failure(error)
+            } catch (error: SecurityException) {
+                Result.failure(error)
+            } catch (error: IllegalArgumentException) {
+                Result.failure(error)
+            } finally {
+                if (!succeeded) {
+                    withContext(NonCancellable) {
+                        if (opened) deleteUriInternal(uriString) else deleteIfEmptyInternal(uriString)
+                    }
+                }
             }
         }
+
+    override suspend fun deleteUriIfEmpty(uriString: String) {
+        withContext(ioDispatcher) { deleteIfEmptyInternal(uriString) }
+    }
+
+    private fun deleteIfEmptyInternal(uriString: String) {
+        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return
+        val isEmpty = if (uri.scheme == "file") {
+            uri.path?.let { File(it) }?.let { it.isFile && it.length() == 0L } == true
+        } else {
+            runCatching { context.contentResolver.openInputStream(uri)?.use { it.read() < 0 } }.getOrNull() == true
+        }
+        if (isEmpty) deleteUriInternal(uriString)
+    }
+
+    private fun deleteUriInternal(uriString: String) {
+        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return
+        if (uri.scheme == "file") {
+            uri.path?.let { File(it).delete() }
+            return
+        }
+        val deletedDoc = runCatching {
+            DocumentsContract.deleteDocument(context.contentResolver, uri)
+        }.getOrDefault(false)
+        if (!deletedDoc) {
+            runCatching { context.contentResolver.delete(uri, null, null) }
+        }
+    }
 
     private fun readBoundedBytes(uri: Uri, maxBytes: Int): ByteArray? = runCatching {
         context.contentResolver.openInputStream(uri)?.use { stream ->

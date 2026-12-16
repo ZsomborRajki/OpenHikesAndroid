@@ -215,10 +215,19 @@ class LibraryBackupRepositoryTest {
 
         val backedUp = source.backup.backUp(BACKUP_URI)
 
-        assertThat(backedUp).isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0, photosLeftOut = 2))
+        assertThat(backedUp).isEqualTo(
+            LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 0, oversizedPhotoCount = 2)
+        )
+        assertThat((backedUp as LibraryBackupOutcome.BackedUp).photosLeftOut).isEqualTo(2)
         val fresh = newPhone(dispatcher)
         assertThat(fresh.backup.restore(BACKUP_URI)).isEqualTo(
-            LibraryBackupOutcome.Restored(restoredHikeCount = 3, alreadyPresentCount = 0, unreadableCount = 0)
+            LibraryBackupOutcome.Restored(
+                restoredHikeCount = 3,
+                alreadyPresentCount = 0,
+                unreadableCount = 0,
+                missingPhotoCount = 2,
+                invalidPhotoCount = 0
+            )
         )
         val restored = fresh.db.hikePhotoDao().getByHikeId(seeded.styledHikeId)
         assertThat(restored.map { it.id }).containsExactlyElementsIn(photoIds)
@@ -311,7 +320,7 @@ class LibraryBackupRepositoryTest {
     }
 
     @Test
-    fun backupJustBeyondRecordTotalOrItemLimitsFailsDeletesDestinationAndKeepsLibraryIntact() = runTest {
+    fun backupJustBeyondRecordTotalOrItemLimitsIsRefusedBeforeWritingAndKeepsLibraryAndOldBackup() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val source = newPhone(dispatcher)
         val seeded = seedEditedAndSmallLibrary(source)
@@ -346,16 +355,23 @@ class LibraryBackupRepositoryTest {
             baseline.copy(maxPhotosPerHike = 1)
         )
 
+        val previousBackup = fileIo.documents.getValue(FIRST_BACKUP_URI)
+
         for (tooTight in overLimitConfigs) {
             fileIo.deleted.clear()
+            fileIo.opened.clear()
             source.backup.archiveLimits = tooTight
+            // The save picker's new, still-empty document, and an older backup the hiker chose to replace.
+            fileIo.documents[BACKUP_URI] = ByteArray(0)
+            val tooLarge = LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
 
-            val outcome = source.backup.backUp(BACKUP_URI)
+            assertThat(source.backup.backUp(BACKUP_URI)).isEqualTo(tooLarge)
+            assertThat(source.backup.backUp(FIRST_BACKUP_URI)).isEqualTo(tooLarge)
 
-            assertThat(outcome)
-                .isEqualTo(LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE))
+            assertThat(fileIo.opened).isEmpty()
             assertThat(fileIo.deleted).containsExactly(BACKUP_URI)
             assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+            assertThat(fileIo.documents.getValue(FIRST_BACKUP_URI)).isEqualTo(previousBackup)
             assertThat(source.db.hikeDao().getAllFinishedHikes()).isEqualTo(expectedHikes)
             assertThat(source.db.hikePhotoDao().getAll()).isEqualTo(expectedPhotos)
             assertThat(source.db.trailPointDao().getByHikeId(seeded.largeHikeId)).hasSize(3)
@@ -725,9 +741,11 @@ class LibraryBackupRepositoryTest {
     private class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
         val documents = LinkedHashMap<String, ByteArray>()
         val deleted = mutableListOf<String>()
+        val opened = mutableListOf<String>()
         var failWritesAfterBytes: Int? = null
 
         override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
+            opened.add(uriString)
             val sink = ByteArrayOutputStream()
             try {
                 return block(FailingOutputStream(sink, failWritesAfterBytes))
@@ -744,6 +762,10 @@ class LibraryBackupRepositoryTest {
         override suspend fun delete(uriString: String) {
             deleted.add(uriString)
             documents.remove(uriString)
+        }
+
+        override suspend fun deleteIfEmpty(uriString: String) {
+            if (documents[uriString]?.isEmpty() == true) delete(uriString)
         }
     }
 

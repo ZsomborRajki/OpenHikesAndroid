@@ -6,6 +6,8 @@ import app.openhikes.core.model.RouteEdit
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.util.zip.ZipInputStream
 import org.junit.Rule
 import org.junit.Test
@@ -59,14 +61,14 @@ class LibraryArchiveWriterTest {
             limits = LibraryArchiveLimits(),
             photoBytes = { photoPayload }
         )
-        assertThat(baseline.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoCount = 2))
+        assertThat(baseline.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoEntryCount = 2))
         val entrySizes = entryUncompressedSizes(baseline.bytes)
         val largeRecordBytes = entrySizes.getValue("hikes/1/hike.json")
         val totalBytes = entrySizes.values.sum()
 
         val exactRecordLimits = LibraryArchiveLimits(maxHikeRecordBytes = largeRecordBytes)
         val atRecord = writeArchive(listOf(largeEdited, small), exactRecordLimits) { photoPayload }
-        assertThat(atRecord.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoCount = 2))
+        assertThat(atRecord.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoEntryCount = 2))
         val stagedAtRecord = readArchive(atRecord.bytes, exactRecordLimits) as LibraryArchiveReadResult.Staged
         assertThat(stagedAtRecord.hikes).hasSize(2)
         val decodedEdited = stagedAtRecord.hikes[0].recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!
@@ -83,7 +85,7 @@ class LibraryArchiveWriterTest {
 
         val exactTotalLimits = LibraryArchiveLimits(maxTotalBytes = totalBytes)
         val atTotal = writeArchive(listOf(largeEdited, small), exactTotalLimits) { photoPayload }
-        assertThat(atTotal.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoCount = 2))
+        assertThat(atTotal.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoEntryCount = 2))
         val stagedAtTotal = readArchive(atTotal.bytes, exactTotalLimits)
         assertThat(stagedAtTotal).isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
 
@@ -113,7 +115,7 @@ class LibraryArchiveWriterTest {
         )
 
         val atLimits = writeArchive(listOf(edited, small), exactLimits) { photoPayload }
-        assertThat(atLimits.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoCount = 2))
+        assertThat(atLimits.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 2, photoEntryCount = 2))
         val staged = readArchive(atLimits.bytes, exactLimits) as LibraryArchiveReadResult.Staged
         assertThat(staged.hikes).hasSize(2)
         for (hike in staged.hikes) {
@@ -170,27 +172,10 @@ class LibraryArchiveWriterTest {
     }
 
     @Test
-    fun rejectsUnsafeIdsInvalidPhotoPathsAndBadManifestsCleanly() {
-        val unsafeHike = smallHike().copy(id = "../escape")
-        val placeOnlyWithFile = smallHike().copy(
-            photos = listOf(
-                ArchivedPhoto(id = "p", capturedAtEpochMillis = 0L, isPlaceOnly = true, file = "photos/1.jpeg")
-            )
-        )
-        val badPhotoPath = smallHike().copy(
-            photos = listOf(ArchivedPhoto(id = "p", capturedAtEpochMillis = 0L, file = "other/1.jpeg"))
-        )
-        val duplicatePhotoPath = smallHike().copy(
-            photos = listOf(
-                ArchivedPhoto(id = "p1", capturedAtEpochMillis = 0L, file = "photos/1.jpeg"),
-                ArchivedPhoto(id = "p2", capturedAtEpochMillis = 0L, file = "photos/./1.jpeg")
-            )
-        )
-        for (bad in listOf(unsafeHike, placeOnlyWithFile, badPhotoPath, duplicatePhotoPath)) {
-            val attempt = writeArchive(listOf(bad), LibraryArchiveLimits())
-            assertThat(attempt.result).isEqualTo(LibraryArchiveWriteResult.Failure(LibraryBackupFailure.WRITE_FAILED))
-            assertThat(entryNames(attempt.bytes)).doesNotContain(LibraryArchiveLayout.COMPLETION_FILE_NAME)
-        }
+    fun rejectsUnsafeIdsAndBadManifestsCleanly() {
+        val unsafe = writeArchive(listOf(smallHike().copy(id = "../escape")), LibraryArchiveLimits())
+        assertThat(unsafe.result).isEqualTo(LibraryArchiveWriteResult.Failure(LibraryBackupFailure.WRITE_FAILED))
+        assertThat(entryNames(unsafe.bytes)).doesNotContain(LibraryArchiveLayout.COMPLETION_FILE_NAME)
 
         val badManifestOut = ByteArrayOutputStream()
         val badManifestResult = LibraryArchiveWriter(badManifestOut).use { writer ->
@@ -200,6 +185,244 @@ class LibraryArchiveWriterTest {
         }
         assertThat(badManifestResult).isEqualTo(LibraryArchiveWriteResult.Failure(LibraryBackupFailure.WRITE_FAILED))
         assertThat(badManifestOut.toByteArray()).isEmpty()
+    }
+
+    @Test
+    fun photoPathsTheRestoreWouldNotStageAreOmittedInsteadOfLeftDangling() {
+        val photos = listOf(
+            photo(id = "outside", file = "other/1.jpeg"),
+            photo(id = "nested", file = "photos/deep/2.jpeg"),
+            photo(id = "hidden", file = "photos/.3.jpeg"),
+            photo(id = "escape", file = "../photos/4.jpeg"),
+            photo(id = "first", file = "photos/5.jpeg"),
+            photo(id = "duplicate", file = "photos/./5.jpeg")
+        )
+        val out = ByteArrayOutputStream()
+        val written = LibraryArchiveWriter(out).use { writer ->
+            writer.writeManifest(manifest(hikeCount = 1))
+            val result = writer.writeHike(hike("alpha", photos)) { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+            assertThat(writer.writeCompletion()).isInstanceOf(LibraryArchiveWriteResult.Completed::class.java)
+            result
+        }
+
+        assertThat(written).isEqualTo(LibraryArchiveHikeWriteResult.Written(photoCount = 1, omittedPhotoCount = 5))
+        assertThat(entriesOf(out.toByteArray()).keys.filter { it.contains("/photos/") })
+            .containsExactly("hikes/1/photos/5.jpeg")
+        val staged = readArchive(out.toByteArray(), LibraryArchiveLimits()) as LibraryArchiveReadResult.Staged
+        val decoded = staged.hikes.single().recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!
+        assertThat(decoded.photos.filter { it.file != null }.map { it.id }).containsExactly("first")
+    }
+
+    @Test
+    fun originalGrowingPastThePhotoBoundWhileReadFailsTheWholeBackupInsteadOfOmittingIt() {
+        val limits = LibraryArchiveLimits(maxPhotoBytes = 4L)
+        val atLimit = writeArchive(listOf(smallHike()), limits) { ByteArray(4) }
+        assertThat(atLimit.result).isEqualTo(LibraryArchiveWriteResult.Completed(hikeCount = 1, photoEntryCount = 1))
+        assertThat(readArchive(atLimit.bytes, limits)).isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
+
+        val pastLimit = writeArchive(listOf(smallHike()), limits) { ByteArray(5) }
+        assertThat(pastLimit.result).isEqualTo(LibraryArchiveWriteResult.Failure(LibraryBackupFailure.TOO_LARGE))
+        assertThat(entryNames(pastLimit.bytes)).doesNotContain(LibraryArchiveLayout.COMPLETION_FILE_NAME)
+    }
+
+    @Test
+    fun measuringAgreesWithWritingAtAndJustPastEveryByteAndCountBound() {
+        val hikes = listOf(largeEditedHike(), smallHike())
+        val photoPayload = ByteArray(128) { it.toByte() }
+        val baseline = writeArchive(hikes, LibraryArchiveLimits()) { photoPayload }
+        val sizes = entryUncompressedSizes(baseline.bytes)
+        val exact = LibraryArchiveLimits(
+            maxEntries = sizes.size,
+            maxHikes = 2,
+            maxPhotos = 2,
+            maxManifestBytes = maxOf(sizes.getValue("library.json"), sizes.getValue("library-complete.json")),
+            maxHikeRecordBytes = maxOf(sizes.getValue("hikes/1/hike.json"), sizes.getValue("hikes/2/hike.json")),
+            maxPhotoBytes = photoPayload.size.toLong(),
+            maxTotalBytes = sizes.values.sum(),
+            maxRoutePoints = 6,
+            maxPlacesPerHike = 3,
+            maxWalksPerHike = 2,
+            maxPhotosPerHike = 2
+        )
+        val cases = listOf(
+            exact to null,
+            exact.copy(maxEntries = exact.maxEntries - 1) to LibraryBackupFailure.TOO_LARGE,
+            exact.copy(maxHikes = 1) to LibraryBackupFailure.TOO_LARGE,
+            exact.copy(maxPhotos = 1) to LibraryBackupFailure.TOO_LARGE,
+            exact.copy(maxManifestBytes = exact.maxManifestBytes - 1) to LibraryBackupFailure.TOO_LARGE,
+            exact.copy(maxHikeRecordBytes = exact.maxHikeRecordBytes - 1) to LibraryBackupFailure.TOO_LARGE,
+            exact.copy(maxPhotoBytes = exact.maxPhotoBytes - 1) to LibraryBackupFailure.TOO_LARGE,
+            exact.copy(maxTotalBytes = exact.maxTotalBytes - 1) to LibraryBackupFailure.TOO_LARGE,
+            exact.copy(maxRoutePoints = 5) to LibraryBackupFailure.TOO_LARGE
+        )
+        for ((limits, expected) in cases) {
+            val written = writeArchive(hikes, limits) { photoPayload }.result
+            val measured = LibraryArchiveWriter.measuring(limits).use { writer ->
+                writer.writeManifest(manifest(hikeCount = hikes.size))
+                for (hike in hikes) writer.measureHike(hike) { photoPayload.size.toLong() }
+                writer.writeCompletion()
+            }
+            assertThat(measured).isEqualTo(written)
+            assertThat((written as? LibraryArchiveWriteResult.Failure)?.reason).isEqualTo(expected)
+        }
+    }
+
+    @Test
+    fun nullPhotoStreamOmitsZipEntryAndClearsDanglingFileReferenceWhileKeepingMetadata() {
+        val photo = ArchivedPhoto(
+            id = "p1",
+            capturedAtEpochMillis = 1_780_000_001_000L,
+            latitude = 47.7185,
+            longitude = 12.8318,
+            placeId = "hut",
+            isPlaceOnly = false,
+            file = "photos/1.jpeg"
+        )
+        val out = ByteArrayOutputStream()
+        val writeResult: LibraryArchiveHikeWriteResult
+        LibraryArchiveWriter(out).use { writer ->
+            writer.writeManifest(manifest(hikeCount = 1))
+            writeResult = writer.writeHike(hike("alpha", photos = listOf(photo))) { null }
+            writer.writeCompletion()
+        }
+
+        assertThat(writeResult).isEqualTo(LibraryArchiveHikeWriteResult.Written(photoCount = 0, omittedPhotoCount = 1))
+        val entries = entriesOf(out.toByteArray())
+        assertThat(entries.keys).containsExactly("library.json", "hikes/1/hike.json", "library-complete.json")
+        val completion = LibraryArchiveCodec.decodeCompletion(entries.getValue("library-complete.json"))
+        assertThat(completion).isEqualTo(LibraryArchiveCompletion(hikeCount = 1, photoCount = 0))
+
+        val staged = LibraryArchiveReader.read(ByteArrayInputStream(out.toByteArray()), tempFolder.newFolder())
+        assertThat(staged).isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
+        val firstHike = (staged as LibraryArchiveReadResult.Staged).hikes.single()
+        assertThat(firstHike.photoFiles).isEmpty()
+        val decodedPhoto = firstHike.recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!.photos.single()
+        assertThat(decodedPhoto.file).isNull()
+        assertThat(decodedPhoto.isPlaceOnly).isFalse()
+        assertThat(decodedPhoto.latitude).isEqualTo(47.7185)
+        assertThat(decodedPhoto.longitude).isEqualTo(12.8318)
+        assertThat(decodedPhoto.placeId).isEqualTo("hut")
+        assertThat(decodedPhoto.capturedAtEpochMillis).isEqualTo(1_780_000_001_000L)
+    }
+
+    @Test
+    fun unreadableStreamsOmitOnlyAffectedPhotosWithoutCountingMarkersOrAlreadyNullRecords() {
+        val healthyBytes = byteArrayOf(1, 2, 3, 4)
+        val photos = listOf(
+            photo(id = "throws-open", file = "photos/1.jpeg"),
+            photo(id = "throws-read", file = "photos/2.jpeg"),
+            photo(id = "empty-stream", file = "photos/3.jpeg"),
+            photo(id = "marker", isPlaceOnly = true, file = "photos/marker.jpeg"),
+            photo(id = "already-omitted", isPlaceOnly = false, file = null),
+            photo(id = "healthy", file = "photos/5.jpeg")
+        )
+        val out = ByteArrayOutputStream()
+        val writeResult: LibraryArchiveHikeWriteResult
+        LibraryArchiveWriter(out).use { writer ->
+            writer.writeManifest(manifest(hikeCount = 1))
+            writeResult = writer.writeHike(hike("alpha", photos = photos)) { item ->
+                when (item.id) {
+                    "throws-open" -> throw IOException("Removed before open")
+                    "throws-read" -> object : InputStream() {
+                        override fun read(): Int = throw IOException("Unreadable file")
+                    }
+                    "empty-stream" -> ByteArrayInputStream(ByteArray(0))
+                    "healthy" -> ByteArrayInputStream(healthyBytes)
+                    else -> error("Should not open ${item.id}")
+                }
+            }
+            writer.writeCompletion()
+        }
+
+        assertThat(writeResult).isEqualTo(LibraryArchiveHikeWriteResult.Written(photoCount = 1, omittedPhotoCount = 3))
+        val entries = entriesOf(out.toByteArray())
+        assertThat(entries.keys).containsExactly(
+            "library.json",
+            "hikes/1/photos/5.jpeg",
+            "hikes/1/hike.json",
+            "library-complete.json"
+        )
+        val staged = LibraryArchiveReader.read(ByteArrayInputStream(out.toByteArray()), tempFolder.newFolder())
+        assertThat(staged).isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
+        val firstHike = (staged as LibraryArchiveReadResult.Staged).hikes.single()
+        assertThat(firstHike.photoFileFor("photos/5.jpeg")?.readBytes()).isEqualTo(healthyBytes)
+        val decoded = firstHike.recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!
+        assertThat(decoded.photos.associate { it.id to it.file }).containsExactly(
+            "throws-open",
+            null,
+            "throws-read",
+            null,
+            "empty-stream",
+            null,
+            "marker",
+            null,
+            "already-omitted",
+            null,
+            "healthy",
+            "photos/5.jpeg"
+        )
+    }
+
+    @Test
+    fun originalFailingMidReadIsOmittedOnceWithoutEndingTheBackupOrLeavingAReference() {
+        val healthyBytes = byteArrayOf(9, 8, 7)
+        val photos = listOf(
+            photo(id = "half-read", file = "photos/1.jpeg"),
+            photo(id = "healthy", file = "photos/2.jpeg")
+        )
+        val out = ByteArrayOutputStream()
+        val writeResult: LibraryArchiveHikeWriteResult
+        LibraryArchiveWriter(out).use { writer ->
+            writer.writeManifest(manifest(hikeCount = 1))
+            writeResult = writer.writeHike(hike("alpha", photos = photos)) { item ->
+                when (item.id) {
+                    "half-read" -> object : InputStream() {
+                        private var served = 0
+
+                        override fun read(): Int = if (served++ < 100_000) 0xFF else throw IOException("Card removed")
+                    }
+                    else -> ByteArrayInputStream(healthyBytes)
+                }
+            }
+            writer.writeCompletion()
+        }
+
+        assertThat(writeResult).isEqualTo(LibraryArchiveHikeWriteResult.Written(photoCount = 1, omittedPhotoCount = 1))
+        val entries = entriesOf(out.toByteArray())
+        val photoEntries = entries.keys.filter { it.startsWith("hikes/1/photos/") }
+        val completion = LibraryArchiveCodec.decodeCompletion(entries.getValue("library-complete.json"))
+        assertThat(completion).isEqualTo(LibraryArchiveCompletion(hikeCount = 1, photoCount = photoEntries.size))
+        val staged = LibraryArchiveReader.read(ByteArrayInputStream(out.toByteArray()), tempFolder.newFolder())
+        assertThat(staged).isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
+        val firstHike = (staged as LibraryArchiveReadResult.Staged).hikes.single()
+        val decoded = firstHike.recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!
+        assertThat(decoded.photos.associate { it.id to it.file })
+            .containsExactly("half-read", null, "healthy", "photos/2.jpeg")
+        assertThat(firstHike.photoFileFor("photos/2.jpeg")?.readBytes()).isEqualTo(healthyBytes)
+    }
+
+    @Test
+    fun midStreamOutputFailureStillPropagatesInsteadOfBeingTreatedAsOmittedPhoto() {
+        val failingOut = object : ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                if (size() > 128) throw IOException("Disk full")
+                super.write(b, off, len)
+            }
+        }
+        var caught: IOException? = null
+        try {
+            LibraryArchiveWriter(failingOut).use { writer ->
+                writer.writeManifest(manifest(hikeCount = 1))
+                writer.writeHike(hike("alpha", photos = listOf(photo("p1", file = "photos/1.jpeg")))) {
+                    ByteArrayInputStream(ByteArray(2_048))
+                }
+            }
+        } catch (error: IOException) {
+            caught = error
+        }
+        assertThat(caught).isNotNull()
+        assertThat(LibraryArchiveReader.read(ByteArrayInputStream(failingOut.toByteArray()), tempFolder.newFolder()))
+            .isEqualTo(LibraryArchiveReadResult.Failure(LibraryBackupFailure.UNREADABLE))
     }
 
     private class WrittenArchive(val bytes: ByteArray, val result: LibraryArchiveWriteResult)
@@ -297,5 +520,31 @@ class LibraryArchiveWriterTest {
             )
         ),
         photos = listOf(ArchivedPhoto(id = "small-photo", capturedAtEpochMillis = 700L, file = "photos/1.jpeg"))
+    )
+
+    private fun entriesOf(archive: ByteArray): Map<String, ByteArray> =
+        ZipInputStream(ByteArrayInputStream(archive)).use { input ->
+            buildMap {
+                while (true) {
+                    val entry = input.nextEntry ?: break
+                    put(entry.name, input.readAllBytes())
+                }
+            }
+        }
+
+    private fun hike(id: String, photos: List<ArchivedPhoto>) = ArchivedHike(
+        id = id,
+        title = "Hike $id",
+        distanceMeters = 1_000.0,
+        dateEpochMillis = 1_780_000_000_000L,
+        route = listOf(ArchivedRoutePoint(47.0, 8.0), ArchivedRoutePoint(47.001, 8.001)),
+        photos = photos
+    )
+
+    private fun photo(id: String, isPlaceOnly: Boolean = false, file: String?) = ArchivedPhoto(
+        id = id,
+        capturedAtEpochMillis = 1_780_000_000_000L,
+        isPlaceOnly = isPlaceOnly,
+        file = file
     )
 }

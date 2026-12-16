@@ -29,6 +29,7 @@ internal class TestPhotoLibraryMirror : PhotoLibraryMirror {
 internal class TestPhotoFileIo : PhotoFileIo {
     val pickedByUri = HashMap<String, PickedImagePayload>()
     val writtenArchiveByUri = HashMap<String, ByteArray>()
+    val deletedUris = mutableListOf<String>()
 
     override suspend fun readPickedUri(uriString: String): PickedImagePayload? = pickedByUri[uriString]
 
@@ -42,7 +43,16 @@ internal class TestPhotoFileIo : PhotoFileIo {
             val out = ByteArrayOutputStream()
             writer(out)
             writtenArchiveByUri[uriString] = out.toByteArray()
+        }.onFailure {
+            writtenArchiveByUri.remove(uriString)
+            deletedUris += uriString
         }
+
+    override suspend fun deleteUriIfEmpty(uriString: String) {
+        if (writtenArchiveByUri[uriString]?.isNotEmpty() == true) return
+        writtenArchiveByUri.remove(uriString)
+        deletedUris += uriString
+    }
 }
 
 internal fun createTestPhotoStore(

@@ -1,5 +1,6 @@
 package app.openhikes.feature.settings
 
+import androidx.annotation.PluralsRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -194,26 +195,19 @@ private fun LibraryBackupOutcomeMessage(outcome: LibraryBackupOutcome, onDismiss
 
 @Composable
 private fun outcomeMessage(outcome: LibraryBackupOutcome): String = when (outcome) {
-    is LibraryBackupOutcome.BackedUp -> listOfNotNull(
-        pluralStringResource(R.plurals.settings_backup_done, outcome.hikeCount, outcome.hikeCount),
-        if (outcome.photoCount > 0) {
-            pluralStringResource(R.plurals.settings_backup_done_photos, outcome.photoCount, outcome.photoCount)
-        } else {
-            null
-        },
-        if (outcome.photosLeftOut > 0) {
-            pluralStringResource(
-                R.plurals.settings_backup_photos_left_out,
-                outcome.photosLeftOut,
-                outcome.photosLeftOut
-            )
-        } else {
-            null
-        }
-    ).joinToString(" ")
+    is LibraryBackupOutcome.BackedUp -> backedUpMessage(outcome)
     is LibraryBackupOutcome.Restored -> restoredMessage(outcome)
     is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome))
 }
+
+@Composable
+private fun backedUpMessage(outcome: LibraryBackupOutcome.BackedUp): String = listOfNotNull(
+    pluralStringResource(R.plurals.settings_backup_done, outcome.hikeCount, outcome.hikeCount),
+    pluralOrNull(R.plurals.settings_backup_done_photos, outcome.photoCount),
+    pluralOrNull(R.plurals.settings_backup_photos_unavailable, outcome.unavailablePhotoCount),
+    pluralOrNull(R.plurals.settings_backup_photos_left_out, outcome.oversizedPhotoCount),
+    if (outcome.photosLeftOut > 0) stringResource(R.string.settings_backup_incomplete_guidance) else null
+).joinToString(" ")
 
 @Composable
 private fun restoredMessage(outcome: LibraryBackupOutcome.Restored): String {
@@ -222,22 +216,23 @@ private fun restoredMessage(outcome: LibraryBackupOutcome.Restored): String {
     } else {
         stringResource(R.string.settings_restore_nothing_new)
     }
-    val alreadyPresent = if (outcome.alreadyPresentCount > 0) {
-        pluralStringResource(
-            R.plurals.settings_restore_already_present,
-            outcome.alreadyPresentCount,
-            outcome.alreadyPresentCount
-        )
-    } else {
-        null
-    }
-    val unreadable = if (outcome.unreadableCount > 0) {
-        pluralStringResource(R.plurals.settings_restore_unreadable, outcome.unreadableCount, outcome.unreadableCount)
-    } else {
-        null
-    }
-    return listOfNotNull(restored, alreadyPresent, unreadable).joinToString(" ")
+    return listOfNotNull(
+        restored,
+        pluralOrNull(R.plurals.settings_restore_already_present, outcome.alreadyPresentCount),
+        pluralOrNull(R.plurals.settings_restore_unreadable, outcome.unreadableCount),
+        pluralOrNull(R.plurals.settings_restore_photos_missing, outcome.missingPhotoCount),
+        pluralOrNull(R.plurals.settings_restore_photos_invalid, outcome.invalidPhotoCount),
+        if (outcome.missingOrInvalidPhotoCount > 0) {
+            stringResource(R.string.settings_restore_photos_incomplete_guidance)
+        } else {
+            null
+        }
+    ).joinToString(" ")
 }
+
+@Composable
+private fun pluralOrNull(@PluralsRes id: Int, count: Int): String? =
+    if (count > 0) pluralStringResource(id, count, count) else null
 
 private fun failureMessage(outcome: LibraryBackupOutcome.Failed): Int = when (outcome.reason) {
     LibraryBackupFailure.WRITE_FAILED -> R.string.settings_backup_error_write

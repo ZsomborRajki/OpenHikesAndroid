@@ -50,6 +50,20 @@ data class TrailJunction(
 }
 
 /**
+ * Availability of spoken junction guidance for the current engine and app language.
+ */
+enum class JunctionSpeechStatus {
+    IDLE,
+    INITIALIZING,
+    READY,
+    UNSUPPORTED_LANGUAGE,
+    FAILED;
+
+    val isUnavailable: Boolean
+        get() = this == UNSUPPORTED_LANGUAGE || this == FAILED
+}
+
+/**
  * Spoken/haptic cue due for an upcoming trail junction.
  */
 data class JunctionCue(val junctionIndex: Int, val maneuver: JunctionManeuver, val metersAhead: Double?) {
@@ -104,6 +118,22 @@ class JunctionAnnouncer(junctions: List<TrailJunction>, initialDirection: TrailW
     fun forgetPosition() {
         anchorMeters = null
         reversalRun = 0
+    }
+
+    /**
+     * Returns whether a cue previously emitted for [junctionIndex] along [queuedDirection] is now
+     * behind the hiker or obsolete due to a direction reversal.
+     */
+    fun hasPassed(junctionIndex: Int, queuedDirection: TrailWalkDirection, distanceMeters: Double): Boolean {
+        val currentDirection = direction
+        val junction = junctions.getOrNull(junctionIndex)
+        return when {
+            !distanceMeters.isFinite() -> false
+            currentDirection != null && currentDirection != queuedDirection -> true
+            junction == null -> true
+            queuedDirection == TrailWalkDirection.TOWARDS_END -> junction.distanceMeters - distanceMeters < 0.0
+            else -> distanceMeters - junction.distanceMeters < 0.0
+        }
     }
 
     private fun resolveCue(index: Int, ahead: Double, currentDirection: TrailWalkDirection): JunctionCue? {

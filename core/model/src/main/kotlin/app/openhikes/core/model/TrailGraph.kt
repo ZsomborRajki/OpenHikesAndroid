@@ -65,15 +65,28 @@ data class TrailGraph(val nodes: List<TrailGraphNode> = emptyList(), val edges: 
     fun merging(other: TrailGraph): TrailGraph = when {
         other.isEmpty -> this
         isEmpty -> other
-        else -> {
-            val nodesById = HashMap<Long, TrailGraphNode>(nodes.size + other.nodes.size)
-            for (node in nodes) nodesById[node.id] = node
-            for (node in other.nodes) nodesById[node.id] = node
+        else -> Builder().apply {
+            add(this@TrailGraph)
+            add(other)
+        }.build()
+    }
 
-            val edgesById = HashMap<TrailGraphEdgeId, TrailGraphEdge>(edges.size + other.edges.size)
-            for (edge in edges) edgesById[edge.id] = edge
-            for (edge in other.edges) edgesById[edge.id] = edge
+    /**
+     * Single-pass accumulator merging multiple [TrailGraph]s with one deduplication pass and sort.
+     */
+    class Builder {
+        private val nodesById = HashMap<Long, TrailGraphNode>()
+        private val edgesById = HashMap<TrailGraphEdgeId, TrailGraphEdge>()
 
+        fun add(graph: TrailGraph) {
+            if (graph.isEmpty) return
+            for (node in graph.nodes) nodesById[node.id] = node
+            for (edge in graph.edges) edgesById[edge.id] = edge
+        }
+
+        fun build(): TrailGraph = if (nodesById.isEmpty() || edgesById.isEmpty()) {
+            Empty
+        } else {
             TrailGraph(
                 nodes = nodesById.values.sortedBy { it.id },
                 edges = edgesById.values.sortedWith(
@@ -85,6 +98,10 @@ data class TrailGraph(val nodes: List<TrailGraphNode> = emptyList(), val edges: 
 
     companion object {
         val Empty = TrailGraph()
+
+        fun merge(graphs: Iterable<TrailGraph>): TrailGraph = Builder().apply {
+            for (graph in graphs) add(graph)
+        }.build()
     }
 }
 
@@ -562,4 +579,9 @@ interface TrailGraphProvider {
      * or `false` if fetching was skipped, blocked by network policy, or failed.
      */
     suspend fun prefetchAround(coordinate: GeoCoordinate, speculative: Boolean = true): Boolean = false
+
+    companion object {
+        const val MAX_NETWORK_REGIONS = 24
+        const val MAX_ASSEMBLED_REGIONS = MAX_NETWORK_REGIONS * 10
+    }
 }

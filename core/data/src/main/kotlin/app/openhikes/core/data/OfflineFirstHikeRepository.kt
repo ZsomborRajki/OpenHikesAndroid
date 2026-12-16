@@ -8,6 +8,7 @@ import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxExporter
+import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -101,6 +102,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
 ) : HikeRepository {
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
+    internal var singleHikeArchiveLimits: HikeArchiveLimits = HikeArchiveLimits()
 
     /** The UI-testing launch flag's one simulated failed save, spent by the first save to ask. */
     private val shouldFailFirstSave: () -> Boolean = {
@@ -131,7 +133,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             gpxImportStore = gpxImportStore,
             photoStore = photoStore,
             ioDispatcher = ioDispatcher,
-            defaultDispatcher = defaultDispatcher
+            defaultDispatcher = defaultDispatcher,
+            archiveLimits = { singleHikeArchiveLimits }
         )
     )
     private val recordingDraftStore = RecordingDraftStore(
@@ -200,7 +203,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         clock = clock,
         shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,
-        defaultDispatcher = defaultDispatcher
+        defaultDispatcher = defaultDispatcher,
+        archiveLimits = { singleHikeArchiveLimits }
     )
     private val libraryMetricsStore = LibraryMetricsStore(
         hikeDao = hikeDao,
@@ -284,10 +288,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         chooser: GpxTrackChooser
     ): GpxImportResult = documentImporter.importIncoming(uriString, requireGpxFileName, chooser)
 
-    override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withContext(defaultDispatcher) {
-        val hike = observeHike(hikeId).first()
-            ?: return@withContext Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-        Result.success(GpxExporter.export(hike))
+    override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withHike(hikeId) { hike ->
+        withContext(defaultDispatcher) { Result.success(GpxExporter.export(hike)) }
     }
 
     override suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit> {
@@ -657,20 +659,20 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         photo: HikePhoto
     ): Result<PreparedSharePhoto> = hikePhotoImportStore.prepareSharePhotoFile(hikeTitle, positionOneBased, photo)
 
-    override suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> {
-        val hike = observeHike(hikeId).first()
-            ?: return Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-        return hikePhotoImportStore.exportHikeArchive(hike)
-    }
+    override suspend fun prepareHikeArchiveFileName(hikeId: HikeId): Result<String> =
+        withHike(hikeId) { hikePhotoImportStore.prepareHikeArchiveFileName(it) }
 
-    override suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit> {
-        val hike = observeHike(hikeId).first()
-            ?: return Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
-        return hikePhotoImportStore.exportHikeArchiveToUri(hike, uriString)
-    }
+    override suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> =
+        withHike(hikeId) { hikePhotoImportStore.exportHikeArchive(it) }
+
+    override suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit> =
+        withHike(hikeId) { hikePhotoImportStore.exportHikeArchiveToUri(it, uriString) }
 
     override suspend fun prepareShareFile(hikeId: HikeId, format: HikeExportFormat): Result<PreparedShareFile> =
-        observeHike(hikeId).first()?.let { hike -> hikePhotoImportStore.prepareShareFile(hike, format) }
+        withHike(hikeId) { hikePhotoImportStore.prepareShareFile(it, format) }
+
+    private suspend fun <T> withHike(hikeId: HikeId, block: suspend (Hike) -> Result<T>): Result<T> =
+        observeHike(hikeId).first()?.let { block(it) }
             ?: Result.failure(NoSuchElementException("Hike not found: ${hikeId.value}"))
 
     override suspend fun measurePhotoStorageBytes(): Long = hikePhotoImportStore.measurePhotoStorageBytes()

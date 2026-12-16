@@ -113,6 +113,72 @@ class TrailDraftEngineLoopTest {
     }
 
     @Test
+    fun offRoutePinNearEarlierLegOfLoopAppendsBeforeReturnLeg() {
+        val engine = triangle()
+        engine.setReturnsToStart(true)
+        val nearFirstLeg = GeoCoordinate(47.7190, 12.8325)
+        val pin = TrailDraftDroppedPin(coordinate = nearFirstLeg, legEnds = null)
+
+        val promise = requireNotNull(engine.stopPromise(TrailDraftSelection.DroppedPin, pin))
+        assertThat(promise.placement).isEqualTo(TrailStopPlacement.End)
+        assertThat(promise.hint).isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = true))
+        assertThat(promise.previewCoordinates).containsExactly(north, nearFirstLeg, south).inOrder()
+
+        engine.addStop(nearFirstLeg, name = "Fourth", preferredLegEnds = null)
+        assertThat(engine.waypoints.last().name).isEqualTo("Fourth")
+        assertThat(engine.returnsToStart).isTrue()
+        assertThat(requireNotNull(engine.returnLeg).ends).isEqualTo(TrailLegEnds(nearFirstLeg, south))
+    }
+
+    @Test
+    fun legHitsOnLoopSplitHitLegAndKeepReturnLegLast() {
+        val engine = triangle()
+        engine.setReturnsToStart(true)
+        val wayBack = requireNotNull(engine.returnLeg).ends
+        val wayBackPin = TrailDraftDroppedPin(coordinate = GeoCoordinate(47.7200, 12.8300), legEnds = wayBack)
+
+        val wayBackPromise = requireNotNull(engine.stopPromise(TrailDraftSelection.DroppedPin, wayBackPin))
+        assertThat(wayBackPromise.placement).isEqualTo(TrailStopPlacement.Leg(2))
+        assertThat(wayBackPromise.hint)
+            .isEqualTo(TrailStopPlacementHint.Between(TrailStopRole.Stop(2), TrailStopRole.Start))
+        assertThat(wayBackPromise.previewCoordinates)
+            .containsExactly(north, wayBackPin.coordinate, south)
+            .inOrder()
+
+        val firstLeg = engine.legs.first().ends
+        val firstLegPin = TrailDraftDroppedPin(coordinate = GeoCoordinate(47.7190, 12.8325), legEnds = firstLeg)
+        val firstPromise = requireNotNull(engine.stopPromise(TrailDraftSelection.DroppedPin, firstLegPin))
+        assertThat(firstPromise.placement).isEqualTo(TrailStopPlacement.Leg(0))
+        assertThat(firstPromise.hint)
+            .isEqualTo(TrailStopPlacementHint.Between(TrailStopRole.Start, TrailStopRole.Stop(1)))
+        assertThat(firstPromise.previewCoordinates)
+            .containsExactly(south, firstLegPin.coordinate, aside)
+            .inOrder()
+
+        engine.addStop(firstLegPin.coordinate, name = "Inserted", preferredLegEnds = firstLeg)
+        assertThat(engine.waypoints[1].name).isEqualTo("Inserted")
+        assertThat(requireNotNull(engine.returnLeg).ends).isEqualTo(TrailLegEnds(north, south))
+    }
+
+    @Test
+    fun openingALoopMakesWayBackReferenceStaleSoStopAppends() {
+        val engine = triangle()
+        engine.setReturnsToStart(true)
+        val wayBack = requireNotNull(engine.returnLeg).ends
+        engine.setReturnsToStart(false)
+        val pin = TrailDraftDroppedPin(coordinate = GeoCoordinate(47.7200, 12.8300), legEnds = wayBack)
+
+        val promise = requireNotNull(engine.stopPromise(TrailDraftSelection.DroppedPin, pin))
+        assertThat(promise.placement).isEqualTo(TrailStopPlacement.End)
+        assertThat(promise.hint).isEqualTo(TrailStopPlacementHint.End(beforeReturnLeg = false))
+        assertThat(promise.previewCoordinates).containsExactly(north, pin.coordinate).inOrder()
+
+        engine.addStop(pin.coordinate, name = "Appended", preferredLegEnds = wayBack)
+        assertThat(engine.waypoints.last().name).isEqualTo("Appended")
+        assertThat(engine.returnsToStart).isFalse()
+    }
+
+    @Test
     fun aLoopCutBelowThreePointsIsAWayOutAgain() {
         val engine = triangle()
         engine.setReturnsToStart(true)

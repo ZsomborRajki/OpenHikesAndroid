@@ -158,6 +158,40 @@ class TrailGraphIndexAndRouterTest {
         ).inOrder()
     }
 
+    @Test
+    fun mergeMatchesSequentialMergingAndDeduplicatesSharedNodesAndEdges() {
+        val shared = TrailGraphNode(2L, 47.7185, 12.8318)
+        val n1 = TrailGraphNode(1L, 47.7180, 12.8318)
+        val n3 = TrailGraphNode(3L, 47.7190, 12.8318)
+        val n4 = TrailGraphNode(4L, 47.7195, 12.8318)
+        val graphs = listOf(
+            TrailGraph(
+                nodes = listOf(shared, n1),
+                edges = listOf(edge(20L, 0, n1, shared).copy(name = "First"))
+            ),
+            TrailGraph.Empty,
+            TrailGraph(
+                nodes = listOf(n3, shared.copy(latitude = 47.7186)),
+                edges = listOf(
+                    edge(20L, 0, n1, shared).copy(name = "Second"),
+                    edge(10L, 0, shared, n3)
+                )
+            ),
+            TrailGraph(
+                nodes = listOf(n4, n3),
+                edges = listOf(edge(10L, 1, n3, n4))
+            )
+        )
+
+        val merged = TrailGraph.merge(graphs)
+        val folded = graphs.fold(TrailGraph.Empty) { acc, next -> acc.merging(next) }
+
+        assertThat(merged).isEqualTo(folded)
+        assertThat(merged.nodes.map { it.id }).containsExactly(1L, 2L, 3L, 4L).inOrder()
+        assertThat(merged.edges.first { it.id.wayId == 20L }.name).isEqualTo("Second")
+        assertThat(TrailGraph.merge(listOf(TrailGraph.Empty))).isEqualTo(TrailGraph.Empty)
+    }
+
     private fun linearTrailGraph(): TrailGraph {
         val n1 = TrailGraphNode(1, 47.71835, 12.8317)
         val n2 = TrailGraphNode(2, 47.71890, 12.8319)

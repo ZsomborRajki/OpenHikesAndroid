@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
@@ -12,6 +13,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -108,6 +110,92 @@ class HikeDetailShareViewModelTest {
             val unopened = expectMostRecentItem()
             assertThat(unopened.share).isEqualTo(HikeShareState())
             assertThat(unopened.actionError).isEqualTo(HikeDetailError.SHARE_FAILED)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun sharingAnOverLimitArchiveReportsArchiveTooLargeBeforeOpeningShareSheet() = runTest {
+        val photo = HikePhoto(id = "big", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(photo))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("big", ByteArray(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES.toInt() + 1))
+        }
+        val viewModel = createViewModel(hike, repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+
+            val failed = expectMostRecentItem()
+            assertThat(failed.share).isEqualTo(HikeShareState())
+            assertThat(failed.actionError).isEqualTo(HikeDetailError.ARCHIVE_TOO_LARGE)
+            assertThat(repo.preparedShareFiles).isEmpty()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun oversizedArchiveShowsActionableErrorBeforeOpeningPickerAndNeverMarksSaveSuccess() = runTest {
+        val overLimitRoute = List(260_000) { index ->
+            RouteCoordinate(
+                latitude = 47.7180 + index * 0.000001,
+                longitude = 12.8310 + index * 0.000001,
+                elevationMeters = 530.0,
+                timestampEpochMillis = index * 1_000L
+            )
+        }
+        val oversizedHike = sampleDetailHike().copy(route = overLimitRoute)
+        val repo = FakeHikeRepository(listOf(oversizedHike))
+        val viewModel = createViewModel(hike = oversizedHike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            val errorState = expectMostRecentItem()
+            assertThat(errorState.pendingArchiveFileName).isNull()
+            assertThat(errorState.exportSuccess).isFalse()
+            assertThat(errorState.actionError).isEqualTo(HikeDetailError.ARCHIVE_TOO_LARGE)
+            assertThat(repo.exportHikeArchiveCalls).isEqualTo(0)
+            assertThat(repo.exportHikeArchiveToUriCalls).isEqualTo(0)
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun archiveGrowingPastPerPhotoLimitAfterDestinationPickedReportsTooLarge() = runTest {
+        val photo = HikePhoto(id = "p-1", hikeId = HikeId("h1"), capturedAtEpochMillis = 10_000L)
+        val hike = sampleDetailHike().copy(photos = listOf(photo))
+        val repo = FakeHikeRepository(listOf(hike)).apply {
+            putPhotoBytesForTest("p-1", byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()))
+        }
+        val viewModel = createViewModel(hike = hike, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onShareAction(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE))
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pendingArchiveFileName).isNotNull()
+
+            repo.putPhotoBytesForTest("p-1", ByteArray(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES.toInt() + 1))
+            viewModel.onArchiveExportDestinationPicked("content://exports/grew.zip")
+            advanceUntilIdle()
+
+            val afterSave = expectMostRecentItem()
+            assertThat(afterSave.exportSuccess).isFalse()
+            assertThat(afterSave.actionError).isEqualTo(HikeDetailError.ARCHIVE_TOO_LARGE)
+            assertThat(repo.lastExportedArchiveUri).isNull()
 
             cancelAndIgnoreRemainingEvents()
         }

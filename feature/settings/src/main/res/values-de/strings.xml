@@ -74,6 +74,11 @@
         <item quantity="one">%d Foto war zu groß, um es aufzunehmen.</item>
         <item quantity="other">%d Fotos waren zu groß, um sie aufzunehmen.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">%d Fotooriginal war nicht auf diesem Telefon oder konnte nicht gelesen werden.</item>
+        <item quantity="other">%d Fotooriginale waren nicht auf diesem Telefon oder konnten nicht gelesen werden.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Ihre Wanderdetails und Foto-Orte wurden trotzdem gesichert. Prüfe vor dem Wechsel dieses Telefons deine Wanderungen oder deine Mediathek und bewahre separate Kopien aller ausgelassenen Fotos auf.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d Wanderung wiederhergestellt.</item>
         <item quantity="other">%d Wanderungen wiederhergestellt.</item>
@@ -87,6 +92,15 @@
         <item quantity="one">%d konnte nicht gelesen werden.</item>
         <item quantity="other">%d konnten nicht gelesen werden.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d Foto hatte in diesem Backup kein Bild.</item>
+        <item quantity="other">%d Fotos hatten in diesem Backup kein Bild.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d Foto in diesem Backup war kein gültiges Bild.</item>
+        <item quantity="other">%d Fotos in diesem Backup waren keine gültigen Bilder.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Ihre Wanderdetails und Foto-Orte wurden ohne diese Bilddateien gesichert. Sichere vor dem Wechsel deines alten Telefons Kopien aller fehlenden oder unlesbaren Fotos davon – ein erneutes Wiederherstellen überspringt Wanderungen, die schon auf diesem Telefon sind, sofern du sie nicht vorher löschst.</string>
     <string name="settings_backup_error_write">Das Backup konnte nicht gesichert werden. Prüfe, ob am gewählten Ort Platz ist, und versuche es erneut.</string>
     <string name="settings_backup_error_too_large">Deine Bibliothek ist zu groß, um sie in einer Datei zu sichern. Speichere einzelne Wanderungen über ihre Seiten oder entferne nicht benötigte Wanderungen und versuche es erneut.</string>
     <string name="settings_restore_error_not_backup">Diese Datei ist kein OpenHikes-Bibliotheksbackup.</string>

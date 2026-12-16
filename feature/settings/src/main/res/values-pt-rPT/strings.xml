@@ -79,6 +79,12 @@
         <item quantity="many">%d de fotos eram demasiado grandes para incluir.</item>
         <item quantity="other">%d fotos eram demasiado grandes para incluir.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">O original de %d foto não estava neste telemóvel ou não pôde ser lido.</item>
+        <item quantity="many">Os originais de %d de fotos não estavam neste telemóvel ou não puderam ser lidos.</item>
+        <item quantity="other">Os originais de %d fotos não estavam neste telemóvel ou não puderam ser lidos.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Os detalhes das caminhadas e os locais das fotos foram guardados na mesma. Antes de substituir este telemóvel, verifique as suas caminhadas ou a sua fototeca e guarde cópias separadas das fotos que ficaram de fora.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d caminhada restaurada.</item>
         <item quantity="many">%d de caminhadas restauradas.</item>
@@ -95,6 +101,17 @@
         <item quantity="many">%d não puderam ser lidas.</item>
         <item quantity="other">%d não puderam ser lidas.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d foto não tinha imagem nesta cópia de segurança.</item>
+        <item quantity="many">%d de fotos não tinham imagem nesta cópia de segurança.</item>
+        <item quantity="other">%d fotos não tinham imagem nesta cópia de segurança.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d foto nesta cópia de segurança não era uma imagem válida.</item>
+        <item quantity="many">%d de fotos nesta cópia de segurança não eram imagens válidas.</item>
+        <item quantity="other">%d fotos nesta cópia de segurança não eram imagens válidas.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Os detalhes das caminhadas e os locais das fotos foram guardados sem esses ficheiros de imagem. Antes de substituir o telemóvel antigo, guarde dele cópias das fotos em falta ou ilegíveis — restaurar novamente ignora caminhadas que já estejam neste telemóvel, a menos que as apague primeiro.</string>
     <string name="settings_backup_error_write">Não foi possível guardar a cópia de segurança. Verifique se o local escolhido tem espaço e tente novamente.</string>
     <string name="settings_backup_error_too_large">A sua biblioteca é demasiado grande para caber numa única cópia de segurança. Guarde caminhadas individuais nas respetivas páginas ou remova as que não precisa e tente novamente.</string>
     <string name="settings_restore_error_not_backup">Este ficheiro não é uma cópia de segurança da biblioteca do OpenHikes.</string>

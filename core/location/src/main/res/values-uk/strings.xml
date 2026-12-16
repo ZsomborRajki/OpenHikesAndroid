@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Запис на автопаузі вже %1$s і досі використовує геопозицію. Якщо похід завершено, зупиніть запис.</string>
     <string name="reminder_pause_recording_title">Відпочиваєте?</string>
     <string name="reminder_pause_recording_body">Ви не рухаєтеся вже %1$s. Призупиніть запис, щоб зупинка не входила в час у русі.</string>
+    <string name="junction_warnings_enabled_announcement">Підказки на перехрестях увімкнено</string>
+    <string name="junction_cue_keep_left_at_fork">На розвилці тримайтеся лівіше</string>
+    <string name="junction_cue_keep_left_at_fork_in">До розвилки %1$s: тримайтеся лівіше</string>
+    <string name="junction_cue_keep_right_at_fork">На розвилці тримайтеся правіше</string>
+    <string name="junction_cue_keep_right_at_fork_in">До розвилки %1$s: тримайтеся правіше</string>
+    <string name="junction_cue_turn_left_at_junction">На перехресті поверніть ліворуч</string>
+    <string name="junction_cue_turn_left_at_junction_in">До перехрестя %1$s: поверніть ліворуч</string>
+    <string name="junction_cue_turn_right_at_junction">На перехресті поверніть праворуч</string>
+    <string name="junction_cue_turn_right_at_junction_in">До перехрестя %1$s: поверніть праворуч</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">На перехресті різко поверніть ліворуч</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">До перехрестя %1$s: різко поверніть ліворуч</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">На перехресті різко поверніть праворуч</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">До перехрестя %1$s: різко поверніть праворуч</string>
+    <string name="junction_cue_go_straight_at_junction">На перехресті йдіть прямо</string>
+    <string name="junction_cue_go_straight_at_junction_in">До перехрестя %1$s: ідіть прямо</string>
 </resources>

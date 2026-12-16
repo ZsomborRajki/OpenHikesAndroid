@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Запись на автопаузе уже %1$s и по-прежнему использует геопозицию. Если поход окончен, остановите запись.</string>
     <string name="reminder_pause_recording_title">Устроили привал?</string>
     <string name="reminder_pause_recording_body">Вы не двигаетесь уже %1$s. Приостановите запись, чтобы остановка не засчитывалась как время в движении.</string>
+    <string name="junction_warnings_enabled_announcement">Подсказки на перекрестках включены</string>
+    <string name="junction_cue_keep_left_at_fork">На развилке держитесь левее</string>
+    <string name="junction_cue_keep_left_at_fork_in">До развилки %1$s: держитесь левее</string>
+    <string name="junction_cue_keep_right_at_fork">На развилке держитесь правее</string>
+    <string name="junction_cue_keep_right_at_fork_in">До развилки %1$s: держитесь правее</string>
+    <string name="junction_cue_turn_left_at_junction">На перекрестке поверните налево</string>
+    <string name="junction_cue_turn_left_at_junction_in">До перекрестка %1$s: поверните налево</string>
+    <string name="junction_cue_turn_right_at_junction">На перекрестке поверните направо</string>
+    <string name="junction_cue_turn_right_at_junction_in">До перекрестка %1$s: поверните направо</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">На перекрестке резко поверните налево</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">До перекрестка %1$s: резко поверните налево</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">На перекрестке резко поверните направо</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">До перекрестка %1$s: резко поверните направо</string>
+    <string name="junction_cue_go_straight_at_junction">На перекрестке продолжайте прямо</string>
+    <string name="junction_cue_go_straight_at_junction_in">До перекрестка %1$s: продолжайте прямо</string>
 </resources>

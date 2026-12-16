@@ -74,6 +74,11 @@
         <item quantity="one">%d fotó túl nagy volt ahhoz, hogy bekerüljön.</item>
         <item quantity="other">%d fotó túl nagy volt ahhoz, hogy bekerüljön.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">%d fotó eredetije nem volt ezen a telefonon, vagy nem volt olvasható.</item>
+        <item quantity="other">%d fotó eredetije nem volt ezen a telefonon, vagy nem volt olvasható.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">A túrák adatai és a fotók helyei így is mentve lettek. Mielőtt lecseréled ezt a telefont, ellenőrizd a túráidat vagy a fotókönyvtáradat, és készíts külön másolatot a kimaradt fotókról.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d túra visszaállítva.</item>
         <item quantity="other">%d túra visszaállítva.</item>
@@ -87,6 +92,15 @@
         <item quantity="one">%d nem volt olvasható.</item>
         <item quantity="other">%d nem volt olvasható.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d fotóhoz nem volt kép ebben a biztonsági mentésben.</item>
+        <item quantity="other">%d fotóhoz nem volt kép ebben a biztonsági mentésben.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d fotó ebben a biztonsági mentésben nem volt érvényes kép.</item>
+        <item quantity="other">%d fotó ebben a biztonsági mentésben nem volt érvényes kép.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">A túrák adatai és a fotók helyei ezen képfájlok nélkül is mentve lettek. Mielőtt lecseréled a régi telefonodat, mentsd le róla a hiányzó vagy olvashatatlan fotók másolatát — az újabb visszaállítás kihagyja az ezen a telefonon már meglévő túrákat, amíg nem törlöd őket.</string>
     <string name="settings_backup_error_write">Nem sikerült menteni a biztonsági mentést. Ellenőrizd, hogy van-e hely a kiválasztott helyen, majd próbáld újra.</string>
     <string name="settings_backup_error_too_large">A könyvtárad túl nagy ahhoz, hogy egyetlen fájlba mentsd. Mentsd el az egyes túrákat a saját oldalukról, vagy távolítsd el a felesleges túrákat, majd próbáld újra.</string>
     <string name="settings_restore_error_not_backup">Ez a fájl nem OpenHikes-könyvtármentés.</string>

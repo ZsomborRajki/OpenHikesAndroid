@@ -125,14 +125,28 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         }
     }
 
-    /** Writes the whole library to [uriString]; deletes the destination if the backup fails or cannot fit. */
+    /**
+     * Writes the whole library to [uriString]. A library that cannot fit within the bounds a restore
+     * enforces is refused before the document is opened, so only the picker's still-empty file goes
+     * and a backup the hiker chose to replace is kept; a backup that fails once writing has started
+     * is deleted, never left truncated.
+     */
     suspend fun backUp(uriString: String): LibraryBackupOutcome {
+        var opened = false
         val outcome = try {
-            fileIo.write(uriString) { output ->
-                exporter.export(output) { completed, total -> report(LibraryBackupOperation.BACK_UP, completed, total) }
+            val refused = withContext(ioDispatcher) { exporter.preflight() }
+            if (refused != null) {
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, refused)
+            } else {
+                fileIo.write(uriString) { output ->
+                    opened = true
+                    exporter.export(output) { completed, total ->
+                        report(LibraryBackupOperation.BACK_UP, completed, total)
+                    }
+                }
             }
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) { fileIo.delete(uriString) }
+            withContext(NonCancellable) { discardBackup(uriString, opened) }
             throw cancelled
         } catch (_: IOException) {
             null
@@ -143,9 +157,13 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
             null
         }
         if (outcome !is LibraryBackupOutcome.BackedUp) {
-            withContext(NonCancellable) { fileIo.delete(uriString) }
+            withContext(NonCancellable) { discardBackup(uriString, opened) }
         }
         return outcome ?: LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.WRITE_FAILED)
+    }
+
+    private suspend fun discardBackup(uriString: String, opened: Boolean) {
+        if (opened) fileIo.delete(uriString) else fileIo.deleteIfEmpty(uriString)
     }
 
     /**

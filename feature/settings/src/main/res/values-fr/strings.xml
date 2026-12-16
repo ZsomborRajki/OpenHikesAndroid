@@ -79,6 +79,12 @@
         <item quantity="many">%d de photos étaient trop volumineuses pour être incluses.</item>
         <item quantity="other">%d photos étaient trop volumineuses pour être incluses.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">L’original de %d photo était absent de ce téléphone ou n’a pas pu être lu.</item>
+        <item quantity="many">Les originaux de %d de photos étaient absents de ce téléphone ou n’ont pas pu être lus.</item>
+        <item quantity="other">Les originaux de %d photos étaient absents de ce téléphone ou n’ont pas pu être lus.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Les détails des randonnées et les emplacements des photos ont tout de même été enregistrés. Avant de remplacer ce téléphone, vérifiez vos randonnées ou votre photothèque et gardez une copie séparée des photos laissées de côté.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d randonnée restaurée.</item>
         <item quantity="many">%d de randonnées restaurées.</item>
@@ -95,6 +101,17 @@
         <item quantity="many">%d n’ont pas pu être lues.</item>
         <item quantity="other">%d n’ont pas pu être lues.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d photo n’avait pas d’image dans cette sauvegarde.</item>
+        <item quantity="many">%d de photos n’avaient pas d’image dans cette sauvegarde.</item>
+        <item quantity="other">%d photos n’avaient pas d’image dans cette sauvegarde.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d photo dans cette sauvegarde n’était pas une image valide.</item>
+        <item quantity="many">%d de photos dans cette sauvegarde n’étaient pas des images valides.</item>
+        <item quantity="other">%d photos dans cette sauvegarde n’étaient pas des images valides.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Les détails des randonnées et les emplacements des photos ont été enregistrés sans ces fichiers image. Avant de remplacer votre ancien téléphone, enregistrez-en des copies des photos manquantes ou illisibles — une nouvelle restauration ignore les randonnées déjà sur ce téléphone sauf si vous les supprimez d’abord.</string>
     <string name="settings_backup_error_write">Impossible d’enregistrer la sauvegarde. Vérifiez que l’emplacement choisi a de la place, puis réessayez.</string>
     <string name="settings_backup_error_too_large">Votre bibliothèque est trop volumineuse pour être sauvegardée en un seul fichier. Enregistrez certaines randonnées séparément depuis leur page ou supprimez celles dont vous n’avez pas besoin, puis réessayez.</string>
     <string name="settings_restore_error_not_backup">Ce fichier n’est pas une sauvegarde de bibliothèque OpenHikes.</string>

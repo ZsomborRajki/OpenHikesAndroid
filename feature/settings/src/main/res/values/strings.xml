@@ -69,6 +69,11 @@
         <item quantity="one">%d photo was too large to include.</item>
         <item quantity="other">%d photos were too large to include.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">%d photo original wasn’t on this phone or couldn’t be read.</item>
+        <item quantity="other">%d photo originals weren’t on this phone or couldn’t be read.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Their hike details and photo places were still saved. Before replacing this phone, check your hikes or photo library and keep separate copies of any photos left out.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">Restored %d hike.</item>
         <item quantity="other">Restored %d hikes.</item>
@@ -82,6 +87,15 @@
         <item quantity="one">%d couldn’t be read.</item>
         <item quantity="other">%d couldn’t be read.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d photo had no image in this backup.</item>
+        <item quantity="other">%d photos had no image in this backup.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d photo in this backup wasn’t a valid image.</item>
+        <item quantity="other">%d photos in this backup weren’t valid images.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Their hike details and photo places were still saved without those image files. Before replacing your old phone, save copies of any missing or unreadable photos from it — restoring again skips hikes already on this phone unless you delete them first.</string>
     <string name="settings_backup_error_write">Couldn’t save the backup. Make sure the place you picked has room, then try again.</string>
     <string name="settings_backup_error_too_large">Your library is too large to back up in one file. Save individual hikes from their pages or remove hikes you don’t need, then try again.</string>
     <string name="settings_restore_error_not_backup">This file isn’t an OpenHikes library backup.</string>

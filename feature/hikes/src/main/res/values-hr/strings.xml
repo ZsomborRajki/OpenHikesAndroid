@@ -220,6 +220,7 @@
         <item quantity="other">Još %1$d mjesta nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
     </plurals>
     <string name="hikes_share_failed_error">Turu nije moguće pripremiti za dijeljenje. Pokušajte ponovno.</string>
+    <string name="hikes_archive_too_large_error">Ova tura s fotografijama prevelika je za izvoz u jednu arhivu. Umjesto toga izvezite GPX datoteku ili podijelite fotografije zasebno.</string>
     <string name="hike_detail_share">Podijeli</string>
     <string name="hike_detail_share_preparing">Priprema za dijeljenje</string>
     <string name="hike_detail_share_gpx">Podijeli GPX datoteku</string>

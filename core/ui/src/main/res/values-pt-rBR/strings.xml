@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Toque no balão de tempo de uma alternativa para usar essa rota.</string>
     <string name="activity_walk_start_refused_title">Não foi possível iniciar a trilha</string>
     <string name="activity_walk_start_refused_body">Sua trilha não começou. Tente iniciá-la de novo daqui a pouco.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Voz indisponível</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Os avisos por voz não estão disponíveis neste idioma.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Os avisos por voz não estão disponíveis no momento.</string>
+    <string name="sheet_action_junction_warnings_retry">Tentar Novamente</string>
 </resources>
