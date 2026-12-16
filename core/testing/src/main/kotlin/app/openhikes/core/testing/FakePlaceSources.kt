@@ -75,6 +75,8 @@ class FakeTrailPointSource(
         private val UNASSIGNED_HIKE_ID = HikeId("unassigned")
         private const val CROWDED_VALLEY_STEP_DEGREES = 0.0002
         private const val CROWDED_VALLEY_COLUMNS = 10
+        private const val CROWDED_VALLEY_FIRST_ID = 10_000L
+        private const val CROWDED_VALLEY_SURPLUS = 50
         private const val METERS_PER_DEGREE_LATITUDE = 111_320.0
 
         /**
@@ -84,11 +86,11 @@ class FakeTrailPointSource(
         fun crowdedValley(
             center: GeoCoordinate,
             summitNorthMeters: Double,
-            carParks: Int = TrailPointQuery.MAXIMUM_STORED_RESULTS + 50
+            carParks: Int = TrailPointQuery.MAXIMUM_STORED_RESULTS + CROWDED_VALLEY_SURPLUS
         ): List<TrailPoint> {
             val parking = List(carParks) { index ->
                 TrailPoint(
-                    id = "osm-node-${10_000 + index}",
+                    id = "osm-node-${CROWDED_VALLEY_FIRST_ID + index}",
                     hikeId = UNASSIGNED_HIKE_ID,
                     coordinate = GeoCoordinate(
                         latitude = center.latitude + (index % CROWDED_VALLEY_COLUMNS) * CROWDED_VALLEY_STEP_DEGREES,
@@ -96,7 +98,7 @@ class FakeTrailPointSource(
                     ),
                     name = "Car Park $index",
                     symbol = TrailPlaceSymbol.PARKING.rawValue,
-                    osm = TrailPlaceOsm(elementType = "node", elementId = 10_000L + index)
+                    osm = TrailPlaceOsm(elementType = "node", elementId = CROWDED_VALLEY_FIRST_ID + index)
                 )
             }
             val summit = TrailPoint(

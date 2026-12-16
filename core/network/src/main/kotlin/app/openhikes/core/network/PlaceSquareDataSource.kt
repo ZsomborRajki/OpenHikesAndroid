@@ -109,11 +109,8 @@ internal class HttpPlaceSquareDataSource @Inject constructor(
     ): List<TrailPoint> = withContext(ioDispatcher) {
         val boxes = TrailPointQuery.searchBoxes(area)
         val squares = boxes.flatMap(PlaceSquareGrid::squaresCovering).distinct()
-        if (limit <= 0 || symbols.isEmpty() || squares.isEmpty() ||
-            squares.size > TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH
-        ) {
-            return@withContext emptyList()
-        }
+        val searchable = squares.isNotEmpty() && squares.size <= TrailPointQuery.MAXIMUM_SQUARES_PER_SEARCH
+        if (!searchable || limit <= 0 || symbols.isEmpty()) return@withContext emptyList()
         val downloaded = readDownloadedSquares(squares)
         val nearest = NearestTrailPoints(area.center, limit)
         val seen = HashSet<String>()
