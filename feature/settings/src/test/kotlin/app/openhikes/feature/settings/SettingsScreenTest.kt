@@ -4,6 +4,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -456,6 +457,140 @@ class SettingsScreenTest {
             .assertTextEquals("This file isn’t an OpenHikes library backup.")
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS).performClick()
         assertThat(dismissed).isEqualTo(1)
+    }
+
+    @Test
+    fun backupSectionShowsAccessibleGuidanceForIncompleteBackup() {
+        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
+        setBackupContent(uiState = { uiState })
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 1, unavailablePhotoCount = 1)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertTextEquals(
+                "Backed up 3 hikes. Includes 1 photo. " +
+                    "1 photo original wasn’t on this phone or couldn’t be read. " +
+                    "Their hike details and photo places were still saved. " +
+                    "Before replacing this phone, check your hikes or photo library and " +
+                    "keep separate copies of any photos left out."
+            )
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.BackedUp(
+                    hikeCount = 2,
+                    photoCount = 1,
+                    oversizedPhotoCount = 2,
+                    unavailablePhotoCount = 1
+                )
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Backed up 2 hikes. Includes 1 photo. " +
+                    "1 photo original wasn’t on this phone or couldn’t be read. " +
+                    "2 photos were too large to include. " +
+                    "Their hike details and photo places were still saved. " +
+                    "Before replacing this phone, check your hikes or photo library and " +
+                    "keep separate copies of any photos left out."
+            )
+    }
+
+    @Test
+    fun backupSectionShowsAccessibleGuidanceForMissingOrInvalidRestorePhotos() {
+        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
+        setBackupContent(uiState = { uiState })
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Restored(
+                    restoredHikeCount = 3,
+                    alreadyPresentCount = 0,
+                    unreadableCount = 0,
+                    missingPhotoCount = 1
+                )
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assertTextEquals(
+                "Restored 3 hikes. " +
+                    "1 photo had no image in this backup. " +
+                    "Their hike details and photo places were still saved without those image files. " +
+                    "Before replacing your old phone, save copies of any missing or unreadable photos from it — " +
+                    "restoring again skips hikes already on this phone unless you delete them first."
+            )
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Restored(
+                    restoredHikeCount = 2,
+                    alreadyPresentCount = 1,
+                    unreadableCount = 0,
+                    missingPhotoCount = 1,
+                    invalidPhotoCount = 2
+                )
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Restored 2 hikes. 1 was already on this phone. " +
+                    "1 photo had no image in this backup. " +
+                    "2 photos in this backup weren’t valid images. " +
+                    "Their hike details and photo places were still saved without those image files. " +
+                    "Before replacing your old phone, save copies of any missing or unreadable photos from it — " +
+                    "restoring again skips hikes already on this phone unless you delete them first."
+            )
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun backupSectionFormatsIncompleteOutcomesInGermanLocale() {
+        var uiState by mutableStateOf(SettingsUiState(appVersion = "0.1.0 (1)", isLoaded = true, hasHikes = true))
+        setBackupContent(uiState = { uiState })
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_SCREEN).performScrollToKey("backup")
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.BackedUp(hikeCount = 3, photoCount = 1, unavailablePhotoCount = 1)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "3 Wanderungen gesichert. Enthält 1 Foto. " +
+                    "1 Fotooriginal war nicht auf diesem Telefon oder konnte nicht gelesen werden. " +
+                    "Ihre Wanderdetails und Foto-Orte wurden trotzdem gesichert. " +
+                    "Prüfe vor dem Wechsel dieses Telefons deine Wanderungen oder deine Mediathek und " +
+                    "bewahre separate Kopien aller ausgelassenen Fotos auf."
+            )
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Restored(
+                    restoredHikeCount = 1,
+                    alreadyPresentCount = 0,
+                    unreadableCount = 0,
+                    missingPhotoCount = 1,
+                    invalidPhotoCount = 1
+                )
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "1 Wanderung wiederhergestellt. " +
+                    "1 Foto hatte in diesem Backup kein Bild. " +
+                    "1 Foto in diesem Backup war kein gültiges Bild. " +
+                    "Ihre Wanderdetails und Foto-Orte wurden ohne diese Bilddateien gesichert. " +
+                    "Sichere vor dem Wechsel deines alten Telefons Kopien aller fehlenden oder unlesbaren " +
+                    "Fotos davon – ein erneutes Wiederherstellen überspringt Wanderungen, die schon auf " +
+                    "diesem Telefon sind, sofern du sie nicht vorher löschst."
+            )
     }
 
     private fun setBackupContent(

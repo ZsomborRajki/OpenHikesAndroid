@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Stuknij dymek z czasem przy alternatywie, aby wybrać tę trasę.</string>
     <string name="activity_walk_start_refused_title">Nie udało się rozpocząć wędrówki</string>
     <string name="activity_walk_start_refused_body">Wędrówka się nie rozpoczęła. Spróbuj ponownie za chwilę.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Mowa niedostępna</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Komunikaty głosowe nie są dostępne w tym języku.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Komunikaty głosowe są teraz niedostępne.</string>
+    <string name="sheet_action_junction_warnings_retry">Spróbuj ponownie</string>
 </resources>

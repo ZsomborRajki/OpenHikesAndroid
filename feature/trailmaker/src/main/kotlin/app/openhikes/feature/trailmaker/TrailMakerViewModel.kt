@@ -912,6 +912,7 @@ class TrailMakerViewModel @Inject constructor(
             TrailMakerOverlayBuilder.build(
                 engine = engine,
                 droppedPin = droppedPin,
+                selection = selection,
                 shadedStretches = shadingController.activeStretches(
                     routeColoring = routeColoring,
                     elevationAvailable = routeElevationSource.isAvailable

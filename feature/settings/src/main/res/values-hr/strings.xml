@@ -79,6 +79,12 @@
         <item quantity="few">%d fotografije bile su prevelike za uključivanje.</item>
         <item quantity="other">%d fotografija bilo je preveliko za uključivanje.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">Izvornik %d fotografije nije bio na ovom telefonu ili se nije mogao pročitati.</item>
+        <item quantity="few">Izvornici %d fotografija nisu bili na ovom telefonu ili se nisu mogli pročitati.</item>
+        <item quantity="other">Izvornici %d fotografija nisu bili na ovom telefonu ili se nisu mogli pročitati.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Podaci o turama i mjesta fotografija ipak su spremljeni. Prije zamjene ovog telefona provjerite svoje ture ili medijateku i spremite zasebne kopije izostavljenih fotografija.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">Vraćena je %d tura.</item>
         <item quantity="few">Vraćene su %d ture.</item>
@@ -95,6 +101,17 @@
         <item quantity="few">%d nije bilo moguće pročitati.</item>
         <item quantity="other">%d nije bilo moguće pročitati.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d fotografija nije imala sliku u ovoj sigurnosnoj kopiji.</item>
+        <item quantity="few">%d fotografije nisu imale sliku u ovoj sigurnosnoj kopiji.</item>
+        <item quantity="other">%d fotografija nije imalo sliku u ovoj sigurnosnoj kopiji.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d fotografija u ovoj sigurnosnoj kopiji nije bila valjana slika.</item>
+        <item quantity="few">%d fotografije u ovoj sigurnosnoj kopiji nisu bile valjane slike.</item>
+        <item quantity="other">%d fotografija u ovoj sigurnosnoj kopiji nije bilo valjanih slika.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Podaci o turama i mjesta fotografija ipak su spremljeni bez tih slikovnih datoteka. Prije nego što zamijenite stari telefon, spremite s njega kopije fotografija koje nedostaju ili se ne mogu pročitati — ponovno vraćanje preskače ture koje su već na ovom telefonu ako ih najprije ne obrišete.</string>
     <string name="settings_backup_error_write">Sigurnosnu kopiju nije moguće spremiti. Provjerite ima li odabrano mjesto prostora pa pokušajte ponovno.</string>
     <string name="settings_restore_error_not_backup">Ova datoteka nije sigurnosna kopija biblioteke OpenHikes.</string>
     <string name="settings_restore_error_newer">Ova sigurnosna kopija dolazi iz novije verzije aplikacije OpenHikes. Ažurirajte aplikaciju pa pokušajte ponovno.</string>

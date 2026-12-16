@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Você está fazendo %1$s agora. Ao encerrar, seu progresso é salvo antes de começar uma gravação.</string>
     <string name="walk_recording_confirm_action">Encerrar a Trilha e Gravar</string>
     <string name="walk_recording_confirm_cancel">Cancelar</string>
+    <string name="walk_recording_refused_title">Não foi possível encerrar esta trilha</string>
+    <string name="walk_recording_refused_body">Não foi possível salvar o registro, então a trilha continua em andamento. Tente encerrá-la novamente.</string>
+    <string name="walk_recording_retry">Tentar Novamente</string>
     <string name="walk_off_trail_title">Fora da trilha?</string>
     <string name="walk_off_trail_body">Você se afastou de %1$s. Continuar seguindo esta trilha ou gravar seu próprio traçado?</string>
+    <string name="walk_off_trail_failed_body">O OpenHikes não conseguiu encerrar %1$s para iniciar uma gravação, então você continua seguindo a trilha. Tente novamente ou continue seguindo.</string>
     <string name="walk_off_trail_keep">Continuar Seguindo</string>
     <string name="walk_off_trail_record">Gravar em Vez Disso</string>
     <string name="home_search_placeholder">Buscar no mapa</string>
