@@ -516,11 +516,14 @@ private object TrailCorridorSweeper {
  *
  * [isComplete] is `true` only when every region crossed by the request was answered without error
  * or truncation, so whole-route trail analysis never reports undownloaded regions as unmapped.
+ * [missingRegions] names the regions that could not be read, where a provider knows them; an
+ * incomplete graph naming none leaves which ground is missing unknown.
  */
 data class AssembledTrailGraph(
     val graph: TrailGraph?,
     val outage: TrailLegOutage? = null,
-    val isComplete: Boolean = (outage == null)
+    val isComplete: Boolean = (outage == null),
+    val missingRegions: Set<TrailGraphRegion> = emptySet()
 )
 
 /**
