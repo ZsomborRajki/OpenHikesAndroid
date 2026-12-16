@@ -86,6 +86,18 @@ internal class TrailWalkRuntimeState(
         activeCueTarget = null
     }
 
+    /**
+     * Points a queued cue's target at its junction in [announcer], read again over more of the
+     * graph. A junction the new read dropped gets no index, so the next fix finds it passed and
+     * drops the queued cue rather than letting it play late.
+     */
+    fun retargetPendingJunctionCue(announcer: JunctionAnnouncer) {
+        val target = activeCueTarget ?: return
+        activeCueTarget = target.copy(
+            junctionIndex = announcer.indexOfJunctionAt(target.junctionDistanceMeters) ?: NO_JUNCTION_INDEX
+        )
+    }
+
     fun canAutoStart(hike: Hike): Boolean = activeRecord == null &&
         !isRecordingActive() &&
         !hike.isRecording &&
@@ -543,6 +555,7 @@ internal class TrailWalkRuntimeState(
         private const val MILLIS_PER_SECOND = 1000.0
         private const val PERCENT_SCALE = 100.0
         private const val MAX_PERCENT = 100
+        private const val NO_JUNCTION_INDEX = -1
 
         fun metersLeftOf(record: TrailWalkRecord): Double {
             val position = record.lastFollowedDistanceMeters ?: return record.routeDistanceMeters

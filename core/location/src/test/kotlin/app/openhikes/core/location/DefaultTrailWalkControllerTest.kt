@@ -12,6 +12,7 @@ import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
@@ -560,7 +561,10 @@ class DefaultTrailWalkControllerTest {
             serviceBridge = serviceBridge,
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
-                override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = stubJunctions
+                override suspend fun junctionsAlong(
+                    profile: RouteProfile,
+                    earlier: List<TrailJunction>
+                ): TrailJunctionRead = TrailJunctionRead(stubJunctions)
             },
             junctionVoice = voice,
             applicationScope = scope

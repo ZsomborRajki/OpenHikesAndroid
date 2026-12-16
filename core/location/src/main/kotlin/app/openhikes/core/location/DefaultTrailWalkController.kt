@@ -161,6 +161,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 }
             }
         }
+        junctionSupport.observeCoverage()
     }
 
     override fun activeSeconds(): Double = runtime.activeRecord?.activeSeconds(clock.now().toEpochMilli()) ?: 0.0

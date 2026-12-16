@@ -4,20 +4,27 @@ import android.content.Context
 import android.speech.tts.TextToSpeech
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.RouteProfile
-import app.openhikes.core.model.RouteTurnJunctionDetector
+import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.TrailJunctionFinder
+import app.openhikes.core.model.TrailJunctionRead
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 
 /**
@@ -54,20 +61,56 @@ interface JunctionVoice {
 }
 
 /**
- * Source of junctions along a [RouteProfile], backed by route turn geometry until offline routing
- * graph tiles are wired.
+ * Source of the trail forks along a [RouteProfile], read off the walkable trail graph.
  */
 interface TrailJunctionProvider {
-    suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction>
+    /**
+     * Advances whenever the graph's sources change, such as an offline area installed or removed,
+     * so a walk whose junctions were read on part of the graph reads them again.
+     */
+    val coverageRevisions: Flow<Long>
+        get() = emptyFlow()
+
+    /**
+     * The junctions along [profile], keeping each of [earlier] the read could not reach again
+     * (see [TrailJunctionFinder.keepingEarlier]). A walk with no graph gets none: a bend guessed
+     * from the line alone is never announced as a junction.
+     */
+    suspend fun junctionsAlong(profile: RouteProfile, earlier: List<TrailJunction> = emptyList()): TrailJunctionRead
 }
 
 @Singleton
 internal class DefaultTrailJunctionProvider @Inject constructor(
+    private val graphProvider: TrailGraphProvider,
+    private val offlineArchives: OfflineTileArchiveSource,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : TrailJunctionProvider {
-    override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = withContext(defaultDispatcher) {
-        RouteTurnJunctionDetector.detect(profile)
-    }
+    override val coverageRevisions: Flow<Long>
+        get() = offlineArchives.archiveRevision
+
+    override suspend fun junctionsAlong(profile: RouteProfile, earlier: List<TrailJunction>): TrailJunctionRead =
+        withContext(defaultDispatcher) {
+            val runs = if (graphProvider.isAvailable) TrailJunctionFinder.corridorRuns(profile) else emptyList()
+            if (runs.isEmpty()) {
+                TrailJunctionRead(junctions = emptyList())
+            } else {
+                // Downloaded areas answer first, then the cache, then the network within its budget.
+                val assembled = graphProvider.assembledGraphForRuns(
+                    runs = runs,
+                    marginMeters = TrailJunctionFinder.NODE_REACH_METERS
+                )
+                val context = currentCoroutineContext()
+                val found = assembled.graph?.let { graph ->
+                    TrailJunctionFinder.junctions(profile, graph) { context.ensureActive() }
+                }.orEmpty()
+                val isPartial = !assembled.isComplete
+                TrailJunctionRead(
+                    junctions = TrailJunctionFinder.keepingEarlier(found, earlier, isPartial),
+                    isPartial = isPartial,
+                    awaitsNetwork = assembled.outage != null
+                )
+            }
+        }
 }
 
 @Singleton
