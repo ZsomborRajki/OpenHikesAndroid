@@ -20,7 +20,9 @@ class LibraryArchiveWriter(output: OutputStream) : Closeable {
     private val zip = ZipOutputStream(output)
     private val buffer = ByteArray(STREAM_BUFFER_BYTES)
     private var hikeIndex = 0
-    private var photoCount = 0
+    private var photoEntryCount = 0
+
+    private enum class PhotoEntry { WHOLE, TRUNCATED, NOT_WRITTEN }
 
     fun writeManifest(manifest: LibraryArchiveManifest) {
         zip.setLevel(Deflater.DEFAULT_COMPRESSION)
@@ -32,6 +34,11 @@ class LibraryArchiveWriter(output: OutputStream) : Closeable {
     /**
      * Writes each photo original [openPhoto] can still open and read, then writes [hike]'s record
      * with `file` cleared on any omitted photo so the archive never carries a dangling reference.
+     *
+     * A zip entry can't be taken back once started, so an original that stops reading midway stays
+     * in the archive as a truncated entry no record names: the restore stages and ignores it, and the
+     * completion record still counts it so its total matches the photo entries really in the file.
+     * Only reading the original is forgiven; a failure writing [output] still ends the backup.
      */
     fun writeHike(hike: ArchivedHike, openPhoto: (ArchivedPhoto) -> InputStream?): WrittenArchiveHike {
         hikeIndex += 1
@@ -48,8 +55,9 @@ class LibraryArchiveWriter(output: OutputStream) : Closeable {
                 else -> {
                     val safePath = LibraryArchiveReader.relativePath(photo.file)
                         ?.takeIf(writtenPaths::add)
-                    val wrote = safePath != null && writePhotoEntry(directory, safePath, photo, openPhoto)
-                    if (wrote) {
+                    val entry = safePath?.let { writePhotoEntry(directory, it, photo, openPhoto) }
+                    if (entry == PhotoEntry.WHOLE || entry == PhotoEntry.TRUNCATED) photoEntryCount += 1
+                    if (entry == PhotoEntry.WHOLE) {
                         written += 1
                         if (safePath == photo.file) photo else photo.copy(file = safePath)
                     } else {
@@ -63,15 +71,14 @@ class LibraryArchiveWriter(output: OutputStream) : Closeable {
         zip.putNextEntry(ZipEntry("$directory/${LibraryArchiveLayout.HIKE_RECORD_FILE_NAME}"))
         LibraryArchiveCodec.encodeHike(hike.copy(photos = updatedPhotos), zip)
         zip.closeEntry()
-        photoCount += written
         return WrittenArchiveHike(photoCount = written, omittedPhotoCount = omitted)
     }
 
-    /** Writes the completion record for every hike and photo written so far; call it last. */
+    /** Writes the completion record for every hike and photo entry written so far; call it last. */
     fun writeCompletion() {
         zip.setLevel(Deflater.DEFAULT_COMPRESSION)
         zip.putNextEntry(ZipEntry(LibraryArchiveLayout.COMPLETION_FILE_NAME))
-        zip.write(LibraryArchiveCodec.encodeCompletion(LibraryArchiveCompletion(hikeIndex, photoCount)))
+        zip.write(LibraryArchiveCodec.encodeCompletion(LibraryArchiveCompletion(hikeIndex, photoEntryCount)))
         zip.closeEntry()
     }
 
@@ -84,17 +91,18 @@ class LibraryArchiveWriter(output: OutputStream) : Closeable {
         safePath: String,
         photo: ArchivedPhoto,
         openPhoto: (ArchivedPhoto) -> InputStream?
-    ): Boolean {
-        val stream = openSafely(photo, openPhoto) ?: return false
+    ): PhotoEntry {
+        val stream = openSafely(photo, openPhoto) ?: return PhotoEntry.NOT_WRITTEN
         return stream.use { input ->
-            val firstRead = readInitialChunk(input)?.takeIf { it >= 0 } ?: return@use false
+            val firstRead = readOrNull(input)?.takeIf { it >= 0 } ?: return@use PhotoEntry.NOT_WRITTEN
             zip.putNextEntry(ZipEntry("$directory/$safePath"))
-            if (firstRead > 0) {
-                zip.write(buffer, 0, firstRead)
+            var read: Int? = firstRead
+            while (read != null && read >= 0) {
+                zip.write(buffer, 0, read)
+                read = readOrNull(input)
             }
-            copy(input)
             zip.closeEntry()
-            true
+            if (read == null) PhotoEntry.TRUNCATED else PhotoEntry.WHOLE
         }
     }
 
@@ -106,20 +114,13 @@ class LibraryArchiveWriter(output: OutputStream) : Closeable {
         null
     }
 
-    private fun readInitialChunk(input: InputStream): Int? = try {
+    /** The next chunk read into [buffer], `-1` at its end, or `null` if the original can't be read. */
+    private fun readOrNull(input: InputStream): Int? = try {
         input.read(buffer)
     } catch (_: IOException) {
         null
     } catch (_: SecurityException) {
         null
-    }
-
-    private fun copy(input: InputStream) {
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            zip.write(buffer, 0, read)
-        }
     }
 
     private companion object {
