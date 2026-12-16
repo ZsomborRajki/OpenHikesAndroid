@@ -71,6 +71,18 @@ class LibraryArchiveSanitizerTest {
         assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(places = List(2) { place }), small)).isNull()
         assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(walks = List(2) { walk }), small)).isNull()
         assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(photos = List(2) { photo }), small)).isNull()
+        val pending = ArchivedPendingCommunityPhoto(
+            commonsId = "M1",
+            pageId = 1,
+            latitude = 47.0,
+            longitude = 8.0,
+            capturedAtEpochMillis = 0L,
+            thumbnailUrl = "https://example.org/1.jpg",
+            creditJson = "{}"
+        )
+        assertThat(
+            LibraryArchiveSanitizer.sanitize(baseHike().copy(pendingCommunityPhotos = List(2) { pending }), small)
+        ).isNull()
         assertThat(LibraryArchiveSanitizer.sanitize(baseHike(), small)).isNotNull()
     }
 

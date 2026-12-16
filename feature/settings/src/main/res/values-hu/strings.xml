@@ -88,6 +88,7 @@
         <item quantity="other">%d nem volt olvasható.</item>
     </plurals>
     <string name="settings_backup_error_write">Nem sikerült menteni a biztonsági mentést. Ellenőrizd, hogy van-e hely a kiválasztott helyen, majd próbáld újra.</string>
+    <string name="settings_backup_error_too_large">A könyvtárad túl nagy ahhoz, hogy egyetlen fájlba mentsd. Mentsd el az egyes túrákat a saját oldalukról, vagy távolítsd el a felesleges túrákat, majd próbáld újra.</string>
     <string name="settings_restore_error_not_backup">Ez a fájl nem OpenHikes-könyvtármentés.</string>
     <string name="settings_restore_error_newer">Ez a mentés az OpenHikes egy újabb verziójából származik. Frissítsd az alkalmazást, majd próbáld újra.</string>
     <string name="settings_restore_error_too_large">Ez a mentés túl nagy a visszaállításhoz. Szabadíts fel helyet, majd próbáld újra.</string>

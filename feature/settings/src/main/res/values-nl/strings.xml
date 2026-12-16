@@ -88,6 +88,7 @@
         <item quantity="other">%d konden niet worden gelezen.</item>
     </plurals>
     <string name="settings_backup_error_write">De reservekopie kon niet worden bewaard. Controleer of er ruimte is op de gekozen plek en probeer het opnieuw.</string>
+    <string name="settings_backup_error_too_large">Je bibliotheek is te groot om in één bestand te back-uppen. Bewaar afzonderlijke wandelingen vanaf hun pagina of verwijder wandelingen die je niet nodig hebt en probeer het opnieuw.</string>
     <string name="settings_restore_error_not_backup">Dit bestand is geen reservekopie van een OpenHikes-bibliotheek.</string>
     <string name="settings_restore_error_newer">Deze reservekopie komt uit een nieuwere versie van OpenHikes. Werk de app bij en probeer het opnieuw.</string>
     <string name="settings_restore_error_too_large">Deze reservekopie is te groot om te herstellen. Maak ruimte vrij en probeer het opnieuw.</string>

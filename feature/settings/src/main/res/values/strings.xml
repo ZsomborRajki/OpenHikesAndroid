@@ -83,6 +83,7 @@
         <item quantity="other">%d couldn’t be read.</item>
     </plurals>
     <string name="settings_backup_error_write">Couldn’t save the backup. Make sure the place you picked has room, then try again.</string>
+    <string name="settings_backup_error_too_large">Your library is too large to back up in one file. Save individual hikes from their pages or remove hikes you don’t need, then try again.</string>
     <string name="settings_restore_error_not_backup">This file isn’t an OpenHikes library backup.</string>
     <string name="settings_restore_error_newer">This backup comes from a newer version of OpenHikes. Update the app, then try again.</string>
     <string name="settings_restore_error_too_large">This backup is too large to restore. Free up some space, then try again.</string>

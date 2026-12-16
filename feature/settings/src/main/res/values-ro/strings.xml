@@ -96,6 +96,7 @@
         <item quantity="other">%d nu au putut fi citite.</item>
     </plurals>
     <string name="settings_backup_error_write">Backupul nu a putut fi salvat. Verifică dacă locul ales are spațiu, apoi încearcă din nou.</string>
+    <string name="settings_backup_error_too_large">Biblioteca ta este prea mare pentru un backup într-un singur fișier. Salvează drumețiile separat de pe paginile lor sau elimină-le pe cele de care nu ai nevoie, apoi încearcă din nou.</string>
     <string name="settings_restore_error_not_backup">Acest fișier nu este un backup al bibliotecii OpenHikes.</string>
     <string name="settings_restore_error_newer">Acest backup provine dintr-o versiune mai nouă a OpenHikes. Actualizează aplicația, apoi încearcă din nou.</string>
     <string name="settings_restore_error_too_large">Acest backup este prea mare pentru restaurare. Eliberează spațiu, apoi încearcă din nou.</string>

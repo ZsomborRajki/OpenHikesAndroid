@@ -81,8 +81,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     private val stagingRoot = File(context.cacheDir, STAGING_DIR_NAME)
     private val busy = AtomicBoolean(false)
 
-    /** The largest photo original a backup includes; tests lower it to avoid writing 64 MiB files. */
-    internal var maxExportedPhotoBytes: Long = LibraryArchiveLimits.STANDARD_MAX_PHOTO_BYTES
+    /** Archive bounds enforced by both backup and restore; tests lower them to exercise limits. */
+    internal var archiveLimits: LibraryArchiveLimits = LibraryArchiveLimits()
     private val mutableState = MutableStateFlow<LibraryBackupState>(LibraryBackupState.Idle)
     private val exporter = LibraryArchiveExporter(
         database = database,
@@ -93,7 +93,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         photoStore = photoStore,
         clock = clock,
         defaultDispatcher = defaultDispatcher,
-        maxPhotoBytes = { maxExportedPhotoBytes }
+        limits = { archiveLimits }
     )
     private val importer = LibraryArchiveImporter(
         database = database,
@@ -125,7 +125,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         }
     }
 
-    /** Writes the whole library to [uriString]; a backup that fails part-way is deleted, never left truncated. */
+    /** Writes the whole library to [uriString]; deletes the destination if the backup fails or cannot fit. */
     suspend fun backUp(uriString: String): LibraryBackupOutcome {
         val outcome = try {
             fileIo.write(uriString) { output ->
@@ -142,10 +142,10 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
             // The provider withdrew access to the picked document.
             null
         }
-        return outcome ?: run {
-            fileIo.delete(uriString)
-            LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.WRITE_FAILED)
+        if (outcome !is LibraryBackupOutcome.BackedUp) {
+            withContext(NonCancellable) { fileIo.delete(uriString) }
         }
+        return outcome ?: LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.WRITE_FAILED)
     }
 
     /**
@@ -158,7 +158,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         val stagingDir = File(stagingRoot, UUID.randomUUID().toString())
         try {
             if (!stagingDir.mkdirs()) throw IOException("Unable to stage the backup")
-            val limits = LibraryArchiveLimits(maxTotalBytes = stagingBudgetBytes())
+            val configured = archiveLimits
+            val limits = configured.copy(maxTotalBytes = minOf(configured.maxTotalBytes, stagingBudgetBytes()))
             when (val read = readStaged(uriString, stagingDir, limits)) {
                 is LibraryArchiveReadResult.Failure -> restoreFailure(read.reason)
                 is LibraryArchiveReadResult.Staged -> mergeStaged(read, limits)

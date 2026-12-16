@@ -18,7 +18,7 @@ enum class LibraryBackupFailure {
     /** The backup was written by a newer archive format version than this app reads. */
     NEWER_VERSION,
 
-    /** The backup passes a restore bound (entries, hikes, photos, bytes, or free space). */
+    /** The backup or library passes a restore bound (entries, hikes, photos, items, or bytes). */
     TOO_LARGE,
 
     /** The picked file could not be opened or read to the end. */

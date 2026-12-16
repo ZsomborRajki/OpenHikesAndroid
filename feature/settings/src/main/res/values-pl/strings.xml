@@ -104,6 +104,7 @@
         <item quantity="other">%d nie udało się odczytać.</item>
     </plurals>
     <string name="settings_backup_error_write">Nie udało się zapisać kopii zapasowej. Upewnij się, że w wybranym miejscu jest wolne miejsce, i spróbuj ponownie.</string>
+    <string name="settings_backup_error_too_large">Twoja biblioteka jest za duża, aby utworzyć kopię zapasową w jednym pliku. Zapisz pojedyncze wędrówki z ich stron lub usuń niepotrzebne i spróbuj ponownie.</string>
     <string name="settings_restore_error_not_backup">Ten plik nie jest kopią zapasową biblioteki OpenHikes.</string>
     <string name="settings_restore_error_newer">Ta kopia pochodzi z nowszej wersji OpenHikes. Zaktualizuj aplikację i spróbuj ponownie.</string>
     <string name="settings_restore_error_too_large">Ta kopia jest za duża do przywrócenia. Zwolnij miejsce i spróbuj ponownie.</string>

@@ -126,6 +126,8 @@ class LibraryArchiveReaderTest {
         assertThat(readWith(LibraryArchiveLimits(maxPhotos = 1))).isEqualTo(tooLarge)
         assertThat(readWith(LibraryArchiveLimits(maxPhotoBytes = 4_095))).isEqualTo(tooLarge)
         assertThat(readWith(LibraryArchiveLimits(maxHikeRecordBytes = 10))).isEqualTo(tooLarge)
+        assertThat(readWith(LibraryArchiveLimits(maxManifestBytes = 10))).isEqualTo(tooLarge)
+        assertThat(readWith(LibraryArchiveLimits(maxTotalBytes = 10))).isEqualTo(tooLarge)
         assertThat(readWith(LibraryArchiveLimits(maxTotalBytes = 8_000))).isEqualTo(tooLarge)
         assertThat(readWith(LibraryArchiveLimits())).isInstanceOf(LibraryArchiveReadResult.Staged::class.java)
     }

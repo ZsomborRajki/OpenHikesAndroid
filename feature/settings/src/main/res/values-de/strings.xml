@@ -88,6 +88,7 @@
         <item quantity="other">%d konnten nicht gelesen werden.</item>
     </plurals>
     <string name="settings_backup_error_write">Das Backup konnte nicht gesichert werden. Prüfe, ob am gewählten Ort Platz ist, und versuche es erneut.</string>
+    <string name="settings_backup_error_too_large">Deine Bibliothek ist zu groß, um sie in einer Datei zu sichern. Speichere einzelne Wanderungen über ihre Seiten oder entferne nicht benötigte Wanderungen und versuche es erneut.</string>
     <string name="settings_restore_error_not_backup">Diese Datei ist kein OpenHikes-Bibliotheksbackup.</string>
     <string name="settings_restore_error_newer">Dieses Backup stammt aus einer neueren Version von OpenHikes. Aktualisiere die App und versuche es erneut.</string>
     <string name="settings_restore_error_too_large">Dieses Backup ist zu groß zum Wiederherstellen. Gib Speicher frei und versuche es erneut.</string>

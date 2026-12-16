@@ -96,6 +96,7 @@
         <item quantity="other">%d não puderam ser lidas.</item>
     </plurals>
     <string name="settings_backup_error_write">Não foi possível salvar o backup. Verifique se o local escolhido tem espaço e tente de novo.</string>
+    <string name="settings_backup_error_too_large">Sua biblioteca é grande demais para fazer backup em um único arquivo. Salve trilhas individuais pelas páginas delas ou remova trilhas que não precisa e tente de novo.</string>
     <string name="settings_restore_error_not_backup">Este arquivo não é um backup da biblioteca do OpenHikes.</string>
     <string name="settings_restore_error_newer">Este backup vem de uma versão mais nova do OpenHikes. Atualize o app e tente de novo.</string>
     <string name="settings_restore_error_too_large">Este backup é grande demais para restaurar. Libere espaço e tente de novo.</string>

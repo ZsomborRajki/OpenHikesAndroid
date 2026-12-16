@@ -104,6 +104,7 @@
         <item quantity="other">%d не удалось прочитать.</item>
     </plurals>
     <string name="settings_backup_error_write">Не удалось сохранить резервную копию. Убедитесь, что в выбранном месте есть свободное место, и попробуйте снова.</string>
+    <string name="settings_backup_error_too_large">Ваша библиотека слишком велика для одной резервной копии. Сохраните отдельные походы на их страницах или удалите ненужные и попробуйте снова.</string>
     <string name="settings_restore_error_not_backup">Этот файл не является резервной копией библиотеки OpenHikes.</string>
     <string name="settings_restore_error_newer">Эта резервная копия создана в более новой версии OpenHikes. Обновите приложение и попробуйте снова.</string>
     <string name="settings_restore_error_too_large">Эта резервная копия слишком велика для восстановления. Освободите место и попробуйте снова.</string>
