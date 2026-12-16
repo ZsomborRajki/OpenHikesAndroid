@@ -18,6 +18,8 @@ import java.io.IOException
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -166,5 +168,66 @@ class LibraryTotalsViewModelTest {
 
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun countsAFutureTrackOnceWhenShownAgainAfterItBeginsAndKeepsItInTheLibrary() = runTest {
+        val savedOn = Instant.parse("2026-03-10T09:00:00Z").toEpochMilli()
+        val firstStamp = Instant.parse("2026-03-12T08:00:00Z").toEpochMilli()
+        val hike = Hike(
+            id = HikeId("h-ahead"),
+            title = "Stamped Ahead",
+            distanceMeters = 20_000.0,
+            dateEpochMillis = savedOn,
+            route = listOf(
+                RouteCoordinate(47.70, 12.80, elevationMeters = 600.0, timestampEpochMillis = firstStamp),
+                RouteCoordinate(47.72, 12.82, elevationMeters = 950.0, timestampEpochMillis = firstStamp + 3_600_000L)
+            )
+        )
+        val repo = FakeHikeRepository(listOf(hike))
+        val clock = TestClock(Instant.parse("2026-03-10T12:00:00Z"))
+        val viewModel = LibraryTotalsViewModel(
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = clock,
+            zoneIdProvider = { ZoneOffset.UTC }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val ahead = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(ahead.allTime.outings).isEqualTo(0)
+            assertThat(ahead.longest).isNull()
+            assertThat(ahead.refreshAtEpochMillis).isEqualTo(firstStamp)
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceTimeBy(STOP_TIMEOUT_MILLIS + 1)
+
+        // Shown again before the track begins: still not counted.
+        clock.set(Instant.ofEpochMilli(firstStamp - 1))
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val stillAhead = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(stillAhead.allTime.outings).isEqualTo(0)
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceTimeBy(STOP_TIMEOUT_MILLIS + 1)
+
+        clock.set(Instant.parse("2026-03-12T10:00:00Z"))
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val walked = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(walked.thisYear.outings).isEqualTo(1)
+            assertThat(walked.allTime.outings).isEqualTo(1)
+            assertThat(walked.allTime.distanceMeters).isWithin(0.1).of(20_000.0)
+            assertThat(walked.monthsThisYear[2].distanceMeters).isWithin(0.1).of(20_000.0)
+            assertThat(walked.longest?.hikeId).isEqualTo(hike.id)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(repo.observeHike(hike.id).first()?.dateEpochMillis).isEqualTo(savedOn)
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }

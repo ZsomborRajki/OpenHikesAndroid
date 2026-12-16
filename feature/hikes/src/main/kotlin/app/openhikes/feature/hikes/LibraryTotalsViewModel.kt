@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,6 +27,11 @@ import kotlinx.coroutines.launch
  * refreshes automatically whenever saved hikes, route chunks, or walks change (for example,
  * trimming a leading pause across New Year, renaming, or deleting a hike), while surfacing
  * explicit retry on read failures.
+ *
+ * Totals are summed as of the injected clock's now in the injected zone, so an outing that
+ * begins later is not counted yet. When the screen is shown again after the moment the
+ * figures name ([app.openhikes.core.model.LibraryTotals.refreshAtEpochMillis]: an outing
+ * ahead beginning, or a new year), they are summed again without a loading state.
  */
 @HiltViewModel
 class LibraryTotalsViewModel internal constructor(
@@ -43,6 +49,7 @@ class LibraryTotalsViewModel internal constructor(
 
     private val loadState = MutableStateFlow<LibraryTotalsLoadState>(LibraryTotalsLoadState.Loading)
     private val retryTrigger = MutableStateFlow(0)
+    private val timeTrigger = MutableStateFlow(0)
 
     private val settingsFlow = userSettingsRepository.userSettings.catch { exception ->
         if (exception is IOException) {
@@ -60,6 +67,8 @@ class LibraryTotalsViewModel internal constructor(
             loadState = state,
             distanceUnit = settings.distanceUnit
         )
+    }.onStart {
+        refreshIfTimeHasMovedOn()
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
@@ -85,8 +94,8 @@ class LibraryTotalsViewModel internal constructor(
 
     private fun observeTotalsRefresh() {
         viewModelScope.launch {
-            combine(hikeRepository.totalsInvalidation, retryTrigger) { revision, attempt ->
-                revision to attempt
+            combine(hikeRepository.totalsInvalidation, retryTrigger, timeTrigger) { revision, attempt, tick ->
+                Triple(revision, attempt, tick)
             }.collectLatest {
                 val result = hikeRepository.computeLibraryTotals(
                     asOfEpochMillis = clock.nowEpochMillis(),
@@ -97,6 +106,13 @@ class LibraryTotalsViewModel internal constructor(
                     onFailure = { LibraryTotalsLoadState.Error }
                 )
             }
+        }
+    }
+
+    private fun refreshIfTimeHasMovedOn() {
+        val loaded = loadState.value as? LibraryTotalsLoadState.Loaded ?: return
+        if (clock.nowEpochMillis() >= loaded.totals.refreshAtEpochMillis) {
+            timeTrigger.value += 1
         }
     }
 
