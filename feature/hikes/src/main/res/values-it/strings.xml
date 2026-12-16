@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Impossibile leggere le tue escursioni in questo momento.</string>
     <string name="library_totals_retry">Riprova</string>
     <string name="library_totals_chart_description">Distanza mensile delle escursioni a confronto, %1$s e %2$s</string>
+    <string name="library_totals_month_not_yet">Non ancora</string>
+    <string name="library_totals_show_year">Mostra l’anno intero</string>
+    <string name="library_totals_next_month">Mese successivo</string>
+    <string name="library_totals_previous_month">Mese precedente</string>
     <string name="hikes_library_title">Le mie escursioni</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d escursione salvata</item>

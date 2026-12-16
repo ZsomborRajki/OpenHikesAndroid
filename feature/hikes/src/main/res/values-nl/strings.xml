@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Je bibliotheek kon zojuist niet worden gelezen.</string>
     <string name="library_totals_retry">Probeer opnieuw</string>
     <string name="library_totals_chart_description">Maandelijkse wandelafstand, %1$s vergeleken met %2$s</string>
+    <string name="library_totals_month_not_yet">Nog niet</string>
+    <string name="library_totals_show_year">Hele jaar tonen</string>
+    <string name="library_totals_next_month">Volgende maand</string>
+    <string name="library_totals_previous_month">Vorige maand</string>
     <string name="hikes_library_title">Mijn wandelingen</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d bewaarde wandeling</item>

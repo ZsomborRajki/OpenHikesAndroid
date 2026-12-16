@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Vaši knihovnu se teď nepodařilo načíst.</string>
     <string name="library_totals_retry">Zkusit znovu</string>
     <string name="library_totals_chart_description">Měsíční vzdálenost túr, srovnání %1$s a %2$s</string>
+    <string name="library_totals_month_not_yet">Zatím ne</string>
+    <string name="library_totals_show_year">Zobrazit celý rok</string>
+    <string name="library_totals_next_month">Další měsíc</string>
+    <string name="library_totals_previous_month">Předchozí měsíc</string>
     <string name="hikes_library_title">Moje túry</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d uložená túra</item>
