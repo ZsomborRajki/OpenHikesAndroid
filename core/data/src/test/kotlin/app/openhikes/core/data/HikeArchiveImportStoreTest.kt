@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveLimits
+import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.HikeLocalStateDao
@@ -14,9 +15,11 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -226,6 +229,113 @@ class HikeArchiveImportStoreTest {
         assertThat(device.repo.hikes.first()).isEmpty()
         assertThat(device.photosDir.walkTopDown().filter { it.isFile }.toList()).isEmpty()
         assertThat(device.stagingLeftovers()).isEmpty()
+    }
+
+    @Test
+    fun roundTrips250kTimestampedPointsAndExact64MiBPhotoAcrossSaveAndShare() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val route = List(250_000) { index ->
+            RouteCoordinate(
+                latitude = 47.7180 + index * 0.000001,
+                longitude = 12.8310 + index * 0.000001,
+                elevationMeters = 540.0 + (index % 50),
+                timestampEpochMillis = FIXTURE_START_MILLIS + index * 1_000L
+            )
+        }
+        val saved = source.repo.saveDrawnTrail(
+            title = "Long Timestamped Trail",
+            distanceMeters = 45_000.0,
+            route = route,
+            madeOnEpochMillis = FIXTURE_START_MILLIS
+        ).getOrThrow()
+        val baseJpeg = SeededPhotoGenerator.generateJpeg(6)
+        val exact64MiB = baseJpeg + ByteArray(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES.toInt() - baseJpeg.size)
+        val photo = source.repo.addCameraPhoto(
+            hikeId = saved.id,
+            rawBytes = baseJpeg,
+            capturedAtEpochMillis = FIXTURE_START_MILLIS + 60_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        ).getOrThrow()
+        File(source.photosDir, photo.fileName).writeBytes(exact64MiB)
+
+        val savedArchive = source.exportArchive(saved.id)
+        val sharedFile = source.repo.prepareShareFile(saved.id, HikeExportFormat.PHOTO_ARCHIVE).getOrThrow()
+        val sharedArchive = GpxFilePayload(fileName = sharedFile.displayName, bytes = sharedFile.file.readBytes())
+
+        for ((index, payload) in listOf(savedArchive, sharedArchive).withIndex()) {
+            val uri = "content://downloads/roundtrip-$index.zip"
+            val restoredDevice = newDevice(dispatcher, documents = mapOf(uri to payload))
+            val restored = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri(uri))
+            assertThat(restored.route).hasSize(250_000)
+            assertThat(restored.route.first().timestampEpochMillis).isEqualTo(FIXTURE_START_MILLIS)
+            assertThat(restored.route.last().timestampEpochMillis).isEqualTo(FIXTURE_START_MILLIS + 249_999_000L)
+            val restoredPhoto = restored.photos.single()
+            assertThat(restoredPhoto.isPlaceOnly).isFalse()
+            assertThat(restoredDevice.repo.readPhotoBytes(restoredPhoto)?.size)
+                .isEqualTo(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES.toInt())
+        }
+    }
+
+    @Test
+    fun roundTripsAggregateAndCreditsBoundaryOnSaveAndShareWhileRefusingOneByteOver() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        val commons = HikePhoto(
+            id = "commons-boundary",
+            hikeId = hikeId,
+            capturedAtEpochMillis = FIXTURE_START_MILLIS + 9_000L,
+            coordinate = GeoCoordinate(47.719474, 12.830948),
+            importedAuthorName = "Boundary Photographer",
+            license = HikePhotoLicense(
+                name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Boundary.jpg"
+            )
+        )
+        source.photoStore.writeOriginal(commons.id, SeededPhotoGenerator.generateJpeg(11), "jpeg").getOrThrow()
+        source.portableDb.hikePhotoDao().insert(commons.toEntity())
+
+        val exactTotal = uncompressedBytes(source.exportArchive(hikeId).bytes)
+        val exactLimits = HikeArchiveLimits(maxTotalBytes = exactTotal)
+        source.repo.singleHikeArchiveLimits = exactLimits
+        val exactSaved = source.exportArchive(hikeId)
+        val exactShared = source.repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).getOrThrow()
+
+        val restoredDevice = newDevice(
+            dispatcher,
+            documents = mapOf(
+                "content://downloads/exact-save.zip" to exactSaved,
+                "content://downloads/exact-share.zip" to GpxFilePayload(
+                    fileName = exactShared.displayName,
+                    bytes = exactShared.file.readBytes()
+                )
+            )
+        )
+        restoredDevice.repo.singleHikeArchiveLimits = exactLimits
+        for (uri in listOf("content://downloads/exact-save.zip", "content://downloads/exact-share.zip")) {
+            val restored = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri(uri))
+            assertThat(restored.photos).hasSize(1)
+        }
+
+        source.repo.singleHikeArchiveLimits = HikeArchiveLimits(maxTotalBytes = exactTotal - 1L)
+        assertThat(source.repo.exportHikeArchiveToUri(hikeId, EXPORT_URI).exceptionOrNull())
+            .isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(source.repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).exceptionOrNull())
+            .isInstanceOf(HikeArchiveTooLargeException::class.java)
+    }
+
+    private fun uncompressedBytes(zipBytes: ByteArray): Long {
+        var total = 0L
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                total += zis.readBytes().size.toLong()
+                entry = zis.nextEntry
+            }
+        }
+        return total
     }
 
     private fun newDevice(

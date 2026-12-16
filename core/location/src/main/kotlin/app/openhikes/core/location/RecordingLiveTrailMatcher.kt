@@ -5,6 +5,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingTrailNames
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteShape
@@ -178,10 +179,12 @@ internal class RecordingLiveTrailMatcher(
         if (corridor.isNotEmpty()) {
             prefetchTracker.prefetchCorridorWithinBudget(corridor)
         }
-        val covering = ArrayList<GeoCoordinate>(points.size + corridor.size)
-        for (point in points) covering.add(point.coordinate)
-        covering.addAll(corridor)
-        return runCatching { trailGraphProvider.cachedGraphOnly(covering) }.getOrNull()
+        val runs = walkedRuns(points) + corridor.map(::listOf)
+        return if (runs.isEmpty()) {
+            null
+        } else {
+            runCatching { trailGraphProvider.cachedGraphOnlyForRuns(runs) }.getOrNull()
+        }
     }
 
     /**
@@ -244,9 +247,12 @@ internal class RecordingLiveTrailMatcher(
         expectedSessionId: String?,
         expectedGeneration: Long
     ) {
-        val graph = runCatching {
-            trailGraphProvider.cachedGraphOnly(points.map { it.coordinate })
-        }.getOrNull() ?: TrailGraph.Empty
+        val runs = walkedRuns(points)
+        val graph = if (runs.isEmpty()) {
+            TrailGraph.Empty
+        } else {
+            runCatching { trailGraphProvider.cachedGraphOnlyForRuns(runs) }.getOrNull() ?: TrailGraph.Empty
+        }
         val match = withContext(defaultDispatcher) {
             TrailMatcher.match(points = points, graph = graph)
         }
@@ -301,6 +307,25 @@ internal class RecordingLiveTrailMatcher(
         const val LIVE_MATCHING_MAX_POINTS = 20
         const val LIVE_MATCHING_DURATION_MILLIS = 60_000L
         const val GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS = 8_000L
+
+        /**
+         * Splits [points] at every resume so the graph is read along what was walked, never across
+         * a pause. A run of one fix, as right after a resume, still names the region it lies in:
+         * the matcher snaps that fix too.
+         */
+        internal fun walkedRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
+            val runs = ArrayList<List<GeoCoordinate>>()
+            val current = ArrayList<GeoCoordinate>()
+            for (point in points) {
+                if (point.hasFlag(RecordingPointFlags.RESUMED) && current.isNotEmpty()) {
+                    runs.add(current.toList())
+                    current.clear()
+                }
+                current.add(point.coordinate)
+            }
+            if (current.isNotEmpty()) runs.add(current.toList())
+            return runs
+        }
 
         internal fun liveWindowRetainedStart(points: List<RecordingPoint>): Int {
             if (points.size <= 2) return 0
