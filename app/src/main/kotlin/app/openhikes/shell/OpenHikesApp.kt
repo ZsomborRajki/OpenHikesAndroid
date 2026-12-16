@@ -15,6 +15,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.window.core.layout.WindowSizeClass
 import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.CommunityMapNavigationEvent
@@ -36,6 +37,8 @@ import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.AskedWalkKey
+import app.openhikes.core.model.EndWalkForRecordingPromptState
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -109,12 +112,13 @@ internal data class ShellPlacesRuntime(
 
 @Immutable
 internal data class ShellWalkDialogCallbacks(
-    val showEndWalkForRecordingDialog: Boolean = false,
+    val endWalkForRecordingPrompt: EndWalkForRecordingPromptState = EndWalkForRecordingPromptState(),
+    val offTrailQuestion: OffTrailQuestion? = null,
     val onRequestEndWalkForRecording: () -> Unit = {},
-    val onConfirmEndWalkForRecording: (() -> Unit) -> Unit = {},
+    val onConfirmEndWalkForRecording: (AskedWalkKey) -> Unit = {},
     val onCancelEndWalkForRecording: () -> Unit = {},
-    val onKeepFollowingOffTrail: () -> Unit = {},
-    val onRecordInsteadFromOffTrail: (() -> Unit) -> Unit = {}
+    val onKeepFollowingOffTrail: (AskedWalkKey) -> Unit = {},
+    val onRecordInsteadFromOffTrail: (AskedWalkKey) -> Unit = {}
 )
 
 /**
@@ -209,7 +213,10 @@ fun OpenHikesApp(
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
         walkSession = state.walkSession,
         walkTimeLeftMarkFlow = shellViewModel.walkTimeLeftMark,
-        walkDialogs = shellViewModel.createWalkDialogs(state.showEndWalkForRecording),
+        walkDialogs = shellViewModel.createWalkDialogs(
+            endWalkForRecordingPrompt = state.endWalkForRecordingPrompt,
+            offTrailQuestion = state.offTrailQuestion
+        ),
         onDismissWalkStartNotice = shellViewModel::onDismissWalkStartNotice,
         externalRequests = createExternalNavRequests(
             openRecordingRequestCount,
@@ -259,7 +266,9 @@ private data class CollectedShellAppState(
     val communityMapNavigationEvent: CommunityMapNavigationEvent?,
     val activityEndingEvent: ActivityEndingEvent?,
     val activityCapsuleDialogs: ShellActivityCapsuleDialogsState,
-    val showEndWalkForRecording: Boolean,
+    val endWalkForRecordingPrompt: EndWalkForRecordingPromptState,
+    val offTrailQuestion: OffTrailQuestion?,
+    val proceedToRecordingRequest: Long?,
     val addPlaceRequest: Long?,
     val pendingPhotoRequest: app.openhikes.core.map.PhotoCaptureRequest?,
     val photoAlert: app.openhikes.core.map.PhotoCaptureAlert?,
@@ -286,7 +295,9 @@ private fun collectShellAppState(shellViewModel: MapShellViewModel): CollectedSh
         walkPrompt = shellViewModel.capsuleWalkPrompt.collectAsStateWithLifecycle().value,
         walkPermissionIssue = shellViewModel.capsuleWalkPermissionIssue.collectAsStateWithLifecycle().value
     ),
-    showEndWalkForRecording = shellViewModel.showEndWalkForRecordingDialog.collectAsStateWithLifecycle().value,
+    endWalkForRecordingPrompt = shellViewModel.endWalkForRecordingPrompt.collectAsStateWithLifecycle().value,
+    offTrailQuestion = shellViewModel.offTrailQuestion.collectAsStateWithLifecycle().value,
+    proceedToRecordingRequest = shellViewModel.proceedToRecordingRequest.collectAsStateWithLifecycle().value,
     addPlaceRequest = shellViewModel.addPlaceRequest.collectAsStateWithLifecycle().value,
     pendingPhotoRequest = shellViewModel.pendingPhotoRequest.collectAsStateWithLifecycle().value,
     photoAlert = shellViewModel.photoAlert.collectAsStateWithLifecycle().value,
@@ -384,8 +395,23 @@ internal fun OpenHikesShellContent(
         topSearch = topSearch,
         modifier = modifier
     )
-    ShellWalkDialogs(walkSession, walkDialogs, navHostState.onProceedToRecording)
+    ShellWalkDialogs(walkSession, isRecordingActive, walkDialogs)
     HandleAddPlaceRequest(externalRequests, navHostState, tipChrome)
+    HandleProceedToRecordingRequest(externalRequests, navHostState)
+}
+
+@Composable
+private fun HandleProceedToRecordingRequest(
+    requests: ShellExternalNavRequests,
+    navHostState: ShellNavigationHostState
+) {
+    val latestRequests by rememberUpdatedState(requests)
+    val latestNavHostState by rememberUpdatedState(navHostState)
+    LaunchedEffect(requests.proceedToRecordingRequest) {
+        val token = requests.proceedToRecordingRequest ?: return@LaunchedEffect
+        latestRequests.onConsumeProceedToRecordingRequest(token)
+        latestNavHostState.onProceedToRecording()
+    }
 }
 
 /**
@@ -460,7 +486,9 @@ private fun createExternalNavRequests(
     communityMapNavigationEvent = state.communityMapNavigationEvent,
     activityEndingEvent = state.activityEndingEvent,
     addPlaceRequest = state.addPlaceRequest,
+    proceedToRecordingRequest = state.proceedToRecordingRequest,
     onConsumeAddPlaceRequest = shellViewModel::onConsumeAddPlaceRequest,
+    onConsumeProceedToRecordingRequest = shellViewModel::onConsumeProceedToRecordingRequest,
     onConsumeLibraryLineHikeRequest = shellViewModel::onConsumeOpenHikeFromMapRequest,
     onConsumeCommunityMapNavigationEvent = shellViewModel::onConsumeCommunityMapNavigationEvent,
     onConsumeActivityEndingEvent = shellViewModel::onConsumeActivityEndingEvent
@@ -481,21 +509,32 @@ private fun defaultHomeContent(
 @Composable
 private fun ShellWalkDialogs(
     walkSession: TrailWalkSessionState,
-    walkDialogs: ShellWalkDialogCallbacks,
-    onProceedToRecording: () -> Unit
+    isRecordingActive: Boolean,
+    walkDialogs: ShellWalkDialogCallbacks
 ) {
-    if (walkDialogs.showEndWalkForRecordingDialog && walkSession.isWalkActive) {
-        EndWalkForRecordingDialog(
-            trailTitle = walkSession.walkedHikeTitle,
-            onConfirm = { walkDialogs.onConfirmEndWalkForRecording(onProceedToRecording) },
-            onDismiss = walkDialogs.onCancelEndWalkForRecording
-        )
+    val activeWalk = walkSession.activeWalkKey
+    if (isRecordingActive || activeWalk == null) return
+    val endPrompt = walkDialogs.endWalkForRecordingPrompt
+    if (endPrompt.isStillAskedFor(activeWalk)) {
+        when {
+            endPrompt.isAsking -> EndWalkForRecordingDialog(
+                trailTitle = endPrompt.trailTitle,
+                onConfirm = { walkDialogs.onConfirmEndWalkForRecording(activeWalk) },
+                onDismiss = walkDialogs.onCancelEndWalkForRecording
+            )
+            endPrompt.isRefused -> EndWalkForRecordingRefusedDialog(
+                onRetry = { walkDialogs.onConfirmEndWalkForRecording(activeWalk) },
+                onKeepFollowing = walkDialogs.onCancelEndWalkForRecording
+            )
+        }
     }
-    walkSession.offTrailQuestion?.let { question ->
-        OffTrailQuestionDialog(
-            question = question,
-            onKeepFollowing = walkDialogs.onKeepFollowingOffTrail,
-            onRecordInstead = { walkDialogs.onRecordInsteadFromOffTrail(onProceedToRecording) }
-        )
-    }
+    walkDialogs.offTrailQuestion
+        ?.takeIf { it.walkKey == activeWalk }
+        ?.let { question ->
+            OffTrailQuestionDialog(
+                question = question,
+                onKeepFollowing = { walkDialogs.onKeepFollowingOffTrail(question.walkKey) },
+                onRecordInstead = { walkDialogs.onRecordInsteadFromOffTrail(question.walkKey) }
+            )
+        }
 }

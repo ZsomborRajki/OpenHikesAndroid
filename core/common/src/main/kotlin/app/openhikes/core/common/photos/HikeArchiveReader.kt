@@ -1,5 +1,6 @@
 package app.openhikes.core.common.photos
 
+import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
@@ -21,8 +22,33 @@ data class HikeArchiveLimits(
     val maxGpxBytes: Int = GpxImportLimits.STANDARD_MAX_FILE_SIZE_BYTES,
     val maxPhotos: Int = STANDARD_MAX_PHOTOS,
     val maxPhotoBytes: Long = STANDARD_MAX_PHOTO_BYTES,
-    val maxTotalBytes: Long = STANDARD_MAX_TOTAL_BYTES
+    val maxTotalBytes: Long = STANDARD_MAX_TOTAL_BYTES,
+    val maxPlaces: Int = STANDARD_MAX_PLACES,
+    val maxPointCount: Int = GpxImportLimits.STANDARD_MAX_POINT_COUNT
 ) {
+    /** Whether [hike]'s places, photos, GPX point count, and serialized GPX fit this archive. */
+    fun fits(hike: Hike): Boolean = fitsHikeMetadata(hike) &&
+        GpxExporter.fitsUtf8Bytes(
+            hike = hike,
+            maxBytes = minOf(maxGpxBytes.toLong(), maxTotalBytes)
+        )
+
+    internal fun fitsHikeMetadata(hike: Hike): Boolean {
+        if (hike.places.size > maxPlaces || hike.photos.size > maxPhotos) return false
+        val totalGpxPoints = hike.route.size.toLong() +
+            hike.places.size.toLong() +
+            hike.photos.count { it.coordinate != null }.toLong()
+        return totalGpxPoints <= maxPointCount.toLong()
+    }
+
+    fun toGpxImportLimits(): GpxImportLimits = GpxImportLimits(
+        maxFileSizeBytes = maxGpxBytes,
+        maxPointCount = maxPointCount,
+        maxPlaces = maxPlaces,
+        maxPhotos = maxPhotos,
+        rejectExcessWaypoints = true
+    )
+
     companion object {
         private const val BYTES_PER_MIB = 1024L * 1024L
         const val STANDARD_MAX_ENTRIES = 4_096
@@ -32,8 +58,8 @@ data class HikeArchiveLimits(
         const val STANDARD_MAX_PLACES = 10_000
 
         /** Whether [hike] fits an archive that restores it whole. */
-        fun fitsArchive(hike: Hike): Boolean =
-            hike.places.size <= STANDARD_MAX_PLACES && hike.photos.size <= STANDARD_MAX_PHOTOS
+        fun fitsArchive(hike: Hike, limits: HikeArchiveLimits = HikeArchiveLimits()): Boolean = limits.fits(hike)
+
         const val STANDARD_MAX_PHOTO_BYTES = 64L * BYTES_PER_MIB
         const val STANDARD_MAX_TOTAL_BYTES = 2_048L * BYTES_PER_MIB
     }

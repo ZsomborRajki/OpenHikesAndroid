@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,6 +18,7 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -59,12 +62,17 @@ class TrailMakerLoopScreenTest {
         isEmpty = false
     )
 
-    private fun placeCard(isDroppedPin: Boolean, offersClosingLoop: Boolean) = TrailPlaceCardState(
+    private fun placeCard(
+        isDroppedPin: Boolean,
+        offersClosingLoop: Boolean,
+        placementHint: TrailStopPlacementHint? = null
+    ) = TrailPlaceCardState(
         isDroppedPin = isDroppedPin,
         waypointId = if (isDroppedPin) null else "w0",
         role = if (isDroppedPin) null else TrailStopRole.Start,
         title = if (isDroppedPin) "Dropped Pin" else "Thumsee",
         offersClosingLoop = offersClosingLoop,
+        placementHint = placementHint,
         nameForStop = "",
         distanceAlongRouteMeters = null,
         coordinate = GeoCoordinate(47.7185, 12.8300),
@@ -158,9 +166,20 @@ class TrailMakerLoopScreenTest {
     fun aPinBesideTheStartLeadsWithCloseLoopAndStillOffersAddStop() {
         show(
             threePoints(TrailReturnRowState(isClosed = false))
-                .copy(placeCard = placeCard(isDroppedPin = true, offersClosingLoop = true))
+                .copy(
+                    placeCard = placeCard(
+                        isDroppedPin = true,
+                        offersClosingLoop = true,
+                        placementHint = TrailStopPlacementHint.End(beforeReturnLeg = false)
+                    )
+                )
         )
 
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertIsDisplayed()
+            .assertTextEquals("Add Stop: New end of the route")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assert(hasStateDescription("New end of the route"))
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP).assertIsDisplayed().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).assertIsDisplayed().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_REMOVE).assertIsDisplayed()
@@ -169,9 +188,19 @@ class TrailMakerLoopScreenTest {
             .inOrder()
 
         uiState = threePoints(TrailReturnRowState(isClosed = false))
-            .copy(placeCard = placeCard(isDroppedPin = true, offersClosingLoop = false))
+            .copy(
+                placeCard = placeCard(
+                    isDroppedPin = true,
+                    offersClosingLoop = false,
+                    placementHint = TrailStopPlacementHint.End(beforeReturnLeg = true)
+                )
+            )
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertTextEquals("Last stop before the way back")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assertIsDisplayed()
+            .assert(hasStateDescription("Last stop before the way back"))
     }
 
     @Test

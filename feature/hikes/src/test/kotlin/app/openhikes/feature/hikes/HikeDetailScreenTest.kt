@@ -535,6 +535,39 @@ class HikeDetailScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_COMMONS_ATTRIBUTION).performScrollTo().assertIsDisplayed()
     }
 
+    @Test
+    fun displaysAndDismissesActionableErrorWhenArchiveIsTooLarge() {
+        var uiState by mutableStateOf(sampleDetailUiState().copy(actionError = HikeDetailError.ARCHIVE_TOO_LARGE))
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onShareAction = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onDismissMessages = { uiState = uiState.copy(actionError = null) }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertIsDisplayed()
+        composeRule.onNodeWithText("Export the GPX file or share photos separately instead.", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Dismiss").performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertDoesNotExist()
+    }
+
     private fun sampleWalkProgress(): TrailWalkProgressState = TrailWalkProgressState(
         hikeId = HikeId("h1"),
         coveredFraction = 0.5,

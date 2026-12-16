@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -322,6 +323,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             communityHandlerProvider = communityHandlerProvider,
             hikerPositionState = hikerPositionState,
             placeMarkerState = placeMarkerState,
+            viewportPadding = viewportPadding,
             modifier = modifier.onSizeChanged { size ->
                 if (size != IntSize.Zero) appliedCameraPaddingFlow.value = focusPadding.value
             }
@@ -385,6 +387,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
+        viewportPadding: PaddingValues,
         modifier: Modifier = Modifier
     ) {
         val editOverlay by routeEditOverlayState.collectAsStateWithLifecycle()
@@ -399,37 +402,43 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 .semantics { contentDescription = "Trail map" }
                 .testTag(OpenHikesTestTags.TRAIL_MAP)
         ) {
-            FakeHikerPositionDot(hikerPositionState = hikerPositionState)
-            FakePlaceMarker(placeMarkerState = placeMarkerState)
-            if (editOverlay != null) {
-                FakeRouteEditHandles(
-                    isSelectingStretch = editOverlay?.isSelectingStretch == true,
-                    handlerProvider = routeEditHandlerProvider
-                )
-            }
-            draftOverlay?.let { currentDraft ->
-                FakeTrailDraftOverlayControls(
-                    overlay = currentDraft,
-                    handlerProvider = trailDraftHandlerProvider
-                )
-            }
-            placesOverlay?.takeIf { it.hasVisibleContent }?.let { currentPlaces ->
-                FakeTrailPlacesOverlayControls(
-                    overlay = currentPlaces,
-                    handlerProvider = trailPlacesHandlerProvider
-                )
-            }
-            photosOverlay?.takeIf { it.hasVisibleContent }?.let { currentPhotos ->
-                FakeTrailPhotosOverlayControls(
-                    overlay = currentPhotos,
-                    handlerProvider = trailPhotosHandlerProvider
-                )
-            }
-            communityOverlay?.takeIf { it.hasVisibleContent }?.let { currentCommunity ->
-                FakeCommunityOverlayControls(
-                    overlay = currentCommunity,
-                    handlerProvider = communityHandlerProvider
-                )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(viewportPadding)
+            ) {
+                FakeHikerPositionDot(hikerPositionState = hikerPositionState)
+                FakePlaceMarker(placeMarkerState = placeMarkerState)
+                if (editOverlay != null) {
+                    FakeRouteEditHandles(
+                        isSelectingStretch = editOverlay?.isSelectingStretch == true,
+                        handlerProvider = routeEditHandlerProvider
+                    )
+                }
+                draftOverlay?.let { currentDraft ->
+                    FakeTrailDraftOverlayControls(
+                        overlay = currentDraft,
+                        handlerProvider = trailDraftHandlerProvider
+                    )
+                }
+                placesOverlay?.takeIf { it.hasVisibleContent }?.let { currentPlaces ->
+                    FakeTrailPlacesOverlayControls(
+                        overlay = currentPlaces,
+                        handlerProvider = trailPlacesHandlerProvider
+                    )
+                }
+                photosOverlay?.takeIf { it.hasVisibleContent }?.let { currentPhotos ->
+                    FakeTrailPhotosOverlayControls(
+                        overlay = currentPhotos,
+                        handlerProvider = trailPhotosHandlerProvider
+                    )
+                }
+                communityOverlay?.takeIf { it.hasVisibleContent }?.let { currentCommunity ->
+                    FakeCommunityOverlayControls(
+                        overlay = currentCommunity,
+                        handlerProvider = communityHandlerProvider
+                    )
+                }
             }
         }
     }
@@ -606,6 +615,14 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         handlerProvider: () -> TrailDraftMapInteractionHandler?
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
+            if (overlay.draggedPinIndex == null && overlay.previewCoordinates.size >= 2) {
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .semantics { contentDescription = "Preview leg" }
+                        .testTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW)
+                )
+            }
             if (overlay.droppedPin != null) {
                 Box(
                     modifier = Modifier

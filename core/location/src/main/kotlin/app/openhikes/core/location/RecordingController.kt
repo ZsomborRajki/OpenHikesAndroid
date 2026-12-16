@@ -41,10 +41,10 @@ data class RecordingSessionState(
         }
 
     val isCapturingFixes: Boolean
-        get() = phase.isCapturingFixes
+        get() = isActive && phase.isCapturingFixes
 
     val isStoppable: Boolean
-        get() = phase.isStoppable
+        get() = isActive && phase.isStoppable
 }
 
 /**

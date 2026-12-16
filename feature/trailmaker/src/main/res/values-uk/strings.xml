@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Маршрут збережено, але його малюнок не вдалося очистити.</string>
     <string name="trail_close_failure_saved_message">Він у розділі «Мої походи». Спробуйте очистити малюнок ще раз, інакше він повернеться, коли ви наступного разу створюватимете маршрут.</string>
     <string name="trail_place_close_loop">Замкнути петлю</string>
+    <string name="trail_place_new_end">Новий кінець маршруту</string>
+    <string name="trail_place_before_return">Остання зупинка перед зворотним шляхом</string>
+    <string name="trail_place_between">Між точками %1$s і %2$s</string>
+    <string name="trail_place_add_stop_hint">Додати зупинку: %1$s</string>
 </resources>

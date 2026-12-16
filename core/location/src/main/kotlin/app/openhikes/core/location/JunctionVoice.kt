@@ -6,7 +6,7 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
-import app.openhikes.core.model.JunctionManeuver
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTurnJunctionDetector
 import app.openhikes.core.model.TrailJunction
@@ -14,17 +14,43 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+
+/**
+ * Structured cue passed to [JunctionVoice] so sentences and distances are formatted in the exact
+ * resolved voice language at playback time.
+ */
+sealed interface JunctionSpeechPrompt {
+    data object WarningsEnabled : JunctionSpeechPrompt
+
+    data class Cue(val cue: JunctionCue, val distanceUnit: DistanceUnit) : JunctionSpeechPrompt
+}
 
 /**
  * Spoken audio seam for trail junction warnings so unit and UI tests never touch platform TTS.
  */
 interface JunctionVoice {
-    fun speak(message: String)
+    val speechStatus: StateFlow<JunctionSpeechStatus>
+
+    fun prepare() = Unit
+
+    fun speak(prompt: JunctionSpeechPrompt)
+
+    fun dropPendingCues() = Unit
 
     fun stopSpeaking()
+
+    fun release() = Unit
+
+    fun retry() = Unit
+
+    fun resetRetryBudget() = Unit
+
+    fun onLocaleChanged() = Unit
 }
 
 /**
@@ -45,78 +71,342 @@ internal class DefaultTrailJunctionProvider @Inject constructor(
 }
 
 @Singleton
-internal class AndroidJunctionVoice @Inject constructor(
-    @ApplicationContext private val context: Context,
-    private val launchConfigHolder: LaunchConfigHolder
+@Suppress("TooManyFunctions")
+internal class AndroidJunctionVoice internal constructor(
+    private val context: Context,
+    private val launchConfigHolder: LaunchConfigHolder,
+    private val backendFactory: JunctionSpeechBackendFactory,
+    private val appLocaleProvider: AppLocaleProvider
 ) : JunctionVoice {
-    private val lock = Any()
-    private var tts: TextToSpeech? = null
-    private var ready: Boolean = false
-    private var pendingUtterance: String? = null
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        launchConfigHolder: LaunchConfigHolder
+    ) : this(
+        context = context,
+        launchConfigHolder = launchConfigHolder,
+        backendFactory = AndroidTextToSpeechBackendFactory,
+        appLocaleProvider = AndroidAppLocaleProvider(context)
+    )
 
-    override fun speak(message: String) {
+    private val lock = Any()
+    private val statusState = MutableStateFlow(JunctionSpeechStatus.IDLE)
+    override val speechStatus: StateFlow<JunctionSpeechStatus> = statusState.asStateFlow()
+
+    private var status: JunctionSpeechStatus = JunctionSpeechStatus.IDLE
+    private var generation: Long = 0L
+    private var utteranceSeq: Long = 0L
+    private var backend: JunctionSpeechBackend? = null
+    private var initializingBackend: JunctionSpeechBackend? = null
+    private var pendingPrompt: JunctionSpeechPrompt? = null
+    private var activeUtteranceId: String? = null
+    private var configuredLanguage: ResolvedSpeechLanguage? = null
+    private var configuredSourceTags: List<String> = emptyList()
+    private var consecutiveInitFailures: Int = 0
+    private var consecutiveSpeakFailures: Int = 0
+
+    private fun createUtteranceListener(owner: JunctionSpeechBackend) = object : JunctionUtteranceListener {
+        override fun onStart(utteranceId: String) {
+            synchronized(lock) {
+                if (owner === backend && utteranceId == activeUtteranceId && status == JunctionSpeechStatus.READY) {
+                    consecutiveSpeakFailures = 0
+                }
+            }
+        }
+
+        override fun onDone(utteranceId: String) {
+            synchronized(lock) {
+                if (owner === backend && utteranceId == activeUtteranceId) {
+                    activeUtteranceId = null
+                    consecutiveSpeakFailures = 0
+                }
+            }
+        }
+
+        override fun onError(utteranceId: String) {
+            synchronized(lock) {
+                if (owner === backend && utteranceId == activeUtteranceId && status == JunctionSpeechStatus.READY) {
+                    failEngineLocked(failedEngine = owner, countAsInitFailure = false)
+                }
+            }
+        }
+
+        override fun onStop(utteranceId: String) {
+            synchronized(lock) {
+                if (owner === backend && utteranceId == activeUtteranceId) {
+                    activeUtteranceId = null
+                }
+            }
+        }
+    }
+
+    override fun prepare() {
         if (launchConfigHolder.current.value.isUiTesting) return
         synchronized(lock) {
-            if (tts == null) {
-                pendingUtterance = message
-                tts = TextToSpeech(context) { status ->
-                    synchronized(lock) {
-                        ready = status == TextToSpeech.SUCCESS
-                        if (ready) {
-                            tts?.language = Locale.getDefault()
-                            pendingUtterance?.let { queued ->
-                                pendingUtterance = null
-                                tts?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID)
-                            }
-                        }
+            when (status) {
+                JunctionSpeechStatus.IDLE -> if (!isRetryExhaustedLocked()) startEngineLocked()
+                JunctionSpeechStatus.READY,
+                JunctionSpeechStatus.UNSUPPORTED_LANGUAGE -> refreshLanguageIfChangedLocked()
+                JunctionSpeechStatus.INITIALIZING,
+                JunctionSpeechStatus.FAILED -> Unit
+            }
+        }
+    }
+
+    override fun speak(prompt: JunctionSpeechPrompt) {
+        if (launchConfigHolder.current.value.isUiTesting) return
+        synchronized(lock) {
+            when (status) {
+                JunctionSpeechStatus.IDLE -> {
+                    if (!isRetryExhaustedLocked()) {
+                        pendingPrompt = prompt
+                        startEngineLocked()
                     }
                 }
-            } else if (ready) {
-                tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID)
-            } else {
-                pendingUtterance = message
+                JunctionSpeechStatus.INITIALIZING -> {
+                    pendingPrompt = prompt
+                }
+                JunctionSpeechStatus.FAILED -> {
+                    if (!isRetryExhaustedLocked()) {
+                        pendingPrompt = prompt
+                        startEngineLocked()
+                    }
+                }
+                JunctionSpeechStatus.READY,
+                JunctionSpeechStatus.UNSUPPORTED_LANGUAGE -> {
+                    val activeEngine = backend
+                    if (activeEngine == null) {
+                        if (!isRetryExhaustedLocked()) {
+                            pendingPrompt = prompt
+                            startEngineLocked()
+                        }
+                    } else {
+                        val resolved = ensureLanguageConfiguredLocked(activeEngine) ?: return
+                        speakWithLanguageLocked(activeEngine, prompt, resolved)
+                    }
+                }
             }
+        }
+    }
+
+    override fun dropPendingCues() {
+        synchronized(lock) {
+            pendingPrompt = null
         }
     }
 
     override fun stopSpeaking() {
         synchronized(lock) {
-            pendingUtterance = null
-            if (ready) {
-                tts?.stop()
+            pendingPrompt = null
+            activeUtteranceId = null
+            if (status == JunctionSpeechStatus.READY) {
+                runCatching { backend?.stop() }
             }
         }
     }
 
-    private companion object {
-        const val UTTERANCE_ID = "openhikes-junction-cue"
-    }
-}
-
-/**
- * Formats junction maneuvers and rounded distances into concise American English spoken warnings.
- */
-object JunctionCueFormatter {
-    const val WARNINGS_ENABLED_ANNOUNCEMENT = "Junction warnings on"
-
-    fun formatSpokenCue(cue: JunctionCue, unit: DistanceUnit): String {
-        val action = maneuverPhrase(cue.maneuver)
-        val rounded = cue.roundedAheadValue(unit)?.roundToInt()
-        return if (rounded == null) {
-            action
-        } else {
-            val unitWord = if (unit == DistanceUnit.IMPERIAL) "feet" else "meters"
-            "$action in $rounded $unitWord"
+    override fun release() {
+        synchronized(lock) {
+            generation++
+            pendingPrompt = null
+            activeUtteranceId = null
+            configuredLanguage = null
+            configuredSourceTags = emptyList()
+            consecutiveInitFailures = 0
+            consecutiveSpeakFailures = 0
+            shutdownEngineSafely(initializingBackend)
+            initializingBackend = null
+            shutdownEngineSafely(backend)
+            backend = null
+            setStatusLocked(JunctionSpeechStatus.IDLE)
         }
     }
 
-    private fun maneuverPhrase(maneuver: JunctionManeuver): String = when (maneuver) {
-        JunctionManeuver.KEEP_LEFT -> "Keep left at the fork"
-        JunctionManeuver.KEEP_RIGHT -> "Keep right at the fork"
-        JunctionManeuver.TURN_LEFT -> "Turn left"
-        JunctionManeuver.TURN_RIGHT -> "Turn right"
-        JunctionManeuver.SHARP_LEFT -> "Turn sharp left"
-        JunctionManeuver.SHARP_RIGHT -> "Turn sharp right"
-        JunctionManeuver.STRAIGHT -> "Go straight at the fork"
+    override fun retry() {
+        if (launchConfigHolder.current.value.isUiTesting) return
+        synchronized(lock) {
+            consecutiveInitFailures = 0
+            consecutiveSpeakFailures = 0
+            pendingPrompt = null
+            activeUtteranceId = null
+            configuredLanguage = null
+            configuredSourceTags = emptyList()
+            generation++
+            shutdownEngineSafely(initializingBackend)
+            initializingBackend = null
+            shutdownEngineSafely(backend)
+            backend = null
+            startEngineLocked()
+        }
+    }
+
+    override fun resetRetryBudget() {
+        synchronized(lock) {
+            consecutiveInitFailures = 0
+            consecutiveSpeakFailures = 0
+            if (status == JunctionSpeechStatus.UNSUPPORTED_LANGUAGE) {
+                generation++
+                configuredLanguage = null
+                configuredSourceTags = emptyList()
+                shutdownEngineSafely(backend)
+                backend = null
+                setStatusLocked(JunctionSpeechStatus.IDLE)
+            }
+        }
+    }
+
+    override fun onLocaleChanged() {
+        if (launchConfigHolder.current.value.isUiTesting) return
+        synchronized(lock) {
+            if (status == JunctionSpeechStatus.READY || status == JunctionSpeechStatus.UNSUPPORTED_LANGUAGE) {
+                refreshLanguageIfChangedLocked()
+            }
+        }
+    }
+
+    private fun startEngineLocked() {
+        val attemptGen = ++generation
+        configuredLanguage = null
+        configuredSourceTags = emptyList()
+        setStatusLocked(JunctionSpeechStatus.INITIALIZING)
+        val created = runCatching {
+            backendFactory.create(context) { createdBackend, initStatus ->
+                onEngineInit(attemptGen, createdBackend, initStatus)
+            }
+        }.getOrNull()
+        if (created == null) {
+            failEngineLocked(failedEngine = null, countAsInitFailure = true)
+        } else if (generation == attemptGen && status == JunctionSpeechStatus.INITIALIZING) {
+            initializingBackend = created
+        }
+    }
+
+    private fun onEngineInit(attemptGen: Long, createdBackend: JunctionSpeechBackend, initStatus: Int) {
+        synchronized(lock) {
+            if (attemptGen != generation) {
+                shutdownEngineSafely(createdBackend)
+            } else {
+                initializingBackend = null
+                if (initStatus != TextToSpeech.SUCCESS) {
+                    failEngineLocked(failedEngine = createdBackend, countAsInitFailure = true)
+                } else {
+                    activateInitializedEngineLocked(createdBackend)
+                }
+            }
+        }
+    }
+
+    private fun activateInitializedEngineLocked(createdBackend: JunctionSpeechBackend) {
+        consecutiveInitFailures = 0
+        backend = createdBackend
+        createdBackend.setUtteranceListener(createUtteranceListener(createdBackend))
+        createdBackend.setAudioAttributes(AndroidTextToSpeechBackendFactory.defaultNavigationAttributes())
+        val resolved = configureLanguageLocked(createdBackend)
+        if (resolved == null) {
+            pendingPrompt = null
+            setStatusLocked(JunctionSpeechStatus.UNSUPPORTED_LANGUAGE)
+        } else {
+            setStatusLocked(JunctionSpeechStatus.READY)
+            val queued = pendingPrompt
+            pendingPrompt = null
+            if (queued != null) {
+                speakWithLanguageLocked(createdBackend, queued, resolved)
+            }
+        }
+    }
+
+    private fun refreshLanguageIfChangedLocked() {
+        val activeEngine = backend ?: return
+        val currentTags = currentSourceTags()
+        if (currentTags == configuredSourceTags) return
+        val resolved = configureLanguageLocked(activeEngine, currentTags)
+        if (resolved == null) {
+            pendingPrompt = null
+            setStatusLocked(JunctionSpeechStatus.UNSUPPORTED_LANGUAGE)
+        } else {
+            setStatusLocked(JunctionSpeechStatus.READY)
+        }
+    }
+
+    private fun ensureLanguageConfiguredLocked(activeEngine: JunctionSpeechBackend): ResolvedSpeechLanguage? {
+        val currentTags = currentSourceTags()
+        val existing = configuredLanguage
+        return when {
+            currentTags == configuredSourceTags && existing != null && status == JunctionSpeechStatus.READY -> existing
+            currentTags == configuredSourceTags && status == JunctionSpeechStatus.UNSUPPORTED_LANGUAGE -> null
+            else -> {
+                val resolved = configureLanguageLocked(activeEngine, currentTags)
+                if (resolved == null) {
+                    pendingPrompt = null
+                    setStatusLocked(JunctionSpeechStatus.UNSUPPORTED_LANGUAGE)
+                } else {
+                    setStatusLocked(JunctionSpeechStatus.READY)
+                }
+                resolved
+            }
+        }
+    }
+
+    private fun configureLanguageLocked(
+        activeEngine: JunctionSpeechBackend,
+        sourceTags: List<String> = currentSourceTags()
+    ): ResolvedSpeechLanguage? {
+        val locales = sourceTags.map(Locale::forLanguageTag)
+        val target = JunctionSpeechLocaleSelector.resolveAppTarget(locales)
+        val resolved = JunctionSpeechLocaleSelector.selectBackendVoice(activeEngine, target)
+        configuredSourceTags = sourceTags
+        configuredLanguage = resolved
+        return resolved
+    }
+
+    private fun speakWithLanguageLocked(
+        activeEngine: JunctionSpeechBackend,
+        prompt: JunctionSpeechPrompt,
+        language: ResolvedSpeechLanguage
+    ) {
+        val text = JunctionCueFormatter.formatPrompt(context, prompt, language)
+        val utteranceId = "$UTTERANCE_PREFIX${++utteranceSeq}"
+        activeUtteranceId = utteranceId
+        val result = runCatching {
+            activeEngine.speak(text, TextToSpeech.QUEUE_FLUSH, utteranceId)
+        }.getOrElse { TextToSpeech.ERROR }
+        if (result != TextToSpeech.SUCCESS) {
+            failEngineLocked(failedEngine = activeEngine, countAsInitFailure = false)
+        }
+    }
+
+    private fun failEngineLocked(failedEngine: JunctionSpeechBackend?, countAsInitFailure: Boolean) {
+        generation++
+        initializingBackend = null
+        backend = null
+        pendingPrompt = null
+        activeUtteranceId = null
+        configuredLanguage = null
+        configuredSourceTags = emptyList()
+        if (countAsInitFailure) consecutiveInitFailures++ else consecutiveSpeakFailures++
+        shutdownEngineSafely(failedEngine)
+        setStatusLocked(JunctionSpeechStatus.FAILED)
+    }
+
+    private fun isRetryExhaustedLocked(): Boolean =
+        consecutiveInitFailures >= MAX_ATTEMPTS || consecutiveSpeakFailures >= MAX_ATTEMPTS
+
+    private fun currentSourceTags(): List<String> = appLocaleProvider.preferredLocales().map { it.toLanguageTag() }
+
+    private fun shutdownEngineSafely(engine: JunctionSpeechBackend?) {
+        if (engine == null) return
+        engine.setUtteranceListener(null)
+        runCatching { engine.stop() }
+        runCatching { engine.shutdown() }
+    }
+
+    private fun setStatusLocked(next: JunctionSpeechStatus) {
+        status = next
+        statusState.value = next
+    }
+
+    internal companion object {
+        const val MAX_ATTEMPTS = 3
+        private const val UTTERANCE_PREFIX = "openhikes-junction-"
     }
 }

@@ -83,4 +83,17 @@ class MapTrailDraftOverlayTest {
         assertThat(overlay.bentLegEnds(1)).containsExactly(aside, heldAt).inOrder()
         assertThat(overlay.bentLegEnds(2)).containsExactly(heldAt, south).inOrder()
     }
+
+    @Test
+    fun previewLinePartitionsIntoDedicatedBucketOnlyWhenAtLeastTwoPointsAndNotDragging() {
+        val preview = listOf(north, heldAt)
+        val withPreview = triangle(returnsToStart = false, held = null).copy(previewCoordinates = preview)
+        assertThat(partitionDraftLines(withPreview).preview).containsExactly(north, heldAt).inOrder()
+
+        val singlePoint = withPreview.copy(previewCoordinates = listOf(north))
+        assertThat(partitionDraftLines(singlePoint).preview).isEmpty()
+
+        val dragging = withPreview.copy(draggedPinIndex = 1, draggedCoordinate = heldAt)
+        assertThat(partitionDraftLines(dragging).preview).isEmpty()
+    }
 }

@@ -52,17 +52,21 @@ internal class HikeShareFileStore(
         val nowMillis = clock.nowEpochMillis()
         sweep(root, nowMillis)
         val folder = File(root, "$nowMillis-${UUID.randomUUID()}")
+        var succeeded = false
         try {
             if (!folder.mkdirs()) throw IOException("Unable to create a share folder")
             val target = File(folder, fileName)
             target.outputStream().buffered().use { output -> writeContent(output) }
+            succeeded = true
             Result.success(PreparedShareFile(file = target, displayName = fileName, mimeType = mimeType))
         } catch (error: IOException) {
-            folder.deleteRecursively()
             Result.failure(error)
         } catch (error: IllegalStateException) {
-            folder.deleteRecursively()
             Result.failure(error)
+        } finally {
+            if (!succeeded) {
+                folder.deleteRecursively()
+            }
         }
     }
 

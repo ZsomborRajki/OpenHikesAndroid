@@ -1,5 +1,6 @@
 package app.openhikes.core.data
 
+import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -91,6 +92,15 @@ class HikeShareFileStoreTest {
         }
 
         assertThat(result.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(shareRoot.listFiles().orEmpty()).isEmpty()
+
+        val tooLarge = store.write("Archive.zip", "application/zip") { output ->
+            output.write("partial-zip".toByteArray())
+            throw HikeArchiveTooLargeException("Archive over limit")
+        }
+
+        assertThat(tooLarge.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(shareRoot.walkTopDown().filter { it.isFile }.toList()).isEmpty()
         assertThat(shareRoot.listFiles().orEmpty()).isEmpty()
     }
 

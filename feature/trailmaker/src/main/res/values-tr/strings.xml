@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Rotanız kaydedildi ancak çizimi temizlenemedi.</string>
     <string name="trail_close_failure_saved_message">Yürüyüşlerim’de. Çizimi temizlemeyi yeniden deneyin, yoksa bir dahaki rota oluşturuşunuzda geri gelir.</string>
     <string name="trail_place_close_loop">Döngüyü kapat</string>
+    <string name="trail_place_new_end">Rotanın yeni sonu</string>
+    <string name="trail_place_before_return">Dönüş yolundan önceki son durak</string>
+    <string name="trail_place_between">%1$s ile %2$s arası</string>
+    <string name="trail_place_add_stop_hint">Durak Ekle: %1$s</string>
 </resources>
