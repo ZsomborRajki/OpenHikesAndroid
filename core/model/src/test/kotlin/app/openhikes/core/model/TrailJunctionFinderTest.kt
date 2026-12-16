@@ -206,12 +206,7 @@ class TrailJunctionFinderTest {
         points.map { RouteCoordinate(latitude = it.latitude, longitude = it.longitude, boundary = it.boundary) }
     )
 
-    private data class Point(
-        val east: Double,
-        val north: Double,
-        val id: Long?,
-        val boundary: RouteBoundary? = null
-    ) {
+    private data class Point(val east: Double, val north: Double, val id: Long?, val boundary: RouteBoundary? = null) {
         val latitude: Double get() = BASE_LATITUDE + north / METERS_PER_DEGREE
         val longitude: Double get() = BASE_LONGITUDE + east / (METERS_PER_DEGREE * cos(BASE_LATITUDE * PI / 180.0))
     }

@@ -74,17 +74,17 @@ object TrailJunctionFinder {
         val coordinates = profile.coordinates
         val runs = ArrayList<List<GeoCoordinate>>()
         for (walked in profile.trailRuns.walkedRuns) {
-            var current = ArrayList<GeoCoordinate>()
+            val current = ArrayList<GeoCoordinate>()
             for (index in walked) {
                 val point = coordinates[index]
                 val previous = current.lastOrNull()
                 val breaks = !Mercator.isRepresentable(point.latitude, point.longitude) ||
                     (previous != null && RouteGeometry.distanceMeters(previous, point) > MAXIMUM_SEARCHED_LEG_METERS)
-                if (breaks && current.size > 1) runs.add(current)
-                if (breaks) current = ArrayList()
+                if (breaks && current.size > 1) runs.add(current.toList())
+                if (breaks) current.clear()
                 if (Mercator.isRepresentable(point.latitude, point.longitude)) current.add(point)
             }
-            if (current.size > 1) runs.add(current)
+            if (current.size > 1) runs.add(current.toList())
         }
         return runs
     }
@@ -179,7 +179,7 @@ object TrailJunctionFinder {
                 profile.distances[candidate.last] - along >= ARM_METERS
         }
         val node = if (run != null) network.nodes[pass.nodeId] else null
-        val ways = node?.let { wayBearings(network, it) }.orEmpty()
+        val ways = node?.let { TrailForkArms.bearings(network, it) }.orEmpty()
         return if (run == null || node == null || ways.size < FORK_DEGREE) {
             null
         } else {
@@ -224,43 +224,6 @@ object TrailJunctionFinder {
         }
     }
 
-    /**
-     * The bearing of each trail leaving [node], read [ARM_METERS] along it through nodes that join
-     * nothing else, or where it first meets another fork or ends. A dead end shorter than
-     * [MINIMUM_ARM_METERS] is a mapping stub, not a choice, and is left out.
-     */
-    private fun wayBearings(network: TrailForkNetwork, node: TrailGraphNode): List<Double> =
-        network.neighbors[node.id].orEmpty().mapNotNull { armBearing(network, node, it) }
-
-    private fun armBearing(network: TrailForkNetwork, origin: TrailGraphNode, firstId: Long): Double? {
-        var previous = origin
-        var current = network.nodes[firstId] ?: return null
-        var walked = 0.0
-        var edge = RouteGeometry.distanceMeters(previous.coordinate, current.coordinate)
-        while (walked + edge < ARM_METERS) {
-            val onward = network.neighbors[current.id]
-            val nextId = if (onward != null && onward.size == 2) onward.firstOrNull { it != previous.id } else null
-            val next = if (nextId != null && nextId != origin.id) network.nodes[nextId] else null
-            if (next == null) break
-            walked += edge
-            edge = RouteGeometry.distanceMeters(current.coordinate, next.coordinate)
-            previous = current
-            current = next
-        }
-        val length = walked + edge
-        val isDeadEnd = network.neighbors[current.id].orEmpty().size <= 1
-        return if (length < MINIMUM_ARM_METERS && isDeadEnd) {
-            null
-        } else {
-            val end = if (length > ARM_METERS && edge > 0.0) {
-                RouteGeometry.interpolate(previous.coordinate, current.coordinate, (ARM_METERS - walked) / edge)
-            } else {
-                current.coordinate
-            }
-            RouteGeometry.bearing(from = origin.coordinate, to = end)
-        }
-    }
-
     private fun closestWay(ways: List<Double>, wantedDegrees: Double): Int? {
         var best: Int? = null
         var bestDifference = Double.POSITIVE_INFINITY
@@ -293,9 +256,52 @@ object TrailJunctionFinder {
                 if (span <= 0.0) {
                     coordinates[upper]
                 } else {
-                    RouteGeometry.interpolate(coordinates[lower], coordinates[upper], (target - distances[lower]) / span)
+                    val fraction = (target - distances[lower]) / span
+                    RouteGeometry.interpolate(coordinates[lower], coordinates[upper], fraction)
                 }
             }
+        }
+    }
+}
+
+/** The directions the trails leaving a fork take, read a short arm out along each. */
+private object TrailForkArms {
+    private const val ARM = TrailJunctionFinder.ARM_METERS
+
+    /**
+     * The bearing of each trail leaving [node], read [ARM] meters along it through nodes that join
+     * nothing else, or where it first meets another fork or ends. A dead end shorter than
+     * [TrailJunctionFinder.MINIMUM_ARM_METERS] is a mapping stub, not a choice, and is left out.
+     */
+    fun bearings(network: TrailForkNetwork, node: TrailGraphNode): List<Double> =
+        network.neighbors[node.id].orEmpty().mapNotNull { bearing(network, node, it) }
+
+    private fun bearing(network: TrailForkNetwork, origin: TrailGraphNode, firstId: Long): Double? {
+        var previous = origin
+        var current = network.nodes[firstId] ?: return null
+        var walked = 0.0
+        var edge = RouteGeometry.distanceMeters(previous.coordinate, current.coordinate)
+        while (walked + edge < ARM) {
+            val onward = network.neighbors[current.id]
+            val nextId = if (onward != null && onward.size == 2) onward.firstOrNull { it != previous.id } else null
+            val next = if (nextId != null && nextId != origin.id) network.nodes[nextId] else null
+            if (next == null) break
+            walked += edge
+            edge = RouteGeometry.distanceMeters(current.coordinate, next.coordinate)
+            previous = current
+            current = next
+        }
+        val length = walked + edge
+        val isDeadEnd = network.neighbors[current.id].orEmpty().size <= 1
+        return if (length < TrailJunctionFinder.MINIMUM_ARM_METERS && isDeadEnd) {
+            null
+        } else {
+            val end = if (length > ARM && edge > 0.0) {
+                RouteGeometry.interpolate(previous.coordinate, current.coordinate, (ARM - walked) / edge)
+            } else {
+                current.coordinate
+            }
+            RouteGeometry.bearing(from = origin.coordinate, to = end)
         }
     }
 }
