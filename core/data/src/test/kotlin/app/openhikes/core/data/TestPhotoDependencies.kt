@@ -48,7 +48,8 @@ internal class TestPhotoFileIo : PhotoFileIo {
             deletedUris += uriString
         }
 
-    override suspend fun deleteUri(uriString: String) {
+    override suspend fun deleteUriIfEmpty(uriString: String) {
+        if (writtenArchiveByUri[uriString]?.isNotEmpty() == true) return
         writtenArchiveByUri.remove(uriString)
         deletedUris += uriString
     }

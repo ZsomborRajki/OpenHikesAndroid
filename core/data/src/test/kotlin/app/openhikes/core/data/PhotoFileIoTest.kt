@@ -51,4 +51,20 @@ class PhotoFileIoTest {
         assertThat(result.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
         assertThat(target.exists()).isFalse()
     }
+
+    @Test
+    fun deleteUriIfEmptyRemovesOnlyAnUnwrittenDestination() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val io = AndroidPhotoFileIo(context = context, ioDispatcher = dispatcher)
+        val folder = temporaryFolder.newFolder("destinations")
+        val created = File(folder, "created.zip").apply { createNewFile() }
+        val existing = File(folder, "existing.zip").apply { writeBytes(byteArrayOf(0x50, 0x4B, 0x03, 0x04)) }
+
+        io.deleteUriIfEmpty(Uri.fromFile(created).toString())
+        io.deleteUriIfEmpty(Uri.fromFile(existing).toString())
+
+        assertThat(created.exists()).isFalse()
+        assertThat(existing.readBytes()).isEqualTo(byteArrayOf(0x50, 0x4B, 0x03, 0x04))
+    }
 }

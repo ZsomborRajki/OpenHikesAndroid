@@ -212,17 +212,18 @@ internal class HikePhotoImportStore(
     }
 
     suspend fun exportHikeArchiveToUri(hike: Hike, uriString: String): Result<Unit> = withContext(ioDispatcher) {
-        var succeeded = false
+        // Once writing starts, writeStreamToUri deletes a partial file itself. Refused before that,
+        // only the picker's still-empty document goes; a file the hiker chose to replace is kept.
+        var writeStarted = false
         try {
-            val result = runPhotoCatching {
+            runPhotoCatching {
                 val bundle = prepareArchiveExport(hike)
+                writeStarted = true
                 photoFileIo.writeStreamToUri(uriString, bundle::writeTo)
             }
-            succeeded = result.isSuccess
-            result
         } finally {
-            if (!succeeded) {
-                withContext(NonCancellable) { photoFileIo.deleteUri(uriString) }
+            if (!writeStarted) {
+                withContext(NonCancellable) { photoFileIo.deleteUriIfEmpty(uriString) }
             }
         }
     }

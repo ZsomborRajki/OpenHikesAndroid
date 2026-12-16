@@ -515,6 +515,25 @@ class HikePhotoImportStoreTest {
     }
 
     @Test
+    fun refusedSaveKeepsAnExistingDestinationTheHikerChoseToReplace() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fileIo = TestPhotoFileIo()
+        val repo = createRepository(dispatcher, photoFileIo = fileIo).apply {
+            singleHikeArchiveLimits = HikeArchiveLimits(maxPointCount = 1)
+        }
+        val hikeId = importFixtureHike(repo)
+        val existingUri = "content://exports/earlier-hike.zip"
+        val existingBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x2A)
+        fileIo.writtenArchiveByUri[existingUri] = existingBytes
+
+        val result = repo.exportHikeArchiveToUri(hikeId, existingUri)
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(fileIo.writtenArchiveByUri[existingUri]).isEqualTo(existingBytes)
+        assertThat(fileIo.deletedUris).doesNotContain(existingUri)
+    }
+
+    @Test
     fun midStreamPhotoOverflowCleansUpPartialZipOnBothSaveAndShare() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()

@@ -43,9 +43,18 @@ interface PhotoFileIo {
 
     suspend fun writeBytesToUri(uriString: String, bytes: ByteArray): Result<Unit>
 
+    /**
+     * Streams [writer] into the document at [uriString]. Once the document has been opened, and so
+     * truncated, a failed write deletes it rather than leave a partial file behind.
+     */
     suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit>
 
-    suspend fun deleteUri(uriString: String) {}
+    /**
+     * Deletes the document at [uriString] only while it holds no bytes: the empty file a Save picker
+     * created for an export that was refused before writing began. A file the hiker chose to replace
+     * still has its old contents and is kept.
+     */
+    suspend fun deleteUriIfEmpty(uriString: String)
 }
 
 @Singleton
@@ -70,12 +79,14 @@ internal class AndroidPhotoFileIo @Inject constructor(
 
     override suspend fun writeStreamToUri(uriString: String, writer: (OutputStream) -> Unit): Result<Unit> =
         withContext(ioDispatcher) {
+            var opened = false
             var succeeded = false
             try {
                 val uri = uriString.toUri()
                 val stream = context.contentResolver.openOutputStream(uri, "w")
                     ?: context.contentResolver.openOutputStream(uri)
                     ?: throw IOException("Unable to open output stream for $uriString")
+                opened = true
                 stream.use { output ->
                     writer(output)
                     output.flush()
@@ -92,15 +103,25 @@ internal class AndroidPhotoFileIo @Inject constructor(
                 Result.failure(error)
             } finally {
                 if (!succeeded) {
-                    withContext(NonCancellable) { deleteUriInternal(uriString) }
+                    withContext(NonCancellable) {
+                        if (opened) deleteUriInternal(uriString) else deleteIfEmptyInternal(uriString)
+                    }
                 }
             }
         }
 
-    override suspend fun deleteUri(uriString: String) {
-        withContext(ioDispatcher) {
-            deleteUriInternal(uriString)
+    override suspend fun deleteUriIfEmpty(uriString: String) {
+        withContext(ioDispatcher) { deleteIfEmptyInternal(uriString) }
+    }
+
+    private fun deleteIfEmptyInternal(uriString: String) {
+        val uri = runCatching { uriString.toUri() }.getOrNull() ?: return
+        val isEmpty = if (uri.scheme == "file") {
+            uri.path?.let { File(it) }?.let { it.isFile && it.length() == 0L } == true
+        } else {
+            runCatching { context.contentResolver.openInputStream(uri)?.use { it.read() < 0 } }.getOrNull() == true
         }
+        if (isEmpty) deleteUriInternal(uriString)
     }
 
     private fun deleteUriInternal(uriString: String) {
