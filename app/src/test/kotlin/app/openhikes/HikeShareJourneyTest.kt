@@ -196,7 +196,7 @@ class HikeShareJourneyTest {
     }
 
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 10_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
         const val GPX_MIME = "application/gpx+xml"
         const val ZIP_MIME = "application/zip"
         const val AUSTRIAN_FLAG = "\uD83C\uDDE6\uD83C\uDDF9"

@@ -158,7 +158,7 @@ class BareMapTapJourneyTest {
         }
 
     private companion object {
-        const val WAIT_MILLIS = 5_000L
+        const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         val BARE_MAP = GeoCoordinate(latitude = 47.80, longitude = 12.70)
         val CHROME_TAGS = listOf(
             OpenHikesTestTags.MAP_SEARCH,
