@@ -58,7 +58,7 @@ class RecordingPauseTrailMatchTest {
     fun twoLegPausedWalkConsultsOnlyWalkedSquaresMatchesBothLegsAndPreservesPauseBreak() = runTest {
         val westSquare = TrailGraphSquareGrid.regionContaining(WEST_COORDS.first())
         val eastSquare = TrailGraphSquareGrid.regionContaining(EAST_COORDS.first())
-        assertThat(eastSquare.x - westSquare.x).isGreaterThan(MAX_CORRIDOR_REGIONS)
+        assertThat(eastSquare.x - westSquare.x).isGreaterThan(TrailGraphProvider.MAX_NETWORK_REGIONS)
         val provider = twoLegCachedProvider(westSquare, eastSquare)
         val harness = createHarness(UnconfinedTestDispatcher(testScheduler), provider)
         try {
@@ -74,13 +74,17 @@ class RecordingPauseTrailMatchTest {
 
             harness.locationFeed.emitFix(fixAt(EAST_COORDS[0], harness.clock))
             assertThat(harness.controller.stats.value.currentTrail).isNull()
-            assertThat(provider.cachedRegionsConsulted.toSet()).containsExactly(westSquare)
+            // The lone first fix after the resume still reads its own square, never the transfer.
+            assertThat(provider.cachedRegionsConsulted.toSet()).containsExactly(westSquare, eastSquare)
             provider.cachedRegionsConsulted.clear()
 
             harness.clock.advanceBy(Duration.ofSeconds(10))
             emitWalk(harness, EAST_COORDS.drop(1))
             assertThat(harness.controller.stats.value.currentTrail?.name).isEqualTo("East Path")
-            assertThat(provider.cachedRegionsConsulted.toSet()).containsExactly(eastSquare)
+            // The live window's last fix before the pause stays a one-fix run in its own square.
+            assertThat(provider.cachedRegionsConsulted.toSet()).containsExactly(westSquare, eastSquare)
+            assertThat(provider.cachedRegionsConsulted.none { it.x in (westSquare.x + 1) until eastSquare.x })
+                .isTrue()
 
             provider.cachedRegionsConsulted.clear()
             val stopPrefetchBefore = provider.prefetchRegionsAsked.count { !it.second }
@@ -565,7 +569,6 @@ class RecordingPauseTrailMatchTest {
     )
 
     private companion object {
-        const val MAX_CORRIDOR_REGIONS = 24
         val WEST_COORDS = listOf(
             GeoCoordinate(47.0000, 12.0100),
             GeoCoordinate(47.0005, 12.0100),
@@ -605,7 +608,7 @@ private class SquareFakeTrailGraphProvider(
         val regions = TrailGraphCorridor.regionsCoveringRuns(
             runs = runs,
             marginMeters = marginMeters,
-            maxRegions = MAX_REGIONS
+            maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS
         )
         var combined = TrailGraph.Empty
         for (region in regions) {
@@ -627,9 +630,5 @@ private class SquareFakeTrailGraphProvider(
             remoteByRegion[region]?.let { cachedByRegion[region] = it }
         }
         return cached || allowed
-    }
-
-    private companion object {
-        const val MAX_REGIONS = 24
     }
 }

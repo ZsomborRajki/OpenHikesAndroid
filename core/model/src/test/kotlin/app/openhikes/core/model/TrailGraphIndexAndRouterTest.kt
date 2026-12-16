@@ -179,10 +179,20 @@ class TrailGraphIndexAndRouterTest {
             .inOrder()
         assertThat(TrailGraphCorridor.gapBridgingRuns(twoLegPoints)).isEmpty()
 
-        // Lone fix before pause cannot match a leg and is omitted from walked runs.
-        assertThat(TrailGraphCorridor.walkedRuns(listOf(westA, eastA))).isEmpty()
+        // A run of one fix, before or after a pause, is kept: the matcher still snaps it.
+        assertThat(TrailGraphCorridor.walkedRuns(listOf(westA, eastA)))
+            .containsExactly(listOf(westA.coordinate), listOf(eastA.coordinate))
+            .inOrder()
+        assertThat(TrailGraphCorridor.walkedRuns(listOf(westA, westB, eastA)))
+            .containsExactly(listOf(westA.coordinate, westB.coordinate), listOf(eastA.coordinate))
+            .inOrder()
         assertThat(TrailGraphCorridor.walkedRuns(listOf(westA, eastA, eastB)))
+            .containsExactly(listOf(westA.coordinate), listOf(eastA.coordinate, eastB.coordinate))
+            .inOrder()
+        // A resume flag on the very first fix opens no pause.
+        assertThat(TrailGraphCorridor.walkedRuns(listOf(eastA, eastB)))
             .containsExactly(listOf(eastA.coordinate, eastB.coordinate))
+        assertThat(TrailGraphCorridor.walkedRuns(emptyList())).isEmpty()
 
         // Two sparse gaps separated by a pause stay separate so no transfer squares are swept.
         val westGapEnd = RecordingPoint(47.045, 12.01, t0 + 1_800_000L, 5.0)
@@ -214,6 +224,40 @@ class TrailGraphIndexAndRouterTest {
                 listOf(denseMidNext.coordinate, secondGapEnd.coordinate)
             )
             .inOrder()
+    }
+
+    @Test
+    fun mergeMatchesSequentialMergingAndDeduplicatesSharedNodesAndEdges() {
+        val shared = TrailGraphNode(2L, 47.7185, 12.8318)
+        val n1 = TrailGraphNode(1L, 47.7180, 12.8318)
+        val n3 = TrailGraphNode(3L, 47.7190, 12.8318)
+        val n4 = TrailGraphNode(4L, 47.7195, 12.8318)
+        val graphs = listOf(
+            TrailGraph(
+                nodes = listOf(shared, n1),
+                edges = listOf(edge(20L, 0, n1, shared).copy(name = "First"))
+            ),
+            TrailGraph.Empty,
+            TrailGraph(
+                nodes = listOf(n3, shared.copy(latitude = 47.7186)),
+                edges = listOf(
+                    edge(20L, 0, n1, shared).copy(name = "Second"),
+                    edge(10L, 0, shared, n3)
+                )
+            ),
+            TrailGraph(
+                nodes = listOf(n4, n3),
+                edges = listOf(edge(10L, 1, n3, n4))
+            )
+        )
+
+        val merged = TrailGraph.merge(graphs)
+        val folded = graphs.fold(TrailGraph.Empty) { acc, next -> acc.merging(next) }
+
+        assertThat(merged).isEqualTo(folded)
+        assertThat(merged.nodes.map { it.id }).containsExactly(1L, 2L, 3L, 4L).inOrder()
+        assertThat(merged.edges.first { it.id.wayId == 20L }.name).isEqualTo("Second")
+        assertThat(TrailGraph.merge(listOf(TrailGraph.Empty))).isEqualTo(TrailGraph.Empty)
     }
 
     private fun linearTrailGraph(): TrailGraph {

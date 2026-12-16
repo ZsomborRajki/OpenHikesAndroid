@@ -6,7 +6,6 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -65,15 +64,28 @@ data class TrailGraph(val nodes: List<TrailGraphNode> = emptyList(), val edges: 
     fun merging(other: TrailGraph): TrailGraph = when {
         other.isEmpty -> this
         isEmpty -> other
-        else -> {
-            val nodesById = HashMap<Long, TrailGraphNode>(nodes.size + other.nodes.size)
-            for (node in nodes) nodesById[node.id] = node
-            for (node in other.nodes) nodesById[node.id] = node
+        else -> Builder().apply {
+            add(this@TrailGraph)
+            add(other)
+        }.build()
+    }
 
-            val edgesById = HashMap<TrailGraphEdgeId, TrailGraphEdge>(edges.size + other.edges.size)
-            for (edge in edges) edgesById[edge.id] = edge
-            for (edge in other.edges) edgesById[edge.id] = edge
+    /**
+     * Single-pass accumulator merging multiple [TrailGraph]s with one deduplication pass and sort.
+     */
+    class Builder {
+        private val nodesById = HashMap<Long, TrailGraphNode>()
+        private val edgesById = HashMap<TrailGraphEdgeId, TrailGraphEdge>()
 
+        fun add(graph: TrailGraph) {
+            if (graph.isEmpty) return
+            for (node in graph.nodes) nodesById[node.id] = node
+            for (edge in graph.edges) edgesById[edge.id] = edge
+        }
+
+        fun build(): TrailGraph = if (nodesById.isEmpty() || edgesById.isEmpty()) {
+            Empty
+        } else {
             TrailGraph(
                 nodes = nodesById.values.sortedBy { it.id },
                 edges = edgesById.values.sortedWith(
@@ -85,6 +97,10 @@ data class TrailGraph(val nodes: List<TrailGraphNode> = emptyList(), val edges: 
 
     companion object {
         val Empty = TrailGraph()
+
+        fun merge(graphs: Iterable<TrailGraph>): TrailGraph = Builder().apply {
+            for (graph in graphs) add(graph)
+        }.build()
     }
 }
 
@@ -230,18 +246,17 @@ object TrailGraphSquareGrid {
  * space so short diagonal legs never skip over an intermediate corner tile.
  */
 object TrailGraphCorridor {
-    const val SAMPLING_INTERVAL_METERS = 2_000.0
-    const val MAXIMUM_SAMPLES_PER_GAP = 32
     const val MAXIMUM_GAP_REGIONS = 8
     const val MAXIMUM_REGIONS = 12
 
     /**
-     * Splits [points] at [RecordingPointFlags.RESUMED] breaks into contiguous walked runs.
+     * Splits [points] at every [RecordingPointFlags.RESUMED] fix so graph lookups follow what was
+     * walked and never sweep a paused transfer. A run of a single fix, as right after a resume or
+     * between two pauses, is kept: the matcher still snaps that fix and needs its region's graph.
      */
     fun walkedRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
-        if (points.size <= 1) return emptyList()
         val pauseIndices = points.indices.filter { points[it].hasFlag(RecordingPointFlags.RESUMED) }
-        return TrailRuns(pointCount = points.size, pauseIndices = pauseIndices).walkedRuns.map { range ->
+        return TrailRuns(pointCount = points.size, pauseIndices = pauseIndices).pieces.map { range ->
             points.subList(range.first, range.last + 1).map { it.coordinate }
         }
     }
@@ -261,39 +276,6 @@ object TrailGraphCorridor {
             }
         }
         return runs
-    }
-
-    /**
-     * Interior sample coordinates along stretches where [points] lost GPS fixes ([TrailMatcher.isGap]),
-     * empty for continuous walks so normal Stops trigger zero extra graph downloads.
-     */
-    fun gapBridgingCoordinates(points: List<RecordingPoint>): List<GeoCoordinate> {
-        if (points.size < 2) return emptyList()
-        val result = ArrayList<GeoCoordinate>()
-        for (index in 1 until points.size) {
-            val previous = points[index - 1]
-            val current = points[index]
-            if (TrailMatcher.isGap(previous, current)) {
-                result.addAll(samples(previous.coordinate, current.coordinate))
-            }
-        }
-        return result
-    }
-
-    fun samples(from: GeoCoordinate, to: GeoCoordinate): List<GeoCoordinate> {
-        val distance = RouteGeometry.distanceMeters(from, to)
-        val steps = if (distance.isFinite() && distance > SAMPLING_INTERVAL_METERS) {
-            min(MAXIMUM_SAMPLES_PER_GAP, (distance / SAMPLING_INTERVAL_METERS).toInt())
-        } else {
-            0
-        }
-        return if (steps <= 0) {
-            emptyList()
-        } else {
-            List(steps) { idx ->
-                RouteGeometry.interpolate(from, to, (idx + 1).toDouble() / (steps + 1).toDouble())
-            }
-        }
     }
 
     /**
@@ -590,4 +572,9 @@ interface TrailGraphProvider {
      * or `false` if fetching was skipped, blocked by network policy, or failed.
      */
     suspend fun prefetchAround(coordinate: GeoCoordinate, speculative: Boolean = true): Boolean = false
+
+    companion object {
+        const val MAX_NETWORK_REGIONS = 24
+        const val MAX_ASSEMBLED_REGIONS = MAX_NETWORK_REGIONS * 10
+    }
 }
