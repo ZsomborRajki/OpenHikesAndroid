@@ -248,6 +248,7 @@ object OpenHikesTestTags {
     const val WALK_PERMISSION_DIALOG = "walk-permission-dialog"
     const val WALK_OFF_TRAIL_DIALOG = "walk-off-trail-dialog"
     const val WALK_RECORDING_CONFIRM_DIALOG = "walk-recording-confirm-dialog"
+    const val WALK_RECORDING_REFUSED_DIALOG = "walk-recording-refused-dialog"
     const val MAP_TRAIL_MAKER_BUTTON = "map-trail-maker-button"
     const val TRAIL_MAKER_SCREEN = "trail-maker-screen"
     const val TRAIL_MAKER_BACK = "trail-maker-back"

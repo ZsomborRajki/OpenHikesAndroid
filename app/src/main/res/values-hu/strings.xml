@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Jelenleg ezen túrázik: %1$s. A befejezés menti a haladását, mielőtt a rögzítés elindul.</string>
     <string name="walk_recording_confirm_action">Túra befejezése és rögzítés</string>
     <string name="walk_recording_confirm_cancel">Mégsem</string>
+    <string name="walk_recording_refused_title">Nem sikerült befejezni a túrát</string>
+    <string name="walk_recording_refused_body">Az adatait nem sikerült menteni, így a túra még folyamatban van. Próbálja újra befejezni.</string>
+    <string name="walk_recording_retry">Újrapróbálkozás</string>
     <string name="walk_off_trail_title">Letért az útvonalról?</string>
     <string name="walk_off_trail_body">Eltávolodott ettől: %1$s. Továbbra is ezt az útvonalat követi, vagy inkább a saját nyomvonalát rögzíti?</string>
+    <string name="walk_off_trail_failed_body">Az OpenHikes nem tudta befejezni a következőt a rögzítés indításához: %1$s, így továbbra is követi. Próbálja újra, vagy kövesse tovább.</string>
     <string name="walk_off_trail_keep">Követés folytatása</string>
     <string name="walk_off_trail_record">Inkább rögzítés</string>
     <string name="home_search_placeholder">Keresés a térképen</string>

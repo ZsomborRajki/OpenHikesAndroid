@@ -103,7 +103,8 @@ internal class DefaultTrailWalkController @Inject constructor(
                         runtime.offTrailQuestion = if (isAsked && record?.phase == TrailWalkPhase.FOLLOWING) {
                             OffTrailQuestion(
                                 hikeId = HikeId(record.hikeId),
-                                trailTitle = runtime.walkedHike?.displayTitle.orEmpty()
+                                trailTitle = runtime.walkedHike?.displayTitle.orEmpty(),
+                                walkStartedAtEpochMillis = record.startedAtEpochMillis
                             )
                         } else {
                             null
@@ -411,46 +412,38 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
-    override fun dismissStartNotice() {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.startNotice = null
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
+    override fun dismissStartNotice() = launchLocked {
+        runtime.startNotice = null
+    }
+
+    override fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey?) = launchLocked {
+        if (expectedWalk == null || runtime.offTrailQuestion?.walkKey == expectedWalk) {
+            runtime.offTrailQuestion = null
         }
     }
 
-    override fun keepFollowingAfterOffTrail() {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.offTrailQuestion = null
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
+    override fun consumeLastEndedWalk() = clearLastEndedWalk(walkId = null)
+
+    override fun consumeLastEndedWalk(walkId: String) = clearLastEndedWalk(walkId = walkId)
+
+    private fun clearLastEndedWalk(walkId: String?) = launchLocked {
+        if (walkId == null || runtime.lastEndedWalk?.id == walkId) {
+            runtime.lastEndedWalk = null
         }
     }
 
-    override fun consumeLastEndedWalk() {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.lastEndedWalk = null
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
-        }
+    override fun onLocationPermissionDenied(hasCoarse: Boolean) = launchLocked {
+        runtime.recordLocationPermissionDenied(hasCoarse)
     }
 
-    override fun onLocationPermissionDenied(hasCoarse: Boolean) {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.recordLocationPermissionDenied(hasCoarse)
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
-        }
+    override fun dismissPermissionIssue() = launchLocked {
+        runtime.permissionIssue = null
     }
 
-    override fun dismissPermissionIssue() {
+    private fun launchLocked(block: suspend () -> Unit) {
         applicationScope.launch {
             mutex.withLock {
-                runtime.permissionIssue = null
+                block()
                 publishFlowsLocked(clock.now().toEpochMilli())
             }
         }
