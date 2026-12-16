@@ -91,6 +91,21 @@ class TrailDraftAndRoutingRepositoryTest {
     }
 
     @Test
+    fun aDraftSavedWithoutATravelModeOpensAsAHike() = runTest {
+        localDb.trailDraftDao().upsert(
+            TrailDraftEntity(
+                id = TrailDraftEntity.SINGLETON_ID,
+                draftJson = """{"waypoints":[{"id":"a","latitude":47.718,"longitude":12.831}]}""",
+                updatedAtEpochMillis = 0L
+            )
+        )
+
+        val restored = repository.loadDraft()
+        assertThat(restored.waypoints.map { it.id }).containsExactly("a")
+        assertThat(restored.travelMode).isEqualTo(TrailTravelMode.HIKING)
+    }
+
+    @Test
     fun draftWritesAndClearsReportStorageFailures() = runTest {
         val stored = TrailDraftEntity(
             id = TrailDraftEntity.SINGLETON_ID,
@@ -186,9 +201,9 @@ class TrailDraftAndRoutingRepositoryTest {
         assertThat(cached).isEqualTo(snapped)
         assertThat(calls).isEqualTo(2)
 
-        // Non-hiking travel mode returns NO_DIRECTIONS cleanly
+        // A mode the trail graph cannot carry says so rather than drawing a route.
         val driving = router.route(ends, TrailTravelMode.DRIVING)
-        assertThat(driving?.snap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_DIRECTIONS))
+        assertThat(driving?.snap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
     }
 
     @Test

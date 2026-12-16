@@ -605,7 +605,7 @@ internal fun FollowPathsCard(
             }
             Text(
                 text = stringResource(
-                    if (travelMode == TrailTravelMode.HIKING) {
+                    if (travelMode.trailGraphNetwork != null) {
                         R.string.trail_snap_footer_hiking
                     } else {
                         R.string.trail_snap_footer_other

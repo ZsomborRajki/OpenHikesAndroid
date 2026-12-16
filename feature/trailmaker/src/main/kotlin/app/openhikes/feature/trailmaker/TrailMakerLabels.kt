@@ -39,7 +39,7 @@ internal fun legNoticeText(snap: TrailLegSnap): String? = when (snap) {
     is TrailLegSnap.Unmapped -> when (snap.gap) {
         TrailLegGap.NO_PATH_BETWEEN -> stringResource(R.string.trail_notice_no_path)
         TrailLegGap.TOO_FAR_APART -> stringResource(R.string.trail_notice_too_far)
-        TrailLegGap.NO_DIRECTIONS -> stringResource(R.string.trail_notice_no_directions)
+        TrailLegGap.UNSUPPORTED_MODE -> stringResource(R.string.trail_notice_mode_unsupported)
         TrailLegGap.ENDPOINT_OFF_NETWORK -> stringResource(R.string.trail_notice_off_network)
     }
     is TrailLegSnap.Refused -> when (snap.outage) {

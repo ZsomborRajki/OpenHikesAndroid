@@ -141,9 +141,47 @@ object TrailGraphHighway {
         "primary_link" to COST_MAJOR_ROAD
     )
 
+    /**
+     * Ways Trail Maker's *Walking* mode leaves out: a via ferrata, a path rated beyond
+     * `mountain_hiking` on the SAC scale, and a path whose trace is mapped as hard to find. Apple's
+     * walking directions, which the iOS app asks for this mode, do not send a walker up those either.
+     */
+    private val scrambles: Set<String> = setOf("via_ferrata")
+    private val demandingSacScales: Set<String> = setOf(
+        "demanding_mountain_hiking",
+        "alpine_hiking",
+        "demanding_alpine_hiking",
+        "difficult_alpine_hiking"
+    )
+    private val faintVisibilities: Set<String> = setOf("bad", "horrible", "no")
+
+    /** Busier roads cost a walker a little more than their length; everything else costs its length. */
+    private const val EASY_COST_THROUGH_ROAD = 1.2
+    private const val EASY_COST_MAIN_ROAD = 1.4
+    private const val EASY_COST_MAJOR_ROAD = 1.6
+    private val easyWalkingCosts: Map<String, Double> = mapOf(
+        "tertiary" to EASY_COST_THROUGH_ROAD,
+        "tertiary_link" to EASY_COST_THROUGH_ROAD,
+        "secondary" to EASY_COST_MAIN_ROAD,
+        "secondary_link" to EASY_COST_MAIN_ROAD,
+        "primary" to EASY_COST_MAJOR_ROAD,
+        "primary_link" to EASY_COST_MAJOR_ROAD
+    )
+
     fun isTrail(highway: String?): Boolean = highway == null || trails.contains(highway)
 
     fun walkingCost(highway: String?): Double = highway?.let { connectorCosts[it] } ?: COST_AS_TRAIL
+
+    /** Whether Trail Maker's *Walking* mode may route along [edge]. */
+    fun isEasyWalking(edge: TrailGraphEdge): Boolean {
+        val sacScale = edge.sacScale?.trim()?.lowercase()
+        val visibility = edge.trailVisibility?.trim()?.lowercase()
+        return edge.highway !in scrambles &&
+            sacScale !in demandingSacScales &&
+            visibility !in faintVisibilities
+    }
+
+    fun easyWalkingCost(highway: String?): Double = highway?.let { easyWalkingCosts[it] } ?: COST_AS_TRAIL
 }
 
 /**

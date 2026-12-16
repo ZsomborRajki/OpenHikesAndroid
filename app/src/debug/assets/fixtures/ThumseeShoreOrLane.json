@@ -1,0 +1,7 @@
+{"nodes":[{"id": 101, "latitude": 47.7184, "longitude": 12.83},
+{"id": 102, "latitude": 47.7202, "longitude": 12.83},
+{"id": 103, "latitude": 47.722, "longitude": 12.83},
+{"id": 104, "latitude": 47.7202, "longitude": 12.8322}],"edges":[{"id": {"wayID": 501, "segmentIndex": 0}, "fromNodeID": 101, "toNodeID": 102, "lengthMeters": 200.151, "name": "Seestraße", "highway": "residential"},
+{"id": {"wayID": 501, "segmentIndex": 1}, "fromNodeID": 102, "toNodeID": 103, "lengthMeters": 200.151, "name": "Seestraße", "highway": "residential"},
+{"id": {"wayID": 502, "segmentIndex": 0}, "fromNodeID": 101, "toNodeID": 104, "lengthMeters": 259.126, "name": "Thumsee Shore Path", "highway": "path", "sacScale": "hiking"},
+{"id": {"wayID": 502, "segmentIndex": 1}, "fromNodeID": 104, "toNodeID": 103, "lengthMeters": 259.122, "name": "Thumsee Shore Path", "highway": "path", "sacScale": "hiking"}]}

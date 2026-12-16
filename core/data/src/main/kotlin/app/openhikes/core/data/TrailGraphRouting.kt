@@ -220,8 +220,15 @@ internal class ArchiveTrailGraphProvider @Inject constructor(
 }
 
 /**
- * Production [TrailLegRouter] routing hiking legs over [TrailGraphProvider] with cached spatial index
- * and bounded oldest-first answer cache.
+ * Production [TrailLegRouter] routing Hiking and Walking legs over [TrailGraphProvider], each mode
+ * over its own [TrailTravelMode.trailGraphNetwork], with a cached spatial index per network and a
+ * bounded oldest-first answer cache per mode.
+ *
+ * Cycling and Driving have no network in the graph (see [TrailTravelMode.trailGraphNetwork]), and
+ * the app has no directions service that fits its no-account, no-key rule, so their legs come back
+ * as straight lines marked [TrailLegGap.UNSUPPORTED_MODE] rather than as a route the data cannot
+ * vouch for. No coordinate leaves the device for any mode beyond the routing squares Hiking
+ * already reads.
  */
 @Singleton
 internal class OsmTrailLegRouter @Inject constructor(
@@ -229,30 +236,37 @@ internal class OsmTrailLegRouter @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : TrailLegRouter {
     private val stateMutex = Mutex()
-    private val cache = TrailLegAnswerCache()
+    private val caches = HashMap<TrailTravelMode, TrailLegAnswerCache>()
     private var cacheRevision = 0L
     private var builtGraph: TrailGraph? = null
-    private var builtIndex: TrailGraphIndex? = null
+    private val builtIndexes = HashMap<TrailGraphIndex.Network, TrailGraphIndex>()
 
     override fun supportsMode(mode: TrailTravelMode): Boolean =
-        mode == TrailTravelMode.HIKING && graphProvider.isAvailable
+        mode.trailGraphNetwork != null && graphProvider.isAvailable
 
-    override suspend fun route(ends: TrailLegEnds, mode: TrailTravelMode): TrailLegRoute? = when {
-        mode != TrailTravelMode.HIKING -> TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.NO_DIRECTIONS))
-        !graphProvider.isAvailable -> null
-        else -> routeHikingLeg(ends)
+    override suspend fun route(ends: TrailLegEnds, mode: TrailTravelMode): TrailLegRoute? {
+        val network = mode.trailGraphNetwork
+        return when {
+            network == null -> TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
+            !graphProvider.isAvailable -> null
+            else -> routeOverGraph(ends, mode, network)
+        }
     }
 
-    private suspend fun routeHikingLeg(ends: TrailLegEnds): TrailLegRoute {
+    private suspend fun routeOverGraph(
+        ends: TrailLegEnds,
+        mode: TrailTravelMode,
+        network: TrailGraphIndex.Network
+    ): TrailLegRoute {
         val revision = graphProvider.coverageRevision
         val cached = stateMutex.withLock {
             // An area installed, updated, or removed since these answers can route the same stops
             // differently, or at all, so answers from an older graph are not reused.
             if (revision != cacheRevision) {
-                cache.clear()
+                caches.clear()
                 cacheRevision = revision
             }
-            cache[ends]
+            caches[mode]?.get(ends)
         }
         if (cached != null) return cached
 
@@ -262,7 +276,7 @@ internal class OsmTrailLegRouter @Inject constructor(
             val assembled = graphProvider.assembledGraph(TrailGraphCorridor.corridorAlong(ends))
             val graph = assembled.graph
             val routed = if (graph != null && !graph.isEmpty) {
-                resolveOverGraph(ends, graph)
+                resolveOverGraph(ends, graph, network)
             } else {
                 TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
             }
@@ -280,27 +294,27 @@ internal class OsmTrailLegRouter @Inject constructor(
                 if (cacheRevision == revision &&
                     graphProvider.coverageRevision == revision
                 ) {
-                    cache.store(ends, finalRoute)
+                    caches.getOrPut(mode) { TrailLegAnswerCache() }.store(ends, finalRoute)
                 }
             }
         }
         return finalRoute
     }
 
-    private suspend fun resolveOverGraph(ends: TrailLegEnds, graph: TrailGraph): TrailLegRoute =
-        withContext(defaultDispatcher) {
-            stateMutex.withLock {
-                val index = if (builtGraph == graph && builtIndex != null) {
-                    requireNotNull(builtIndex)
-                } else {
-                    TrailGraphIndex(graph, TrailGraphIndex.Network.WALKING).also { fresh ->
-                        builtGraph = graph
-                        builtIndex = fresh
-                    }
-                }
-                TrailGraphLegRouter.route(ends, index)
+    private suspend fun resolveOverGraph(
+        ends: TrailLegEnds,
+        graph: TrailGraph,
+        network: TrailGraphIndex.Network
+    ): TrailLegRoute = withContext(defaultDispatcher) {
+        stateMutex.withLock {
+            if (builtGraph != graph) {
+                builtGraph = graph
+                builtIndexes.clear()
             }
+            val index = builtIndexes.getOrPut(network) { TrailGraphIndex(graph, network) }
+            TrailGraphLegRouter.route(ends, index)
         }
+    }
 }
 
 /**
