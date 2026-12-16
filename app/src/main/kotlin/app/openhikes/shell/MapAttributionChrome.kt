@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -30,11 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -117,16 +115,18 @@ internal fun AttributionPill(compactText: String, onClick: () -> Unit, modifier:
  */
 @Composable
 internal fun MapAttributionDialog(attribution: MapAttribution, onDismiss: () -> Unit, onOpenUrl: (String) -> Unit) {
+    val containerColor = AlertDialogDefaults.containerColor
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = Modifier.testTag(OpenHikesTestTags.MAP_ATTRIBUTION_DIALOG),
+        containerColor = containerColor,
         title = { Text(text = stringResource(R.string.map_attribution_dialog_title)) },
         text = {
             val scrollState = rememberScrollState()
             Column(
                 verticalArrangement = Arrangement.spacedBy(AttributionDialogSpacing),
                 modifier = Modifier
-                    .fadeScrolledEdges(scrollState)
+                    .fadeScrolledEdges(scrollState, surfaceColor = containerColor)
                     .verticalScroll(scrollState)
             ) {
                 attribution.credits.forEachIndexed { index, credit ->
@@ -153,30 +153,34 @@ internal fun MapAttributionDialog(attribution: MapAttribution, onDismiss: () -> 
 /**
  * Fades out the top or bottom edge of a scrolling list while there is more to scroll to that way.
  * Read in the draw phase, so scrolling redraws the fade without recomposing the credits.
+ *
+ * The fade is a gradient into [surfaceColor] (the dialog's own container) painted over the
+ * credits, not a mask on an off-screen layer: text drawn into a transparent layer is
+ * anti-aliased differently from text drawn straight onto the dialog, and that rounding differs
+ * between rendering hosts, so the list would no longer match the title and Close beside it. The
+ * fade only draws, so touches still reach the credits beneath it.
  */
-private fun Modifier.fadeScrolledEdges(scrollState: ScrollState): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-    .drawWithContent {
+private fun Modifier.fadeScrolledEdges(scrollState: ScrollState, surfaceColor: Color): Modifier =
+    drawWithContent {
         drawContent()
         val fade = AttributionDialogEdgeFade.toPx().coerceAtMost(size.height / 2f)
+        val clear = surfaceColor.copy(alpha = 0f)
         if (scrollState.canScrollBackward) {
             drawRect(
-                brush = Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, endY = fade),
-                size = Size(size.width, fade),
-                blendMode = BlendMode.DstIn
+                brush = Brush.verticalGradient(0f to surfaceColor, 1f to clear, endY = fade),
+                size = Size(size.width, fade)
             )
         }
         if (scrollState.canScrollForward) {
             drawRect(
                 brush = Brush.verticalGradient(
-                    0f to Color.Black,
-                    1f to Color.Transparent,
+                    0f to clear,
+                    1f to surfaceColor,
                     startY = size.height - fade,
                     endY = size.height
                 ),
                 topLeft = Offset(0f, size.height - fade),
-                size = Size(size.width, fade),
-                blendMode = BlendMode.DstIn
+                size = Size(size.width, fade)
             )
         }
     }
