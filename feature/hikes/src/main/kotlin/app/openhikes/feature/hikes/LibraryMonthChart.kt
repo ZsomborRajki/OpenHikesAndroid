@@ -180,7 +180,7 @@ internal fun LibraryMonthChart(
                 colors = colors
             )
             Text(
-                text = "${chartData.ceiling.roundToInt()} ${chartData.unitLabel}",
+                text = directionIsolated("${chartData.ceiling.roundToInt()} ${chartData.unitLabel}"),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.End,
@@ -282,11 +282,11 @@ private fun MonthChartReadout(
             modifier = Modifier
                 .weight(1f)
                 .padding(top = 4.dp)
+                .testTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_READOUT)
                 .clearAndSetSemantics {
                     contentDescription = spoken
                     liveRegion = LiveRegionMode.Polite
                 }
-                .testTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_READOUT)
         ) {
             Text(
                 text = entry?.fullName ?: stringResource(R.string.library_totals_stat_distance),
@@ -317,7 +317,9 @@ private fun MonthChartReadout(
         if (index != null) {
             IconButton(
                 onClick = selection::clear,
-                modifier = Modifier.testTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_SHOW_YEAR)
+                modifier = Modifier
+                    .size(ReadoutMinHeight)
+                    .testTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_SHOW_YEAR)
             ) {
                 Icon(
                     painter = painterResource(OpenHikesIcons.Close),
@@ -333,7 +335,7 @@ private fun MonthChartReadout(
 private fun YearFigure(figure: String, year: String, color: Color, isPrimary: Boolean) {
     Column {
         Text(
-            text = figure,
+            text = directionIsolated(figure),
             style = if (isPrimary) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
             color = if (isPrimary) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -492,6 +494,12 @@ private fun MonthBarsPlot(
         }
     }
 }
+
+/**
+ * Lets a figure such as "11.8 mi" take the direction of its own first letter in a right-to-left
+ * layout, where its leading digits would otherwise let the bidi algorithm put the unit first.
+ */
+private fun directionIsolated(text: String): String = "\u2068$text\u2069"
 
 /** The month under [x] in a plot [width] wide of [count] equal columns, mirrored right to left. */
 internal fun monthIndexAt(x: Float, width: Float, count: Int, isRtl: Boolean): Int? {
