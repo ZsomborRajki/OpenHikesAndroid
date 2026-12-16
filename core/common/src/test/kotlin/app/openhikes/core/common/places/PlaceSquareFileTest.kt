@@ -1,6 +1,8 @@
 package app.openhikes.core.common.places
 
 import app.openhikes.core.common.routing.PackedFileException
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.NearestTrailPoints
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -35,6 +37,63 @@ class PlaceSquareFileTest {
         assertThat(hut.symbolKind).isEqualTo(TrailPlaceSymbol.SHELTER)
         assertThat(hut.osm?.elementType).isEqualTo("way")
     }
+
+    @Test
+    fun offerNearestKeepsAnElementWhoseFirstCopyWasTooFarOrOfAHiddenKind() {
+        val center = GeoCoordinate(latitude = 47.0, longitude = 12.0)
+        val summits = setOf(TrailPlaceSymbol.SUMMIT)
+        // A square from one build: a summit 100 m out, and element 7 as a summit 500 m out.
+        val older = PlaceSquareFile(
+            places = listOf(
+                nodeNorthOf(center, id = 1L, meters = 100.0, tags = mapOf("natural" to "peak", "name" to "Near")),
+                nodeNorthOf(center, id = 7L, meters = 500.0, tags = mapOf("natural" to "peak", "name" to "Moved"))
+            )
+        )
+        // A square from another build holds element 7 nearer, 50 m out.
+        val newer = PlaceSquareFile(
+            places = listOf(
+                nodeNorthOf(center, id = 7L, meters = 50.0, tags = mapOf("natural" to "peak", "name" to "Moved"))
+            )
+        )
+        val nearest = NearestTrailPoints(center, limit = 1)
+        val seen = HashSet<String>()
+        listOf(older, newer, newer).forEach { square ->
+            PlaceSquareFile.offerNearest(square, summits, seen, nearest) { _, _ -> true }
+        }
+
+        assertThat(nearest.nearestFirst().map { it.id }).containsExactly("osm-node-7")
+
+        // A copy tagged as a kind not shown does not hide a copy of a shown kind.
+        val retagged = PlaceSquareFile(
+            places = listOf(nodeNorthOf(center, id = 9L, meters = 10.0, tags = mapOf("amenity" to "parking")))
+        )
+        val summit = PlaceSquareFile(
+            places = listOf(nodeNorthOf(center, id = 9L, meters = 10.0, tags = mapOf("natural" to "peak")))
+        )
+        val shown = NearestTrailPoints(center, limit = 5)
+        val shownSeen = HashSet<String>()
+        listOf(retagged, summit, summit).forEach { square ->
+            PlaceSquareFile.offerNearest(square, summits, shownSeen, shown) { _, _ -> true }
+        }
+
+        assertThat(shown.nearestFirst().map { it.id to it.symbolKind })
+            .containsExactly("osm-node-9" to TrailPlaceSymbol.SUMMIT)
+    }
+
+    private fun nodeNorthOf(
+        center: GeoCoordinate,
+        id: Long,
+        meters: Double,
+        tags: Map<String, String>
+    ): PlaceSquareFile.Place = PlaceSquareFile.Place(
+        element = PlaceSquareFile.Element.NODE,
+        id = id,
+        point = PlaceSquareFile.Point(
+            latitude = ((center.latitude + meters / METERS_PER_DEGREE_LATITUDE) * SCALE).toInt(),
+            longitude = (center.longitude * SCALE).toInt()
+        ),
+        tags = tags
+    )
 
     private fun sampleSquareFile(): PlaceSquareFile = PlaceSquareFile(
         places = listOf(
@@ -93,5 +152,10 @@ class PlaceSquareFileTest {
 
         val truncated = valid.copyOf(valid.size - 2)
         assertThrows(PackedFileException::class.java) { PlaceSquareFile.decode(truncated) }
+    }
+
+    private companion object {
+        const val METERS_PER_DEGREE_LATITUDE = 111_320.0
+        const val SCALE = PlaceSquareFile.STANDARD_COORDINATE_SCALE.toDouble()
     }
 }

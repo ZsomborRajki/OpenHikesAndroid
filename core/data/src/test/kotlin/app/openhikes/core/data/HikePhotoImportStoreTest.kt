@@ -364,6 +364,30 @@ class HikePhotoImportStoreTest {
     }
 
     @Test
+    fun storageUpkeepSweepsAbandonedCameraFilesWithoutTouchingActiveCapture() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clock = TestClock(1_780_000_000_000L)
+        val captureDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME).apply { deleteRecursively() }
+        val tempStore = CameraCaptureTempStore(rootDir = captureDir, clock = clock, ioDispatcher = dispatcher)
+        val repo = createRepository(dispatcher, clock = clock, cameraCaptureTempStore = tempStore)
+        val activeFile = tempStore.createCaptureFile("capture").apply {
+            writeBytes(SeededPhotoGenerator.generateJpeg(1))
+            setLastModified(clock.now().toEpochMilli())
+        }
+        val abandonedFile = File(captureDir, "abandoned-capture.jpg").apply {
+            writeBytes(SeededPhotoGenerator.generateJpeg(2))
+            setLastModified(clock.now().toEpochMilli())
+        }
+        clock.advanceBy(java.time.Duration.ofMillis(CameraCaptureTempStore.ABANDONED_GRACE_PERIOD_MILLIS))
+
+        repo.reclaimOrphanedPhotos().getOrThrow()
+
+        assertThat(activeFile.exists()).isTrue()
+        assertThat(abandonedFile.exists()).isFalse()
+    }
+
+    @Test
     fun uniqueAssetIndexAllowsMultipleNullCameraPhotosAndRejectsDuplicateAssetRows() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val repo = createRepository(dispatcher)
@@ -631,11 +655,17 @@ class HikePhotoImportStoreTest {
         mirror: TestPhotoLibraryMirror = TestPhotoLibraryMirror(),
         photoFileIo: PhotoFileIo = TestPhotoFileIo(),
         clock: TestClock = TestClock(1_780_000_000_000L),
-        photoStoreOverride: HikePhotoStore? = null
+        photoStoreOverride: HikePhotoStore? = null,
+        cameraCaptureTempStore: CameraCaptureTempStore? = null
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
         if (!::photosDir.isInitialized) photosDir = dir
+        val resolvedTempStore = cameraCaptureTempStore ?: CameraCaptureTempStore(
+            rootDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME),
+            clock = clock,
+            ioDispatcher = dispatcher
+        )
         return OfflineFirstHikeRepository(
             context = context,
             database = portableDb,
@@ -661,7 +691,8 @@ class HikePhotoImportStoreTest {
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             clock = clock,
             ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            cameraCaptureTempStore = resolvedTempStore
         )
     }
 }
