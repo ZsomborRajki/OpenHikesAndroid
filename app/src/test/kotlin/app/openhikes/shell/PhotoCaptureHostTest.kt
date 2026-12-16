@@ -15,6 +15,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.JOURNEY_WAIT_MILLIS
 import app.openhikes.core.map.PhotoCaptureRequest
 import app.openhikes.core.map.PhotoCaptureRequestKind
 import app.openhikes.core.map.PhotoCaptureSubject
@@ -95,7 +96,7 @@ class PhotoCaptureHostTest {
         composeRule.runOnUiThread {
             registry.dispatchDeferredResult(requestCode, true)
         }
-        composeRule.waitUntil(5_000L) {
+        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
             shadowOf(context.mainLooper).idle()
             capturedTarget != null
         }
