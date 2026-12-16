@@ -97,7 +97,12 @@ internal class OfflineFirstHikeRepository @Inject constructor(
     private val launchConfigHolder: LaunchConfigHolder,
     private val clock: OpenHikesClock,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    cameraCaptureTempStore: CameraCaptureTempStore = CameraCaptureTempStore(
+        rootDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME),
+        clock = clock,
+        ioDispatcher = ioDispatcher
+    )
 ) : HikeRepository {
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
@@ -197,6 +202,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         photoStore = photoStore,
         photoLibraryMirror = photoLibraryMirror,
         photoFileIo = photoFileIo,
+        cameraCaptureTempStore = cameraCaptureTempStore,
         clock = clock,
         shouldFailFirstSave = shouldFailFirstSave,
         ioDispatcher = ioDispatcher,

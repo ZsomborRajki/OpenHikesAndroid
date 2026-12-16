@@ -12,26 +12,23 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import app.openhikes.R
+import app.openhikes.core.data.CameraCaptureTempStore
+import app.openhikes.core.map.CameraCaptureTarget
 import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.map.PhotoCaptureRequest
 import app.openhikes.core.map.PhotoCaptureRequestKind
+import app.openhikes.core.map.rememberCameraCaptureLauncher
 import app.openhikes.core.model.HikeId
 import java.io.File
-import java.util.UUID
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val MAX_LIBRARY_PICK_ITEMS = 10
+private const val SHELL_CAMERA_OWNER_KEY = "shell-camera"
 private val PhotoAlertTouchTarget = 48.dp
 
 @Immutable
@@ -40,7 +37,10 @@ internal data class PhotoCaptureHostCallbacks(
     val onCameraPhotoCaptured: (HikeId, String?, ByteArray, Long) -> Unit,
     val onCameraCaptureFailed: (PhotoCaptureAlert) -> Unit,
     val onLibraryPhotosPicked: (HikeId, String?, List<String>) -> Unit,
-    val onDismissAlert: () -> Unit
+    val onDismissAlert: () -> Unit,
+    val onCameraCaptureBusyChanged: (Boolean) -> Unit = {},
+    val tempStore: CameraCaptureTempStore? = null,
+    val clockMillisProvider: () -> Long = { System.currentTimeMillis() }
 )
 
 /**
@@ -49,13 +49,22 @@ internal data class PhotoCaptureHostCallbacks(
  * enqueues a [PhotoCaptureRequest], persisting the pending target across configuration changes
  * and process recreation, and displaying Material 3 alerts on capture/import failure.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun PhotoCaptureHost(
     pendingRequest: PhotoCaptureRequest?,
     alert: PhotoCaptureAlert?,
-    callbacks: PhotoCaptureHostCallbacks
+    callbacks: PhotoCaptureHostCallbacks,
+    tempStore: CameraCaptureTempStore? = callbacks.tempStore,
+    fileReader: (suspend (File) -> ByteArray?)? = null,
+    clockMillisProvider: () -> Long = callbacks.clockMillisProvider
 ) {
-    val launchCamera = rememberShellCameraLauncher(callbacks.onCameraPhotoCaptured, callbacks.onCameraCaptureFailed)
+    val launchCamera = rememberShellCameraLauncher(
+        callbacks = callbacks,
+        tempStore = tempStore,
+        fileReader = fileReader,
+        clockMillisProvider = clockMillisProvider
+    )
     val launchLibrary = rememberShellLibraryLauncher(callbacks.onLibraryPhotosPicked, callbacks.onCameraCaptureFailed)
 
     LaunchedEffect(pendingRequest?.token) {
@@ -72,64 +81,38 @@ internal fun PhotoCaptureHost(
     }
 }
 
-@Suppress("InjectDispatcher")
 @Composable
 private fun rememberShellCameraLauncher(
-    onCameraPhotoCaptured: (HikeId, String?, ByteArray, Long) -> Unit,
-    onCameraCaptureFailed: (PhotoCaptureAlert) -> Unit
+    callbacks: PhotoCaptureHostCallbacks,
+    tempStore: CameraCaptureTempStore?,
+    fileReader: (suspend (File) -> ByteArray?)?,
+    clockMillisProvider: () -> Long
 ): (PhotoCaptureRequest) -> Unit {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pendingHikeId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingPlaceId by rememberSaveable { mutableStateOf<String?>(null) }
-    var pendingFilePath by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        val hikeId = pendingHikeId?.let(::HikeId)
-        val placeId = pendingPlaceId
-        val file = pendingFilePath?.let(::File)
-        pendingHikeId = null
-        pendingPlaceId = null
-        pendingFilePath = null
-        if (hikeId == null || file == null) {
-            file?.delete()
-            return@rememberLauncherForActivityResult
-        }
-        if (!success) {
-            file.delete()
-        } else {
-            val fallbackMillis = System.currentTimeMillis()
-            scope.launch {
-                val bytes = withContext(Dispatchers.IO) {
-                    runCatching { file.readBytes() }.getOrNull().also { file.delete() }
-                }
-                if (bytes != null && bytes.isNotEmpty()) {
-                    onCameraPhotoCaptured(hikeId, placeId, bytes, fallbackMillis)
-                } else {
-                    onCameraCaptureFailed(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
-                }
-            }
-        }
-    }
-
+    val launchCapture = rememberCameraCaptureLauncher(
+        ownerKey = SHELL_CAMERA_OWNER_KEY,
+        filePrefix = CameraCaptureTempStore.DEFAULT_FILE_PREFIX,
+        busyWhileCameraOpen = false,
+        onBusyChanged = callbacks.onCameraCaptureBusyChanged,
+        onCaptured = { accepted, bytes ->
+            callbacks.onCameraPhotoCaptured(
+                HikeId(accepted.hikeId),
+                accepted.placeId,
+                bytes,
+                accepted.capturedAtEpochMillis
+            )
+        },
+        onFailed = { callbacks.onCameraCaptureFailed(PhotoCaptureAlert.CAMERA_SAVE_FAILED) },
+        tempStore = tempStore,
+        fileReader = fileReader,
+        clockMillisProvider = clockMillisProvider
+    )
     return { request ->
-        runCatching {
-            val dir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
-            val file = File(dir, "capture-${UUID.randomUUID()}.jpg")
-            pendingHikeId = request.subject.hikeId.value
-            pendingPlaceId = request.subject.placeId
-            pendingFilePath = file.absolutePath
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            cameraLauncher.launch(uri)
-        }.onFailure {
-            pendingFilePath?.let { path -> File(path).delete() }
-            pendingHikeId = null
-            pendingPlaceId = null
-            pendingFilePath = null
-            onCameraCaptureFailed(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
-        }
+        launchCapture(
+            CameraCaptureTarget(
+                hikeId = request.subject.hikeId.value,
+                placeId = request.subject.placeId
+            )
+        )
     }
 }
 
