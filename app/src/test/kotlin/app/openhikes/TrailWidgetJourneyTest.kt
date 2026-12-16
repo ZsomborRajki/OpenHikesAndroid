@@ -404,6 +404,6 @@ class TrailWidgetJourneyTest {
     }
 
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }

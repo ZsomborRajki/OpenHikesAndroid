@@ -3,8 +3,10 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -115,12 +117,14 @@ class MapActivityCapsuleJourneyTest {
             composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
                 recordingController.state.value.phase == RecordingPhase.PAUSED
             }
+            composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Resume"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE)
                 .assertContentDescriptionEquals("Resume")
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE).performClick()
             composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
                 recordingController.state.value.phase == RecordingPhase.RECORDING
             }
+            composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Pause"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE)
                 .assertContentDescriptionEquals("Pause")
 
@@ -254,6 +258,7 @@ class MapActivityCapsuleJourneyTest {
             composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
                 trailWalkController.sessionState.value.phase == TrailWalkPhase.PAUSED
             }
+            composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Resume Hike"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE)
                 .assertContentDescriptionEquals("Resume Hike")
 
@@ -261,6 +266,7 @@ class MapActivityCapsuleJourneyTest {
             composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
                 trailWalkController.sessionState.value.phase == TrailWalkPhase.FOLLOWING
             }
+            composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Pause Hike"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE)
                 .assertContentDescriptionEquals("Pause Hike")
 
@@ -381,7 +387,11 @@ class MapActivityCapsuleJourneyTest {
         }
     }
 
+    // The capsule's label follows the controller's phase through the shell's state, a frame or more later.
+    private fun capsulePauseLabeled(label: String): SemanticsMatcher =
+        hasTestTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE) and hasContentDescription(label, substring = false)
+
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }
