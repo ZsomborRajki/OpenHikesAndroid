@@ -337,21 +337,27 @@ internal class TrailGraphRouteStretchRouter @Inject constructor(
      * Reads the graph over the walked runs alone, never across a pause, from downloaded areas and the
      * cache before the network. A line crossing more regions than one graph is assembled from gets
      * none: which of its ground went unread would be unknown.
+     *
+     * All of it runs on [defaultDispatcher], merging the regions into one graph included: a whole
+     * line's graph is far larger than a pulled leg's, and is never merged on the caller's thread.
      */
-    override suspend fun forksAlong(profile: RouteProfile): LineForks? {
+    override suspend fun forksAlong(profile: RouteProfile): LineForks? = withContext(defaultDispatcher) {
         val runs = profile.trailRuns.walkedRuns.map { run -> profile.coordinates.subList(run.first, run.last + 1) }
         val fits = graphProvider.isAvailable &&
             runs.isNotEmpty() &&
-            withContext(defaultDispatcher) {
-                TrailGraphCorridor.regionsCoveringRuns(
-                    runs = runs,
-                    marginMeters = TrailForks.NODE_REACH_METERS,
-                    maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS + 1
-                ).size <= TrailGraphProvider.MAX_ASSEMBLED_REGIONS
-            }
-        if (!fits) return null
-        val assembled = graphProvider.assembledGraphForRuns(runs, marginMeters = TrailForks.NODE_REACH_METERS)
-        return withContext(defaultDispatcher) { TrailForks.along(profile, assembled) }
+            TrailGraphCorridor.regionsCoveringRuns(
+                runs = runs,
+                marginMeters = TrailForks.NODE_REACH_METERS,
+                maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS + 1
+            ).size <= TrailGraphProvider.MAX_ASSEMBLED_REGIONS
+        if (fits) {
+            TrailForks.along(
+                profile,
+                graphProvider.assembledGraphForRuns(runs, marginMeters = TrailForks.NODE_REACH_METERS)
+            )
+        } else {
+            null
+        }
     }
 
     /**

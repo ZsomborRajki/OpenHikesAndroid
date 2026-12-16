@@ -159,6 +159,9 @@ object TrailForks {
     /**
      * The forks along [profile] read from [assembled], or `null` where nothing can be said: no graph
      * was read at all, or it is incomplete without naming the ground it lacks.
+     *
+     * A line given its whole [PASS_BUDGET] has the rest of it, past the last pass kept, marked
+     * uncovered: the forks dropped there are not read as no fork.
      */
     fun along(profile: RouteProfile, assembled: AssembledTrailGraph): LineForks? {
         val graph = assembled.graph
@@ -166,11 +169,28 @@ object TrailForks {
         return if (graph == null || !knowsMissingGround) {
             null
         } else {
+            val forkMeters = passDistances(profile, graph)
+            val unread = uncoveredStretches(profile, assembled.missingRegions)
             LineForks(
-                forkMeters = passDistances(profile, graph),
-                uncoveredMeters = uncoveredStretches(profile, assembled.missingRegions)
+                forkMeters = forkMeters,
+                uncoveredMeters = if (forkMeters.size < PASS_BUDGET) {
+                    unread
+                } else {
+                    unreadFrom(forkMeters.last(), profile.totalDistanceMeters, unread)
+                }
             )
         }
+    }
+
+    /** [unread] with everything from [from] to [end] added to it, still ordered and apart. */
+    private fun unreadFrom(
+        from: Double,
+        end: Double,
+        unread: List<ClosedFloatingPointRange<Double>>
+    ): List<ClosedFloatingPointRange<Double>> {
+        val before = unread.filter { it.endInclusive < from }
+        val start = unread.firstOrNull { it.endInclusive >= from }?.start?.let { min(it, from) } ?: from
+        return before + listOf(start..max(start, end))
     }
 
     fun passDistances(profile: RouteProfile, graph: TrailGraph): List<Double> =
