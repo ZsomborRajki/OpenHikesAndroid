@@ -1,0 +1,172 @@
+package app.openhikes.feature.photos
+
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.ui.testing.OpenHikesTestTags
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+class HikePhotoViewerScreenTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun repositoryUpdateDuringConfirmationDeletesConfirmedPhotoWithoutSwitchingToInsertedPage() {
+        val hikeId = HikeId("h1")
+        val p0 = HikePhoto(id = "p0", hikeId = hikeId, capturedAtEpochMillis = 500L)
+        val p1 = HikePhoto(id = "p1", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
+        val p2 = HikePhoto(id = "p2", hikeId = hikeId, capturedAtEpochMillis = 2_000L)
+        val repo = ScreenTestHikeRepository(sampleHike(hikeId, listOf(p1, p2)))
+        val viewModel = createViewModel(hikeId, "p1", repo)
+
+        setViewerContent(viewModel)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_VIEWER))
+        composeRule.onNodeWithText("1 of 2").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_DELETE_DIALOG))
+
+        // Insert p0 before p1 while dialog is open; pager scrolls to index 1 without switching away from p1.
+        repo.updateHike(sampleHike(hikeId, listOf(p0, p1, p2)))
+        composeRule.waitUntil { viewModel.uiState.value.photos.size == 3 }
+        composeRule.onNodeWithText("2 of 3").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM).performClick()
+        composeRule.waitUntil { repo.removedPhotoCalls.isNotEmpty() }
+
+        assertThat(repo.removedPhotoCalls).containsExactly(hikeId to "p1")
+        composeRule.waitUntil { viewModel.uiState.value.photos.map { it.id } == listOf("p0", "p2") }
+        assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p2")
+        composeRule.onNodeWithText("2 of 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun failedDeletePreservesSelectedImageInUiAndAllowsRetryFromUnavailablePage() {
+        val hikeId = HikeId("h1")
+        val p1 = HikePhoto(id = "p1", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
+        val p2 = HikePhoto(id = "p2", hikeId = hikeId, capturedAtEpochMillis = 2_000L)
+        val repo = ScreenTestHikeRepository(sampleHike(hikeId, listOf(p1, p2))).apply {
+            delegate.putPhotoBytesForTest("p1", ByteArray(0))
+            delegate.nextPhotoRemoveFailure = IOException("Storage busy")
+        }
+        val viewModel = createViewModel(hikeId, "p1", repo)
+
+        setViewerContent(viewModel)
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON))
+        composeRule.onNodeWithText("1 of 2").assertIsDisplayed()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_DELETE_DIALOG))
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM).performClick()
+
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_UNAVAILABLE))
+        composeRule.onNodeWithText("Couldn’t delete this photo right now.").assertIsDisplayed()
+        assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p1")
+        composeRule.onNodeWithText("1 of 2").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_REMOVE_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_DELETE_DIALOG))
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM).performClick()
+
+        composeRule.waitUntil { viewModel.uiState.value.photos.map { it.id } == listOf("p2") }
+        assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p2")
+        composeRule.onNodeWithText("1 of 1").assertIsDisplayed()
+    }
+
+    private fun setViewerContent(viewModel: HikePhotoViewerViewModel) {
+        composeRule.setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+                HikePhotoViewerScreen(
+                    uiState = uiState,
+                    loadPageContent = viewModel::loadPageContent,
+                    onAction = viewModel::onAction,
+                    onBack = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+    }
+
+    private fun createViewModel(hikeId: HikeId, startPhotoId: String, repo: HikeRepository): HikePhotoViewerViewModel =
+        HikePhotoViewerViewModel(
+            rawHikeId = hikeId.value,
+            startPhotoId = startPhotoId,
+            hikeRepository = repo,
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            defaultDispatcher = UnconfinedTestDispatcher()
+        )
+
+    private fun sampleHike(hikeId: HikeId, photos: List<HikePhoto>): Hike = Hike(
+        id = hikeId,
+        title = "Thumsee Loop",
+        distanceMeters = 1_200.0,
+        dateEpochMillis = 1_000L,
+        route = listOf(
+            RouteCoordinate(47.7184, 12.8317, timestampEpochMillis = 1_000L),
+            RouteCoordinate(47.7210, 12.8330, timestampEpochMillis = 5_000L)
+        ),
+        photos = photos
+    )
+
+    private class ScreenTestHikeRepository(
+        initialHike: Hike,
+        val delegate: FakeHikeRepository = FakeHikeRepository(listOf(initialHike))
+    ) : HikeRepository by delegate {
+        private val hikeStream = MutableStateFlow<Hike?>(initialHike)
+        val removedPhotoCalls = mutableListOf<Pair<HikeId, String>>()
+
+        override fun observeHike(hikeId: HikeId): Flow<Hike?> =
+            hikeStream.map { hike -> hike?.takeIf { it.id == hikeId } }
+
+        fun updateHike(hike: Hike?) {
+            hikeStream.value = hike
+        }
+
+        override suspend fun removePhoto(hikeId: HikeId, photoId: String): Result<Unit> {
+            removedPhotoCalls += hikeId to photoId
+            val result = delegate.removePhoto(hikeId, photoId)
+            if (result.isSuccess) {
+                hikeStream.value = hikeStream.value?.let { current ->
+                    if (current.id == hikeId) {
+                        current.copy(photos = current.photos.filterNot { it.id == photoId })
+                    } else {
+                        current
+                    }
+                }
+            }
+            return result
+        }
+    }
+}

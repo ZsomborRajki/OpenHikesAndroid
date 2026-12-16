@@ -151,7 +151,8 @@ class LibraryTotalsScreenTest {
             monthsLastYear = monthsLastYear,
             longest = LibraryRecordCandidate(longestId, "Alpine Traverse", 24_300.0, 24_300.0, 1_120.0, 2_150.0),
             highest = LibraryRecordCandidate(highestId, "Watzmann Ridge", 15_200.0, 15_200.0, 1_400.0, 2_713.0),
-            steepest = LibraryRecordCandidate(steepestId, "Rinnkendlsteig", 5_100.0, 5_100.0, 820.0, 1_400.0)
+            steepest = LibraryRecordCandidate(steepestId, "Rinnkendlsteig", 5_100.0, 5_100.0, 820.0, 1_400.0),
+            refreshAtEpochMillis = 12L
         )
     }
 }

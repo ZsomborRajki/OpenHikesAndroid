@@ -20,7 +20,11 @@ import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteTrimLine
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.model.TrailGraphEdge
+import app.openhikes.core.model.TrailGraphEdgeId
+import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailGraphRegion
+import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.network.RoutingGraphSquareDataSource
 import app.openhikes.core.network.RoutingSquareReadResult
@@ -226,6 +230,67 @@ class RecordingTrailMatchingPersistenceTest {
             TileNetworkPurpose.SPECULATIVE,
             TileNetworkPurpose.INTERACTIVE
         ).inOrder()
+    }
+
+    @Test
+    fun archiveTrailGraphProviderCachedGraphOnlyForRunsOmitsPauseTransferAndMatchesBothLegs() = runTest {
+        val westStart = GeoCoordinate(47.000, 12.01)
+        val westEnd = GeoCoordinate(47.001, 12.01)
+        val eastStart = GeoCoordinate(47.000, 15.01)
+        val eastEnd = GeoCoordinate(47.001, 15.01)
+        val westTile = TrailGraphSquareGrid.regionContaining(westStart)
+        val eastTile = TrailGraphSquareGrid.regionContaining(eastStart)
+        val graphsByTile = mapOf(
+            westTile to TrailGraph(
+                nodes = listOf(
+                    TrailGraphNode(1L, 46.9999, 12.0101),
+                    TrailGraphNode(2L, 47.0011, 12.0101)
+                ),
+                edges = listOf(TrailGraphEdge(TrailGraphEdgeId(1L, 0), 1L, 2L, 133.0, name = "West Path"))
+            ),
+            eastTile to TrailGraph(
+                nodes = listOf(
+                    TrailGraphNode(3L, 46.9999, 15.0101),
+                    TrailGraphNode(4L, 47.0011, 15.0101)
+                ),
+                edges = listOf(TrailGraphEdge(TrailGraphEdgeId(2L, 0), 3L, 4L, 133.0, name = "East Path"))
+            )
+        )
+        val cacheConsulted = mutableListOf<TrailGraphRegion>()
+        val networkConsulted = mutableListOf<TrailGraphRegion>()
+        val squareSource = object : RoutingGraphSquareDataSource {
+            override suspend fun readRegion(
+                region: TrailGraphRegion,
+                purpose: TileNetworkPurpose
+            ): RoutingSquareReadResult {
+                networkConsulted.add(region)
+                return RoutingSquareReadResult.Failed(TrailLegOutage.OFFLINE)
+            }
+
+            override suspend fun readCachedRegion(region: TrailGraphRegion): TrailGraph? {
+                cacheConsulted.add(region)
+                return graphsByTile[region]
+            }
+        }
+        val provider = ArchiveTrailGraphProvider(
+            routingSquareDataSource = squareSource,
+            bundledFixtureSource = object : BundledTrailGraphFixtureSource {
+                override suspend fun loadFixture(fixtureName: String): TrailGraph? = null
+            },
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            offlineArchives = OfflineCountryArchives()
+        )
+
+        val graph = provider.cachedGraphOnlyForRuns(
+            listOf(
+                listOf(westStart, westEnd),
+                listOf(eastStart, eastEnd)
+            )
+        )
+
+        assertThat(cacheConsulted).containsExactly(westTile, eastTile).inOrder()
+        assertThat(networkConsulted).isEmpty()
+        assertThat(graph?.edges?.map { it.name }).containsExactly("West Path", "East Path")
     }
 
     private fun prepareStationaryDriftMatchedFixture(baseMillis: Long) = (

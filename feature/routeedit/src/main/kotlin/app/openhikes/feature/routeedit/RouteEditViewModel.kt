@@ -33,6 +33,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -67,6 +68,7 @@ class RouteEditViewModel @AssistedInject constructor(
     private val session = RouteEditSession(hikeId)
     private var distanceUnit: DistanceUnit = DistanceUnit.METRIC
     private var hasAutoFitted: Boolean = false
+    private var forkLookup: Job? = null
 
     private val uiStateFlow = MutableStateFlow(RouteEditUiState(hikeId = hikeId))
     private val rangeStateFlow = MutableStateFlow(RouteTrimRangeState())
@@ -303,6 +305,7 @@ class RouteEditViewModel @AssistedInject constructor(
                 )
             }
             session.applyLoaded(hike, sources, measured, junctions, choiceMeters)
+            lookUpForks()
             publishAll()
             if (!hasAutoFitted) {
                 measured.profile.boundingBox?.let { bounds ->
@@ -349,6 +352,7 @@ class RouteEditViewModel @AssistedInject constructor(
                         junctions = junctions,
                         focusedId = checkId
                     )
+                    lookUpForks()
                     publishAll()
                     if (bounds != null) requestFitBounds(bounds)
                 }
@@ -573,9 +577,25 @@ class RouteEditViewModel @AssistedInject constructor(
                 onlyForStretch = onlyForStretch,
                 unmappedLastStep = unmapped
             )
+            lookUpForks()
             publishAll()
         }
         return !unchanged
+    }
+
+    /**
+     * Reads the trail forks the line now shown passes, off the main thread, for the pulls made on it.
+     * A pull grabbed before they arrive is bounded as without them. An answer for a line since undone,
+     * remeasured, or left is dropped: the lookup is cancelled with it, and checked against the line.
+     */
+    private fun lookUpForks() {
+        val profile = session.line?.profile ?: return
+        val revision = session.lineRevision
+        forkLookup?.cancel()
+        forkLookup = viewModelScope.launch {
+            val forks = routeStretchRouter.forksAlong(profile)
+            session.applyForks(revision, forks)
+        }
     }
 
     private fun publishAll() {
