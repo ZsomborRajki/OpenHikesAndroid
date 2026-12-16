@@ -50,15 +50,18 @@ data class CommonsCopy(val fileTitle: String, val fileSha1: String?, val author:
          * asked about, so nothing of the hiker's own reaches Wikimedia.
          */
         fun of(photo: HikePhoto): CommonsCopy? {
-            val license = photo.license
-            if (photo.recordsPlaceOnly || license == null) return null
-            val title = fileTitle(license.sourceUrl) ?: return null
-            return CommonsCopy(
-                fileTitle = title,
-                fileSha1 = license.fileSha1?.takeIf { it.isNotBlank() },
-                author = photo.importedAuthorName,
-                licenseName = license.name
-            )
+            val license = photo.license?.takeUnless { photo.recordsPlaceOnly }
+            val title = license?.let { fileTitle(it.sourceUrl) }
+            return if (license != null && title != null) {
+                CommonsCopy(
+                    fileTitle = title,
+                    fileSha1 = license.fileSha1?.takeIf { it.isNotBlank() },
+                    author = photo.importedAuthorName,
+                    licenseName = license.name
+                )
+            } else {
+                null
+            }
         }
 
         /**

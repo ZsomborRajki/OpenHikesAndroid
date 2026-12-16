@@ -76,10 +76,10 @@ internal class DefaultCommonsPhotoRefetchRepository @Inject constructor(
         return request.await()
     }
 
-    private suspend fun restore(photo: HikePhoto, copy: CommonsCopy): CommonsPhotoRefetchOutcome {
-        if (!rowExists(photo)) return CommonsPhotoRefetchOutcome.PhotoRemoved
-        if (photoStore.hasOriginalFile(photo)) return CommonsPhotoRefetchOutcome.Restored
-        return when (val answer = source.picture(copy)) {
+    private suspend fun restore(photo: HikePhoto, copy: CommonsCopy): CommonsPhotoRefetchOutcome = when {
+        !rowExists(photo) -> CommonsPhotoRefetchOutcome.PhotoRemoved
+        photoStore.hasOriginalFile(photo) -> CommonsPhotoRefetchOutcome.Restored
+        else -> when (val answer = source.picture(copy)) {
             CommonsPictureAnswer.Refused -> CommonsPhotoRefetchOutcome.GoneFromCommons
             is CommonsPictureAnswer.Unanswered -> CommonsPhotoRefetchOutcome.NotNow(answer.hold)
             is CommonsPictureAnswer.Picture -> save(photo, answer.bytes)

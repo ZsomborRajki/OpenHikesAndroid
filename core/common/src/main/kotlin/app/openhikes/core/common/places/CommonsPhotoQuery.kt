@@ -209,6 +209,7 @@ object CommonsText {
 /**
  * Pure-JVM Wikimedia Commons `imageinfo` URL builder, metadata validator, and image magic check.
  */
+@Suppress("TooManyFunctions")
 object CommonsPhotoQuery {
     const val ENDPOINT = "https://commons.wikimedia.org/w/api.php"
     const val THUMBNAIL_WIDTH = 960
@@ -343,13 +344,13 @@ object CommonsPhotoQuery {
     fun decodeRevisionThumbnail(sha1: String, bytes: ByteArray): CommonsRevisionAnswer {
         val root = parseCheckedRoot(bytes)
         val page = ((root["query"] as? JsonObject)?.get("pages") as? JsonArray)?.firstOrNull() as? JsonObject
-            ?: return CommonsRevisionAnswer.Unanswered
-        if (page.isFlagged("missing") || page.isFlagged("invalid")) return CommonsRevisionAnswer.Refused
-        val revisions = (page["imageinfo"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
-        if (revisions.isEmpty()) return CommonsRevisionAnswer.Unanswered
+        val revisions = (page?.get("imageinfo") as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         val revision = revisions.firstOrNull { it["sha1"]?.asStringOrNull().equals(sha1, ignoreCase = true) }
         val thumbnail = revision?.get("thumburl")?.asStringOrNull()
         return when {
+            page == null -> CommonsRevisionAnswer.Unanswered
+            page.isFlagged("missing") || page.isFlagged("invalid") -> CommonsRevisionAnswer.Refused
+            revisions.isEmpty() -> CommonsRevisionAnswer.Unanswered
             revision == null -> CommonsRevisionAnswer.Refused
             revision["thumberror"]?.asStringOrNull() != null -> CommonsRevisionAnswer.Unanswered
             thumbnail != null && isAllowedThumbnailUrl(thumbnail) -> CommonsRevisionAnswer.Thumbnail(thumbnail)

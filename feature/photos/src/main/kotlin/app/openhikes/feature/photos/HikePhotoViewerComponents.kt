@@ -309,25 +309,7 @@ internal fun PhotoUnavailableView(
             textAlign = TextAlign.Center
         )
         if (descriptor.showRetry) {
-            // Disabled while a download is out, so repeated taps start one request only.
-            FilledTonalButton(
-                onClick = onRetry,
-                enabled = !isRetrying,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = OverlayControlTouchTarget)
-                    .testTag(OpenHikesTestTags.PHOTO_RETRY_BUTTON)
-            ) {
-                if (isRetrying) {
-                    CircularProgressIndicator(
-                        strokeWidth = RetryProgressStroke,
-                        modifier = Modifier.size(RetryProgressSize)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(text = stringResource(R.string.photos_downloading))
-                } else {
-                    Text(text = stringResource(R.string.photos_action_try_again))
-                }
-            }
+            PhotoRetryButton(isRetrying = isRetrying, onRetry = onRetry)
         }
         if (descriptor.showRemove) {
             OutlinedButton(
@@ -339,6 +321,29 @@ internal fun PhotoUnavailableView(
             ) {
                 Text(text = stringResource(R.string.photos_action_remove))
             }
+        }
+    }
+}
+
+/** Try Again, disabled while a download is out so repeated taps start one request only. */
+@Composable
+private fun PhotoRetryButton(isRetrying: Boolean, onRetry: () -> Unit) {
+    FilledTonalButton(
+        onClick = onRetry,
+        enabled = !isRetrying,
+        modifier = Modifier
+            .defaultMinSize(minHeight = OverlayControlTouchTarget)
+            .testTag(OpenHikesTestTags.PHOTO_RETRY_BUTTON)
+    ) {
+        if (isRetrying) {
+            CircularProgressIndicator(
+                strokeWidth = RetryProgressStroke,
+                modifier = Modifier.size(RetryProgressSize)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = stringResource(R.string.photos_downloading))
+        } else {
+            Text(text = stringResource(R.string.photos_action_try_again))
         }
     }
 }
