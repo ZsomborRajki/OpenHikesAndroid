@@ -236,6 +236,34 @@ object TrailGraphCorridor {
     const val MAXIMUM_REGIONS = 12
 
     /**
+     * Splits [points] at [RecordingPointFlags.RESUMED] breaks into contiguous walked runs.
+     */
+    fun walkedRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
+        if (points.size <= 1) return emptyList()
+        val pauseIndices = points.indices.filter { points[it].hasFlag(RecordingPointFlags.RESUMED) }
+        return TrailRuns(pointCount = points.size, pauseIndices = pauseIndices).walkedRuns.map { range ->
+            points.subList(range.first, range.last + 1).map { it.coordinate }
+        }
+    }
+
+    /**
+     * Returns one coordinate pair per genuine GPS gap ([TrailMatcher.isGap]) so corridor
+     * prefetching never bridges across pauses or between unrelated gaps.
+     */
+    fun gapBridgingRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
+        if (points.size < 2) return emptyList()
+        val runs = ArrayList<List<GeoCoordinate>>()
+        for (index in 1 until points.size) {
+            val previous = points[index - 1]
+            val current = points[index]
+            if (TrailMatcher.isGap(previous, current)) {
+                runs.add(listOf(previous.coordinate, current.coordinate))
+            }
+        }
+        return runs
+    }
+
+    /**
      * Interior sample coordinates along stretches where [points] lost GPS fixes ([TrailMatcher.isGap]),
      * empty for continuous walks so normal Stops trigger zero extra graph downloads.
      */

@@ -158,6 +158,64 @@ class TrailGraphIndexAndRouterTest {
         ).inOrder()
     }
 
+    @Test
+    fun walkedRunsAndGapBridgingRunsSplitAtResumedBreaksAndKeepGapsSeparate() {
+        val t0 = 1_780_000_000_000L
+        val westA = RecordingPoint(47.000, 12.01, t0, 5.0)
+        val westB = RecordingPoint(47.001, 12.01, t0 + 10_000L, 5.0)
+        val eastA = RecordingPoint(47.000, 15.01, t0 + 3_600_000L, 5.0, flags = RecordingPointFlags.RESUMED)
+        val eastB = RecordingPoint(47.001, 15.01, t0 + 3_610_000L, 5.0)
+
+        val twoLegPoints = listOf(westA, westB, eastA, eastB)
+        val walkedRuns = TrailGraphCorridor.walkedRuns(twoLegPoints)
+        assertThat(walkedRuns).containsExactly(
+            listOf(westA.coordinate, westB.coordinate),
+            listOf(eastA.coordinate, eastB.coordinate)
+        ).inOrder()
+        val westTile = TrailGraphSquareGrid.regionContaining(westA.coordinate)
+        val eastTile = TrailGraphSquareGrid.regionContaining(eastA.coordinate)
+        assertThat(TrailGraphCorridor.regionsCoveringRuns(walkedRuns, maxRegions = 24))
+            .containsExactly(westTile, eastTile)
+            .inOrder()
+        assertThat(TrailGraphCorridor.gapBridgingRuns(twoLegPoints)).isEmpty()
+
+        // Lone fix before pause cannot match a leg and is omitted from walked runs.
+        assertThat(TrailGraphCorridor.walkedRuns(listOf(westA, eastA))).isEmpty()
+        assertThat(TrailGraphCorridor.walkedRuns(listOf(westA, eastA, eastB)))
+            .containsExactly(listOf(eastA.coordinate, eastB.coordinate))
+
+        // Two sparse gaps separated by a pause stay separate so no transfer squares are swept.
+        val westGapEnd = RecordingPoint(47.045, 12.01, t0 + 1_800_000L, 5.0)
+        val eastGapEnd = RecordingPoint(47.045, 15.01, t0 + 5_400_000L, 5.0)
+        val pausedGaps = listOf(westA, westGapEnd, eastA, eastGapEnd)
+        val gapRuns = TrailGraphCorridor.gapBridgingRuns(pausedGaps)
+        assertThat(gapRuns).containsExactly(
+            listOf(westA.coordinate, westGapEnd.coordinate),
+            listOf(eastA.coordinate, eastGapEnd.coordinate)
+        ).inOrder()
+        val gapRegions = TrailGraphCorridor.regionsCoveringRuns(
+            gapRuns,
+            maxRegions = TrailGraphCorridor.MAXIMUM_GAP_REGIONS
+        )
+        assertThat(gapRegions).containsExactly(
+            TrailGraphRegion(12, westTile.x, westTile.y),
+            TrailGraphRegion(12, westTile.x, westTile.y - 1),
+            TrailGraphRegion(12, eastTile.x, eastTile.y),
+            TrailGraphRegion(12, eastTile.x, eastTile.y - 1)
+        ).inOrder()
+
+        // Two gaps separated by dense walking also keep separate corridors.
+        val denseMid = RecordingPoint(47.0455, 12.01, t0 + 1_810_000L, 5.0)
+        val denseMidNext = RecordingPoint(47.0460, 12.01, t0 + 1_820_000L, 5.0)
+        val secondGapEnd = RecordingPoint(47.0750, 12.01, t0 + 3_600_000L, 5.0)
+        assertThat(TrailGraphCorridor.gapBridgingRuns(listOf(westA, westGapEnd, denseMid, denseMidNext, secondGapEnd)))
+            .containsExactly(
+                listOf(westA.coordinate, westGapEnd.coordinate),
+                listOf(denseMidNext.coordinate, secondGapEnd.coordinate)
+            )
+            .inOrder()
+    }
+
     private fun linearTrailGraph(): TrailGraph {
         val n1 = TrailGraphNode(1, 47.71835, 12.8317)
         val n2 = TrailGraphNode(2, 47.71890, 12.8319)
