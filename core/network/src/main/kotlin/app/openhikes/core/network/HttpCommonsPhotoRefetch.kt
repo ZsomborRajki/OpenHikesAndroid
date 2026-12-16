@@ -14,12 +14,15 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkDenialReason
 import app.openhikes.core.model.TileNetworkPurpose
 import java.io.IOException
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.ResponseBody
 
 /**
  * Asks Wikimedia Commons again for one saved copy's picture, for an explicit Try Again in the
@@ -99,13 +102,21 @@ class HttpCommonsPhotoRefetch @Inject constructor(
         }
     }
 
+    /**
+     * One response body, or `null` when none came back whole. The body is read only up to
+     * [maxBytes], never in full first, and a request Wikimedia redirected counts only when it
+     * landed on HTTPS on one of [allowedHosts].
+     */
     private fun fetch(url: String, acceptJson: Boolean): ByteArray? = try {
         val builder = Request.Builder().url(url).get()
         if (acceptJson) builder.header("Accept", "application/json")
+        val allowedHosts = if (acceptJson) API_HOSTS else CommonsPhotoQuery.IMAGE_HOSTS
+        val maxBytes = if (acceptJson) MAX_API_BYTES else MAX_IMAGE_BYTES
         httpClient.newCall(builder.build()).execute().use { response ->
-            when (response.code) {
-                HTTP_OK -> response.body.bytes()
-                RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
+            when {
+                response.priorResponse != null && !response.request.url.isAllowed(allowedHosts) -> null
+                response.code == HTTP_OK -> response.body.boundedBytes(maxBytes)
+                response.code == RetryAfterParser.HTTP_TOO_MANY_REQUESTS -> {
                     gate.recordRateLimit(response.header(RETRY_AFTER_HEADER))
                     null
                 }
@@ -134,5 +145,23 @@ class HttpCommonsPhotoRefetch @Inject constructor(
     private companion object {
         const val HTTP_OK = 200
         const val RETRY_AFTER_HEADER = "Retry-After"
+
+        /** Where an Action API answer may come from, after any redirect. */
+        val API_HOSTS: Set<String> = setOf("commons.wikimedia.org")
+
+        /** Far above any Action API answer about one file and its revisions. */
+        const val MAX_API_BYTES = 2L * 1024 * 1024
+
+        /** Far above any 960 px thumbnail; a larger body is no thumbnail and is never kept. */
+        const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
     }
+}
+
+private fun HttpUrl.isAllowed(hosts: Set<String>): Boolean = isHttps && host.lowercase(Locale.ROOT) in hosts
+
+/** The whole body, or `null` when it is longer than [maxBytes]; at most `maxBytes + 1` are read. */
+private fun ResponseBody.boundedBytes(maxBytes: Long): ByteArray? {
+    if (contentLength() > maxBytes) return null
+    val source = source()
+    return if (source.request(maxBytes + 1)) null else source.buffer.readByteArray()
 }

@@ -1,12 +1,15 @@
 package app.openhikes.core.data
 
 import android.content.Context
+import android.database.SQLException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikePhotoEntity
+import app.openhikes.core.model.CommonsCopy
 import app.openhikes.core.model.CommonsPhotoRefetchOutcome
+import app.openhikes.core.model.CommonsPhotoRefetchSource
 import app.openhikes.core.model.CommonsPictureAnswer
 import app.openhikes.core.model.CommonsRefetchHold
 import app.openhikes.core.model.HikeId
@@ -18,6 +21,7 @@ import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -159,7 +163,69 @@ class CommonsPhotoRefetchRepositoryTest {
         assertThat(photoStore.hasOriginalFile(copy)).isFalse()
     }
 
-    private fun TestScope.createRepository(): CommonsPhotoRefetchRepository {
+    @Test
+    fun leavingTheViewerStopsOnlyTheWaitAndThePictureIsKept() = runTest {
+        val repository = createRepository()
+        insertHikeWithPhotos(copy)
+        source.defaultAnswer = CommonsPictureAnswer.Picture(pictureBytes)
+        source.hold()
+
+        val viewer = launch { repository.refetch(copy) }
+        source.askCount.first { it == 1 }
+        viewer.cancel()
+        source.release()
+
+        // A request cancelled with the viewer would be asked again; the one still out is joined.
+        assertThat(repository.refetch(copy)).isEqualTo(CommonsPhotoRefetchOutcome.Restored)
+        assertThat(source.askedCopies).hasSize(1)
+        assertThat(photoStore.hasOriginalFile(copy)).isTrue()
+    }
+
+    @Test
+    fun aRequestThatFailedFreesThePhotoForTheNextTap() = runTest {
+        var calls = 0
+        val failingOnce = object : CommonsPhotoRefetchSource {
+            override suspend fun picture(copy: CommonsCopy): CommonsPictureAnswer {
+                calls += 1
+                if (calls == 1) throw SQLException("disk I/O error")
+                return CommonsPictureAnswer.Picture(pictureBytes)
+            }
+        }
+        val repository = createRepository(failingOnce)
+        insertHikeWithPhotos(copy)
+
+        assertThat(repository.refetch(copy))
+            .isEqualTo(CommonsPhotoRefetchOutcome.NotNow(CommonsRefetchHold.UNANSWERED))
+        assertThat(repository.refetch(copy)).isEqualTo(CommonsPhotoRefetchOutcome.Restored)
+        assertThat(calls).isEqualTo(2)
+    }
+
+    @Test
+    fun twoPhotosDownloadSideBySideEachUnderItsOwnRow() = runTest {
+        val other = copy.copy(
+            id = "other-copy",
+            license = license.copy(sourceUrl = "https://commons.wikimedia.org/wiki/File:Lake.jpg")
+        )
+        val repository = createRepository()
+        insertHikeWithPhotos(copy, other)
+        source.defaultAnswer = CommonsPictureAnswer.Picture(pictureBytes)
+        source.hold()
+
+        val first = async { repository.refetch(copy) }
+        val second = async { repository.refetch(other) }
+        source.askCount.first { it == 2 }
+        source.release()
+
+        assertThat(first.await()).isEqualTo(CommonsPhotoRefetchOutcome.Restored)
+        assertThat(second.await()).isEqualTo(CommonsPhotoRefetchOutcome.Restored)
+        assertThat(source.askedCopies.map { it.fileTitle }).containsExactly("Falls.jpg", "Lake.jpg")
+        assertThat(photoStore.hasOriginalFile(copy)).isTrue()
+        assertThat(photoStore.hasOriginalFile(other)).isTrue()
+    }
+
+    private fun TestScope.createRepository(
+        source: CommonsPhotoRefetchSource = this@CommonsPhotoRefetchRepositoryTest.source
+    ): CommonsPhotoRefetchRepository {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val (dir, store) = createTestPhotoStore(dispatcher, context)
         photosDir = dir

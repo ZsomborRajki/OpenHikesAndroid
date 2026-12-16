@@ -55,6 +55,11 @@ class HttpCommonsPhotoRefetchTest {
                         MockResponse.Builder().code(200).body(revisionsBody).build()
                     target.contains("prop=imageinfo") ->
                         MockResponse.Builder().code(imageInfoCode).body(imageInfoBody).build()
+                    target.contains("/redirect/") ->
+                        MockResponse.Builder()
+                            .code(302)
+                            .addHeader("Location", server.url("/thumb/elsewhere.jpg"))
+                            .build()
                     target.contains("/thumb/") ->
                         MockResponse.Builder().code(200).body(Buffer().write(thumbnailBytes)).build()
                     else -> MockResponse.Builder().code(404).build()
@@ -136,6 +141,21 @@ class HttpCommonsPhotoRefetchTest {
 
         thumbnailBytes = CommunityTestFixtures.TINY_JPEG_BYTES
         assertThat(refetch.picture(copy)).isInstanceOf(CommonsPictureAnswer.Picture::class.java)
+    }
+
+    @Test
+    fun keepsNoThumbnailLongerThanAnyThumbnailCanBe() = runTest {
+        thumbnailBytes = CommunityTestFixtures.TINY_JPEG_BYTES + ByteArray(16 * 1024 * 1024)
+
+        assertThat(refetch().picture(copy)).isEqualTo(CommonsPictureAnswer.Unanswered(CommonsRefetchHold.UNANSWERED))
+    }
+
+    @Test
+    fun keepsNoThumbnailRedirectedOffWikimediasImageHosts() = runTest {
+        imageInfoBody = fileJson(sha1 = "abc123").replace("/thumb/b/b2/", "/redirect/b/b2/")
+
+        assertThat(refetch().picture(copy)).isEqualTo(CommonsPictureAnswer.Unanswered(CommonsRefetchHold.UNANSWERED))
+        assertThat(requests.last()).contains("/thumb/elsewhere.jpg")
     }
 
     private fun kotlinx.coroutines.test.TestScope.refetch(): HttpCommonsPhotoRefetch {
