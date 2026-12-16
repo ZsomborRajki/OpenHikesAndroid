@@ -9,6 +9,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailForks
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionFinder
@@ -104,8 +105,13 @@ internal class DefaultTrailJunctionProvider @Inject constructor(
                     TrailJunctionFinder.junctions(profile, graph) { context.ensureActive() }
                 }.orEmpty()
                 val isPartial = !assembled.isComplete
+                val uncovered = if (isPartial && earlier.isNotEmpty()) {
+                    TrailForks.uncoveredStretches(profile, assembled.missingRegions)
+                } else {
+                    emptyList()
+                }
                 TrailJunctionRead(
-                    junctions = TrailJunctionFinder.keepingEarlier(found, earlier, isPartial),
+                    junctions = TrailJunctionFinder.keepingEarlier(found, earlier, isPartial, uncovered),
                     isPartial = isPartial,
                     awaitsNetwork = assembled.outage != null
                 )

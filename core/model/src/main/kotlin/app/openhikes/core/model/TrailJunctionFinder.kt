@@ -20,9 +20,12 @@ data class TrailJunctionRead(
  * Where the trail being followed meets another, read off the walkable [TrailGraph], and what to do
  * at each to stay on it, in both directions of travel.
  *
- * A junction is a node three or more trails leave (see [TrailJunctionNetwork] for what does not
- * count). The line counts as passing one when it comes within [NODE_REACH_METERS] and both arrives
- * along one of its ways and leaves along another, each within [WAY_AGREEMENT_DEGREES]: a recording
+ * A junction is a fork [TrailForks] finds the line passing: a node three or more trails leave,
+ * counted by neighboring node, so a way split where its tags change, a way drawn twice over the
+ * same nodes, and a road crossing are not forks, and routing squares keep ways whole with their
+ * OpenStreetMap node IDs, so a square's edge adds none. A pass counts when the line both arrives
+ * along one of the fork's ways and leaves along another, each within [WAY_AGREEMENT_DEGREES], and a
+ * way laid over another with nodes of its own ([DUPLICATE_WAY_DEGREES]) is not a choice: a recording
  * across a meadow, or on a road the graph does not hold, says nothing there. Only the walked runs
  * are searched, and a junction closer than [ARM_METERS] to a run's end (a pause, a `<trkseg>`
  * break, or the route's start or end) is skipped, because the line's direction there cannot be
@@ -35,7 +38,7 @@ data class TrailJunctionRead(
  * presented as a junction: without a graph there are none. Ported from iOS `TrailJunctionFinder`.
  */
 object TrailJunctionFinder {
-    const val NODE_REACH_METERS = 15.0
+    const val NODE_REACH_METERS = TrailForks.NODE_REACH_METERS
     const val ARM_METERS = 25.0
     const val MINIMUM_ARM_METERS = 4.0
     const val WAY_AGREEMENT_DEGREES = 45.0
@@ -49,10 +52,16 @@ object TrailJunctionFinder {
      * their own nodes laid over each other), not a choice.
      */
     const val DUPLICATE_WAY_DEGREES = 10.0
-    const val PASS_MERGE_METERS = 30.0
+
+    /**
+     * A walked leg longer than this is a straight line across a gap or a jump in a corrupt file:
+     * no fork is looked for along it, so its ground is not fetched.
+     */
+    const val MAXIMUM_SEARCHED_LEG_METERS = 5_000.0
 
     /** Most junctions one line is given: bounds a corrupt line or a park of paths. */
     const val JUNCTION_BUDGET = 500
+    private const val FORK_DEGREE = 3
     private const val HALF_TURN_DEGREES = 180.0
     private const val FULL_TURN_DEGREES = 360.0
 
@@ -70,7 +79,7 @@ object TrailJunctionFinder {
                 val point = coordinates[index]
                 val previous = current.lastOrNull()
                 val breaks = !Mercator.isRepresentable(point.latitude, point.longitude) ||
-                    (previous != null && !TrailJunctionNetwork.searches(previous, point, NODE_REACH_METERS))
+                    (previous != null && RouteGeometry.distanceMeters(previous, point) > MAXIMUM_SEARCHED_LEG_METERS)
                 if (breaks && current.size > 1) runs.add(current)
                 if (breaks) current = ArrayList()
                 if (Mercator.isRepresentable(point.latitude, point.longitude)) current.add(point)
@@ -87,41 +96,32 @@ object TrailJunctionFinder {
     fun junctions(profile: RouteProfile, graph: TrailGraph, checkActive: () -> Unit = {}): List<TrailJunction> {
         val network = networkFor(profile, graph) ?: return emptyList()
         val result = ArrayList<TrailJunction>()
-        for (pass in network.passes(profile, NODE_REACH_METERS, PASS_MERGE_METERS, checkActive)) {
+        val runs = profile.trailRuns.walkedRuns
+        for (pass in TrailForks.passes(profile, network)) {
             checkActive()
-            junctionAt(pass, profile, network)?.let(result::add)
+            junctionAt(pass, runs, profile, network)?.let(result::add)
             if (result.size == JUNCTION_BUDGET) break
         }
         return result
     }
 
     /**
-     * How far along [profile]'s line it passes each junction node, whether or not anything is said
-     * there: the places a line could have gone another way.
-     */
-    fun passDistances(profile: RouteProfile, graph: TrailGraph): List<Double> =
-        networkFor(profile, graph)
-            ?.passes(profile, NODE_REACH_METERS, PASS_MERGE_METERS) {}
-            ?.map { it.distanceMeters }
-            .orEmpty()
-
-    /**
      * [found] plus each of [earlier] it does not find again within
-     * [JunctionAnnouncer.SAME_JUNCTION_METERS], when [isPartial]: a read that could not reach some
-     * of the line's ground (an area removed, a copy evicted out of signal) says nothing about the
-     * forks there. A read that reached everything stands on its own.
+     * [JunctionAnnouncer.SAME_JUNCTION_METERS], where the new read could not reach: on [uncovered]
+     * ground when the read names it, anywhere when [isPartial] without naming it. A read that could
+     * not reach some ground (an area removed, a copy evicted out of signal) says nothing about the
+     * forks there; a read that reached everything stands on its own.
      */
     fun keepingEarlier(
         found: List<TrailJunction>,
         earlier: List<TrailJunction>,
-        isPartial: Boolean
+        isPartial: Boolean,
+        uncovered: List<ClosedFloatingPointRange<Double>> = emptyList()
     ): List<TrailJunction> {
-        val kept = if (isPartial) {
-            earlier.filter { old ->
+        val kept = earlier.filter { old ->
+            val unreached = uncovered.any { old.distanceMeters in it } || (isPartial && uncovered.isEmpty())
+            unreached &&
                 found.none { abs(it.distanceMeters - old.distanceMeters) <= JunctionAnnouncer.SAME_JUNCTION_METERS }
-            }
-        } else {
-            emptyList()
         }
         return if (kept.isEmpty()) found else (found + kept).sortedBy { it.distanceMeters }.take(JUNCTION_BUDGET)
     }
@@ -158,25 +158,29 @@ object TrailJunctionFinder {
         }
     }
 
-    private fun networkFor(profile: RouteProfile, graph: TrailGraph): TrailJunctionNetwork? =
+    private fun networkFor(profile: RouteProfile, graph: TrailGraph): TrailForkNetwork? =
         if (profile.coordinates.size < 2 || graph.isEmpty) {
             null
         } else {
-            TrailJunctionNetwork(graph).takeIf { it.hasJunctions }
+            TrailForkNetwork(graph).takeIf { it.forkNodes.isNotEmpty() }
         }
 
     private fun junctionAt(
-        pass: TrailJunctionNetwork.Pass,
+        pass: TrailForks.Pass,
+        runs: List<IntRange>,
         profile: RouteProfile,
-        network: TrailJunctionNetwork
+        network: TrailForkNetwork
     ): TrailJunction? {
         val along = pass.distanceMeters
-        val run = pass.run
-        val readable = along - profile.distances[run.first] >= ARM_METERS &&
-            profile.distances[run.last] - along >= ARM_METERS
-        val node = if (readable) network.nodes[pass.nodeId] else null
-        val ways = node?.let { network.wayBearings(it, ARM_METERS, MINIMUM_ARM_METERS) }.orEmpty()
-        return if (node == null || ways.size < TrailJunctionNetwork.JUNCTION_DEGREE) {
+        // The walked run the pass lies inside, at least an arm from either end: the line's way in
+        // and way out cannot be read across a pause, a `<trkseg>` break, or the route's ends.
+        val run = runs.firstOrNull { candidate ->
+            along - profile.distances[candidate.first] >= ARM_METERS &&
+                profile.distances[candidate.last] - along >= ARM_METERS
+        }
+        val node = if (run != null) network.nodes[pass.nodeId] else null
+        val ways = node?.let { wayBearings(network, it) }.orEmpty()
+        return if (run == null || node == null || ways.size < FORK_DEGREE) {
             null
         } else {
             // From the node rather than from where the line passed it: a recording a few meters to
@@ -217,6 +221,43 @@ object TrailJunctionFinder {
             } else {
                 TrailJunction(distanceMeters = along, towardsEnd = towardsEnd, towardsStart = towardsStart)
             }
+        }
+    }
+
+    /**
+     * The bearing of each trail leaving [node], read [ARM_METERS] along it through nodes that join
+     * nothing else, or where it first meets another fork or ends. A dead end shorter than
+     * [MINIMUM_ARM_METERS] is a mapping stub, not a choice, and is left out.
+     */
+    private fun wayBearings(network: TrailForkNetwork, node: TrailGraphNode): List<Double> =
+        network.neighbors[node.id].orEmpty().mapNotNull { armBearing(network, node, it) }
+
+    private fun armBearing(network: TrailForkNetwork, origin: TrailGraphNode, firstId: Long): Double? {
+        var previous = origin
+        var current = network.nodes[firstId] ?: return null
+        var walked = 0.0
+        var edge = RouteGeometry.distanceMeters(previous.coordinate, current.coordinate)
+        while (walked + edge < ARM_METERS) {
+            val onward = network.neighbors[current.id]
+            val nextId = if (onward != null && onward.size == 2) onward.firstOrNull { it != previous.id } else null
+            val next = if (nextId != null && nextId != origin.id) network.nodes[nextId] else null
+            if (next == null) break
+            walked += edge
+            edge = RouteGeometry.distanceMeters(current.coordinate, next.coordinate)
+            previous = current
+            current = next
+        }
+        val length = walked + edge
+        val isDeadEnd = network.neighbors[current.id].orEmpty().size <= 1
+        return if (length < MINIMUM_ARM_METERS && isDeadEnd) {
+            null
+        } else {
+            val end = if (length > ARM_METERS && edge > 0.0) {
+                RouteGeometry.interpolate(previous.coordinate, current.coordinate, (ARM_METERS - walked) / edge)
+            } else {
+                current.coordinate
+            }
+            RouteGeometry.bearing(from = origin.coordinate, to = end)
         }
     }
 

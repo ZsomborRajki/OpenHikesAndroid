@@ -120,7 +120,7 @@ class TrailJunctionFinderTest {
         assertThat(junctions[1].distanceMeters).isWithin(1.0).of(700.0)
         assertThat(junctions[1].towardsEnd).isNull()
         assertThat(junctions[1].towardsStart).isEqualTo(JunctionManeuver.KEEP_RIGHT)
-        assertThat(TrailJunctionFinder.passDistances(route, graph)).hasSize(2)
+        assertThat(TrailForks.passDistances(route, graph)).hasSize(2)
     }
 
     @Test
@@ -165,6 +165,13 @@ class TrailJunctionFinderTest {
             .containsExactly(found.single())
         assertThat(TrailJunctionFinder.keepingEarlier(listOf(refound), listOf(early), isPartial = true))
             .containsExactly(refound)
+        val elsewhere = listOf(500.0..900.0)
+        assertThat(TrailJunctionFinder.keepingEarlier(found, listOf(early), isPartial = true, uncovered = elsewhere))
+            .containsExactly(found.single())
+        val there = listOf(100.0..300.0)
+        assertThat(TrailJunctionFinder.keepingEarlier(found, listOf(early), isPartial = true, uncovered = there))
+            .containsExactly(early, found.single())
+            .inOrder()
     }
 
     @Test
