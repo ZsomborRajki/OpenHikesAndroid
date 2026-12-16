@@ -22,9 +22,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Rule
 import org.junit.Test
 
@@ -623,6 +625,39 @@ class HikePhotoViewerViewModelTest {
         assertThat(repo.removedPhotoCalls).isEmpty()
     }
 
+    @Test
+    fun successfulDeleteNeverOverwritesFresherRepositorySnapshot() = runTest {
+        val hikeId = HikeId("h1")
+        val p1 = HikePhoto(id = "p1", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
+        val p2 = HikePhoto(id = "p2", hikeId = hikeId, capturedAtEpochMillis = 2_000L)
+        val p3 = HikePhoto(id = "p3", hikeId = hikeId, capturedAtEpochMillis = 3_000L)
+        val repo = TestPhotoHikeRepository(sampleHike(hikeId, listOf(p1, p2))).apply {
+            // The repository publishes its new snapshot (which also gained p3 from another writer)
+            // before removePhoto() returns, as Room does when the transaction commits first.
+            concurrentPhotosAfterRemove = listOf(p3)
+            yieldAfterRemoveEmission = true
+        }
+        val viewModel = HikePhotoViewerViewModel(
+            rawHikeId = hikeId.value,
+            startPhotoId = "p1",
+            hikeRepository = repo,
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            defaultDispatcher = StandardTestDispatcher(testScheduler)
+        )
+        advanceUntilIdle()
+
+        viewModel.onAction(HikePhotoViewerAction.RequestDeletePhoto("p1"))
+        viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
+        advanceUntilIdle()
+
+        assertThat(repo.removedPhotoCalls).containsExactly(hikeId to "p1")
+        assertThat(viewModel.uiState.value.photos.map { it.id }).containsExactly("p2", "p3").inOrder()
+        assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p2")
+        assertThat(viewModel.uiState.value.isDeleting).isFalse()
+    }
+
     private fun createViewModel(hikeId: HikeId, startPhotoId: String, repo: HikeRepository): HikePhotoViewerViewModel =
         HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
@@ -640,6 +675,8 @@ class HikePhotoViewerViewModelTest {
     ) : HikeRepository by delegate {
         private val hikeStream = MutableStateFlow<Hike?>(initialHike)
         var removeGate: CompletableDeferred<Unit>? = null
+        var concurrentPhotosAfterRemove: List<HikePhoto> = emptyList()
+        var yieldAfterRemoveEmission = false
         val removedPhotoCalls = mutableListOf<Pair<HikeId, String>>()
 
         override fun observeHike(hikeId: HikeId): Flow<Hike?> =
@@ -656,11 +693,14 @@ class HikePhotoViewerViewModelTest {
             if (result.isSuccess) {
                 hikeStream.value = hikeStream.value?.let { current ->
                     if (current.id == hikeId) {
-                        current.copy(photos = current.photos.filterNot { it.id == photoId })
+                        current.copy(
+                            photos = current.photos.filterNot { it.id == photoId } + concurrentPhotosAfterRemove
+                        )
                     } else {
                         current
                     }
                 }
+                if (yieldAfterRemoveEmission) yield()
             }
             return result
         }

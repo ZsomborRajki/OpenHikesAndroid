@@ -384,7 +384,12 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
         }
     }
 
-    private suspend fun handleDeleteSucceeded(deletedPhotoId: String) {
+    /**
+     * Drops [deletedPhotoId] from the gallery without suspending. A repository snapshot may land at
+     * any suspension point, and this local edit must never overwrite a fresher list. Removing one
+     * photo keeps the rest in gallery order, so the re-sort below is a linear pass over sorted data.
+     */
+    private fun handleDeleteSucceeded(deletedPhotoId: String) {
         deletingPhotoId = null
         val previousPhotos = orderedPhotos
         if (previousPhotos.photo(deletedPhotoId) == null) {
@@ -399,7 +404,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
             trailPhotosOverlayState.clearClaim(routeKey)
             return
         }
-        val nextOrdered = withContext(defaultDispatcher) { OrderedHikePhotos.from(remaining) }
+        val nextOrdered = OrderedHikePhotos.from(remaining)
         orderedPhotos = nextOrdered
         var resolvedCurrentId: String? = null
         stateFlow.update { current ->
