@@ -160,30 +160,29 @@ internal fun MapAttributionDialog(attribution: MapAttribution, onDismiss: () -> 
  * between rendering hosts, so the list would no longer match the title and Close beside it. The
  * fade only draws, so touches still reach the credits beneath it.
  */
-private fun Modifier.fadeScrolledEdges(scrollState: ScrollState, surfaceColor: Color): Modifier =
-    drawWithContent {
-        drawContent()
-        val fade = AttributionDialogEdgeFade.toPx().coerceAtMost(size.height / 2f)
-        val clear = surfaceColor.copy(alpha = 0f)
-        if (scrollState.canScrollBackward) {
-            drawRect(
-                brush = Brush.verticalGradient(0f to surfaceColor, 1f to clear, endY = fade),
-                size = Size(size.width, fade)
-            )
-        }
-        if (scrollState.canScrollForward) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to clear,
-                    1f to surfaceColor,
-                    startY = size.height - fade,
-                    endY = size.height
-                ),
-                topLeft = Offset(0f, size.height - fade),
-                size = Size(size.width, fade)
-            )
-        }
+private fun Modifier.fadeScrolledEdges(scrollState: ScrollState, surfaceColor: Color): Modifier = drawWithContent {
+    drawContent()
+    val fade = AttributionDialogEdgeFade.toPx().coerceAtMost(size.height / 2f)
+    val clear = surfaceColor.copy(alpha = 0f)
+    if (scrollState.canScrollBackward) {
+        drawRect(
+            brush = Brush.verticalGradient(0f to surfaceColor, 1f to clear, endY = fade),
+            size = Size(size.width, fade)
+        )
     }
+    if (scrollState.canScrollForward) {
+        drawRect(
+            brush = Brush.verticalGradient(
+                0f to clear,
+                1f to surfaceColor,
+                startY = size.height - fade,
+                endY = size.height
+            ),
+            topLeft = Offset(0f, size.height - fade),
+            size = Size(size.width, fade)
+        )
+    }
+}
 
 @Composable
 private fun AttributionCreditRow(credit: MapAttributionCredit, onOpenUrl: (String) -> Unit) {
