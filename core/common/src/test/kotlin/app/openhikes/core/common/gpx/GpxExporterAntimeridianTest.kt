@@ -110,8 +110,7 @@ class GpxExporterAntimeridianTest {
             .containsExactly("-180.0000000", "179.9990000", "-180.0000000", "-179.9990000").inOrder()
     }
 
-    private fun trackLongitudes(xml: String): List<String> =
-        TRKPT_LON.findAll(xml).map { it.groupValues[1] }.toList()
+    private fun trackLongitudes(xml: String): List<String> = TRKPT_LON.findAll(xml).map { it.groupValues[1] }.toList()
 
     private fun dateLineHike(): Hike = Hike(
         id = HIKE_ID,
