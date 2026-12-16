@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Partilhar fotografia</string>
     <string name="photos_share_failed">Não foi possível preparar esta fotografia para partilhar.</string>
     <string name="photos_delete_failed">Não foi possível apagar esta fotografia neste momento.</string>
+    <string name="photos_downloading">A descarregar…</string>
+    <string name="photos_download_offline">Está offline. Ligue-se à Internet para descarregar esta fotografia do Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">A Poupança de dados está ativada, por isso esta fotografia não foi descarregada. Desative a Poupança de dados para a descarregar do Wikimedia Commons.</string>
+    <string name="photos_download_failed">Não foi possível contactar o Wikimedia Commons neste momento. Volte a tentar daqui a pouco.</string>
     <string name="photo_discovery_title">Fotografias desta caminhada</string>
     <string name="photo_discovery_add">Adicionar</string>
     <string name="photo_discovery_add_count">Adicionar %1$d</string>

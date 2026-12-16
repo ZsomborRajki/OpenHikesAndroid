@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Udostępnij zdjęcie</string>
     <string name="photos_share_failed">Nie udało się przygotować tego zdjęcia do udostępnienia.</string>
     <string name="photos_delete_failed">Nie udało się teraz usunąć tego zdjęcia.</string>
+    <string name="photos_downloading">Pobieranie…</string>
+    <string name="photos_download_offline">Jesteś offline. Połącz się z internetem, aby pobrać to zdjęcie z Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">Oszczędzanie danych jest włączone, więc to zdjęcie nie zostało pobrane. Wyłącz Oszczędzanie danych, aby pobrać je z Wikimedia Commons.</string>
+    <string name="photos_download_failed">Nie udało się teraz połączyć z Wikimedia Commons. Spróbuj ponownie za chwilę.</string>
     <string name="photo_discovery_title">Zdjęcia z tej wędrówki</string>
     <string name="photo_discovery_add">Dodaj</string>
     <string name="photo_discovery_add_count">Dodaj %1$d</string>

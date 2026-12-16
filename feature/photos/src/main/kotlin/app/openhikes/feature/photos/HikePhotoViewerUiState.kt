@@ -36,7 +36,13 @@ data class HikePhotoViewerUiState(
     val pendingExpandFullHeightToken: Long = 0L,
     val pendingSharePhoto: PreparedSharePhoto? = null,
     val errorMessage: PhotoViewerError? = null,
-    val shouldClose: Boolean = false
+    val shouldClose: Boolean = false,
+    /** Commons copies whose missing picture is being downloaded again. */
+    val downloadingPhotoIds: Set<String> = emptySet(),
+    /** Commons copies Commons answered it can no longer give, this visit. */
+    val goneFromCommonsPhotoIds: Set<String> = emptySet(),
+    /** Bumped for a photo whose page must load again, after its picture was downloaded. */
+    val pageReloadKeys: Map<String, Int> = emptyMap()
 ) {
     val currentIndex: Int
         get() = currentPhotoId?.let { id -> photos.indexOfFirst { it.id == id } }
@@ -58,7 +64,10 @@ data class HikePhotoViewerUiState(
 
 enum class PhotoViewerError {
     SHARE_FAILED,
-    DELETE_FAILED
+    DELETE_FAILED,
+    DOWNLOAD_OFFLINE,
+    DOWNLOAD_DATA_SAVER,
+    DOWNLOAD_FAILED
 }
 
 sealed interface HikePhotoViewerAction {
@@ -87,4 +96,7 @@ sealed interface HikePhotoViewerAction {
     data object ConsumeExpandFullHeight : HikePhotoViewerAction
 
     data object ConsumeShareFile : HikePhotoViewerAction
+
+    /** Try Again on a Commons copy whose picture is not on this device. */
+    data class RetryDownload(val photoId: String) : HikePhotoViewerAction
 }

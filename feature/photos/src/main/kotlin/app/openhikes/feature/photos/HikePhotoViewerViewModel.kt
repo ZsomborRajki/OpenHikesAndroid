@@ -3,6 +3,7 @@ package app.openhikes.feature.photos
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.data.CommonsPhotoRefetchRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
@@ -14,6 +15,9 @@ import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPhotosOverlayState
+import app.openhikes.core.model.CommonsCopy
+import app.openhikes.core.model.CommonsPhotoRefetchOutcome
+import app.openhikes.core.model.CommonsRefetchHold
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
@@ -48,6 +52,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val routeHighlightState: RouteHighlightState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
+    private val commonsPhotoRefetch: CommonsPhotoRefetchRepository,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     @AssistedFactory
@@ -117,6 +122,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
             HikePhotoViewerAction.ConsumeExpandFullHeight ->
                 stateFlow.update { it.copy(pendingExpandFullHeightToken = 0L) }
             HikePhotoViewerAction.ConsumeShareFile -> stateFlow.update { it.copy(pendingSharePhoto = null) }
+            is HikePhotoViewerAction.RetryDownload -> retryDownload(action.photoId)
         }
     }
 
@@ -127,10 +133,10 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
         val exists = hikeRepository.hasPhotoFile(photo)
         return if (!exists) {
             stateFlow.update { it.copy(shareablePhotoIds = it.shareablePhotoIds - photo.id) }
-            val reason = if (photo.license != null) {
-                PhotoUnavailableReason.NOT_DOWNLOADED
-            } else {
-                PhotoUnavailableReason.NOT_ON_THIS_DEVICE
+            val reason = when {
+                CommonsCopy.of(photo) == null -> PhotoUnavailableReason.NOT_ON_THIS_DEVICE
+                photo.id in stateFlow.value.goneFromCommonsPhotoIds -> PhotoUnavailableReason.GONE_FROM_COMMONS
+                else -> PhotoUnavailableReason.NOT_DOWNLOADED
             }
             PhotoPageContent.Unavailable(reason)
         } else {
@@ -299,6 +305,54 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
                         currentState.copy(errorMessage = PhotoViewerError.SHARE_FAILED)
                     }
                 }
+            )
+        }
+    }
+
+    /**
+     * Try Again on a Commons copy whose file is missing: asks Commons once, however often it is
+     * tapped, and reloads the page when the picture lands or Commons says it is gone. A result for
+     * a photo deleted meanwhile changes nothing.
+     */
+    private fun retryDownload(photoId: String) {
+        val photo = orderedPhotos.photo(photoId) ?: return
+        if (CommonsCopy.of(photo) == null || photoId in stateFlow.value.downloadingPhotoIds) return
+        stateFlow.update { it.copy(downloadingPhotoIds = it.downloadingPhotoIds + photoId) }
+        viewModelScope.launch {
+            try {
+                applyRefetchOutcome(photoId, commonsPhotoRefetch.refetch(photo))
+            } finally {
+                stateFlow.update { it.copy(downloadingPhotoIds = it.downloadingPhotoIds - photoId) }
+            }
+        }
+    }
+
+    private fun applyRefetchOutcome(photoId: String, outcome: CommonsPhotoRefetchOutcome) {
+        when (outcome) {
+            CommonsPhotoRefetchOutcome.Restored -> reloadPage(photoId, goneFromCommons = false)
+            CommonsPhotoRefetchOutcome.GoneFromCommons -> reloadPage(photoId, goneFromCommons = true)
+            is CommonsPhotoRefetchOutcome.NotNow -> if (orderedPhotos.indexOf(photoId) != null) {
+                val error = when (outcome.hold) {
+                    CommonsRefetchHold.OFFLINE -> PhotoViewerError.DOWNLOAD_OFFLINE
+                    CommonsRefetchHold.DATA_SAVER -> PhotoViewerError.DOWNLOAD_DATA_SAVER
+                    CommonsRefetchHold.UNANSWERED -> PhotoViewerError.DOWNLOAD_FAILED
+                }
+                stateFlow.update { it.copy(errorMessage = error) }
+            }
+            CommonsPhotoRefetchOutcome.PhotoRemoved, CommonsPhotoRefetchOutcome.NotACommonsCopy -> Unit
+        }
+    }
+
+    private fun reloadPage(photoId: String, goneFromCommons: Boolean) {
+        if (orderedPhotos.indexOf(photoId) == null) return
+        stateFlow.update {
+            it.copy(
+                goneFromCommonsPhotoIds = if (goneFromCommons) {
+                    it.goneFromCommonsPhotoIds + photoId
+                } else {
+                    it.goneFromCommonsPhotoIds - photoId
+                },
+                pageReloadKeys = it.pageReloadKeys + (photoId to (it.pageReloadKeys[photoId] ?: 0) + 1)
             )
         }
     }

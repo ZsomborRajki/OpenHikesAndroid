@@ -13,6 +13,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -134,6 +135,7 @@ class HikePhotoViewerViewModelTest {
             mapClaimCoordinator = coordinator,
             routeHighlightState = highlight,
             trailPhotosOverlayState = overlayState,
+            commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         return ViewerHarness(p1, p2, coordinator, highlight, overlayState, viewModel)
@@ -155,6 +157,7 @@ class HikePhotoViewerViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
+            commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -209,6 +212,7 @@ class HikePhotoViewerViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
+            commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 

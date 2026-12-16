@@ -57,6 +57,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoCreditPlacement
+import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.Dispatchers
@@ -149,7 +150,8 @@ fun HikePhotoViewerScreen(
                 loadPageContent = loadPageContent,
                 onSelectPhoto = { onAction(HikePhotoViewerAction.SelectPhoto(it)) },
                 onTapSurface = { onAction(HikePhotoViewerAction.TapPhotoSurface) },
-                onRequestDelete = { onAction(HikePhotoViewerAction.RequestDelete) }
+                onRequestDelete = { onAction(HikePhotoViewerAction.RequestDelete) },
+                onRetryDownload = { onAction(HikePhotoViewerAction.RetryDownload(it)) }
             )
 
             PhotoViewerTopBar(
@@ -290,7 +292,8 @@ private fun PhotoViewerPagerBody(
     loadPageContent: suspend (HikePhoto) -> PhotoPageContent,
     onSelectPhoto: (String) -> Unit,
     onTapSurface: () -> Unit,
-    onRequestDelete: () -> Unit
+    onRequestDelete: () -> Unit,
+    onRetryDownload: (String) -> Unit
 ) {
     if (uiState.photos.isEmpty()) return
     val targetPage = uiState.currentIndex.coerceIn(0, uiState.photos.lastIndex)
@@ -328,7 +331,10 @@ private fun PhotoViewerPagerBody(
         PhotoViewerPage(
             photo = photo,
             loadPageContent = loadPageContent,
-            onRequestDelete = onRequestDelete
+            reloadKey = uiState.pageReloadKeys[photo.id] ?: 0,
+            isDownloading = photo.id in uiState.downloadingPhotoIds,
+            onRequestDelete = onRequestDelete,
+            onRetryDownload = { onRetryDownload(photo.id) }
         )
     }
 }
@@ -338,13 +344,17 @@ private fun PhotoViewerPagerBody(
 private fun PhotoViewerPage(
     photo: HikePhoto,
     loadPageContent: suspend (HikePhoto) -> PhotoPageContent,
-    onRequestDelete: () -> Unit
+    reloadKey: Int,
+    isDownloading: Boolean,
+    onRequestDelete: () -> Unit,
+    onRetryDownload: () -> Unit
 ) {
     var retryCount by remember(photo.id) { mutableIntStateOf(0) }
     val pageState by produceState<PhotoPageState>(
         initialValue = PhotoPageState.Loading,
-        key1 = photo.id,
-        key2 = retryCount
+        photo.id,
+        retryCount,
+        reloadKey
     ) {
         value = when (val loaded = loadPageContent(photo)) {
             PhotoPageContent.Loading -> PhotoPageState.Loading
@@ -378,8 +388,14 @@ private fun PhotoViewerPage(
             )
             is PhotoPageState.Unavailable -> PhotoUnavailableView(
                 reason = current.reason,
-                onRetry = { retryCount += 1 },
-                onRemove = onRequestDelete
+                // A missing Commons copy is downloaded again; anything else is read from disk again.
+                onRetry = if (current.reason == PhotoUnavailableReason.NOT_DOWNLOADED) {
+                    onRetryDownload
+                } else {
+                    { retryCount += 1 }
+                },
+                onRemove = onRequestDelete,
+                isRetrying = isDownloading
             )
         }
     }
@@ -443,6 +459,9 @@ private fun PhotoViewerDialogs(
         val messageRes = when (error) {
             PhotoViewerError.SHARE_FAILED -> R.string.photos_share_failed
             PhotoViewerError.DELETE_FAILED -> R.string.photos_delete_failed
+            PhotoViewerError.DOWNLOAD_OFFLINE -> R.string.photos_download_offline
+            PhotoViewerError.DOWNLOAD_DATA_SAVER -> R.string.photos_download_data_saver
+            PhotoViewerError.DOWNLOAD_FAILED -> R.string.photos_download_failed
         }
         AlertDialog(
             onDismissRequest = { onAction(HikePhotoViewerAction.DismissError) },

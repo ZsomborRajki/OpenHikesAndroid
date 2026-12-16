@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Condividi foto</string>
     <string name="photos_share_failed">Impossibile preparare questa foto per la condivisione.</string>
     <string name="photos_delete_failed">Impossibile eliminare questa foto in questo momento.</string>
+    <string name="photos_downloading">Download in corso…</string>
+    <string name="photos_download_offline">Sei offline. Connettiti a Internet per scaricare questa foto da Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">Il Risparmio dati è attivo, quindi questa foto non è stata scaricata. Disattiva il Risparmio dati per scaricarla da Wikimedia Commons.</string>
+    <string name="photos_download_failed">Al momento non è possibile raggiungere Wikimedia Commons. Riprova tra poco.</string>
     <string name="photo_discovery_title">Foto di questa escursione</string>
     <string name="photo_discovery_add">Aggiungi</string>
     <string name="photo_discovery_add_count">Aggiungi %1$d</string>
