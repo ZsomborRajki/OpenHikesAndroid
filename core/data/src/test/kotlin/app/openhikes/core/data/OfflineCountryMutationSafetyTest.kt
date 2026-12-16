@@ -45,6 +45,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestResult
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Rule
@@ -56,9 +58,8 @@ class OfflineCountryMutationSafetyTest {
     val tempFolder = TemporaryFolder()
 
     @Test
-    fun heldBatterySaverPauseWriteCannotRecreateCanceledDownloadAndDeletesPartials() = runTest {
+    fun heldBatterySaverPauseWriteCannotRecreateCanceledDownloadAndDeletesPartials() = runGatedTest { ioDispatcher ->
         val callerDispatcher = StandardTestDispatcher(testScheduler)
-        val ioDispatcher = GatedDispatcher(StandardTestDispatcher(testScheduler))
         val basemap = sampleTileArchive(z = 14, payload = "a".repeat(256))
         val austria = buildCountry(id = "AT", basemap = basemap)
         val harness = createHarness(listOf(austria), mapOf(basemapEntry(austria, basemap)), ioDispatcher)
@@ -103,8 +104,7 @@ class OfflineCountryMutationSafetyTest {
     }
 
     @Test
-    fun lateWorkerPauseAfterCancellationOrReplacementIgnoresStaleAttempt() = runTest {
-        val workerDispatcher = GatedDispatcher(StandardTestDispatcher(testScheduler))
+    fun lateWorkerPauseAfterCancellationOrReplacementIgnoresStaleAttempt() = runGatedTest { workerDispatcher ->
         val ioDispatcher = StandardTestDispatcher(testScheduler)
         val oldBasemap = sampleTileArchive(z = 14, payload = "at-old-".repeat(32))
         val newBasemap = sampleTileArchive(z = 14, payload = "at-new-".repeat(32))
@@ -160,9 +160,8 @@ class OfflineCountryMutationSafetyTest {
     }
 
     @Test
-    fun heldResumeWriteCannotResurrectCanceledOrReplacedAttempt() = runTest {
+    fun heldResumeWriteCannotResurrectCanceledOrReplacedAttempt() = runGatedTest { ioDispatcher ->
         val callerDispatcher = StandardTestDispatcher(testScheduler)
-        val ioDispatcher = GatedDispatcher(StandardTestDispatcher(testScheduler))
         val oldBasemap = sampleTileArchive(z = 14, payload = "at-v1-".repeat(20))
         val newBasemap = sampleTileArchive(z = 14, payload = "at-v2-".repeat(20))
         val oldAustria = buildCountry(id = "AT", build = "20261117", basemap = oldBasemap)
@@ -211,9 +210,8 @@ class OfflineCountryMutationSafetyTest {
     }
 
     @Test
-    fun heldPauseAndResumeWritesPreserveSiblingCountriesAddedInInterim() = runTest {
+    fun heldPauseAndResumeWritesPreserveSiblingCountriesAddedInInterim() = runGatedTest { ioDispatcher ->
         val callerDispatcher = StandardTestDispatcher(testScheduler)
-        val ioDispatcher = GatedDispatcher(StandardTestDispatcher(testScheduler))
         val archive = sampleTileArchive(z = 14, payload = "eu-".repeat(64))
         val austria = buildCountry(id = "AT", basemap = archive)
         val germany = buildCountry(id = "DE", basemap = archive)
@@ -272,8 +270,7 @@ class OfflineCountryMutationSafetyTest {
     }
 
     @Test
-    fun queuedResumeWakingAfterCancelAndSiblingAddKeepsQueueConsistent() = runTest {
-        val workerDispatcher = GatedDispatcher(StandardTestDispatcher(testScheduler))
+    fun queuedResumeWakingAfterCancelAndSiblingAddKeepsQueueConsistent() = runGatedTest { workerDispatcher ->
         val ioDispatcher = StandardTestDispatcher(testScheduler)
         val archive = sampleTileArchive(z = 14, payload = "at-".repeat(64))
         val austria = buildCountry(id = "AT", basemap = archive)
@@ -712,6 +709,21 @@ class OfflineCountryMutationSafetyTest {
         clock = TestClock(100_000L),
         dispatcher = dispatcher
     )
+
+    /**
+     * [runTest] with one [GatedDispatcher] that hands back every held dispatch when the body ends, so a
+     * regression fails its assertion instead of hanging on a coroutine that can never be resumed.
+     */
+    private fun runGatedTest(body: suspend TestScope.(GatedDispatcher) -> Unit): TestResult = runTest {
+        val gate = GatedDispatcher(StandardTestDispatcher(testScheduler))
+        try {
+            body(gate)
+        } finally {
+            gate.holdAll = false
+            gate.holdNextDispatch = false
+            gate.releaseAll()
+        }
+    }
 
     private class GatedDispatcher(private val delegate: CoroutineDispatcher) : CoroutineDispatcher() {
         var holdNextDispatch = false
