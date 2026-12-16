@@ -572,6 +572,12 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
         private set
     var resumeCount: Int = 0
         private set
+    var letGoOfUnclaimedWalkCount: Int = 0
+        private set
+
+    override fun letGoOfUnclaimedWalk() {
+        letGoOfUnclaimedWalkCount += 1
+    }
 
     override fun elapsedSeconds(): Double = 0.0
     override fun photoCoordinateAt(shutterEpochMillis: Long?): app.openhikes.core.model.GeoCoordinate? = null

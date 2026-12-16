@@ -186,7 +186,7 @@ class DefaultRecordingControllerSeedTest {
         }
     }
 
-    /** A walk 30 minutes ago that covered the first [COVERED_METERS] of a straight trail. */
+    /** A walk begun 30 minutes ago that covered the first [COVERED_METERS] of a straight trail in 10. */
     private fun walkSeed(): RecordingSeed {
         val route = (0..TRAIL_POINTS).map { step ->
             RouteCoordinate(
@@ -277,7 +277,7 @@ class DefaultRecordingControllerSeedTest {
         const val TRAIL_SPACING_METERS = 50.0
         const val COVERED_METERS = 600.0
         const val WALK_AGO_MILLIS = 30L * 60_000L
-        const val LAST_MATCH_AFTER_MILLIS = 20L * 60_000L
+        const val LAST_MATCH_AFTER_MILLIS = 10L * 60_000L
         const val HALF_TURN_DEGREES = 180.0
     }
 }

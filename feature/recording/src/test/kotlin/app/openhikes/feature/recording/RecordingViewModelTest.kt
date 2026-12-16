@@ -17,6 +17,9 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -31,6 +34,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -41,6 +45,55 @@ import org.junit.Test
 class RecordingViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun autoStartCarriesItsSeedThroughThePermissionAnswerAndTheScreensStartRetriesIt() = runTest {
+        val controller = FakeRecordingController()
+        val seed = RecordingSeed(
+            startedAtEpochMillis = 1_000L,
+            points = listOf(RecordingPoint(47.0, 12.0, 1_000L, 10.0, flags = RecordingPointFlags.CARRIED))
+        )
+        val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart(carrying = seed) }
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = entryCoordinator,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true))
+        )
+        val store = ViewModelStore().apply { put("rec", viewModel) }
+        val collector = launch { viewModel.uiState.collect {} }
+
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.requestLocationPermission).isTrue()
+        viewModel.onAction(RecordingAction.PermissionResult(grantedFine = false))
+        advanceUntilIdle()
+        assertThat(controller.unclaimedSeed).isEqualTo(seed)
+
+        // The screen's Start is the retry of that handoff.
+        viewModel.onAction(RecordingAction.DismissFailure)
+        viewModel.onAction(RecordingAction.Start)
+        viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
+        advanceUntilIdle()
+        assertThat(controller.startSeeds).containsExactly(seed)
+
+        // A plain request from the map's Record button carries nothing.
+        controller.discard()
+        entryCoordinator.requestAutoStart()
+        advanceUntilIdle()
+        viewModel.onAction(RecordingAction.PermissionResult(grantedFine = true))
+        advanceUntilIdle()
+        assertThat(controller.startSeeds).containsExactly(seed, null).inOrder()
+
+        collector.cancel()
+        store.clear()
+    }
 
     @Test
     fun consumesAutoStartClaimsMapTracksLiveCoordinateAndReleasesOnClear() = runTest {
