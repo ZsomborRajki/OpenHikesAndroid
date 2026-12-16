@@ -201,6 +201,7 @@ object OpenHikesTestTags {
     const val OFFLINE_MAPS_LOAD_ERROR = "offline-maps-load-error"
     const val OFFLINE_MAPS_REFRESH_FAILURE = "offline-maps-refresh-failure"
     const val OFFLINE_MAPS_TRY_AGAIN = "offline-maps-try-again"
+    const val OFFLINE_MAPS_HOLDINGS_ERROR = "offline-maps-holdings-error"
     const val OFFLINE_MAPS_UNAVAILABLE = "offline-maps-unavailable"
     const val OFFLINE_COUNTRY_BUTTON = "offline-country-button"
     const val OFFLINE_COUNTRY_DIALOG = "offline-country-dialog"

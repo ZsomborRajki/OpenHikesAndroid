@@ -95,6 +95,48 @@ class OfflineCountryStoreTest {
     }
 
     @Test
+    fun unreadableIndexAndPendingRecoverOnceValidBytesReturnWithoutTouchingFiles() {
+        val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
+        store.prepare()
+        val archive = File(store.directory, "AT-20261117.pmtiles").apply { writeText("keep") }
+        val staged = File(store.stagingDirectory, "SI-20261117.pmtiles").apply { writeText("staged") }
+        val country = OfflineCountry(
+            id = "AT",
+            build = "20261117",
+            schema = 4,
+            bounds = OfflineBounds(9.5, 46.4, 17.0, 49.0),
+            files = listOf(
+                OfflineCountryFile(
+                    role = OfflineFileRole.BASEMAP,
+                    path = "countries/AT-20261117.pmtiles",
+                    byteCount = 4L,
+                    sha256 = "a".repeat(64),
+                    minimumZoom = 0,
+                    maximumZoom = 14
+                )
+            )
+        )
+        val record = InstalledCountryRecord(country = country, installedAtEpochMillis = 10L)
+        val pending = PendingCountryDownload(country = country, roles = listOf(OfflineFileRole.BASEMAP))
+        store.writeInstalled(listOf(record))
+        store.writePending(listOf(pending))
+        val validIndex = store.indexFile.readText()
+        val validPending = store.pendingFile.readText()
+
+        store.indexFile.writeText("")
+        store.pendingFile.writeText("{corrupt")
+        assertThat(store.readIndex()).isEqualTo(OfflineStoreList.Unreadable)
+        assertThat(store.readPending()).isEqualTo(OfflineStoreList.Unreadable)
+        assertThat(archive.isFile).isTrue()
+        assertThat(staged.isFile).isTrue()
+
+        store.indexFile.writeText(validIndex)
+        store.pendingFile.writeText(validPending)
+        assertThat(store.readIndex()).isEqualTo(OfflineStoreList.Holding(listOf(record)))
+        assertThat(store.readPending()).isEqualTo(OfflineStoreList.Holding(listOf(pending)))
+    }
+
+    @Test
     fun verifiesSha256InstallsAtomicallyRollsBackOnFailureAndSweepsOrphans() {
         val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
         store.prepare()

@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Učitavanje zemalja</string>
     <string name="offline_maps_unavailable_title">Izvanmrežne karte nisu dostupne</string>
     <string name="offline_maps_unavailable_body">Ova verzija trenutačno ne može preuzimati zemlje.</string>
+    <string name="offline_maps_holdings_error_title">Lokalni popis preuzimanja nije moguće otvoriti</string>
+    <string name="offline_maps_holdings_error_body">Lokalni popis preuzimanja na ovom uređaju trenutačno nije moguće pročitati. Vaše preuzete karte ostale su netaknute. Pokušajte ponovno.</string>
     <string name="offline_maps_error_title">Nije moguće učitati zemlje</string>
     <string name="offline_maps_error_body">Provjerite vezu i pokušajte ponovno.</string>
     <string name="offline_maps_try_again">Pokušaj ponovno</string>

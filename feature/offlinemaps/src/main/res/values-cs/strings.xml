@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Načítání zemí</string>
     <string name="offline_maps_unavailable_title">Offline mapy nejsou k dispozici</string>
     <string name="offline_maps_unavailable_body">Toto sestavení teď nemůže stahovat země.</string>
+    <string name="offline_maps_holdings_error_title">Místní seznam stahování se nepodařilo otevřít</string>
+    <string name="offline_maps_holdings_error_body">Místní seznam stahování v tomto zařízení se teď nepodařilo přečíst. Stažené mapy zůstaly nedotčené. Zkuste to znovu.</string>
     <string name="offline_maps_error_title">Země se nepodařilo načíst</string>
     <string name="offline_maps_error_body">Zkontrolujte připojení a zkuste to znovu.</string>
     <string name="offline_maps_try_again">Zkusit znovu</string>

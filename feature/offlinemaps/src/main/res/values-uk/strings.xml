@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Отримання списку країн</string>
     <string name="offline_maps_unavailable_title">Офлайн-карти недоступні</string>
     <string name="offline_maps_unavailable_body">Ця збірка зараз не може викачувати країни.</string>
+    <string name="offline_maps_holdings_error_title">Не вдалося відкрити локальний список викачувань</string>
+    <string name="offline_maps_holdings_error_body">Зараз не вдалося прочитати локальний список викачувань на цьому пристрої. Викачані карти не змінено. Спробуйте ще раз.</string>
     <string name="offline_maps_error_title">Не вдалося отримати список країн</string>
     <string name="offline_maps_error_body">Перевірте підключення й спробуйте ще раз.</string>
     <string name="offline_maps_try_again">Ще раз</string>

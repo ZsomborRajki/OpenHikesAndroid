@@ -16,6 +16,7 @@ import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 import com.android.tools.screenshot.PreviewTest
 import java.util.Locale
@@ -51,6 +52,20 @@ fun OfflineMapsLoadErrorLightPreview() {
             isAvailable = true,
             isPrepared = true,
             listPhase = OfflineListPhase.FAILED
+        )
+    )
+}
+
+@PreviewTest
+@Preview(name = "Offline Maps Holdings Error Light", showBackground = true, widthDp = 411, heightDp = 700)
+@Composable
+fun OfflineMapsHoldingsErrorLightPreview() {
+    OfflineMapsPreviewHost(
+        darkTheme = false,
+        uiState = OfflineMapsUiState(
+            isAvailable = false,
+            isPrepared = false,
+            holdings = OfflineHoldingsState.UNREADABLE
         )
     )
 }
