@@ -170,16 +170,22 @@ data class PlaceSquareFile(val places: List<Place>, val coordinateScale: Int = S
                     north = entry.box.north / scale,
                     east = entry.box.east / scale
                 )
-                if (predicate(pin, ground) && seen.add("${entry.element.osmName}/${entry.id}")) {
-                    val distance = nearest.distanceIfKept(pin) ?: continue
-                    TrailPointDecoding.place(
-                        elementType = entry.element.osmName,
-                        id = entry.id,
-                        latitude = pin.latitude,
-                        longitude = pin.longitude,
-                        tags = entry.tags,
-                        showing = showing
-                    )?.let { place -> nearest.offer(place, distance) }
+                val key = "${entry.element.osmName}/${entry.id}"
+                // An element is marked seen only once a copy of it is offered: a copy skipped as too
+                // far or decoded as a kind not shown (squares from a downloaded area and the kept
+                // ones can come from different builds) must not shut out a nearer or shown copy.
+                val distance = if (key !in seen && predicate(pin, ground)) nearest.distanceIfKept(pin) else null
+                if (distance == null) continue
+                TrailPointDecoding.place(
+                    elementType = entry.element.osmName,
+                    id = entry.id,
+                    latitude = pin.latitude,
+                    longitude = pin.longitude,
+                    tags = entry.tags,
+                    showing = showing
+                )?.let { place ->
+                    seen.add(key)
+                    nearest.offer(place, distance)
                 }
             }
         }
