@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Πατήστε το συννεφάκι χρόνου μιας εναλλακτικής για να χρησιμοποιήσετε αυτήν τη διαδρομή.</string>
     <string name="activity_walk_start_refused_title">Η πεζοπορία δεν ξεκίνησε</string>
     <string name="activity_walk_start_refused_body">Η πεζοπορία σας δεν ξεκίνησε. Δοκιμάστε ξανά σε λίγο.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Η φωνητική καθοδήγηση δεν είναι διαθέσιμη</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Οι φωνητικές προειδοποιήσεις δεν είναι διαθέσιμες σε αυτή τη γλώσσα.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Οι φωνητικές προειδοποιήσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</string>
+    <string name="sheet_action_junction_warnings_retry">Νέα δοκιμή</string>
 </resources>

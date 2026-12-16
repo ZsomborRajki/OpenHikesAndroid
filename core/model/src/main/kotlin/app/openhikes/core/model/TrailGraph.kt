@@ -6,7 +6,6 @@ import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -285,42 +284,36 @@ object TrailGraphSquareGrid {
  * space so short diagonal legs never skip over an intermediate corner tile.
  */
 object TrailGraphCorridor {
-    const val SAMPLING_INTERVAL_METERS = 2_000.0
-    const val MAXIMUM_SAMPLES_PER_GAP = 32
     const val MAXIMUM_GAP_REGIONS = 8
     const val MAXIMUM_REGIONS = 12
 
     /**
-     * Interior sample coordinates along stretches where [points] lost GPS fixes ([TrailMatcher.isGap]),
-     * empty for continuous walks so normal Stops trigger zero extra graph downloads.
+     * Splits [points] at every [RecordingPointFlags.RESUMED] fix so graph lookups follow what was
+     * walked and never sweep a paused transfer. A run of a single fix, as right after a resume or
+     * between two pauses, is kept: the matcher still snaps that fix and needs its region's graph.
      */
-    fun gapBridgingCoordinates(points: List<RecordingPoint>): List<GeoCoordinate> {
+    fun walkedRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
+        val pauseIndices = points.indices.filter { points[it].hasFlag(RecordingPointFlags.RESUMED) }
+        return TrailRuns(pointCount = points.size, pauseIndices = pauseIndices).pieces.map { range ->
+            points.subList(range.first, range.last + 1).map { it.coordinate }
+        }
+    }
+
+    /**
+     * Returns one coordinate pair per genuine GPS gap ([TrailMatcher.isGap]) so corridor
+     * prefetching never bridges across pauses or between unrelated gaps.
+     */
+    fun gapBridgingRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
         if (points.size < 2) return emptyList()
-        val result = ArrayList<GeoCoordinate>()
+        val runs = ArrayList<List<GeoCoordinate>>()
         for (index in 1 until points.size) {
             val previous = points[index - 1]
             val current = points[index]
             if (TrailMatcher.isGap(previous, current)) {
-                result.addAll(samples(previous.coordinate, current.coordinate))
+                runs.add(listOf(previous.coordinate, current.coordinate))
             }
         }
-        return result
-    }
-
-    fun samples(from: GeoCoordinate, to: GeoCoordinate): List<GeoCoordinate> {
-        val distance = RouteGeometry.distanceMeters(from, to)
-        val steps = if (distance.isFinite() && distance > SAMPLING_INTERVAL_METERS) {
-            min(MAXIMUM_SAMPLES_PER_GAP, (distance / SAMPLING_INTERVAL_METERS).toInt())
-        } else {
-            0
-        }
-        return if (steps <= 0) {
-            emptyList()
-        } else {
-            List(steps) { idx ->
-                RouteGeometry.interpolate(from, to, (idx + 1).toDouble() / (steps + 1).toDouble())
-            }
-        }
+        return runs
     }
 
     /**
@@ -561,11 +554,14 @@ private object TrailCorridorSweeper {
  *
  * [isComplete] is `true` only when every region crossed by the request was answered without error
  * or truncation, so whole-route trail analysis never reports undownloaded regions as unmapped.
+ * [missingRegions] names the regions that could not be read, where a provider knows them; an
+ * incomplete graph naming none leaves which ground is missing unknown.
  */
 data class AssembledTrailGraph(
     val graph: TrailGraph?,
     val outage: TrailLegOutage? = null,
-    val isComplete: Boolean = (outage == null)
+    val isComplete: Boolean = (outage == null),
+    val missingRegions: Set<TrailGraphRegion> = emptySet()
 )
 
 /**

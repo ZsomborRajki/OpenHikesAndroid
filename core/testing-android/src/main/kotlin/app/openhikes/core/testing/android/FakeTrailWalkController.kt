@@ -12,6 +12,7 @@ import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
@@ -54,6 +55,9 @@ class FakeTrailWalkController(
         private set
     var restoreCalls: Int = 0
         private set
+    var retryJunctionSpeechCalls: Int = 0
+        private set
+    var nextRetryJunctionSpeechStatus: JunctionSpeechStatus = JunctionSpeechStatus.READY
     var lastAutoFollowChange: Pair<HikeId, Boolean>? = null
         private set
     val routeChangedHikeIds: MutableList<HikeId> = mutableListOf()
@@ -81,8 +85,25 @@ class FakeTrailWalkController(
         }
     }
 
-    fun emitOffTrailQuestion(hikeId: HikeId, title: String) {
-        sessionFlow.update { it.copy(offTrailQuestion = OffTrailQuestion(hikeId, title)) }
+    fun emitOffTrailQuestion(
+        hikeId: HikeId,
+        title: String,
+        walkStartedAtEpochMillis: Long? = null,
+        handOffFailed: Boolean = false
+    ) {
+        sessionFlow.update { current ->
+            val startedAt = walkStartedAtEpochMillis
+                ?: current.walkStartedAtEpochMillis?.takeIf { current.walkedHikeId == hikeId }
+                ?: 0L
+            current.copy(
+                offTrailQuestion = OffTrailQuestion(
+                    hikeId = hikeId,
+                    trailTitle = title,
+                    walkStartedAtEpochMillis = startedAt,
+                    handOffFailed = handOffFailed
+                )
+            )
+        }
     }
 
     override fun activeSeconds(): Double = activeSecondsValue
@@ -212,12 +233,24 @@ class FakeTrailWalkController(
         sessionFlow.update { it.copy(startNotice = null) }
     }
 
-    override fun keepFollowingAfterOffTrail() {
-        sessionFlow.update { it.copy(offTrailQuestion = null) }
+    override fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey?) {
+        sessionFlow.update { current ->
+            if (expectedWalk == null || current.offTrailQuestion?.walkKey == expectedWalk) {
+                current.copy(offTrailQuestion = null)
+            } else {
+                current
+            }
+        }
     }
 
     override fun consumeLastEndedWalk() {
         sessionFlow.update { it.copy(lastEndedWalk = null) }
+    }
+
+    override fun consumeLastEndedWalk(walkId: String) {
+        sessionFlow.update { current ->
+            if (current.lastEndedWalk?.id == walkId) current.copy(lastEndedWalk = null) else current
+        }
     }
 
     override fun onLocationPermissionDenied(hasCoarse: Boolean) {
@@ -240,6 +273,11 @@ class FakeTrailWalkController(
         sessionFlow.update { it.copy(isJunctionWarningsEnabled = !it.isJunctionWarningsEnabled) }
     }
 
+    override fun retryJunctionSpeech() {
+        retryJunctionSpeechCalls += 1
+        sessionFlow.update { it.copy(junctionSpeechStatus = nextRetryJunctionSpeechStatus) }
+    }
+
     override fun onAppForegrounded() = Unit
 
     private fun clearSession(lastEnded: HikeWalk?) {
@@ -253,7 +291,8 @@ class FakeTrailWalkController(
                 offTrailQuestion = null,
                 lastEndedWalk = lastEnded,
                 isJunctionWarningsOffered = false,
-                lastJunctionCue = null
+                lastJunctionCue = null,
+                junctionSpeechStatus = JunctionSpeechStatus.IDLE
             )
         }
         progressFlow.value = TrailWalkProgressState()

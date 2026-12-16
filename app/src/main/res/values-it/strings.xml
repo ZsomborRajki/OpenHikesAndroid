@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Stai percorrendo %1$s. Terminandola salvi i tuoi progressi prima di iniziare una registrazione.</string>
     <string name="walk_recording_confirm_action">Termina l’escursione e registra</string>
     <string name="walk_recording_confirm_cancel">Annulla</string>
+    <string name="walk_recording_refused_title">Impossibile terminare questa escursione</string>
+    <string name="walk_recording_refused_body">Impossibile salvarne i dati, quindi l’escursione è ancora in corso. Prova di nuovo a terminarla.</string>
+    <string name="walk_recording_retry">Riprova</string>
     <string name="walk_off_trail_title">Fuori sentiero?</string>
     <string name="walk_off_trail_body">Ti sei allontanato da %1$s. Vuoi continuare a seguire questo sentiero o registrare invece la tua traccia?</string>
+    <string name="walk_off_trail_failed_body">OpenHikes non ha potuto terminare %1$s per avviare una registrazione, quindi lo stai ancora seguendo. Riprova o continua a seguirlo.</string>
     <string name="walk_off_trail_keep">Continua a seguire</string>
     <string name="walk_off_trail_record">Registra invece</string>
     <string name="home_search_placeholder">Cerca sulla mappa</string>

@@ -109,7 +109,7 @@ internal class MapActivityCapsuleCoordinator(
         scope.launch {
             when (val end = trailWalkController.endWalk(expectedWalk)) {
                 is TrailWalkEnd.Kept -> {
-                    trailWalkController.consumeLastEndedWalk()
+                    trailWalkController.consumeLastEndedWalk(end.walk.id)
                     emitEnding(ActivityEnding.WalkKept(end.walk.hikeId, end.walk.id))
                 }
                 TrailWalkEnd.Discarded,

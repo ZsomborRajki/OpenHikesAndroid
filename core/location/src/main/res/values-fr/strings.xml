@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Votre enregistrement est en pause auto depuis %1$s et utilise toujours votre position. Si votre randonnée est terminée, arrêtez l’enregistrement.</string>
     <string name="reminder_pause_recording_title">Vous faites une pause ?</string>
     <string name="reminder_pause_recording_body">Vous n’avez pas bougé depuis %1$s. Mettez l’enregistrement en pause pour que cet arrêt ne compte pas dans votre temps en mouvement.</string>
+    <string name="junction_warnings_enabled_announcement">Alertes d’intersection activées</string>
+    <string name="junction_cue_keep_left_at_fork">À la bifurcation, restez à gauche</string>
+    <string name="junction_cue_keep_left_at_fork_in">Dans %1$s, restez à gauche à la bifurcation</string>
+    <string name="junction_cue_keep_right_at_fork">À la bifurcation, restez à droite</string>
+    <string name="junction_cue_keep_right_at_fork_in">Dans %1$s, restez à droite à la bifurcation</string>
+    <string name="junction_cue_turn_left_at_junction">À l’intersection, tournez à gauche</string>
+    <string name="junction_cue_turn_left_at_junction_in">Dans %1$s, tournez à gauche à l’intersection</string>
+    <string name="junction_cue_turn_right_at_junction">À l’intersection, tournez à droite</string>
+    <string name="junction_cue_turn_right_at_junction_in">Dans %1$s, tournez à droite à l’intersection</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">À l’intersection, tournez fortement à gauche</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Dans %1$s, tournez fortement à gauche à l’intersection</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">À l’intersection, tournez fortement à droite</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Dans %1$s, tournez fortement à droite à l’intersection</string>
+    <string name="junction_cue_go_straight_at_junction">À l’intersection, continuez tout droit</string>
+    <string name="junction_cue_go_straight_at_junction_in">Dans %1$s, continuez tout droit à l’intersection</string>
 </resources>

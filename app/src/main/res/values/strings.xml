@@ -54,8 +54,12 @@
     <string name="walk_recording_confirm_body">You’re currently hiking %1$s. Ending it saves your progress before starting a recording.</string>
     <string name="walk_recording_confirm_action">End Hike and Record</string>
     <string name="walk_recording_confirm_cancel">Cancel</string>
+    <string name="walk_recording_refused_title">Could not end this hike</string>
+    <string name="walk_recording_refused_body">Its record could not be saved, so the hike is still under way. Try ending it again.</string>
+    <string name="walk_recording_retry">Try Again</string>
     <string name="walk_off_trail_title">Off trail?</string>
     <string name="walk_off_trail_body">You’ve moved away from %1$s. Keep following this trail or switch to recording your own track?</string>
+    <string name="walk_off_trail_failed_body">OpenHikes couldn’t end %1$s to start a recording, so you’re still following it. Try again, or keep following it.</string>
     <string name="walk_off_trail_keep">Keep Following</string>
     <string name="walk_off_trail_record">Record Instead</string>
     <string name="home_search_placeholder">Search Maps</string>
