@@ -7,6 +7,15 @@ plugins {
 
 android {
     namespace = "app.openhikes.core.map"
+
+    @Suppress("UnstableApiUsage")
+    testOptions {
+        screenshotTests.named("screenshotTest") {
+            dependencies {
+                implementation.add(projects.core.testing)
+            }
+        }
+    }
 }
 
 dependencies {
