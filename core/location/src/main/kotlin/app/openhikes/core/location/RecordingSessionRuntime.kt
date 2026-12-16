@@ -17,6 +17,7 @@ import app.openhikes.core.model.RecordingFixWindow
 import app.openhikes.core.model.RecordingMotionState
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RecordingTrailContext
@@ -118,6 +119,23 @@ internal class RecordingSessionRuntime(
     var onReset: (() -> Unit)? = null
     var onRecordingEnded: (() -> Unit)? = null
     var hasParkedPausedSensors: Boolean = false
+
+    /** The seed the start under way begins with, until the session that takes it is made. */
+    @Volatile
+    var carriedSeed: RecordingSeed? = null
+
+    /** A seed whose start failed before any session took it; see [RecordingController.unclaimedSeed]. */
+    @Volatile
+    var unclaimedSeed: RecordingSeed? = null
+
+    /**
+     * Hands [seed] to the start about to be asked for, letting go of any seed an earlier start left
+     * unclaimed: every start is either that handoff's retry, passing it back in, or one of its own.
+     */
+    fun takeSeedForStart(seed: RecordingSeed?) {
+        carriedSeed = seed?.takeIf { it.points.isNotEmpty() }
+        unclaimedSeed = null
+    }
 
     fun recordRecentPoint(point: RecordingPoint) {
         synchronized(recentAcceptedPoints) {
@@ -238,6 +256,11 @@ internal class RecordingSessionRuntime(
         }
         startRequested = false
         val previous = stateFlow.value
+        if (previous.sessionId == null) {
+            // A start that failed before a session took its seed keeps it for a retry.
+            carriedSeed?.let { unclaimedSeed = it }
+        }
+        carriedSeed = null
         stateFlow.value = previous.copy(
             phase = RecordingPhase.FAILED,
             isAutoPaused = false,
@@ -258,6 +281,7 @@ internal class RecordingSessionRuntime(
         onRecordingEnded?.invoke()
         hasParkedPausedSensors = false
         startRequested = false
+        carriedSeed = null
         activeActivationId = null
         sessionMonotonicBaseMillis = null
         fixWindow = null

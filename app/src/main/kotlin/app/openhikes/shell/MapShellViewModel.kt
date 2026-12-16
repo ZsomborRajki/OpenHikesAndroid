@@ -75,6 +75,7 @@ import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopPromptState
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -422,7 +423,8 @@ class MapShellViewModel internal constructor(
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> =
         walkSwitchCoordinator.endWalkForRecordingPrompt
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion
-    val proceedToRecordingRequest: StateFlow<Long?> = walkSwitchCoordinator.proceedToRecordingRequest
+    internal val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> =
+        walkSwitchCoordinator.proceedToRecordingRequest
     val walkTimeLeftMark: StateFlow<WalkTimeLeftMark?> = trailWalkController.progressState
         .map { it.timeLeftMark }
         .distinctUntilChanged()
@@ -1160,11 +1162,17 @@ class MapShellViewModel internal constructor(
         walkSwitchCoordinator.onCancelEndWalkForRecording()
     }
 
-    fun onConfirmEndWalkForRecording(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+    fun onConfirmEndWalkForRecording(
+        expectedWalk: AskedWalkKey? = null,
+        onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
+    ) {
         walkSwitchCoordinator.onConfirmEndWalkForRecording(expectedWalk, onProceedToRecording)
     }
 
-    fun onRecordInsteadFromOffTrail(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+    fun onRecordInsteadFromOffTrail(
+        expectedWalk: AskedWalkKey? = null,
+        onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
+    ) {
         walkSwitchCoordinator.onRecordInsteadFromOffTrail(expectedWalk, onProceedToRecording)
     }
 

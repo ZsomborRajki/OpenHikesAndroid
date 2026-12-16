@@ -6,6 +6,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionSpeechStatus
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
@@ -43,6 +44,14 @@ sealed interface TrailWalkEnd {
     /** The targeted walk was no longer active when the end request ran under the engine lock. */
     data object Stale : TrailWalkEnd
 }
+
+/**
+ * What handing a walk under way to a recording (*Record Instead*) came to: how the walk ended, and
+ * the points a recording that takes over begins with. [seed] is `null` for a walk that covered
+ * nothing, one whose line is no longer the one it was measured on, and any [end] that left the
+ * walk under way ([TrailWalkEnd.Refused]) or was about another walk ([TrailWalkEnd.Stale]).
+ */
+data class TrailWalkHandOff(val end: TrailWalkEnd, val seed: RecordingSeed?)
 
 /**
  * Outcome of a session-checked walk pause or resume request under the trail-walk engine lock.
@@ -149,6 +158,15 @@ interface TrailWalkController {
     suspend fun resume(expectedWalk: AskedWalkKey): TrailWalkPhaseChange
 
     suspend fun endWalk(expectedWalk: AskedWalkKey? = null): TrailWalkEnd
+
+    /**
+     * Ends [expectedWalk] for a recording that takes over from it, building what the walk covered
+     * into a [RecordingSeed] from the same state of the walk that ends, under one lock, so a fix
+     * that lands meanwhile can never leave the points and the History row describing two walks.
+     * The walk ends where it was last on its trail, which is where the seed's clock stops.
+     */
+    suspend fun handOffToRecording(expectedWalk: AskedWalkKey): TrailWalkHandOff =
+        TrailWalkHandOff(end = endWalk(expectedWalk), seed = null)
 
     fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean)
 

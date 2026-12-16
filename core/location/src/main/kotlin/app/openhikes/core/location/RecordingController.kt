@@ -8,6 +8,7 @@ import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -72,7 +73,35 @@ interface RecordingController {
 
     suspend fun start()
 
+    /**
+     * Starts a recording that begins with [carrying], the ground a walk handed over covered, or an
+     * ordinary one for `null`. Either lets go of [unclaimedSeed]: a seed is one start's.
+     */
+    suspend fun start(carrying: RecordingSeed?) {
+        start()
+    }
+
     suspend fun onPermissionResult(grantedFine: Boolean)
+
+    /**
+     * [onPermissionResult] for a start asked for with [carrying], which the start it lets through
+     * begins with, and which a refusal keeps as [unclaimedSeed] for the recording screen's retry.
+     */
+    suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) {
+        onPermissionResult(grantedFine)
+    }
+
+    /**
+     * What a *Record Instead* whose start failed before any session took it (location refused, a
+     * journal or draft that would not open) carried. The walk had already ended, so the recording
+     * screen's Start and Try Again start with it again rather than lose the ground walked. Held in
+     * memory only: a relaunch starts nothing with it.
+     */
+    val unclaimedSeed: RecordingSeed?
+        get() = null
+
+    /** Lets go of [unclaimedSeed]: a walk has started, so a recording clocked from the old one's start would overlap it. */
+    fun letGoOfUnclaimedWalk() = Unit
 
     suspend fun pause(expectedSessionId: String? = null)
 

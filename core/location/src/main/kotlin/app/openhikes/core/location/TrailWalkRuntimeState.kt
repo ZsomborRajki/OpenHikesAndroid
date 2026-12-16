@@ -22,6 +22,7 @@ import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -252,9 +253,17 @@ internal class TrailWalkRuntimeState(
         }
     }
 
-    suspend fun finishWalk(reason: TrailWalkEndReason, nowEpochMillis: Long): TrailWalkEnd {
+    suspend fun finishWalk(
+        reason: TrailWalkEndReason,
+        nowEpochMillis: Long,
+        endsAtLastActivity: Boolean = reason == TrailWalkEndReason.ABANDONED
+    ): TrailWalkEnd {
         val closing = activeRecord ?: return TrailWalkEnd.Discarded
-        val endedAt = if (reason == TrailWalkEndReason.ABANDONED) closing.lastActivityAtEpochMillis else nowEpochMillis
+        val endedAt = if (endsAtLastActivity) {
+            min(closing.lastActivityAtEpochMillis, nowEpochMillis)
+        } else {
+            nowEpochMillis
+        }
         val result = hikeRepository.finishWalk(closing, endedAt, reason)
         return if (result.isFailure) {
             lastPersistedAtMillis = null

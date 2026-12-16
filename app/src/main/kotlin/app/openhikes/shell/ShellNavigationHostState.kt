@@ -29,6 +29,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
@@ -66,7 +67,7 @@ internal data class ShellNavigationHostState(
     val onOpenRecording: () -> Unit,
     val onOpenActivity: (MapActivity) -> Unit,
     val onAddPlace: () -> Unit,
-    val onProceedToRecording: () -> Unit,
+    val onProceedToRecording: (RecordingSeed?) -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
@@ -99,7 +100,7 @@ private data class ShellNavActions(
     val onOpenActivity: (MapActivity) -> Unit,
     val onOpenTrailMaker: () -> Unit,
     val onAddPlace: () -> Unit,
-    val onProceedToRecording: () -> Unit,
+    val onProceedToRecording: (RecordingSeed?) -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
     val onHikeDeleted: (HikeId) -> Unit
@@ -244,7 +245,7 @@ internal data class ShellExternalNavRequests(
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
     val addPlaceRequest: Long? = null,
-    val proceedToRecordingRequest: Long? = null,
+    val proceedToRecordingRequest: ProceedToRecordingRequest? = null,
     val onConsumeAddPlaceRequest: (Long) -> Unit = {},
     val onConsumeProceedToRecordingRequest: (Long) -> Unit = {},
     val onConsumeLibraryLineHikeRequest: (Int) -> Unit = {},
@@ -265,7 +266,7 @@ internal fun rememberShellNavigationHost(
     externalRequests: ShellExternalNavRequests,
     defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
     latestRecordingCoordinateProvider: () -> GeoCoordinate?,
-    onRequestAutoStartRecording: () -> Unit,
+    onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
     onRequestEndWalkForRecording: () -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
     onSearchQueryChange: (String) -> Unit,
@@ -413,7 +414,7 @@ private fun rememberShellNavActions(
     isWalkActive: Boolean,
     defaultAddPlaceCoordinateProvider: (HikeId) -> GeoCoordinate,
     latestRecordingCoordinateProvider: () -> GeoCoordinate?,
-    onRequestAutoStartRecording: () -> Unit,
+    onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
     onRequestEndWalkForRecording: () -> Unit,
     onClearSearch: () -> Unit
 ): ShellNavActions {
@@ -428,12 +429,13 @@ private fun rememberShellNavActions(
         controllers.isSearchActive = false
         clearFocus()
     }
-    val proceedToRecording = {
+    val proceedToRecording = { carrying: RecordingSeed? ->
         controllers.proceedToRecordingRoute(
-            currentIsRecordingActive,
-            exitSearch,
-            clearFocus,
-            onRequestAutoStartRecording
+            isRecordingActive = currentIsRecordingActive,
+            exitSearch = exitSearch,
+            clearFocus = clearFocus,
+            carrying = carrying,
+            onRequestAutoStartRecording = onRequestAutoStartRecording
         )
     }
     return ShellNavActions(
@@ -451,7 +453,7 @@ private fun rememberShellNavActions(
             if (!currentIsRecordingActive && currentIsWalkActive) {
                 onRequestEndWalkForRecording()
             } else {
-                proceedToRecording()
+                proceedToRecording(null)
             }
         },
         onOpenActivity = { activity ->

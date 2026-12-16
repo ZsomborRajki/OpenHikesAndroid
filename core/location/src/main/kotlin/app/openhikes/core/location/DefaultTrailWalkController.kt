@@ -11,6 +11,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderPolicy
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.LocationFixPolicy
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
@@ -347,6 +348,35 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
+    override suspend fun handOffToRecording(expectedWalk: AskedWalkKey): TrailWalkHandOff = withContext(engineContext) {
+        mutex.withLock {
+            val record = runtime.activeRecord
+            if (record == null || !record.matches(expectedWalk)) {
+                return@withLock TrailWalkHandOff(end = TrailWalkEnd.Stale, seed = null)
+            }
+            // Built from the very record that ends below, with nothing between under the lock.
+            val seed = carriedSeedLocked(record)
+            val now = clock.now().toEpochMilli()
+            val end = runtime.finishWalk(TrailWalkEndReason.ENDED, now, endsAtLastActivity = true)
+            if (end !is TrailWalkEnd.Refused) {
+                junctionSupport.cancelLocked()
+            }
+            publishFlowsLocked(now)
+            TrailWalkHandOff(end = end, seed = seed.takeIf { end !is TrailWalkEnd.Refused })
+        }
+    }
+
+    /**
+     * What [record] covered, along the line it was measured on. A trail redrawn since the walk began
+     * measures other distances, so nothing is carried along it.
+     */
+    private fun carriedSeedLocked(record: TrailWalkRecord): RecordingSeed? {
+        val hike = runtime.walkedHike?.takeIf { it.id.value == record.hikeId } ?: return null
+        if (hike.route.isEmpty() || !record.isAlong(hike.route)) return null
+        val profile = runtime.walkedProfile ?: RouteProfile.from(hike.route)
+        return RecordingSeed.carrying(record, along = profile)
+    }
+
     private fun TrailWalkRecord?.matches(expectedWalk: AskedWalkKey): Boolean = this != null &&
         HikeId(hikeId) == expectedWalk.hikeId &&
         startedAtEpochMillis == expectedWalk.startedAtEpochMillis
@@ -616,6 +646,9 @@ internal class DefaultTrailWalkController @Inject constructor(
             return false
         }
         runtime.adoptWalk(record, hike, profile)
+        // A walk that starts lets go of one a failed *Record Instead* left for a retry: a recording
+        // clocked from that walk's start would now cover this walk too.
+        recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)

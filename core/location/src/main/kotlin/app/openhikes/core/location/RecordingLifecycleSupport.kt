@@ -20,6 +20,7 @@ import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.RecordingRecoveryState
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.SettledRecordingStop
 import app.openhikes.core.model.TrackJournalSession
@@ -430,9 +431,20 @@ internal class RecordingLifecycleSupport(
 
     private suspend fun startAndClaimDraft(activationId: String) {
         val sessionId = UUID.randomUUID().toString()
-        val startedAtMillis = clock.now().toEpochMilli()
+        val activatedAtMillis = clock.now().toEpochMilli()
+        val seed = runtime.carriedSeed
+        // A recording that takes over from a walk is that hike's, from when it began: its date,
+        // default name and clock count from there.
+        val startedAtMillis = seed?.startedAtEpochMillis ?: activatedAtMillis
         val draftTitle = RecordingTitle.defaultTitle(startedAtMillis)
-        journal.start(sessionId = sessionId, startedAtEpochMillis = startedAtMillis, title = draftTitle)
+        // The carried points go into the journal in the same call that opens it, so a crash a moment
+        // later recovers a recording that has them: there is no second write to lose.
+        journal.start(
+            sessionId = sessionId,
+            startedAtEpochMillis = startedAtMillis,
+            title = draftTitle,
+            carryingPoints = seed?.points.orEmpty()
+        )
         if (!isActivationStillWanted(activationId)) {
             runCatching { journal.discardIfSessionIs(sessionId) }
             return
@@ -453,7 +465,8 @@ internal class RecordingLifecycleSupport(
             }
             return
         }
-        initializeActiveSession(sessionId, startedAtMillis, draftTitle)
+        runtime.carriedSeed = null
+        initializeActiveSession(sessionId, startedAtMillis, activatedAtMillis, draftTitle, seed)
     }
 
     private fun verifyFineLocationPermission(endOnFail: Boolean = false): Boolean {
@@ -499,7 +512,13 @@ internal class RecordingLifecycleSupport(
         )
     }
 
-    private suspend fun initializeActiveSession(sessionId: String, startedAtMillis: Long, draftTitle: String) {
+    private suspend fun initializeActiveSession(
+        sessionId: String,
+        startedAtMillis: Long,
+        activatedAtMillis: Long,
+        draftTitle: String,
+        seed: RecordingSeed?
+    ) {
         autoPauseSupport.reset()
         liveTrailMatcher.reset()
         runtime.elevationFilter.restart(elevationMeters = null)
@@ -508,8 +527,8 @@ internal class RecordingLifecycleSupport(
         runtime.pendingResumeFlag = false
         runtime.lastAcceptedPoint = null
         runtime.latestHorizontalAccuracyMeters = null
-        runtime.fixWindow = RecordingFixWindow(startedAtMillis)
-        runtime.sessionMonotonicBaseMillis = clock.monotonicMillis()
+        runtime.fixWindow = RecordingFixWindow(activatedAtMillis)
+        runtime.sessionMonotonicBaseMillis = clock.monotonicMillis() - (activatedAtMillis - startedAtMillis)
         runtime.accumulator = RecordingDistanceAccumulator()
         runtime.tracePoints.clear()
         synchronized(runtime.recentAcceptedPoints) { runtime.recentAcceptedPoints.clear() }
@@ -519,11 +538,35 @@ internal class RecordingLifecycleSupport(
             sessionStartedAtEpochMillis = startedAtMillis,
             draftTitle = draftTitle
         )
+        seed?.let(::adoptCarriedSeed)
         if (!startForegroundServiceOrFail(pauseJournalOnFailure = true)) return
         motionFeed.start()
         barometerFeed.start()
         locationFeed.startUpdates(runtime.applyEnergyProfile(isAutoPaused = false))
         runtime.publishSnapshots()
+    }
+
+    /**
+     * Takes the session just made on from the points it was started with, already in its journal,
+     * the way recovery takes on the points it reads back: distance, line, timer, widget and watch
+     * all show the ground walked from the first second.
+     *
+     * The first live fix then opens a segment of its own, as a fix after a resume does: the leg
+     * from where the hiker left the trail to where they stand now was not seen, so it is neither
+     * distance nor trail ([app.openhikes.core.model.RouteBoundary]). The heights carried are the
+     * trail's own, so the elevation filter carries on from the last of them.
+     */
+    private fun adoptCarriedSeed(seed: RecordingSeed) {
+        val points = seed.points
+        if (points.isEmpty()) return
+        liveTrailMatcher.rebuildFromNormalized(points)
+        runtime.rebuildLiveState(points)
+        runtime.lastAcceptedPoint = null
+        runtime.pendingResumeFlag = true
+        runtime.elevationFilter.restart(
+            elevationMeters = points.lastOrNull { it.elevationMeters != null }?.elevationMeters
+        )
+        runtime.stateFlow.value = runtime.stateFlow.value.copy(phase = RecordingPhase.RECORDING)
     }
 
     private suspend fun startForegroundServiceOrFail(pauseJournalOnFailure: Boolean): Boolean = try {
