@@ -107,6 +107,7 @@
     <string name="hikes_export_failed_error">Couldn’t export this GPX file. Please try again.</string>
     <string name="hikes_export_success_message">Saved GPX file.</string>
     <string name="hikes_share_failed_error">Couldn’t prepare this hike to share. Please try again.</string>
+    <string name="hikes_archive_too_large_error">This hike is too large to export with photos as one archive. Export the GPX file or share photos separately instead.</string>
 
     <string name="hike_detail_not_found">This hike is no longer in your library.</string>
     <string name="hike_detail_zoom_to_route">Zoom to Route</string>

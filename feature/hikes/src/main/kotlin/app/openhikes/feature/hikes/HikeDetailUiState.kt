@@ -89,6 +89,7 @@ data class HikeDetailUiState(
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
     val exportSuccess: Boolean = false,
+    val isPreparingArchive: Boolean = false,
     val share: HikeShareState = HikeShareState(),
     val orderedPhotos: List<HikePhoto> = emptyList(),
     val anchoredPhotoCount: Int = 0,
@@ -117,7 +118,8 @@ enum class HikeDetailError {
     RENAME_FAILED,
     DELETE_FAILED,
     EXPORT_FAILED,
-    SHARE_FAILED
+    SHARE_FAILED,
+    ARCHIVE_TOO_LARGE
 }
 
 /**

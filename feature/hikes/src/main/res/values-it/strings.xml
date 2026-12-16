@@ -220,6 +220,7 @@
         <item quantity="other">%1$d altri luoghi non sono stati importati, perché un file può portarne solo un numero limitato.</item>
     </plurals>
     <string name="hikes_share_failed_error">Impossibile preparare l’escursione per la condivisione. Riprova.</string>
+    <string name="hikes_archive_too_large_error">Questa escursione è troppo grande per essere esportata con le foto in un unico archivio. Esporta invece il file GPX o condividi le foto singolarmente.</string>
     <string name="hike_detail_share">Condividi</string>
     <string name="hike_detail_share_preparing">Preparazione alla condivisione</string>
     <string name="hike_detail_share_gpx">Condividi file GPX</string>

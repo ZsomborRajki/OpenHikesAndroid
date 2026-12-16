@@ -6,7 +6,6 @@ import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikeArchiveReader
 import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.model.GpxImportFailure
-import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxPhotoWaypoint
 import app.openhikes.core.model.GpxTrack
@@ -40,7 +39,8 @@ internal class HikeArchiveImportStore(
     private val gpxImportStore: GpxImportStore,
     private val photoStore: HikePhotoStore,
     private val ioDispatcher: CoroutineDispatcher,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
 ) {
     /** Whether the document at [uriString] is a zip; `false` when it cannot be opened at all. */
     suspend fun isArchive(source: GpxFileSource, uriString: String): Boolean = withContext(ioDispatcher) {
@@ -55,10 +55,11 @@ internal class HikeArchiveImportStore(
         val stagingDir = File(stagingRoot, UUID.randomUUID().toString())
         try {
             if (!stagingDir.mkdirs()) throw IOException("Unable to stage the archive")
-            when (val read = source.stream(uriString) { input -> HikeArchiveReader.read(input, stagingDir) }) {
+            val limits = archiveLimits()
+            when (val read = source.stream(uriString) { input -> HikeArchiveReader.read(input, stagingDir, limits) }) {
                 null -> GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
                 is GpxParseResult.Failure -> GpxImportResult.Failure(read.reason)
-                is GpxParseResult.Success -> restoreContents(read.value)
+                is GpxParseResult.Success -> restoreContents(read.value, limits)
             }
         } catch (_: IOException) {
             GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
@@ -67,8 +68,8 @@ internal class HikeArchiveImportStore(
         }
     }
 
-    private suspend fun restoreContents(contents: HikeArchiveContents): GpxImportResult =
-        when (val parsed = gpxImportStore.parseTracks(contents.gpxBytes, ARCHIVE_GPX_LIMITS)) {
+    private suspend fun restoreContents(contents: HikeArchiveContents, limits: HikeArchiveLimits): GpxImportResult =
+        when (val parsed = gpxImportStore.parseTracks(contents.gpxBytes, limits.toGpxImportLimits())) {
             is GpxParseResult.Failure -> GpxImportResult.Failure(parsed.reason)
             is GpxParseResult.Success -> if (parsed.value.size > 1) {
                 GpxImportResult.Failure(GpxImportFailure.MULTIPLE_TRACKS)
@@ -141,15 +142,5 @@ internal class HikeArchiveImportStore(
 
     companion object {
         const val STAGING_DIR_NAME = "hike_archive_import"
-
-        /**
-         * An archive's `.gpx` links every photo it carries and lists every saved place, so its markers
-         * share the archive's bounds, and an archive past them fails rather than restoring part of a hike.
-         */
-        private val ARCHIVE_GPX_LIMITS = GpxImportLimits(
-            maxPlaces = HikeArchiveLimits.STANDARD_MAX_PLACES,
-            maxPhotos = HikeArchiveLimits.STANDARD_MAX_PHOTOS,
-            rejectExcessWaypoints = true
-        )
     }
 }

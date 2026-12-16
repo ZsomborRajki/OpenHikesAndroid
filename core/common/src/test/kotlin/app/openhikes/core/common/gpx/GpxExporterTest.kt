@@ -173,4 +173,21 @@ class GpxExporterTest {
         assertThat(place.symbol).isEqualTo("Water")
         assertThat(place.osm).isEqualTo(TrailPlaceOsm(elementType = "node", elementId = 123456L))
     }
+
+    @Test
+    fun boundedUtf8ExportMatchesExportXmlAndRespectsExactByteCeiling() {
+        val hike = samplePausedHikeWithSpecialChars().copy(
+            title = "Ridge \uD83C\uDDE6\uD83C\uDDF9 Loop",
+            customName = "Ridge \uD83C\uDDE6\uD83C\uDDF9 Loop"
+        )
+        val expected = GpxExporter.exportXml(hike).toByteArray(Charsets.UTF_8)
+
+        assertThat(GpxExporter.countUtf8Bytes(hike, maxBytes = expected.size.toLong()))
+            .isEqualTo(expected.size.toLong())
+        assertThat(GpxExporter.countUtf8Bytes(hike, maxBytes = expected.size.toLong() - 1L)).isNull()
+        assertThat(GpxExporter.exportUtf8Bounded(hike, maxBytes = expected.size.toLong())).isEqualTo(expected)
+        assertThat(GpxExporter.exportUtf8Bounded(hike, maxBytes = expected.size.toLong() - 1L)).isNull()
+        assertThat(GpxExporter.fitsUtf8Bytes(hike, maxBytes = expected.size.toLong())).isTrue()
+        assertThat(GpxExporter.fitsUtf8Bytes(hike, maxBytes = expected.size.toLong() - 1L)).isFalse()
+    }
 }
