@@ -2,8 +2,15 @@ package app.openhikes.feature.photos
 
 import androidx.compose.runtime.Immutable
 import app.openhikes.core.data.PreparedSharePhoto
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoUnavailableReason
+
+/**
+ * Captured hike and photo identity for an open photo-deletion confirmation dialog.
+ */
+@Immutable
+data class PendingPhotoDeletion(val hikeId: HikeId, val photoId: String)
 
 /**
  * Load status for a single page inside [HikePhotoViewerScreen].
@@ -31,7 +38,8 @@ data class HikePhotoViewerUiState(
     val currentPhotoId: String? = null,
     val isMapRevealed: Boolean = false,
     val shareablePhotoIds: Set<String> = emptySet(),
-    val showDeleteDialog: Boolean = false,
+    val pendingDelete: PendingPhotoDeletion? = null,
+    val isDeleting: Boolean = false,
     val pendingRevealMapToken: Long = 0L,
     val pendingExpandFullHeightToken: Long = 0L,
     val pendingSharePhoto: PreparedSharePhoto? = null,
@@ -44,6 +52,9 @@ data class HikePhotoViewerUiState(
     /** Bumped for a photo whose page must load again, after its picture was downloaded. */
     val pageReloadKeys: Map<String, Int> = emptyMap()
 ) {
+    val showDeleteDialog: Boolean
+        get() = pendingDelete != null
+
     val currentIndex: Int
         get() = currentPhotoId?.let { id -> photos.indexOfFirst { it.id == id } }
             ?.takeIf { it >= 0 }
@@ -85,7 +96,11 @@ sealed interface HikePhotoViewerAction {
 
     data object RequestDelete : HikePhotoViewerAction
 
+    data class RequestDeletePhoto(val photoId: String) : HikePhotoViewerAction
+
     data object ConfirmDelete : HikePhotoViewerAction
+
+    data class ConfirmDeleteTarget(val target: PendingPhotoDeletion) : HikePhotoViewerAction
 
     data object DismissDelete : HikePhotoViewerAction
 

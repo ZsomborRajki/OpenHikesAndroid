@@ -966,7 +966,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         viewModelScope.launch {
             when (val end = trailWalkController.endWalk(expectedWalk)) {
                 is TrailWalkEnd.Kept -> {
-                    trailWalkController.consumeLastEndedWalk()
+                    trailWalkController.consumeLastEndedWalk(end.walk.id)
                     onOpenWalkSummary(hikeId, end.walk.id)
                 }
                 TrailWalkEnd.Discarded,

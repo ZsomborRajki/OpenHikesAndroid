@@ -343,7 +343,8 @@ internal class TrailWalkRuntimeState(
         when (questionUpdate) {
             true -> offTrailQuestion = OffTrailQuestion(
                 hikeId = HikeId(record.hikeId),
-                trailTitle = walkedHike?.displayTitle.orEmpty()
+                trailTitle = walkedHike?.displayTitle.orEmpty(),
+                walkStartedAtEpochMillis = record.startedAtEpochMillis
             )
             false -> offTrailQuestion = null
             null -> Unit
