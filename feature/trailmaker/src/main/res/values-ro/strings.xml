@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Traseul este salvat, dar desenul lui nu a putut fi șters.</string>
     <string name="trail_close_failure_saved_message">Se află în Drumețiile mele. Încearcă din nou să ștergi desenul, altfel va reveni data viitoare când creezi un traseu.</string>
     <string name="trail_place_close_loop">Închide bucla</string>
+    <string name="trail_place_new_end">Noul capăt al rutei</string>
+    <string name="trail_place_before_return">Ultima oprire înainte de întoarcere</string>
+    <string name="trail_place_between">Între %1$s și %2$s</string>
+    <string name="trail_place_add_stop_hint">Adăugați o oprire: %1$s</string>
 </resources>

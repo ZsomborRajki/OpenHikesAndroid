@@ -413,6 +413,44 @@ sealed interface TrailDraftSelection {
 }
 
 /**
+ * Where a newly added stop joins the draft route.
+ */
+sealed interface TrailStopPlacement {
+    /** Appended as the new end of the route, or before the return leg on a loop. */
+    data object End : TrailStopPlacement
+
+    /** Placed into an open Start or Destination slot. */
+    data class Field(val role: TrailStopRole) : TrailStopPlacement
+
+    /** Inserted into the leg at [index], splitting its two endpoints. */
+    data class Leg(val index: Int) : TrailStopPlacement
+}
+
+/**
+ * Human-facing placement summary displayed in the place card before committing a stop.
+ */
+sealed interface TrailStopPlacementHint {
+    data class End(val beforeReturnLeg: Boolean) : TrailStopPlacementHint
+
+    data class Between(val fromRole: TrailStopRole, val toRole: TrailStopRole) : TrailStopPlacementHint
+}
+
+/**
+ * Single placement resolution driving the place card, temporary map preview, and final edit.
+ */
+data class TrailDraftStopPromise(
+    val placement: TrailStopPlacement?,
+    val hint: TrailStopPlacementHint?,
+    val offersClosingLoop: Boolean,
+    val previewCoordinates: List<GeoCoordinate>
+)
+
+/**
+ * Nearest leg projection result on the draft route.
+ */
+data class NearestTrailLeg(val index: Int, val offRouteMeters: Double)
+
+/**
  * Live coordinate of a stop pin currently dragged on the map.
  */
 data class TrailWaypointDrag(val index: Int, val coordinate: GeoCoordinate) {

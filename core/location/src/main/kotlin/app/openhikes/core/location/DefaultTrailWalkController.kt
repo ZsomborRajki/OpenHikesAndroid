@@ -9,7 +9,6 @@ import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderPolicy
-import app.openhikes.core.model.JunctionAnnouncer
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.LocationFixPolicy
 import app.openhikes.core.model.RouteCoordinate
@@ -49,7 +48,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val notificationController: LiveUpdateNotificationController,
     private val serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
-    private val junctionProvider: TrailJunctionProvider,
+    junctionProvider: TrailJunctionProvider,
     private val junctionVoice: JunctionVoice,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : TrailWalkController {
@@ -68,16 +67,22 @@ internal class DefaultTrailWalkController @Inject constructor(
         junctionVoice = junctionVoice,
         isRecordingActive = { recordingController.state.value.isActive }
     )
+    private val junctionSupport = TrailWalkJunctionSupport(
+        runtime = runtime,
+        junctionProvider = junctionProvider,
+        junctionVoice = junctionVoice,
+        applicationScope = applicationScope,
+        mutex = mutex
+    )
     private val recoverySupport = TrailWalkRecoverySupport(
         clock = clock,
         hikeRepository = hikeRepository,
         runtime = runtime,
-        syncJunctionGuide = { syncJunctionGuideLocked() },
+        syncJunctionGuide = { junctionSupport.syncLocked() },
         publishFlows = { now -> publishFlowsLocked(now) }
     )
     private val sessionStateFlow = MutableStateFlow(TrailWalkSessionState())
     private val progressStateFlow = MutableStateFlow(TrailWalkProgressState())
-    private var junctionPrepareJob: Job? = null
 
     override val sessionState: StateFlow<TrailWalkSessionState> = sessionStateFlow.asStateFlow()
     override val progressState: StateFlow<TrailWalkProgressState> = progressStateFlow.asStateFlow()
@@ -98,7 +103,8 @@ internal class DefaultTrailWalkController @Inject constructor(
                         runtime.offTrailQuestion = if (isAsked && record?.phase == TrailWalkPhase.FOLLOWING) {
                             OffTrailQuestion(
                                 hikeId = HikeId(record.hikeId),
-                                trailTitle = runtime.walkedHike?.displayTitle.orEmpty()
+                                trailTitle = runtime.walkedHike?.displayTitle.orEmpty(),
+                                walkStartedAtEpochMillis = record.startedAtEpochMillis
                             )
                         } else {
                             null
@@ -120,7 +126,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     val changed = runtime.isJunctionWarningsEnabled != settings.junctionWarningsEnabled
                     runtime.isJunctionWarningsEnabled = settings.junctionWarningsEnabled
                     if (changed) {
-                        syncJunctionGuideLocked()
+                        junctionSupport.syncLocked()
                         publishFlowsLocked(clock.now().toEpochMilli())
                     }
                 }
@@ -144,6 +150,17 @@ internal class DefaultTrailWalkController @Inject constructor(
                         publishFlowsLocked(clock.now().toEpochMilli())
                     }
                 }
+        }
+        applicationScope.launch {
+            junctionVoice.speechStatus.collect { status ->
+                if (!runtime.suppressSpeechStatusCollect) {
+                    mutex.withLock {
+                        if (sessionStateFlow.value.junctionSpeechStatus != status) {
+                            publishFlowsLocked(clock.now().toEpochMilli())
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -169,7 +186,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 if (active != null && active.hikeId == hike.id.value) {
                     if (!active.isAlong(hike.route)) {
                         runtime.finishWalk(TrailWalkEndReason.ROUTE_CHANGED, now)
-                        cancelJunctionGuideLocked()
+                        junctionSupport.cancelLocked()
                     } else {
                         runtime.walkedHike = hike
                         runtime.walkedProfile = profile
@@ -255,7 +272,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
         runtime.publishLiveUpdate(now)
         runtime.syncLocationFeed()
-        syncJunctionGuideLocked()
+        junctionSupport.syncLocked()
         publishFlowsLocked(now)
         return true
     }
@@ -302,7 +319,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         runtime.publishLiveUpdate(now)
         return if (runtime.tryEnsureServiceStarted()) {
             runtime.syncLocationFeed()
-            syncJunctionGuideLocked()
+            junctionSupport.syncLocked()
             true
         } else {
             runtime.activeRecord = current
@@ -323,7 +340,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             val now = clock.now().toEpochMilli()
             val end = runtime.finishWalk(TrailWalkEndReason.ENDED, now)
             if (end !is TrailWalkEnd.Refused) {
-                cancelJunctionGuideLocked()
+                junctionSupport.cancelLocked()
             }
             publishFlowsLocked(now)
             end
@@ -368,7 +385,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     runtime.clearActiveWalkState()
                     hikeReminderController.walkDidResumeOrEnd()
                     hikeReminderController.walkDidStopFollowing()
-                    cancelJunctionGuideLocked()
+                    junctionSupport.cancelLocked()
                     notificationController.endFollowing()
                     if (!recordingController.state.value.isActive) {
                         serviceBridge.stopService()
@@ -388,53 +405,45 @@ internal class DefaultTrailWalkController @Inject constructor(
                 val active = runtime.activeRecord
                 if (active != null && active.hikeId == hikeId.value && !active.isAlong(newRoute)) {
                     runtime.finishWalk(TrailWalkEndReason.ROUTE_CHANGED, now)
-                    cancelJunctionGuideLocked()
+                    junctionSupport.cancelLocked()
                 }
                 publishFlowsLocked(now)
             }
         }
     }
 
-    override fun dismissStartNotice() {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.startNotice = null
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
+    override fun dismissStartNotice() = launchLocked {
+        runtime.startNotice = null
+    }
+
+    override fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey?) = launchLocked {
+        if (expectedWalk == null || runtime.offTrailQuestion?.walkKey == expectedWalk) {
+            runtime.offTrailQuestion = null
         }
     }
 
-    override fun keepFollowingAfterOffTrail() {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.offTrailQuestion = null
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
+    override fun consumeLastEndedWalk() = clearLastEndedWalk(walkId = null)
+
+    override fun consumeLastEndedWalk(walkId: String) = clearLastEndedWalk(walkId = walkId)
+
+    private fun clearLastEndedWalk(walkId: String?) = launchLocked {
+        if (walkId == null || runtime.lastEndedWalk?.id == walkId) {
+            runtime.lastEndedWalk = null
         }
     }
 
-    override fun consumeLastEndedWalk() {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.lastEndedWalk = null
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
-        }
+    override fun onLocationPermissionDenied(hasCoarse: Boolean) = launchLocked {
+        runtime.recordLocationPermissionDenied(hasCoarse)
     }
 
-    override fun onLocationPermissionDenied(hasCoarse: Boolean) {
-        applicationScope.launch {
-            mutex.withLock {
-                runtime.recordLocationPermissionDenied(hasCoarse)
-                publishFlowsLocked(clock.now().toEpochMilli())
-            }
-        }
+    override fun dismissPermissionIssue() = launchLocked {
+        runtime.permissionIssue = null
     }
 
-    override fun dismissPermissionIssue() {
+    private fun launchLocked(block: suspend () -> Unit) {
         applicationScope.launch {
             mutex.withLock {
-                runtime.permissionIssue = null
+                block()
                 publishFlowsLocked(clock.now().toEpochMilli())
             }
         }
@@ -445,11 +454,19 @@ internal class DefaultTrailWalkController @Inject constructor(
         userSettingsRepository.setJunctionWarningsEnabled(next)
         mutex.withLock {
             runtime.isJunctionWarningsEnabled = next
-            if (next) {
-                junctionVoice.speak(JunctionCueFormatter.WARNINGS_ENABLED_ANNOUNCEMENT)
-            }
-            syncJunctionGuideLocked()
+            if (next) junctionSupport.onWarningsEnabledLocked()
+            junctionSupport.syncLocked()
             publishFlowsLocked(clock.now().toEpochMilli())
+        }
+    }
+
+    override fun retryJunctionSpeech() {
+        applicationScope.launch {
+            mutex.withLock {
+                if (junctionSupport.retrySpeechLocked()) {
+                    publishFlowsLocked(clock.now().toEpochMilli())
+                }
+            }
         }
     }
 
@@ -465,6 +482,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 if (runtime.isJunctionFeedParked) {
                     runtime.isJunctionFeedParked = false
                 }
+                junctionSupport.onForegroundedLocked()
                 runtime.syncLocationFeed()
                 publishFlowsLocked(now)
             }
@@ -534,7 +552,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 nowEpochMillis = now
             )
             if (completed) {
-                cancelJunctionGuideLocked()
+                junctionSupport.cancelLocked()
             }
         }
     }
@@ -606,7 +624,7 @@ internal class DefaultTrailWalkController @Inject constructor(
         when {
             serviceStarted -> {
                 runtime.syncLocationFeed()
-                syncJunctionGuideLocked()
+                junctionSupport.syncLocked()
             }
             hikeRepository.saveWalkInProgress(hike.id, null).isSuccess -> {
                 runtime.clearActiveWalkState()
@@ -628,36 +646,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         val current = runtime.activeRecord ?: return
         if (current.isAbandoned(nowEpochMillis)) {
             runtime.finishWalk(TrailWalkEndReason.ABANDONED, nowEpochMillis)
-            cancelJunctionGuideLocked()
+            junctionSupport.cancelLocked()
         }
-    }
-
-    private fun syncJunctionGuideLocked() {
-        val record = runtime.activeRecord
-        val profile = runtime.walkedProfile
-        val canGuide = record != null && record.phase == TrailWalkPhase.FOLLOWING && profile != null
-        if (!runtime.isJunctionWarningsEnabled || !canGuide) {
-            cancelJunctionGuideLocked()
-            return
-        }
-        if (runtime.junctionAnnouncer != null || junctionPrepareJob?.isActive == true) return
-        val hikeId = record.hikeId
-        val initialDirection = record.coverage.direction
-        junctionPrepareJob = applicationScope.launch {
-            val junctions = junctionProvider.junctionsAlong(profile)
-            mutex.withLock {
-                if (runtime.activeRecord?.hikeId == hikeId && runtime.isJunctionWarningsEnabled) {
-                    runtime.junctionAnnouncer = JunctionAnnouncer(junctions, initialDirection)
-                }
-            }
-        }
-    }
-
-    private fun cancelJunctionGuideLocked() {
-        junctionPrepareJob?.cancel()
-        junctionPrepareJob = null
-        runtime.junctionAnnouncer = null
-        junctionVoice.stopSpeaking()
     }
 
     private suspend fun resolveHikeLocked(hikeId: HikeId): Hike? = runtime.foregroundHike?.takeIf { it.id == hikeId }

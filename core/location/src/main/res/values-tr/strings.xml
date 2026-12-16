@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Kaydınız %1$s süredir otomatik olarak duraklatılmış durumda ve hâlâ konum kullanıyor. Yürüyüşünüz bittiyse kaydı durdurun.</string>
     <string name="reminder_pause_recording_title">Mola mı veriyorsunuz?</string>
     <string name="reminder_pause_recording_body">%1$s süredir hareket etmediniz. Durağı hareket sürenizin dışında tutmak için kaydı duraklatın.</string>
+    <string name="junction_warnings_enabled_announcement">Kavşak uyarıları açık</string>
+    <string name="junction_cue_keep_left_at_fork">Çatalda soldan gidin</string>
+    <string name="junction_cue_keep_left_at_fork_in">%1$s sonra çatalda soldan gidin</string>
+    <string name="junction_cue_keep_right_at_fork">Çatalda sağdan gidin</string>
+    <string name="junction_cue_keep_right_at_fork_in">%1$s sonra çatalda sağdan gidin</string>
+    <string name="junction_cue_turn_left_at_junction">Kavşakta sola dönün</string>
+    <string name="junction_cue_turn_left_at_junction_in">%1$s sonra kavşakta sola dönün</string>
+    <string name="junction_cue_turn_right_at_junction">Kavşakta sağa dönün</string>
+    <string name="junction_cue_turn_right_at_junction_in">%1$s sonra kavşakta sağa dönün</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Kavşakta keskin sola dönün</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">%1$s sonra kavşakta keskin sola dönün</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Kavşakta keskin sağa dönün</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s sonra kavşakta keskin sağa dönün</string>
+    <string name="junction_cue_go_straight_at_junction">Kavşakta düz devam edin</string>
+    <string name="junction_cue_go_straight_at_junction_in">%1$s sonra kavşakta düz devam edin</string>
 </resources>

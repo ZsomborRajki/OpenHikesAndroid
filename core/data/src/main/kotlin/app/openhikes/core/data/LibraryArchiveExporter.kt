@@ -13,6 +13,8 @@ import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
 import app.openhikes.core.model.LibraryBackupOutcome
 import java.io.File
+import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
@@ -43,7 +45,8 @@ internal class LibraryArchiveExporter(
         onProgress(0, hikeIds.size)
         var hikeCount = 0
         var photoCount = 0
-        var photosLeftOut = 0
+        var oversizedPhotoCount = 0
+        var unavailablePhotoCount = 0
         LibraryArchiveWriter(output).use { writer ->
             writer.writeManifest(
                 LibraryArchiveManifest(createdAtEpochMillis = clock.nowEpochMillis(), hikeCount = hikeIds.size)
@@ -54,7 +57,8 @@ internal class LibraryArchiveExporter(
                 if (snapshot != null) {
                     val written = writeHike(writer, snapshot)
                     photoCount += written.photoCount
-                    photosLeftOut += written.photosLeftOut
+                    oversizedPhotoCount += written.oversizedPhotoCount
+                    unavailablePhotoCount += written.unavailablePhotoCount
                     hikeCount += 1
                 }
                 onProgress(index + 1, hikeIds.size)
@@ -64,7 +68,8 @@ internal class LibraryArchiveExporter(
         return LibraryBackupOutcome.BackedUp(
             hikeCount = hikeCount,
             photoCount = photoCount,
-            photosLeftOut = photosLeftOut
+            oversizedPhotoCount = oversizedPhotoCount,
+            unavailablePhotoCount = unavailablePhotoCount
         )
     }
 
@@ -84,30 +89,44 @@ internal class LibraryArchiveExporter(
         }
     }
 
-    private class WrittenHike(val photoCount: Int, val photosLeftOut: Int)
+    private class WrittenHike(val photoCount: Int, val oversizedPhotoCount: Int, val unavailablePhotoCount: Int)
 
     private suspend fun writeHike(writer: LibraryArchiveWriter, snapshot: LibraryHikeSnapshot): WrittenHike {
         val originals = LinkedHashMap<String, File>()
         val paths = HashMap<String, String>()
-        var leftOut = 0
+        var oversized = 0
+        var unavailable = 0
+        val limitBytes = maxPhotoBytes()
         for (entity in snapshot.photos) {
             val photo = entity.toDomain()
-            val file = if (photo.recordsPlaceOnly) null else photoStore.originalFile(photo)
-            // An original past what a restore accepts would make the whole backup unrestorable;
-            // its record still goes in, as a photo whose original was not on this phone.
-            val tooLarge = file != null && file.length() > maxPhotoBytes()
-            if (tooLarge) leftOut += 1
-            if (file != null && !tooLarge) {
-                val path = LibraryArchiveLayout.photoFile(originals.size + 1, photo.pathExtension)
-                originals[path] = file
-                paths[photo.id] = path
+            if (photo.recordsPlaceOnly) continue
+            val file = photoStore.originalFile(photo)
+            when {
+                file == null -> unavailable += 1
+                file.length() > limitBytes -> oversized += 1
+                else -> {
+                    val path = LibraryArchiveLayout.photoFile(originals.size + 1, photo.pathExtension)
+                    originals[path] = file
+                    paths[photo.id] = path
+                }
             }
         }
         val archived = withContext(defaultDispatcher) { snapshot.toArchivedHike(paths) }
-        // A photo removed since it was listed keeps its record; only its original is left out.
-        val written = writer.writeHike(archived) { photo ->
-            photo.file?.let(originals::get)?.let { file -> runCatching { file.inputStream() }.getOrNull() }
+        val result = writer.writeHike(archived) { photo ->
+            photo.file?.let(originals::get)?.let(::openStreamOrNull)
         }
-        return WrittenHike(photoCount = written, photosLeftOut = leftOut)
+        return WrittenHike(
+            photoCount = result.photoCount,
+            oversizedPhotoCount = oversized,
+            unavailablePhotoCount = unavailable + result.omittedPhotoCount
+        )
+    }
+
+    private fun openStreamOrNull(file: File): InputStream? = try {
+        file.inputStream()
+    } catch (_: IOException) {
+        null
+    } catch (_: SecurityException) {
+        null
     }
 }

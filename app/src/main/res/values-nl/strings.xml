@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Je wandelt nu %1$s. Door te beëindigen wordt je voortgang bewaard voordat de opname begint.</string>
     <string name="walk_recording_confirm_action">Beëindig wandeling en neem op</string>
     <string name="walk_recording_confirm_cancel">Annuleer</string>
+    <string name="walk_recording_refused_title">Kon deze wandeling niet beëindigen</string>
+    <string name="walk_recording_refused_body">Het verslag kon niet worden bewaard, dus de wandeling loopt nog. Probeer haar opnieuw te beëindigen.</string>
+    <string name="walk_recording_retry">Probeer opnieuw</string>
     <string name="walk_off_trail_title">Van het pad af?</string>
     <string name="walk_off_trail_body">Je bent van %1$s afgedwaald. Dit pad blijven volgen of in plaats daarvan je eigen track opnemen?</string>
+    <string name="walk_off_trail_failed_body">OpenHikes kon %1$s niet beëindigen om een opname te starten, dus je volgt het pad nog steeds. Probeer het opnieuw of blijf het volgen.</string>
     <string name="walk_off_trail_keep">Blijf volgen</string>
     <string name="walk_off_trail_record">Neem in plaats daarvan op</string>
     <string name="home_search_placeholder">Zoeken op de kaart</string>

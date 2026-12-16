@@ -17,10 +17,10 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.location.HikerPositionFeed
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
+import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkController
-import app.openhikes.core.location.TrailWalkEnd
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
@@ -60,7 +60,9 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.map.toMapLibraryLineOverlay
 import app.openhikes.core.map.toMapRouteOverlay
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.CreationTipsAudience
+import app.openhikes.core.model.EndWalkForRecordingPromptState
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.FirstRunTipsState
 import app.openhikes.core.model.GeoCoordinate
@@ -238,10 +240,14 @@ class MapShellViewModel internal constructor(
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
-    private val showEndWalkForRecordingDialogState = MutableStateFlow(false)
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
     private val activityCapsuleCoordinator = MapActivityCapsuleCoordinator(
+        recordingController = recordingController,
+        trailWalkController = trailWalkController,
+        scope = viewModelScope
+    )
+    private val walkSwitchCoordinator = WalkSwitchRecordingCoordinator(
         recordingController = recordingController,
         trailWalkController = trailWalkController,
         scope = viewModelScope
@@ -415,7 +421,10 @@ class MapShellViewModel internal constructor(
                 ?.let(::HikeId)
         )
     val walkSession: StateFlow<TrailWalkSessionState> = trailWalkController.sessionState
-    val showEndWalkForRecordingDialog: StateFlow<Boolean> = showEndWalkForRecordingDialogState.asStateFlow()
+    val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> =
+        walkSwitchCoordinator.endWalkForRecordingPrompt
+    val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion
+    val proceedToRecordingRequest: StateFlow<Long?> = walkSwitchCoordinator.proceedToRecordingRequest
     val walkTimeLeftMark: StateFlow<WalkTimeLeftMark?> = trailWalkController.progressState
         .map { it.timeLeftMark }
         .distinctUntilChanged()
@@ -1029,15 +1038,18 @@ class MapShellViewModel internal constructor(
         latestRecordingCoordinateProvider = ::latestRecordingCoordinate
     )
 
-    internal fun createWalkDialogs(showEndWalkForRecording: Boolean): ShellWalkDialogCallbacks =
-        ShellWalkDialogCallbacks(
-            showEndWalkForRecordingDialog = showEndWalkForRecording,
-            onRequestEndWalkForRecording = ::onRequestEndWalkForRecording,
-            onConfirmEndWalkForRecording = ::onConfirmEndWalkForRecording,
-            onCancelEndWalkForRecording = ::onCancelEndWalkForRecording,
-            onKeepFollowingOffTrail = ::onKeepFollowingOffTrail,
-            onRecordInsteadFromOffTrail = ::onRecordInsteadFromOffTrail
-        )
+    internal fun createWalkDialogs(
+        endWalkForRecordingPrompt: EndWalkForRecordingPromptState,
+        offTrailQuestion: OffTrailQuestion?
+    ): ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(
+        endWalkForRecordingPrompt = endWalkForRecordingPrompt,
+        offTrailQuestion = offTrailQuestion,
+        onRequestEndWalkForRecording = ::onRequestEndWalkForRecording,
+        onConfirmEndWalkForRecording = { walkKey -> onConfirmEndWalkForRecording(expectedWalk = walkKey) },
+        onCancelEndWalkForRecording = ::onCancelEndWalkForRecording,
+        onKeepFollowingOffTrail = { walkKey -> onKeepFollowingOffTrail(expectedWalk = walkKey) },
+        onRecordInsteadFromOffTrail = { walkKey -> onRecordInsteadFromOffTrail(expectedWalk = walkKey) }
+    )
 
     fun syncBackStack(keysInOrder: List<Any>) {
         mapClaimCoordinator.syncBackStack(keysInOrder)
@@ -1156,35 +1168,28 @@ class MapShellViewModel internal constructor(
         trailWalkController.dismissStartNotice()
     }
 
-    fun onKeepFollowingOffTrail() {
-        trailWalkController.keepFollowingAfterOffTrail()
+    fun onKeepFollowingOffTrail(expectedWalk: AskedWalkKey? = null) {
+        walkSwitchCoordinator.onKeepFollowingOffTrail(expectedWalk)
     }
 
     fun onRequestEndWalkForRecording() {
-        showEndWalkForRecordingDialogState.value = true
+        walkSwitchCoordinator.onRequestEndWalkForRecording()
     }
 
     fun onCancelEndWalkForRecording() {
-        showEndWalkForRecordingDialogState.value = false
+        walkSwitchCoordinator.onCancelEndWalkForRecording()
     }
 
-    fun onConfirmEndWalkForRecording(onProceedToRecording: () -> Unit) {
-        showEndWalkForRecordingDialogState.value = false
-        endWalkAndProceedToRecording(onProceedToRecording)
+    fun onConfirmEndWalkForRecording(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+        walkSwitchCoordinator.onConfirmEndWalkForRecording(expectedWalk, onProceedToRecording)
     }
 
-    fun onRecordInsteadFromOffTrail(onProceedToRecording: () -> Unit) {
-        endWalkAndProceedToRecording(onProceedToRecording)
+    fun onRecordInsteadFromOffTrail(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+        walkSwitchCoordinator.onRecordInsteadFromOffTrail(expectedWalk, onProceedToRecording)
     }
 
-    private fun endWalkAndProceedToRecording(onProceedToRecording: () -> Unit) {
-        viewModelScope.launch {
-            val result = trailWalkController.endWalk()
-            if (result !is TrailWalkEnd.Refused) {
-                trailWalkController.consumeLastEndedWalk()
-                onProceedToRecording()
-            }
-        }
+    fun onConsumeProceedToRecordingRequest(token: Long) {
+        walkSwitchCoordinator.consumeProceedToRecordingRequest(token)
     }
 
     fun onZoomIn() {

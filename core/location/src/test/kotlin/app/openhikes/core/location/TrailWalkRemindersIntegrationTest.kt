@@ -224,7 +224,10 @@ class TrailWalkRemindersIntegrationTest {
                 override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = emptyList()
             },
             junctionVoice = object : JunctionVoice {
-                override fun speak(message: String) = Unit
+                override val speechStatus = kotlinx.coroutines.flow.MutableStateFlow(
+                    app.openhikes.core.model.JunctionSpeechStatus.IDLE
+                )
+                override fun speak(prompt: JunctionSpeechPrompt) = Unit
                 override fun stopSpeaking() = Unit
             },
             applicationScope = scope

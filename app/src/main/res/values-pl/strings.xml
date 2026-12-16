@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Właśnie idziesz szlakiem %1$s. Zakończenie zapisze postęp przed rozpoczęciem nagrywania.</string>
     <string name="walk_recording_confirm_action">Zakończ wędrówkę i nagrywaj</string>
     <string name="walk_recording_confirm_cancel">Anuluj</string>
+    <string name="walk_recording_refused_title">Nie udało się zakończyć tej wędrówki</string>
+    <string name="walk_recording_refused_body">Nie udało się zapisać tej wędrówki, więc nadal trwa. Spróbuj zakończyć ją ponownie.</string>
+    <string name="walk_recording_retry">Spróbuj ponownie</string>
     <string name="walk_off_trail_title">Poza szlakiem?</string>
     <string name="walk_off_trail_body">Oddalasz się od szlaku %1$s. Iść dalej tym szlakiem czy zamiast tego nagrywać własny ślad?</string>
+    <string name="walk_off_trail_failed_body">Nie udało się zakończyć szlaku %1$s, aby rozpocząć nagrywanie, więc nadal nim idziesz. Spróbuj ponownie lub idź nim dalej.</string>
     <string name="walk_off_trail_keep">Idź dalej szlakiem</string>
     <string name="walk_off_trail_record">Zamiast tego nagrywaj</string>
     <string name="home_search_placeholder">Szukaj na mapie</string>

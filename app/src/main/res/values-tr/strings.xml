@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Şu anda %1$s üzerinde yürüyorsunuz. Bitirmek, kayıt başlamadan önce ilerlemenizi kaydeder.</string>
     <string name="walk_recording_confirm_action">Yürüyüşü Bitir ve Kayıt Yap</string>
     <string name="walk_recording_confirm_cancel">Vazgeç</string>
+    <string name="walk_recording_refused_title">Bu yürüyüş bitirilemedi</string>
+    <string name="walk_recording_refused_body">Kaydı kaydedilemedi, bu yüzden yürüyüş hâlâ sürüyor. Yeniden bitirmeyi deneyin.</string>
+    <string name="walk_recording_retry">Yeniden Dene</string>
     <string name="walk_off_trail_title">Parkurun dışında mısınız?</string>
     <string name="walk_off_trail_body">%1$s parkurundan uzaklaştınız. Bu parkuru takip etmeye devam mı edeceksiniz, yoksa kendi izinizi mi kaydedeceksiniz?</string>
+    <string name="walk_off_trail_failed_body">OpenHikes kayıt başlatmak için %1$s yürüyüşünü bitiremedi, bu yüzden hâlâ takip ediyorsunuz. Yeniden deneyin ya da takibe devam edin.</string>
     <string name="walk_off_trail_keep">Takibe Devam Et</string>
     <string name="walk_off_trail_record">Bunun Yerine Kayıt Yap</string>
     <string name="home_search_placeholder">Haritada ara</string>
