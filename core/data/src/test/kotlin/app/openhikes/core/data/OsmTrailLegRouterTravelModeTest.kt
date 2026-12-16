@@ -23,12 +23,17 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class OsmTrailLegRouterTravelModeTest {
     private val graph = Json { ignoreUnknownKeys = true }
-        .decodeFromString(TrailGraph.serializer(), TestFixtures.thumseeShoreOrLaneGraphJson())
+        .decodeFromString(TrailGraph.serializer(), fixtureJson(TestFixtures.THUMSEE_SHORE_OR_LANE_GRAPH_NAME))
     private val start = GeoCoordinate(47.7184, 12.83)
     private val end = GeoCoordinate(47.722, 12.83)
     private val shorePathBend = GeoCoordinate(47.7202, 12.8322)
     private val laneMiddle = GeoCoordinate(47.7202, 12.83)
     private val ends = TrailLegEnds(start, end)
+
+    private fun fixtureJson(name: String): String =
+        requireNotNull(TestFixtures::class.java.getResourceAsStream("/fixtures/$name.json")) {
+            "Missing bundled graph fixture: $name"
+        }.use { it.readBytes().decodeToString() }
 
     private class CountingProvider(private val graph: TrailGraph, override val isAvailable: Boolean = true) :
         TrailGraphProvider {

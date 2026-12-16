@@ -125,7 +125,10 @@ class TrailMakerTravelModeJourneyTest {
      * Waits for the map's one leg to meet [condition]. Each check first syncs with the UI, which
      * runs the coroutines that carry a routed leg onto the map.
      */
-    private fun awaitSingleLeg(renderer: FakeTrailMapRenderer, condition: (MapTrailDraftLeg) -> Boolean): MapTrailDraftLeg {
+    private fun awaitSingleLeg(
+        renderer: FakeTrailMapRenderer,
+        condition: (MapTrailDraftLeg) -> Boolean
+    ): MapTrailDraftLeg {
         composeRule.waitUntil(timeoutMillis = 5_000L) {
             composeRule.onAllNodesWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).fetchSemanticsNodes()
             renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.let(condition) == true

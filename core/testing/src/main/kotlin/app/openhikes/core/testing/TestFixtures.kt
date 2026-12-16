@@ -55,7 +55,6 @@ object TestFixtures {
     private const val THUMSEE_RIDGE_PATH_RESOURCE = "/fixtures/ThumseeRidgePath.json"
     private const val THUMSEE_TWIN_PATHS_RESOURCE = "/fixtures/ThumseeTwinPaths.json"
     private const val THUMSEE_LOOP_TRAILS_RESOURCE = "/fixtures/ThumseeLoopTrails.json"
-    private const val THUMSEE_SHORE_OR_LANE_RESOURCE = "/fixtures/ThumseeShoreOrLane.json"
 
     fun thumseeLoopFastGpxBytes(): ByteArray {
         val stream = requireNotNull(TestFixtures::class.java.getResourceAsStream(THUMSEE_LOOP_FAST_RESOURCE)) {
@@ -101,8 +100,6 @@ object TestFixtures {
     fun thumseeTwinPathsGraphJson(): String = readTextResource(THUMSEE_TWIN_PATHS_RESOURCE)
 
     fun thumseeLoopTrailsGraphJson(): String = readTextResource(THUMSEE_LOOP_TRAILS_RESOURCE)
-
-    fun thumseeShoreOrLaneGraphJson(): String = readTextResource(THUMSEE_SHORE_OR_LANE_RESOURCE)
 
     private fun readTextResource(path: String): String {
         val stream = requireNotNull(TestFixtures::class.java.getResourceAsStream(path)) {
