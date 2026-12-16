@@ -154,4 +154,82 @@ class RouteStepsTest {
         assertThat(applied.route.all { it.timestampEpochMillis == null }).isTrue()
         assertThat(RouteGeometry.routeLengthMeters(applied.route)).isWithin(1.0).of(distances.last())
     }
+
+    @Test
+    fun replaceEndingOrStartingAtExactPausePreservesPauseAndTimestamps() {
+        val line = listOf(
+            RouteCoordinate(47.0, 12.0, timestampEpochMillis = baseMillis),
+            RouteCoordinate(47.002, 12.0, timestampEpochMillis = baseMillis + 180_000L),
+            RouteCoordinate(
+                47.002,
+                12.1,
+                timestampEpochMillis = baseMillis + 600_000L,
+                boundary = RouteBoundary.PAUSED
+            ),
+            RouteCoordinate(47.004, 12.1, timestampEpochMillis = baseMillis + 780_000L)
+        )
+        val distances = RouteTrim.distances(line)
+        val pauseDist = distances[1]
+
+        val via = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.0018, 12.0003)))
+        val viaTwo = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.0022, 12.1003)))
+
+        val pulledRun1 = RouteSteps.applying(listOf(RouteStep.Replace(130.0, pauseDist, via)), line)
+        assertThat(pulledRun1.route.map { it.isPauseBoundary })
+            .containsExactly(false, false, false, false, true, false)
+            .inOrder()
+        assertThat(pulledRun1.route[4]).isEqualTo(line[2])
+        assertThat(pulledRun1.route[5]).isEqualTo(line[3])
+        assertThat(pulledRun1.route[3].timestampEpochMillis).isEqualTo(line[1].timestampEpochMillis)
+        assertThat(RouteGeometry.routeLengthMeters(pulledRun1.route)).isLessThan(500.0)
+        assertThat(pulledRun1.recordedSeconds).isWithin(0.5).of(RouteTrim.recordedSeconds(line))
+
+        val pulledRun2 = RouteSteps.applying(listOf(RouteStep.Replace(pauseDist, 315.0, viaTwo)), line)
+        assertThat(pulledRun2.route.map { it.isPauseBoundary })
+            .containsExactly(false, false, true, false, false, false)
+            .inOrder()
+        assertThat(pulledRun2.route[0]).isEqualTo(line[0])
+        assertThat(pulledRun2.route[1]).isEqualTo(line[1])
+        assertThat(pulledRun2.route[2]).isEqualTo(line[2])
+        assertThat(RouteGeometry.routeLengthMeters(pulledRun2.route)).isLessThan(500.0)
+        assertThat(pulledRun2.recordedSeconds).isWithin(0.5).of(RouteTrim.recordedSeconds(line))
+    }
+
+    @Test
+    fun replaceAtInPlaceUntimedPauseAndConsecutiveBreaksPreservesPauses() {
+        val inPlace = listOf(
+            RouteCoordinate(47.0, 12.0),
+            RouteCoordinate(47.002, 12.0),
+            RouteCoordinate(47.002, 12.0, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(47.004, 12.0)
+        )
+        val inPlacePause = RouteTrim.distances(inPlace)[1]
+        val via = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.0018, 12.0003)))
+        val editedInPlace = RouteSteps.applying(listOf(RouteStep.Replace(130.0, inPlacePause, via)), inPlace)
+        assertThat(editedInPlace.route.count { it.isPauseBoundary }).isEqualTo(1)
+        assertThat(editedInPlace.route[4].isPauseBoundary).isTrue()
+
+        val consecutive = listOf(
+            RouteCoordinate(47.0, 12.0, timestampEpochMillis = baseMillis),
+            RouteCoordinate(47.002, 12.0, timestampEpochMillis = baseMillis + 180_000L),
+            RouteCoordinate(
+                47.002,
+                12.05,
+                timestampEpochMillis = baseMillis + 400_000L,
+                boundary = RouteBoundary.PAUSED
+            ),
+            RouteCoordinate(
+                47.002,
+                12.1,
+                timestampEpochMillis = baseMillis + 600_000L,
+                boundary = RouteBoundary.PAUSED
+            ),
+            RouteCoordinate(47.004, 12.1, timestampEpochMillis = baseMillis + 780_000L)
+        )
+        val consecPause = RouteTrim.distances(consecutive)[1]
+        val editedConsec = RouteSteps.applying(listOf(RouteStep.Replace(130.0, consecPause, via)), consecutive)
+        assertThat(editedConsec.route.count { it.isPauseBoundary }).isEqualTo(2)
+        assertThat(editedConsec.route.takeLast(3)).containsExactly(consecutive[2], consecutive[3], consecutive[4])
+            .inOrder()
+    }
 }

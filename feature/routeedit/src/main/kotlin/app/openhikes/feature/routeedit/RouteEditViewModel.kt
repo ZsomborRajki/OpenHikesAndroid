@@ -478,8 +478,8 @@ class RouteEditViewModel @AssistedInject constructor(
         val currentLine = session.line
         val canReroute = session.canMakeSteps && !session.isSelectingStretch && pull.ground == session.stepGround
         val isValidContext = currentLine != null && canReroute
-        val from = if (isValidContext) currentLine.startSpot(pull.stretchStartMeters, takingOffPause = true) else null
-        val to = if (isValidContext) currentLine.endSpot(pull.stretchEndMeters, takingOffPause = true) else null
+        val from = if (isValidContext) pull.coverCoordinates.firstOrNull() else null
+        val to = if (isValidContext) pull.coverCoordinates.lastOrNull() else null
         if (from == null || to == null) {
             if (session.cancelPull()) publishOverlay()
             return

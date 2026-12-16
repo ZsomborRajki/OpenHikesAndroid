@@ -193,11 +193,25 @@ private object RouteStepSides {
         line: List<RouteCoordinate>,
         distances: List<Double>
     ): Int? {
-        val headEnd = findIndex(ends, nearMeters = lower, line = line, distances = distances) ?: return null
+        val headEnd = findIndex(ends, nearMeters = lower, line = line, distances = distances, preferLast = false)
+            ?: return null
         var next = headEnd + 1
         while (next < line.size && line[next].isPauseBoundary) {
             head.add(line[next])
             next += 1
+        }
+        if (next == headEnd + 1) {
+            var scan = next
+            while (scan < line.size && distances[scan] == distances[headEnd] && !line[scan].isPauseBoundary) {
+                scan += 1
+            }
+            if (scan < line.size && distances[scan] == distances[headEnd] && line[scan].isPauseBoundary) {
+                while (scan < line.size && line[scan].isPauseBoundary) {
+                    scan += 1
+                }
+                head.addAll(line.subList(next, scan))
+                next = scan
+            }
         }
         return next - 1
     }
@@ -209,29 +223,41 @@ private object RouteStepSides {
         line: List<RouteCoordinate>,
         distances: List<Double>
     ): Int? {
-        val tailBegin = findIndex(begins, nearMeters = upper, line = line, distances = distances) ?: return null
-        var stopped = tailBegin
-        if (line[tailBegin].isPauseBoundary) {
-            stopped = tailBegin - 1
+        val tailBegin = findIndex(begins, nearMeters = upper, line = line, distances = distances, preferLast = true)
+            ?: return null
+        var anchor = tailBegin
+        if (anchor > 0 && !line[anchor].isPauseBoundary) {
+            var scan = anchor - 1
+            while (scan > 0 && distances[scan] == distances[anchor] && !line[scan].isPauseBoundary) {
+                scan -= 1
+            }
+            if (scan > 0 && distances[scan] == distances[anchor] && line[scan].isPauseBoundary) {
+                anchor = scan
+            }
+        }
+        return if (anchor > 0 && line[anchor].isPauseBoundary) {
+            var stopped = anchor - 1
             while (stopped > 0 && line[stopped].isPauseBoundary) {
                 stopped -= 1
             }
-            tail.addAll(0, line.subList(stopped, tailBegin))
+            tail.removeAt(0)
+            tail.addAll(0, line.subList(stopped, tailBegin + 1))
+            stopped
+        } else {
+            tailBegin
         }
-        return stopped
     }
 
     private fun findIndex(
         point: RouteCoordinate,
         nearMeters: Double,
         line: List<RouteCoordinate>,
-        distances: List<Double>
+        distances: List<Double>,
+        preferLast: Boolean
     ): Int? {
-        var index = RouteTrim.lowerBound(distances, nearMeters - RouteTrim.SNAP_METERS)
-        while (index < line.size && distances[index] <= nearMeters + RouteTrim.SNAP_METERS) {
-            if (RouteStepTransforms.isSameFix(line[index], point)) return index
-            index += 1
-        }
-        return null
+        val low = RouteTrim.lowerBound(distances, nearMeters - RouteTrim.SNAP_METERS)
+        val high = min(RouteTrim.upperBound(distances, nearMeters + RouteTrim.SNAP_METERS), line.size) - 1
+        val indices = if (preferLast) high downTo low else low..high
+        return indices.firstOrNull { RouteStepTransforms.isSameFix(line[it], point) }
     }
 }
