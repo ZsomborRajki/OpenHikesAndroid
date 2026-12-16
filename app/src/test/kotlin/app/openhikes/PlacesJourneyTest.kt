@@ -115,7 +115,7 @@ class PlacesJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE) and isOff(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPlacesOverlay.value?.pins.isNullOrEmpty()
             }
             composeRule.onNodeWithText("Boathouse").assertIsDisplayed()
@@ -126,7 +126,7 @@ class PlacesJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE) and isOn(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPlacesOverlay.value?.pins?.size == 2
             }
 
@@ -178,7 +178,7 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).assertDoesNotExist()
             assertThat(renderer.lastTrailPlacesOverlay.value?.showCenterPlacementPin).isTrue()
             // Portrait Add Place reserves bottom viewport above the half sheet so the reticle stays visible.
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 (renderer.lastViewportPadding.value?.calculateBottomPadding() ?: 0.dp) > 400.dp
             }
 
@@ -214,7 +214,7 @@ class PlacesJourneyTest {
                 hasTestTag(OpenHikesTestTags.PLACES_AROUND_ON_TRAIL),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.title == "Thumsee Kopf" } == true
             }
             composeRule.waitForIdle()
@@ -302,7 +302,7 @@ class PlacesJourneyTest {
                     )
                 )
             }
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 recordingController.trace.value.points.isNotEmpty()
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).performClick()

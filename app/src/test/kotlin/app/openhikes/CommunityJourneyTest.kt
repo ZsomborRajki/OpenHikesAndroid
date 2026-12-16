@@ -37,7 +37,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -121,7 +120,7 @@ class CommunityJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_OSM_CREDIT).assertIsDisplayed()
         composeRule.onNode(hasScrollToKeyAction()).performScrollToKey(loopId)
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_SEARCH_THIS_AREA).assertIsDisplayed()
-        waitUntilCondition { renderer.lastCommunityOverlay.value?.pins?.size == 2 }
+        composeRule.waitUntilMainLooperShows { renderer.lastCommunityOverlay.value?.pins?.size == 2 }
     }
 
     @Test
@@ -163,7 +162,7 @@ class CommunityJourneyTest {
             val loopId = CommunityIdentity.curated(4_811_001L)
             openCommunityTab()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)), 5_000L)
-            waitUntilCondition { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
+            composeRule.waitUntilMainLooperShows { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
 
             verifyTrailPhotoViewerFlow(renderer, loopId)
             verifyClusterAndSingleAreaPhotoFlows(renderer)
@@ -182,7 +181,7 @@ class CommunityJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasText("2 of 3 · by Lukas Weber"), timeoutMillis = JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PREVIEW_BACK).performClick()
-        waitUntilCondition { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
+        composeRule.waitUntilMainLooperShows { renderer.lastCommunityOverlay.value?.areaPhotoGroups?.size == 2 }
     }
 
     private fun verifyClusterAndSingleAreaPhotoFlows(renderer: FakeTrailMapRenderer) {
@@ -205,13 +204,6 @@ class CommunityJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_OPEN_START), 5_000L)
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(1)).assertIsDisplayed()
         assertThat(renderer.lastTrailDraftOverlay.value?.pins).hasSize(1)
-    }
-
-    private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
-        }
     }
 
     private fun openCommunityTab() {

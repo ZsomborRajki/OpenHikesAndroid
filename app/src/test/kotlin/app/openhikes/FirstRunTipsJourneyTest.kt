@@ -190,10 +190,12 @@ class FirstRunTipsJourneyTest {
             composeRule.waitUntilAtLeastOneExists(hasText("Record a Hike", substring = true), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.state.value.isCapturingFixes }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.state.value.isCapturingFixes
+            }
 
             emitTwoWalkFixes()
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 recordingController.state.value.phase == RecordingPhase.RECORDING &&
                     recordingController.stats.value.pointCount >= 2
             }
@@ -227,7 +229,9 @@ class FirstRunTipsJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.state.value.isCapturingFixes }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.state.value.isCapturingFixes
+            }
 
             // Waiting for the first fix shows no Add Place tip yet.
             composeRule.onNodeWithTag(OpenHikesTestTags.firstRunTip(FirstRunTip.ADD_PLACE.stableId))

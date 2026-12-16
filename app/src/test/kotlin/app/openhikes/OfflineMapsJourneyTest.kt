@@ -91,7 +91,7 @@ class OfflineMapsJourneyTest {
             // Selecting Austria highlights its row and frames the map camera.
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsSelected()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
             }
 
@@ -164,7 +164,7 @@ class OfflineMapsJourneyTest {
 
             // Map tap inside Germany selects DE directly.
             renderer.simulateMapTap(GeoCoordinate(latitude = 50.0, longitude = 10.5))
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastOverlayState.value?.countryOutlines?.any { it.countryId == "DE" && it.isSelected } == true
             }
         }
@@ -291,7 +291,7 @@ class OfflineMapsJourneyTest {
     @Test
     fun downloadedCountryWithRefusedRefreshShowsRetryAndRecoversWhenRestored() {
         ActivityScenario.launch<MainActivity>(seededIntent(scenario = "downloaded")).use { _ ->
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 "SI" in offlineCountryRepository.state.value.installed
             }
 
