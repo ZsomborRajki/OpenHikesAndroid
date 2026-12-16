@@ -17,6 +17,8 @@ import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
 import com.google.common.truth.Truth.assertThat
+import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -128,6 +130,22 @@ class TrailGraphRouteStretchRouterTest {
 
         assertThat(forks.forkMeters.single()).isWithin(1.0).of(straightNorth.totalDistanceMeters / 2.0)
         assertThat(forks.uncoveredMeters).isEmpty()
+    }
+
+    @Test
+    fun theLinesGraphIsAssembledOffTheCallersThread() = runTest {
+        val defaultDispatcher = StandardTestDispatcher(testScheduler, name = "default")
+        var assembledOn: ContinuationInterceptor? = null
+        val provider = FakeTrailGraphProvider(
+            assembledOverride = {
+                assembledOn = currentCoroutineContext()[ContinuationInterceptor]
+                AssembledTrailGraph(graph = fork)
+            }
+        )
+        val router = TrailGraphRouteStretchRouter(routerSnapping { TrailLegSnap.Snapped }, provider, defaultDispatcher)
+
+        assertThat(router.forksAlong(straightNorth)).isNotNull()
+        assertThat(assembledOn).isSameInstanceAs(defaultDispatcher)
     }
 
     @Test
