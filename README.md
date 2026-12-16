@@ -87,8 +87,8 @@ The phone app works on its own; skip this unless you have a watch. You need:
   `app.openhikes.debug` and your machine’s default debug keystore, so uninstall
   a copy built elsewhere before installing yours.
 
-Install each app on its own device (`adb devices` lists the serials; connect
-the watch through wireless debugging first):
+Install each app on its own device (`adb devices` lists the serials; a
+physical watch joins it through the watch’s wireless debugging setting):
 
 ```sh
 ANDROID_SERIAL=<phone-serial> ./gradlew :app:installDebug
