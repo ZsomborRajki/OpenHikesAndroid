@@ -401,7 +401,7 @@ class QuickSettingsRecordingCoordinatorTest {
         override fun onHikeDeleted(hikeId: HikeId) = Unit
         override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<RouteCoordinate>) = Unit
         override fun dismissStartNotice() = Unit
-        override fun keepFollowingAfterOffTrail() = Unit
+        override fun keepFollowingAfterOffTrail(expectedWalk: AskedWalkKey?) = Unit
         override fun consumeLastEndedWalk() = Unit
         override fun onLocationPermissionDenied(hasCoarse: Boolean) = Unit
         override fun dismissPermissionIssue() = Unit
