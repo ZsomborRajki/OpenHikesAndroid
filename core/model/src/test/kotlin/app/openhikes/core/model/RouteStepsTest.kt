@@ -232,4 +232,31 @@ class RouteStepsTest {
         assertThat(editedConsec.route.takeLast(3)).containsExactly(consecutive[2], consecutive[3], consecutive[4])
             .inOrder()
     }
+
+    @Test
+    fun replaceSnappingToRepeatedUntimedJoinKeepsOnePauseAndNoStrayFix() {
+        val repeatedJoin = listOf(
+            RouteCoordinate(47.0, 12.0),
+            RouteCoordinate(47.002, 12.0),
+            RouteCoordinate(47.002, 12.0, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(47.004, 12.0)
+        )
+        val pauseAt = RouteTrim.distances(repeatedJoin)[1]
+        val before = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.0018, 12.0003)))
+        val after = RoutePath.fromCoordinates(listOf(GeoCoordinate(47.0025, 12.0003)))
+        val nearPause = listOf(-0.3, -1e-9, 0.0, 1e-9, 0.3)
+
+        for (offset in nearPause) {
+            val endsAtJoin = RouteStep.Replace(130.0, pauseAt + offset, before)
+            val startsAtJoin = RouteStep.Replace(pauseAt + offset, 315.0, after)
+            for (step in listOf(endsAtJoin, startsAtJoin)) {
+                val route = RouteSteps.applying(listOf(step), repeatedJoin).route
+                val runs = route.toTrailRuns()
+
+                assertThat(route.count { it.isPauseBoundary }).isEqualTo(1)
+                assertThat(runs.loneFixes).isEmpty()
+                assertThat(runs.walkedRuns).hasSize(2)
+            }
+        }
+    }
 }

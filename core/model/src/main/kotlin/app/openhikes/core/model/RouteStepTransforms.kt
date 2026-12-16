@@ -154,8 +154,8 @@ private object RouteStepSides {
 
         val head = sliceHead(line, distances, lower)
         val tail = sliceTail(line, distances, upper, total)
-        val headEnd = head.lastOrNull()?.let { absorbHeadPauses(head, it, lower, line, distances) }
-        val tailBegin = tail.firstOrNull()?.let { absorbTailPauses(tail, it, upper, line, distances) }
+        val headEnd = absorbHeadPauses(head, line, distances)
+        val tailBegin = absorbTailPauses(tail, line, distances)
         val indicesDisjoint = headEnd == null || tailBegin == null || headEnd < tailBegin
         val valid = head.isNotEmpty() && tail.isNotEmpty() && indicesDisjoint
         return if (valid) {
@@ -188,13 +188,10 @@ private object RouteStepSides {
 
     private fun absorbHeadPauses(
         head: MutableList<RouteCoordinate>,
-        ends: RouteCoordinate,
-        lower: Double,
         line: List<RouteCoordinate>,
         distances: List<Double>
     ): Int? {
-        val headEnd = findIndex(ends, nearMeters = lower, line = line, distances = distances, preferLast = false)
-            ?: return null
+        val headEnd = wholeIndex(head.lastOrNull(), index = head.lastIndex, line = line) ?: return null
         var next = headEnd + 1
         while (next < line.size && line[next].isPauseBoundary) {
             head.add(line[next])
@@ -218,13 +215,10 @@ private object RouteStepSides {
 
     private fun absorbTailPauses(
         tail: MutableList<RouteCoordinate>,
-        begins: RouteCoordinate,
-        upper: Double,
         line: List<RouteCoordinate>,
         distances: List<Double>
     ): Int? {
-        val tailBegin = findIndex(begins, nearMeters = upper, line = line, distances = distances, preferLast = true)
-            ?: return null
+        val tailBegin = wholeIndex(tail.firstOrNull(), index = line.size - tail.size, line = line) ?: return null
         var anchor = tailBegin
         if (anchor > 0 && !line[anchor].isPauseBoundary) {
             var scan = anchor - 1
@@ -248,16 +242,12 @@ private object RouteStepSides {
         }
     }
 
-    private fun findIndex(
-        point: RouteCoordinate,
-        nearMeters: Double,
-        line: List<RouteCoordinate>,
-        distances: List<Double>,
-        preferLast: Boolean
-    ): Int? {
-        val low = RouteTrim.lowerBound(distances, nearMeters - RouteTrim.SNAP_METERS)
-        val high = min(RouteTrim.upperBound(distances, nearMeters + RouteTrim.SNAP_METERS), line.size) - 1
-        val indices = if (preferLast) high downTo low else low..high
-        return indices.firstOrNull { RouteStepTransforms.isSameFix(line[it], point) }
-    }
+    /**
+     * Index in [line] of the whole fix at the cut edge of a side. The head is always a prefix of [line] and
+     * the tail always a suffix, so the edge's index follows from the side's length. Searching for the fix
+     * instead picks the wrong copy where a segment repeats its neighbor's last fix without timestamps,
+     * which leaves a stray one-point segment. Returns `null` when the edge is an interpolated point.
+     */
+    private fun wholeIndex(point: RouteCoordinate?, index: Int, line: List<RouteCoordinate>): Int? =
+        index.takeIf { point != null && it in line.indices && RouteStepTransforms.isSameFix(line[it], point) }
 }
