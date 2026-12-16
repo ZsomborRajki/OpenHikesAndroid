@@ -31,7 +31,8 @@ import kotlinx.coroutines.launch
  * Totals are summed as of the injected clock's now in the injected zone, so an outing that
  * begins later is not counted yet. When the screen is shown again after the moment the
  * figures name ([app.openhikes.core.model.LibraryTotals.refreshAtEpochMillis]: an outing
- * ahead beginning, or a new year), they are summed again without a loading state.
+ * ahead beginning, or a new year), or after the hiker's zone has changed (which moves every
+ * year and month edge), they are summed again without a loading state.
  */
 @HiltViewModel
 class LibraryTotalsViewModel internal constructor(
@@ -50,6 +51,9 @@ class LibraryTotalsViewModel internal constructor(
     private val loadState = MutableStateFlow<LibraryTotalsLoadState>(LibraryTotalsLoadState.Loading)
     private val retryTrigger = MutableStateFlow(0)
     private val timeTrigger = MutableStateFlow(0)
+
+    /** The zone the loaded totals were summed in; read and written on the main thread. */
+    private var summedZoneId: ZoneId? = null
 
     private val settingsFlow = userSettingsRepository.userSettings.catch { exception ->
         if (exception is IOException) {
@@ -97,10 +101,12 @@ class LibraryTotalsViewModel internal constructor(
             combine(hikeRepository.totalsInvalidation, retryTrigger, timeTrigger) { revision, attempt, tick ->
                 Triple(revision, attempt, tick)
             }.collectLatest {
+                val zoneId = zoneIdProvider()
                 val result = hikeRepository.computeLibraryTotals(
                     asOfEpochMillis = clock.nowEpochMillis(),
-                    zoneId = zoneIdProvider()
+                    zoneId = zoneId
                 )
+                summedZoneId = zoneId
                 loadState.value = result.fold(
                     onSuccess = { totals -> LibraryTotalsLoadState.Loaded(totals) },
                     onFailure = { LibraryTotalsLoadState.Error }
@@ -111,7 +117,8 @@ class LibraryTotalsViewModel internal constructor(
 
     private fun refreshIfTimeHasMovedOn() {
         val loaded = loadState.value as? LibraryTotalsLoadState.Loaded ?: return
-        if (clock.nowEpochMillis() >= loaded.totals.refreshAtEpochMillis) {
+        val timeHasPassed = clock.nowEpochMillis() >= loaded.totals.refreshAtEpochMillis
+        if (timeHasPassed || zoneIdProvider() != summedZoneId) {
             timeTrigger.value += 1
         }
     }

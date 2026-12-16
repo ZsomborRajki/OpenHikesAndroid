@@ -16,6 +16,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -225,6 +226,49 @@ class LibraryTotalsViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
         assertThat(repo.observeHike(hike.id).first()?.dateEpochMillis).isEqualTo(savedOn)
+    }
+
+    @Test
+    fun sumsAgainInTheNewZoneWhenShownAfterTheHikerCrossesIntoAnotherYear() = runTest {
+        val start = Instant.parse("2026-12-31T11:30:00Z").toEpochMilli()
+        val hike = Hike(
+            id = HikeId("h-eve"),
+            title = "Year's End",
+            distanceMeters = 5_000.0,
+            dateEpochMillis = start,
+            route = listOf(
+                RouteCoordinate(47.70, 12.80, elevationMeters = 600.0, timestampEpochMillis = start),
+                RouteCoordinate(47.72, 12.82, elevationMeters = 950.0, timestampEpochMillis = start + 1_800_000L)
+            )
+        )
+        var zone: ZoneId = ZoneOffset.UTC
+        val viewModel = LibraryTotalsViewModel(
+            hikeRepository = FakeHikeRepository(listOf(hike)),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = TestClock(Instant.parse("2026-12-31T12:00:00Z")),
+            zoneIdProvider = { zone }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val inUtc = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(inUtc.year).isEqualTo(2026)
+            assertThat(inUtc.monthsThisYear[11].distanceMeters).isWithin(0.1).of(5_000.0)
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceTimeBy(STOP_TIMEOUT_MILLIS + 1)
+
+        // Same moment, but Auckland is already in 2027 and the hike began there after midnight.
+        zone = ZoneId.of("Pacific/Auckland")
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val inAuckland = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(inAuckland.year).isEqualTo(2027)
+            assertThat(inAuckland.thisYear.outings).isEqualTo(1)
+            assertThat(inAuckland.lastYear.outings).isEqualTo(0)
+            assertThat(inAuckland.monthsThisYear[0].distanceMeters).isWithin(0.1).of(5_000.0)
+            cancelAndIgnoreRemainingEvents()
+        }
     }
 
     private companion object {
