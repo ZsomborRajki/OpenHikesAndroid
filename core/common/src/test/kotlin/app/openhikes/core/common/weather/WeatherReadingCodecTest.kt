@@ -94,6 +94,37 @@ class WeatherReadingCodecTest {
     }
 
     @Test
+    fun decodesReadingCachedBeforeFieldsBecameOptional() {
+        // Every field the earlier codec wrote was required and non-null.
+        val legacy = """
+            {"iconKey":"rain","temperatureCelsius":11.5,"conditionKey":"rain","isDaylight":true,
+             "capturedAtEpochMillis":1750000000000,"latitude":47.7,"longitude":12.8,"placeName":null,
+             "subjectKind":"me","hikeId":null,"forecastTimeZoneId":"Europe/Berlin",
+             "conditions":{"apparentCelsius":9.5,"dewPointCelsius":8.0,"humidityFraction":0.85,
+              "cloudCoverFraction":0.9,"pressureHpa":1004.5,"uvIndexValue":2,"uvCategoryKey":"low",
+              "visibilityMeters":7500.0,"precipitationMmPerHour":2.4,"windSpeedMps":5.0,
+              "windDirectionDegrees":270.0,"windGustMps":null},
+             "hourly":[{"epochMillis":1750000000000,"iconKey":"rain","temperatureCelsius":11.5,
+              "precipitationChance":0.8}],
+             "days":[{"epochMillis":1749938400000,"iconKey":"rain","highCelsius":14.0,"lowCelsius":8.0,
+              "precipitationChance":0.8,"sun":{"sunriseEpochMillis":1749957000000,
+              "sunsetEpochMillis":1750014600000,"civilDuskEpochMillis":1750016700000}}],
+             "daylight":null,"alerts":null}
+        """.trimIndent()
+
+        val snapshot = WeatherReadingCodec.decode(legacy)?.snapshot
+
+        assertThat(snapshot?.conditionCode).isEqualTo(WeatherConditionCode.RAIN)
+        assertThat(snapshot?.isDaylight).isTrue()
+        assertThat(snapshot?.conditions?.uvIndex).isEqualTo(WeatherUvIndex(2, WeatherUvCategory.LOW))
+        assertThat(snapshot?.conditions?.wind).isEqualTo(
+            WeatherWind(speedMetersPerSecond = 5.0, directionDegrees = 270.0, gustMetersPerSecond = null)
+        )
+        assertThat(snapshot?.hourly?.single()?.precipitationChance).isEqualTo(0.8)
+        assertThat(snapshot?.days?.single()?.precipitationChance).isEqualTo(0.8)
+    }
+
+    @Test
     fun rejectsMalformedOrIncompletePayloadsCleanly() {
         assertThat(WeatherReadingCodec.decode("not-json")).isNull()
         assertThat(WeatherReadingCodec.decode("""{"iconKey":"clear_day"}""")).isNull()

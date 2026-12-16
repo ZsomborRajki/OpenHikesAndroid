@@ -322,20 +322,23 @@ private fun resolveReadingDaylight(
     dailyEntries: List<DailyEntry>,
     capturedAtMillis: Long,
     zoneId: ZoneId
-): WeatherDaylight? = when {
-    days.isNotEmpty() -> {
-        val index = WeatherForecastDay.indexContaining(capturedAtMillis, days.map { it.epochMillis }, zoneId) ?: 0
-        days[index].daylight
+): WeatherDaylight? {
+    // The day containing the reading wins even when its high/low are missing, so another day's
+    // sunrise and sunset never decide whether this reading was taken in daylight.
+    val entryIndex = dailyEntries.takeIf { it.isNotEmpty() }?.let { entries ->
+        WeatherForecastDay.indexContaining(capturedAtMillis, entries.map { it.dayStartMillis }, zoneId)
     }
-    dailyEntries.isNotEmpty() -> {
-        val index = WeatherForecastDay.indexContaining(
-            capturedAtMillis,
-            dailyEntries.map { it.dayStartMillis },
-            zoneId
-        ) ?: 0
-        dailyEntries[index].daylight.takeIf { it.hasDaylightTimes }
+    return when {
+        entryIndex != null -> {
+            val entry = dailyEntries[entryIndex]
+            entry.daylight.takeIf { entry.summary != null || it.hasDaylightTimes }
+        }
+        days.isNotEmpty() -> {
+            val index = WeatherForecastDay.indexContaining(capturedAtMillis, days.map { it.epochMillis }, zoneId) ?: 0
+            days[index].daylight
+        }
+        else -> null
     }
-    else -> null
 }
 
 private fun findNearestHourIndex(times: List<Long?>?, targetSeconds: Long): Int? {

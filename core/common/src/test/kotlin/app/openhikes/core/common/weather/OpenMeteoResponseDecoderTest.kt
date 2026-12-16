@@ -436,6 +436,34 @@ class OpenMeteoResponseDecoderTest {
     }
 
     @Test
+    fun todayWithoutHighOrLowStillDecidesDaylightInsteadOfTomorrow() {
+        val currentSec = 1_750_000_000L // 2025-06-15T15:06:40Z
+        val todaySec = 1_749_945_600L // 2025-06-15T00:00:00Z
+        val tomorrowSec = todaySec + 86_400L
+        val payload = """
+            {
+              "timezone": "UTC",
+              "current": { "time": $currentSec, "temperature_2m": 18.0, "weather_code": 0 },
+              "daily": {
+                "time": [$todaySec, $tomorrowSec],
+                "weather_code": [0, 0],
+                "temperature_2m_max": [null, 22.0],
+                "temperature_2m_min": [null, 10.0],
+                "sunrise": [${todaySec + 14_400L}, ${tomorrowSec + 14_400L}],
+                "sunset": [${todaySec + 72_000L}, ${tomorrowSec + 72_000L}]
+              }
+            }
+        """.trimIndent()
+
+        val snapshot = OpenMeteoResponseDecoder.decode(payload)
+
+        assertThat(snapshot.daylight?.sunriseEpochMillis).isEqualTo((todaySec + 14_400L) * 1_000L)
+        assertThat(snapshot.isDaylight).isTrue()
+        assertThat(snapshot.icon).isEqualTo(WeatherIcon.CLEAR_DAY)
+        assertThat(snapshot.days.map { it.epochMillis }).containsExactly(tomorrowSec * 1_000L)
+    }
+
+    @Test
     fun rejectsUnusableCoreReadingsWithMissingNullOrNonFiniteTimeOrTemperature() {
         val badPayloads = listOf(
             """{}""",
