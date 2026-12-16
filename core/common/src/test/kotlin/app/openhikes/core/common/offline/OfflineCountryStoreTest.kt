@@ -9,6 +9,8 @@ import app.openhikes.core.model.PendingCountryDownload
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -92,6 +94,25 @@ class OfflineCountryStoreTest {
             """.trimIndent()
         )
         assertThat(store.readIndex()).isEqualTo(OfflineStoreList.Unreadable)
+    }
+
+    @Test
+    fun directoryThatCannotBeSearchedReadsAsUnreadableNotEmpty() {
+        val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
+        store.prepare()
+        store.writeInstalled(emptyList())
+        store.writePending(emptyList())
+        try {
+            assumeTrue(store.directory.setExecutable(false, false))
+            // Root, or a file system without permissions, can still see the files: nothing to check.
+            assumeFalse(store.indexFile.exists())
+
+            assertThat(store.readIndex()).isEqualTo(OfflineStoreList.Unreadable)
+            assertThat(store.readPending()).isEqualTo(OfflineStoreList.Unreadable)
+        } finally {
+            store.directory.setExecutable(true, false)
+        }
+        assertThat(store.readIndex()).isEqualTo(OfflineStoreList.Holding(emptyList<InstalledCountryRecord>()))
     }
 
     @Test

@@ -194,6 +194,7 @@ class DefaultOfflineCountryRepositoryTest {
             assertThat(repo.state.value.isPrepared).isFalse()
             assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
         }
+        assertMutationsWhileUnreadableChangeNothing(repo, pendingId = "SI", installedId = "DE")
         assertThat(verifyCount).isEqualTo(0)
         assertThat(harness.store.indexFile.readText()).isEqualTo(validIndexJson)
         assertThat(harness.store.pendingFile.readText()).isEqualTo("{corrupt-pending")
@@ -202,6 +203,10 @@ class DefaultOfflineCountryRepositoryTest {
         assertThat(harness.archives.readBasemapTile(deTileAddress)).isNull()
 
         harness.store.pendingFile.writeText(validPendingJson)
+        // The square sources' passive reads never retry a failed read on their own.
+        repo.ensurePrepared()
+        assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+        assertThat(harness.archives.readBasemapTile(deTileAddress)).isNull()
         repo.start()
         repo.start()
         repo.ensurePrepared()
@@ -587,6 +592,20 @@ class DefaultOfflineCountryRepositoryTest {
         assertThat(repo.state.value.installed["DE"]?.hasElevation).isTrue()
         assertThat(harness.archives.elevationSquares(listOf(square))[square]).isEqualTo(newerPayload)
         harness.archives.close()
+    }
+
+    /** Downloads, cancels and removals asked for while the lists are unreadable change nothing. */
+    private suspend fun assertMutationsWhileUnreadableChangeNothing(
+        repo: DefaultOfflineCountryRepository,
+        pendingId: String,
+        installedId: String
+    ) {
+        repo.downloadCountry(pendingId)
+        repo.cancelDownload(pendingId)
+        repo.deleteCountry(installedId)
+        repo.trimCountry(installedId)
+        assertThat(repo.state.value.downloads).isEmpty()
+        assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
     }
 
     private suspend fun assertBatterySaverWifiAndDamagedSha256Rejections(

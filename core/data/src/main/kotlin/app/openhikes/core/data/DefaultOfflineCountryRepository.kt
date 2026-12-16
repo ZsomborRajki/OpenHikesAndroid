@@ -255,7 +255,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 
     override suspend fun start() {
-        ensurePrepared()
+        prepare(rereadUnreadable = true)
         if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
         finishPendingReadyDownloads()
         bringGainedFiles()
@@ -288,7 +288,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 
     override suspend fun refreshCatalog() {
-        ensurePrepared()
+        prepare(rereadUnreadable = true)
         if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return
         val shouldFinishPending = prepareMutex.withLock {
             val recovered = recoveredFromUnreadable
@@ -488,17 +488,26 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 
     override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult {
-        ensurePrepared()
+        prepare(rereadUnreadable = true)
         if (stateFlow.value.holdings != OfflineHoldingsState.READY) {
             return OfflineDownloadExecutionResult.RETRY_LATER
         }
         return executor.execute(countryId, executorCallbacks)
     }
 
-    override suspend fun ensurePrepared() {
-        if (stateFlow.value.isReadyPrepared()) return
+    override suspend fun ensurePrepared() = prepare(rereadUnreadable = false)
+
+    /**
+     * Reads both lists from disk once they have been read. Where either could not be read, only
+     * [start], [refreshCatalog] and a scheduled download read them again: the map's square sources
+     * call [ensurePrepared] on every lookup, and a failed read repeated there would put disk I/O
+     * and the prepare lock on every elevation, place and routing request until the hiker taps
+     * Try Again.
+     */
+    private suspend fun prepare(rereadUnreadable: Boolean) {
+        if (stateFlow.value.hasReadHoldings(rereadUnreadable)) return
         prepareMutex.withLock {
-            if (stateFlow.value.isReadyPrepared()) return
+            if (stateFlow.value.hasReadHoldings(rereadUnreadable)) return
             val settings = runCatching { userSettingsRepository.userSettings.first() }.getOrDefault(UserSettings())
             val snapshot = reconciler.loadInitialSnapshot(server)
             mutationMutex.withLock {
@@ -744,7 +753,10 @@ private fun OfflineCountryDownload.withPhaseSnapshot(
     inFlightRoles = emptySet()
 )
 
-private fun OfflineCountriesState.isReadyPrepared(): Boolean = isPrepared && holdings == OfflineHoldingsState.READY
+private fun OfflineCountriesState.hasReadHoldings(rereadUnreadable: Boolean): Boolean = when (holdings) {
+    OfflineHoldingsState.READY -> isPrepared
+    OfflineHoldingsState.UNREADABLE -> !rereadUnreadable
+}
 
 private fun isConservingReason(reason: TileNetworkDenialReason): Boolean =
     reason == TileNetworkDenialReason.LOW_POWER_MODE || reason == TileNetworkDenialReason.THERMAL

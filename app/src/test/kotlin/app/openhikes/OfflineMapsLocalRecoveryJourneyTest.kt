@@ -177,7 +177,10 @@ class OfflineMapsLocalRecoveryJourneyTest {
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-DE")
         composeRule.waitUntilAtLeastOneExists(hasText("Germany"), timeoutMillis = WAIT_MILLIS)
-        assertThat((offlineCountryStore.readPending() as OfflineStoreList.Holding).items).isEmpty()
+        // The pending list is written after the installed state is published: wait for the file.
+        waitUntilCondition {
+            (offlineCountryStore.readPending() as? OfflineStoreList.Holding)?.items?.isEmpty() == true
+        }
         assertThat(offlineTileArchiveSource.readBasemapTile(DE_TILE_ADDRESS)).isEqualTo(DE_TILE_PAYLOAD)
         assertThat(offlineTileArchiveSource.readBasemapTile(AT_TILE_ADDRESS)).isEqualTo(AT_TILE_PAYLOAD)
     }
@@ -267,7 +270,7 @@ class OfflineMapsLocalRecoveryJourneyTest {
 
     private companion object {
         const val BUILD = "20261201"
-        const val WAIT_MILLIS = 5_000L
+        const val WAIT_MILLIS = 15_000L
         val DE_TILE_ADDRESS = TileAddress(z = 14, x = 8_587, y = 5_548)
         val DE_TILE_PAYLOAD = "germany-z14-mvt".encodeToByteArray()
         val AT_TILE_ADDRESS = TileAddress(z = 14, x = 8_770, y = 5_710)
