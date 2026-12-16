@@ -6,9 +6,9 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionSpeechStatus
-import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.WalkTimeLeftMark
 import kotlinx.coroutines.flow.StateFlow

@@ -148,32 +148,28 @@ fun SheetContextActionRow(
                 JunctionWarningsChip(action = action)
             }
         }
-        if (junctionWarnings != null && junctionWarnings.isEnabled && junctionWarnings.speechStatus.isUnavailable) {
-            val layoutDirection = LocalLayoutDirection.current
-            JunctionSpeechUnavailableNotice(
-                status = junctionWarnings.speechStatus,
-                onRetry = junctionWarnings.onRetrySpeech,
-                modifier = Modifier.padding(
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                    top = NoticeSpacing,
-                    bottom = contentPadding.calculateBottomPadding()
-                )
-            )
-        }
-        junctionWarnings?.coverageNoticeRes?.let { messageRes ->
-            val layoutDirection = LocalLayoutDirection.current
-            JunctionCoverageNotice(
-                messageRes = messageRes,
-                modifier = Modifier.padding(
-                    start = contentPadding.calculateStartPadding(layoutDirection),
-                    end = contentPadding.calculateEndPadding(layoutDirection),
-                    top = NoticeSpacing,
-                    bottom = contentPadding.calculateBottomPadding()
-                )
-            )
-        }
+        junctionWarnings?.let { action -> JunctionWarningsNotice(action = action, contentPadding = contentPadding) }
     }
+}
+
+/** What stands between the hiker and a spoken warning: no voice, or no trail data to read forks from. */
+@Composable
+private fun JunctionWarningsNotice(action: JunctionWarningsAction, contentPadding: PaddingValues) {
+    val layoutDirection = LocalLayoutDirection.current
+    val padding = Modifier.padding(
+        start = contentPadding.calculateStartPadding(layoutDirection),
+        end = contentPadding.calculateEndPadding(layoutDirection),
+        top = NoticeSpacing,
+        bottom = contentPadding.calculateBottomPadding()
+    )
+    if (action.isEnabled && action.speechStatus.isUnavailable) {
+        JunctionSpeechUnavailableNotice(
+            status = action.speechStatus,
+            onRetry = action.onRetrySpeech,
+            modifier = padding
+        )
+    }
+    action.coverageNoticeRes?.let { messageRes -> JunctionCoverageNotice(messageRes = messageRes, modifier = padding) }
 }
 
 @Composable
