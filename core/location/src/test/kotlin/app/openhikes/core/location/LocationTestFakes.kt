@@ -315,6 +315,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
     private val localStateMap = MutableStateFlow<Map<HikeId, HikeLocalState>>(emptyMap())
     var nextFinalizeFailure: Throwable? = null
     var nextDeleteRecordingDraftFailure: Throwable? = null
+    var createDraftGate: CompletableDeferred<Unit>? = null
     var finalizeGate: CompletableDeferred<Unit>? = null
     var lastFinalizedPrepared: PreparedRecording? = null
 
@@ -486,6 +487,7 @@ internal class LocalFakeHikeRepository : HikeRepository {
         startedAtEpochMillis: Long,
         title: String
     ): Result<Hike> {
+        createDraftGate?.await()
         val draft = Hike(
             id = hikeId,
             title = HikeTitle.bounded(title).orEmpty().ifBlank { "Hike" },
