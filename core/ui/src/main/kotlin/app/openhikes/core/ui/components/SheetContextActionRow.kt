@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.JunctionSpeechStatus
+import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.ui.R
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -63,8 +64,21 @@ data class JunctionWarningsAction(
     val isEnabled: Boolean,
     val onToggle: () -> Unit,
     val speechStatus: JunctionSpeechStatus = JunctionSpeechStatus.IDLE,
-    val onRetrySpeech: () -> Unit = {}
-)
+    val onRetrySpeech: () -> Unit = {},
+    val coverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
+) {
+    /**
+     * The note saying junctions will go unannounced for want of trail data, while warnings are on
+     * and the voice works: without it a hiker would take silence for a trail with no forks.
+     */
+    val coverageNoticeRes: Int?
+        get() = when {
+            !isEnabled || speechStatus.isUnavailable -> null
+            coverage == TrailJunctionCoverage.NONE -> R.string.sheet_action_junction_warnings_no_trail_data
+            coverage == TrailJunctionCoverage.PARTIAL -> R.string.sheet_action_junction_warnings_partial_trail_data
+            else -> null
+        }
+}
 
 /**
  * Map-related actions a sheet screen offers for the hike it shows: capturing or adding photos,
@@ -145,6 +159,51 @@ fun SheetContextActionRow(
                     top = NoticeSpacing,
                     bottom = contentPadding.calculateBottomPadding()
                 )
+            )
+        }
+        junctionWarnings?.coverageNoticeRes?.let { messageRes ->
+            val layoutDirection = LocalLayoutDirection.current
+            JunctionCoverageNotice(
+                messageRes = messageRes,
+                modifier = Modifier.padding(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                    top = NoticeSpacing,
+                    bottom = contentPadding.calculateBottomPadding()
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun JunctionCoverageNotice(messageRes: Int, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(NoticeCornerRadius),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(ActionRowSpacing),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = NoticeHorizontalPadding, vertical = NoticeVerticalPadding)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Info),
+                contentDescription = null,
+                modifier = Modifier.size(NoticeIconSize)
+            )
+            Text(
+                text = stringResource(messageRes),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(OpenHikesTestTags.MAP_JUNCTION_COVERAGE_NOTICE)
             )
         }
     }

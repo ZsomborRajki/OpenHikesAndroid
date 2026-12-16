@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.JunctionSpeechStatus
+import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -203,6 +204,35 @@ class SheetContextActionRowTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY).assertDoesNotExist()
+    }
+
+    @Test
+    fun missingTrailDataIsToldWhileWarningsAreOnAndTheVoiceWorks() {
+        var action by mutableStateOf(
+            JunctionWarningsAction(isEnabled = true, onToggle = {}, coverage = TrailJunctionCoverage.NONE)
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SheetContextActionRow(actions = SheetContextActions(junctionWarnings = action))
+            }
+        }
+
+        composeRule.onNodeWithText("No trail data for this trail yet, so junctions won’t be announced.")
+            .assertIsDisplayed()
+
+        action = action.copy(coverage = TrailJunctionCoverage.PARTIAL)
+        composeRule.onNodeWithText("Part of this trail has no trail data yet, so junctions there won’t be announced.")
+            .assertIsDisplayed()
+
+        action = action.copy(coverage = TrailJunctionCoverage.COMPLETE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_COVERAGE_NOTICE).assertDoesNotExist()
+
+        // Off, nothing is announced anyway; with no voice, the speech notice says what matters.
+        action = action.copy(isEnabled = false, coverage = TrailJunctionCoverage.NONE)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_COVERAGE_NOTICE).assertDoesNotExist()
+        action = action.copy(isEnabled = true, speechStatus = JunctionSpeechStatus.FAILED)
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_COVERAGE_NOTICE).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE).assertIsDisplayed()
     }
 
     private companion object {

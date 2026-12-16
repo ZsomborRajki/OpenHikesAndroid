@@ -221,6 +221,7 @@ object OpenHikesTestTags {
     const val MAP_JUNCTION_WARNINGS_BUTTON = "map-junction-warnings-button"
     const val MAP_JUNCTION_SPEECH_UNAVAILABLE = "map-junction-speech-unavailable"
     const val MAP_JUNCTION_SPEECH_RETRY = "map-junction-speech-retry"
+    const val MAP_JUNCTION_COVERAGE_NOTICE = "map-junction-coverage-notice"
     const val WALK_SUMMARY_SCREEN = "walk-summary-screen"
     const val WALK_SUMMARY_BACK = "walk-summary-back"
     const val WALK_COMPLETION = "walk-completion"

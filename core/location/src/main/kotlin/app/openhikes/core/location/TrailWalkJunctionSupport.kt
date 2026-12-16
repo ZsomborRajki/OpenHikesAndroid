@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.model.JunctionAnnouncer
+import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkPhase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -25,7 +26,9 @@ internal class TrailWalkJunctionSupport(
     private val junctionProvider: TrailJunctionProvider,
     private val junctionVoice: JunctionVoice,
     private val applicationScope: CoroutineScope,
-    private val mutex: Mutex
+    private val mutex: Mutex,
+    /** Publishes the controller's state under [mutex], after a read lands. */
+    private val publishFlows: () -> Unit = {}
 ) {
     private var prepareJob: Job? = null
 
@@ -65,6 +68,7 @@ internal class TrailWalkJunctionSupport(
         isReadPartial = false
         isReadOwed = false
         runtime.junctionAnnouncer = null
+        runtime.junctionCoverage = TrailJunctionCoverage.UNKNOWN
         runtime.clearPendingJunctionCueTarget()
         runtime.callVoice {
             junctionVoice.stopSpeaking()
@@ -127,8 +131,10 @@ internal class TrailWalkJunctionSupport(
                         ?: JunctionAnnouncer(read.junctions, initialDirection)
                     runtime.junctionAnnouncer = announcer
                     runtime.retargetPendingJunctionCue(announcer)
+                    runtime.junctionCoverage = read.coverage
                     isReadPartial = read.isPartial
                     isReadOwed = read.awaitsNetwork
+                    publishFlows()
                 }
             }
         }

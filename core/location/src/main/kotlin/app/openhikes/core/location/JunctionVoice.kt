@@ -93,7 +93,7 @@ internal class DefaultTrailJunctionProvider @Inject constructor(
         withContext(defaultDispatcher) {
             val runs = if (graphProvider.isAvailable) TrailJunctionFinder.corridorRuns(profile) else emptyList()
             if (runs.isEmpty()) {
-                TrailJunctionRead(junctions = emptyList())
+                TrailJunctionRead(junctions = emptyList(), hasGraph = graphProvider.isAvailable)
             } else {
                 // Downloaded areas answer first, then the cache, then the network within its budget.
                 val assembled = graphProvider.assembledGraphForRuns(
@@ -113,7 +113,8 @@ internal class DefaultTrailJunctionProvider @Inject constructor(
                 TrailJunctionRead(
                     junctions = TrailJunctionFinder.keepingEarlier(found, earlier, isPartial, uncovered),
                     isPartial = isPartial,
-                    awaitsNetwork = assembled.outage != null
+                    awaitsNetwork = assembled.outage != null,
+                    hasGraph = assembled.graph != null
                 )
             }
         }

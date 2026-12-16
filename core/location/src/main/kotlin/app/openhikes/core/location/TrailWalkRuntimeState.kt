@@ -15,6 +15,7 @@ import app.openhikes.core.model.OffTrailPolicy
 import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
@@ -53,6 +54,7 @@ internal class TrailWalkRuntimeState(
     var pendingStart: PendingWalkStart? = null
     val endedHikeIds: MutableSet<HikeId> = HashSet()
     var junctionAnnouncer: JunctionAnnouncer? = null
+    var junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
     var suppressAsyncOffTrailCallback: Boolean = false
 
     @Volatile
@@ -122,7 +124,8 @@ internal class TrailWalkRuntimeState(
             isJunctionWarningsOffered = record != null,
             lastJunctionCue = lastJunctionCue,
             permissionIssue = permissionIssue,
-            junctionSpeechStatus = junctionVoice.speechStatus.value
+            junctionSpeechStatus = junctionVoice.speechStatus.value,
+            junctionCoverage = junctionCoverage
         )
     }
 

@@ -19,6 +19,7 @@ import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
+import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
@@ -83,10 +84,12 @@ class TrailForkWarningsIntegrationTest {
         walk(0..200)
         assertThat(voice.cues.map { it.maneuver to it.isImminent })
             .containsExactly(JunctionManeuver.KEEP_RIGHT to false)
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.PARTIAL)
 
         answer = AssembledTrailGraph(graph = forkGraph(includeSecondFork = true), isComplete = true)
         archives.revision.value = 1L
         testScheduler.advanceUntilIdle()
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.COMPLETE)
         walk(220..ROUTE_METERS)
 
         assertThat(voice.cues.map { it.maneuver to it.isImminent }).containsExactly(
@@ -126,10 +129,13 @@ class TrailForkWarningsIntegrationTest {
 
         walk(0..200)
         assertThat(voice.cues).isEmpty()
+        // Silence here is a missing graph, not a trail without forks, and the hiker is told so.
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.NONE)
 
         answer = AssembledTrailGraph(graph = forkGraph(includeSecondFork = true), isComplete = true)
         controller.onAppForegrounded()
         testScheduler.advanceUntilIdle()
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.COMPLETE)
         walk(220..ROUTE_METERS)
 
         assertThat(voice.cues.map { it.maneuver to it.isImminent }).containsExactly(
@@ -143,12 +149,25 @@ class TrailForkWarningsIntegrationTest {
     @Test
     fun noGraphMeansNoGuessedWarnings() = runTest {
         answer = AssembledTrailGraph(graph = null, isComplete = false)
-        startGuidedWalk(graphAvailable = false)
+        val controller = startGuidedWalk(graphAvailable = false)
 
-        walk(0..ROUTE_METERS)
+        walk(0..MIDWAY_METERS)
+        // Silence is a missing graph, not a trail without forks, and the hiker is told so.
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.NONE)
+        walk(MIDWAY_METERS..ROUTE_METERS)
 
         assertThat(voice.cues).isEmpty()
         assertThat(reads).isEqualTo(0)
+    }
+
+    @Test
+    fun turningWarningsOffTakesTheMissingGraphNoticeAway() = runTest {
+        val controller = startGuidedWalk(graphAvailable = false)
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.NONE)
+
+        controller.toggleJunctionWarnings()
+        testScheduler.advanceUntilIdle()
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.UNKNOWN)
     }
 
     private suspend fun TestScope.startGuidedWalk(graphAvailable: Boolean = true): DefaultTrailWalkController {
@@ -264,6 +283,7 @@ class TrailForkWarningsIntegrationTest {
     private companion object {
         const val START_TIME_MILLIS = 1_780_000_000_000L
         const val ROUTE_METERS = 1_000
+        const val MIDWAY_METERS = 500
         const val POINT_SPACING_METERS = 20
         const val FIX_SPACING_METERS = 20
         const val FIX_INTERVAL_SECONDS = 14L

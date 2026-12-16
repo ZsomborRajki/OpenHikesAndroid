@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Os avisos por voz não estão disponíveis neste idioma.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Os avisos por voz não estão disponíveis no momento.</string>
     <string name="sheet_action_junction_warnings_retry">Tentar Novamente</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Ainda não há dados de trilhas para esta trilha, então os cruzamentos não serão avisados.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Parte desta trilha ainda não tem dados de trilhas, então os cruzamentos nesse trecho não serão avisados.</string>
 </resources>

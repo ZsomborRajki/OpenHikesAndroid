@@ -13,8 +13,36 @@ import kotlin.math.abs
 data class TrailJunctionRead(
     val junctions: List<TrailJunction>,
     val isPartial: Boolean = false,
-    val awaitsNetwork: Boolean = false
-)
+    val awaitsNetwork: Boolean = false,
+    /** Whether any trail graph was read for the line, so "no junctions" means none were found. */
+    val hasGraph: Boolean = true
+) {
+    /** How much of the line [junctions] speak for, which the hiker is told while warnings are on. */
+    val coverage: TrailJunctionCoverage
+        get() = when {
+            !hasGraph && junctions.isEmpty() -> TrailJunctionCoverage.NONE
+            isPartial || !hasGraph -> TrailJunctionCoverage.PARTIAL
+            else -> TrailJunctionCoverage.COMPLETE
+        }
+}
+
+/**
+ * How much of a followed line its junction warnings were read for. Without a trail graph nothing
+ * is announced, which is not the same as a trail with no forks, so the hiker is told.
+ */
+enum class TrailJunctionCoverage {
+    /** Not read yet, or warnings are off. */
+    UNKNOWN,
+
+    /** Read off the graph for the whole line. */
+    COMPLETE,
+
+    /** Read on part of the graph: forks where it is missing go unannounced until it arrives. */
+    PARTIAL,
+
+    /** No graph for the line at all, so no junction is announced. */
+    NONE
+}
 
 /**
  * Where the trail being followed meets another, read off the walkable [TrailGraph], and what to do
@@ -48,10 +76,11 @@ object TrailJunctionFinder {
     const val SHARP_DEGREES = 120.0
 
     /**
-     * Ways leaving a node closer than this to one another are one way drawn twice (two ways with
-     * their own nodes laid over each other), not a choice.
+     * A way leaving a node closer than this to the line's way in or out is that way drawn twice (a
+     * way with nodes of its own laid over it), not a choice: about 2 m apart at [ARM_METERS]. Kept
+     * this narrow because a real Y can open slowly: one 8 degrees wide is 14 m across after 100 m.
      */
-    const val DUPLICATE_WAY_DEGREES = 10.0
+    const val DUPLICATE_WAY_DEGREES = 5.0
 
     /**
      * A walked leg longer than this is a straight line across a gap or a jump in a corrupt file:
@@ -204,8 +233,9 @@ object TrailJunctionFinder {
         } else {
             val arrivalWay = ways[arrival]
             val exitWay = ways[exit]
-            // A line turning back at the node, or "arriving" and "leaving" along one way drawn twice.
-            val follows = RouteGeometry.bearingDifference(arrivalWay, exitWay) >= DUPLICATE_WAY_DEGREES
+            // A line turning back at the node arrives and leaves along one way. Two ways a few
+            // degrees apart are still two: a switchback's legs leave its node almost side by side.
+            val follows = arrival != exit
             val others = ways.filterIndexed { index, bearing ->
                 follows &&
                     index != arrival &&

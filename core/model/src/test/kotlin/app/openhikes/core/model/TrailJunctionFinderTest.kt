@@ -175,6 +175,20 @@ class TrailJunctionFinderTest {
     }
 
     @Test
+    fun readCoverageTellsAMissingGraphFromATrailWithoutForks() {
+        val kept = listOf(TrailJunction(200.0, JunctionManeuver.KEEP_LEFT, null))
+
+        assertThat(TrailJunctionRead(emptyList()).coverage).isEqualTo(TrailJunctionCoverage.COMPLETE)
+        assertThat(TrailJunctionRead(emptyList(), isPartial = true).coverage)
+            .isEqualTo(TrailJunctionCoverage.PARTIAL)
+        assertThat(TrailJunctionRead(emptyList(), isPartial = true, hasGraph = false).coverage)
+            .isEqualTo(TrailJunctionCoverage.NONE)
+        // Junctions kept from an earlier read still guide where the graph is gone.
+        assertThat(TrailJunctionRead(kept, isPartial = true, hasGraph = false).coverage)
+            .isEqualTo(TrailJunctionCoverage.PARTIAL)
+    }
+
+    @Test
     fun corridorRunsSkipPausesAndLegsTooLongToSearch() {
         val route = profile(
             at(0, 0),
@@ -198,6 +212,35 @@ class TrailJunctionFinderTest {
         assertThat(TrailJunctionFinder.maneuver(0.0, 0.0, listOf(330.0, 30.0))).isEqualTo(JunctionManeuver.STRAIGHT)
         assertThat(TrailJunctionFinder.maneuver(0.0, 270.0, listOf(0.0))).isEqualTo(JunctionManeuver.TURN_LEFT)
         assertThat(TrailJunctionFinder.maneuver(0.0, 150.0, listOf(0.0))).isEqualTo(JunctionManeuver.SHARP_RIGHT)
+    }
+
+    @Test
+    fun warnsAtAYForkThatOpensSlowly() {
+        // The branch is 8 degrees off the trail: 3.5 m away at the arm's reach, 14 m after 100 m.
+        val graph = TestGraph().apply {
+            way(1, at(0, 0), at(0, 100), FORK)
+            way(2, FORK, at(0, 300), at(0, 400))
+            way(3, FORK, at(-14, 300))
+        }.build()
+
+        val junction = TrailJunctionFinder.junctions(northbound(), graph).single()
+
+        assertThat(junction.towardsEnd).isEqualTo(JunctionManeuver.KEEP_RIGHT)
+    }
+
+    @Test
+    fun warnsAtASwitchbackWhereAnotherTrailGoesStraightOn() {
+        // The route turns back at the hairpin, its legs 8.5 degrees apart; a trail goes on north.
+        val route = profile(at(0, 0), at(0, 100), at(0, 200), at(15, 100), at(30, 0))
+        val graph = TestGraph().apply {
+            way(1, at(0, 0), at(0, 100), FORK, at(15, 100), at(30, 0))
+            way(2, FORK, at(0, 300))
+        }.build()
+
+        val junction = TrailJunctionFinder.junctions(route, graph).single()
+
+        assertThat(junction.towardsEnd).isEqualTo(JunctionManeuver.SHARP_RIGHT)
+        assertThat(junction.towardsStart).isEqualTo(JunctionManeuver.SHARP_LEFT)
     }
 
     private fun northbound(): RouteProfile = profile(at(0, 0), at(0, 100), at(0, 200), at(0, 300), at(0, 400))

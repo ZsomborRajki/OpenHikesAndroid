@@ -72,7 +72,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         junctionProvider = junctionProvider,
         junctionVoice = junctionVoice,
         applicationScope = applicationScope,
-        mutex = mutex
+        mutex = mutex,
+        publishFlows = { publishFlowsLocked(clock.now().toEpochMilli()) }
     )
     private val recoverySupport = TrailWalkRecoverySupport(
         clock = clock,

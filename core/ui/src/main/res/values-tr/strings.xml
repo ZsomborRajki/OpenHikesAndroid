@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Sesli uyarılar bu dilde kullanılamıyor.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Sesli uyarılar şu anda kullanılamıyor.</string>
     <string name="sheet_action_junction_warnings_retry">Yeniden Dene</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Bu parkur için henüz patika verisi yok, bu yüzden kavşaklar bildirilmeyecek.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Bu parkurun bir kısmı için henüz patika verisi yok, bu yüzden oradaki kavşaklar bildirilmeyecek.</string>
 </resources>

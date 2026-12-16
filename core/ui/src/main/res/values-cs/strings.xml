@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Hlasová upozornění nejsou v tomto jazyce k dispozici.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Hlasová upozornění teď nejsou k dispozici.</string>
     <string name="sheet_action_junction_warnings_retry">Zkusit znovu</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Pro tuto trasu zatím nejsou data o stezkách, takže rozcestí nebudou hlášena.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Pro část této trasy zatím nejsou data o stezkách, takže rozcestí tam nebudou hlášena.</string>
 </resources>
