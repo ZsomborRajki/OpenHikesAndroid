@@ -78,4 +78,8 @@
     <string name="trail_close_failure_saved_title">Il sentiero è salvato, ma non è stato possibile cancellarne il disegno.</string>
     <string name="trail_close_failure_saved_message">Si trova in Le mie escursioni. Riprova a cancellare il disegno, altrimenti tornerà la prossima volta che crei un sentiero.</string>
     <string name="trail_place_close_loop">Chiudi l’anello</string>
+    <string name="trail_place_new_end">Nuova fine del percorso</string>
+    <string name="trail_place_before_return">Ultima tappa prima del ritorno</string>
+    <string name="trail_place_between">Tra %1$s e %2$s</string>
+    <string name="trail_place_add_stop_hint">Aggiungi tappa: %1$s</string>
 </resources>

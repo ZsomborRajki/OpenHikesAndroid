@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Touchez la bulle de temps d’une alternative pour prendre cet itinéraire.</string>
     <string name="activity_walk_start_refused_title">Impossible de démarrer la randonnée</string>
     <string name="activity_walk_start_refused_body">Votre randonnée n’a pas démarré. Réessayez dans un instant.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Synthèse vocale indisponible</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Les alertes vocales ne sont pas disponibles dans cette langue.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Les alertes vocales ne sont pas disponibles pour le moment.</string>
+    <string name="sheet_action_junction_warnings_retry">Réessayer</string>
 </resources>

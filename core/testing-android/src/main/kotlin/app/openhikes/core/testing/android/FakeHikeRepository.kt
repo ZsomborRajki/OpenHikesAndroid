@@ -1285,6 +1285,21 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         )
     }
 
+    override suspend fun prepareHikeArchiveFileName(hikeId: HikeId): Result<String> {
+        val hike = hikesState.value.firstOrNull { it.id == hikeId }
+            ?: return Result.failure(NoSuchElementException("Hike not found"))
+        return try {
+            val fileName = HikePhotoArchiveBuilder.validate(
+                hike = hike,
+                hasPhoto = { photoBytesById.containsKey(it.id) },
+                photoByteCount = { photoBytesById[it.id]?.size?.toLong() }
+            )
+            Result.success(fileName)
+        } catch (error: IOException) {
+            Result.failure(error)
+        }
+    }
+
     override suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive> {
         exportHikeArchiveCalls += 1
         return buildFakeHikeArchive(hikeId)
@@ -1315,10 +1330,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return when {
             failure != null -> Result.failure(failure)
             hike == null -> Result.failure(NoSuchElementException("Hike not found"))
-            else -> {
+            else -> try {
                 val fileName = when (format) {
                     HikeExportFormat.GPX -> GpxExporter.fileName(hike)
-                    HikeExportFormat.PHOTO_ARCHIVE -> HikePhotoArchiveBuilder.fileName(hike)
+                    HikeExportFormat.PHOTO_ARCHIVE -> HikePhotoArchiveBuilder.validate(
+                        hike = hike,
+                        hasPhoto = { photoBytesById.containsKey(it.id) },
+                        photoByteCount = { photoBytesById[it.id]?.size?.toLong() }
+                    )
                 }
                 val prepared = PreparedShareFile(
                     file = File(File("shared_hikes", UUID.randomUUID().toString()), fileName),
@@ -1327,6 +1346,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 )
                 preparedShares += prepared
                 Result.success(prepared)
+            } catch (error: IOException) {
+                Result.failure(error)
             }
         }
     }
@@ -1336,9 +1357,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val hike = if (failure == null) hikesState.value.firstOrNull { it.id == hikeId } else null
         return when {
             failure != null -> Result.failure(failure)
-            hike != null -> Result.success(
-                HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = { photoBytesById[it.id] })
-            )
+            hike != null -> try {
+                Result.success(
+                    HikePhotoArchiveBuilder.build(hike = hike, readPhotoBytes = { photoBytesById[it.id] })
+                )
+            } catch (error: IOException) {
+                Result.failure(error)
+            }
             else -> Result.failure(NoSuchElementException("Hike not found"))
         }
     }

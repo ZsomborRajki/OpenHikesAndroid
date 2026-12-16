@@ -220,6 +220,7 @@
         <item quantity="other">Încă %1$d de locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
     </plurals>
     <string name="hikes_share_failed_error">Drumeția nu a putut fi pregătită pentru distribuire. Încearcă din nou.</string>
+    <string name="hikes_archive_too_large_error">Această drumeție cu fotografii este prea mare pentru a fi exportată ca o singură arhivă. Exportă fișierul GPX sau distribuie fotografiile separat.</string>
     <string name="hike_detail_share">Distribuie</string>
     <string name="hike_detail_share_preparing">Se pregătește distribuirea</string>
     <string name="hike_detail_share_gpx">Distribuie fișierul GPX</string>

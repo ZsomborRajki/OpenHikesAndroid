@@ -65,6 +65,7 @@ data class MapTrailDraftOverlay(
     val legs: List<MapTrailDraftLeg> = emptyList(),
     val pins: List<MapTrailDraftPin> = emptyList(),
     val droppedPin: TrailDraftDroppedPin? = null,
+    val previewCoordinates: List<GeoCoordinate> = emptyList(),
     val routeTimeBubble: MapTrailDraftTimeBubble? = null,
     val snapsToPaths: Boolean = true,
     val draggedPinIndex: Int? = null,

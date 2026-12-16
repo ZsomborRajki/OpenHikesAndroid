@@ -15,6 +15,7 @@ import app.openhikes.core.model.OffTrailPolicy
 import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailWalkDirection
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkPolicy
@@ -38,6 +39,12 @@ internal class TrailWalkRuntimeState(
     private val junctionVoice: JunctionVoice,
     private val isRecordingActive: () -> Boolean
 ) {
+    private data class PendingJunctionCueTarget(
+        val junctionIndex: Int,
+        val junctionDistanceMeters: Double,
+        val direction: TrailWalkDirection
+    )
+
     var activeRecord: TrailWalkRecord? = null
     var walkedHike: Hike? = null
     var walkedProfile: RouteProfile? = null
@@ -47,6 +54,9 @@ internal class TrailWalkRuntimeState(
     val endedHikeIds: MutableSet<HikeId> = HashSet()
     var junctionAnnouncer: JunctionAnnouncer? = null
     var suppressAsyncOffTrailCallback: Boolean = false
+
+    @Volatile
+    var suppressSpeechStatusCollect: Boolean = false
     var isJunctionFeedParked: Boolean = false
     var lastPersistedAtMillis: Long? = null
     var lastPersistedRecord: TrailWalkRecord? = null
@@ -57,10 +67,24 @@ internal class TrailWalkRuntimeState(
     var offTrailQuestion: OffTrailQuestion? = null
     var lastEndedWalk: HikeWalk? = null
     var lastJunctionCue: app.openhikes.core.model.JunctionCue? = null
+    private var activeCueTarget: PendingJunctionCueTarget? = null
     var permissionIssue: TrailWalkPermissionIssue? = null
     var followMarkerHikeId: HikeId? = null
     var followMarkerDistanceMeters: Double? = null
     var lastIsOnRoute: Boolean = true
+
+    inline fun callVoice(block: () -> Unit) {
+        suppressSpeechStatusCollect = true
+        try {
+            block()
+        } finally {
+            suppressSpeechStatusCollect = false
+        }
+    }
+
+    fun clearPendingJunctionCueTarget() {
+        activeCueTarget = null
+    }
 
     fun canAutoStart(hike: Hike): Boolean = activeRecord == null &&
         !isRecordingActive() &&
@@ -85,7 +109,8 @@ internal class TrailWalkRuntimeState(
             isJunctionWarningsEnabled = isJunctionWarningsEnabled,
             isJunctionWarningsOffered = record != null,
             lastJunctionCue = lastJunctionCue,
-            permissionIssue = permissionIssue
+            permissionIssue = permissionIssue,
+            junctionSpeechStatus = junctionVoice.speechStatus.value
         )
     }
 
@@ -207,8 +232,10 @@ internal class TrailWalkRuntimeState(
         lastEndedWalk = null
         offTrailQuestion = null
         lastJunctionCue = null
+        activeCueTarget = null
         isJunctionFeedParked = false
         lastIsOnRoute = true
+        callVoice { junctionVoice.stopSpeaking() }
     }
 
     fun syncWalkPauseReminder(record: TrailWalkRecord, hike: Hike?) {
@@ -264,8 +291,12 @@ internal class TrailWalkRuntimeState(
         junctionAnnouncer = null
         isJunctionFeedParked = false
         lastJunctionCue = null
+        activeCueTarget = null
         lastIsOnRoute = true
-        junctionVoice.stopSpeaking()
+        callVoice {
+            junctionVoice.stopSpeaking()
+            junctionVoice.release()
+        }
     }
 
     suspend fun persistMilestone(record: TrailWalkRecord, nowEpochMillis: Long): Boolean {
@@ -330,10 +361,34 @@ internal class TrailWalkRuntimeState(
         if (offRouteMeters > OffTrailPolicy.PARK_JUNCTION_FEED_METERS) {
             isJunctionFeedParked = true
             junctionAnnouncer?.forgetPosition()
+            activeCueTarget = null
+            callVoice { junctionVoice.dropPendingCues() }
         } else {
-            junctionAnnouncer?.advance(distanceAlongRoute, onTrail)?.let { cue ->
-                lastJunctionCue = cue
-                junctionVoice.speak(JunctionCueFormatter.formatSpokenCue(cue, distanceUnit))
+            junctionAnnouncer?.let { announcer ->
+                val cue = announcer.advance(distanceAlongRoute, onTrail)
+                if (cue != null) {
+                    val direction = announcer.direction
+                    val junction = announcer.junctions.getOrNull(cue.junctionIndex)
+                    activeCueTarget = if (direction != null && junction != null) {
+                        PendingJunctionCueTarget(cue.junctionIndex, junction.distanceMeters, direction)
+                    } else {
+                        null
+                    }
+                    lastJunctionCue = cue
+                    callVoice { junctionVoice.speak(JunctionSpeechPrompt.Cue(cue, distanceUnit)) }
+                } else {
+                    val target = activeCueTarget
+                    val passed = target != null &&
+                        announcer.hasPassed(
+                            junctionIndex = target.junctionIndex,
+                            queuedDirection = target.direction,
+                            distanceMeters = distanceAlongRoute
+                        )
+                    if (passed) {
+                        activeCueTarget = null
+                        callVoice { junctionVoice.dropPendingCues() }
+                    }
+                }
             }
         }
     }

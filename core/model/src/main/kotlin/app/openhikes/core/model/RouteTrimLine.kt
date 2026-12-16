@@ -56,6 +56,16 @@ class RouteTrimLine private constructor(
         val pieces: List<RouteAssembly.Piece> = emptyList(),
         val pieceRanges: List<RouteIndexRange?> = emptyList()
     )
+
+    /**
+     * Walked route location matched by a coordinate hit, including its continuous run bounds.
+     */
+    data class WalkedHit(
+        val distanceMeters: Double,
+        val runIndexRange: IntRange,
+        val runDistanceRange: ClosedFloatingPointRange<Double>
+    )
+
     val distances: List<Double>
         get() = profile.distances
 
@@ -119,41 +129,24 @@ class RouteTrimLine private constructor(
     /**
      * Distance along the route nearest [coordinate] anywhere on the route if within [withinReachMeters].
      */
-    fun distanceAt(coordinate: GeoCoordinate, withinReachMeters: Double): Double? {
-        if (profile.coordinates.size < 2) return null
-        var bestOff = withinReachMeters
-        var bestMeters: Double? = null
-        for (index in 0 until profile.coordinates.lastIndex) {
-            val length = distances[index + 1] - distances[index]
-            if (length <= 0.0) continue
-            val projection = RouteGeometry.project(
-                coordinate = coordinate,
-                start = profile.coordinates[index],
-                end = profile.coordinates[index + 1]
-            )
-            if (projection.offRouteMeters < bestOff) {
-                bestOff = projection.offRouteMeters
-                bestMeters = distances[index] + projection.fraction * length
-            }
-        }
-        return bestMeters
-    }
+    fun distanceAt(coordinate: GeoCoordinate, withinReachMeters: Double): Double? =
+        walkedHitAt(coordinate, withinReachMeters)?.distanceMeters
 
-    fun coordinatesBetween(startMeters: Double, endMeters: Double): List<GeoCoordinate> {
-        val from = profile.coordinateAt(startMeters)
-        val to = profile.coordinateAt(endMeters)
-        if (from == null || to == null) return emptyList()
-        val result = ArrayList<GeoCoordinate>()
-        result.add(from)
-        for (index in profile.coordinates.indices) {
-            val dist = distances[index]
-            if (dist > startMeters && dist < endMeters) {
-                result.add(profile.coordinates[index])
-            }
+    /**
+     * Walked location nearest [coordinate] within [withinReachMeters], breaking ties in favor of [keptRange].
+     */
+    fun walkedHitAt(
+        coordinate: GeoCoordinate,
+        withinReachMeters: Double,
+        keptRange: ClosedFloatingPointRange<Double>? = null
+    ): WalkedHit? = RouteTrimRuns.walkedHitAt(profile, coordinate, withinReachMeters, keptRange)
+
+    fun coordinatesBetween(startMeters: Double, endMeters: Double, withinRun: IntRange? = null): List<GeoCoordinate> =
+        when {
+            withinRun != null -> RouteTrimRuns.coordinatesInRun(profile, startMeters, endMeters, withinRun)
+            endMeters <= startMeters -> emptyList()
+            else -> RouteTrimRuns.coordinatesAcrossLine(this, startMeters, endMeters)
         }
-        result.add(to)
-        return result
-    }
 
     fun metersOfCheck(checkId: Int): ClosedFloatingPointRange<Double>? {
         val range = checkRanges[checkId]?.takeIf { it.isValidFor(distances.size) }
@@ -355,5 +348,134 @@ private object RouteTrimPieceMapper {
         if (end <= start) return target.endInclusive
         val fraction = ((distance - start) / (end - start)).coerceIn(0.0, 1.0)
         return target.start + fraction * (target.endInclusive - target.start)
+    }
+}
+
+private object RouteTrimRuns {
+    private const val HIT_TIE_EPSILON_METERS = 1e-6
+
+    fun walkedHitAt(
+        profile: RouteProfile,
+        coordinate: GeoCoordinate,
+        withinReachMeters: Double,
+        keptRange: ClosedFloatingPointRange<Double>?
+    ): RouteTrimLine.WalkedHit? {
+        if (profile.coordinates.size < 2 || !withinReachMeters.isFinite()) return null
+        var bestOff = withinReachMeters
+        var bestIsKept = false
+        var bestHit: RouteTrimLine.WalkedHit? = null
+        for (run in profile.trailRuns.walkedRuns) {
+            val runRange = profile.distances[run.first]..profile.distances[run.last]
+            val runIsKept = keptRange == null ||
+                min(keptRange.endInclusive, runRange.endInclusive) > max(keptRange.start, runRange.start)
+            for (index in run.first until run.last) {
+                val length = profile.distances[index + 1] - profile.distances[index]
+                if (length <= 0.0) continue
+                val projection = RouteGeometry.project(
+                    coordinate = coordinate,
+                    start = profile.coordinates[index],
+                    end = profile.coordinates[index + 1]
+                )
+                val segmentIsKept = keptRange == null ||
+                    (
+                        runIsKept &&
+                            profile.distances[index + 1] > keptRange.start &&
+                            profile.distances[index] < keptRange.endInclusive
+                        )
+                val off = projection.offRouteMeters
+                if (isBetterHit(off, segmentIsKept, bestHit == null, bestOff, bestIsKept)) {
+                    bestOff = off
+                    bestIsKept = segmentIsKept
+                    bestHit = RouteTrimLine.WalkedHit(
+                        distanceMeters = profile.distances[index] + projection.fraction * length,
+                        runIndexRange = run,
+                        runDistanceRange = runRange
+                    )
+                }
+            }
+        }
+        return bestHit
+    }
+
+    private fun isBetterHit(
+        off: Double,
+        isKept: Boolean,
+        hasNoBest: Boolean,
+        bestOff: Double,
+        bestIsKept: Boolean
+    ): Boolean = when {
+        hasNoBest -> off < bestOff
+        isKept != bestIsKept ->
+            if (isKept) off <= bestOff + HIT_TIE_EPSILON_METERS else off < bestOff - HIT_TIE_EPSILON_METERS
+        else -> off < bestOff
+    }
+
+    fun coordinatesAcrossLine(line: RouteTrimLine, startMeters: Double, endMeters: Double): List<GeoCoordinate> {
+        val from = line.startSpot(startMeters, takingOffPause = startMeters > 0.0)
+        val to = line.endSpot(endMeters, takingOffPause = endMeters < line.totalMeters)
+        return if (from == null || to == null) {
+            emptyList()
+        } else {
+            ArrayList<GeoCoordinate>().apply {
+                add(from)
+                for (index in line.profile.coordinates.indices) {
+                    val dist = line.distances[index]
+                    if (dist > startMeters && dist < endMeters) {
+                        add(line.profile.coordinates[index])
+                    }
+                }
+                add(to)
+            }
+        }
+    }
+
+    fun coordinatesInRun(
+        profile: RouteProfile,
+        startMeters: Double,
+        endMeters: Double,
+        run: IntRange
+    ): List<GeoCoordinate> {
+        val validRun = run.first >= 0 && run.last <= profile.coordinates.lastIndex && run.first < run.last
+        if (!validRun) return emptyList()
+        val runStart = profile.distances[run.first]
+        val runEnd = profile.distances[run.last]
+        val start = startMeters.coerceIn(runStart, runEnd)
+        val end = endMeters.coerceIn(runStart, runEnd)
+        return if (end <= start) {
+            emptyList()
+        } else {
+            ArrayList<GeoCoordinate>().apply {
+                add(coordinateInRun(profile, run, start))
+                for (index in run) {
+                    val dist = profile.distances[index]
+                    if (dist > start && dist < end) {
+                        add(profile.coordinates[index])
+                    }
+                }
+                add(coordinateInRun(profile, run, end))
+            }
+        }
+    }
+
+    private fun coordinateInRun(profile: RouteProfile, run: IntRange, distanceMeters: Double): GeoCoordinate = when {
+        distanceMeters <= profile.distances[run.first] -> profile.coordinates[run.first]
+        distanceMeters >= profile.distances[run.last] -> profile.coordinates[run.last]
+        else -> {
+            var low = run.first + 1
+            var high = run.last
+            while (low < high) {
+                val mid = (low + high) ushr 1
+                if (profile.distances[mid] < distanceMeters) low = mid + 1 else high = mid
+            }
+            val upper = low
+            val lower = upper - 1
+            val span = profile.distances[upper] - profile.distances[lower]
+            if (span <= 0.0) {
+                profile.coordinates[upper]
+            } else {
+                val fraction = (distanceMeters - profile.distances[lower]) / span
+                RouteGeometry.interpolate(profile.coordinates[lower], profile.coordinates[upper], fraction)
+            }
+        }
     }
 }

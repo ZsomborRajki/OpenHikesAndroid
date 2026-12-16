@@ -29,11 +29,13 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeJunctionVoice
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -87,6 +89,9 @@ class WalkJourneyTest {
     lateinit var trailMapRenderer: TrailMapRenderer
 
     @Inject
+    lateinit var junctionVoice: FakeJunctionVoice
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -99,6 +104,7 @@ class WalkJourneyTest {
     fun tearDown() = runBlocking {
         trailWalkController.endWalk()
         recordingController.discard()
+        junctionVoice.clear()
         journalDir.deleteRecursively()
         Unit
     }
@@ -375,6 +381,33 @@ class WalkJourneyTest {
                 !trailWalkController.sessionState.value.isJunctionWarningsEnabled
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertIsNotSelected()
+        }
+    }
+
+    @Test
+    fun junctionSpeechFailureShowsNoticeAndRetryRecoversSpeechReadiness() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            openSeededHikeDetailAndWaitForFollowFeed()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+
+            junctionVoice.setSpeechStatus(JunctionSpeechStatus.FAILED)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY).performClick()
+
+            waitUntilCondition { junctionVoice.retryCount == 1 }
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
+                WAIT_TIMEOUT_MILLIS
+            )
         }
     }
 

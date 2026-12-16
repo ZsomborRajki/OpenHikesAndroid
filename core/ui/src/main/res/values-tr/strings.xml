@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">O rotayı kullanmak için bir alternatifin süre baloncuğuna dokunun.</string>
     <string name="activity_walk_start_refused_title">Yürüyüş başlatılamadı</string>
     <string name="activity_walk_start_refused_body">Yürüyüşünüz başlamadı. Birazdan yeniden deneyin.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Seslendirme kullanılamıyor</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Sesli uyarılar bu dilde kullanılamıyor.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Sesli uyarılar şu anda kullanılamıyor.</string>
+    <string name="sheet_action_junction_warnings_retry">Yeniden Dene</string>
 </resources>

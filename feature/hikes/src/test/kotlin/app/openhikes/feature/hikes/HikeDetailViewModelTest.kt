@@ -22,6 +22,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OfflineBounds
@@ -628,6 +629,46 @@ class HikeDetailViewModelTest {
             assertThat(finished.orderedPhotos).hasSize(2)
             // The preview is gone, so the hike offers no staged copies and the library downloads them.
             assertThat(repo.communityPhotoRetryStagedIds).containsExactly(emptyList<String>(), emptyList<String>())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun exposesJunctionSpeechStatusInContextActionsAndForwardsRetrySpeech() = runTest {
+        val hike = sampleDetailHike()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike = hike, walkController = walkController)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
+            viewModel.onWalkAction(HikeWalkAction.ToggleJunctionWarnings) { _, _ -> }
+            advanceUntilIdle()
+            walkController.setSession(
+                walkController.sessionState.value.copy(
+                    junctionSpeechStatus = JunctionSpeechStatus.FAILED
+                )
+            )
+            advanceUntilIdle()
+
+            val failedActions = expectMostRecentItem().sheetContextActions(
+                onWalkAction = { action -> viewModel.onWalkAction(action) { _, _ -> } },
+                onPlaceAction = {},
+                onPhotoAction = {}
+            )
+            val failedWarnings = checkNotNull(failedActions.junctionWarnings)
+            assertThat(failedWarnings.isEnabled).isTrue()
+            assertThat(failedWarnings.speechStatus).isEqualTo(JunctionSpeechStatus.FAILED)
+
+            walkController.nextRetryJunctionSpeechStatus = JunctionSpeechStatus.READY
+            failedWarnings.onRetrySpeech()
+            advanceUntilIdle()
+
+            assertThat(walkController.retryJunctionSpeechCalls).isEqualTo(1)
+            assertThat(expectMostRecentItem().walkSession.junctionSpeechStatus)
+                .isEqualTo(JunctionSpeechStatus.READY)
             cancelAndIgnoreRemainingEvents()
         }
     }
