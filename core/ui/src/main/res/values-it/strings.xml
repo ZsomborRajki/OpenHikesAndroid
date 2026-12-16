@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Tocca la bolla del tempo di un’alternativa per usare quel percorso.</string>
     <string name="activity_walk_start_refused_title">Impossibile avviare l’escursione</string>
     <string name="activity_walk_start_refused_body">L’escursione non è partita. Riprova tra un momento.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Voce non disponibile</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Gli avvisi vocali non sono disponibili in questa lingua.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Gli avvisi vocali non sono disponibili in questo momento.</string>
+    <string name="sheet_action_junction_warnings_retry">Riprova</string>
 </resources>

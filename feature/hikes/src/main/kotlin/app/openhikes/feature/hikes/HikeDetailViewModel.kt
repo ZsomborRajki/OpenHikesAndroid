@@ -904,6 +904,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             HikeWalkAction.ToggleJunctionWarnings -> {
                 viewModelScope.launch { trailWalkController.toggleJunctionWarnings() }
             }
+            HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
         }
     }

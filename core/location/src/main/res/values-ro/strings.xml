@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Înregistrarea este suspendată automat de %1$s și folosește în continuare localizarea. Dacă drumeția s-a încheiat, opriți înregistrarea.</string>
     <string name="reminder_pause_recording_title">Faceți o pauză?</string>
     <string name="reminder_pause_recording_body">Nu v-ați mișcat de %1$s. Suspendați înregistrarea pentru ca popasul să nu intre în timpul în mișcare.</string>
+    <string name="junction_warnings_enabled_announcement">Avertizări la intersecții activate</string>
+    <string name="junction_cue_keep_left_at_fork">La bifurcație, țineți stânga</string>
+    <string name="junction_cue_keep_left_at_fork_in">Peste %1$s, țineți stânga la bifurcație</string>
+    <string name="junction_cue_keep_right_at_fork">La bifurcație, țineți dreapta</string>
+    <string name="junction_cue_keep_right_at_fork_in">Peste %1$s, țineți dreapta la bifurcație</string>
+    <string name="junction_cue_turn_left_at_junction">La intersecție, virați la stânga</string>
+    <string name="junction_cue_turn_left_at_junction_in">Peste %1$s, virați la stânga la intersecție</string>
+    <string name="junction_cue_turn_right_at_junction">La intersecție, virați la dreapta</string>
+    <string name="junction_cue_turn_right_at_junction_in">Peste %1$s, virați la dreapta la intersecție</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">La intersecție, virați strâns la stânga</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Peste %1$s, virați strâns la stânga la intersecție</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">La intersecție, virați strâns la dreapta</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Peste %1$s, virați strâns la dreapta la intersecție</string>
+    <string name="junction_cue_go_straight_at_junction">La intersecție, continuați tot înainte</string>
+    <string name="junction_cue_go_straight_at_junction_in">Peste %1$s, continuați tot înainte la intersecție</string>
 </resources>

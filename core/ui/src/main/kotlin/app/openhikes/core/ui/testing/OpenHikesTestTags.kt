@@ -219,6 +219,8 @@ object OpenHikesTestTags {
     const val WALK_STARTED_PILL_DISMISS = "walk-started-pill-dismiss"
     const val WALK_TIME_LEFT = "walk-time-left"
     const val MAP_JUNCTION_WARNINGS_BUTTON = "map-junction-warnings-button"
+    const val MAP_JUNCTION_SPEECH_UNAVAILABLE = "map-junction-speech-unavailable"
+    const val MAP_JUNCTION_SPEECH_RETRY = "map-junction-speech-retry"
     const val WALK_SUMMARY_SCREEN = "walk-summary-screen"
     const val WALK_SUMMARY_BACK = "walk-summary-back"
     const val WALK_COMPLETION = "walk-completion"

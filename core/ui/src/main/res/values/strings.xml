@@ -157,4 +157,8 @@
     <string name="first_run_tip_maker_stops_message">Press and hold the map to drop a pin, then tap Add Stop. Press and hold a stop pin, then drag it.</string>
     <string name="first_run_tip_maker_route_choice_title">Take Another Way</string>
     <string name="first_run_tip_maker_route_choice_message">Tap an alternative’s time bubble to use that route.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Speech unavailable</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Spoken warnings aren’t available in this language.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Spoken warnings aren’t available right now.</string>
+    <string name="sheet_action_junction_warnings_retry">Try Again</string>
 </resources>

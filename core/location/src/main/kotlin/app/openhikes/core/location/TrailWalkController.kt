@@ -5,6 +5,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
@@ -68,7 +69,8 @@ data class TrailWalkSessionState(
     val isJunctionWarningsEnabled: Boolean = false,
     val isJunctionWarningsOffered: Boolean = false,
     val lastJunctionCue: JunctionCue? = null,
-    val permissionIssue: TrailWalkPermissionIssue? = null
+    val permissionIssue: TrailWalkPermissionIssue? = null,
+    val junctionSpeechStatus: JunctionSpeechStatus = JunctionSpeechStatus.IDLE
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null
@@ -157,6 +159,8 @@ interface TrailWalkController {
     fun dismissPermissionIssue()
 
     suspend fun toggleJunctionWarnings()
+
+    fun retryJunctionSpeech() = Unit
 
     fun onAppForegrounded()
 }

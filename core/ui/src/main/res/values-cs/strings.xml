@@ -148,4 +148,8 @@
     <string name="first_run_tip_maker_route_choice_message">Klepnutím na bublinu s časem u alternativy použijete tuto trasu.</string>
     <string name="activity_walk_start_refused_title">Pochůzku nelze spustit</string>
     <string name="activity_walk_start_refused_body">Vaše túra nezačala. Zkuste ji za chvíli spustit znovu.</string>
+    <string name="sheet_action_junction_warnings_unavailable_state">Hlasový výstup není k dispozici</string>
+    <string name="sheet_action_junction_warnings_unavailable_language">Hlasová upozornění nejsou v tomto jazyce k dispozici.</string>
+    <string name="sheet_action_junction_warnings_unavailable_failed">Hlasová upozornění teď nejsou k dispozici.</string>
+    <string name="sheet_action_junction_warnings_retry">Zkusit znovu</string>
 </resources>
