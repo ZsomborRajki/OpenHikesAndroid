@@ -137,6 +137,7 @@ private fun samplePreviewTotals(): LibraryTotals {
             walkedMeters = 4_900.0,
             climbMeters = 810.0,
             highestMeters = 1_410.0
-        )
+        ),
+        refreshAtEpochMillis = 12L
     )
 }

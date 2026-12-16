@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.MapViewpointRepository
@@ -239,6 +240,7 @@ class MapShellViewModel internal constructor(
         communitySessionStore = communitySessionStore as CommunitySessionStore?
     )
     private val showAttributionDialog = MutableStateFlow(false)
+    private var cameraReadBusyToken: Long? = null
     private val searchQueryState = MutableStateFlow("")
     private val openHikeFromMapRequestState = MutableStateFlow<Pair<Int, HikeId>?>(null)
     private val activityCapsuleCoordinator = MapActivityCapsuleCoordinator(
@@ -501,6 +503,11 @@ class MapShellViewModel internal constructor(
     }
 
     fun weatherNowEpochMillis(): Long = clock.nowEpochMillis()
+
+    fun currentEpochMillis(): Long = clock.nowEpochMillis()
+
+    internal val cameraCaptureTempStore: CameraCaptureTempStore?
+        get() = photoCaptureController.tempStore
 
     private fun startWeatherCoordination() {
         val config = launchConfigHolder.current.value
@@ -1067,9 +1074,22 @@ class MapShellViewModel internal constructor(
         photoCaptureController.showAlert(alert)
     }
 
+    fun onCameraCaptureBusyChanged(busy: Boolean) {
+        if (busy) {
+            if (cameraReadBusyToken == null) {
+                cameraReadBusyToken = photoCaptureController.acquireBusyToken()
+            }
+        } else {
+            cameraReadBusyToken?.let { token ->
+                cameraReadBusyToken = null
+                photoCaptureController.releaseBusyToken(token)
+            }
+        }
+    }
+
     fun onCameraPhotoCaptured(hikeId: HikeId, placeId: String?, bytes: ByteArray, fallbackCapturedAtMillis: Long) {
+        val busyToken = photoCaptureController.acquireBusyToken()
         viewModelScope.launch {
-            photoCaptureController.setBusy(true)
             try {
                 val saveToLibrary = try {
                     userSettingsRepository.userSettings.first().savePhotosToLibrary
@@ -1093,7 +1113,7 @@ class MapShellViewModel internal constructor(
                     photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
                 }
             } finally {
-                photoCaptureController.setBusy(false)
+                photoCaptureController.releaseBusyToken(busyToken)
             }
         }
     }
@@ -1101,8 +1121,8 @@ class MapShellViewModel internal constructor(
     fun onLibraryPhotosPicked(hikeId: HikeId, placeId: String?, uriStrings: List<String>) {
         if (uriStrings.isEmpty()) return
         val startEpoch = photoCaptureController.importCancellationEpoch.value
+        val busyToken = photoCaptureController.acquireBusyToken()
         viewModelScope.launch {
-            photoCaptureController.setBusy(true)
             var anyFailed = false
             try {
                 for (uriString in uriStrings) {
@@ -1120,7 +1140,7 @@ class MapShellViewModel internal constructor(
                     photoCaptureController.showAlert(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
                 }
             } finally {
-                photoCaptureController.setBusy(false)
+                photoCaptureController.releaseBusyToken(busyToken)
             }
         }
     }
@@ -1311,7 +1331,10 @@ class MapShellViewModel internal constructor(
         onCameraPhotoCaptured = ::onCameraPhotoCaptured,
         onCameraCaptureFailed = ::onCameraCaptureFailed,
         onLibraryPhotosPicked = ::onLibraryPhotosPicked,
-        onDismissAlert = ::onDismissPhotoAlert
+        onDismissAlert = ::onDismissPhotoAlert,
+        onCameraCaptureBusyChanged = ::onCameraCaptureBusyChanged,
+        tempStore = cameraCaptureTempStore,
+        clockMillisProvider = ::currentEpochMillis
     )
 
     fun onAppBackgrounded() {

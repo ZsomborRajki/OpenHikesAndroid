@@ -2,13 +2,13 @@ package app.openhikes.core.network
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.model.CachedPlaceStandIn
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchOutage
-import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -65,25 +65,19 @@ internal class LaunchAwareTrailPointSource @Inject constructor(
         }
     }
 
-    override suspend fun cachedPlaces(area: PlaceSearchArea, limit: Int): List<TrailPoint> {
+    override suspend fun cachedPlaces(
+        area: PlaceSearchArea,
+        symbols: Set<TrailPlaceSymbol>,
+        limit: Int
+    ): List<TrailPoint> {
         val config = launchConfigHolder.current.value
-        if (config.keepsPlacesDormant || limit <= 0) return emptyList()
-        val boxes = TrailPointQuery.searchBoxes(area)
-        val fromSquares = placeSquareDataSource.cachedPlacesInBoxes(boxes, TrailPlaceSymbol.entries.toSet())
-            .filter { area.contains(it.coordinate) }
-        val fromOverpass = overpassPlaceDataSource.readCachedPlaces(area, limit)
-        return if (fromSquares.isEmpty()) {
-            fromOverpass
-        } else {
-            val seen = HashSet<String>()
-            (fromSquares + fromOverpass)
-                .filter { place ->
-                    val key = place.osm?.elementKey
-                    key == null || seen.add(key)
-                }
-                .sortedBy { RouteGeometry.distanceMeters(area.center, it.coordinate) }
-                .take(limit)
-        }
+        if (config.keepsPlacesDormant || limit <= 0 || symbols.isEmpty()) return emptyList()
+        // Each source is filtered to the kinds switched on and cut to the limit nearest the
+        // center before the two meet, so neither a dense car park in the squares nor one in the
+        // Overpass cache can spend the stand-in on places the screen would then hide.
+        val kept = placeSquareDataSource.cachedPlacesNear(area, symbols, limit)
+        val stored = overpassPlaceDataSource.readCachedPlaces(area, symbols, limit)
+        return CachedPlaceStandIn.merged(kept, stored, area.center, symbols, limit)
     }
 
     private suspend fun queryLive(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {

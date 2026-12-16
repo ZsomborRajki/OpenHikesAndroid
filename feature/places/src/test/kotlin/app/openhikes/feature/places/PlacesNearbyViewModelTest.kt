@@ -10,6 +10,9 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceSearchOutage
+import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
@@ -118,4 +121,68 @@ class PlacesNearbyViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun aRefusedSearchStandsInWithTheShownKindsAndTheListAndMapAgreeAsFiltersWiden() = runTest {
+        val hikeId = HikeId("rec-3")
+        val here = GeoCoordinate(47.62, 12.97)
+        val cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 14.0)) }
+        val overlayState = TrailPlacesOverlayState()
+        val settings = FakeUserSettingsRepository()
+        TrailPointQuery.searchableSymbols.filter { it != TrailPlaceSymbol.SUMMIT }.forEach { symbol ->
+            settings.setPlaceSymbolVisible(symbol, visible = false)
+        }
+        val pointSource = FakeTrailPointSource(
+            placesList = emptyList(),
+            cachedList = FakeTrailPointSource.crowdedValley(center = here, summitNorthMeters = 800.0),
+            nextOutage = PlaceSearchOutage.OFFLINE
+        )
+        val viewModel = PlacesNearbyViewModel(
+            rawHikeId = hikeId.value,
+            initialLatitude = here.latitude,
+            initialLongitude = here.longitude,
+            hikeRepository = FakeHikeRepository(
+                listOf(Hike(id = hikeId, title = "Morning Walk", distanceMeters = 0.0, dateEpochMillis = 10_000L))
+            ),
+            userSettingsRepository = settings,
+            recordingController = FakeRecordingController(),
+            trailPointSource = pointSource,
+            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapCameraTracker = cameraTracker,
+            trailPlacesOverlayState = overlayState,
+            photoCaptureController = PhotoCaptureController()
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val summitsOnly = expectMostRecentItem()
+            assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(summitsOnly.entries.map { it.entry.row.place.name })
+                .containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(summitsOnly.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(summitsOnly.entries.map { it.id })
+
+            // Switching car parks on asks again for both kinds; the summit found before stays.
+            val readsBefore = pointSource.cachedReadCount
+            settings.setPlaceSymbolVisible(TrailPlaceSymbol.PARKING, visible = true)
+            advanceUntilIdle()
+            val widened = expectMostRecentItem()
+            assertThat(pointSource.cachedReadCount).isEqualTo(readsBefore + 1)
+            assertThat(pointSource.lastCachedSymbols)
+                .containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.PARKING)
+            assertThat(widened.entries.map { it.entry.row.place.name })
+                .contains(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(widened.entries.size).isGreaterThan(TrailPointQuery.MAXIMUM_STORED_RESULTS)
+            assertThat(widened.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(widened.entries.map { it.id })
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun candidatePinIds(overlayState: TrailPlacesOverlayState): List<String> =
+        overlayState.claims.value.values.single().overlay.candidates.map { it.id }
 }
