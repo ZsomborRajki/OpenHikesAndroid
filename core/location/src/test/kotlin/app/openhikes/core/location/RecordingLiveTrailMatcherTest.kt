@@ -78,18 +78,53 @@ class RecordingLiveTrailMatcherTest {
     }
 
     @Test
-    fun walkedRunsKeepALoneFixAfterAResumeSoItsRegionIsRead() {
+    fun loadGraphForSaveKeepsALoneFixAfterAResumeSoItsRegionIsRead() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val runtime = RecordingSessionRuntime(
+            clock = TestClock(),
+            locationFeed = LocalFakeLocationFeed(),
+            motionFeed = LocalFakeMotionFeed(),
+            barometerFeed = LocalFakeBarometerFeed(),
+            notificationController = LiveUpdateNotificationController(
+                builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
+                poster = LocalFakeNotificationPoster(),
+                clock = TestClock()
+            ),
+            serviceBridge = LocalFakeServiceBridge()
+        )
+        val recordedRuns = mutableListOf<List<List<GeoCoordinate>>>()
+        val provider = object : TrailGraphProvider {
+            override suspend fun assembledGraph(covering: List<GeoCoordinate>) = error("unexpected network assembly")
+
+            override suspend fun cachedGraphOnlyForRuns(
+                runs: List<List<GeoCoordinate>>,
+                marginMeters: Double
+            ): TrailGraph? {
+                recordedRuns += runs
+                return null
+            }
+        }
+        val matcher = RecordingLiveTrailMatcher(
+            runtime = runtime,
+            engineMutex = Mutex(),
+            trailGraphProvider = provider,
+            distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
+            scope = scope,
+            defaultDispatcher = dispatcher
+        )
         val points = listOf(
             RecordingPoint(47.7000, 10.0000, 1_000L, 5.0),
             RecordingPoint(47.7010, 10.0000, 2_000L, 5.0),
             RecordingPoint(47.7000, 13.0000, 3_000L, 5.0, flags = RecordingPointFlags.RESUMED)
         )
 
-        val runs = RecordingLiveTrailMatcher.walkedRuns(points)
+        matcher.loadGraphForSave(points)
 
-        assertThat(runs).containsExactly(
+        assertThat(recordedRuns.single()).containsExactly(
             listOf(GeoCoordinate(47.7000, 10.0000), GeoCoordinate(47.7010, 10.0000)),
             listOf(GeoCoordinate(47.7000, 13.0000))
         ).inOrder()
+        scope.cancel()
     }
 }
