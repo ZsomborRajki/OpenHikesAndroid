@@ -79,6 +79,12 @@
         <item quantity="many">%d de fotos eran demasiado grandes para incluirlas.</item>
         <item quantity="other">%d fotos eran demasiado grandes para incluirlas.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">El original de %d foto no estaba en este teléfono o no se pudo leer.</item>
+        <item quantity="many">Los originales de %d de fotos no estaban en este teléfono o no se pudieron leer.</item>
+        <item quantity="other">Los originales de %d fotos no estaban en este teléfono o no se pudieron leer.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Los detalles de las excursiones y los lugares de las fotos se han guardado igual. Antes de cambiar de teléfono, revisa tus excursiones o tu fototeca y guarda copias aparte de las fotos que quedaron fuera.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">Se ha restaurado %d excursión.</item>
         <item quantity="many">Se han restaurado %d de excursiones.</item>
@@ -95,6 +101,17 @@
         <item quantity="many">%d no se pudieron leer.</item>
         <item quantity="other">%d no se pudieron leer.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d foto no tenía imagen en esta copia de seguridad.</item>
+        <item quantity="many">%d de fotos no tenían imagen en esta copia de seguridad.</item>
+        <item quantity="other">%d fotos no tenían imagen en esta copia de seguridad.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d foto de esta copia de seguridad no era una imagen válida.</item>
+        <item quantity="many">%d de fotos de esta copia de seguridad no eran imágenes válidas.</item>
+        <item quantity="other">%d fotos de esta copia de seguridad no eran imágenes válidas.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Los detalles de las excursiones y los lugares de las fotos se han guardado sin esos archivos de imagen. Antes de reemplazar tu teléfono anterior, guarda desde él copias de las fotos que falten o no se puedan leer; volver a restaurar omite las excursiones que ya están en este teléfono a menos que las borres antes.</string>
     <string name="settings_backup_error_write">No se pudo guardar la copia de seguridad. Asegúrate de que el lugar elegido tenga espacio y vuelve a intentarlo.</string>
     <string name="settings_restore_error_not_backup">Este archivo no es una copia de seguridad de la biblioteca de OpenHikes.</string>
     <string name="settings_restore_error_newer">Esta copia de seguridad es de una versión más reciente de OpenHikes. Actualiza la app y vuelve a intentarlo.</string>

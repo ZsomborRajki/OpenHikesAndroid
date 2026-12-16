@@ -74,6 +74,11 @@
         <item quantity="one">%d foto was te groot om mee te nemen.</item>
         <item quantity="other">%d foto’s waren te groot om mee te nemen.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">Het origineel van %d foto stond niet op deze telefoon of kon niet worden gelezen.</item>
+        <item quantity="other">De originelen van %d foto’s stonden niet op deze telefoon of konden niet worden gelezen.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">De wandelgegevens en fotolocaties zijn wel bewaard. Controleer je wandelingen of fotobibliotheek voordat je deze telefoon vervangt en bewaar aparte kopieën van overgeslagen foto’s.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d wandeling hersteld.</item>
         <item quantity="other">%d wandelingen hersteld.</item>
@@ -87,6 +92,15 @@
         <item quantity="one">%d kon niet worden gelezen.</item>
         <item quantity="other">%d konden niet worden gelezen.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d foto had geen afbeelding in deze reservekopie.</item>
+        <item quantity="other">%d foto’s hadden geen afbeelding in deze reservekopie.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d foto in deze reservekopie was geen geldige afbeelding.</item>
+        <item quantity="other">%d foto’s in deze reservekopie waren geen geldige afbeeldingen.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">De wandelgegevens en fotolocaties zijn zonder die afbeeldingsbestanden bewaard. Bewaar vanaf je oude telefoon kopieën van ontbrekende of onleesbare foto’s voordat je die vervangt — opnieuw herstellen slaat wandelingen die al op deze telefoon staan over, tenzij je ze eerst verwijdert.</string>
     <string name="settings_backup_error_write">De reservekopie kon niet worden bewaard. Controleer of er ruimte is op de gekozen plek en probeer het opnieuw.</string>
     <string name="settings_restore_error_not_backup">Dit bestand is geen reservekopie van een OpenHikes-bibliotheek.</string>
     <string name="settings_restore_error_newer">Deze reservekopie komt uit een nieuwere versie van OpenHikes. Werk de app bij en probeer het opnieuw.</string>
