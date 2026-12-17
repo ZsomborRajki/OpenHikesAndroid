@@ -72,7 +72,7 @@ internal fun HikeOfflineCountryButton(
 private fun HikeOfflineCountryActionButton(
     coverage: HikeOfflineCoverageState,
     onClick: () -> Unit,
-    modifier: Modifier
+    modifier: Modifier = Modifier
 ) {
     val activeDownload = coverage.activeDownload
     val label = resolveButtonLabel(coverage)
@@ -114,7 +114,7 @@ private fun HikeOfflineCountryActionButton(
  * "Offline Maps" with the saving as its state, and offers no action on it.
  */
 @Composable
-private fun HikeOfflineSavedStatus(saving: OfflineRouteSaving, modifier: Modifier) {
+private fun HikeOfflineSavedStatus(saving: OfflineRouteSaving, modifier: Modifier = Modifier) {
     val isWhole = saving == OfflineRouteSaving.WHOLE
     val title = stringResource(R.string.hike_detail_offline_dialog_title)
     val stateText = stringResource(
