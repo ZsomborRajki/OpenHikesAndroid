@@ -282,7 +282,11 @@ class TrailMatcherReversalTest {
         )
         val graph = TrailGraph(
             nodes = listOf(westEnd, eastEnd, upper),
-            edges = listOf(edge(0, westEnd, eastEnd, WAY), edge(0, eastEnd, upper, TWIN_WAY), edge(1, upper, westEnd, TWIN_WAY))
+            edges = listOf(
+                edge(0, westEnd, eastEnd, WAY),
+                edge(0, eastEnd, upper, TWIN_WAY),
+                edge(1, upper, westEnd, TWIN_WAY)
+            )
         )
         val points = listOf(
             point(LATITUDE, 12.8604, 0),
