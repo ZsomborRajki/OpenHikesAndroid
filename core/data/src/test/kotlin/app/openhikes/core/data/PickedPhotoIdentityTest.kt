@@ -12,6 +12,7 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoSearchPlan
@@ -26,6 +27,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
+import java.util.zip.ZipInputStream
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -190,6 +192,83 @@ class PickedPhotoIdentityTest {
         assertThat(repo.readPhotoBytes(photos.getValue(legacy.id))).isEqualTo(legacyBytes)
     }
 
+    @Test
+    fun hikePhotoPickedAgainForAPlaceThroughAnotherPickerIsRefiledOnceAndOutlivesThePlace() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        val jpeg = registerMediaStorePicture(42L)
+        val onHike = repo.addPickedPhotoUri(hikeId, MEDIA_42_URI, fallbackCoordinate = ALPS_SPOT).getOrThrow()
+        assertThat(onHike.placeId).isNull()
+
+        // The photo picker names the same MediaStore row by another URI: one photo, now the place's,
+        // still dated and pinned where it came in.
+        val refiled = repo.addPickedPhotoUri(
+            hikeId,
+            PICKER_42_URI,
+            fallbackCoordinate = LAKES_SPOT,
+            placeId = LAKES_PLACE
+        )
+            .getOrThrow()
+
+        assertThat(refiled.id).isEqualTo(onHike.id)
+        val photo = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(photo.placeId).isEqualTo(LAKES_PLACE)
+        assertThat(photo.capturedAtEpochMillis).isEqualTo(onHike.capturedAtEpochMillis)
+        assertThat(photo.coordinate).isEqualTo(onHike.coordinate)
+        assertThat(sharedArchivePhotoEntries(repo, hikeId)).hasSize(1)
+
+        // Removing the place keeps the hike's photo and its file.
+        repo.removePlace(hikeId, LAKES_PLACE).getOrThrow()
+        val kept = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(kept.id).isEqualTo(onHike.id)
+        assertThat(kept.placeId).isNull()
+        assertThat(repo.readPhotoBytes(kept)).isEqualTo(jpeg)
+    }
+
+    @Test
+    fun hikePhotoWhoseFileIsGoneGetsItBackWhenPickedAgainForAPlace() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        val jpeg = registerMediaStorePicture(42L)
+        val onHike = repo.addPickedPhotoUri(hikeId, MEDIA_42_URI, fallbackCoordinate = ALPS_SPOT).getOrThrow()
+        photosDir.listFiles()!!.filter { it.isFile }.forEach { it.delete() }
+        assertThat(repo.hasPhotoFile(onHike)).isFalse()
+
+        val refiled = repo.addPickedPhotoUri(hikeId, PICKER_42_URI, placeId = LAKES_PLACE).getOrThrow()
+
+        assertThat(refiled.id).isEqualTo(onHike.id)
+        val photo = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(photo.placeId).isEqualTo(LAKES_PLACE)
+        assertThat(photo.capturedAtEpochMillis).isEqualTo(onHike.capturedAtEpochMillis)
+        assertThat(repo.readPhotoBytes(photo)).isEqualTo(jpeg)
+        assertThat(sharedArchivePhotoEntries(repo, hikeId)).hasSize(1)
+    }
+
+    /** Serves MediaStore row [rowId] under both its own URI and the local photo picker's. */
+    private fun registerMediaStorePicture(rowId: Long): ByteArray {
+        val jpeg = createSizedJpeg(96, 64)
+        val file = File(providerDir, "media$rowId.jpeg").apply { writeBytes(jpeg) }
+        Robolectric.setupContentProvider(TestPictureProvider::class.java, PhotoAssetIdentity.MEDIA_STORE_AUTHORITY)
+            .filesByPath.apply {
+                put("/external/images/media/$rowId", file)
+                put("/picker/0/${PhotoAssetIdentity.PHOTO_PICKER_LOCAL_AUTHORITY}/media/$rowId", file)
+            }
+        return jpeg
+    }
+
+    private suspend fun sharedArchivePhotoEntries(repo: OfflineFirstHikeRepository, hikeId: HikeId): List<String> {
+        val shared = repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).getOrThrow()
+        val names = mutableListOf<String>()
+        ZipInputStream(shared.file.inputStream()).use { zis ->
+            generateSequence { zis.nextEntry }.forEach { names.add(it.name) }
+        }
+        return names.filter { it.contains("/Photos/") }
+    }
+
     private suspend fun assertDistinctOriginalsAndPlaces(
         repo: OfflineFirstHikeRepository,
         hikeId: HikeId,
@@ -287,6 +366,8 @@ class PickedPhotoIdentityTest {
     private companion object {
         const val ALPS_URI = "content://alps.example/pictures/7"
         const val LAKES_URI = "content://lakes.example/pictures/7"
+        const val MEDIA_42_URI = "content://media/external/images/media/42"
+        const val PICKER_42_URI = "content://media/picker/0/${PhotoAssetIdentity.PHOTO_PICKER_LOCAL_AUTHORITY}/media/42"
         const val ALPS_PLACE = "place-alps"
         const val LAKES_PLACE = "place-lakes"
         const val CAPTURED_AT = 1_780_000_000_000L

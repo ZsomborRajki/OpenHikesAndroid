@@ -116,7 +116,7 @@ internal class HikePhotoImportStore(
                     ?: return@runPhotoCatching Result.failure(IOException("Unsupported image format"))
                 val existing = findExistingByAsset(hikeId, assetLocalIdentifier, placeId)
                 if (existing != null) {
-                    Result.success(existing)
+                    Result.success(restoreMissingOriginal(hikeId, existing, bytes, extension))
                 } else {
                     persistPickedBytes(
                         hikeId = hikeId,
@@ -587,6 +587,24 @@ internal class HikePhotoImportStore(
                 existing.toDomain()
             }
         }
+    }
+
+    /**
+     * A photo the hike holds whose original file is gone takes the picked bytes back under its own
+     * ID, keeping its date, position and place, so picking it again mends it rather than leaving a
+     * place with a blank photo. Best effort: a failed write leaves the photo as it was.
+     */
+    private suspend fun restoreMissingOriginal(
+        hikeId: HikeId,
+        existing: HikePhoto,
+        bytes: ByteArray,
+        extension: String
+    ): HikePhoto {
+        if (existing.recordsPlaceOnly || photoStore.hasOriginalFile(existing)) return existing
+        if (photoStore.writeOriginal(existing.id, bytes, extension).isFailure) return existing
+        if (extension == existing.pathExtension) return existing
+        hikePhotoDao.updatePathExtension(hikeId.value, existing.id, extension)
+        return existing.copy(pathExtension = extension)
     }
 
     private suspend fun resolveExistingPlaceId(hikeId: HikeId, placeId: String?): String? {
