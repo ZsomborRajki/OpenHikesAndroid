@@ -149,7 +149,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     private val watchSend = HikeWatchSend(hikeId, watchTrailSender, viewModelScope)
 
     /** *Send to Watch*, apart from [uiState] so a watch coming into reach redraws only its button. */
-    val watchSendState: StateFlow<HikeWatchSendState> = watchSend.state
+    val watchSendControl = HikeWatchSendControl(watchSend.state, watchSend::send)
     private val hasAutoFitted = AtomicBoolean(false)
 
     private val isRenamingState = MutableStateFlow(false)
@@ -611,10 +611,6 @@ class HikeDetailViewModel @AssistedInject constructor(
      */
     fun onRequestAddPlace() {
         addPlaceRequestRelay.requestAddPlace()
-    }
-
-    fun onSendToWatch() {
-        watchSend.send()
     }
 
     /** *Share* or *Save to Files*, for the GPX file or the archive with photographs. */

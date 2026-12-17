@@ -161,12 +161,30 @@ object WatchTrailPackaging {
         distanceUnit: DistanceUnit = DistanceUnit.METRIC
     ): WatchTrailPacking {
         val runs = route.toTrailRuns()
-        if (runs.walkedRuns.isEmpty()) return WatchTrailPacking.NoLine
         val coordinates = route.map { it.coordinate }
         val kept = TOLERANCES_METERS.asSequence()
             .map { tolerance -> tolerance to keptIndices(coordinates, runs, tolerance) }
             .firstOrNull { (_, indices) -> indices.size <= POINT_BUDGET }
-            ?: return WatchTrailPacking.TooLong
+        return when {
+            runs.walkedRuns.isEmpty() -> WatchTrailPacking.NoLine
+            kept == null -> WatchTrailPacking.TooLong
+            else -> packed(hikeId, title, route, runs, kept, junctions, lengthMeters, sentAtEpochMillis, distanceUnit)
+        }
+    }
+
+    @Suppress("LongParameterList")
+    private fun packed(
+        hikeId: String,
+        title: String,
+        route: List<RouteCoordinate>,
+        runs: TrailRuns,
+        kept: Pair<Double, List<Int>>,
+        junctions: List<TrailJunction>,
+        lengthMeters: Double,
+        sentAtEpochMillis: Long,
+        distanceUnit: DistanceUnit
+    ): WatchTrailPacking {
+        val coordinates = route.map { it.coordinate }
         val (tolerance, indices) = kept
         val resumes = runs.pausedLegs.map { it + 1 }.toSet()
         val points = indices.map { rounded(coordinates[it]) }
@@ -284,13 +302,15 @@ object WatchTrailPackaging {
         // The first point at or past the junction; equal distances (a pause) resolve to any of
         // them, and the zero-length leg below handles that.
         val after = if (found >= 0) found else min(-found - 1, distances.lastIndex)
-        if (after <= 0) return mapped[0]
-        // A pause gives the leg arriving at a point no length: the junction is at that point.
         val before = after - 1
-        val legLength = distances[after] - distances[before]
-        if (legLength <= 0.0) return mapped[after]
-        val fraction = (clamped - distances[before]) / legLength
-        return mapped[before] + fraction * (mapped[after] - mapped[before])
+        val legLength = if (after <= 0) 0.0 else distances[after] - distances[before]
+        // A pause gives the leg arriving at a point no length: the junction is at that point.
+        return if (legLength <= 0.0) {
+            mapped[max(after, 0)]
+        } else {
+            val fraction = (clamped - distances[before]) / legLength
+            mapped[before] + fraction * (mapped[after] - mapped[before])
+        }
     }
 }
 

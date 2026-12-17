@@ -52,7 +52,7 @@ class TrailFollowControllerTest {
         }
     }
 
-    private suspend fun TestScope.keptTrails(): WatchTrailRepository {
+    private fun TestScope.keptTrails(): WatchTrailRepository {
         val repository = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope)
         repository.receive(
             WearableMessage("phone", WatchLinkPaths.TRAIL, checkNotNull(WatchLinkCodec.encodeTrail(watchTrail())))

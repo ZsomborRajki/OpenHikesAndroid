@@ -56,6 +56,7 @@ object WatchLinkPaths {
  * blank command ids, and oversized payloads, so a message from a mismatched app version is
  * ignored instead of drawn.
  */
+@Suppress("TooManyFunctions")
 object WatchLinkCodec {
     private const val MAX_PAYLOAD_BYTES = 4 * 1024
 

@@ -44,11 +44,12 @@
 
         <!-- Bound only by Play services: WearableListenerService rejects any other caller. It
              receives the phone's pushes and answers even while this app is not running, and hands
-             them to PhoneLinkReceiver and TrailLinkReceiver. -->
+             them to PhoneLinkReceiver and TrailLinkReceiver. Lint can't see that it is a Service: its
+             Play services parent stays inside :core:wearable, off this module's compile path. -->
         <service
             android:name="app.openhikes.core.wearable.DataLayerListenerService"
             android:exported="true"
-            tools:ignore="ExportedService">
+            tools:ignore="ExportedService,Instantiatable">
             <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data

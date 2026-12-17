@@ -4,6 +4,7 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.WatchFollowReading
 import app.openhikes.core.model.WatchTrailFollower
 import app.openhikes.wear.trail.WatchTrailRepository
@@ -74,8 +75,9 @@ class TrailFollowController @Inject constructor(
      * or precise location is not allowed, in which case nothing starts.
      */
     fun start(hikeId: String): Boolean {
-        val trail = trails.shelf.value?.trail(hikeId)?.takeIf { it.isFollowable } ?: return false
-        if (!location.hasPreciseLocation()) return false
+        val trail = trails.shelf.value?.trail(hikeId)
+            ?.takeIf { it.isFollowable && location.hasPreciseLocation() }
+            ?: return false
         stop()
         watchShelf()
         val started = WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli())
@@ -112,7 +114,7 @@ class TrailFollowController @Inject constructor(
         mutableState.update { current -> if (current?.cue?.id == id) current.copy(cue = null) else current }
     }
 
-    private fun onFix(following: WatchTrailFollower, fix: app.openhikes.core.model.LocationFix) {
+    private fun onFix(following: WatchTrailFollower, fix: LocationFix) {
         val cue = synchronized(lock) {
             if (follower !== following) return
             val cue = following.onFix(fix, clock.now().toEpochMilli(), junctionWarningsEnabled = true)

@@ -202,25 +202,7 @@ fun TrailDetailScreen(
                     )
                 }
             }
-            item {
-                Button(
-                    onClick = if (isFollowing) onOpenFollow else onFollow,
-                    label = {
-                        Text(
-                            stringResource(
-                                when {
-                                    isFollowing -> R.string.following_label
-                                    needsPermission -> R.string.follow_permission_allow
-                                    else -> R.string.follow_action
-                                }
-                            )
-                        )
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(WatchTestTags.FOLLOW_BUTTON)
-                )
-            }
+            item { FollowButton(isFollowing, needsPermission, if (isFollowing) onOpenFollow else onFollow) }
             if (!isFollowing) {
                 item {
                     OutlinedButton(
@@ -234,20 +216,45 @@ fun TrailDetailScreen(
             }
         }
     }
-    AlertDialog(
+    RemoveTrailDialog(
         visible = confirmingRemove,
-        onDismissRequest = { confirmingRemove = false },
+        onDismiss = { confirmingRemove = false },
+        onConfirm = {
+            confirmingRemove = false
+            onRemove()
+        }
+    )
+}
+
+@Composable
+private fun RemoveTrailDialog(visible: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        visible = visible,
+        onDismissRequest = onDismiss,
         confirmButton = {
             AlertDialogDefaults.ConfirmButton(
-                onClick = {
-                    confirmingRemove = false
-                    onRemove()
-                },
+                onClick = onConfirm,
                 modifier = Modifier.testTag(WatchTestTags.REMOVE_CONFIRM)
             )
         },
         title = { Text(stringResource(R.string.remove_confirm_title)) },
         text = { Text(stringResource(R.string.remove_confirm_body)) }
+    )
+}
+
+@Composable
+private fun FollowButton(isFollowing: Boolean, needsPermission: Boolean, onClick: () -> Unit) {
+    val label = when {
+        isFollowing -> R.string.following_label
+        needsPermission -> R.string.follow_permission_allow
+        else -> R.string.follow_action
+    }
+    Button(
+        onClick = onClick,
+        label = { Text(stringResource(label)) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(WatchTestTags.FOLLOW_BUTTON)
     )
 }
 
@@ -264,8 +271,6 @@ fun TrailFollowScreen(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberScalingLazyListState()
-    val resources = LocalResources.current
-    val reading = state.reading
     ScreenScaffold(scrollState = listState, modifier = modifier) { contentPadding ->
         ScalingLazyColumn(state = listState, contentPadding = contentPadding, modifier = Modifier.fillMaxWidth()) {
             item {
@@ -274,56 +279,7 @@ fun TrailFollowScreen(
                 }
             }
             state.cue?.let { shown -> item(key = "cue-${shown.id}") { JunctionCueCard(shown, state, onDismissCue) } }
-            item {
-                Text(
-                    text = stringResource(
-                        when {
-                            reading.hasReachedEnd -> R.string.follow_reached_end
-                            reading.isOnTrail == null -> R.string.follow_finding
-                            reading.isOnTrail == true -> R.string.follow_on_trail
-                            else -> R.string.follow_off_trail
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .testTag(WatchTestTags.FOLLOW_STATUS)
-                        .semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
-            if (!reading.hasReachedEnd) {
-                item {
-                    Text(
-                        text = resources.getString(
-                            R.string.follow_left,
-                            WatchFigureFormatter.distance(resources, reading.metersLeft, state.distanceUnit)
-                        ),
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.testTag(WatchTestTags.FOLLOW_LEFT)
-                    )
-                }
-                item {
-                    Text(
-                        text = resources.getString(
-                            R.string.follow_walked,
-                            WatchFigureFormatter.percent(reading.coveredFraction)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-            reading.nextJunction?.let { ahead ->
-                item {
-                    Text(
-                        text = WatchFigureFormatter.junctionAhead(resources, ahead, state.distanceUnit),
-                        style = MaterialTheme.typography.bodySmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.testTag(WatchTestTags.NEXT_JUNCTION)
-                    )
-                }
-            }
+            followFigures(state)
             item {
                 FilledTonalButton(
                     onClick = onStop,
@@ -333,6 +289,55 @@ fun TrailFollowScreen(
                         .testTag(WatchTestTags.STOP_FOLLOWING)
                 )
             }
+        }
+    }
+}
+
+private fun ScalingLazyListScope.followFigures(state: TrailFollowState) {
+    val reading = state.reading
+    item {
+        val status = when {
+            reading.hasReachedEnd -> R.string.follow_reached_end
+            reading.isOnTrail == null -> R.string.follow_finding
+            reading.isOnTrail == true -> R.string.follow_on_trail
+            else -> R.string.follow_off_trail
+        }
+        Text(
+            text = stringResource(status),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .testTag(WatchTestTags.FOLLOW_STATUS)
+                .semantics { liveRegion = LiveRegionMode.Polite }
+        )
+    }
+    if (!reading.hasReachedEnd) {
+        item {
+            val resources = LocalResources.current
+            val left = WatchFigureFormatter.distance(resources, reading.metersLeft, state.distanceUnit)
+            Text(
+                text = stringResource(R.string.follow_left, left),
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(WatchTestTags.FOLLOW_LEFT)
+            )
+        }
+        item {
+            Text(
+                text = stringResource(R.string.follow_walked, WatchFigureFormatter.percent(reading.coveredFraction)),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+    reading.nextJunction?.let { ahead ->
+        item {
+            Text(
+                text = WatchFigureFormatter.junctionAhead(LocalResources.current, ahead, state.distanceUnit),
+                style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(WatchTestTags.NEXT_JUNCTION)
+            )
         }
     }
 }

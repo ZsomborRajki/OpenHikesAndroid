@@ -59,7 +59,6 @@ import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
-import kotlinx.coroutines.flow.StateFlow
 
 private val SectionPaddingHorizontal = 16.dp
 private val CardCornerRadius = 24.dp
@@ -221,8 +220,7 @@ internal fun HikeDetailActionsRow(
     onOpenOfflineDialog: () -> Unit = {},
     canSharePicture: Boolean = false,
     onSharePicture: () -> Unit = {},
-    watchSendFlow: StateFlow<HikeWatchSendState> = NoWatchSendFlow,
-    onSendToWatch: () -> Unit = {}
+    watchSend: HikeWatchSendControl = HikeWatchSendControl.None
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -265,8 +263,8 @@ internal fun HikeDetailActionsRow(
             )
         }
         // Read here, in its own leaf, so a watch coming into reach redraws only this button.
-        val watchSend by watchSendFlow.collectAsStateWithLifecycle()
-        HikeSendToWatchButton(state = watchSend, onSend = onSendToWatch)
+        val watchSendState by watchSend.state.collectAsStateWithLifecycle()
+        HikeSendToWatchButton(state = watchSendState, onSend = watchSend.onSend)
     }
 }
 

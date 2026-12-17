@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material3.AppScaffold
+import app.openhikes.core.model.WatchTrail
 import dagger.hilt.android.AndroidEntryPoint
 
 /**
@@ -111,13 +112,19 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
                 )
             }
         }
-        else -> TrailRoute(
-            hikeId = top.removePrefix(TRAIL_PREFIX),
-            viewModel = viewModel,
-            isFollowing = following?.hikeId == top.removePrefix(TRAIL_PREFIX),
-            onFollowing = { stack = stack.dropLast(1) + FOLLOW },
-            onGone = { stack = stack.dropLast(1) }
-        )
+        else -> {
+            val hikeId = top.removePrefix(TRAIL_PREFIX)
+            TrailRoute(
+                trail = shelf?.trail(hikeId),
+                isShelfLoaded = shelf != null,
+                isFollowing = following?.hikeId == hikeId,
+                hasPreciseLocation = viewModel::hasPreciseLocation,
+                onFollow = { viewModel.follow(hikeId) },
+                onRemove = { viewModel.remove(hikeId) },
+                onFollowing = { stack = stack.dropLast(1) + FOLLOW },
+                onGone = { stack = stack.dropLast(1) }
+            )
+        }
     }
 }
 
@@ -127,26 +134,23 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
  */
 @Composable
 private fun TrailRoute(
-    hikeId: String,
-    viewModel: TrailsViewModel,
+    trail: WatchTrail?,
+    isShelfLoaded: Boolean,
     isFollowing: Boolean,
+    hasPreciseLocation: () -> Boolean,
+    onFollow: () -> Boolean,
+    onRemove: () -> Unit,
     onFollowing: () -> Unit,
     onGone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shelf by viewModel.shelf.collectAsStateWithLifecycle()
-    val trail = shelf?.trail(hikeId)
     var needsPermission by rememberSaveable { mutableStateOf(false) }
     val permissions = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        if (viewModel.hasPreciseLocation() && viewModel.follow(hikeId)) {
-            needsPermission = false
-            onFollowing()
-        } else {
-            needsPermission = true
-        }
+        needsPermission = !(hasPreciseLocation() && onFollow())
+        if (!needsPermission) onFollowing()
     }
     if (trail == null) {
-        if (shelf != null) LaunchedEffect(hikeId) { onGone() }
+        if (isShelfLoaded) LaunchedEffect(Unit) { onGone() }
         return
     }
     TrailDetailScreen(
@@ -154,22 +158,24 @@ private fun TrailRoute(
         isFollowing = isFollowing,
         needsPermission = needsPermission,
         onFollow = {
-            if (viewModel.hasPreciseLocation()) {
-                if (viewModel.follow(hikeId)) onFollowing()
-            } else {
-                permissions.launch(
-                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                )
+            when {
+                !hasPreciseLocation() -> permissions.launch(LOCATION_PERMISSIONS)
+                onFollow() -> onFollowing()
             }
         },
         onOpenFollow = onFollowing,
         onRemove = {
-            viewModel.remove(hikeId)
+            onRemove()
             onGone()
         },
         modifier = modifier
     )
 }
+
+private val LOCATION_PERMISSIONS = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION
+)
 
 /**
  * Collects the phone's hike for [PhoneRecordingScreen] and keeps the phone's watching lease open

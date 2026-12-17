@@ -77,19 +77,25 @@ class WatchTrailLink @Inject constructor(
     }
 
     override suspend fun send(hikeId: HikeId): WatchTrailSendOutcome {
-        val trail = when (val packing = pack(hikeId)) {
-            null, WatchTrailPacking.NoLine -> return WatchTrailSendOutcome.NO_TRAIL
-            WatchTrailPacking.TooLong -> return WatchTrailSendOutcome.TOO_LONG
-            is WatchTrailPacking.Packed -> packing.trail
+        val packing = pack(hikeId, requireJunctions = false)
+        val trail = (packing as? WatchTrailPacking.Packed)?.trail
+        val payload = trail?.let { WatchLinkCodec.encodeTrail(it) }
+        return when {
+            packing == null || packing == WatchTrailPacking.NoLine -> WatchTrailSendOutcome.NO_TRAIL
+            trail == null || payload == null -> WatchTrailSendOutcome.TOO_LONG
+            deliver(WatchTrailReceipt.of(trail), payload) -> WatchTrailSendOutcome.SENT
+            else -> WatchTrailSendOutcome.UNREACHABLE
         }
-        val payload = WatchLinkCodec.encodeTrail(trail) ?: return WatchTrailSendOutcome.TOO_LONG
-        val receipt = WatchTrailReceipt.of(trail)
+    }
+
+    /** Hands [payload] to every nearby watch; `true` once one says it keeps [receipt]. */
+    private suspend fun deliver(receipt: WatchTrailReceipt, payload: ByteArray): Boolean {
         receipts.update { it - receipt }
         val watches = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
         val handed = watches.map { link.send(it, WatchLinkPaths.TRAIL, payload) }.any { it }
         val kept = handed && withTimeoutOrNull(RECEIPT_TIMEOUT_MILLIS) { receipts.first { receipt in it } } != null
         receipts.update { it - receipt }
-        return if (kept) WatchTrailSendOutcome.SENT else WatchTrailSendOutcome.UNREACHABLE
+        return kept
     }
 
     private suspend fun handle(message: WearableMessage) {
@@ -106,8 +112,9 @@ class WatchTrailLink @Inject constructor(
     private suspend fun answerCheck(nodeId: String, held: List<WatchTrailReceipt>) {
         val gone = mutableListOf<String>()
         for (copy in held) {
-            when (val packing = pack(HikeId(copy.hikeId))) {
-                null, WatchTrailPacking.NoLine -> gone += copy.hikeId
+            when (val packing = pack(HikeId(copy.hikeId), requireJunctions = true)) {
+                null -> if (hikeRepository.observeHike(HikeId(copy.hikeId)).first() == null) gone += copy.hikeId
+                WatchTrailPacking.NoLine -> gone += copy.hikeId
                 WatchTrailPacking.TooLong -> Unit
                 is WatchTrailPacking.Packed -> if (packing.trail.revision != copy.revision) {
                     WatchLinkCodec.encodeTrail(packing.trail, isRefresh = true)?.let { payload ->
@@ -119,19 +126,24 @@ class WatchTrailLink @Inject constructor(
         if (gone.isNotEmpty()) link.send(nodeId, WatchLinkPaths.TRAIL_GONE, WatchLinkCodec.encodeTrailsGone(gone))
     }
 
-    /** The hike's trail packed for the watch, or `null` when the hike is gone. */
-    private suspend fun pack(hikeId: HikeId): WatchTrailPacking? {
+    /**
+     * The hike's trail packed for the watch, or `null` when the hike is gone, or when
+     * [requireJunctions] and its junctions could not be read in time: a refresh never replaces a
+     * kept trail with one that lost its junction warnings to a slow read.
+     */
+    private suspend fun pack(hikeId: HikeId, requireJunctions: Boolean): WatchTrailPacking? {
         val hike = hikeRepository.observeHike(hikeId).first() ?: return null
         val unit = runCatching { userSettingsRepository.userSettings.first().distanceUnit }
             .getOrDefault(DistanceUnit.METRIC)
         val sentAt = clock.now().toEpochMilli()
         return withContext(defaultDispatcher) {
             val profile = RouteProfile.from(hike.route)
+            val junctions = junctionsAlong(profile) ?: if (requireJunctions) return@withContext null else emptyList()
             WatchTrailPackaging.pack(
                 hikeId = hike.id.value,
                 title = hike.displayTitle,
                 route = hike.route,
-                junctions = junctionsAlong(profile),
+                junctions = junctions,
                 lengthMeters = hike.distanceMeters,
                 sentAtEpochMillis = sentAt,
                 distanceUnit = unit
@@ -140,15 +152,15 @@ class WatchTrailLink @Inject constructor(
     }
 
     /**
-     * The junctions the phone would warn of on this trail. A graph square that cannot be read
-     * in time leaves the trail without them rather than holding the send.
+     * The junctions the phone would warn of on this trail, or `null` when the graph cannot be
+     * read in time. A send then goes without them rather than holding the hiker up.
      */
-    private suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = if (profile.coordinates.size < 2) {
-        emptyList()
-    } else {
-        withTimeoutOrNull(JUNCTION_READ_TIMEOUT_MILLIS) { junctionProvider.junctionsAlong(profile).junctions }
-            .orEmpty()
-    }
+    private suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction>? =
+        if (profile.coordinates.size < 2) {
+            emptyList()
+        } else {
+            withTimeoutOrNull(JUNCTION_READ_TIMEOUT_MILLIS) { junctionProvider.junctionsAlong(profile).junctions }
+        }
 
     private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
 

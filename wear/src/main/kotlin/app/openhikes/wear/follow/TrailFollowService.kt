@@ -1,10 +1,12 @@
 package app.openhikes.wear.follow
 
+import android.Manifest
 import android.app.Notification
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.app.NotificationChannelCompat
@@ -60,44 +62,45 @@ class TrailFollowService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val state = controller.state.value
-        if (state == null) {
+        if (state != null && enterForeground(state)) {
+            serviceScope?.launch { keepNotificationCurrent() }
+        } else {
+            if (state != null) controller.stop()
             stopSelf()
-            return START_NOT_STICKY
-        }
-        val started = try {
-            ServiceCompat.startForeground(
-                this,
-                NOTIFICATION_ID,
-                notification(state, phoneRecords = false),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
-            )
-            true
-        } catch (_: SecurityException) {
-            false
-        }
-        if (!started) {
-            controller.stop()
-            stopSelf()
-            return START_NOT_STICKY
-        }
-        serviceScope?.launch {
-            combine(controller.state, phone.state) { follow, phoneLink ->
-                follow?.let { it to (phoneLink.display is WatchPhoneRecordingDisplay.Active) }
-            }
-                .distinctUntilChanged { old, new ->
-                    old?.let { notificationKey(it) } == new?.let { notificationKey(it) }
-                }
-                .collect { current ->
-                    if (current == null || current.first.reading.hasReachedEnd) {
-                        stopSelf()
-                    } else {
-                        NotificationManagerCompat.from(this@TrailFollowService)
-                            .takeIf { it.areNotificationsEnabled() }
-                            ?.notify(NOTIFICATION_ID, notification(current.first, current.second))
-                    }
-                }
         }
         return START_NOT_STICKY
+    }
+
+    /** `false` when Android refuses, such as when location permission was taken back meanwhile. */
+    private fun enterForeground(state: TrailFollowState): Boolean = try {
+        ServiceCompat.startForeground(
+            this,
+            NOTIFICATION_ID,
+            notification(state, phoneRecords = false),
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+        )
+        true
+    } catch (_: SecurityException) {
+        false
+    }
+
+    private suspend fun keepNotificationCurrent() {
+        combine(controller.state, phone.state) { follow, phoneLink ->
+            follow?.let { it to (phoneLink.display is WatchPhoneRecordingDisplay.Active) }
+        }
+            .distinctUntilChanged { old, new -> old?.let { notificationKey(it) } == new?.let { notificationKey(it) } }
+            .collect { current ->
+                if (current == null || current.first.reading.hasReachedEnd) {
+                    stopSelf()
+                } else if (ContextCompat.checkSelfPermission(
+                        this@TrailFollowService,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                ) {
+                    NotificationManagerCompat.from(this@TrailFollowService)
+                        .notify(NOTIFICATION_ID, notification(current.first, current.second))
+                }
+            }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

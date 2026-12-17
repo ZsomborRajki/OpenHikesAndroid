@@ -25,13 +25,22 @@ object WatchTrailShelfCodec {
 
     fun decode(bytes: ByteArray): WatchTrailShelf? {
         val wire = runCatching { json.decodeFromString<ShelfWire>(bytes.decodeToString()) }.getOrNull()
-        if (wire == null || wire.schemaVersion != SCHEMA_VERSION) return null
-        val trails = wire.trails.map { it.toModel() ?: return null }
-        if (trails.size > WatchTrailShelf.CAPACITY || wire.removed.size > WatchTrailShelf.CAPACITY) return null
-        return WatchTrailShelf(
-            trails = trails,
-            removed = wire.removed.map { RemovedWatchTrail(it.hikeId, it.sentAtEpochMillis, it.removedAtEpochMillis) }
-        )
+            ?.takeIf {
+                it.schemaVersion == SCHEMA_VERSION &&
+                    it.trails.size <= WatchTrailShelf.CAPACITY &&
+                    it.removed.size <= WatchTrailShelf.CAPACITY
+            }
+        val trails = wire?.trails?.map { it.toModel() }
+        return if (wire == null || trails == null || trails.any { it == null }) {
+            null
+        } else {
+            WatchTrailShelf(
+                trails = trails.filterNotNull(),
+                removed = wire.removed.map { removed ->
+                    RemovedWatchTrail(removed.hikeId, removed.sentAtEpochMillis, removed.removedAtEpochMillis)
+                }
+            )
+        }
     }
 }
 

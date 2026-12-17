@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -85,8 +86,17 @@ internal class HikeWatchSend(
 
 private val TouchTargetMinSize = 48.dp
 
-/** No watch: what a screen shows when nothing feeds it *Send to Watch*. */
-internal val NoWatchSendFlow: StateFlow<HikeWatchSendState> = MutableStateFlow(HikeWatchSendState())
+/**
+ * What a hike's screen needs for *Send to Watch*: its state, read only in the button's own leaf,
+ * and the press.
+ */
+@Stable
+class HikeWatchSendControl(val state: StateFlow<HikeWatchSendState>, val onSend: () -> Unit) {
+    companion object {
+        /** No watch: what a screen shows when nothing feeds it *Send to Watch*. */
+        val None = HikeWatchSendControl(MutableStateFlow(HikeWatchSendState())) {}
+    }
+}
 
 @Composable
 internal fun HikeSendToWatchButton(state: HikeWatchSendState, onSend: () -> Unit, modifier: Modifier = Modifier) {
