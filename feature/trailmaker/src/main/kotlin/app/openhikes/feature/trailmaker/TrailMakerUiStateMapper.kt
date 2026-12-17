@@ -9,10 +9,15 @@ import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
+import app.openhikes.core.model.TrailDraftStopPromise
 import app.openhikes.core.model.TrailPlaceOrder
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailTravelMode
+import app.openhikes.core.model.placesOnTheLine
+import app.openhikes.core.model.placesShown
+import app.openhikes.core.model.stopPromise
 
 /**
  * Snapshot parameters supplied by [TrailMakerViewModel] to project immutable [TrailMakerUiState].
@@ -149,6 +154,29 @@ internal object TrailMakerUiStateMapper {
         else -> null
     }
 
+    /** A found place's card: named as its row in the sheet names it, offered as a stop where it stands. */
+    private fun foundPlaceCard(
+        place: TrailPoint,
+        promise: TrailDraftStopPromise,
+        placeCardAddress: String?
+    ): TrailPlaceCardState = TrailPlaceCardState(
+        isDroppedPin = false,
+        waypointId = null,
+        role = null,
+        title = place.name,
+        offersClosingLoop = promise.offersClosingLoop,
+        placementHint = promise.hint,
+        nameForStop = place.name,
+        distanceAlongRouteMeters = null,
+        coordinate = place.coordinate,
+        coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(place.coordinate),
+        address = placeCardAddress,
+        preferredLegEnds = null,
+        heightMeters = place.elevationMeters,
+        placeId = place.id,
+        placeSymbol = place.symbolKind
+    )
+
     private fun buildPlaceCard(
         engine: TrailDraftEngine,
         droppedPin: TrailDraftDroppedPin?,
@@ -175,23 +203,7 @@ internal object TrailMakerUiStateMapper {
                 )
             }
             is TrailDraftSelection.Place -> engine.foundPlace(selection.placeId)?.let { place ->
-                TrailPlaceCardState(
-                    isDroppedPin = false,
-                    waypointId = null,
-                    role = null,
-                    title = place.name,
-                    offersClosingLoop = promise.offersClosingLoop,
-                    placementHint = promise.hint,
-                    nameForStop = place.name,
-                    distanceAlongRouteMeters = null,
-                    coordinate = place.coordinate,
-                    coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(place.coordinate),
-                    address = placeCardAddress,
-                    preferredLegEnds = null,
-                    heightMeters = place.elevationMeters,
-                    placeId = place.id,
-                    placeSymbol = place.symbolKind
-                )
+                foundPlaceCard(place, promise, placeCardAddress)
             }
             is TrailDraftSelection.Stop -> {
                 val index = engine.waypoints.indexOfFirst { it.id == selection.waypointId }

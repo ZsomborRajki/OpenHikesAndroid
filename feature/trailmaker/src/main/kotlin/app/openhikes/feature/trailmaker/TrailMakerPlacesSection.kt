@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +42,14 @@ private val PlaceRowMinHeight = 48.dp
 private val PlaceRowIconSize = 22.dp
 private val PlaceRowSpacing = 12.dp
 private const val SUBTITLE_SEPARATOR = " · "
+
+/** The maker's *Search This Area* section, for a launch that can search for places. */
+internal fun LazyListScope.trailMakerPlacesItem(uiState: TrailMakerUiState, onAction: (TrailMakerAction) -> Unit) {
+    if (!uiState.places.isAvailable) return
+    item(key = "places") {
+        TrailMakerPlacesCard(places = uiState.places, enabled = uiState.isEditingEnabled, onAction = onAction)
+    }
+}
 
 /**
  * *Search This Area* in Trail Maker: the kinds of place a search on the map asks for (the chips

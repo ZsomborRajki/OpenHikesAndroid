@@ -49,6 +49,8 @@ import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.model.TrailWaypoint
+import app.openhikes.core.model.placesOnTheLine
+import app.openhikes.core.model.placesShown
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -352,7 +354,6 @@ class TrailMakerViewModel @Inject constructor(
             )
             TrailMakerAction.PickMyLocation -> pickMyLocation()
             is TrailMakerAction.RemoveRecentStop -> removeRecentStop(action.id)
-            is TrailMakerAction.DismissTip -> firstRunTipsRepository.dismiss(action.tip)
             is TrailMakerAction.Loop -> onLoopAction(action)
             is TrailMakerAction.Places -> onPlacesAction(action)
             else -> onEditingOrDialogAction(action)
@@ -373,6 +374,7 @@ class TrailMakerViewModel @Inject constructor(
                 }
             }
             TrailMakerAction.OpenSaveDialog -> openSaveDialog()
+            is TrailMakerAction.DismissTip -> firstRunTipsRepository.dismiss(action.tip)
             is TrailMakerAction.UpdateNameDraft -> {
                 if (canMutateDraft) {
                     nameDraft = action.value
@@ -848,11 +850,15 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun addStopFromPlaceCard() {
         if (!canMutateDraft) return
-        (selection as? TrailDraftSelection.Place)?.let { chosen ->
+        val chosen = selection
+        if (chosen is TrailDraftSelection.Place) {
             addStopFromFoundPlace(chosen.placeId)
-            return
+        } else {
+            droppedPin?.let(::addStopFromDroppedPin)
         }
-        val spot = droppedPin ?: return
+    }
+
+    private fun addStopFromDroppedPin(spot: TrailDraftDroppedPin) {
         selection = null
         droppedPin = null
         engine.addStop(
