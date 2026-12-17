@@ -247,7 +247,7 @@ internal enum class OpenHikesVectorLayerSlot {
  * offline-capable POI symbols and place names directly from local `.pmtiles` or
  * `tiles.openhikes.app`, in [OpenHikesVectorLayerSlot]'s order.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 @MaplibreComposable
 internal fun OpenHikesVectorBaseLayers(

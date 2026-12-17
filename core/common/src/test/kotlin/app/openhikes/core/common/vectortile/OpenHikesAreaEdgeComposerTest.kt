@@ -100,8 +100,8 @@ class OpenHikesAreaEdgeComposerTest {
         assertThat(west.all { it.points.last().y > it.points.first().y }).isTrue()
         assertThat(east.all { it.points.last().y < it.points.first().y }).isTrue()
         // Both are named at the same grid crossings: one name each side of the edge, not a stack.
-        assertThat(west.filter { it.minZoom == 14L }.size).isEqualTo(east.filter { it.minZoom == 14L }.size)
-        assertThat(west.filter { it.minZoom == 14L }).isNotEmpty()
+        assertThat(west.count { it.minZoom == 14L }).isEqualTo(east.count { it.minZoom == 14L })
+        assertThat(west.count { it.minZoom == 14L }).isGreaterThan(0)
         assertThat(names.map { it.kind }.toSet()).containsExactly("protected_area")
     }
 

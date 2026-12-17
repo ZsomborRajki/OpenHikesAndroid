@@ -103,6 +103,9 @@ object OpenHikesAreaEdgeComposer {
     private const val SMOOTHING_REACH = 3
     private const val SMOOTHING_PASSES = 2
 
+    /** The fewest points a ring, or a course worth smoothing, has. */
+    private const val MIN_RING_POINTS = 3
+
     /**
      * The first zoom an area of [area] square pixels of a 256-pixel tile at zoom 0 is named at: the
      * first from [FIRST_ZOOM] at which it covers more than [NAMED_SIZE], or `null` for none worth
@@ -119,39 +122,70 @@ object OpenHikesAreaEdgeComposer {
      */
     fun layer(protectedAreas: MvtLayer?, tile: TileAddress, extent: Int, language: String): MvtLayer? {
         if (protectedAreas == null || tile.z < FIRST_ZOOM) return null
-        val scale = extent.toDouble() / protectedAreas.extent
         val buffer = protectedAreas.extent * BUFFER_PIXELS / STYLE_TILE_PIXELS
-        val cut = Cut(min = -buffer, max = protectedAreas.extent + buffer)
-        val grid = WorldGrid(tile = tile, extent = extent)
-        val features = ArrayList<MvtFeature>()
-        for (feature in protectedAreas.features) {
-            if (feature.type != MvtGeometryType.POLYGON) continue
-            val name = OpenHikesLabelTileComposer.name(feature, language)
-                ?.let(OpenHikesLineLabelComposer::oneLine)
-                ?.takeIf { it.isNotEmpty() } ?: continue
-            val area = feature.number(KEY_AREA) ?: continue
-            val namedZoom = namedZoom(area) ?: continue
-            val kind = OpenHikesProtectedAreaKind.of(feature.string(KEY_KIND))
-            val rings = MvtGeometryCodec.decodePolygons(feature.geometry).flatMap { listOf(it.outer) + it.holes }
-            for (ring in rings) {
-                for (stretch in stretches(ring, cut)) {
+        val edges = Edges(
+            tile = tile,
+            extent = extent,
+            scale = extent.toDouble() / protectedAreas.extent,
+            cut = Cut(min = -buffer, max = protectedAreas.extent + buffer)
+        )
+        val features = protectedAreas.features.flatMap { feature -> edges.names(feature, language) }
+        return features.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_AREA_EDGES, extent, it) }
+    }
+
+    /** The names along one tile's area edges, [scale]d from the extras tile cut along [cut]. */
+    private class Edges(val tile: TileAddress, val extent: Int, val scale: Double, val cut: Cut) {
+        private val grid = WorldGrid(tile = tile, extent = extent)
+
+        /** The pieces of [feature]'s edges its name runs along, none for an unnamed area. */
+        fun names(feature: MvtFeature, language: String): List<MvtFeature> =
+            NamedArea.of(feature, language)?.let { area -> pieces(feature, area) }.orEmpty()
+
+        private fun pieces(feature: MvtFeature, area: NamedArea): List<MvtFeature> =
+            MvtGeometryCodec.decodePolygons(feature.geometry)
+                .flatMap { polygon -> listOf(polygon.outer) + polygon.holes }
+                .flatMap { ring -> stretches(ring, cut) }
+                .flatMap { stretch ->
                     val line = Polyline(stretch.map { it.x * scale to it.y * scale })
-                    for (mark in grid.marks(line)) {
+                    grid.marks(line).mapNotNull { mark ->
                         val step = SMOOTHING_STEP_DP * extent / MAPLIBRE_TILE_DP / (1 shl mark.level)
-                        val piece = smoothed(line.piece(mark.distance - mark.reach, mark.distance + mark.reach), step)
-                        if (piece.size < 2) continue
-                        features += edgeName(
-                            name = name,
-                            kind = kind,
-                            minZoom = maxOf(namedZoom, tile.z + mark.level),
-                            sort = -ln(area),
-                            piece = piece
-                        )
+                        smoothed(line.piece(mark.distance - mark.reach, mark.distance + mark.reach), step)
+                            .takeIf { it.size >= 2 }
+                            ?.let { piece ->
+                                edgeName(
+                                    name = area.name,
+                                    kind = area.kind,
+                                    minZoom = maxOf(area.namedZoom, tile.z + mark.level),
+                                    sort = -ln(area.size),
+                                    piece = piece
+                                )
+                            }
                     }
+                }
+    }
+
+    /** A protected area with a name, a [size] and the first zoom it is named at. */
+    private class NamedArea(
+        val name: String,
+        val kind: OpenHikesProtectedAreaKind,
+        val size: Double,
+        val namedZoom: Int
+    ) {
+        companion object {
+            /** [feature] as a named area in [language], or `null` for one not named or not an area. */
+            fun of(feature: MvtFeature, language: String): NamedArea? {
+                val name = OpenHikesLabelTileComposer.name(feature, language)
+                    ?.let(OpenHikesLineLabelComposer::oneLine)
+                    ?.takeIf { it.isNotEmpty() }
+                val size = feature.number(KEY_AREA) ?: return null
+                val namedZoom = namedZoom(size)
+                return if (feature.type == MvtGeometryType.POLYGON && name != null && namedZoom != null) {
+                    NamedArea(name, OpenHikesProtectedAreaKind.of(feature.string(KEY_KIND)), size, namedZoom)
+                } else {
+                    null
                 }
             }
         }
-        return features.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_AREA_EDGES, extent, it) }
     }
 
     /**
@@ -161,22 +195,22 @@ object OpenHikesAreaEdgeComposer {
      * leaves whole is one stretch back to its start.
      */
     internal fun stretches(ring: List<MvtPoint>, cut: Cut): List<List<MvtPoint>> {
-        if (ring.size < 3) return emptyList()
+        if (ring.size < MIN_RING_POINTS) return emptyList()
         val closed = ring + ring.first()
         val out = ArrayList<List<MvtPoint>>()
-        var current = ArrayList<MvtPoint>()
+        val current = ArrayList<MvtPoint>()
         for (index in 0 until closed.size - 1) {
             val from = closed[index]
             val to = closed[index + 1]
             if (cut.runsAlong(from, to)) {
-                if (current.size > 1) out += current
-                current = ArrayList()
+                if (current.size > 1) out += current.toList()
+                current.clear()
             } else {
                 if (current.isEmpty()) current += from
                 current += to
             }
         }
-        if (current.size > 1) out += current
+        if (current.size > 1) out += current.toList()
         if (out.size > 1 && out.last().last() == out.first().first()) {
             out[0] = out.last() + out.first().drop(1)
             out.removeAt(out.lastIndex)
@@ -193,7 +227,7 @@ object OpenHikesAreaEdgeComposer {
      */
     internal fun smoothed(points: List<MvtPoint>, step: Double): List<MvtPoint> {
         val line = Polyline(points.map { it.x.toDouble() to it.y.toDouble() })
-        if (line.size < 3 || line.length <= 0.0 || step <= 0.0) return points
+        if (line.size < MIN_RING_POINTS || line.length <= 0.0 || step <= 0.0) return points
         val count = maxOf(2, (line.length / step).toInt() + 1)
         var course = (0 until count).map { index -> line.at(line.length * index / (count - 1)) }
         repeat(SMOOTHING_PASSES) { course = averaged(course) }
@@ -266,35 +300,38 @@ object OpenHikesAreaEdgeComposer {
          * A crossing outside the tile is kept for its clearance: the tile beside names it.
          */
         private fun crossings(line: Polyline, level: Int): List<Crossing> {
-            val step = spacing(level)
-            val originX = tile.x.toDouble() * extent
-            val originY = tile.y.toDouble() * extent
             val out = ArrayList<Crossing>()
             for (index in 0 until line.size - 1) {
-                val (ax, ay) = line.points[index]
-                val (bx, by) = line.points[index + 1]
-                val length = line.lengths[index + 1] - line.lengths[index]
-                if (length <= 0.0) continue
-                for (isDown in listOf(true, false)) {
-                    val a = (if (isDown) ax + originX else ay + originY) / step
-                    val b = (if (isDown) bx + originX else by + originY) / step
-                    if (a == b) continue
-                    // A grid line through a corner is crossed by the side that ends there.
-                    var gridLine = ceil(min(a, b))
-                    while (gridLine <= maxOf(a, b)) {
-                        val onCoarser = level > 0 && Math.floorMod(gridLine.toLong(), 2L) == 0L
-                        if (!onCoarser && gridLine != a) {
-                            val t = (gridLine - a) / (b - a)
-                            val x = ax + (bx - ax) * t
-                            val y = ay + (by - ay) * t
-                            val inTile = x >= 0.0 && x < extent && y >= 0.0 && y < extent
-                            out += Crossing(line.lengths[index] + length * t, level, isDown, inTile)
-                        }
-                        gridLine += 1
-                    }
+                if (line.lengths[index + 1] > line.lengths[index]) {
+                    out += sideCrossings(line, index, level, isDown = true)
+                    out += sideCrossings(line, index, level, isDown = false)
                 }
             }
             return out
+        }
+
+        /** Where side [index] of [line] crosses grid [level]'s lines down ([isDown]) or across. */
+        private fun sideCrossings(line: Polyline, index: Int, level: Int, isDown: Boolean): List<Crossing> {
+            val step = spacing(level)
+            val origin = (if (isDown) tile.x else tile.y).toDouble() * extent
+            val (ax, ay) = line.points[index]
+            val (bx, by) = line.points[index + 1]
+            val a = ((if (isDown) ax else ay) + origin) / step
+            val b = ((if (isDown) bx else by) + origin) / step
+            if (a == b) return emptyList()
+            val length = line.lengths[index + 1] - line.lengths[index]
+            // A grid line through a corner is crossed by the side that ends there.
+            return (ceil(min(a, b)).toLong()..floor(maxOf(a, b)).toLong())
+                .filter { gridLine -> level == 0 || Math.floorMod(gridLine, 2L) != 0L }
+                .map { it.toDouble() }
+                .filter { gridLine -> gridLine != a }
+                .map { gridLine ->
+                    val t = (gridLine - a) / (b - a)
+                    val x = ax + (bx - ax) * t
+                    val y = ay + (by - ay) * t
+                    val inTile = x >= 0.0 && x < extent && y >= 0.0 && y < extent
+                    Crossing(line.lengths[index] + length * t, level, isDown, inTile)
+                }
         }
     }
 

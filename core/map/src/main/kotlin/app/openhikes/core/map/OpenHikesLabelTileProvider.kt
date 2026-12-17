@@ -48,9 +48,9 @@ internal class OpenHikesLabelTileProviderFactory @Inject constructor(
  * places, water and landmarks, and the extras tile's huts and protected areas' names along their
  * edges, written by [OpenHikesLabelTileComposer] off the render thread.
  *
- * The extras only add huts the basemap files under another kind and the protected areas' names, so a
- * tile whose extras cannot be read is still named from the basemap; a basemap tile that cannot be read fails as the basemap
- * does, and MapLibre asks again.
+ * The extras only add huts the basemap files under another kind and the protected areas' names,
+ * so a tile whose extras cannot be read is still named from the basemap; a basemap tile that
+ * cannot be read fails as the basemap does, and MapLibre asks again.
  */
 internal class OpenHikesLabelTileProvider(
     private val basemapProvider: VectorTileProvider,

@@ -175,6 +175,8 @@ private fun edgeColor(protectedArea: Color, aboriginalLands: Color): Expression<
     fallback = const(protectedArea)
 )
 
+/** A zoom curve through a handful of [stops], built once per composition, never per frame. */
+@Suppress("SpreadOperator")
 private fun zoomCurve(stops: List<Pair<Int, Float>>): Expression<NumberValue<Dp>> = interpolate(
     type = linear(),
     input = zoom(),
