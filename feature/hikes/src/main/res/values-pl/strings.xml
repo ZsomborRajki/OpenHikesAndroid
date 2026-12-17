@@ -257,6 +257,8 @@
         <item quantity="many">%1$d zdjęć innych osób nie zostało zaimportowanych, bo nie udało się odczytać autorów i licencji.</item>
         <item quantity="other">%1$d zdjęcia innych osób nie zaimportowano, bo nie udało się odczytać autorów i licencji.</item>
     </plurals>
+    <string name="hikes_import_landed">Zaimportowano „%1$s”.</string>
+    <string name="hikes_import_landed_open">Otwórz</string>
     <string name="hikes_share_failed_error">Nie udało się przygotować wędrówki do udostępnienia. Spróbuj ponownie.</string>
     <string name="hikes_archive_too_large_error">Ta wędrówka ze zdjęciami jest zbyt duża, aby wyeksportować ją jako jedno archiwum. Wyeksportuj plik GPX lub udostępnij zdjęcia osobno.</string>
     <string name="hike_detail_share">Udostępnij</string>

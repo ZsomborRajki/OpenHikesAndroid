@@ -104,6 +104,7 @@ class TrailMakerRestoreDropViewModelTest {
         mapClaimCoordinator = MapClaimCoordinator(),
         trailDraftOverlayState = overlayState,
         draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+        placeSources = dormantPlaceSources(),
         defaultDispatcher = testDispatcher
     )
 }

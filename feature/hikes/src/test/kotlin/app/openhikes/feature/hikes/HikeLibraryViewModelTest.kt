@@ -4,6 +4,8 @@ import app.cash.turbine.test
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocus
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.model.GeoCoordinate
@@ -51,6 +53,8 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = coordinator,
             routeHighlightState = RouteHighlightState(),
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -102,6 +106,8 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -151,6 +157,8 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -254,6 +262,8 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = highlightState,
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -379,6 +389,8 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -420,6 +432,41 @@ class HikeLibraryViewModelTest {
         }
     }
 
+    @Test
+    fun aPickedFileHandsItsKeptHikesOnClaimedWhenThePickerAnswered() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload("content://docs/thumsee.gpx", TestFixtures.thumseeLoopFastGpxBytes(), "thumsee.gpx")
+        repo.registerUriPayload("content://docs/broken.gpx", "<gpx><trk>".encodeToByteArray(), "broken.gpx")
+        val gate = MapFocusGate().apply { observe(MapFocus(screens = listOf("home"))) }
+        val landings = GpxImportLandings()
+        val viewModel = HikeLibraryViewModel(
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            recordingController = FakeRecordingController(),
+            trailWalkController = FakeTrailWalkController(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState(),
+            mapFocusGate = gate,
+            importLandings = landings,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+        viewModel.onImportGpxUri("content://docs/thumsee.gpx")
+        advanceUntilIdle()
+
+        val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
+        assertThat(landing.hikes.map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+        // Nothing happened since the picker answered, so the hike may still take the map.
+        assertThat(gate.holds(landing.focus, underWay = null)).isTrue()
+
+        // A file that became no hike has nothing to land.
+        viewModel.onImportGpxUri("content://docs/broken.gpx")
+        advanceUntilIdle()
+        assertThat(landings.landings.tryReceive().getOrNull()).isNull()
+        // Picking it was still a newer choice than the first file.
+        assertThat(gate.holds(landing.focus, underWay = null)).isFalse()
+    }
+
     private fun createSortViewModel(
         repo: FakeHikeRepository,
         recordingController: FakeRecordingController
@@ -430,6 +477,8 @@ class HikeLibraryViewModelTest {
         trailWalkController = FakeTrailWalkController(),
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
+        mapFocusGate = MapFocusGate(),
+        importLandings = GpxImportLandings(),
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 

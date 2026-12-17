@@ -7,6 +7,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopTrail
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -281,6 +282,8 @@ class TrailMakerStopNamingViewModelTest {
         override fun pointAt(elevation: String): String = EnglishTrailStopWords.pointAt(elevation)
 
         override fun alongRoute(distance: String): String = EnglishTrailStopWords.alongRoute(distance)
+
+        override fun placeKind(symbol: TrailPlaceSymbol?): String = EnglishTrailStopWords.placeKind(symbol)
     }
 
     private fun dropStop(coordinate: GeoCoordinate) {
@@ -319,6 +322,7 @@ class TrailMakerStopNamingViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             trailDraftOverlayState = overlayState,
             draftWriteCoordinator = TrailDraftWriteCoordinator(appScope),
+            placeSources = dormantPlaceSources(),
             defaultDispatcher = testDispatcher
         ).also { currentVm = it }
     }

@@ -84,4 +84,12 @@
     <string name="trail_place_before_return">Laatste stop voor de terugweg</string>
     <string name="trail_place_between">Tussen %1$s en %2$s</string>
     <string name="trail_place_add_stop_hint">Voeg stop toe: %1$s</string>
+
+    <string name="trail_places_title">Zoek in dit gebied</string>
+    <string name="trail_places_footer">Kies welke plaatsen de zoekfunctie op de kaart bij je pad vindt. Als je er een uitzet, worden ook de spelden ervan verborgen.</string>
+    <string name="trail_places_searching">Hier in de buurt zoeken…</string>
+    <string name="trail_places_nothing_here">Hier is niets in kaart gebracht – probeer een ander gebied</string>
+    <string name="trail_places_everything_held">Elke plaats die hier in kaart is gebracht, staat al op het pad</string>
+    <string name="trail_places_on_trail">Op het pad</string>
+    <string name="trail_places_zoom_in">De kaart toont een te groot gebied om te zoeken. Zoom in en tik dan op ‘Zoek in dit gebied’.</string>
 </resources>

@@ -243,6 +243,8 @@
         <item quantity="many">%1$d di foto di altre persone non sono state importate, perché non è stato possibile leggerne autori e licenze.</item>
         <item quantity="other">%1$d foto di altre persone non sono state importate, perché non è stato possibile leggerne autori e licenze.</item>
     </plurals>
+    <string name="hikes_import_landed">Escursione «%1$s» importata.</string>
+    <string name="hikes_import_landed_open">Apri</string>
     <string name="hikes_share_failed_error">Impossibile preparare l’escursione per la condivisione. Riprova.</string>
     <string name="hikes_archive_too_large_error">Questa escursione è troppo grande per essere esportata con le foto in un unico archivio. Esporta invece il file GPX o condividi le foto singolarmente.</string>
     <string name="hike_detail_share">Condividi</string>
