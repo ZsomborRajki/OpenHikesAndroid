@@ -15,9 +15,11 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakePhotoFileIo
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -29,6 +31,13 @@ import org.junit.Test
 class AddHikePlaceViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    private val photoFileIo = FakePhotoFileIo()
+    private var pickCount = 0
+
+    /** Registers [bytes] as a picked picture and returns its URI, with [assetId] as its identity. */
+    private fun pick(bytes: ByteArray, assetId: String? = null): String =
+        "content://media/picker/0/test/media/${++pickCount}".also { photoFileIo.registerPickedUri(it, bytes, assetId) }
 
     @Test
     fun tracksKindLabelUntilTypedUpdatesCoordinateFromMapPanAndPersistsPlace() = runTest {
@@ -58,7 +67,8 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = coordinator,
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController()
+            photoCaptureController = PhotoCaptureController(),
+            photoFileIo = photoFileIo
         )
         val store = ViewModelStore().apply { put("add", viewModel) }
         advanceUntilIdle()
@@ -127,7 +137,8 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = cameraTracker,
             trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController()
+            photoCaptureController = PhotoCaptureController(),
+            photoFileIo = photoFileIo
         )
         advanceUntilIdle()
 
@@ -168,7 +179,8 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
-            photoCaptureController = PhotoCaptureController()
+            photoCaptureController = PhotoCaptureController(),
+            photoFileIo = photoFileIo
         )
         advanceUntilIdle()
 
@@ -176,7 +188,8 @@ class AddHikePlaceViewModelTest {
         val jpegB = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x02)
         viewModel.onNameChange("Summit Bench")
         viewModel.onStageCameraPhoto(jpegA, capturedAtEpochMillis = 12_000L)
-        viewModel.onStageLibraryPhotos(listOf(jpegB))
+        viewModel.onStageLibraryPhotos(listOf(pick(jpegB)))
+        advanceUntilIdle()
         assertThat(viewModel.uiState.value.stagedPhotos).hasSize(2)
 
         // First staged photo fails while the second succeeds; place is saved once and only the failed photo remains.
@@ -232,7 +245,8 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = overlayState,
-            photoCaptureController = PhotoCaptureController()
+            photoCaptureController = PhotoCaptureController(),
+            photoFileIo = photoFileIo
         )
         advanceUntilIdle()
 
@@ -289,12 +303,14 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
-            photoCaptureController = PhotoCaptureController()
+            photoCaptureController = PhotoCaptureController(),
+            photoFileIo = photoFileIo
         )
         advanceUntilIdle()
 
         viewModel.onNameChange("Ridge Bench")
-        viewModel.onStageLibraryPhotos(listOf(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())))
+        viewModel.onStageLibraryPhotos(listOf(pick(TINY_JPEG)))
+        advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
         viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
         advanceUntilIdle()
@@ -349,12 +365,14 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
-            photoCaptureController = PhotoCaptureController()
+            photoCaptureController = PhotoCaptureController(),
+            photoFileIo = photoFileIo
         )
         advanceUntilIdle()
 
         viewModel.onNameChange("Ridge Bench")
-        viewModel.onStageLibraryPhotos(listOf(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())))
+        viewModel.onStageLibraryPhotos(listOf(pick(TINY_JPEG)))
+        advanceUntilIdle()
         repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
         viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
         advanceUntilIdle()
@@ -399,7 +417,8 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
-            photoCaptureController = PhotoCaptureController()
+            photoCaptureController = PhotoCaptureController(),
+            photoFileIo = photoFileIo
         )
         advanceUntilIdle()
 
@@ -443,7 +462,8 @@ class AddHikePlaceViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
             trailPlacesOverlayState = TrailPlacesOverlayState(),
-            photoCaptureController = photoController
+            photoCaptureController = photoController,
+            photoFileIo = photoFileIo
         )
         advanceUntilIdle()
 
@@ -464,5 +484,144 @@ class AddHikePlaceViewModelTest {
         val savedPhoto = repo.observeHike(hikeId).first()!!.photos.single()
         assertThat(savedPhoto.capturedAtEpochMillis).isEqualTo(captureTime)
         assertThat(repo.mirroredCameraPhotoIds).containsExactly(savedPhoto.id)
+    }
+
+    @Test
+    fun pickingAPhotoTheHikeHoldsRefilesItOnceAlongsideANewPickAndReportsAFailedRead() = runTest {
+        val hikeId = HikeId("h-refile")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val repo = ridgeRepository(hikeId)
+        val onHike = repo.addPickedPhoto(hikeId, KNOWN_JPEG, KNOWN_ASSET, fallbackCoordinate = ELSEWHERE).getOrThrow()
+        val photoController = PhotoCaptureController()
+        val overlayState = TrailPlacesOverlayState()
+        val viewModel = createViewModel(repo, hikeId, initial, photoController, overlayState)
+        advanceUntilIdle()
+
+        viewModel.onNameChange("Summit Bench")
+        viewModel.onStageLibraryPhotos(
+            listOf(pick(KNOWN_JPEG, KNOWN_ASSET), pick(NEW_JPEG, NEW_ASSET), "content://media/picker/0/test/media/gone")
+        )
+        advanceUntilIdle()
+
+        // The unreadable pick is reported, the two readable ones stay staged with their identities,
+        // and staging leaves the hike's own photo where it was.
+        assertThat(photoController.alert.value).isEqualTo(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
+        assertThat(viewModel.uiState.value.isStagingPhoto).isFalse()
+        assertThat(viewModel.uiState.value.stagedPhotos.map { it.assetLocalIdentifier })
+            .containsExactly(KNOWN_ASSET, NEW_ASSET)
+            .inOrder()
+        assertThat(repo.observeHike(hikeId).first()!!.photos).containsExactly(onHike)
+
+        // Filing the known photo fails once; the retry carries its identity and refiles it.
+        repo.nextPhotoSaveFailure = IOException("Disk temporarily full")
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.photoAttachFailureCount).isEqualTo(1)
+        assertThat(viewModel.uiState.value.stagedPhotos.single().assetLocalIdentifier).isEqualTo(KNOWN_ASSET)
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+
+        val hike = repo.observeHike(hikeId).first()!!
+        val place = hike.places.single()
+        assertThat(viewModel.uiState.value.addedPlaceId).isEqualTo(place.id)
+        assertThat(hike.photos).hasSize(2)
+        val refiled = hike.photos.single { it.id == onHike.id }
+        assertThat(refiled).isEqualTo(onHike.copy(placeId = place.id))
+        val added = hike.photos.single { it.id != onHike.id }
+        assertThat(added.assetLocalIdentifier).isEqualTo(NEW_ASSET)
+        assertThat(added.placeId).isEqualTo(place.id)
+        assertThat(added.coordinate).isEqualTo(place.coordinate)
+        assertThat(overlayState.claims.value.values.single().overlay.pins.map { it.id }).containsExactly(place.id)
+    }
+
+    @Test
+    fun aPictureStagedTwiceIsStagedOnceAndCancelingLeavesTheHikePhotoAlone() = runTest {
+        val hikeId = HikeId("h-cancel")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val repo = ridgeRepository(hikeId)
+        val onHike = repo.addPickedPhoto(hikeId, KNOWN_JPEG, KNOWN_ASSET, fallbackCoordinate = ELSEWHERE).getOrThrow()
+        val viewModel = createViewModel(repo, hikeId, initial)
+        val store = ViewModelStore().apply { put("add", viewModel) }
+        advanceUntilIdle()
+
+        // The same picture twice in one pick, then once more, is staged once.
+        viewModel.onStageLibraryPhotos(listOf(pick(KNOWN_JPEG, KNOWN_ASSET), pick(KNOWN_JPEG, KNOWN_ASSET)))
+        advanceUntilIdle()
+        viewModel.onStageLibraryPhotos(listOf(pick(KNOWN_JPEG, KNOWN_ASSET)))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.stagedPhotos).hasSize(1)
+
+        // Removing the staged pick, staging it again and canceling the form never touch the photo.
+        viewModel.onRemoveStagedPhoto(viewModel.uiState.value.stagedPhotos.single().id)
+        viewModel.onStageLibraryPhotos(listOf(pick(KNOWN_JPEG, KNOWN_ASSET)))
+        advanceUntilIdle()
+        store.clear()
+        advanceUntilIdle()
+
+        val hike = repo.observeHike(hikeId).first()!!
+        assertThat(hike.places).isEmpty()
+        assertThat(hike.photos).containsExactly(onHike)
+    }
+
+    @Test
+    fun formStaysEditableWhilePicksAreReadAndAddWaitsForThem() = runTest {
+        val hikeId = HikeId("h-reading")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val viewModel = createViewModel(ridgeRepository(hikeId), hikeId, initial)
+        advanceUntilIdle()
+        val gate = CompletableDeferred<Unit>()
+        photoFileIo.readGate = gate
+
+        viewModel.onStageLibraryPhotos(listOf(pick(KNOWN_JPEG), pick(NEW_JPEG)))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isStagingPhoto).isTrue()
+        assertThat(viewModel.uiState.value.canConfirmAdd).isFalse()
+        viewModel.onNameChange("Lookout")
+        assertThat(viewModel.uiState.value.name).isEqualTo("Lookout")
+
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.stagedPhotos).hasSize(2)
+        assertThat(viewModel.uiState.value.canConfirmAdd).isTrue()
+    }
+
+    private fun ridgeRepository(hikeId: HikeId) = FakeHikeRepository(
+        listOf(
+            Hike(
+                id = hikeId,
+                title = "Ridge Loop",
+                distanceMeters = 1_000.0,
+                dateEpochMillis = 10_000L,
+                route = listOf(RouteCoordinate(47.7184, 12.8317), RouteCoordinate(47.7220, 12.8290))
+            )
+        )
+    )
+
+    private fun createViewModel(
+        repo: FakeHikeRepository,
+        hikeId: HikeId,
+        initial: GeoCoordinate,
+        photoController: PhotoCaptureController = PhotoCaptureController(),
+        overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState()
+    ) = AddHikePlaceViewModel(
+        rawHikeId = hikeId.value,
+        initialLatitude = initial.latitude,
+        initialLongitude = initial.longitude,
+        hikeRepository = repo,
+        userSettingsRepository = FakeUserSettingsRepository(),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
+        trailPlacesOverlayState = overlayState,
+        photoCaptureController = photoController,
+        photoFileIo = photoFileIo
+    )
+
+    private companion object {
+        val TINY_JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+        val KNOWN_JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x07)
+        val NEW_JPEG = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0x08)
+        const val KNOWN_ASSET = "media:7"
+        const val NEW_ASSET = "media:8"
+        val ELSEWHERE = GeoCoordinate(47.7202, 12.8301)
     }
 }
