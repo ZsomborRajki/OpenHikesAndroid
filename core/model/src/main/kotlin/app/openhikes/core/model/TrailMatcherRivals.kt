@@ -1,5 +1,6 @@
 package app.openhikes.core.model
 
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -22,31 +23,50 @@ import kotlin.math.min
 internal object TrailMatcherRivals {
     const val MINIMUM_SEPARATION_METERS = TrailMatcher.MINIMUM_DECLINED_DETOUR_METERS
 
+    private const val PLAUSIBLE_FIX_SIGMAS = 2.0
+
+    /**
+     * Another path between the fixes of a settled leg that fits [parameters]' evidence as well
+     * as [chosen] does and goes somewhere it does not, or `null`. Only for a sparse leg with
+     * ranged evidence; any other leg has none.
+     */
+    @Suppress("LongParameterList")
     fun rivalWithinEvidence(
         index: TrailGraphIndex,
+        from: RecordingPoint,
+        to: RecordingPoint,
         starts: List<TrailMatcherCandidate>,
         ends: List<TrailMatcherCandidate>,
         parameters: TrailMatcherTransitionParameters,
         chosen: TrailMatcherTransition
     ): TrailMatcherTransitionAlternative? {
         if (!parameters.isSparse || !parameters.hasUncertainEvidence) return null
-        for (start in starts) {
-            for (end in ends) {
-                val rival = TrailMatcherRouting.transition(index, start, end, parameters)
-                if (rival != null &&
-                    parameters.distanceError(rival.distanceMeters) == 0.0 &&
+        val plausibleEnds = ends.plausibleFor(to)
+        return starts.plausibleFor(from).asSequence()
+            .flatMap { start -> plausibleEnds.asSequence().map { end -> start to end } }
+            .mapNotNull { (start, end) -> TrailMatcherRouting.transition(index, start, end, parameters) }
+            .firstOrNull { rival ->
+                parameters.distanceError(rival.distanceMeters) == 0.0 &&
                     departs(rival.coordinates, chosen.coordinates)
-                ) {
-                    return TrailMatcherTransitionAlternative(
-                        distanceMeters = rival.distanceMeters,
-                        coordinates = rival.coordinates,
-                        trailNames = rival.trailNames.sorted()
-                    )
-                }
             }
-        }
-        return null
+            ?.asAlternative()
     }
+
+    /** [transition] offered for review beside [rival], each as one alternative. */
+    fun reviewedBeside(transition: TrailMatcherTransition, rival: TrailMatcherTransitionAlternative) =
+        transition.copy(alternatives = listOf(transition.asAlternative(), rival))
+
+    /** Candidates within two standard deviations of [point]'s accuracy: where the fix could well have been. */
+    private fun List<TrailMatcherCandidate>.plausibleFor(point: RecordingPoint): List<TrailMatcherCandidate> {
+        val sigma = max(TrailMatcher.MINIMUM_SIGMA_METERS, point.horizontalAccuracyMeters)
+        return filter { it.offRouteMeters <= PLAUSIBLE_FIX_SIGMAS * sigma }
+    }
+
+    private fun TrailMatcherTransition.asAlternative() = TrailMatcherTransitionAlternative(
+        distanceMeters = distanceMeters,
+        coordinates = coordinates,
+        trailNames = trailNames.sorted()
+    )
 
     /** Whether [rival] reaches more than [MINIMUM_SEPARATION_METERS] from [chosen]. */
     private fun departs(rival: List<GeoCoordinate>, chosen: List<GeoCoordinate>): Boolean =

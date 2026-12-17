@@ -4,6 +4,7 @@ import app.openhikes.core.model.GapEvidenceFixtures.Branch
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import java.security.MessageDigest
+import java.util.Locale
 import kotlin.math.roundToLong
 import org.junit.Test
 
@@ -190,7 +191,7 @@ class TrailMatcherGapEvidenceTest {
         }
     }
 
-    /** Fingerprints of every fixture matched without evidence, and with exact distances, on the matcher before ranges. */
+    /** Every fixture matched without evidence, and with exact distances, as on the matcher before ranges. */
     @Test
     fun withoutEvidenceOrWithAnExactDistanceEveryFixtureMatchesAsBefore() {
         val withoutEvidence = mutableListOf<String>()
@@ -232,7 +233,7 @@ class TrailMatcherGapEvidenceTest {
 
     private fun sha256(lines: List<String>): String = MessageDigest.getInstance("SHA-256")
         .digest(lines.joinToString("\n").toByteArray())
-        .joinToString("") { "%02x".format(it) }
+        .joinToString("") { "%02x".format(Locale.ROOT, it) }
 
     private companion object {
         const val STRIDE_METERS = 0.74

@@ -8,7 +8,6 @@ import kotlin.math.max
  */
 internal object TrailMatcherLegs {
     private const val MOVED_ANCHOR_METERS = 1.0
-    private const val RIVAL_FIX_SIGMAS = 2.0
 
     private data class MatchLeg(val transition: TrailMatcherTransition?, val isConfident: Boolean, val isGap: Boolean)
 
@@ -127,8 +126,10 @@ internal object TrailMatcherLegs {
             val rival = if (settled && parameters.hasUncertainEvidence) {
                 TrailMatcherRivals.rivalWithinEvidence(
                     index = index,
-                    starts = candidates[previousIndex].plausibleFor(points[previousIndex]),
-                    ends = candidates[pointIndex].plausibleFor(points[pointIndex]),
+                    from = points[previousIndex],
+                    to = points[pointIndex],
+                    starts = candidates[previousIndex],
+                    ends = candidates[pointIndex],
                     parameters = parameters,
                     chosen = transition
                 )
@@ -137,28 +138,12 @@ internal object TrailMatcherLegs {
             }
             val confident = settled && rival == null
             if (confident) recordConfidentLegStats(pair.first, pair.second, transition, stats)
-            val reviewed = if (rival == null) {
-                transition
-            } else {
-                transition.copy(alternatives = listOf(transition.asAlternative(), rival))
-            }
+            val reviewed = rival?.let { TrailMatcherRivals.reviewedBeside(transition, it) } ?: transition
             MatchLeg(transition = reviewed, isConfident = confident, isGap = gap)
         } else {
             MatchLeg(transition = null, isConfident = false, isGap = gap)
         }
     }
-
-    /** Candidates within two standard deviations of [point]'s accuracy: where the fix could well have been. */
-    private fun List<TrailMatcherCandidate>.plausibleFor(point: RecordingPoint): List<TrailMatcherCandidate> {
-        val sigma = max(TrailMatcher.MINIMUM_SIGMA_METERS, point.horizontalAccuracyMeters)
-        return filter { it.offRouteMeters <= RIVAL_FIX_SIGMAS * sigma }
-    }
-
-    private fun TrailMatcherTransition.asAlternative() = TrailMatcherTransitionAlternative(
-        distanceMeters = distanceMeters,
-        coordinates = coordinates,
-        trailNames = trailNames.sorted()
-    )
 
     private fun connectablePair(
         points: List<RecordingPoint>,

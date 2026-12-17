@@ -155,19 +155,25 @@ object StepDistanceEvidence {
                 Verdict.NOT_ON_FOOT
             span == null || seconds <= 0.0 || ((from.flags or to.flags) and RecordingPointFlags.CARRIED) != 0 ->
                 Verdict.NOT_COVERED
-            else -> countVerdict(span, seconds) ?: when {
-                strideMeters == null -> Verdict.NO_STRIDE
-                distance / seconds > TrailMatcher.SPARSE_MAXIMUM_SPEED_MPS -> Verdict.TOO_FAST
-                distance < reachableMinimumMeters(from, to) -> Verdict.TOO_SHORT_FOR_FIXES
-                else -> Verdict.CREDIBLE
-            }
+            else -> countVerdict(span, seconds) ?: distanceVerdict(from, to, seconds, strideMeters, distance)
         }
-        val evidence = if (verdict == Verdict.CREDIBLE && span != null && calibration != null) {
-            evidence(span, calibration)
-        } else {
-            null
-        }
+        val credible = span?.takeIf { verdict == Verdict.CREDIBLE }
+        val evidence = calibration?.let { stride -> credible?.let { evidence(it, stride) } }
         return Assessment(verdict = verdict, evidence = evidence)
+    }
+
+    /** Why [distance] over [seconds] is not a walk between the fixes, or [Verdict.CREDIBLE]. */
+    private fun distanceVerdict(
+        from: RecordingPoint,
+        to: RecordingPoint,
+        seconds: Double,
+        strideMeters: Double?,
+        distance: Double
+    ): Verdict = when {
+        strideMeters == null -> Verdict.NO_STRIDE
+        distance / seconds > TrailMatcher.SPARSE_MAXIMUM_SPEED_MPS -> Verdict.TOO_FAST
+        distance < reachableMinimumMeters(from, to) -> Verdict.TOO_SHORT_FOR_FIXES
+        else -> Verdict.CREDIBLE
     }
 
     /** Why the count alone is not walking evidence over [seconds], or `null` when it is. */

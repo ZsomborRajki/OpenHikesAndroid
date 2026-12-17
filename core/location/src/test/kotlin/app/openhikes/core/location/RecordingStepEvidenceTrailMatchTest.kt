@@ -407,7 +407,7 @@ class RecordingStepEvidenceTrailMatchTest {
         speedMps = 1.3
     )
 
-    /** A two-branch fork (the matcher test's diamond by default), reached by a straight approach trail from the south. */
+    /** A two-branch fork, its east branch through [eastMid], reached by an approach trail from the south. */
     private fun forkGraph(eastMid: GeoCoordinate): TrailGraph {
         val nodes = listOf(APPROACH_START, SOUTH, WEST_MID, eastMid, NORTH)
         fun edge(way: Long, part: Int, from: Int, to: Int, name: String) = TrailGraphEdge(
