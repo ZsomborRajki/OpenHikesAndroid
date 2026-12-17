@@ -9,6 +9,10 @@ plugins {
 android {
     namespace = "app.openhikes.core.map"
 
+    // The renderer's instrumented tests need no Hilt graph, and :core:testing-android, which
+    // holds the shared runner, depends on this module.
+    defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
     @Suppress("UnstableApiUsage")
     testOptions {
         screenshotTests.named("screenshotTest") {
@@ -46,4 +50,10 @@ dependencies {
     testImplementation(libs.androidx.test.espresso.core)
     testImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
+
+    androidTestImplementation(libs.junit4)
+    androidTestImplementation(libs.truth)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }
