@@ -39,7 +39,7 @@ import kotlinx.coroutines.withContext
  * spoken junction warnings, and Android 16.0-safe Live Update notifications.
  */
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 internal class DefaultTrailWalkController @Inject constructor(
     private val clock: OpenHikesClock,
     private val hikeRepository: HikeRepository,

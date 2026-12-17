@@ -420,7 +420,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             ) {
                 FakeHikerPositionDot(hikerPositionState = hikerPositionState)
                 FakePlaceMarker(placeMarkerState = placeMarkerState)
-                FakeWalkTimeLeft(walkTimeLeftState = walkTimeLeftState)
+                FakeWalkTimeLeft(walkTimeLeftState = walkTimeLeftState, onShown = { walkTimeLeftFlow.value = it })
                 if (editOverlay != null) {
                     FakeRouteEditHandles(
                         isSelectingStretch = editOverlay?.isSelectingStretch == true,
@@ -523,18 +523,6 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 .semantics { contentDescription = current.title }
                 .testTag(OpenHikesTestTags.MAP_PLACE_MARKER)
         )
-    }
-
-    /**
-     * Records the walk's time left and draws the production capsule for it, in the middle of the
-     * fake map since nothing here projects coordinates.
-     */
-    @Composable
-    private fun BoxScope.FakeWalkTimeLeft(walkTimeLeftState: StateFlow<MapWalkTimeLeft?>) {
-        val timeLeft by walkTimeLeftState.collectAsStateWithLifecycle()
-        LaunchedEffect(timeLeft) { walkTimeLeftFlow.value = timeLeft }
-        val current = timeLeft ?: return
-        WalkTimeLeftBubble(minutesLeft = current.minutesLeft, modifier = Modifier.align(Alignment.Center))
     }
 
     @Composable
@@ -780,4 +768,19 @@ private fun FakeHandleNode(
             }
             .testTag(tag)
     )
+}
+
+/**
+ * Hands the walk's time left to [onShown] and draws the production capsule for it, in the middle
+ * of the fake map since nothing here projects coordinates.
+ */
+@Composable
+private fun BoxScope.FakeWalkTimeLeft(
+    walkTimeLeftState: StateFlow<MapWalkTimeLeft?>,
+    onShown: (MapWalkTimeLeft?) -> Unit
+) {
+    val timeLeft by walkTimeLeftState.collectAsStateWithLifecycle()
+    LaunchedEffect(timeLeft) { onShown(timeLeft) }
+    val current = timeLeft ?: return
+    WalkTimeLeftBubble(minutesLeft = current.minutesLeft, modifier = Modifier.align(Alignment.Center))
 }
