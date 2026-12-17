@@ -246,4 +246,35 @@
     </plurals>
     <string name="hike_detail_commons_searching">Fotók keresése az útvonal mentén…</string>
     <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsról, mindegyik saját licenccel. Nyiss meg egyet, hogy lásd, ki készítette.</string>
+    <string name="hike_detail_send_to_watch">Küldés az órára</string>
+    <string name="hike_detail_send_to_watch_sending">Küldés az órára…</string>
+    <string name="hike_detail_send_to_watch_sent">Elküldve az órájára. Kövesse rajta az útvonalat, akár telefon nélkül is.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Nem sikerült elérni az óráját. Nyissa meg rajta az OpenHikes alkalmazást, és próbálja újra.</string>
+    <string name="hike_detail_send_to_watch_too_long">Ez az útvonal túl hosszú az órájához.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Ennek a túrának nincs követhető útvonala.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Megosztott túra</string>
+    <string name="shared_hike_loading">A megosztott túra megnyitása…</string>
+    <string name="shared_hike_offline_title">Nincs kapcsolat</string>
+    <string name="shared_hike_offline_body">A megosztott túra megnyitásához kapcsolat szükséges. Ellenőrizze a kapcsolatot, és próbálja újra.</string>
+    <string name="shared_hike_data_saver_title">Az Adatforgalom-csökkentő be van kapcsolva</string>
+    <string name="shared_hike_data_saver_body">Az Adatforgalom-csökkentő be van kapcsolva, ezért a túra nem töltődött le. Kapcsolja ki az Adatforgalom-csökkentőt a megnyitásához.</string>
+    <string name="shared_hike_not_found_title">A link nem található</string>
+    <string name="shared_hike_not_found_body">Ehhez a linkhez nem tartozik túra. Lehet, hogy aki megosztotta, már leállította a megosztást.</string>
+    <string name="shared_hike_newer_title">Frissítse az OpenHikest</string>
+    <string name="shared_hike_newer_body">Ezt a túrát az OpenHikes egy újabb verziójából osztották meg. A megnyitásához frissítse az alkalmazást.</string>
+    <string name="shared_hike_unreadable_title">A túra nem olvasható</string>
+    <string name="shared_hike_unreadable_body">A linkre kapott válasz nem olyan túra, amelyet az OpenHikes el tud olvasni.</string>
+    <string name="shared_hike_unavailable_title">A túra nem nyitható meg</string>
+    <string name="shared_hike_unavailable_body">Az openhikes.app nem válaszolt. Próbálja újra egy pillanat múlva.</string>
+    <string name="shared_hike_try_again">Újrapróbálkozás</string>
+    <string name="shared_hike_add">Hozzáadás a saját túrákhoz</string>
+    <string name="shared_hike_open_saved">Megnyitás a Saját túrákban</string>
+    <string name="shared_hike_add_failed">A túrát nem sikerült hozzáadni. Ellenőrizze, hogy van-e szabad tárhely az eszközön, majd próbálja újra.</string>
+    <string name="shared_hike_shared_by">Megosztotta: %1$s</string>
+    <string name="shared_hike_not_saved">Semmi sem kerül mentésre ezen a telefonon, amíg hozzá nem adja.</string>
+    <string name="shared_hike_already_saved">Ezt a túrát már hozzáadta.</string>
+    <string name="shared_hike_notes_heading">Jegyzetek</string>
+    <string name="shared_hike_adding">Hozzáadás a saját túrákhoz…</string>
 </resources>

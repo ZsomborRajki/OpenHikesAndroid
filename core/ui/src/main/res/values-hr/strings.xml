@@ -154,4 +154,45 @@
     <string name="sheet_action_junction_warnings_retry">Pokušaj ponovno</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Za ovu stazu još nema podataka o stazama, pa raskrižja neće biti najavljena.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Za dio ove staze još nema podataka o stazama, pa raskrižja ondje neće biti najavljena.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">S</string>
+    <string name="compass_nne">SSI</string>
+    <string name="compass_ne">SI</string>
+    <string name="compass_ene">ISI</string>
+    <string name="compass_e">I</string>
+    <string name="compass_ese">IJI</string>
+    <string name="compass_se">JI</string>
+    <string name="compass_sse">JJI</string>
+    <string name="compass_s">J</string>
+    <string name="compass_ssw">JJZ</string>
+    <string name="compass_sw">JZ</string>
+    <string name="compass_wsw">ZJZ</string>
+    <string name="compass_w">Z</string>
+    <string name="compass_wnw">ZSZ</string>
+    <string name="compass_nw">SZ</string>
+    <string name="compass_nnw">SSZ</string>
+    <string name="weather_uv_low">Nisko</string>
+    <string name="weather_uv_moderate">Umjereno</string>
+    <string name="weather_uv_high">Visoko</string>
+    <string name="weather_uv_very_high">Vrlo visoko</string>
+    <string name="weather_uv_extreme">Ekstremno</string>
+    <string name="weather_wind_gusting">%1$s, udari do %2$s</string>
+    <string name="weather_wind_gusts_only">Udari do %1$s</string>
+    <string name="trail_widget_metric_ascent">Uspon</string>
+    <string name="trail_widget_metric_average_speed">Prosječna brzina</string>
+    <string name="trail_widget_metric_elevation">Visina</string>
+    <string name="trail_widget_metric_hiked">Prepješačeno</string>
+    <string name="trail_widget_metric_length">Duljina</string>
+    <string name="trail_widget_walk">Prepješačeno: %1$s</string>
+    <string name="trail_widget_walk_paused">Pauzirano · Prepješačeno: %1$s</string>
+    <string name="trail_widget_walk_left">Prepješačeno: %1$s · još %2$s</string>
+    <string name="trail_widget_walk_paused_left">Pauzirano · Prepješačeno: %1$s · još %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · još %2$s</string>
+    <string name="trail_widget_recording">Snimanje ture</string>
+    <string name="trail_widget_recording_paused">Snimanje pauzirano</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s toč.</item>
+        <item quantity="few">%1$s toč.</item>
+        <item quantity="other">%1$s toč.</item>
+    </plurals>
 </resources>

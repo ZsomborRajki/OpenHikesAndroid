@@ -28,6 +28,8 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.model.OfflineCountryExtra
+import app.openhikes.core.model.OfflineRemovalKind
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 
@@ -44,9 +46,9 @@ private const val ACTION_FAILURE_MAX_HEIGHT_FRACTION = 0.6f
  * sheet and in a short side panel where only a little of the list shows, wherever the list is
  * scrolled.
  *
- * Today it explains an option that did not save ([OfflineMapsUiState.failedOptions]). Anything
- * else the screen asks of the disk and can fail, such as canceling a download or removing files,
- * reports here too, with its own [message] and [onRetry], so the hiker always looks in one place.
+ * It explains an option that did not save ([OfflineMapsUiState.failedOptions]) and a cancel or
+ * removal that did not happen ([OfflineMapsUiState.failedRemovals]), all in one notice with one
+ * [onRetry], so the hiker always looks in one place and the list keeps its room.
  *
  * It never takes more than [ACTION_FAILURE_MAX_HEIGHT_FRACTION] of the height it is given, so in a
  * short side panel at a large font size the list under it can still be scrolled and used. When the
@@ -155,3 +157,40 @@ internal fun optionSaveFailureMessage(failedOptions: Set<OfflineMapsOption>): St
         OfflineMapsOption.OPENHIKES_MAP -> stringResource(R.string.offline_maps_use_openhikes_map_failed)
         null -> stringResource(R.string.offline_maps_options_save_failed)
     }
+
+/**
+ * What to say about everything that failed: the options first, then each cancel or removal on its
+ * own line, naming the area and what is still there, then what the hiker can do about them.
+ */
+@Composable
+internal fun actionFailureMessage(
+    failedOptions: Set<OfflineMapsOption>,
+    failedRemovals: List<OfflineRemovalNotice>
+): String {
+    val lines = ArrayList<String>(failedRemovals.size + 1)
+    if (failedOptions.isNotEmpty()) lines.add(optionSaveFailureMessage(failedOptions))
+    if (failedRemovals.isNotEmpty()) {
+        val advice = stringResource(R.string.offline_maps_removal_failed_advice)
+        val sentences = failedRemovals.map { removalFailureSentence(it) }
+        // One failure reads as one paragraph; several as a list, with the advice once at its end.
+        lines.add(if (sentences.size == 1) "${sentences.single()} $advice" else (sentences + advice).joinToString("\n"))
+    }
+    return lines.joinToString("\n")
+}
+
+@Composable
+private fun removalFailureSentence(notice: OfflineRemovalNotice): String = when (notice.kind) {
+    OfflineRemovalKind.CANCEL_DOWNLOAD -> stringResource(
+        if (notice.downloadGoesOn) R.string.offline_maps_cancel_failed_running else R.string.offline_maps_cancel_failed,
+        notice.countryName
+    )
+    OfflineRemovalKind.DELETE_COUNTRY -> stringResource(R.string.offline_maps_delete_failed, notice.countryName)
+    OfflineRemovalKind.REMOVE_EXTRAS -> stringResource(
+        when {
+            OfflineCountryExtra.DETAIL !in notice.extras -> R.string.offline_maps_remove_elevation_failed
+            OfflineCountryExtra.ELEVATION !in notice.extras -> R.string.offline_maps_remove_detail_failed
+            else -> R.string.offline_maps_remove_both_failed
+        },
+        notice.countryName
+    )
+}

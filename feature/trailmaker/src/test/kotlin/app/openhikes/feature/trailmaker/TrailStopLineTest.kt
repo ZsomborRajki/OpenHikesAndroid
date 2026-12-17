@@ -7,7 +7,13 @@ import java.util.Locale
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrailStopLineTest {
     private val metric = TrailStopLine(EnglishTrailStopWords, DistanceUnit.METRIC)
     private val imperial = TrailStopLine(EnglishTrailStopWords, DistanceUnit.IMPERIAL)

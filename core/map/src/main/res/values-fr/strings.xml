@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Épingle placée</string>
     <string name="trail_draft_stop_pin_open_action">Afficher les détails de l’étape</string>
     <string name="trail_place_placeholder_description">Position du nouveau lieu</string>
+    <string name="map_walk_time_left">Reste %1$s</string>
 </resources>

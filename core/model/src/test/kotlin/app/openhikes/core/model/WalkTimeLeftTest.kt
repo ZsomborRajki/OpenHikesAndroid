@@ -111,6 +111,60 @@ class WalkTimeLeftTest {
         assertThat(segments[1]).hasSize(2)
     }
 
+    @Test
+    fun minutesLeftRoundsUpToTheMinuteAndNeverReadsZero() {
+        assertThat(WalkTimeLeft.minutesLeft(64.0 * 60)).isEqualTo(64)
+        assertThat(WalkTimeLeft.minutesLeft(64.1 * 60)).isEqualTo(65)
+        assertThat(WalkTimeLeft.minutesLeft(64.9 * 60)).isEqualTo(65)
+        assertThat(WalkTimeLeft.minutesLeft(26.5 * 3_600)).isEqualTo(1_590)
+
+        // The last minute, and the last seconds of it, still read as a minute.
+        assertThat(WalkTimeLeft.minutesLeft(59.0)).isEqualTo(1)
+        assertThat(WalkTimeLeft.minutesLeft(0.4)).isEqualTo(1)
+        assertThat(WalkTimeLeft.minutesLeft(0.0)).isEqualTo(1)
+        assertThat(WalkTimeLeft.minutesLeft(Double.NaN)).isEqualTo(1)
+    }
+
+    @Test
+    fun midwayAheadStandsOnTheWalkedLineAndNeverInAPauseGap() {
+        // Two 1 km legs with a pause between them that jumps 2 km east: the jump is no distance.
+        val route = (0..10).map { index ->
+            RouteCoordinate(latitude = 47.70 + index * 0.0009, longitude = 12.80, elevationMeters = 600.0 + index)
+        } + (0..10).map { index ->
+            RouteCoordinate(
+                latitude = 47.709 - index * 0.0009,
+                longitude = 12.83,
+                elevationMeters = 610.0 + index,
+                boundary = if (index == 0) RouteBoundary.PAUSED else null
+            )
+        }
+        val profile = RouteProfile.from(route)
+        val firstLeg = profile.distances[10]
+        assertThat(profile.distances[11]).isEqualTo(firstLeg)
+
+        // Walking forwards from the start, the midway ahead is where the pause is: no distance at all.
+        val forward = TrailWalkCoverage().withRecordedMatch(0.0).withRecordedMatch(1.0)
+        val midway = WalkTimeLeft.midwayAhead(1.0, forward, profile.totalDistanceMeters)
+        assertThat(midway).isWithin(1.0).of(firstLeg)
+        val coordinate = requireNotNull(profile.coordinateAt(midway))
+        val onLine = route.any { point ->
+            RouteGeometry.distanceMeters(point.coordinate, coordinate) < 1.0
+        }
+        assertThat(onLine).isTrue()
+        assertThat(coordinate.longitude).isAnyOf(12.80, 12.83)
+
+        // Walked back towards the start from the far end, the midway lies on the first leg.
+        val position = profile.totalDistanceMeters * 0.75
+        val backwards = TrailWalkCoverage()
+            .withRecordedMatch(position + 450.0)
+            .withRecordedMatch(position + 225.0)
+            .withRecordedMatch(position)
+        assertThat(WalkTimeLeft.isGoingToStart(position, backwards, profile.totalDistanceMeters)).isTrue()
+        val behind = WalkTimeLeft.midwayAhead(position, backwards, profile.totalDistanceMeters)
+        assertThat(behind).isWithin(0.01).of(position / 2)
+        assertThat(requireNotNull(profile.coordinateAt(behind)).longitude).isWithin(1e-9).of(12.80)
+    }
+
     private fun buildLinearProfile(
         pointCount: Int,
         stepLat: Double,

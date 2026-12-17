@@ -53,7 +53,7 @@ class NotificationOngoingRecordingSurface @Inject constructor(@ApplicationContex
         val openApp = PendingIntent.getActivity(
             context,
             0,
-            Intent(context, MainActivity::class.java),
+            Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_OPEN_PHONE, true),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)

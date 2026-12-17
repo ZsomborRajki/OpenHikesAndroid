@@ -154,4 +154,44 @@
     <string name="sheet_action_junction_warnings_retry">Νέα δοκιμή</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Δεν υπάρχουν ακόμη δεδομένα μονοπατιών για αυτό το μονοπάτι, οπότε οι διασταυρώσεις δεν θα ανακοινώνονται.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Για ένα μέρος αυτού του μονοπατιού δεν υπάρχουν ακόμη δεδομένα μονοπατιών, οπότε οι διασταυρώσεις εκεί δεν θα ανακοινώνονται.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">Β</string>
+    <string name="compass_nne">ΒΒΑ</string>
+    <string name="compass_ne">ΒΑ</string>
+    <string name="compass_ene">ΑΒΑ</string>
+    <string name="compass_e">Α</string>
+    <string name="compass_ese">ΑΝΑ</string>
+    <string name="compass_se">ΝΑ</string>
+    <string name="compass_sse">ΝΝΑ</string>
+    <string name="compass_s">Ν</string>
+    <string name="compass_ssw">ΝΝΔ</string>
+    <string name="compass_sw">ΝΔ</string>
+    <string name="compass_wsw">ΔΝΔ</string>
+    <string name="compass_w">Δ</string>
+    <string name="compass_wnw">ΔΒΔ</string>
+    <string name="compass_nw">ΒΔ</string>
+    <string name="compass_nnw">ΒΒΔ</string>
+    <string name="weather_uv_low">Χαμηλή</string>
+    <string name="weather_uv_moderate">Μέτρια</string>
+    <string name="weather_uv_high">Υψηλή</string>
+    <string name="weather_uv_very_high">Πολύ υψηλή</string>
+    <string name="weather_uv_extreme">Ακραία</string>
+    <string name="weather_wind_gusting">%1$s, ριπές έως %2$s</string>
+    <string name="weather_wind_gusts_only">Ριπές %1$s</string>
+    <string name="trail_widget_metric_ascent">Ανάβαση</string>
+    <string name="trail_widget_metric_average_speed">Μέση ταχύτητα</string>
+    <string name="trail_widget_metric_elevation">Υψόμετρο</string>
+    <string name="trail_widget_metric_hiked">Διανύθηκε</string>
+    <string name="trail_widget_metric_length">Μήκος</string>
+    <string name="trail_widget_walk">Διανύθηκε %1$s</string>
+    <string name="trail_widget_walk_paused">Σε παύση · Διανύθηκε %1$s</string>
+    <string name="trail_widget_walk_left">Διανύθηκε %1$s · %2$s ακόμη</string>
+    <string name="trail_widget_walk_paused_left">Σε παύση · Διανύθηκε %1$s · %2$s ακόμη</string>
+    <string name="trail_widget_trail_left">%1$s · %2$s ακόμη</string>
+    <string name="trail_widget_recording">Εγγραφή πεζοπορίας σε εξέλιξη</string>
+    <string name="trail_widget_recording_paused">Εγγραφή σε παύση</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s σημ.</item>
+        <item quantity="other">%1$s σημ.</item>
+    </plurals>
 </resources>

@@ -11,10 +11,14 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
+import app.openhikes.core.model.OfflineRemoval
+import app.openhikes.core.model.OfflineRemovalKind
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkDenialReason
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.removalOf
+import app.openhikes.core.model.retryOf
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.TileNetworkPolicy
 import java.io.IOException
@@ -386,39 +390,99 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
     }
 
-    override suspend fun cancelDownload(countryId: String) {
+    override suspend fun cancelDownload(countryId: String): OfflineRemovalOutcome = remove { current ->
+        // Even with no download in view, a list on disk may still name one, and canceling clears it.
+        current.removalOf(OfflineRemovalKind.CANCEL_DOWNLOAD, countryId)
+            ?: OfflineRemoval(OfflineRemovalKind.CANCEL_DOWNLOAD, countryId)
+    }
+
+    override suspend fun deleteCountry(countryId: String): OfflineRemovalOutcome = remove { current ->
+        current.removalOf(OfflineRemovalKind.DELETE_COUNTRY, countryId)
+    }
+
+    override suspend fun trimCountry(countryId: String): OfflineRemovalOutcome = remove { current ->
+        current.removalOf(OfflineRemovalKind.REMOVE_EXTRAS, countryId)
+    }
+
+    override suspend fun retryRemoval(removal: OfflineRemoval): OfflineRemovalOutcome = remove { current ->
+        current.retryOf(removal)
+    }
+
+    /**
+     * Runs the removal [pick] finds in the state, under [mutationMutex], so it is decided and done
+     * against one state: a download landing or a switch changing meanwhile waits for it.
+     *
+     * Each removal changes one list on disk first, the index or the list of downloads under way,
+     * and only then deletes files. That write is the whole decision: refused (a full disk, or a list
+     * that cannot be read), nothing changes and the outcome is [OfflineRemovalOutcome.Failed].
+     * Once it is written, files are deleted, and the archives they back were closed just before
+     * (see [OfflineCountryReconciler]). A file left behind then (the process ending, say) is named
+     * by no list, and the next start's sweep deletes it.
+     */
+    private suspend fun remove(pick: (OfflineCountriesState) -> OfflineRemoval?): OfflineRemovalOutcome {
         ensurePrepared()
-        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
-        mutationMutex.withLock {
+        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return OfflineRemovalOutcome.NothingToRemove
+        return mutationMutex.withLock {
             withContext(NonCancellable) {
-                cancelDownloadLocked(countryId)
+                val removal = pick(stateFlow.value) ?: return@withContext OfflineRemovalOutcome.NothingToRemove
+                val left = when (removal.kind) {
+                    OfflineRemovalKind.CANCEL_DOWNLOAD -> removal.takeUnless { cancelDownloadLocked(removal.countryId) }
+                    OfflineRemovalKind.DELETE_COUNTRY -> deleteCountryLocked(removal)
+                    OfflineRemovalKind.REMOVE_EXTRAS -> removal.takeUnless { trimCountryLocked(removal) }
+                }
+                if (left == null) OfflineRemovalOutcome.Removed else OfflineRemovalOutcome.Failed(left)
             }
         }
     }
 
-    override suspend fun deleteCountry(countryId: String) {
-        ensurePrepared()
-        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
-        mutationMutex.withLock {
-            withContext(NonCancellable) {
-                val existing = stateFlow.value.installed[countryId]
-                if (existing != null && cancelDownloadLocked(countryId)) {
-                    val outcome = reconciler.deleteInstalledCountry(
-                        countryId = countryId,
-                        currentInstalled = stateFlow.value.installed,
-                        removedFiles = existing.files
-                    )
-                    if (outcome != null) {
-                        stateFlow.update { latest ->
-                            latest.copy(
-                                installed = outcome.first,
-                                unopenable = outcome.second
-                            )
-                        }
-                    }
+    /**
+     * Stops any download for the area first: landing later, it would put back an area with no files.
+     * Returns what is left to do, or `null` once the area is deleted. When the download was stopped
+     * but the index was refused, only the area is left: a Try Again must not stop a download the
+     * hiker starts again after that.
+     */
+    private suspend fun deleteCountryLocked(removal: OfflineRemoval): OfflineRemoval? {
+        val countryId = removal.countryId
+        val existing = stateFlow.value.installed[countryId]
+        return when {
+            existing == null -> null
+
+            !cancelDownloadLocked(countryId) -> removal
+
+            else -> {
+                val outcome = reconciler.deleteInstalledCountry(
+                    countryId = countryId,
+                    currentInstalled = stateFlow.value.installed,
+                    removedFiles = existing.files
+                )
+                outcome?.let { (installed, unopenable) ->
+                    stateFlow.update { latest -> latest.copy(installed = installed, unopenable = unopenable) }
                 }
+                if (outcome == null) removal.copy(download = null) else null
             }
         }
+    }
+
+    private suspend fun trimCountryLocked(removal: OfflineRemoval): Boolean {
+        val current = stateFlow.value
+        val record = current.installed[removal.countryId]
+        val roles = removal.installed?.roles.orEmpty()
+        val removedFiles = record?.files.orEmpty().filter { it.role in roles }
+        if (record == null || removedFiles.isEmpty()) return true
+        val stripped = record.copy(
+            hasDetail = if (removedFiles.any { it.role.isDetail }) false else record.hasDetail,
+            hasElevation = if (removedFiles.any { it.role.isElevation }) false else record.hasElevation
+        )
+        val outcome = reconciler.trimInstalledCountry(
+            countryId = removal.countryId,
+            strippedRecord = stripped,
+            currentInstalled = current.installed,
+            removedFiles = removedFiles
+        )
+        outcome?.let { (installed, unopenable) ->
+            stateFlow.update { latest -> latest.copy(installed = installed, unopenable = unopenable) }
+        }
+        return outcome != null
     }
 
     override suspend fun setIncludesDetail(enabled: Boolean): Boolean = saveDownloadOption(
@@ -476,38 +540,6 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                 val offer = if (listed != null) current.addition(countryId) else null
                 if (listed != null && offer != null) {
                     startDownloadLocked(country = listed, roles = offer.files.map { it.role })
-                }
-            }
-        }
-    }
-
-    override suspend fun trimCountry(countryId: String) {
-        ensurePrepared()
-        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
-        mutationMutex.withLock {
-            withContext(NonCancellable) {
-                val current = stateFlow.value
-                val record = current.installed[countryId]
-                val offer = if (record != null) current.removal(countryId) else null
-                if (record != null && offer != null) {
-                    val stripped = record.copy(
-                        hasDetail = if (offer.files.any { it.role.isDetail }) false else record.hasDetail,
-                        hasElevation = if (offer.files.any { it.role.isElevation }) false else record.hasElevation
-                    )
-                    val outcome = reconciler.trimInstalledCountry(
-                        countryId = countryId,
-                        strippedRecord = stripped,
-                        currentInstalled = current.installed,
-                        removedFiles = offer.files
-                    )
-                    if (outcome != null) {
-                        stateFlow.update { latest ->
-                            latest.copy(
-                                installed = outcome.first,
-                                unopenable = outcome.second
-                            )
-                        }
-                    }
                 }
             }
         }

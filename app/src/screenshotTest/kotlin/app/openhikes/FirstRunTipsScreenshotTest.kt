@@ -28,6 +28,7 @@ import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -262,7 +263,8 @@ private object TipScreenshotPreviewMapRenderer : TrailMapRenderer {
         hikerTrackingModeState: StateFlow<HikerTrackingMode>,
         cameraFocusPadding: PaddingValues,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
-        sheetTopProvider: () -> Float
+        sheetTopProvider: () -> Float,
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
     ) {
         Box(
             modifier = modifier

@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Поставленная метка</string>
     <string name="trail_draft_stop_pin_open_action">Показать сведения об остановке</string>
     <string name="trail_place_placeholder_description">Расположение нового места</string>
+    <string name="map_walk_time_left">Осталось: %1$s</string>
 </resources>
