@@ -43,8 +43,8 @@ class GpxWaypointClassificationTest {
     fun aPlaceSymbolWinsOverThePhotoNameEvenOnATimedWaypointInAnyCase() {
         val track = parse(
             waypoints(
-                """<wpt lat="47.7186" lon="12.8319"><time>$PHOTO_TIME</time><name>PHOTO</name><sym>wAtEr</sym></wpt>""",
-                """<wpt lat="47.7187" lon="12.8320"><time>$PHOTO_TIME</time><name>photo</name><sym> Summit </sym></wpt>"""
+                wpt(47.7186, """$TIMED<name>PHOTO</name><sym>wAtEr</sym>"""),
+                wpt(47.7187, """$TIMED<name>photo</name><sym> Summit </sym>""")
             )
         )
 
@@ -57,9 +57,9 @@ class GpxWaypointClassificationTest {
     fun thePhotoSymbolStaysAPhotoWhateverTheNameAndNeedsItsTime() {
         val track = parse(
             waypoints(
-                """<wpt lat="47.7186" lon="12.8319"><time>$PHOTO_TIME</time><name>Summit cross</name><sym>photo</sym></wpt>""",
-                """<wpt lat="47.7187" lon="12.8320"><time>$PHOTO_TIME</time><sym> PHOTO </sym></wpt>""",
-                """<wpt lat="47.7188" lon="12.8321"><name>Photo</name><sym>Photo</sym></wpt>"""
+                wpt(47.7186, """$TIMED<name>Summit cross</name><sym>photo</sym>"""),
+                wpt(47.7187, """$TIMED<sym> PHOTO </sym>"""),
+                wpt(47.7188, """<name>Photo</name><sym>Photo</sym>""")
             )
         )
 
@@ -71,9 +71,9 @@ class GpxWaypointClassificationTest {
     fun aTimedPhotoNameIsAPhotoWhenAnotherReaderDroppedOrReplacedTheSymbol() {
         val track = parse(
             waypoints(
-                """<wpt lat="47.7186" lon="12.8319"><time>$PHOTO_TIME</time><name>Photo</name></wpt>""",
-                """<wpt lat="47.7187" lon="12.8320"><time>$PHOTO_TIME</time><name> photo </name><sym>Scenic Area</sym></wpt>""",
-                """<wpt lat="47.7188" lon="12.8321"><time>$PHOTO_TIME</time><name>Photo</name><sym></sym></wpt>"""
+                wpt(47.7186, """$TIMED<name>Photo</name>"""),
+                wpt(47.7187, """$TIMED<name> photo </name><sym>Scenic Area</sym>"""),
+                wpt(47.7188, """$TIMED<name>Photo</name><sym></sym>""")
             )
         )
 
@@ -85,8 +85,8 @@ class GpxWaypointClassificationTest {
     fun aPhotoNameWithoutATimeIsAPlace() {
         val track = parse(
             waypoints(
-                """<wpt lat="47.7186" lon="12.8319"><ele>640</ele><name>Photo</name><desc>Best view</desc></wpt>""",
-                """<wpt lat="47.7187" lon="12.8320"><name>PHOTO</name><sym>Scenic Area</sym></wpt>"""
+                wpt(47.7186, """<ele>640</ele><name>Photo</name><desc>Best view</desc>"""),
+                wpt(47.7187, """<name>PHOTO</name><sym>Scenic Area</sym>""")
             )
         )
 
@@ -102,12 +102,12 @@ class GpxWaypointClassificationTest {
         val decomposedHungarian = "Fotó"
         val track = parse(
             waypoints(
-                """<wpt lat="47.7186" lon="12.8319"><time>$PHOTO_TIME</time><name>Foto</name></wpt>""",
-                """<wpt lat="47.7187" lon="12.8320"><time>$PHOTO_TIME</time><name>$decomposedHungarian</name></wpt>""",
-                """<wpt lat="47.7188" lon="12.8321"><time>$PHOTO_TIME</time><name>Фото</name><sym>Camera</sym></wpt>""",
-                """<wpt lat="47.7189" lon="12.8322"><time>$PHOTO_TIME</time><name>Zdjęcie</name><sym>Water</sym></wpt>""",
-                """<wpt lat="47.7190" lon="12.8323"><name>Foto</name></wpt>""",
-                """<wpt lat="47.7191" lon="12.8324"><time>$PHOTO_TIME</time><name>Fotostopp</name></wpt>"""
+                wpt(47.7186, """$TIMED<name>Foto</name>"""),
+                wpt(47.7187, """$TIMED<name>$decomposedHungarian</name>"""),
+                wpt(47.7188, """$TIMED<name>Фото</name><sym>Camera</sym>"""),
+                wpt(47.7189, """$TIMED<name>Zdjęcie</name><sym>Water</sym>"""),
+                wpt(47.7190, """<name>Foto</name>"""),
+                wpt(47.7191, """$TIMED<name>Fotostopp</name>""")
             )
         )
 
@@ -133,6 +133,8 @@ class GpxWaypointClassificationTest {
         assertThat(photo.archiveHref).isEqualTo("Photos/photo-1.jpeg")
         assertThat(contents.photoFileFor(photo.archiveHref!!)?.readBytes()).isEqualTo(jpeg)
     }
+
+    private fun wpt(latitude: Double, body: String): String = """<wpt lat="$latitude" lon="12.8320">$body</wpt>"""
 
     private fun parse(xml: String): GpxTrack =
         (GpxParser.parseSingle(xml.encodeToByteArray()) as GpxParseResult.Success).value
@@ -184,6 +186,6 @@ class GpxWaypointClassificationTest {
 
     private companion object {
         val START: Long = Instant.parse("2026-07-10T08:00:00Z").toEpochMilli()
-        const val PHOTO_TIME = "2026-07-10T08:01:00Z"
+        const val TIMED = "<time>2026-07-10T08:01:00Z</time>"
     }
 }
