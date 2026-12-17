@@ -5,6 +5,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.places.CommonsApiException
 import app.openhikes.core.common.places.CommonsImageInfoResult
 import app.openhikes.core.common.places.CommonsPhotoQuery
+import app.openhikes.core.model.CommonsAreaPhotoAnswer
 import app.openhikes.core.model.CommonsAreaPhotos
 import app.openhikes.core.model.CommonsPhotoCandidate
 import app.openhikes.core.model.CommonsPhotoCredit
@@ -15,6 +16,7 @@ import app.openhikes.core.model.CommonsRouteUnansweredException
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommonsTrailPhotos
 import app.openhikes.core.model.CommunitySearchArea
+import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RetryAfterParser
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
@@ -170,11 +172,43 @@ class HttpCommonsPhotoSource @Inject constructor(
         return if (planned.isEmpty()) emptyList() else downloadOrdered(planned, File(stagingDirectoryPath)) {}
     }
 
+    /**
+     * Like [photosInArea], but a question that could not be asked says why: refused by the app's
+     * network policy (offline, or Data Saver on a metered network) is offline, a cooldown after
+     * Commons asked us to wait is rate limited, and an area search that went unanswered is
+     * unavailable. Only an answered search that found nothing is an answer of none.
+     */
+    override suspend fun areaPhotos(area: CommunitySearchArea, stagingDirectoryPath: String): CommonsAreaPhotoAnswer {
+        areaRefusal()?.let { refusal -> return CommonsAreaPhotoAnswer.Unanswered(refusal) }
+        val asked = CommonsAreaPhotos.asked(area)
+        val search = fetchGeosearch(asked)
+        return if (search.answered) {
+            val planned = chooseAreaPhotos(asked, search.candidates)
+            val landed = if (planned.isEmpty()) emptyList() else downloadOrdered(planned, File(stagingDirectoryPath)) {}
+            CommonsAreaPhotoAnswer.Photos(landed)
+        } else {
+            CommonsAreaPhotoAnswer.Unanswered(areaRefusal() ?: PlaceSearchOutage.UNAVAILABLE)
+        }
+    }
+
+    private fun areaRefusal(): PlaceSearchOutage? = when {
+        !tileNetworkPolicy.decide(TileNetworkPurpose.INTERACTIVE).isAllowed -> PlaceSearchOutage.OFFLINE
+        gate.isCoolingDown() -> PlaceSearchOutage.RATE_LIMITED
+        else -> null
+    }
+
     private suspend fun planAreaPhotos(area: CommunitySearchArea): List<CommonsTrailPhoto> {
         if (!canIssueNetworkRequest()) return emptyList()
         val asked = CommonsAreaPhotos.asked(area)
+        return chooseAreaPhotos(asked, fetchGeosearch(asked).candidates)
+    }
+
+    private suspend fun chooseAreaPhotos(
+        asked: CommunitySearchArea,
+        candidates: List<CommonsPhotoCandidate>
+    ): List<CommonsTrailPhoto> {
         val preSpread = CommonsAreaPhotos.spread(
-            candidates = fetchGeosearch(asked).candidates,
+            candidates = candidates,
             area = asked,
             limit = AREA_CANDIDATE_PREFILTER_LIMIT
         )

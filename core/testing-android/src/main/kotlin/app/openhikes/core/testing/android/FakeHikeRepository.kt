@@ -111,6 +111,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextFinalizeFailure: Throwable? = null
     var nextDrawnTrailSaveFailure: Throwable? = null
 
+    /** The Commons photos the last drawn trail save was asked to copy onto its hike. */
+    var drawnTrailCommonsPhotos: List<CommonsTrailPhoto> = emptyList()
+        private set
+
+    /** Whether every one of [drawnTrailCommonsPhotos] still had its staged file when the save was asked. */
+    var drawnTrailCommonsPhotoFilesPresent: Boolean = false
+        private set
+
     /** Fails the next [saveSharedHike] with this, once. */
     var nextSharedHikeSaveFailure: Throwable? = null
     var nextWalkPersistFailure: Throwable? = null
@@ -972,8 +980,13 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         distanceMeters: Double,
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
-        places: List<TrailPoint>
+        places: List<TrailPoint>,
+        commonsPhotos: List<CommonsTrailPhoto>
     ): Result<Hike> {
+        drawnTrailCommonsPhotos = commonsPhotos
+        drawnTrailCommonsPhotoFilesPresent = commonsPhotos.all { photo ->
+            photo.localFilePath?.let { java.io.File(it).isFile } == true
+        }
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)

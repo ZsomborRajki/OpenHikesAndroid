@@ -71,7 +71,12 @@ data class MapTrailDraftOverlay(
     val draggedPinIndex: Int? = null,
     val draggedCoordinate: GeoCoordinate? = null,
     val shadedStretches: List<RouteShadeStretch> = emptyList(),
-    val returnsToStart: Boolean = false
+    val returnsToStart: Boolean = false,
+    /**
+     * The Wikimedia Commons photos *Search This Area* found, one pin per spot. Drawn under the
+     * found places and the stops, which give way to nothing: a photo is something to plan toward.
+     */
+    val photoPins: List<MapCommonsPhotoPinItem> = emptyList()
 ) {
     /**
      * The two ends of leg [legIndex] while a pin is held, or `null` when the held pin is neither.
@@ -107,6 +112,9 @@ interface TrailDraftMapInteractionHandler {
     fun onEndPinDrag()
 
     fun onCancelPinDrag()
+
+    /** A tap on one of [MapTrailDraftOverlay.photoPins], by its [MapCommonsPhotoPinItem.groupId]. */
+    fun onTapPhotoPin(groupId: String) = Unit
 }
 
 /**

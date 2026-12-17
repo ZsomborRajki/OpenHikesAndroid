@@ -898,6 +898,7 @@ class DefaultOfflineCountryRepositoryTest {
 
         override suspend fun setShowsPlacePins(enabled: Boolean) = state.update { it.copy(showsPlacePins = enabled) }
 
+        override suspend fun setTrailPhotosShown(shown: Boolean) = state.update { it.copy(trailPhotosShown = shown) }
         override suspend fun setPlaceSymbolVisible(
             symbol: app.openhikes.core.model.TrailPlaceSymbol,
             visible: Boolean

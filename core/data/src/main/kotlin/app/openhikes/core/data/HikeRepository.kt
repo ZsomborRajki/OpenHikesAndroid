@@ -188,14 +188,18 @@ interface HikeRepository {
 
     /**
      * Keeps a drawn trail as a hike, with [places] (the found places its line passes) written in the
-     * same transaction, each once.
+     * same transaction, each once. [commonsPhotos], the Wikimedia Commons photos the line passes,
+     * downloaded and pinned onto it, are then copied onto the new hike as *Add to My Hikes* copies a
+     * curated trail's: credited, licensed, never mirrored to the device's photo library and never
+     * offered for publishing. A photo that cannot be copied is left out; the hike is saved either way.
      */
     suspend fun saveDrawnTrail(
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
-        places: List<TrailPoint> = emptyList()
+        places: List<TrailPoint> = emptyList(),
+        commonsPhotos: List<CommonsTrailPhoto> = emptyList()
     ): Result<Hike>
 
     /**

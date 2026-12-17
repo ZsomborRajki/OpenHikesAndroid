@@ -86,10 +86,28 @@
     <string name="trail_place_add_stop_hint">Dodaj przystanek: %1$s</string>
 
     <string name="trail_places_title">Szukaj tutaj</string>
-    <string name="trail_places_footer">Wybierz, które miejsca wyszukiwanie na mapie znajduje w pobliżu Twojego szlaku. Wyłączenie któregoś rodzaju ukrywa też jego pinezki.</string>
+    <string name="trail_places_footer">Wybierz, które miejsca i zdjęcia wyszukiwanie na mapie znajduje w pobliżu Twojego szlaku. Wyłączenie któregoś rodzaju ukrywa też jego pinezki.</string>
     <string name="trail_places_searching">Szukanie w pobliżu…</string>
     <string name="trail_places_nothing_here">Na mapie nic tu nie ma – spróbuj na innym obszarze</string>
     <string name="trail_places_everything_held">Wszystkie miejsca zaznaczone tu na mapie są już na szlaku</string>
     <string name="trail_places_on_trail">Na szlaku</string>
     <string name="trail_places_zoom_in">Mapa pokazuje zbyt duży obszar, aby go przeszukać. Przybliż ją, a potem stuknij „Szukaj tutaj”.</string>
+
+    <string name="trail_photos_chip">Zdjęcia</string>
+    <string name="trail_photos_offline">Offline – nie udało się połączyć z Wikimedia Commons</string>
+    <string name="trail_photos_rate_limited">Serwis Wikimedia Commons jest teraz przeciążony</string>
+    <string name="trail_photos_unavailable">Nie można teraz połączyć się z Wikimedia Commons</string>
+    <string name="trail_photo_title">Zdjęcie</string>
+    <string name="trail_photo_taken_on">Zrobione %1$s · Wikimedia Commons</string>
+    <string name="trail_photo_source">Wikimedia Commons</string>
+    <string name="trail_photo_position">Zdjęcie %1$d z %2$d</string>
+    <string name="trail_photo_previous">Poprzednie zdjęcie</string>
+    <string name="trail_photo_next">Następne zdjęcie</string>
+    <string name="trail_photo_view_on_commons">Zobacz w Wikimedia Commons</string>
+    <plurals name="trail_photo_count">
+        <item quantity="one">%1$d zdjęcie</item>
+        <item quantity="few">%1$d zdjęcia</item>
+        <item quantity="many">%1$d zdjęć</item>
+        <item quantity="other">%1$d zdjęcia</item>
+    </plurals>
 </resources>

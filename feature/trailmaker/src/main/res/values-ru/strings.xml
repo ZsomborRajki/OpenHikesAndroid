@@ -86,10 +86,28 @@
     <string name="trail_place_add_stop_hint">Добавить остановку: %1$s</string>
 
     <string name="trail_places_title">Искать здесь</string>
-    <string name="trail_places_footer">Выберите, какие места поиск на карте находит рядом с вашей тропой. Если выключить тип, его метки тоже скроются.</string>
+    <string name="trail_places_footer">Выберите, какие места и фото поиск на карте находит рядом с вашей тропой. Если выключить тип, его метки тоже скроются.</string>
     <string name="trail_places_searching">Поиск поблизости…</string>
     <string name="trail_places_nothing_here">Здесь на карте ничего нет — попробуйте другую область</string>
     <string name="trail_places_everything_held">Все отмеченные здесь на карте места уже есть на тропе</string>
     <string name="trail_places_on_trail">На тропе</string>
     <string name="trail_places_zoom_in">На карте слишком большая область для поиска. Увеличьте масштаб и коснитесь «Искать здесь».</string>
+
+    <string name="trail_photos_chip">Фото</string>
+    <string name="trail_photos_offline">Нет сети — не удалось связаться с Wikimedia Commons</string>
+    <string name="trail_photos_rate_limited">Сервис Wikimedia Commons сейчас перегружен</string>
+    <string name="trail_photos_unavailable">Сейчас не удается связаться с Wikimedia Commons</string>
+    <string name="trail_photo_title">Фото</string>
+    <string name="trail_photo_taken_on">Снято %1$s · Wikimedia Commons</string>
+    <string name="trail_photo_source">Wikimedia Commons</string>
+    <string name="trail_photo_position">Фото %1$d из %2$d</string>
+    <string name="trail_photo_previous">Предыдущее фото</string>
+    <string name="trail_photo_next">Следующее фото</string>
+    <string name="trail_photo_view_on_commons">Посмотреть на Wikimedia Commons</string>
+    <plurals name="trail_photo_count">
+        <item quantity="one">%1$d фото</item>
+        <item quantity="few">%1$d фото</item>
+        <item quantity="many">%1$d фото</item>
+        <item quantity="other">%1$d фото</item>
+    </plurals>
 </resources>

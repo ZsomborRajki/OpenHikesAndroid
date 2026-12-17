@@ -1,5 +1,6 @@
 package app.openhikes.feature.trailmaker
 
+import app.openhikes.core.common.photos.PhotoCreditWording
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailStopRole
 
@@ -18,4 +19,14 @@ internal object EnglishTrailStopWords : TrailStopWords {
     override fun alternativeRoute(spokenTime: String): String = "Alternative route, $spokenTime"
 
     override fun placeKind(symbol: TrailPlaceSymbol?): String = symbol?.rawValue ?: "Place"
+
+    override val photoCredit: PhotoCreditWording = object : PhotoCreditWording {
+        override fun byAuthorUnderLicense(author: String, license: String): String = "Photo by $author · $license"
+
+        override fun byAuthor(author: String): String = "Photo by $author"
+
+        override fun underLicense(license: String): String = "Photo · $license"
+    }
+
+    override fun photoCount(count: Int): String = if (count == 1) "1 photo" else "$count photos"
 }

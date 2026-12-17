@@ -317,6 +317,10 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
         state.update { it.copy(showsPlacePins = enabled) }
     }
 
+    override suspend fun setTrailPhotosShown(shown: Boolean) {
+        state.update { it.copy(trailPhotosShown = shown) }
+    }
+
     override suspend fun setPlaceSymbolVisible(symbol: app.openhikes.core.model.TrailPlaceSymbol, visible: Boolean) {
         state.update { current ->
             val next = if (visible) current.hiddenPlaceSymbols - symbol else current.hiddenPlaceSymbols + symbol
@@ -414,7 +418,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
         distanceMeters: Double,
         route: List<app.openhikes.core.model.RouteCoordinate>,
         madeOnEpochMillis: Long,
-        places: List<app.openhikes.core.model.TrailPoint>
+        places: List<app.openhikes.core.model.TrailPoint>,
+        commonsPhotos: List<app.openhikes.core.model.CommonsTrailPhoto>
     ): Result<Hike> = error("Unused")
     override suspend fun importCommunityTrail(
         listing: app.openhikes.core.model.CommunityListing,

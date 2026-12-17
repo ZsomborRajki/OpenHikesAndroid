@@ -1,5 +1,6 @@
 package app.openhikes.core.testing
 
+import app.openhikes.core.model.CommonsAreaPhotoAnswer
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsPhotoSource
@@ -15,6 +16,7 @@ import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.CuratedTrailTitleAnswer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeNameMatch
+import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailShape
@@ -128,6 +130,38 @@ class FakeCommonsPhotoSource(
     ): List<CommonsTrailPhoto> {
         areaRequests.add(area)
         return areaPhotos
+    }
+
+    /** Whether this launch asks about areas at all; see [CommonsPhotoSource.searchesAreas]. */
+    override var searchesAreas: Boolean = true
+
+    /** Set, [areaPhotos] answers that Commons could not be asked, as offline or a busy server does. */
+    var areaOutage: PlaceSearchOutage? = null
+
+    /** Runs before [areaPhotos] answers; a test can suspend here to hold a search mid-flight. */
+    var beforeAreaAnswer: suspend (CommunitySearchArea) -> Unit = {}
+
+    /**
+     * [areaPhotos] as the live source answers it: each photo staged as a file in
+     * [stagingDirectoryPath] (one given its own path keeps it), or the [areaOutage].
+     */
+    override suspend fun areaPhotos(area: CommunitySearchArea, stagingDirectoryPath: String): CommonsAreaPhotoAnswer {
+        areaRequests.add(area)
+        beforeAreaAnswer(area)
+        val outage = areaOutage
+        if (outage != null) return CommonsAreaPhotoAnswer.Unanswered(outage)
+        return CommonsAreaPhotoAnswer.Photos(
+            areaPhotos.map { photo ->
+                if (photo.localFilePath != null) {
+                    photo
+                } else {
+                    val file = File(stagingDirectoryPath, "area-${photo.pageId}.jpg")
+                    file.parentFile?.mkdirs()
+                    file.writeBytes(CommunityTestFixtures.TINY_JPEG_BYTES)
+                    photo.copy(localFilePath = file.absolutePath)
+                }
+            }
+        )
     }
 
     /** Bytes [downloadPhoto] stages for each Commons id; an id missing here fails to download. */

@@ -3,6 +3,7 @@ package app.openhikes.core.ui.components
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -29,14 +30,16 @@ private val KindChipSpacing = 8.dp
 /**
  * The place-kind chips a search for places asks with: one per kind OpenStreetMap is asked for.
  * The same app-wide choice wherever places are searched (*Places Around Trail*, *Places Nearby*,
- * Trail Maker), so one switched off in one is off in all.
+ * Trail Maker), so one switched off in one is off in all. [trailingChips] go after the kinds in the
+ * same row, for a screen that asks about more than places (Trail Maker's *Photos*).
  */
 @Composable
 fun TrailPlaceKindChips(
     shownSymbols: Set<TrailPlaceSymbol>,
     onToggleSymbol: (TrailPlaceSymbol, Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    trailingChips: @Composable RowScope.() -> Unit = {}
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(KindChipSpacing),
@@ -68,5 +71,6 @@ fun TrailPlaceKindChips(
                     .testTag(OpenHikesTestTags.trailPlaceKindChip(symbol.rawValue))
             )
         }
+        trailingChips()
     }
 }

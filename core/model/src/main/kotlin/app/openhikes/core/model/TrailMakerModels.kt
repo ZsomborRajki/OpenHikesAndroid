@@ -441,6 +441,12 @@ sealed interface TrailDraftSelection {
 
     /** A place *Search This Area* found near the drawing; see [TrailDraftEngine.places]. */
     data class Place(val placeId: String) : TrailDraftSelection
+
+    /**
+     * A Wikimedia Commons photo *Search This Area* found near the drawing, by its id
+     * ([CommonsTrailPhoto.id]). Held beside the drawing rather than in it; see [TrailDraftFoundPhotos].
+     */
+    data class Photo(val photoId: String) : TrailDraftSelection
 }
 
 /**

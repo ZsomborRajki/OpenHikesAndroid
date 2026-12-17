@@ -119,6 +119,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(showsPlacePins = enabled) }
     }
 
+    override suspend fun setTrailPhotosShown(shown: Boolean) {
+        consumeWriteFailureIfPresent()
+        settingsState.update { it.copy(trailPhotosShown = shown) }
+    }
+
     override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) {
         consumeWriteFailureIfPresent()
         settingsState.update { current ->

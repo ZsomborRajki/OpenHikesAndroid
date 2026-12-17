@@ -29,7 +29,12 @@ data class UserSettings(
     val hikeListSort: HikeListSort = HikeListSort.Default,
     val routeColoring: RouteColoring = RouteColoring.Default,
     val walkShareLayout: WalkShareLayout = WalkShareLayout.Standard,
-    val commonsPhotosEnabled: Boolean = DEFAULT_COMMONS_PHOTOS_ENABLED
+    val commonsPhotosEnabled: Boolean = DEFAULT_COMMONS_PHOTOS_ENABLED,
+    /**
+     * Trail Maker's *Photos* chip: whether *Search This Area* asks Wikimedia Commons for photos
+     * too. On until the hiker turns it off, as on iOS, and kept app-wide like the place kinds.
+     */
+    val trailPhotosShown: Boolean = DEFAULT_TRAIL_PHOTOS_SHOWN
 ) {
     val shownSearchPlaceSymbols: Set<TrailPlaceSymbol>
         get() = TrailPointQuery.searchableSymbols.toSet() - hiddenPlaceSymbols
@@ -58,5 +63,6 @@ data class UserSettings(
          * `HikeCommonsPhotos`.
          */
         const val DEFAULT_COMMONS_PHOTOS_ENABLED = true
+        const val DEFAULT_TRAIL_PHOTOS_SHOWN = true
     }
 }

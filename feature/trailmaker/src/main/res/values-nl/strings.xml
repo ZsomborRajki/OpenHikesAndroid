@@ -86,10 +86,26 @@
     <string name="trail_place_add_stop_hint">Voeg stop toe: %1$s</string>
 
     <string name="trail_places_title">Zoek in dit gebied</string>
-    <string name="trail_places_footer">Kies welke plaatsen de zoekfunctie op de kaart bij je pad vindt. Als je er een uitzet, worden ook de spelden ervan verborgen.</string>
+    <string name="trail_places_footer">Kies welke plaatsen en foto’s de zoekfunctie op de kaart bij je pad vindt. Als je er een uitzet, worden ook de spelden ervan verborgen.</string>
     <string name="trail_places_searching">Hier in de buurt zoeken…</string>
     <string name="trail_places_nothing_here">Hier is niets in kaart gebracht – probeer een ander gebied</string>
     <string name="trail_places_everything_held">Elke plaats die hier in kaart is gebracht, staat al op het pad</string>
     <string name="trail_places_on_trail">Op het pad</string>
     <string name="trail_places_zoom_in">De kaart toont een te groot gebied om te zoeken. Zoom in en tik dan op ‘Zoek in dit gebied’.</string>
+
+    <string name="trail_photos_chip">Foto’s</string>
+    <string name="trail_photos_offline">Offline – kon Wikimedia Commons niet bereiken</string>
+    <string name="trail_photos_rate_limited">Wikimedia Commons is nu druk</string>
+    <string name="trail_photos_unavailable">Wikimedia Commons is nu niet bereikbaar</string>
+    <string name="trail_photo_title">Foto</string>
+    <string name="trail_photo_taken_on">Gemaakt %1$s · Wikimedia Commons</string>
+    <string name="trail_photo_source">Wikimedia Commons</string>
+    <string name="trail_photo_position">Foto %1$d van %2$d</string>
+    <string name="trail_photo_previous">Vorige foto</string>
+    <string name="trail_photo_next">Volgende foto</string>
+    <string name="trail_photo_view_on_commons">Bekijk op Wikimedia Commons</string>
+    <plurals name="trail_photo_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="other">%1$d foto’s</item>
+    </plurals>
 </resources>

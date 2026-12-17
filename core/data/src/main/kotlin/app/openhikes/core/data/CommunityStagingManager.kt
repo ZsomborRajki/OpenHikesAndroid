@@ -34,6 +34,18 @@ class CommunityStagingManager @Inject constructor(
         runCatching { directory.deleteRecursively() }
     }
 
+    /**
+     * Deletes every directory [createVisitDirectory] made with [prefix] except those in [keep]:
+     * for an owner that knows which of its directories this process still uses, so a directory a
+     * killed process left behind goes the next time the owner makes one.
+     */
+    suspend fun deleteVisitDirectories(prefix: String, keep: Set<File>) = withContext(ioDispatcher) {
+        val kept = keep.mapTo(HashSet()) { it.absolutePath }
+        rootDir.listFiles { entry -> entry.isDirectory && entry.name.startsWith("${prefix}_") }
+            ?.filterNot { it.absolutePath in kept }
+            ?.forEach { runCatching { it.deleteRecursively() } }
+    }
+
     suspend fun sweepStale(keepPaths: Set<String> = emptySet(), maxAgeMillis: Long = STALE_AGE_MILLIS) =
         withContext(ioDispatcher) {
             if (!rootDir.isDirectory) return@withContext

@@ -54,5 +54,30 @@ interface CommonsPhotoSource {
 
     suspend fun photosInArea(area: CommunitySearchArea, stagingDirectoryPath: String): List<CommonsTrailPhoto>
 
+    /**
+     * Whether this launch asks Commons about map areas at all. An automated test never reaches
+     * Wikimedia: it asks only when it names a seeded scenario.
+     */
+    val searchesAreas: Boolean
+        get() = true
+
+    /**
+     * Photos in [area] for a search the hiker asked for, downloaded into [stagingDirectoryPath], or
+     * why Commons could not be asked: offline or under Data Saver, busy, or unreachable. An answer
+     * of none is [CommonsAreaPhotoAnswer.Photos] with no photos.
+     */
+    suspend fun areaPhotos(area: CommunitySearchArea, stagingDirectoryPath: String): CommonsAreaPhotoAnswer =
+        CommonsAreaPhotoAnswer.Photos(photosInArea(area, stagingDirectoryPath))
+
     suspend fun downloadPhoto(photo: CommonsTrailPhoto, stagingDirectoryPath: String): CommonsTrailPhoto? = null
+}
+
+/**
+ * What Wikimedia Commons said about a map area a hiker asked about: its photos, possibly none, or
+ * why it could not be asked, which is not an answer of none.
+ */
+sealed interface CommonsAreaPhotoAnswer {
+    data class Photos(val photos: List<CommonsTrailPhoto>) : CommonsAreaPhotoAnswer
+
+    data class Unanswered(val outage: PlaceSearchOutage) : CommonsAreaPhotoAnswer
 }
