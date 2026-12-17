@@ -148,8 +148,8 @@ internal fun rememberOpenHikesLabelSource(
 /**
  * The OpenHikes map's names of places, water, summits, passes and huts, from the label [source].
  * One symbol layer writes them all, so MapLibre places them in one order
- * ([OpenHikesLabelTileComposer.PROP_SORT]) and never writes two over each other or over an icon,
- * a route sign or a street's name placed before them.
+ * ([OpenHikesLabelTileComposer.PROP_SORT]) and never writes two over each other or over an icon
+ * or a route sign placed before them. Street names sit lower, so these names claim space first.
  */
 @Composable
 @MaplibreComposable

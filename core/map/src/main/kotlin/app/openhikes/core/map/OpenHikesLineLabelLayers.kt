@@ -298,6 +298,28 @@ private fun sizes(
     OpenHikesLineLabelStyle.SIZE_ZOOM_HIGH to at { it.third }
 )
 
+/** [OneWayArrowOutline.MARKER]'s corners, in `dp`. */
+private val MARKER_POINTS = listOf(
+    0f to 2.4f,
+    8.2f to 2.4f,
+    8.2f to 0f,
+    14f to 3f,
+    8.2f to 6f,
+    8.2f to 3.6f,
+    0f to 3.6f
+)
+
+/** [OneWayArrowOutline.BARB]'s corners, in `dp`. */
+private val BARB_POINTS = listOf(
+    0f to 3.8f,
+    10.7f to 3.8f,
+    8f to 0f,
+    16f to 4.5f,
+    8f to 9f,
+    10.7f to 5.2f,
+    0f to 5.2f
+)
+
 /**
  * A one-way arrow's outline, pointing right along its line, in `dp`: iOS's `VectorTileArrows.Outline`,
  * a road's plain marker and a path's barbed arrow, a little larger for a phone held at arm's length.
@@ -307,14 +329,14 @@ internal enum class OneWayArrowOutline(val widthDp: Float, val heightDp: Float, 
     MARKER(
         widthDp = 14f,
         heightDp = 6f,
-        points = listOf(0f to 2.4f, 8.2f to 2.4f, 8.2f to 0f, 14f to 3f, 8.2f to 6f, 8.2f to 3.6f, 0f to 3.6f)
+        points = MARKER_POINTS
     ),
 
     /** A shaft under a head with its barbs swept back: a walker's restriction. */
     BARB(
         widthDp = 16f,
         heightDp = 9f,
-        points = listOf(0f to 3.8f, 10.7f to 3.8f, 8f to 0f, 16f to 4.5f, 8f to 9f, 10.7f to 5.2f, 0f to 5.2f)
+        points = BARB_POINTS
     )
 }
 
