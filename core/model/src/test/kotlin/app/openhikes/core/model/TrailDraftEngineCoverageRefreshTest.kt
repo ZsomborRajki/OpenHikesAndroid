@@ -158,4 +158,39 @@ class TrailDraftEngineCoverageRefreshTest {
         assertThat(engine.legs.single().snap).isEqualTo(TrailLegSnap.Freehand)
         assertThat(engine.legsAwaitingRoutes(retryingRefusals = false)).containsExactly(TrailLegEnds(pointA, pointB))
     }
+
+    @Test
+    fun aRefusalAskedAgainNeverReplacesTheAnswerALegHas() {
+        val engine = engineAnswering(
+            listOf(noPath, TrailLegSnap.Refused(TrailLegOutage.OFFLINE)),
+            pointA,
+            pointB,
+            pointC
+        )
+        val first = TrailLegEnds(pointA, pointB)
+        val second = TrailLegEnds(pointB, pointC)
+
+        val offline = TrailLegSnap.Refused(TrailLegOutage.OFFLINE)
+        val unavailable = TrailLegSnap.Refused(TrailLegOutage.UNAVAILABLE)
+
+        // An area that holds only part of the leg's ground, and no signal for the rest.
+        assertThat(engine.refreshRoute(first, TrailLegRoute.straight(first, offline))).isFalse()
+        assertThat(engine.refreshRoute(second, TrailLegRoute.straight(second, unavailable))).isFalse()
+
+        assertThat(engine.legs.map { it.snap }).containsExactly(noPath, offline).inOrder()
+    }
+
+    @Test
+    fun aFreshAnswerLandsOnEveryLegBetweenTheSameTwoSpots() {
+        val engine = engineAnswering(listOf(noPath, noPath, noPath), pointA, pointB, pointA, pointB)
+        val there = TrailLegEnds(pointA, pointB)
+        val route = pathThrough(there, aside)
+
+        assertThat(engine.refreshRoute(there, route)).isTrue()
+
+        assertThat(engine.legs.map { it.snap })
+            .containsExactly(TrailLegSnap.Snapped, noPath, TrailLegSnap.Snapped)
+            .inOrder()
+        assertThat(engine.legsDrawnWithoutGraph()).containsExactly(TrailLegEnds(pointB, pointA))
+    }
 }

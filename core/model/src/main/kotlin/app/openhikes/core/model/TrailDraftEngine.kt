@@ -509,27 +509,35 @@ class TrailDraftEngine {
     /**
      * Lands an answer asked again for a leg drawn without the graph, see [legsDrawnWithoutGraph].
      * Refused for a leg that has since gone, been moved, been asked anew, or been answered another
-     * way, so nothing the hiker did meanwhile is undone, and for an answer that changes nothing.
+     * way, so nothing the hiker did meanwhile is undone, for an answer that changes nothing, and
+     * for a refusal: a leg it would land on keeps the answer it has, and *Try Again* still asks.
      */
     fun refreshRoute(ends: TrailLegEnds, route: TrailLegRoute): Boolean {
-        val index = if (route.snap.isRouting) -1 else _legs.indexOfFirst { it.ends == ends }
-        val leg = _legs.getOrNull(index)
-        val refreshes = leg != null &&
+        // A refusal says nothing new about the ground, so it never replaces a settled answer.
+        val lands = !route.snap.isRouting &&
+            !route.snap.isRetryable &&
             _snapsToPaths &&
-            _travelMode.trailGraphNetwork != null &&
-            leg.isDrawnWithoutGraph() &&
-            (leg.coordinates != route.coordinates || leg.snap != route.snap)
-        if (refreshes) {
-            val updated = _legs.toMutableList()
-            updated[index] = leg.copy(
-                coordinates = route.coordinates,
-                distanceMeters = route.distanceMeters,
-                snap = route.snap,
-                travelTimeSeconds = route.travelTimeSeconds,
-                alternatives = route.alternatives
-            )
-            publish(updated)
+            _travelMode.trailGraphNetwork != null
+        var refreshes = false
+        val updated = _legs.map { leg ->
+            val replaces = lands &&
+                leg.ends == ends &&
+                leg.isDrawnWithoutGraph() &&
+                (leg.coordinates != route.coordinates || leg.snap != route.snap)
+            if (replaces) {
+                refreshes = true
+                leg.copy(
+                    coordinates = route.coordinates,
+                    distanceMeters = route.distanceMeters,
+                    snap = route.snap,
+                    travelTimeSeconds = route.travelTimeSeconds,
+                    alternatives = route.alternatives
+                )
+            } else {
+                leg
+            }
         }
+        if (refreshes) publish(updated)
         return refreshes
     }
 

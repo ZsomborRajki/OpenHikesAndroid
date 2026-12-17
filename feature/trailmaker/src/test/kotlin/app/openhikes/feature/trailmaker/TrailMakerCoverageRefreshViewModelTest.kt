@@ -353,4 +353,34 @@ class TrailMakerCoverageRefreshViewModelTest {
         assertThat(viewModel.snapArrivingAt("b")).isEqualTo(TrailLegSnap.Snapped)
         assertThat(viewModel.uiState.value.followsPathsFromOfflineMaps).isTrue()
     }
+
+    @Test
+    fun aDownloadEndingWhileASaveWaitsIsCaughtUpWhenTheWayBackStopsTheSave() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        val wayBack = TrailLegEnds.between(north, south)
+        val saving = CompletableDeferred<Unit>()
+        gates[wayBack] = saving
+
+        // The save waits for the way back, and the area lands meanwhile.
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave { }
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.isSaving).isTrue()
+        mapped += outward
+        coverage.install(outward)
+        advanceUntilIdle()
+        assertThat(asked(outward)).isEqualTo(1)
+
+        // The way back has no mapped path either, so the save stops to show it.
+        gates.remove(wayBack)
+        saving.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(hikeRepository.hikes.first()).isEmpty()
+        assertThat(viewModel.uiState.value.isSaving).isFalse()
+        assertThat(viewModel.uiState.value.returnRow?.wayBackSnap).isEqualTo(noPath)
+        assertThat(viewModel.snapArrivingAt("b")).isEqualTo(TrailLegSnap.Snapped)
+        assertThat(viewModel.uiState.value.followsPathsFromOfflineMaps).isTrue()
+    }
 }

@@ -39,7 +39,12 @@ class OfflineTrailGraphCoverageTest {
         maxRegions = TrailGraphProvider.MAX_ASSEMBLED_REGIONS
     )
 
-    private fun area(id: String, build: String, holding: TrailLegEnds): InstalledCountryRecord {
+    private fun area(
+        id: String,
+        build: String,
+        holding: TrailLegEnds,
+        routingPayload: String = "$id-$build"
+    ): InstalledCountryRecord {
         val basemapBytes = PMTilesWriter.buildArchive(
             listOf(PMTilesWriter.TileSpec(z = 0, x = 0, y = 0, payload = id.encodeToByteArray()))
         )
@@ -49,7 +54,7 @@ class OfflineTrailGraphCoverageTest {
                     z = region.zoom,
                     x = region.x,
                     y = region.y,
-                    payload = "$id-$build".encodeToByteArray()
+                    payload = routingPayload.encodeToByteArray()
                 )
             }
         )
@@ -120,6 +125,25 @@ class OfflineTrailGraphCoverageTest {
 
         assertThat(coverage.revisions.value).isGreaterThan(askedAgainAt)
         assertThat(coverage.gainedAlong(thumsee, sinceRevision = askedAgainAt)).isFalse()
+        archives.close()
+    }
+
+    @Test
+    fun anAreaReopenedUnchangedReachesNothingAndOneRebuiltUnderTheSameNameDoes() = runTest {
+        val archives = OfflineCountryArchives()
+        val coverage = OfflineTrailGraphCoverage(archives, StandardTestDispatcher(testScheduler))
+        archives.reopen(listOf(area("AT", "20261201", holding = thumsee)), store)
+        val answeredAt = coverage.revisions.value
+
+        archives.reopen(listOf(area("AT", "20261201", holding = thumsee)), store)
+
+        assertThat(coverage.revisions.value).isGreaterThan(answeredAt)
+        assertThat(coverage.gainedAlong(thumsee, sinceRevision = answeredAt)).isFalse()
+
+        // The same file name with other contents, as a build made again on the same day.
+        archives.reopen(listOf(area("AT", "20261201", holding = thumsee, routingPayload = "rebuilt")), store)
+
+        assertThat(coverage.gainedAlong(thumsee, sinceRevision = answeredAt)).isTrue()
         archives.close()
     }
 }

@@ -401,8 +401,11 @@ class TrailMakerViewModel @Inject constructor(
             isSaving = false
             // Checked again as the drawing is now, not as it was when Save was tapped.
             if (!engine.canBeSaved) {
+                coverageRefresher.refresh(coverageChanged = false)
                 publishUiState()
             } else if ((degradedLegEnds() - degradedBefore).isNotEmpty()) {
+                // An area that finished downloading while the save waited is looked at now.
+                coverageRefresher.refresh(coverageChanged = false)
                 publishAll()
             } else {
                 saveDrawing(madeOn, onSaved)
