@@ -48,7 +48,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * With no signal, a downloaded country under the map, and an online-only style chosen, the map
@@ -94,7 +93,7 @@ class OfflineBasemapRecoveryJourneyTest {
     fun anOnlineOnlyStyleChosenOfflineOffersTheDownloadedMapAndDrawsItInPlace() {
         ActivityScenario.launch<MainActivity>(noSignalIntent(mapStart = IN_GERMANY)).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
-            waitUntilCondition { "DE" in offlineCountryRepository.state.value.installed }
+            composeRule.waitUntilMainLooperShows { "DE" in offlineCountryRepository.state.value.installed }
             // The OpenHikes map draws the download by itself: nothing to offer.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION).assertDoesNotExist()
 
@@ -113,7 +112,7 @@ class OfflineBasemapRecoveryJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION).performClick()
 
-            waitUntilCondition { renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OPENHIKES }
+            composeRule.waitUntilMainLooperShows { renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OPENHIKES }
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
@@ -147,7 +146,7 @@ class OfflineBasemapRecoveryJourneyTest {
 
             // Back to the first choice: its answer holds without asking again.
             chooseStyleInMapModes(MapStyleId.OPENFREEMAP)
-            waitUntilCondition { renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OPENHIKES }
+            composeRule.waitUntilMainLooperShows { renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OPENHIKES }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION).assertDoesNotExist()
         }
     }
@@ -156,9 +155,11 @@ class OfflineBasemapRecoveryJourneyTest {
     fun withNoDownloadUnderTheMapNothingIsOffered() {
         ActivityScenario.launch<MainActivity>(noSignalIntent(mapStart = IN_SPAIN)).use { _ ->
             val renderer = trailMapRenderer as FakeTrailMapRenderer
-            waitUntilCondition { "DE" in offlineCountryRepository.state.value.installed }
+            composeRule.waitUntilMainLooperShows { "DE" in offlineCountryRepository.state.value.installed }
             chooseStyleInMapModes(MapStyleId.OPENFREEMAP)
-            waitUntilCondition { renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OPENFREEMAP }
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OPENFREEMAP
+            }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION).assertDoesNotExist()
         }
     }
@@ -181,7 +182,7 @@ class OfflineBasemapRecoveryJourneyTest {
 
             offlineCountryStore.indexFile.writeText(validIndexJson)
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
-            waitUntilCondition { "DE" in offlineCountryRepository.state.value.installed }
+            composeRule.waitUntilMainLooperShows { "DE" in offlineCountryRepository.state.value.installed }
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
@@ -208,14 +209,6 @@ class OfflineBasemapRecoveryJourneyTest {
 
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.onAllNodesWithTagExists(tag: String): Boolean =
         onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
-
-    // Waits on repositories must also run the main looper, where their results are published.
-    private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
-        }
-    }
 
     private fun seedGermanyOnDisk() {
         offlineCountryStore.prepare()
