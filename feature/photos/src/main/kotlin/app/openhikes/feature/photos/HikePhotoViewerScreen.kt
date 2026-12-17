@@ -101,6 +101,7 @@ fun HikePhotoViewerRoute(
             viewModel.onAction(HikePhotoViewerAction.ConsumeExpandFullHeight)
         }
     }
+    val shareChooserTitle = stringResource(R.string.photos_share_chooser_title)
     LaunchedEffect(uiState.pendingSharePhoto) {
         val prepared = uiState.pendingSharePhoto ?: return@LaunchedEffect
         val opened = PhotoShareSheet.open(
@@ -108,7 +109,7 @@ fun HikePhotoViewerRoute(
             file = prepared.file,
             displayName = prepared.displayName,
             mimeType = prepared.mimeType,
-            chooserTitle = context.getString(R.string.photos_share_chooser_title)
+            chooserTitle = shareChooserTitle
         )
         viewModel.onAction(
             if (opened) HikePhotoViewerAction.ConsumeShareFile else HikePhotoViewerAction.ShareSheetFailed
@@ -509,4 +510,3 @@ private fun PhotoViewerDialogs(
 
 private fun decodeDisplayBitmap(bytes: ByteArray): ImageBitmap? =
     PhotoBitmapDecoder.decodeUpright(bytes, DISPLAY_MAX_EDGE_PX)
-

@@ -104,12 +104,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         clock = clock,
         ioDispatcher = ioDispatcher
     ),
-    shareCache: ShareCache = ShareCache(
-        context = context,
-        clock = clock,
-        ioDispatcher = ioDispatcher,
-        sweepScheduler = {}
-    )
+    shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {})
 ) : HikeRepository {
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)

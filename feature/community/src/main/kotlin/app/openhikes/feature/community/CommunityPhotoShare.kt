@@ -110,9 +110,9 @@ internal fun CommunityPhotoShareEffects(
     onDismissFailure: () -> Unit
 ) {
     val context = LocalContext.current
+    val title = stringResource(R.string.community_photo_share)
     LaunchedEffect(state.pending) {
         val pending = state.pending ?: return@LaunchedEffect
-        val title = context.getString(R.string.community_photo_share)
         val opened = when (pending) {
             is CommunityPhotoShare.Picture -> PhotoShareSheet.open(
                 context = context,

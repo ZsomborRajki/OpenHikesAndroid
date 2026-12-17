@@ -54,8 +54,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.data.PhotoShareRepository
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator

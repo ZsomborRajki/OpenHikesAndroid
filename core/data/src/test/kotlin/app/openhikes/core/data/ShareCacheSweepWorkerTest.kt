@@ -10,7 +10,7 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.time.Duration
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Test
@@ -41,7 +41,7 @@ class ShareCacheSweepWorkerTest {
     @Test
     fun theWorkerRetiresExpiredCopiesOfHikesAndPhotosAndKeepsLiveOnes() = runTest {
         val clock = TestClock(SHARED_AT_MILLIS)
-        val cache = ShareCache(context, clock, Dispatchers.Unconfined, sweepScheduler = {})
+        val cache = ShareCache(context, clock, StandardTestDispatcher(testScheduler), sweepScheduler = {})
         val oldHike = cache.hikes.write("Old.gpx", "application/gpx+xml") { it.write(1) }.getOrThrow()
         val oldPhoto = cache.photos.write("Old.jpeg", "image/jpeg") { it.write(2) }.getOrThrow()
         clock.advanceBy(Duration.ofMillis(ShareFileStore.RETENTION_MILLIS))
