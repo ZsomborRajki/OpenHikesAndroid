@@ -19,10 +19,10 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
 import java.io.ByteArrayInputStream
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class GpxTrackChoiceJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
