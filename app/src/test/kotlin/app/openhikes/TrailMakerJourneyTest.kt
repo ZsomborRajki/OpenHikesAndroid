@@ -182,7 +182,7 @@ class TrailMakerJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("travel_mode")
             composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("cycling")).performClick()
             composeRule.waitUntilAtLeastOneExists(
-                hasText("No route found for this travel mode"),
+                hasText("Routes aren’t available for this travel mode, so stops are joined by straight lines"),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()

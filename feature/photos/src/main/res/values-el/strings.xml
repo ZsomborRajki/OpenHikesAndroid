@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Κοινή χρήση φωτογραφίας</string>
     <string name="photos_share_failed">Αδυναμία προετοιμασίας αυτής της φωτογραφίας για κοινοποίηση.</string>
     <string name="photos_delete_failed">Αδυναμία διαγραφής αυτής της φωτογραφίας αυτήν τη στιγμή.</string>
+    <string name="photos_downloading">Λήψη…</string>
+    <string name="photos_download_offline">Είστε εκτός σύνδεσης. Συνδεθείτε στο διαδίκτυο για να κάνετε λήψη αυτής της φωτογραφίας από τα Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">Η Εξοικονόμηση δεδομένων είναι ενεργή, γι’ αυτό δεν έγινε λήψη της φωτογραφίας. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να τη λάβετε από τα Wikimedia Commons.</string>
+    <string name="photos_download_failed">Δεν ήταν δυνατή η σύνδεση με τα Wikimedia Commons αυτήν τη στιγμή. Δοκιμάστε ξανά σε λίγο.</string>
     <string name="photo_discovery_title">Φωτογραφίες αυτής της πεζοπορίας</string>
     <string name="photo_discovery_add">Προσθήκη</string>
     <string name="photo_discovery_add_count">Προσθήκη %1$d</string>

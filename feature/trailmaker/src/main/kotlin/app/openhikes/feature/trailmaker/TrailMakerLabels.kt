@@ -39,7 +39,7 @@ internal fun legNoticeText(snap: TrailLegSnap): String? = when (snap) {
     is TrailLegSnap.Unmapped -> when (snap.gap) {
         TrailLegGap.NO_PATH_BETWEEN -> stringResource(R.string.trail_notice_no_path)
         TrailLegGap.TOO_FAR_APART -> stringResource(R.string.trail_notice_too_far)
-        TrailLegGap.NO_DIRECTIONS -> stringResource(R.string.trail_notice_no_directions)
+        TrailLegGap.UNSUPPORTED_MODE -> stringResource(R.string.trail_notice_mode_unsupported)
         TrailLegGap.ENDPOINT_OFF_NETWORK -> stringResource(R.string.trail_notice_off_network)
     }
     is TrailLegSnap.Refused -> when (snap.outage) {
@@ -48,6 +48,15 @@ internal fun legNoticeText(snap: TrailLegSnap): String? = when (snap) {
         TrailLegOutage.UNAVAILABLE -> stringResource(R.string.trail_notice_unavailable)
     }
 }
+
+/**
+ * The notice one leg carries in its own row. A travel mode the app cannot route makes every leg
+ * straight for the same reason, so the sheet says that once under the stops and no row repeats it,
+ * to the eye or to TalkBack.
+ */
+@Composable
+internal fun legRowNoticeText(snap: TrailLegSnap): String? =
+    if (snap == TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE)) null else legNoticeText(snap)
 
 @Composable
 internal fun buildStopSubtitle(isNamed: Boolean, roleLabel: String, distanceText: String?): String? {

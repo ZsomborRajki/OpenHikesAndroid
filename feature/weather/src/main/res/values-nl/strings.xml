@@ -77,6 +77,7 @@
     <string name="weather_cond_snow_showers">Sneeuwbuien</string>
     <string name="weather_cond_thunderstorm">Onweer</string>
     <string name="weather_cond_thunderstorm_hail">Onweer met hagel</string>
+    <string name="weather_cond_unavailable">Omstandigheden niet beschikbaar</string>
     <string name="weather_refresh_button">Vernieuwen</string>
     <string name="weather_refreshing_button">Vernieuwen…</string>
     <string name="weather_refresh_failed_title">Kan verwachting niet vernieuwen</string>

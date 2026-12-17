@@ -33,6 +33,10 @@
     <string name="photos_share_chooser_title">Share photo</string>
     <string name="photos_share_failed">Couldn’t prepare this photo for sharing.</string>
     <string name="photos_delete_failed">Couldn’t delete this photo right now.</string>
+    <string name="photos_downloading">Downloading…</string>
+    <string name="photos_download_offline">You’re offline. Connect to the internet to download this photo from Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">Data Saver is on, so this photo wasn’t downloaded. Turn off Data Saver to download it from Wikimedia Commons.</string>
+    <string name="photos_download_failed">Wikimedia Commons couldn’t be reached just now. Try again in a moment.</string>
 
     <string name="photo_discovery_title">Photos of This Hike</string>
     <string name="photo_discovery_add">Add</string>

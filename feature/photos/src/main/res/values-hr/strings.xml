@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Dijeli fotografiju</string>
     <string name="photos_share_failed">Ovu fotografiju nije moguće pripremiti za dijeljenje.</string>
     <string name="photos_delete_failed">Ovu fotografiju trenutačno nije moguće obrisati.</string>
+    <string name="photos_downloading">Preuzimanje…</string>
+    <string name="photos_download_offline">Niste povezani s internetom. Povežite se kako biste preuzeli ovu fotografiju s Wikimedia Commonsa.</string>
+    <string name="photos_download_data_saver">Štednja podatkovnog prometa je uključena pa ova fotografija nije preuzeta. Isključite je kako biste fotografiju preuzeli s Wikimedia Commonsa.</string>
+    <string name="photos_download_failed">Wikimedia Commons trenutačno nije dostupan. Pokušajte ponovno za trenutak.</string>
     <string name="photo_discovery_title">Fotografije ove ture</string>
     <string name="photo_discovery_add">Dodaj</string>
     <string name="photo_discovery_add_count">Dodaj %1$d</string>

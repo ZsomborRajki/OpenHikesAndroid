@@ -18,6 +18,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -125,6 +126,7 @@ class HikePhotoViewerScreenTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
+            commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = UnconfinedTestDispatcher()
         )
 
