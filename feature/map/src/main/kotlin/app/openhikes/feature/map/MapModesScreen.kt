@@ -17,6 +17,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.ui.components.FirstRunTipCard
+import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SectionSpacing = 14.dp
@@ -95,6 +96,11 @@ fun MapModesScreen(
                     onSelectStyle = onSelectStyle
                 )
             }
+            if (uiState.showsDownloadedMapInstead) {
+                item(key = "downloaded-map-instead") {
+                    MapModesDownloadedMapNote(styleName = mapStyleDisplayName(uiState.selectedStyle.id))
+                }
+            }
             item(key = "hiking-routes") {
                 HikingRoutesSection(
                     showsHikingRoutes = uiState.showsHikingRoutes,
@@ -102,20 +108,7 @@ fun MapModesScreen(
                 )
             }
             item(key = "offline-maps") {
-                Column(verticalArrangement = Arrangement.spacedBy(OfflineTipSpacing)) {
-                    if (uiState.showOfflineMapsTip) {
-                        FirstRunTipCard(
-                            tip = FirstRunTip.OFFLINE_MAPS,
-                            onDismiss = onDismissOfflineMapsTip,
-                            modifier = Modifier.padding(horizontal = OfflineTipHorizontalPadding)
-                        )
-                    }
-                    MapModesOfflineMapsRow(
-                        installedCountryNames = uiState.installedCountryNames,
-                        installedByteCount = uiState.installedByteCount,
-                        onOpenOfflineMaps = onOpenOfflineMaps
-                    )
-                }
+                OfflineMapsItem(uiState, onOpenOfflineMaps, onDismissOfflineMapsTip)
             }
             item(key = "footer") {
                 MapModesFooter(
@@ -125,5 +118,23 @@ fun MapModesScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun OfflineMapsItem(uiState: MapModesUiState, onOpenOfflineMaps: () -> Unit, onDismissTip: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(OfflineTipSpacing)) {
+        if (uiState.showOfflineMapsTip) {
+            FirstRunTipCard(
+                tip = FirstRunTip.OFFLINE_MAPS,
+                onDismiss = onDismissTip,
+                modifier = Modifier.padding(horizontal = OfflineTipHorizontalPadding)
+            )
+        }
+        MapModesOfflineMapsRow(
+            installedCountryNames = uiState.installedCountryNames,
+            installedByteCount = uiState.installedByteCount,
+            onOpenOfflineMaps = onOpenOfflineMaps
+        )
     }
 }

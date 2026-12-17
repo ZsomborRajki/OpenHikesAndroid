@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Météo</string>
     <string name="searched_place_trails_nearby">Sentiers à proximité</string>
     <string name="searched_place_coordinates_label">Coordonnées</string>
+    <string name="map_modes_downloaded_map_note">%1$s ne peut pas se charger pour le moment. En attendant, la carte affiche votre carte OpenHikes téléchargée.</string>
 </resources>

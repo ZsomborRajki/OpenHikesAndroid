@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Reintentar guardar</string>
     <string name="qs_tile_subtitle_save_failed">Error al guardar</string>
     <string name="qs_tile_retry_save_description">La excursión no se ha guardado. Abre la grabación para volver a guardarla.</string>
+    <string name="map_basemap_offer_title">%1$s necesita conexión</string>
+    <string name="map_basemap_offer_action">Usar el mapa descargado</string>
+    <string name="map_basemap_unreadable_title">No se pueden abrir tus mapas descargados</string>
+    <string name="map_basemap_unreadable_action">Abrir Mapas sin conexión</string>
+    <string name="map_basemap_notice_dismiss_description">Cerrar el aviso del mapa</string>
 </resources>

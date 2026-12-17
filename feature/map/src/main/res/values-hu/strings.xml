@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Időjárás</string>
     <string name="searched_place_trails_nearby">Közeli útvonalak</string>
     <string name="searched_place_coordinates_label">Koordináták</string>
+    <string name="map_modes_downloaded_map_note">%1$s most nem tölthető be, ezért addig a letöltött OpenHikes térkép látható.</string>
 </resources>
