@@ -7,6 +7,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,7 +34,13 @@ class FakeTrailDraftRepository(
 
     override val recentStops: Flow<List<TrailStopRecent>> = recentsFlow.asStateFlow()
 
-    override suspend fun loadDraft(): StoredTrailDraft = storedDraft
+    /** While set, [loadDraft] waits for it, so a test can act while the draft is still being read. */
+    var loadGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun loadDraft(): StoredTrailDraft {
+        loadGate?.await()
+        return storedDraft
+    }
 
     override suspend fun saveDraft(draft: StoredTrailDraft): Result<Unit> {
         writeFailure?.let { return Result.failure(it) }
