@@ -214,23 +214,7 @@ class WeatherDetailScreenTest {
                 alerts = WeatherAlerts.Active(listOf(ended, standing))
             )
         )
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                WeatherDetailScreen(
-                    uiState = WeatherDetailUiState(
-                        badgeState = WeatherBadgeState.Reading(snapshot, WeatherSubject.Me(juneau)),
-                        forecastTimeZoneId = "America/Juneau",
-                        distanceUnit = DistanceUnit.IMPERIAL,
-                        nowEpochMillis = now
-                    ),
-                    onClose = {},
-                    onRetry = {},
-                    onOpenUrl = {},
-                    locale = Locale.US,
-                    readerZoneId = ZoneId.of("America/Juneau")
-                )
-            }
-        }
+        showJuneauSheet(now) { snapshot }
 
         composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertCountEquals(1)
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)
@@ -264,6 +248,26 @@ class WeatherDetailScreenTest {
             .assertTextContains("Couldn’t check")
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE).assertDoesNotExist()
+    }
+
+    private fun showJuneauSheet(now: Long, snapshot: () -> WeatherSnapshot) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = WeatherDetailUiState(
+                        badgeState = WeatherBadgeState.Reading(snapshot(), WeatherSubject.Me(juneau)),
+                        forecastTimeZoneId = "America/Juneau",
+                        distanceUnit = DistanceUnit.IMPERIAL,
+                        nowEpochMillis = now
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onOpenUrl = {},
+                    locale = Locale.US,
+                    readerZoneId = ZoneId.of("America/Juneau")
+                )
+            }
+        }
     }
 
     @Test

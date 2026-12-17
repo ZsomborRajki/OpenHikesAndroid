@@ -22,9 +22,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -186,9 +183,12 @@ internal class RecordingLiveTrailMatcher(
     }
 
     /**
-     * Gathers pedometer distance evidence concurrently for every sparse leg in [points].
+     * Asks the distance evidence source about every sparse leg in [points] of the current session,
+     * within [DISTANCE_EVIDENCE_BUDGET_MILLIS]. A slow, failing or absent source gives no evidence,
+     * never a failed save; only finite, non-negative distances for those legs come back.
      */
     suspend fun collectGapDistances(points: List<RecordingPoint>): Map<Int, Double> {
+        val sessionId = runtime.stateFlow.value.sessionId
         val sparseLegs = if (points.size <= 1) {
             emptyList()
         } else {
@@ -196,22 +196,18 @@ internal class RecordingLiveTrailMatcher(
                 TrailMatcher.needsDistanceEvidence(points[index - 1], points[index])
             }
         }
-        return if (sparseLegs.isEmpty()) {
-            emptyMap()
-        } else {
-            coroutineScope {
-                sparseLegs.map { index ->
-                    async(defaultDispatcher) {
-                        val distance = runCatching {
-                            distanceEvidenceSource.distanceMeters(
-                                fromEpochMillis = points[index - 1].timestampEpochMillis,
-                                toEpochMillis = points[index].timestampEpochMillis
-                            )
-                        }.getOrNull()
-                        if (distance != null && distance.isFinite() && distance >= 0.0) index to distance else null
-                    }
-                }.awaitAll().filterNotNull().toMap()
+        if (sessionId == null || sparseLegs.isEmpty()) return emptyMap()
+        val distances = try {
+            withTimeoutOrNull(DISTANCE_EVIDENCE_BUDGET_MILLIS) {
+                distanceEvidenceSource.gapDistances(sessionId = sessionId, points = points, legs = sparseLegs)
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+        return distances.orEmpty().filter { (index, distance) ->
+            index in sparseLegs && distance.isFinite() && distance >= 0.0
         }
     }
 
@@ -307,6 +303,7 @@ internal class RecordingLiveTrailMatcher(
         const val LIVE_MATCHING_MAX_POINTS = 20
         const val LIVE_MATCHING_DURATION_MILLIS = 60_000L
         const val GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS = 8_000L
+        const val DISTANCE_EVIDENCE_BUDGET_MILLIS = 3_000L
 
         internal fun liveWindowRetainedStart(points: List<RecordingPoint>): Int {
             if (points.size <= 2) return 0
