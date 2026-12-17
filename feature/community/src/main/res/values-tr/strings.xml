@@ -101,6 +101,8 @@
     <string name="community_photo_view_on_commons">Wikimedia Commons’ta Görüntüle</string>
     <string name="community_photo_view_license">Lisansı Görüntüle (%1$s)</string>
     <string name="community_photo_close">Kapat</string>
+    <string name="community_photo_share_failed">Bu fotoğraf paylaşım için hazırlanamadı.</string>
+    <string name="community_photo_share_link_title">Bu fotoğrafın Wikimedia Commons bağlantısı</string>
     <string name="commons_photo_title">Fotoğraf</string>
     <string name="commons_photo_group_title">Fotoğraflar</string>
     <string name="commons_photo_source_name">Wikimedia Commons</string>

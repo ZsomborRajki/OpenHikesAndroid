@@ -5,6 +5,8 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -14,7 +16,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class HikeShareFileStoreTest {
+class ShareFileStoreTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -37,14 +39,14 @@ class HikeShareFileStoreTest {
     }
 
     @Test
-    fun aNewShareSweepsTheFilesOfSharesMoreThanAnHourOld() = runTest {
+    fun aNewShareSweepsTheFilesOfSharesPastTheirRetention() = runTest {
         val store = store()
         val old = store.write("Old.gpx", GPX_MIME) { it.write(1) }.getOrThrow()
-        clock.advanceBy(Duration.ofMinutes(30))
+        clock.advanceBy(HALF_RETENTION)
         val recent = store.write("Recent.gpx", GPX_MIME) { it.write(2) }.getOrThrow()
         val stray = File(shareRoot, "not-a-share").apply { mkdirs() }
 
-        clock.advanceBy(Duration.ofMinutes(30))
+        clock.advanceBy(HALF_RETENTION)
         val latest = store.write("Latest.gpx", GPX_MIME) { it.write(3) }.getOrThrow()
 
         assertThat(old.file.parentFile?.exists()).isFalse()
@@ -54,7 +56,7 @@ class HikeShareFileStoreTest {
     }
 
     @Test
-    fun aShareFromBeforeTheClockWasTurnedBackIsKeptForAnHourEitherWay() = runTest {
+    fun aShareFromBeforeTheClockWasTurnedBackIsKeptForItsRetentionEitherWay() = runTest {
         val store = store()
         val written = store.write(GPX_NAME, GPX_MIME) { it.write(1) }.getOrThrow()
 
@@ -62,7 +64,7 @@ class HikeShareFileStoreTest {
         store.write(GPX_NAME, GPX_MIME) { it.write(2) }.getOrThrow()
         assertThat(written.file.exists()).isTrue()
 
-        clock.set(Instant.ofEpochMilli(SHARED_AT_MILLIS - Duration.ofHours(2).toMillis()))
+        clock.set(Instant.ofEpochMilli(SHARED_AT_MILLIS - 2 * ShareFileStore.RETENTION_MILLIS))
         store.write(GPX_NAME, GPX_MIME) { it.write(3) }.getOrThrow()
         assertThat(written.file.exists()).isFalse()
     }
@@ -71,7 +73,7 @@ class HikeShareFileStoreTest {
     fun storageUpkeepSweepsExpiredSharesWithoutWritingOne() = runTest {
         val store = store()
         val old = store.write("Old.gpx", GPX_MIME) { it.write(1) }.getOrThrow()
-        clock.advanceBy(Duration.ofMinutes(50))
+        clock.advanceBy(Duration.ofMillis(ShareFileStore.RETENTION_MILLIS).minusMinutes(10))
         val recent = store.write("Recent.gpx", GPX_MIME) { it.write(2) }.getOrThrow()
 
         clock.advanceBy(Duration.ofMinutes(20))
@@ -80,6 +82,40 @@ class HikeShareFileStoreTest {
         assertThat(old.file.parentFile?.exists()).isFalse()
         assertThat(recent.file.exists()).isTrue()
         assertThat(shareRoot.listFiles().orEmpty()).hasLength(1)
+    }
+
+    @Test
+    fun anAppWaitingADayOutOfSignalCanStillReadTheCopy() = runTest {
+        val store = store()
+        val shared = store.write(GPX_NAME, GPX_MIME) { it.write(1) }.getOrThrow()
+
+        // A mail draft sent that evening, or an upload queued until the hike is back in coverage.
+        clock.advanceBy(Duration.ofHours(12))
+        store.sweepExpired()
+        store.write("Later.gpx", GPX_MIME) { it.write(2) }.getOrThrow()
+
+        assertThat(shared.file.readBytes()).isEqualTo(byteArrayOf(1))
+    }
+
+    @Test
+    fun theSweepRemovesLinksWithoutFollowingThemOutOfTheShareFolder() = runTest {
+        val store = store()
+        val outside = File(temporaryFolder.root, "library").apply { mkdirs() }
+        val original = File(outside, "original.jpeg").apply { writeBytes(byteArrayOf(7)) }
+        val shared = store.write(GPX_NAME, GPX_MIME) { it.write(1) }.getOrThrow()
+        val linkedFolder = Files.createSymbolicLink(File(shareRoot, "0-linked").toPath(), outside.toPath())
+        val linkedFile = Files.createSymbolicLink(
+            File(shared.file.parentFile, "original.jpeg").toPath(),
+            original.toPath()
+        )
+
+        clock.advanceBy(Duration.ofMillis(2 * ShareFileStore.RETENTION_MILLIS))
+        store.sweepExpired()
+
+        assertThat(Files.exists(linkedFolder, LinkOption.NOFOLLOW_LINKS)).isFalse()
+        assertThat(Files.exists(linkedFile, LinkOption.NOFOLLOW_LINKS)).isFalse()
+        assertThat(shareRoot.listFiles().orEmpty()).isEmpty()
+        assertThat(original.readBytes()).isEqualTo(byteArrayOf(7))
     }
 
     @Test
@@ -116,9 +152,9 @@ class HikeShareFileStoreTest {
     }
 
     private val shareRoot: File
-        get() = File(temporaryFolder.root, HikeShareFileStore.SHARE_CACHE_DIR)
+        get() = File(temporaryFolder.root, ShareFileStore.HIKES_DIR)
 
-    private fun TestScope.store() = HikeShareFileStore(
+    private fun TestScope.store() = ShareFileStore(
         shareRoot = { shareRoot },
         clock = clock,
         ioDispatcher = StandardTestDispatcher(testScheduler)
@@ -128,5 +164,6 @@ class HikeShareFileStoreTest {
         const val SHARED_AT_MILLIS = 1_780_000_000_000L
         const val GPX_NAME = "Thumsee Loop-2026-06-12.gpx"
         const val GPX_MIME = "application/gpx+xml"
+        val HALF_RETENTION: Duration = Duration.ofMillis(ShareFileStore.RETENTION_MILLIS / 2)
     }
 }

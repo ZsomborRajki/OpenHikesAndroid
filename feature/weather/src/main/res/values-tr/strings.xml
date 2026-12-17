@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Hava Durumu Uyarıları</string>
     <string name="weather_warning_issued_by">Yayımlayan: %1$s</string>
     <string name="weather_warning_open_hint">%1$s kaynağının tam uyarısını açar</string>
+    <string name="weather_warning_severity_extreme">Aşırı tehlike</string>
+    <string name="weather_warning_severity_severe">Ciddi tehlike</string>
+    <string name="weather_warning_severity_moderate">Orta tehlike</string>
+    <string name="weather_warning_severity_minor">Düşük tehlike</string>
     <string name="weather_section_hourly">Sonraki saatler</string>
     <string name="weather_hour_now">Şimdi</string>
     <string name="weather_precip_chance_spoken">%1$s, %2$s yağış olasılığı</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Uyarılar</string>
     <string name="weather_warnings_none">Yok</string>
     <string name="weather_warnings_not_reported">Burada bildirilmemiş</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo bu bölge için meteoroloji kurumlarının uyarılarını içermez.</string>
+    <string name="weather_warnings_not_checked">Kontrol edilemedi</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes’ın bu bölge için meteoroloji kurumu uyarısı kaynağı yok.</string>
     <string name="weather_updated_label">Güncellendi</string>
     <string name="weather_age_label">Yaş</string>
     <string name="weather_stale_note">OpenHikes bu ölçümü yenileyemedi, bu yüzden haritada soluk gösteriliyor.</string>

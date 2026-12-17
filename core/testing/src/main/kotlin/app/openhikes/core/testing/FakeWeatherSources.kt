@@ -2,6 +2,7 @@ package app.openhikes.core.testing
 
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.WeatherAlertSeverity
+import app.openhikes.core.model.WeatherAlertSource
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherConditionCode
@@ -37,6 +38,28 @@ class FakeWeatherReadingSource(
     }
 
     fun failWith(message: String = "Network unavailable") {
+        provider = { throw IOException(message) }
+    }
+}
+
+/**
+ * Pure-JVM fake [WeatherAlertSource] standing in for an issuing authority: scripted answers,
+ * failures, and the coordinates it was asked about.
+ */
+class FakeWeatherAlertSource(var provider: suspend (GeoCoordinate) -> WeatherAlerts = { WeatherAlerts.Clear }) :
+    WeatherAlertSource {
+    val requestedCoordinates: MutableList<GeoCoordinate> = mutableListOf()
+
+    override suspend fun fetchAlerts(coordinate: GeoCoordinate): WeatherAlerts {
+        requestedCoordinates.add(coordinate)
+        return provider(coordinate)
+    }
+
+    fun answer(alerts: WeatherAlerts) {
+        provider = { alerts }
+    }
+
+    fun failWith(message: String = "Warning source unavailable") {
         provider = { throw IOException(message) }
     }
 }
@@ -158,12 +181,16 @@ object WeatherTestFixtures {
         summary: String = "Severe Thunderstorm Warning",
         severity: WeatherAlertSeverity = WeatherAlertSeverity.SEVERE,
         source: String = "National Meteorological Office",
-        detailsUrl: String = "https://open-meteo.com"
+        detailsUrl: String = "https://open-meteo.com",
+        endsAtEpochMillis: Long? = null,
+        replacesIds: List<String> = emptyList()
     ): WeatherAlertSummary = WeatherAlertSummary(
         id = id,
         summary = summary,
         severity = severity,
         detailsUrl = detailsUrl,
-        source = source
+        source = source,
+        endsAtEpochMillis = endsAtEpochMillis,
+        replacesIds = replacesIds
     )
 }

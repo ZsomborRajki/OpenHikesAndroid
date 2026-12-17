@@ -101,6 +101,8 @@
     <string name="community_photo_view_on_commons">Προβολή στα Wikimedia Commons</string>
     <string name="community_photo_view_license">Προβολή άδειας (%1$s)</string>
     <string name="community_photo_close">Κλείσιμο</string>
+    <string name="community_photo_share_failed">Αδυναμία προετοιμασίας αυτής της φωτογραφίας για κοινοποίηση.</string>
+    <string name="community_photo_share_link_title">Σύνδεσμος για αυτή τη φωτογραφία στα Wikimedia Commons</string>
     <string name="commons_photo_title">Φωτογραφία</string>
     <string name="commons_photo_group_title">Φωτογραφίες</string>
     <string name="commons_photo_source_name">Wikimedia Commons</string>
