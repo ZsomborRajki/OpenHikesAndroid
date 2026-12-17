@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d λεπ.</string>
     <string name="elapsed_hours_minutes">%1$d ώ %2$02d λεπ.</string>
+
+    <string name="trails_header">Διαδρομές από το τηλέφωνό σας</string>
+    <string name="trails_empty">Στείλτε μια διαδρομή από την οθόνη μιας πεζοπορίας στο OpenHikes στο τηλέφωνό σας για να την ακολουθήσετε εδώ.</string>
+    <string name="follow_action">Ακολούθηση</string>
+    <string name="following_label">Ακολουθείτε</string>
+    <string name="remove_action">Αφαίρεση από το ρολόι</string>
+    <string name="remove_confirm_title">Αφαίρεση αυτής της διαδρομής από το ρολόι σας;</string>
+    <string name="remove_confirm_body">Μπορείτε να τη στείλετε ξανά από το τηλέφωνό σας.</string>
+    <string name="follow_stop">Διακοπή ακολούθησης</string>
+    <string name="follow_left">Απομένουν %1$s</string>
+    <string name="follow_walked">Διανύσατε το %1$s της διαδρομής</string>
+    <string name="follow_finding">Εύρεση της τοποθεσίας σας…</string>
+    <string name="follow_on_trail">Στη διαδρομή</string>
+    <string name="follow_off_trail">Εκτός διαδρομής</string>
+    <string name="follow_reached_end">Φτάσατε στο τέλος της διαδρομής.</string>
+    <string name="follow_notification_title">Ακολουθείτε: %1$s</string>
+    <string name="follow_channel_name">Ακολούθηση διαδρομής</string>
+    <string name="follow_channel_description">Δείχνει τη διαδρομή που ακολουθείτε όταν δεν είστε στην εφαρμογή.</string>
+    <string name="follow_permission_needed">Επιτρέψτε την ακριβή τοποθεσία για να ακολουθήσετε μια διαδρομή με το ρολόι σας.</string>
+    <string name="follow_permission_allow">Επιτρέψτε</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Κρατήστε αριστερά στη διακλάδωση</string>
+    <string name="junction_cue_keep_left_at_fork_in">Κρατήστε αριστερά στη διακλάδωση σε %1$s</string>
+    <string name="junction_cue_keep_right_at_fork">Κρατήστε δεξιά στη διακλάδωση</string>
+    <string name="junction_cue_keep_right_at_fork_in">Κρατήστε δεξιά στη διακλάδωση σε %1$s</string>
+    <string name="junction_cue_turn_left_at_junction">Στρίψτε αριστερά στη διασταύρωση</string>
+    <string name="junction_cue_turn_left_at_junction_in">Στρίψτε αριστερά στη διασταύρωση σε %1$s</string>
+    <string name="junction_cue_turn_right_at_junction">Στρίψτε δεξιά στη διασταύρωση</string>
+    <string name="junction_cue_turn_right_at_junction_in">Στρίψτε δεξιά στη διασταύρωση σε %1$s</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Στρίψτε απότομα αριστερά στη διασταύρωση</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Στρίψτε απότομα αριστερά στη διασταύρωση σε %1$s</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Στρίψτε απότομα δεξιά στη διασταύρωση</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Στρίψτε απότομα δεξιά στη διασταύρωση σε %1$s</string>
+    <string name="junction_cue_go_straight_at_junction">Συνεχίστε ευθεία στη διασταύρωση</string>
+    <string name="junction_cue_go_straight_at_junction_in">Συνεχίστε ευθεία στη διασταύρωση σε %1$s</string>
 </resources>

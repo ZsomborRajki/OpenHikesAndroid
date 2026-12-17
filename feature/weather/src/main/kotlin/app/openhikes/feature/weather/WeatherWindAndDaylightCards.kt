@@ -38,6 +38,8 @@ import app.openhikes.core.model.WeatherSunPath
 import app.openhikes.core.model.WeatherWind
 import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.format.WeatherReadingFormatter
+import app.openhikes.core.ui.format.WeatherWords
+import app.openhikes.core.ui.format.rememberFormatterWords
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.PI
 import kotlin.math.cos
@@ -88,6 +90,7 @@ internal fun WeatherWindCard(
     modifier: Modifier = Modifier
 ) {
     val windLabel = stringResource(R.string.weather_section_wind)
+    val words = rememberFormatterWords()
     val speedMeters = wind.speedMetersPerSecond?.takeIf { it.isFinite() }
     val gustMeters = wind.gustMetersPerSecond?.takeIf { it.isFinite() }
     val rows = listOfNotNull(
@@ -105,7 +108,7 @@ internal fun WeatherWindCard(
                 value = WeatherReadingFormatter.formatWindSpeed(it, distanceUnit)
             )
         },
-        WeatherReadingFormatter.windBearing(wind.directionDegrees)?.let { bearing ->
+        WeatherReadingFormatter.windBearing(wind.directionDegrees, words)?.let { bearing ->
             WeatherRowItem(
                 tag = "weather-detail-wind-direction",
                 label = stringResource(R.string.weather_wind_direction_label),
@@ -115,7 +118,7 @@ internal fun WeatherWindCard(
     )
     if (rows.isEmpty()) return
 
-    val spokenWind = WeatherReadingFormatter.formatWindSpoken(wind, distanceUnit)
+    val spokenWind = WeatherReadingFormatter.formatWindSpoken(wind, distanceUnit, words)
     WeatherCard(
         title = windLabel,
         iconRes = OpenHikesIcons.Air,
@@ -147,6 +150,7 @@ private fun WeatherCompass(
 ) {
     val parts = WeatherReadingFormatter.windSpeedParts(wind.speedMetersPerSecond, distanceUnit)
     val textMeasurer = rememberTextMeasurer()
+    val words = rememberFormatterWords()
     val cardinalStyle = remember(palette.quietText) {
         TextStyle(
             color = palette.quietText,
@@ -160,7 +164,7 @@ private fun WeatherCompass(
             val radius = min(size.width, size.height) / 2f
             val center = Offset(size.width / 2f, size.height / 2f)
             drawCompassTicks(center, radius)
-            drawCompassLetters(center, radius, textMeasurer, cardinalStyle)
+            drawCompassLetters(center, radius, textMeasurer, cardinalStyle, words)
             val direction = wind.directionDegrees
             if (direction != null && direction.isFinite()) {
                 drawWindArrow(center, radius, direction)
@@ -216,11 +220,12 @@ private fun DrawScope.drawCompassLetters(
     center: Offset,
     radius: Float,
     textMeasurer: androidx.compose.ui.text.TextMeasurer,
-    style: TextStyle
+    style: TextStyle,
+    words: WeatherWords
 ) {
     for (quarter in 0 until CompassSpec.CARDINAL_COUNT) {
         val degrees = quarter * CompassSpec.CARDINAL_STEP_DEGREES
-        val label = WeatherReadingFormatter.windDirection(degrees) ?: continue
+        val label = WeatherReadingFormatter.windDirection(degrees, words) ?: continue
         val measured = textMeasurer.measure(label, style)
         val anchor = compassPoint(center, degrees, radius * CompassSpec.LETTER_RADIUS_FRACTION)
         drawText(

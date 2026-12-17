@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d min</string>
     <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+
+    <string name="trails_header">Trasee de pe telefon</string>
+    <string name="trails_empty">Trimiteți un traseu din ecranul unei drumeții în OpenHikes de pe telefon pentru a-l urma aici.</string>
+    <string name="follow_action">Urmați</string>
+    <string name="following_label">Urmați traseul</string>
+    <string name="remove_action">Eliminați de pe ceas</string>
+    <string name="remove_confirm_title">Eliminați acest traseu de pe ceas?</string>
+    <string name="remove_confirm_body">Îl puteți trimite din nou de pe telefon.</string>
+    <string name="follow_stop">Opriți urmărirea</string>
+    <string name="follow_left">Mai sunt %1$s</string>
+    <string name="follow_walked">%1$s din traseu parcurs</string>
+    <string name="follow_finding">Se caută locația…</string>
+    <string name="follow_on_trail">Pe traseu</string>
+    <string name="follow_off_trail">În afara traseului</string>
+    <string name="follow_reached_end">Ați ajuns la capătul traseului.</string>
+    <string name="follow_notification_title">Urmați %1$s</string>
+    <string name="follow_channel_name">Urmărirea traseului</string>
+    <string name="follow_channel_description">Afișează traseul pe care îl urmați cât timp nu sunteți în aplicație.</string>
+    <string name="follow_permission_needed">Permiteți locația exactă pentru a urma un traseu cu ceasul.</string>
+    <string name="follow_permission_allow">Permiteți</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">La bifurcație, țineți stânga</string>
+    <string name="junction_cue_keep_left_at_fork_in">Peste %1$s, țineți stânga la bifurcație</string>
+    <string name="junction_cue_keep_right_at_fork">La bifurcație, țineți dreapta</string>
+    <string name="junction_cue_keep_right_at_fork_in">Peste %1$s, țineți dreapta la bifurcație</string>
+    <string name="junction_cue_turn_left_at_junction">La intersecție, virați la stânga</string>
+    <string name="junction_cue_turn_left_at_junction_in">Peste %1$s, virați la stânga la intersecție</string>
+    <string name="junction_cue_turn_right_at_junction">La intersecție, virați la dreapta</string>
+    <string name="junction_cue_turn_right_at_junction_in">Peste %1$s, virați la dreapta la intersecție</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">La intersecție, virați strâns la stânga</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Peste %1$s, virați strâns la stânga la intersecție</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">La intersecție, virați strâns la dreapta</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Peste %1$s, virați strâns la dreapta la intersecție</string>
+    <string name="junction_cue_go_straight_at_junction">La intersecție, continuați tot înainte</string>
+    <string name="junction_cue_go_straight_at_junction_in">Peste %1$s, continuați tot înainte la intersecție</string>
 </resources>

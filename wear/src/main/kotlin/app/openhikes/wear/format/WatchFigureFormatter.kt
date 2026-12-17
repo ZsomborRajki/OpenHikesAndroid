@@ -2,7 +2,10 @@ package app.openhikes.wear.format
 
 import android.content.res.Resources
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.WatchCommandRefusal
+import app.openhikes.core.model.WatchJunctionAhead
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.wear.R
 import java.text.NumberFormat
@@ -86,6 +89,56 @@ object WatchFigureFormatter {
             WatchCommandRefusal.STALE_BUTTON -> R.string.refusal_stale_button
         }
     )
+
+    /**
+     * A junction warning in the phone's own words: the distance rounded as the phone speaks it, or
+     * the turn alone at the junction.
+     */
+    fun junctionCue(
+        resources: Resources,
+        cue: JunctionCue,
+        unit: DistanceUnit,
+        locale: Locale = Locale.getDefault()
+    ): String {
+        val maneuver = cue.maneuver
+        val ahead = cue.roundedAheadValue(unit) ?: return resources.getString(cueAt(maneuver))
+        val distance = when (unit) {
+            DistanceUnit.METRIC -> resources.getString(R.string.distance_meters, number(ahead, 0, locale))
+            DistanceUnit.IMPERIAL -> resources.getString(R.string.distance_feet, number(ahead, 0, locale))
+        }
+        return resources.getString(cueIn(maneuver), distance)
+    }
+
+    /** The next turn ahead and how far, for the follow screen. */
+    fun junctionAhead(
+        resources: Resources,
+        ahead: WatchJunctionAhead,
+        unit: DistanceUnit,
+        locale: Locale = Locale.getDefault()
+    ): String = resources.getString(cueIn(ahead.maneuver), distance(resources, ahead.metersAhead, unit, locale))
+
+    fun percent(fraction: Double, locale: Locale = Locale.getDefault()): String =
+        NumberFormat.getPercentInstance(locale).format(fraction.coerceIn(0.0, 1.0))
+
+    private fun cueAt(maneuver: JunctionManeuver): Int = when (maneuver) {
+        JunctionManeuver.KEEP_LEFT -> R.string.junction_cue_keep_left_at_fork
+        JunctionManeuver.KEEP_RIGHT -> R.string.junction_cue_keep_right_at_fork
+        JunctionManeuver.TURN_LEFT -> R.string.junction_cue_turn_left_at_junction
+        JunctionManeuver.TURN_RIGHT -> R.string.junction_cue_turn_right_at_junction
+        JunctionManeuver.SHARP_LEFT -> R.string.junction_cue_turn_sharp_left_at_junction
+        JunctionManeuver.SHARP_RIGHT -> R.string.junction_cue_turn_sharp_right_at_junction
+        JunctionManeuver.STRAIGHT -> R.string.junction_cue_go_straight_at_junction
+    }
+
+    private fun cueIn(maneuver: JunctionManeuver): Int = when (maneuver) {
+        JunctionManeuver.KEEP_LEFT -> R.string.junction_cue_keep_left_at_fork_in
+        JunctionManeuver.KEEP_RIGHT -> R.string.junction_cue_keep_right_at_fork_in
+        JunctionManeuver.TURN_LEFT -> R.string.junction_cue_turn_left_at_junction_in
+        JunctionManeuver.TURN_RIGHT -> R.string.junction_cue_turn_right_at_junction_in
+        JunctionManeuver.SHARP_LEFT -> R.string.junction_cue_turn_sharp_left_at_junction_in
+        JunctionManeuver.SHARP_RIGHT -> R.string.junction_cue_turn_sharp_right_at_junction_in
+        JunctionManeuver.STRAIGHT -> R.string.junction_cue_go_straight_at_junction_in
+    }
 
     private fun number(value: Double, decimals: Int, locale: Locale): String =
         NumberFormat.getNumberInstance(locale).apply {
