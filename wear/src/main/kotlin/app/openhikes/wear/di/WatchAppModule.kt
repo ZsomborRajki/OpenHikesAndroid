@@ -3,17 +3,31 @@ package app.openhikes.wear.di
 import android.os.SystemClock
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.SystemOpenHikesClock
+import app.openhikes.core.common.watch.WearableLinkReceiver
+import app.openhikes.wear.follow.FollowServiceStarter
+import app.openhikes.wear.follow.PlatformWatchLocationSource
+import app.openhikes.wear.follow.SystemFollowServiceStarter
+import app.openhikes.wear.follow.VibratorWristTapper
+import app.openhikes.wear.follow.WatchLocationSource
+import app.openhikes.wear.follow.WristTapper
+import app.openhikes.wear.link.PhoneLinkReceiver
 import app.openhikes.wear.surfaces.NotificationOngoingRecordingSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.TileRefresher
 import app.openhikes.wear.tile.SystemTileRefresher
+import app.openhikes.wear.trail.FileWatchTrailStore
+import app.openhikes.wear.trail.TrailLinkReceiver
+import app.openhikes.wear.trail.WatchTrailStore
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +48,18 @@ object WatchAppModule {
 
     @Provides
     @Singleton
+    @IoDispatcher
+    @Suppress("InjectDispatcher")
+    fun provideIoDispatcher(): CoroutineDispatcher = Dispatchers.IO
+
+    @Provides
+    @Singleton
+    @MainDispatcher
+    @Suppress("InjectDispatcher")
+    fun provideMainDispatcher(): CoroutineDispatcher = Dispatchers.Main
+
+    @Provides
+    @Singleton
     @ApplicationScope
     fun provideApplicationScope(@DefaultDispatcher defaultDispatcher: CoroutineDispatcher): CoroutineScope =
         CoroutineScope(SupervisorJob() + defaultDispatcher)
@@ -48,7 +74,7 @@ object WatchAppModule {
 }
 
 /**
- * Binds the platform surfaces outside the watch app.
+ * Binds the platform surfaces outside the watch app, and the receiver of the phone's messages.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -59,4 +85,32 @@ interface WatchSurfacesModule {
 
     @Binds
     fun bindTileRefresher(impl: SystemTileRefresher): TileRefresher
+
+    @Binds
+    @IntoSet
+    fun bindPhoneLinkReceiver(impl: PhoneLinkReceiver): WearableLinkReceiver
+
+    @Binds
+    @IntoSet
+    fun bindTrailLinkReceiver(impl: TrailLinkReceiver): WearableLinkReceiver
+}
+
+/**
+ * Following a trail on the watch: where its trails are kept, its location, the wrist taps, and
+ * the foreground service.
+ */
+@Module
+@InstallIn(SingletonComponent::class)
+interface WatchFollowModule {
+    @Binds
+    fun bindTrailStore(impl: FileWatchTrailStore): WatchTrailStore
+
+    @Binds
+    fun bindLocationSource(impl: PlatformWatchLocationSource): WatchLocationSource
+
+    @Binds
+    fun bindWristTapper(impl: VibratorWristTapper): WristTapper
+
+    @Binds
+    fun bindFollowServiceStarter(impl: SystemFollowServiceStarter): FollowServiceStarter
 }

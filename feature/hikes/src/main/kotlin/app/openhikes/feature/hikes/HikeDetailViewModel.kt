@@ -12,6 +12,7 @@ import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.data.WatchTrailSender
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
@@ -134,7 +135,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     mapProviderKeys: MapProviderKeys,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @ApplicationScope applicationScope: CoroutineScope
+    @ApplicationScope applicationScope: CoroutineScope,
+    watchTrailSender: WatchTrailSender
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -144,6 +146,10 @@ class HikeDetailViewModel @AssistedInject constructor(
     val hikeId: HikeId = HikeId(rawHikeId)
 
     private val routeKey = HikeDetailRoute(hikeId)
+    private val watchSend = HikeWatchSend(hikeId, watchTrailSender, viewModelScope)
+
+    /** *Send to Watch*, apart from [uiState] so a watch coming into reach redraws only its button. */
+    val watchSendControl = HikeWatchSendControl(watchSend.state, watchSend::send)
     private val hasAutoFitted = AtomicBoolean(false)
 
     private val isRenamingState = MutableStateFlow(false)

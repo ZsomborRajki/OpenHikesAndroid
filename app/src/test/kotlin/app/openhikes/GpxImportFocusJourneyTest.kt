@@ -14,8 +14,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import app.openhikes.core.common.links.SharedHikeDocument
+import app.openhikes.core.common.links.SharedHikeDocumentRead
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.SharedHikeLinkId
+import app.openhikes.core.model.SharedHikeLoad
 import app.openhikes.core.testing.CrowdedTrailFixture
+import app.openhikes.core.testing.FakeSharedHikeLinkSource
+import app.openhikes.core.testing.SharedHikeFixtures
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
@@ -61,6 +67,9 @@ class GpxImportFocusJourneyTest {
 
     @Inject
     lateinit var hikeRepository: HikeRepository
+
+    @Inject
+    lateinit var sharedHikeSite: FakeSharedHikeLinkSource
 
     private val heldFiles = mutableListOf<CountDownLatch>()
 
@@ -135,6 +144,30 @@ class GpxImportFocusJourneyTest {
 
             waitForOpenedHike(CrowdedTrailFixture.TITLE)
             composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_LANDED_MESSAGE).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aSharedHikesLinkOpenedWhileAFileIsReadKeepsTheMap() {
+        val linkId = SharedHikeFixtures.MADE_UP_ID
+        val document = SharedHikeDocument.read(SharedHikeFixtures.goldenText(SharedHikeFixtures.THUMSEE_WALK))
+        sharedHikeSite.answer(linkId, SharedHikeLoad.Loaded((document as SharedHikeDocumentRead.Read).hike))
+        ActivityScenario.launch<MainActivity>(launchIntent(seedFixture = false)).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE), WAIT_MILLIS)
+            val release = holdFile(CROWDED_URI, CrowdedTrailFixture.gpxBytes(placeCount = 0, photoMarkerCount = 0))
+            scenario.deliverNewIntentKeepingLaunchIntent(openFromFiles(CROWDED_URI))
+
+            // The hiker taps the link in another app, and the file finishes before OpenHikes draws.
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.deliverNewIntentKeepingLaunchIntent(openSharedHikeLink(linkId))
+            release.countDown()
+            composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) { CrowdedTrailFixture.TITLE in libraryTitles() }
+            scenario.moveToState(Lifecycle.State.RESUMED)
+
+            waitForLandedNotice(CrowdedTrailFixture.TITLE)
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SHARED_HIKE_ADD), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_TITLE).assertDoesNotExist()
+            assertThat(libraryTitles()).containsExactly(CrowdedTrailFixture.TITLE)
         }
     }
 
@@ -279,6 +312,10 @@ class GpxImportFocusJourneyTest {
         .setDataAndType(Uri.parse(uriString), "application/gpx+xml")
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         .setClassName(context, MainActivity::class.java.name)
+
+    private fun openSharedHikeLink(linkId: SharedHikeLinkId): Intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse("https://openhikes.app/${linkId.value}"))
+            .setClassName(context, MainActivity::class.java.name)
 
     private fun launchIntent(seedFixture: Boolean): Intent = Intent(context, MainActivity::class.java).apply {
         putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")

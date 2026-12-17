@@ -63,6 +63,20 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="openhikes" />
             </intent-filter>
+            <!-- A hike shared as an openhikes.app link: https://openhikes.app/<id>, the 22 letters and
+                 digits of its id and at most the one trailing slash the site redirects away. Nothing
+                 else on the site (the web editor at /<id>/edit, the API, other pages) is claimed.
+                 Verified only once openhikes.app publishes a matching assetlinks.json; until then
+                 Android offers the browser too. The link only shows the hike. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="openhikes.app" />
+                <data android:pathAdvancedPattern="/[0-9A-Za-z]{22}" />
+                <data android:pathAdvancedPattern="/[0-9A-Za-z]{22}/" />
+            </intent-filter>
             <!-- A GPX file opened from Files, a download, or an attachment. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

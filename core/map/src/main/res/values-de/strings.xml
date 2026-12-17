@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Markierte Stelle</string>
     <string name="trail_draft_stop_pin_open_action">Details zum Stopp anzeigen</string>
     <string name="trail_place_placeholder_description">Position des neuen Orts</string>
+    <string name="map_walk_time_left">noch %1$s</string>
 </resources>

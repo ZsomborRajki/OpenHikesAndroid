@@ -20,6 +20,8 @@ import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 import com.android.tools.screenshot.PreviewTest
 import java.util.Locale
+import app.openhikes.core.model.OfflineRemovalKind
+import app.openhikes.core.model.OfflineCountryExtra
 
 @PreviewTest
 @Preview(name = "Offline Maps Catalog Light", showBackground = true, widthDp = 411, heightDp = 760)
@@ -114,6 +116,50 @@ fun OfflineMapsOptionSaveFailedSidePanelPreview() {
     OfflineMapsPreviewHost(
         darkTheme = true,
         uiState = sampleCatalogUiState().copy(failedOptions = setOf(OfflineMapsOption.OPENHIKES_MAP))
+    )
+}
+
+@PreviewTest
+@Preview(name = "Offline Maps Removal Failed Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun OfflineMapsRemovalFailedLightPreview() {
+    OfflineMapsPreviewHost(
+        darkTheme = false,
+        uiState = sampleCatalogUiState().copy(
+            failedRemovals = listOf(
+                OfflineRemovalNotice(kind = OfflineRemovalKind.DELETE_COUNTRY, countryName = "Austria")
+            )
+        )
+    )
+}
+
+@PreviewTest
+@Preview(
+    name = "Offline Maps Several Failures Side Panel Font Scale 200 Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 400,
+    fontScale = 2.0f
+)
+@Composable
+fun OfflineMapsSeveralFailuresSidePanelPreview() {
+    OfflineMapsPreviewHost(
+        darkTheme = true,
+        uiState = sampleCatalogUiState().copy(
+            failedOptions = setOf(OfflineMapsOption.EXTRA_DETAIL),
+            failedRemovals = listOf(
+                OfflineRemovalNotice(
+                    kind = OfflineRemovalKind.CANCEL_DOWNLOAD,
+                    countryName = "Germany",
+                    downloadGoesOn = true
+                ),
+                OfflineRemovalNotice(
+                    kind = OfflineRemovalKind.REMOVE_EXTRAS,
+                    countryName = "Austria",
+                    extras = setOf(OfflineCountryExtra.DETAIL, OfflineCountryExtra.ELEVATION)
+                )
+            )
+        )
     )
 }
 

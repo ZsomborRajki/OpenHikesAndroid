@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
     <string name="offline_maps_options_save_failed">Promjene nije moguće spremiti. Pokušajte ponovno.</string>
     <string name="offline_maps_use_openhikes_map_failed">Nije moguće prebaciti se na OpenHikes kartu. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: preuzimanje nije moguće poništiti. Preuzimanje se nastavlja.</string>
+    <string name="offline_maps_cancel_failed">%1$s: preuzimanje nije moguće poništiti.</string>
+    <string name="offline_maps_delete_failed">%1$s: kartu nije moguće obrisati. I dalje je na ovom uređaju.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: dodatne detalje nije moguće ukloniti. I dalje su na ovom uređaju.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: podatke o visini nije moguće ukloniti. I dalje su na ovom uređaju.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: dodatne detalje i podatke o visini nije moguće ukloniti. I dalje su na ovom uređaju.</string>
+    <string name="offline_maps_removal_failed_advice">Provjerite slobodnu pohranu i pokušajte ponovno.</string>
     <string name="offline_maps_search_empty_title">Nema rezultata za “%1$s”</string>
     <string name="offline_maps_search_empty_body">Pokušajte pretraživati po nazivu zemlje ili regije.</string>
     <string name="offline_maps_status_waiting_wifi">Čeka se Wi‑Fi</string>

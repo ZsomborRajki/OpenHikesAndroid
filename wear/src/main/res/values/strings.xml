@@ -50,4 +50,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d min</string>
     <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+
+    <string name="trails_header">Trails from your phone</string>
+    <string name="trails_empty">Send a trail from a hike’s screen in OpenHikes on your phone to follow it here.</string>
+    <string name="follow_action">Follow</string>
+    <string name="following_label">Following</string>
+    <string name="remove_action">Remove from watch</string>
+    <string name="remove_confirm_title">Remove this trail from your watch?</string>
+    <string name="remove_confirm_body">You can send it again from your phone.</string>
+    <string name="follow_stop">Stop following</string>
+    <string name="follow_left">%1$s left</string>
+    <string name="follow_walked">%1$s of the trail walked</string>
+    <string name="follow_finding">Finding your location…</string>
+    <string name="follow_on_trail">On the trail</string>
+    <string name="follow_off_trail">Off the trail</string>
+    <string name="follow_reached_end">You reached the end of the trail.</string>
+    <string name="follow_notification_title">Following %1$s</string>
+    <string name="follow_channel_name">Trail following</string>
+    <string name="follow_channel_description">Shows the trail you’re following while you’re away from the app.</string>
+    <string name="follow_permission_needed">Allow precise location to follow a trail with your watch.</string>
+    <string name="follow_permission_allow">Allow</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Keep left at the fork</string>
+    <string name="junction_cue_keep_left_at_fork_in">Keep left at the fork in %1$s</string>
+    <string name="junction_cue_keep_right_at_fork">Keep right at the fork</string>
+    <string name="junction_cue_keep_right_at_fork_in">Keep right at the fork in %1$s</string>
+    <string name="junction_cue_turn_left_at_junction">Turn left at the junction</string>
+    <string name="junction_cue_turn_left_at_junction_in">Turn left at the junction in %1$s</string>
+    <string name="junction_cue_turn_right_at_junction">Turn right at the junction</string>
+    <string name="junction_cue_turn_right_at_junction_in">Turn right at the junction in %1$s</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Turn sharp left at the junction</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Turn sharp left at the junction in %1$s</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Turn sharp right at the junction</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Turn sharp right at the junction in %1$s</string>
+    <string name="junction_cue_go_straight_at_junction">Go straight on at the junction</string>
+    <string name="junction_cue_go_straight_at_junction_in">Go straight on at the junction in %1$s</string>
 </resources>

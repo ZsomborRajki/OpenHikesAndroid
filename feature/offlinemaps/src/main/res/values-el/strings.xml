@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">Δεν ήταν δυνατή η αποθήκευση του «%1$s». Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="offline_maps_options_save_failed">Αδυναμία αποθήκευσης των αλλαγών σας. Δοκιμάστε ξανά.</string>
     <string name="offline_maps_use_openhikes_map_failed">Δεν ήταν δυνατή η αλλαγή στον χάρτη OpenHikes. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: δεν ήταν δυνατή η ακύρωση της λήψης. Η λήψη συνεχίζεται.</string>
+    <string name="offline_maps_cancel_failed">%1$s: δεν ήταν δυνατή η ακύρωση της λήψης.</string>
+    <string name="offline_maps_delete_failed">%1$s: δεν ήταν δυνατή η διαγραφή του χάρτη. Παραμένει σε αυτήν τη συσκευή.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: δεν ήταν δυνατή η αφαίρεση της επιπλέον λεπτομέρειας. Παραμένει σε αυτήν τη συσκευή.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: δεν ήταν δυνατή η αφαίρεση των δεδομένων υψομέτρου. Παραμένουν σε αυτήν τη συσκευή.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: δεν ήταν δυνατή η αφαίρεση της επιπλέον λεπτομέρειας και των δεδομένων υψομέτρου. Παραμένουν σε αυτήν τη συσκευή.</string>
+    <string name="offline_maps_removal_failed_advice">Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="offline_maps_search_empty_title">Κανένα αποτέλεσμα για «%1$s»</string>
     <string name="offline_maps_search_empty_body">Δοκιμάστε αναζήτηση με όνομα χώρας ή περιοχής.</string>
     <string name="offline_maps_status_waiting_wifi">Αναμονή για Wi-Fi</string>

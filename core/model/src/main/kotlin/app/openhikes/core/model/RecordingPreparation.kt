@@ -49,7 +49,7 @@ object RecordingPreparation {
         points: List<RecordingPoint>,
         startedAtEpochMillis: Long,
         graph: TrailGraph? = null,
-        gapDistances: Map<Int, Double> = emptyMap(),
+        gapDistances: Map<Int, GapDistanceEvidence> = emptyMap(),
         routeChoices: Map<Int, TrailRouteChoice> = emptyMap()
     ): RecordingPreparationResult {
         val normalized = normalizedPoints(points)
@@ -75,7 +75,7 @@ object RecordingPreparation {
         points: List<RecordingPoint>,
         startedAtEpochMillis: Long,
         graph: TrailGraph? = null,
-        gapDistances: Map<Int, Double> = emptyMap()
+        gapDistances: Map<Int, GapDistanceEvidence> = emptyMap()
     ): RecordingPreparationResult {
         val normalized = normalizedPoints(points)
         if (!hasDrawableLeg(normalized)) return RecordingPreparationResult.TooShort

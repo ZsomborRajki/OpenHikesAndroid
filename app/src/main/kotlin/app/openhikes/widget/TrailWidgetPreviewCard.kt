@@ -47,6 +47,7 @@ import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.model.TrailWidgetSizeClass
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
 import app.openhikes.core.ui.format.TrailWidgetFormatter
+import app.openhikes.core.ui.format.rememberFormatterWords
 import kotlin.math.roundToInt
 
 /**
@@ -102,14 +103,16 @@ private fun PreviewRecordingContent(
     distanceUnit: DistanceUnit,
     isDarkTheme: Boolean
 ) {
-    val metrics = remember(snapshot, sizeClass, distanceUnit) {
+    val words = rememberFormatterWords()
+    val metrics = remember(snapshot, sizeClass, distanceUnit, words) {
         TrailWidgetFormatter.formatMetrics(
             candidates = TrailWidgetPolicy.recordingMetrics(snapshot, limit = sizeClass.metricLimit),
-            unit = distanceUnit
+            unit = distanceUnit,
+            words = words
         )
     }
-    val spoken = remember(snapshot, metrics, weather, distanceUnit) {
-        TrailWidgetFormatter.recordingAccessibilityDescription(snapshot, metrics, weather, distanceUnit)
+    val spoken = remember(snapshot, metrics, weather, distanceUnit, words) {
+        TrailWidgetFormatter.recordingAccessibilityDescription(snapshot, metrics, weather, distanceUnit, words)
     }
     val traceBitmap = rememberPreviewTrailBitmap(
         polyline = snapshot.polyline,
@@ -190,14 +193,16 @@ private fun PreviewTrailContent(
     distanceUnit: DistanceUnit,
     isDarkTheme: Boolean
 ) {
-    val metrics = remember(snapshot, sizeClass, distanceUnit) {
+    val words = rememberFormatterWords()
+    val metrics = remember(snapshot, sizeClass, distanceUnit, words) {
         TrailWidgetFormatter.formatMetrics(
             candidates = TrailWidgetPolicy.trailMetrics(snapshot, limit = sizeClass.metricLimit),
-            unit = distanceUnit
+            unit = distanceUnit,
+            words = words
         )
     }
-    val spoken = remember(snapshot, metrics, weather, distanceUnit) {
-        TrailWidgetFormatter.trailAccessibilityDescription(snapshot, metrics, weather, distanceUnit)
+    val spoken = remember(snapshot, metrics, weather, distanceUnit, words) {
+        TrailWidgetFormatter.trailAccessibilityDescription(snapshot, metrics, weather, distanceUnit, words)
     }
     val tintColor = TrailWidgetBitmapRenderer.parseTintHex(snapshot.tintHex)
     val trailBitmap = rememberPreviewTrailBitmap(

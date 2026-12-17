@@ -43,9 +43,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.SensorBuilder
 
 /**
- * The two-branch fixture through the recording controller with the step-counter evidence source:
- * a dense approach walk to calibrate the stride, then a 130 s GPS gap across a fork whose two
- * branches are about the same length. Only a credible count may pick the branch.
+ * Two-branch forks through the recording controller with the step-counter evidence source: a
+ * dense approach walk to calibrate the stride, then a GPS gap across the fork. On the matcher's
+ * diamond, two branches 4% apart, no count can pick the branch: steps are good to about 30%. On
+ * the long fork, the east branch twice as long as the west, a credible count draws the east
+ * branch the hiker walked, where GPS alone draws the shorter west one.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -99,7 +101,7 @@ class RecordingStepEvidenceTrailMatchTest {
 
     @Test
     fun aRecordingCarryingAWalkStillResolvesTheForkFromItsOwnSteps() = runTest {
-        val harness = createHarness()
+        val harness = createHarness(eastMid = LONG_EAST_MID)
         try {
             val now = harness.clock.now().toEpochMilli()
             // A trail walk's ground, handed over with its own clock: before any step was counted.
@@ -114,30 +116,44 @@ class RecordingStepEvidenceTrailMatchTest {
             }
             val seed = RecordingSeed(startedAtEpochMillis = carried.first().timestampEpochMillis, points = carried)
             walkApproach(harness, seed = seed)
-            crossTheGap(harness, stepsPerReading = EAST_STEPS_PER_READING)
+            crossTheLongFork(harness)
 
-            val prepared = stopAndPrepared(harness)
-
-            assertThat(prepared.matchResult!!.ambiguousLegCount).isEqualTo(0)
-            assertThat(prepared.route.any { it.longitude > EAST_MID.longitude - 0.0001 }).isTrue()
-            assertThat(prepared.route.none { it.longitude < WEST_MID.longitude + 0.0001 }).isTrue()
+            assertDrewTheLongEastBranch(stopAndPrepared(harness))
         } finally {
             harness.scope.cancel()
         }
     }
 
     @Test
-    fun aCredibleStepCountResolvesTheForkToTheWalkedBranch() = runTest {
+    fun aCredibleStepCountDrawsTheClearlyLongerBranchTheHikerWalked() = runTest {
+        val withSteps = createHarness(eastMid = LONG_EAST_MID)
+        val gpsAlone = createHarness(eastMid = LONG_EAST_MID)
+        gpsAlone.sensor.isAvailable = false
+        try {
+            walkApproach(withSteps)
+            crossTheLongFork(withSteps)
+            walkApproach(gpsAlone)
+            crossTheLongFork(gpsAlone)
+
+            assertDrewTheLongEastBranch(stopAndPrepared(withSteps))
+            val shorter = stopAndPrepared(gpsAlone)
+            assertThat(shorter.route.none { it.longitude > EAST_MID.longitude }).isTrue()
+            assertThat(shorter.route.any { it.longitude < WEST_MID.longitude + 0.0001 }).isTrue()
+        } finally {
+            withSteps.scope.cancel()
+            gpsAlone.scope.cancel()
+        }
+    }
+
+    /** 338 steps across the diamond, about the east branch: the west one is 4% shorter, well within a count's error. */
+    @Test
+    fun aCredibleCountLeavesBranchesOfAboutTheSameLengthForReview() = runTest {
         val harness = createHarness()
         try {
             walkApproach(harness)
             crossTheGap(harness, stepsPerReading = EAST_STEPS_PER_READING)
 
-            val prepared = stopAndPrepared(harness)
-
-            assertThat(prepared.matchResult!!.ambiguousLegCount).isEqualTo(0)
-            assertThat(prepared.route.any { it.longitude > EAST_MID.longitude - 0.0001 }).isTrue()
-            assertThat(prepared.route.none { it.longitude < WEST_MID.longitude + 0.0001 }).isTrue()
+            assertKeptForReview(stopAndPrepared(harness))
         } finally {
             harness.scope.cancel()
         }
@@ -230,7 +246,7 @@ class RecordingStepEvidenceTrailMatchTest {
 
     @Test
     fun stepsWhilePausedAreNotCountedAndCountingResumesWithTheRecording() = runTest {
-        val harness = createHarness()
+        val harness = createHarness(eastMid = LONG_EAST_MID)
         try {
             walkApproach(harness)
             harness.controller.pause()
@@ -246,12 +262,11 @@ class RecordingStepEvidenceTrailMatchTest {
             harness.locationFeed.emitFix(fixAt(SOUTH, harness.clock))
             assertThat(harness.sensor.isListening).isTrue()
             harness.sensor.emit(harness.steps)
-            crossTheGap(harness, stepsPerReading = EAST_STEPS_PER_READING)
+            crossTheLongFork(harness)
 
             val prepared = stopAndPrepared(harness)
 
-            assertThat(prepared.matchResult!!.ambiguousLegCount).isEqualTo(0)
-            assertThat(prepared.route.any { it.longitude > EAST_MID.longitude - 0.0001 }).isTrue()
+            assertDrewTheLongEastBranch(prepared)
             assertThat(prepared.route.count { it.boundary != null }).isEqualTo(1)
         } finally {
             harness.scope.cancel()
@@ -260,21 +275,21 @@ class RecordingStepEvidenceTrailMatchTest {
 
     @Test
     fun theLastHikesStepsNeverReachTheNextOne() = runTest {
-        val harness = createHarness()
+        val harness = createHarness(eastMid = LONG_EAST_MID)
         try {
             val startedAt = harness.clock.now()
             walkApproach(harness)
-            crossTheGap(harness, stepsPerReading = EAST_STEPS_PER_READING)
-            assertThat(stopAndPrepared(harness).matchResult!!.ambiguousLegCount).isEqualTo(0)
+            crossTheLongFork(harness)
+            assertDrewTheLongEastBranch(stopAndPrepared(harness))
             assertThat(harness.sensor.isListening).isFalse()
 
             // The same walk at the very same times, with a counter that now stays silent: the
             // first hike's readings would cover every leg if any of them had been kept.
             harness.clock.set(startedAt)
             walkApproach(harness, emitSteps = false)
-            crossTheGap(harness, stepsPerReading = 0, emitSteps = false)
+            crossTheGap(harness, stepsPerReading = 0, emitSteps = false, gapSeconds = LONG_GAP_SECONDS)
 
-            assertKeptForReview(stopAndPrepared(harness))
+            assertThat(stopAndPrepared(harness).route.none { it.longitude > EAST_MID.longitude }).isTrue()
         } finally {
             harness.scope.cancel()
         }
@@ -285,6 +300,16 @@ class RecordingStepEvidenceTrailMatchTest {
         assertThat(prepared.assembly!!.checks.map { it.kind }).contains(RouteCheck.Kind.AMBIGUOUS)
         assertThat(prepared.route.last().latitude).isWithin(1e-6).of(NORTH.latitude)
     }
+
+    private fun assertDrewTheLongEastBranch(prepared: PreparedRecording) {
+        assertThat(prepared.matchResult!!.ambiguousLegCount).isEqualTo(0)
+        assertThat(prepared.route.any { it.longitude > LONG_EAST_MID.longitude - 0.0001 }).isTrue()
+        assertThat(prepared.route.none { it.longitude < WEST_MID.longitude + 0.0001 }).isTrue()
+    }
+
+    /** 34 readings of 18 steps over 340 s: about 450 m at the approach's stride, the long east branch. */
+    private suspend fun crossTheLongFork(harness: Harness) =
+        crossTheGap(harness, stepsPerReading = LONG_EAST_STEPS_PER_READING, gapSeconds = LONG_GAP_SECONDS)
 
     private suspend fun stopAndPrepared(harness: Harness): PreparedRecording {
         harness.controller.stop(customName = null, offeredTitle = null).getOrThrow()
@@ -305,14 +330,15 @@ class RecordingStepEvidenceTrailMatchTest {
         }
     }
 
-    /** No fixes for [GAP_SECONDS], with a reading every 10 s, then a fix at the fork's north end. */
+    /** No fixes for [gapSeconds], with a reading every 10 s, then a fix at the fork's north end. */
     private suspend fun crossTheGap(
         harness: Harness,
         stepsPerReading: Long,
         resetAfterReading: Int? = null,
-        emitSteps: Boolean = true
+        emitSteps: Boolean = true,
+        gapSeconds: Long = GAP_SECONDS
     ) {
-        for (reading in 1..GAP_SECONDS / 10) {
+        for (reading in 1..gapSeconds / 10) {
             harness.clock.advanceBy(Duration.ofSeconds(10))
             harness.steps = if (reading.toInt() == resetAfterReading) 3 else harness.steps + stepsPerReading
             if (emitSteps) harness.sensor.emit(harness.steps)
@@ -321,7 +347,8 @@ class RecordingStepEvidenceTrailMatchTest {
     }
 
     private fun TestScope.createHarness(
-        source: ((TestClock, CoroutineDispatcher) -> RecordingDistanceEvidenceSource)? = null
+        source: ((TestClock, CoroutineDispatcher) -> RecordingDistanceEvidenceSource)? = null,
+        eastMid: GeoCoordinate = EAST_MID
     ): Harness {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val clock = TestClock()
@@ -337,7 +364,7 @@ class RecordingStepEvidenceTrailMatchTest {
             barometerFeed = LocalFakeBarometerFeed(),
             distanceEvidenceSource = source?.invoke(clock, dispatcher)
                 ?: StepCounterDistanceEvidenceSource(sensor, clock, dispatcher),
-            trailGraphProvider = FakeTrailGraphProvider(graph = forkGraph(), isAvailable = true),
+            trailGraphProvider = FakeTrailGraphProvider(graph = forkGraph(eastMid), isAvailable = true),
             powerMonitor = LocalFakeDevicePowerMonitor(),
             userSettingsRepository = userSettingsRepository,
             hikeRepository = hikeRepository,
@@ -384,9 +411,9 @@ class RecordingStepEvidenceTrailMatchTest {
         speedMps = 1.3
     )
 
-    /** The matcher test's two-branch diamond, reached by a straight approach trail from the south. */
-    private fun forkGraph(): TrailGraph {
-        val nodes = listOf(APPROACH_START, SOUTH, WEST_MID, EAST_MID, NORTH)
+    /** A two-branch fork, its east branch through [eastMid], reached by an approach trail from the south. */
+    private fun forkGraph(eastMid: GeoCoordinate): TrailGraph {
+        val nodes = listOf(APPROACH_START, SOUTH, WEST_MID, eastMid, NORTH)
         fun edge(way: Long, part: Int, from: Int, to: Int, name: String) = TrailGraphEdge(
             id = TrailGraphEdgeId(way, part),
             fromNodeId = from.toLong(),
@@ -419,5 +446,10 @@ class RecordingStepEvidenceTrailMatchTest {
         val WEST_MID = GeoCoordinate(47.71880, 12.83080)
         val EAST_MID = GeoCoordinate(47.71880, 12.83270)
         val NORTH = GeoCoordinate(47.71960, 12.83170)
+
+        /** Puts the east branch at about 446 m, twice the west branch's 223 m. */
+        val LONG_EAST_MID = GeoCoordinate(47.71880, 12.83443)
+        const val LONG_GAP_SECONDS = 340L
+        const val LONG_EAST_STEPS_PER_READING = 18L
     }
 }
