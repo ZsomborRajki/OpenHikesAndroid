@@ -1,7 +1,6 @@
 package app.openhikes.di
 
 import app.openhikes.BuildConfig
-import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.common.IoDispatcher
@@ -15,12 +14,11 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 
 /**
- * Root Hilt bindings for dispatchers, application coroutine scope, and clock.
+ * Root Hilt bindings for dispatchers, build info, and map provider keys. The application coroutine
+ * scope lives in [ApplicationScopeModule] so Robolectric journeys can replace it alone.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -41,12 +39,6 @@ object CoreModule {
     @Singleton
     @MainDispatcher
     fun provideMainDispatcher(): CoroutineDispatcher = Dispatchers.Main
-
-    @Provides
-    @Singleton
-    @ApplicationScope
-    fun provideApplicationScope(@DefaultDispatcher defaultDispatcher: CoroutineDispatcher): CoroutineScope =
-        CoroutineScope(SupervisorJob() + defaultDispatcher)
 
     @Provides
     @Singleton

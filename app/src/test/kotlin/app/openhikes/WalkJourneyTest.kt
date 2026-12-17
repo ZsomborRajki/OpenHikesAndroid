@@ -40,10 +40,10 @@ import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
 import java.io.File
 import java.time.Duration
 import javax.inject.Inject
@@ -61,7 +61,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 @Suppress("TooManyFunctions")
 class WalkJourneyTest {
     @get:Rule(order = 0)

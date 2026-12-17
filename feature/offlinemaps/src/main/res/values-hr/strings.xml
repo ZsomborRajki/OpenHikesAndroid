@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Nije moguće učitati zemlje</string>
     <string name="offline_maps_error_body">Provjerite vezu i pokušajte ponovno.</string>
     <string name="offline_maps_try_again">Pokušaj ponovno</string>
+    <string name="offline_maps_dismiss">Odbaci</string>
+    <string name="offline_maps_option_save_failed">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
+    <string name="offline_maps_options_save_failed">Promjene nije moguće spremiti. Pokušajte ponovno.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Nije moguće prebaciti se na OpenHikes kartu. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
     <string name="offline_maps_search_empty_title">Nema rezultata za “%1$s”</string>
     <string name="offline_maps_search_empty_body">Pokušajte pretraživati po nazivu zemlje ili regije.</string>
     <string name="offline_maps_status_waiting_wifi">Čeka se Wi‑Fi</string>
