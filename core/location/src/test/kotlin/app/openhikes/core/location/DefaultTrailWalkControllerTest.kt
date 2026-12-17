@@ -822,6 +822,11 @@ class DefaultTrailWalkControllerTest {
         }
 
         override suspend fun deleteHike(hikeId: HikeId) = error("Unused")
+        override suspend fun saveSharedHike(
+            hike: app.openhikes.core.model.SharedHike,
+            hikeId: HikeId,
+            dateEpochMillis: Long
+        ): Result<Hike?> = error("Unused")
         override suspend fun saveDrawnTrail(
             title: String,
             distanceMeters: Double,
