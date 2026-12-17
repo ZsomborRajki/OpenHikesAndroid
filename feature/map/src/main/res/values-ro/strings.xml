@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Vremea</string>
     <string name="searched_place_trails_nearby">Trasee în apropiere</string>
     <string name="searched_place_coordinates_label">Coordonate</string>
+    <string name="map_modes_downloaded_map_note">%1$s nu se poate încărca acum, așa că harta afișează harta OpenHikes descărcată până când va fi posibil.</string>
 </resources>

@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Clima</string>
     <string name="searched_place_trails_nearby">Trilhas por perto</string>
     <string name="searched_place_coordinates_label">Coordenadas</string>
+    <string name="map_modes_downloaded_map_note">%1$s não pode carregar agora, então o mapa mostra seu mapa baixado do OpenHikes até que possa.</string>
 </resources>

@@ -1,0 +1,142 @@
+package app.openhikes.core.model
+
+/**
+ * What the hiker's downloaded maps can do for the part of the world the map is looking at.
+ */
+enum class DownloadedBasemapCoverage {
+    /** No downloaded map that can be drawn, and the list of downloads was read. */
+    NONE,
+
+    /** A downloaded map can be drawn, but not where the map is centered. */
+    ELSEWHERE,
+
+    /** A downloaded map can be drawn where the map is centered. */
+    IN_VIEW,
+
+    /**
+     * The list of downloaded maps exists but could not be read, so none of them can be drawn until
+     * it is read again. Only a hiker who downloaded maps has that list.
+     */
+    UNREADABLE
+}
+
+/**
+ * A notice the map shows about its basemap. At most one shows at a time.
+ */
+sealed interface MapBasemapNotice {
+    /**
+     * The chosen style needs a connection it does not have and was never drawn this session, while
+     * a downloaded map covers the view: offers to show the downloaded map instead.
+     */
+    data class OfferDownloadedMap(val chosenStyleId: String) : MapBasemapNotice
+
+    /**
+     * The map needs the downloaded maps to draw, but their list could not be read. Points to Offline
+     * Maps, which explains it and can read the list again.
+     */
+    data object DownloadsUnreadable : MapBasemapNotice
+}
+
+/**
+ * What the hiker said about the basemap during this run of the app. Nothing here is saved: a new
+ * launch starts over, and the hiker's chosen style is never rewritten.
+ *
+ * [loadedRemoteStyleIds] are the online styles drawn while online this session. MapLibre keeps
+ * what they showed, so they stay usable offline ("warm") where a style never drawn shows nothing
+ * ("cold").
+ */
+data class MapBasemapSession(
+    val loadedRemoteStyleIds: Set<String> = emptySet(),
+    val downloadedMapStyleIds: Set<String> = emptySet(),
+    val dismissedNotices: Set<MapBasemapNotice> = emptySet()
+)
+
+/**
+ * The style the map draws and the notice it shows, if any. [displayedStyleId] differs from
+ * [chosenStyleId] only while the downloaded map stands in for a style that cannot draw.
+ */
+data class MapBasemapDecision(
+    val chosenStyleId: String,
+    val displayedStyleId: String = chosenStyleId,
+    val notice: MapBasemapNotice? = null
+) {
+    val showsDownloadedMapInstead: Boolean
+        get() = displayedStyleId != chosenStyleId
+}
+
+/**
+ * Decides which style the map draws when the chosen one needs a connection that is not there.
+ *
+ * The hiker's chosen style always wins whenever it can draw: online, or offline after it was drawn
+ * this session. Only when it cannot (a cold miss) is anything offered, and only if a downloaded
+ * map covers the view. Once the hiker takes the offer for a style, the downloaded map stands in for
+ * that style whenever it cannot draw, without asking again, until the app is closed; the moment it
+ * can draw again (a connection comes back, Data Saver is turned off) it is drawn again by itself.
+ */
+object OfflineBasemapPolicy {
+    /** The style that draws the downloaded maps when it stands in for another. */
+    const val DOWNLOADED_MAP_STYLE_ID = MapStyleId.OPENHIKES
+
+    /** Whether [style] draws only with a connection: every style but OpenHikes's own. */
+    fun needsConnection(style: MapStyle): Boolean = style.kind != MapStyleKind.OPENHIKES_VECTOR
+
+    /**
+     * Whether [style] cannot draw now: it needs a connection, has none, and was never drawn this
+     * session.
+     */
+    fun isColdMiss(style: MapStyle, allowsRemoteRequests: Boolean, session: MapBasemapSession): Boolean =
+        needsConnection(style) && !allowsRemoteRequests && style.id !in session.loadedRemoteStyleIds
+
+    fun decide(
+        chosenStyle: MapStyle,
+        allowsRemoteRequests: Boolean,
+        coverage: DownloadedBasemapCoverage,
+        session: MapBasemapSession
+    ): MapBasemapDecision {
+        val chosenStyleId = chosenStyle.id
+        val needsDownloads = if (needsConnection(chosenStyle)) {
+            isColdMiss(chosenStyle, allowsRemoteRequests, session)
+        } else {
+            !allowsRemoteRequests
+        }
+        if (!needsDownloads) return MapBasemapDecision(chosenStyleId = chosenStyleId)
+
+        val tookOffer = chosenStyleId in session.downloadedMapStyleIds
+        val notice: MapBasemapNotice? = when {
+            coverage == DownloadedBasemapCoverage.UNREADABLE -> MapBasemapNotice.DownloadsUnreadable
+            !needsConnection(chosenStyle) || tookOffer -> null
+            coverage == DownloadedBasemapCoverage.IN_VIEW -> MapBasemapNotice.OfferDownloadedMap(chosenStyleId)
+            else -> null
+        }
+        // Once taken, the offer holds while any downloaded map can draw, so panning across a
+        // border does not swap the whole map back and forth.
+        val standsIn = needsConnection(chosenStyle) &&
+            tookOffer &&
+            (coverage == DownloadedBasemapCoverage.IN_VIEW || coverage == DownloadedBasemapCoverage.ELSEWHERE)
+        return MapBasemapDecision(
+            chosenStyleId = chosenStyleId,
+            displayedStyleId = if (standsIn) DOWNLOADED_MAP_STYLE_ID else chosenStyleId,
+            notice = notice?.takeUnless { it in session.dismissedNotices }
+        )
+    }
+
+    /**
+     * How the downloaded maps in [state] cover [center]. A country covers it when its outline
+     * contains it (or its bounds, for a country listed without an outline) and its basemap opens.
+     */
+    fun coverage(state: OfflineCountriesState, center: GeoCoordinate): DownloadedBasemapCoverage {
+        if (state.holdings == OfflineHoldingsState.UNREADABLE) return DownloadedBasemapCoverage.UNREADABLE
+        val drawn = state.installed.values.map { it.country }.filter { state.isDrawn(it.id) }
+        return when {
+            drawn.isEmpty() -> DownloadedBasemapCoverage.NONE
+            drawn.any { it.covers(center) } -> DownloadedBasemapCoverage.IN_VIEW
+            else -> DownloadedBasemapCoverage.ELSEWHERE
+        }
+    }
+
+    private fun OfflineCountry.covers(center: GeoCoordinate): Boolean = if (outline.isEmpty()) {
+        bounds.contains(longitude = center.longitude, latitude = center.latitude)
+    } else {
+        contains(longitude = center.longitude, latitude = center.latitude)
+    }
+}
