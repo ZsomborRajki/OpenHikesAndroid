@@ -47,6 +47,7 @@ import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
+import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -175,6 +176,7 @@ fun OpenHikesApp(
     openWalkHikeRequest: Pair<Int, HikeId>? = null,
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
+    openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
@@ -223,14 +225,13 @@ fun OpenHikesApp(
             offTrailQuestion = state.offTrailQuestion
         ),
         onDismissWalkStartNotice = shellViewModel::onDismissWalkStartNotice,
-        externalRequests = createExternalNavRequests(
+        externalRequests = ShellExternalNavRequests(
             openRecordingRequestCount,
             openWalkHikeRequest,
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
-            state,
-            shellViewModel
-        ),
+            openSharedHikeRequest
+        ).withShellRequests(state, shellViewModel),
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
@@ -475,18 +476,11 @@ private fun buildFloatingChromeBundle(
     cameraChrome = cameraChrome
 )
 
-private fun createExternalNavRequests(
-    openRecordingRequestCount: Int,
-    openWalkHikeRequest: Pair<Int, HikeId>?,
-    openWalkConflictRequestCount: Int,
-    openTrailMakerRequestCount: Int,
+/** The requests the activity asked for, with the ones the shell itself raises added. */
+private fun ShellExternalNavRequests.withShellRequests(
     state: CollectedShellAppState,
     shellViewModel: MapShellViewModel
-): ShellExternalNavRequests = ShellExternalNavRequests(
-    openRecordingRequestCount = openRecordingRequestCount,
-    openWalkHikeRequest = openWalkHikeRequest,
-    openWalkConflictRequestCount = openWalkConflictRequestCount,
-    openTrailMakerRequestCount = openTrailMakerRequestCount,
+): ShellExternalNavRequests = copy(
     openLibraryLineHikeRequest = state.openLibraryLineHikeRequest,
     communityMapNavigationEvent = state.communityMapNavigationEvent,
     activityEndingEvent = state.activityEndingEvent,

@@ -154,4 +154,45 @@
     <string name="sheet_action_junction_warnings_retry">Reîncercați</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Încă nu există date de potecă pentru acest traseu, așa că intersecțiile nu vor fi anunțate.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">O parte din acest traseu nu are încă date de potecă, așa că intersecțiile de acolo nu vor fi anunțate.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">N</string>
+    <string name="compass_nne">NNE</string>
+    <string name="compass_ne">NE</string>
+    <string name="compass_ene">ENE</string>
+    <string name="compass_e">E</string>
+    <string name="compass_ese">ESE</string>
+    <string name="compass_se">SE</string>
+    <string name="compass_sse">SSE</string>
+    <string name="compass_s">S</string>
+    <string name="compass_ssw">SSV</string>
+    <string name="compass_sw">SV</string>
+    <string name="compass_wsw">VSV</string>
+    <string name="compass_w">V</string>
+    <string name="compass_wnw">VNV</string>
+    <string name="compass_nw">NV</string>
+    <string name="compass_nnw">NNV</string>
+    <string name="weather_uv_low">Scăzut</string>
+    <string name="weather_uv_moderate">Moderat</string>
+    <string name="weather_uv_high">Ridicat</string>
+    <string name="weather_uv_very_high">Foarte ridicat</string>
+    <string name="weather_uv_extreme">Extrem</string>
+    <string name="weather_wind_gusting">%1$s, rafale de până la %2$s</string>
+    <string name="weather_wind_gusts_only">Rafale de până la %1$s</string>
+    <string name="trail_widget_metric_ascent">Urcare</string>
+    <string name="trail_widget_metric_average_speed">Viteză medie</string>
+    <string name="trail_widget_metric_elevation">Altitudine</string>
+    <string name="trail_widget_metric_hiked">Parcurs</string>
+    <string name="trail_widget_metric_length">Lungime</string>
+    <string name="trail_widget_walk">Distanță parcursă: %1$s</string>
+    <string name="trail_widget_walk_paused">Suspendată · Distanță parcursă: %1$s</string>
+    <string name="trail_widget_walk_left">Distanță parcursă: %1$s · încă %2$s</string>
+    <string name="trail_widget_walk_paused_left">Suspendată · Distanță parcursă: %1$s · încă %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · încă %2$s</string>
+    <string name="trail_widget_recording">Înregistrare în curs</string>
+    <string name="trail_widget_recording_paused">Înregistrare suspendată</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s pct.</item>
+        <item quantity="few">%1$s pct.</item>
+        <item quantity="other">%1$s pct.</item>
+    </plurals>
 </resources>

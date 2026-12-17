@@ -154,4 +154,44 @@
     <string name="sheet_action_junction_warnings_retry">Probeer opnieuw</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Er zijn nog geen padgegevens voor dit pad, dus kruisingen worden niet aangekondigd.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Voor een deel van dit pad zijn nog geen padgegevens, dus kruisingen daar worden niet aangekondigd.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">N</string>
+    <string name="compass_nne">NNO</string>
+    <string name="compass_ne">NO</string>
+    <string name="compass_ene">ONO</string>
+    <string name="compass_e">O</string>
+    <string name="compass_ese">OZO</string>
+    <string name="compass_se">ZO</string>
+    <string name="compass_sse">ZZO</string>
+    <string name="compass_s">Z</string>
+    <string name="compass_ssw">ZZW</string>
+    <string name="compass_sw">ZW</string>
+    <string name="compass_wsw">WZW</string>
+    <string name="compass_w">W</string>
+    <string name="compass_wnw">WNW</string>
+    <string name="compass_nw">NW</string>
+    <string name="compass_nnw">NNW</string>
+    <string name="weather_uv_low">Laag</string>
+    <string name="weather_uv_moderate">Gemiddeld</string>
+    <string name="weather_uv_high">Hoog</string>
+    <string name="weather_uv_very_high">Zeer hoog</string>
+    <string name="weather_uv_extreme">Extreem</string>
+    <string name="weather_wind_gusting">%1$s, windstoten tot %2$s</string>
+    <string name="weather_wind_gusts_only">Windstoten tot %1$s</string>
+    <string name="trail_widget_metric_ascent">Stijging</string>
+    <string name="trail_widget_metric_average_speed">Gemiddelde snelheid</string>
+    <string name="trail_widget_metric_elevation">Hoogte</string>
+    <string name="trail_widget_metric_hiked">Gewandeld</string>
+    <string name="trail_widget_metric_length">Lengte</string>
+    <string name="trail_widget_walk">%1$s gewandeld</string>
+    <string name="trail_widget_walk_paused">Gepauzeerd · %1$s gewandeld</string>
+    <string name="trail_widget_walk_left">%1$s gewandeld · nog %2$s</string>
+    <string name="trail_widget_walk_paused_left">Gepauzeerd · %1$s gewandeld · nog %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · nog %2$s</string>
+    <string name="trail_widget_recording">Wandeling wordt opgenomen</string>
+    <string name="trail_widget_recording_paused">Opname gepauzeerd</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s pt</item>
+        <item quantity="other">%1$s pt</item>
+    </plurals>
 </resources>

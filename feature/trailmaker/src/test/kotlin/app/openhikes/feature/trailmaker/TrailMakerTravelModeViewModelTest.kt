@@ -38,6 +38,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Changing the travel mode: every leg asked again in the new mode along its own way, the stops and
@@ -45,6 +48,9 @@ import org.junit.Test
  * cannot be routed rather than drawing a route.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrailMakerTravelModeViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 

@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d min</string>
     <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+
+    <string name="trails_header">Trasy z telefonu</string>
+    <string name="trails_empty">Pošlete trasu z obrazovky výletu v OpenHikes v telefonu a sledujte ji tady.</string>
+    <string name="follow_action">Sledovat</string>
+    <string name="following_label">Sledujete</string>
+    <string name="remove_action">Odstranit z hodinek</string>
+    <string name="remove_confirm_title">Odstranit tuto trasu z hodinek?</string>
+    <string name="remove_confirm_body">Z telefonu ji můžete poslat znovu.</string>
+    <string name="follow_stop">Přestat sledovat</string>
+    <string name="follow_left">Zbývá %1$s</string>
+    <string name="follow_walked">Ušli jste %1$s trasy</string>
+    <string name="follow_finding">Hledání vaší polohy…</string>
+    <string name="follow_on_trail">Na trase</string>
+    <string name="follow_off_trail">Mimo trasu</string>
+    <string name="follow_reached_end">Došli jste na konec trasy.</string>
+    <string name="follow_notification_title">Sledujete %1$s</string>
+    <string name="follow_channel_name">Sledování trasy</string>
+    <string name="follow_channel_description">Zobrazuje sledovanou trasu, když nejste v aplikaci.</string>
+    <string name="follow_permission_needed">Povolte přesnou polohu, abyste mohli sledovat trasu s hodinkami.</string>
+    <string name="follow_permission_allow">Povolit</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Na rozdvojení se držte vlevo</string>
+    <string name="junction_cue_keep_left_at_fork_in">Za %1$s se na rozdvojení držte vlevo</string>
+    <string name="junction_cue_keep_right_at_fork">Na rozdvojení se držte vpravo</string>
+    <string name="junction_cue_keep_right_at_fork_in">Za %1$s se na rozdvojení držte vpravo</string>
+    <string name="junction_cue_turn_left_at_junction">Na rozcestí odbočte vlevo</string>
+    <string name="junction_cue_turn_left_at_junction_in">Za %1$s na rozcestí odbočte vlevo</string>
+    <string name="junction_cue_turn_right_at_junction">Na rozcestí odbočte vpravo</string>
+    <string name="junction_cue_turn_right_at_junction_in">Za %1$s na rozcestí odbočte vpravo</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Na rozcestí odbočte ostře vlevo</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Za %1$s na rozcestí odbočte ostře vlevo</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Na rozcestí odbočte ostře vpravo</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Za %1$s na rozcestí odbočte ostře vpravo</string>
+    <string name="junction_cue_go_straight_at_junction">Na rozcestí pokračujte rovně</string>
+    <string name="junction_cue_go_straight_at_junction_in">Za %1$s na rozcestí pokračujte rovně</string>
 </resources>

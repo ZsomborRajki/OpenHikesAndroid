@@ -329,7 +329,9 @@ contracts across every slice:
   Quick Settings tile uses (`RecordingController` pause/resume against the
   session, `QuickSettingsRecordingCoordinator.stopActiveRecording`), with no
   exported phone component; a phone recording outranks the watch's. Community,
-  photos, weather, and offline maps stay off the watch.
+  photos, weather, and offline maps stay off the watch; a trail sent to it
+  carries only its simplified line, pause breaks, and junction turns, and
+  following it there records nothing.
 - **Exported links only show or ask:** `openhikes://` links on the exported
   `MainActivity` (widgets, recent-hike shortcuts, Assistant capabilities) never
   start, stop, or discard a recording by themselves. Commands that act arrive

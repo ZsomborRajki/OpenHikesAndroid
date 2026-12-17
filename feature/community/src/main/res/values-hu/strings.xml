@@ -116,4 +116,7 @@
     <string name="commons_photo_pin_label_plain">Fotó · %1$s</string>
     <string name="commons_photo_group_tile_cd">%1$s, készült: %2$s</string>
     <string name="commons_photo_group_attribution">Fotók a Wikimedia Commonsból, mindegyik a saját licence alatt. Nyisson meg egyet, hogy lássa, ki készítette.</string>
+    <string name="community_reorder_action">Lista átrendezése</string>
+    <string name="community_reorder_done">Kész</string>
+    <string name="community_row_position">%1$d / %2$d</string>
 </resources>
