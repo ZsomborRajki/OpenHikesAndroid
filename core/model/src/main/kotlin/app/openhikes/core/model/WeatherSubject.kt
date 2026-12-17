@@ -143,6 +143,28 @@ data class StoredWeatherReading(val snapshot: WeatherSnapshot, val subject: Weat
 data class WeatherPlaceDescription(val cityName: String? = null, val timeZoneId: String? = null)
 
 /**
+ * The badge's state together with the town and time zone of the place its reading was fetched,
+ * published as one value so a reader never pairs a reading with another place's town, not even for
+ * the moment between two separate updates. [cityName] is `null` until that place has been looked
+ * up, where it has no town, and for the hiker's own forecast, so the sheet shows the subject's own
+ * title meanwhile; [timeZoneId] then falls back to the forecast payload's zone.
+ */
+data class PlacedWeatherBadge(
+    val badgeState: WeatherBadgeState = WeatherBadgeState.Idle,
+    val cityName: String? = null,
+    val timeZoneId: String? = null
+)
+
+/**
+ * What the town on an open forecast sheet answers: which subject the badge is about ([subjectKey],
+ * which does not move with the hiker) and where the reading shown for it was fetched
+ * ([readingSource], `null` until one has landed). It moves only when the answer could, so a sheet
+ * looks the town up again when it moves and never per GPS fix, per clock tick, or for another
+ * reading fetched where the last one was.
+ */
+data class WeatherPlaceQuestion(val subjectKey: String, val readingSource: WeatherSubject?)
+
+/**
  * Pure focus precedence state machine deciding which [WeatherSubject] owns the badge.
  *
  * Active recordings hold a pin that ignores trail selection and place searches until ended;

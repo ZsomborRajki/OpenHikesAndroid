@@ -1,6 +1,7 @@
 package app.openhikes.feature.weather
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WeatherBadgeState
@@ -33,8 +34,8 @@ class WeatherDetailViewModelTest {
     fun collectsWeatherAndUnitsResolvesPlaceOnInitAndForwardsRetry() = runTest {
         val snapshot = WeatherTestFixtures.snapshot()
         val subject = WeatherSubject.Place(WeatherTestFixtures.BUDAPEST_COORDINATE, "Budapest")
-        val weatherRepo = FakeWeatherRepository(WeatherBadgeState.Reading(snapshot, subject)).apply {
-            forecastTimeZoneIdFlow.value = "Europe/Budapest"
+        val weatherRepo = FakeWeatherRepository().apply {
+            publish(WeatherBadgeState.Reading(snapshot, subject), timeZoneId = "Europe/Budapest")
         }
         val settingsRepo = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL))
         val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
@@ -138,7 +139,7 @@ class WeatherDetailViewModelTest {
         assertThat(weatherRepo.refreshCalls).isEqualTo(1)
         assertThat(viewModel.uiState.value.showRefreshNotice).isTrue()
 
-        weatherRepo.badgeStateFlow.value = WeatherBadgeState.Reading(freshSnapshot, trail)
+        weatherRepo.publish(WeatherBadgeState.Reading(freshSnapshot, trail))
         weatherRepo.refreshStateFlow.value = WeatherRefreshState(trail.key, WeatherRefreshStatus.IDLE)
         runCurrent()
         assertThat(viewModel.uiState.value.snapshot).isEqualTo(freshSnapshot)
@@ -167,7 +168,7 @@ class WeatherDetailViewModelTest {
         assertThat(viewModel.uiState.value.hasRefreshFailure).isTrue()
 
         // The badge moves to the hiker before the repository republishes its refresh status.
-        weatherRepo.badgeStateFlow.value = WeatherBadgeState.Reading(snapshot, me)
+        weatherRepo.publish(WeatherBadgeState.Reading(snapshot, me))
         runCurrent()
         assertThat(viewModel.uiState.value.refreshStatus).isEqualTo(WeatherRefreshStatus.IDLE)
         assertThat(viewModel.uiState.value.hasRefreshFailure).isFalse()
@@ -178,5 +179,67 @@ class WeatherDetailViewModelTest {
         assertThat(viewModel.uiState.value.hasRefreshFailure).isFalse()
         assertThat(viewModel.uiState.value.showRefreshNotice).isFalse()
         collector.cancel()
+    }
+
+    @Test
+    fun looksTheTownUpAgainOnlyWhenTheForecastMovesAndOnlyWhileTheSheetIsShown() = runTest {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val clock = TestClock(Instant.ofEpochMilli(now))
+        val trail = WeatherSubject.Trail(WeatherTestFixtures.THUMSEE_COORDINATE, HikeId("h-1"), "Thumsee Loop")
+        val first = WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = 12.0)
+        val weatherRepo = FakeWeatherRepository().apply {
+            publish(WeatherBadgeState.Reading(first, trail), cityName = "Bad Reichenhall")
+        }
+        val viewModel = WeatherDetailViewModel(
+            weatherRepository = weatherRepo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = clock
+        )
+        // Nothing is looked up before the sheet is collected.
+        runCurrent()
+        assertThat(weatherRepo.resolvePlaceCalls).isEqualTo(0)
+        val collector = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect {}
+        }
+        runCurrent()
+        assertThat(weatherRepo.resolvePlaceCalls).isEqualTo(1)
+        assertThat(viewModel.uiState.value.displayPlaceName).isEqualTo("Bad Reichenhall")
+        assertThat(viewModel.uiState.value.eyebrow).isEqualTo("Thumsee Loop")
+
+        // The badge follows the hiker and the clock ticks; the reading has not moved.
+        val walkedOn = trail.copy(coordinate = GeoCoordinate(latitude = 47.744, longitude = 13.019))
+        weatherRepo.publish(
+            WeatherBadgeState.Reading(first, walkedOn),
+            cityName = "Bad Reichenhall",
+            readingSource = trail
+        )
+        clock.advanceBy(Duration.ofMinutes(1))
+        advanceTimeBy(WeatherDetailViewModel.CLOCK_TICK_INTERVAL_MILLIS * 2)
+        runCurrent()
+        assertThat(weatherRepo.resolvePlaceCalls).isEqualTo(1)
+
+        // A reading fetched where the hiker now is lands: the old town is gone with the old
+        // reading, the trail's title stands in, and the new place is asked about once.
+        val moved = WeatherTestFixtures.snapshot(nowEpochMillis = clock.nowEpochMillis(), temperatureCelsius = 4.0)
+        weatherRepo.publish(WeatherBadgeState.Reading(moved, walkedOn))
+        runCurrent()
+        assertThat(weatherRepo.resolvePlaceCalls).isEqualTo(2)
+        assertThat(viewModel.uiState.value.snapshot).isEqualTo(moved)
+        assertThat(viewModel.uiState.value.displayPlaceName).isEqualTo("Thumsee Loop")
+        assertThat(viewModel.uiState.value.eyebrow).isNull()
+
+        weatherRepo.publish(WeatherBadgeState.Reading(moved, walkedOn), cityName = "Piding")
+        runCurrent()
+        assertThat(viewModel.uiState.value.displayPlaceName).isEqualTo("Piding")
+        assertThat(weatherRepo.resolvePlaceCalls).isEqualTo(2)
+
+        // Closed: a forecast that moves now is nobody's question.
+        collector.cancel()
+        advanceTimeBy(WeatherDetailViewModel.STOP_TIMEOUT_MILLIS + 1)
+        runCurrent()
+        val further = walkedOn.copy(coordinate = GeoCoordinate(latitude = 47.8, longitude = 13.019))
+        weatherRepo.publish(WeatherBadgeState.Reading(moved, further))
+        runCurrent()
+        assertThat(weatherRepo.resolvePlaceCalls).isEqualTo(2)
     }
 }

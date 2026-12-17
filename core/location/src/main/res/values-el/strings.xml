@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Στρίψτε απότομα δεξιά στη διασταύρωση σε %1$s</string>
     <string name="junction_cue_go_straight_at_junction">Συνεχίστε ευθεία στη διασταύρωση</string>
     <string name="junction_cue_go_straight_at_junction_in">Συνεχίστε ευθεία στη διασταύρωση σε %1$s</string>
+
+    <string name="recording_title_morning">Πρωινή πεζοπορία – %1$s</string>
+    <string name="recording_title_afternoon">Απογευματινή πεζοπορία – %1$s</string>
+    <string name="recording_title_evening">Βραδινή πεζοπορία – %1$s</string>
+    <string name="recording_title_other">Πεζοπορία – %1$s</string>
+    <string name="recording_title_loop">Κυκλική διαδρομή %1$s</string>
 </resources>

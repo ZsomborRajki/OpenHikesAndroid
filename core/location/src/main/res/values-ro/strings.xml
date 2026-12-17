@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Peste %1$s, virați strâns la dreapta la intersecție</string>
     <string name="junction_cue_go_straight_at_junction">La intersecție, continuați tot înainte</string>
     <string name="junction_cue_go_straight_at_junction_in">Peste %1$s, continuați tot înainte la intersecție</string>
+
+    <string name="recording_title_morning">Drumeție de dimineață – %1$s</string>
+    <string name="recording_title_afternoon">Drumeție de după-amiază – %1$s</string>
+    <string name="recording_title_evening">Drumeție de seară – %1$s</string>
+    <string name="recording_title_other">Drumeție – %1$s</string>
+    <string name="recording_title_loop">Circuitul %1$s</string>
 </resources>

@@ -51,4 +51,16 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Turn sharp right at the junction in %1$s</string>
     <string name="junction_cue_go_straight_at_junction">Go straight on at the junction</string>
     <string name="junction_cue_go_straight_at_junction_in">Go straight on at the junction in %1$s</string>
+
+    <!-- The name a recording is offered: %1$s is its day, written as the phone writes a date. -->
+    <string name="recording_title_morning">Morning Hike – %1$s</string>
+    <string name="recording_title_afternoon">Afternoon Hike – %1$s</string>
+    <string name="recording_title_evening">Evening Hike – %1$s</string>
+    <string name="recording_title_other">Hike – %1$s</string>
+    <!-- A trail’s name, as its map writes it, said to be a loop. -->
+    <string name="recording_title_loop">%1$s Loop</string>
+    <!-- A town or a trail, then the day. -->
+    <string name="recording_title_place_day" translatable="false">%1$s – %2$s</string>
+    <!-- The town the walk started in, the trail it followed, then the day. -->
+    <string name="recording_title_town_trail_day" translatable="false">%1$s – %2$s – %3$s</string>
 </resources>

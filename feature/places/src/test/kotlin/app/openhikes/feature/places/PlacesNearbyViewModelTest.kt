@@ -12,15 +12,19 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -185,4 +189,59 @@ class PlacesNearbyViewModelTest {
 
     private fun candidatePinIds(overlayState: TrailPlacesOverlayState): List<String> =
         overlayState.claims.value.values.single().overlay.candidates.map { it.id }
+
+    @Test
+    fun longPressWhileSettingsAreStillReadingIsKeptAndPinsFollowOnceRead() = runTest {
+        val hikeId = HikeId("rec-3")
+        val here = GeoCoordinate(47.7188, 12.8311)
+        val heldSettings = MutableSharedFlow<UserSettings>(replay = 1)
+        val overlayState = TrailPlacesOverlayState()
+        val savedOwn = TrailPoint(id = "own-1", hikeId = hikeId, coordinate = here, name = "Boathouse")
+        val viewModel = PlacesNearbyViewModel(
+            rawHikeId = hikeId.value,
+            initialLatitude = here.latitude,
+            initialLongitude = here.longitude,
+            hikeRepository = FakeHikeRepository(
+                listOf(
+                    Hike(
+                        id = hikeId,
+                        title = "Morning Walk",
+                        distanceMeters = 0.0,
+                        dateEpochMillis = 10_000L,
+                        places = listOf(savedOwn)
+                    )
+                )
+            ),
+            userSettingsRepository = FakeUserSettingsRepository(settingsFlowOverride = heldSettings),
+            recordingController = FakeRecordingController(),
+            trailPointSource = FakeTrailPointSource(),
+            wikidataPlaceLookup = WikidataPlaceLookup(FakeWikidataPlaceSource()),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = here, zoom = 15.0)) },
+            trailPlacesOverlayState = overlayState,
+            photoCaptureController = PhotoCaptureController()
+        )
+        val routeKey = PlacesNearbyRoute(hikeId, here.latitude, here.longitude)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+
+            // The settings have not been read yet, but the map already takes a long press here.
+            val early = checkNotNull(overlayState.claimFor(routeKey))
+            assertThat(early.overlay.allowLongPressDrop).isTrue()
+            assertThat(early.overlay.pins).isEmpty()
+            val dropped = GeoCoordinate(47.7200, 12.8330)
+            checkNotNull(early.handler).onLongPressMap(dropped)
+
+            heldSettings.emit(UserSettings())
+            advanceUntilIdle()
+
+            assertThat(expectMostRecentItem().pendingLongPressCoordinate).isEqualTo(dropped)
+            val loaded = checkNotNull(overlayState.claimFor(routeKey))
+            assertThat(loaded.overlay.pins.map { it.id }).containsExactly("own-1")
+            assertThat(loaded.handler).isSameInstanceAs(early.handler)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
 }
