@@ -183,19 +183,67 @@ class OfflineMapsOptionSaveViewModelTest {
     }
 
     @Test
-    fun theSwitchShowsTheSavedValueWhileAWriteIsUnderWay() = runTest {
+    fun theSwitchMovesAtOnceWhileTheSizesWaitForTheWrite() = runTest {
         val viewModel = createViewModel()
         viewModel.uiState.test {
             advanceUntilIdle()
+            val sizeWithDetail = repo.state.value.byteCount(austria)
             val gate = CompletableDeferred<Unit>()
             repo.optionWriteGates.add(gate)
             viewModel.onSetIncludesDetail(false)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().includesDetail).isTrue()
+            assertThat(expectMostRecentItem().includesDetail).isFalse()
+            assertThat(repo.state.value.includesDetail).isTrue()
+            assertThat(repo.state.value.byteCount(austria)).isEqualTo(sizeWithDetail)
 
             gate.complete(Unit)
             advanceUntilIdle()
             assertThat(expectMostRecentItem().includesDetail).isFalse()
+            assertThat(repo.state.value.byteCount(austria)).isLessThan(sizeWithDetail)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun twoQuickTapsDuringASlowWriteSettleOnTheSecondAndARefusalPutsTheSwitchBack() = runTest {
+        val viewModel = createViewModel()
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val first = CompletableDeferred<Unit>()
+            val second = CompletableDeferred<Unit>()
+            repo.optionWriteGates.addAll(listOf(first, second))
+
+            // Each tap asks for the opposite of what the switch shows.
+            viewModel.onSetIncludesDetail(!expectMostRecentItem().includesDetail)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().includesDetail).isFalse()
+            viewModel.onSetIncludesDetail(!viewModel.uiState.value.includesDetail)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().includesDetail).isTrue()
+
+            first.complete(Unit)
+            advanceUntilIdle()
+            // The first write landed; the switch keeps showing the second tap until it does too.
+            assertThat(repo.state.value.includesDetail).isFalse()
+            assertThat(expectMostRecentItem().includesDetail).isTrue()
+
+            second.complete(Unit)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().includesDetail).isTrue()
+            assertThat(repo.state.value.includesDetail).isTrue()
+            assertThat(repo.optionWrites).containsExactly(false, true).inOrder()
+
+            val refused = CompletableDeferred<Unit>()
+            repo.optionWriteGates.add(refused)
+            repo.refuseOptionWrites = true
+            viewModel.onSetIncludesDetail(false)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().includesDetail).isFalse()
+            refused.complete(Unit)
+            advanceUntilIdle()
+            val putBack = expectMostRecentItem()
+            assertThat(putBack.includesDetail).isTrue()
+            assertThat(putBack.failedOptions).containsExactly(OfflineMapsOption.EXTRA_DETAIL)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -209,7 +257,7 @@ class OfflineMapsOptionSaveViewModelTest {
             val second = CompletableDeferred<Unit>()
             repo.optionWriteGates.addAll(listOf(first, second))
 
-            // Two quick taps on a switch that has not moved yet both ask for the opposite of "on".
+            // Two quick requests for the same value, the older one refused once the newer is queued.
             viewModel.onSetIncludesDetail(false)
             advanceUntilIdle()
             viewModel.onSetIncludesDetail(false)
@@ -246,7 +294,8 @@ class OfflineMapsOptionSaveViewModelTest {
 
             first.complete(Unit)
             advanceUntilIdle()
-            assertThat(expectMostRecentItem().includesElevation).isFalse()
+            assertThat(repo.state.value.includesElevation).isFalse()
+            assertThat(expectMostRecentItem().includesElevation).isTrue()
 
             repo.refuseOptionWrites = true
             second.complete(Unit)

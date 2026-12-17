@@ -33,10 +33,9 @@ enum class ControlSaveOutcome {
  * clears the failure that the newer one decides. Failures are state ([failedControls]), not events,
  * so a screen that rotates still shows them.
  *
- * [requestedValues] and [shownValue] tell what was asked for while a write is under way. A screen
- * may show it so a second tap during a slow write undoes the first (the hike sheet), or show only
- * the stored value so the switch never runs ahead of what the next download will use (Offline
- * Maps).
+ * [requestedValues] and [shownValue] tell what was asked for while a write is under way. Both
+ * screens show it on the switch, so the switch moves under the hiker's finger at once and a second
+ * tap during a slow write undoes the first; what the control drives follows the stored value only.
  *
  * Writes run in [scope]. Give it the application's scope, not the screen's, so the hiker's last
  * choice is still stored when the screen closes while a write is queued or under way. A failure that

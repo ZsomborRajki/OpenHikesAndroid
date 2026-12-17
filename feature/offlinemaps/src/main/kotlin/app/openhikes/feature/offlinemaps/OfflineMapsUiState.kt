@@ -34,7 +34,12 @@ data class OfflineMapsUiState(
     val sort: OfflineCountrySort = OfflineCountrySort.NAME,
     val availableSorts: List<OfflineCountrySort> = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
     val searchQuery: String = "",
+    /**
+     * What the *Extra Detail* switch shows: the value asked for while a change is being written,
+     * the stored value otherwise. The sizes and offers follow the stored value only.
+     */
     val includesDetail: Boolean = true,
+    /** What the *Elevation Data* switch shows, the way [includesDetail] does. */
     val includesElevation: Boolean = true,
     val showUseOpenHikesBanner: Boolean = false,
     val activeMapStyleId: String = "",
@@ -52,7 +57,7 @@ data class OfflineMapsUiState(
     val installedByteCount: Long = 0L,
     val scrollRevealCountryId: String? = null,
     val scrollRevealTick: Long = 0L,
-    /** The options whose latest change did not save; they still show the stored value. */
+    /** The options whose latest change did not save; they show the stored value again. */
     val failedOptions: Set<OfflineMapsOption> = emptySet()
 ) {
     val isSearching: Boolean

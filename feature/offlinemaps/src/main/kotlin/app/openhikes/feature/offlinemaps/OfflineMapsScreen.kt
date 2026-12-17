@@ -16,8 +16,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -111,7 +120,11 @@ fun OfflineMapsScreen(
     onRetryFailedOptions: () -> Unit = {},
     onDismissFailedOptions: () -> Unit = {}
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    // A notice that comes or goes while a finger is on the screen would push the list under it,
+    // so it waits for the finger to lift.
+    val fingersDown = remember { mutableStateOf(false) }
+    val failedOptions = heldWhileTouched(uiState.failedOptions, fingersDown)
+    Column(modifier = modifier.fillMaxSize().watchFingers(fingersDown)) {
         OfflineMapsTopBar(onBack = onBack)
 
         if (uiState.showsSearchAndSortBar) {
@@ -129,9 +142,9 @@ fun OfflineMapsScreen(
         }
 
         // Above the list rather than in it, so the hiker sees it however little of the list shows.
-        if (uiState.failedOptions.isNotEmpty()) {
+        if (failedOptions.isNotEmpty()) {
             OfflineMapsActionFailureBanner(
-                message = optionSaveFailureMessage(uiState.failedOptions),
+                message = optionSaveFailureMessage(failedOptions),
                 onRetry = onRetryFailedOptions,
                 onDismiss = onDismissFailedOptions,
                 modifier = Modifier.padding(start = HorizontalPadding, end = HorizontalPadding, bottom = ItemSpacing)
@@ -524,4 +537,27 @@ private fun appendSectionCountryIds(
             }
         }
     }
+}
+
+/** Keeps [fingersDown] true while any finger or button is pressed anywhere on the screen. */
+private fun Modifier.watchFingers(fingersDown: MutableState<Boolean>): Modifier = pointerInput(fingersDown) {
+    awaitPointerEventScope {
+        while (true) {
+            // The initial pass sees every touch before the list or a button takes it, and takes nothing.
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            fingersDown.value = event.changes.any { it.pressed }
+        }
+    }
+}
+
+/** [latest], except that while [touched] holds, the value from before the touch stays. */
+@Composable
+private fun <T : Any> heldWhileTouched(latest: T, touched: State<Boolean>): T {
+    var shown by remember { mutableStateOf(latest) }
+    val currentLatest by rememberUpdatedState(latest)
+    LaunchedEffect(touched) {
+        snapshotFlow { if (touched.value) null else currentLatest }
+            .collect { value -> if (value != null) shown = value }
+    }
+    return shown
 }

@@ -55,8 +55,14 @@ import kotlinx.coroutines.launch
  *
  * *Extra Detail*, *Elevation Data* and *Use the OpenHikes Map* are saved through [ControlSaves],
  * the way the hike sheet saves its switches: the newest tap wins, and a change that did not save is
- * kept in [OfflineMapsUiState.failedOptions] until the hiker tries again or dismisses it. The two
- * switches show only the stored value, the one the download sizes and the next download use.
+ * kept in [OfflineMapsUiState.failedOptions] until the hiker tries again or dismisses it.
+ *
+ * Like the hike sheet's switches, *Extra Detail* and *Elevation Data* move under the hiker's finger
+ * at once: while a change is being written they show the value asked for, so a second quick tap
+ * undoes the first, and a slow write never leaves a switch that looks dead. Everything else waits
+ * for the store: the download sizes and the add or remove offers follow the stored value, and a
+ * download started meanwhile waits for the write (see [OfflineCountryRepository.setIncludesDetail]).
+ * A refused write puts the switch back on the stored value.
  */
 @Suppress("TooManyFunctions", "LongParameterList")
 @HiltViewModel(assistedFactory = OfflineMapsViewModel.Factory::class)
@@ -142,16 +148,22 @@ class OfflineMapsViewModel @AssistedInject constructor(
         offlineCountryRepository.state,
         settingsState,
         controlsState,
-        optionSaves.failedControls
-    ) { repoState, settings, controls, failedOptions ->
-        buildOfflineMapsUiState(
+        optionSaves.failedControls,
+        optionSaves.requestedValues
+    ) { repoState, settings, controls, failedOptions, requestedOptions ->
+        val stored = buildOfflineMapsUiState(
             repoState = repoState,
             settings = settings,
             mapProviderKeys = mapProviderKeys,
             controls = controls,
             initialUserLocation = initialUserLocation,
             availableSorts = availableSorts
-        ).copy(failedOptions = failedOptions)
+        )
+        stored.copy(
+            includesDetail = requestedOptions[OfflineMapsOption.EXTRA_DETAIL] ?: stored.includesDetail,
+            includesElevation = requestedOptions[OfflineMapsOption.ELEVATION_DATA] ?: stored.includesElevation,
+            failedOptions = failedOptions
+        )
     }
         .flowOn(defaultDispatcher)
         .stateIn(
@@ -218,8 +230,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
     }
 
     /**
-     * Asks for [enabled], the opposite of what the switch shows: the stored value. The newest tap
-     * wins, so two quick taps on a switch that has not moved yet both ask for the same value.
+     * Asks for [enabled], the opposite of what the switch shows, which during a write is the value
+     * asked for: the newest tap wins.
      */
     fun onSetIncludesDetail(enabled: Boolean) {
         optionSaves.save(OfflineMapsOption.EXTRA_DETAIL, enabled)
