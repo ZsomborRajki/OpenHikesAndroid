@@ -106,7 +106,8 @@ internal fun GpxTrackChoiceContent(
         }
         LeftOutNote(
             waypointsOffTrack = state.question.waypointsOffTrack,
-            placesPastLimit = state.placesPastLimit
+            placesPastLimit = state.placesPastLimit,
+            photoMarkersPastLimit = state.photoMarkersPastLimit
         )
         GpxTrackChoiceActions(chosenCount = state.chosen.size, onConfirm = onConfirm, onCancel = onCancel)
     }
@@ -224,16 +225,26 @@ private fun trackDetail(option: GpxTrackOption, distanceUnit: DistanceUnit): Str
 
 /**
  * What the import will leave out of the ticked tracks, said before anything lands: waypoints on no
- * track first, then places past the cap. Nothing when there is nothing to say.
+ * track first, then places past their cap, then photo markers past theirs. Nothing when there is
+ * nothing to say. Said here only, so the import's outcome never says it again ([GpxImportReport]).
  */
 @Composable
-private fun LeftOutNote(waypointsOffTrack: Int, placesPastLimit: Int) {
+private fun LeftOutNote(waypointsOffTrack: Int, placesPastLimit: Int, photoMarkersPastLimit: Int) {
     val sentences = buildList {
         if (waypointsOffTrack > 0) {
             add(pluralStringResource(R.plurals.hikes_track_choice_off_track, waypointsOffTrack, waypointsOffTrack))
         }
         if (placesPastLimit > 0) {
             add(pluralStringResource(R.plurals.hikes_track_choice_past_limit, placesPastLimit, placesPastLimit))
+        }
+        if (photoMarkersPastLimit > 0) {
+            add(
+                pluralStringResource(
+                    R.plurals.hikes_track_choice_photo_markers_past_limit,
+                    photoMarkersPastLimit,
+                    photoMarkersPastLimit
+                )
+            )
         }
     }
     if (sentences.isNotEmpty()) {

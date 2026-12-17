@@ -4,4 +4,7 @@
     <string name="weather_alert_channel_description">Kayıt sırasında veya bir rotayı izlerken şiddetli hava uyarıları</string>
     <string name="weather_alert_title">Şiddetli hava uyarısı</string>
     <string name="weather_alert_title_at_place">Şiddetli hava uyarısı — %1$s</string>
+    <string name="photo_share_credit_by">Fotoğraf: %1$s</string>
+    <string name="photo_share_credit_by_license">Fotoğraf: %1$s · %2$s</string>
+    <string name="photo_share_credit_license_only">Fotoğraf · %1$s</string>
 </resources>

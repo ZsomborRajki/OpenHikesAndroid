@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">Pe hartă</string>
     <string name="trail_notice_routing">Se caută o potecă…</string>
     <string name="trail_notice_no_path">Nicio potecă cartografiată aici</string>
+    <string name="trail_notice_offline_paths">Acum urmează poteci din hărțile offline</string>
     <string name="trail_notice_too_far">Opriri prea îndepărtate pentru a urma o potecă</string>
     <string name="trail_notice_mode_unsupported">Nu sunt disponibile rute pentru acest mod de deplasare, așa că opririle sunt unite prin linii drepte</string>
     <string name="trail_notice_off_network">Verificați accesul între opriri și rută</string>

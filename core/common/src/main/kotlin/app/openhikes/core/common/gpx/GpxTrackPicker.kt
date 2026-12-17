@@ -17,21 +17,27 @@ data class PickedGpxTrack(val title: String, val track: GpxTrack)
 /**
  * What one import of a GPX file keeps: the chosen tracks in the file's order (none when the hiker
  * chose none), how many tracks the file offered, how many of its waypoints lie on none of them,
- * and how many places on the chosen tracks the import's cap left out.
+ * and how many places and photo markers on the chosen tracks the import's caps left out, each
+ * against its own cap.
  */
 data class GpxTrackPick(
     val tracks: List<PickedGpxTrack>,
     val offeredTrackCount: Int,
     val waypointsOffTrack: Int,
-    val placesPastLimit: Int
+    val placesPastLimit: Int,
+    val photoMarkersPastLimit: Int = 0
 ) {
     /** The import's outcome once [importedHikes] are kept; an import that kept nothing left nothing out. */
-    fun result(importedHikes: List<HikeSummary>): GpxImportResult.Success = GpxImportResult.Success(
-        importedHikes = importedHikes,
-        offeredTrackCount = offeredTrackCount,
-        waypointsOffTrack = if (importedHikes.isEmpty()) 0 else waypointsOffTrack,
-        placesPastLimit = if (importedHikes.isEmpty()) 0 else placesPastLimit
-    )
+    fun result(importedHikes: List<HikeSummary>): GpxImportResult.Success {
+        val keptAny = importedHikes.isNotEmpty()
+        return GpxImportResult.Success(
+            importedHikes = importedHikes,
+            offeredTrackCount = offeredTrackCount,
+            waypointsOffTrack = if (keptAny) waypointsOffTrack else 0,
+            placesPastLimit = if (keptAny) placesPastLimit else 0,
+            photoMarkersPastLimit = if (keptAny) photoMarkersPastLimit else 0
+        )
+    }
 }
 
 /**
@@ -71,13 +77,14 @@ object GpxTrackPicker {
         val picked = ordered.zip(kept) { index, track ->
             PickedGpxTrack(title = titleOf(track, fileName, numberOf(offered, index), asks), track = track)
         }
-        val placesPastLimit = ordered.sumOf { offered.tracks[it].track.places.size } - kept.sumOf { it.places.size }
+        val chosenTracks = ordered.map { offered.tracks[it].track }
         return GpxParseResult.Success(
             GpxTrackPick(
                 tracks = picked,
                 offeredTrackCount = offered.tracks.size,
                 waypointsOffTrack = offered.waypointsOffTrack,
-                placesPastLimit = placesPastLimit
+                placesPastLimit = chosenTracks.sumOf { it.places.size } - kept.sumOf { it.places.size },
+                photoMarkersPastLimit = chosenTracks.sumOf { it.photos.size } - kept.sumOf { it.photos.size }
             )
         )
     }
@@ -97,11 +104,13 @@ object GpxTrackPicker {
                 distanceMeters = track.distanceMeters,
                 pointCount = track.route.size,
                 startTimeEpochMillis = track.startTimeEpochMillis,
-                placeCount = track.places.size
+                placeCount = track.places.size,
+                photoCount = track.photos.size
             )
         },
         waypointsOffTrack = contents.waypointsOffTrack,
-        maxPlaces = limits.maxPlaces
+        maxPlaces = limits.maxPlaces,
+        maxPhotos = limits.maxPhotos
     )
 
     /**

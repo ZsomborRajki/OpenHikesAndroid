@@ -24,8 +24,9 @@ private val DismissTouchTarget = 48.dp
  * Presents what became of a GPX file another app handed OpenHikes: the first imported hike opens
  * through [onOpenHike], a file holding several tracks first asks which to keep in the library’s
  * track choice sheet, and a file that couldn’t become a hike explains why in a dialog, using the
- * library’s import messages. A dialog rather than the library’s banner, because the hiker may be on
- * any screen when the file arrives.
+ * library’s import messages. A file kept without everything it marked says what it left out in a
+ * second dialog once any failure is dismissed, in the library’s words. Dialogs rather than the
+ * library’s banner, because the hiker may be on any screen when the file arrives.
  */
 @Composable
 fun IncomingGpxImportHost(onOpenHike: (HikeId) -> Unit, viewModel: IncomingGpxImportViewModel = hiltViewModel()) {
@@ -45,9 +46,44 @@ fun IncomingGpxImportHost(onOpenHike: (HikeId) -> Unit, viewModel: IncomingGpxIm
             onCancel = viewModel::onCancelTrackChoice
         )
     }
-    uiState.failure?.let { failure ->
-        GpxImportFailureDialog(failure = failure, onDismiss = viewModel::onDismissFailure)
+    val failure = uiState.failure
+    val report = uiState.importReport
+    when {
+        failure != null -> GpxImportFailureDialog(failure = failure, onDismiss = viewModel::onDismissFailure)
+        report != null -> GpxImportReportDialog(
+            report = report.report,
+            onDismiss = { viewModel.onDismissImportReport(report.token) }
+        )
     }
+}
+
+/**
+ * Material 3 alert saying what a GPX file handed to OpenHikes left out, after its hike was kept:
+ * news rather than a fault, in one message however many things it left out.
+ */
+@Composable
+fun GpxImportReportDialog(report: GpxImportReport, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG),
+        title = { Text(text = stringResource(R.string.hikes_import_report_title)) },
+        text = {
+            Text(
+                text = leftOutSentences(report).joinToString(separator = " "),
+                modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE)
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DISMISS)
+            ) {
+                Text(text = stringResource(R.string.hikes_open_gpx_failed_dismiss))
+            }
+        }
+    )
 }
 
 /**

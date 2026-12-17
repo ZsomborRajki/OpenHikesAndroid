@@ -104,16 +104,22 @@ sealed interface GpxImportResult {
     /**
      * The hikes a file became, in the file's order: none when the hiker chose no track of a file
      * holding several. [offeredTrackCount] is how many tracks the file offered, [waypointsOffTrack]
-     * how many of its waypoints lie on none of them, and [placesPastLimit] how many places on the
-     * kept tracks were left out past [GpxImportLimits.maxPlaces]. [photosLeftOut] is how many
-     * pictures in a hike archive were somebody else's, by the archive's own credits, but carried a
-     * credit that could not be kept, so they were left out rather than shown as the hiker's own.
+     * how many of its waypoints lie on none of them, [placesPastLimit] how many places on the kept
+     * tracks were left out past [GpxImportLimits.maxPlaces], and [photoMarkersPastLimit] how many
+     * photo markers on them were left out past [GpxImportLimits.maxPhotos], each counted against
+     * its own cap. [photosLeftOut] is how many pictures in a hike archive were somebody else's, by
+     * the archive's own credits, but carried a credit that could not be kept, so they were left out
+     * rather than shown as the hiker's own.
+     *
+     * A waypoint the parse could not place (no usable coordinate) never reaches a track, so it is
+     * in none of these counts; nor is a photo marker kept without its picture, which is not left out.
      */
     data class Success(
         val importedHikes: List<HikeSummary>,
         val offeredTrackCount: Int = importedHikes.size,
         val waypointsOffTrack: Int = 0,
         val placesPastLimit: Int = 0,
+        val photoMarkersPastLimit: Int = 0,
         val photosLeftOut: Int = 0
     ) : GpxImportResult
 
