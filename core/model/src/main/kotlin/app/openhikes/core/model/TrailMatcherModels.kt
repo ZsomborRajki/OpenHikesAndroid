@@ -225,15 +225,38 @@ fun sharesBoundaryFix(previous: RouteCoordinate, first: RouteCoordinate): Boolea
 
 /**
  * Appends [segment] to this mutable route, omitting its leading point when it represents the same
- * shared fix as the current tail.
+ * shared fix as the current tail (and replacing the tail when both mark the resumed fix after a
+ * pause so the post-pause stretch draws it).
  */
 fun MutableList<RecordingPoint>.appendJoiningRoute(segment: List<RecordingPoint>) {
-    if (segment.isEmpty()) return
+    val first = segment.firstOrNull() ?: return
     val previous = lastOrNull()
-    val joins = previous != null && sharesBoundaryFix(previous, segment.first())
+    val joins = previous != null && sharesBoundaryFix(previous, first)
     if (joins) {
+        if (RouteAssembly.isResumedAt(previous, first)) {
+            this[lastIndex] = first
+        }
         for (i in 1 until segment.size) add(segment[i])
     } else {
         addAll(segment)
     }
+}
+
+/**
+ * Appends [segment] to this mutable coordinate route using the same shared-fix and resumed-fix
+ * join rules, returning the starting index of [segment] or `null` when empty.
+ */
+fun MutableList<RouteCoordinate>.appendJoiningRoute(segment: List<RouteCoordinate>): Int? {
+    val first = segment.firstOrNull() ?: return null
+    val previous = lastOrNull()
+    val joins = previous != null && sharesBoundaryFix(previous, first)
+    if (joins) {
+        if (RouteAssembly.isResumedAt(previous, first)) {
+            this[lastIndex] = first
+        }
+        for (i in 1 until segment.size) add(segment[i])
+    } else {
+        addAll(segment)
+    }
+    return size - segment.size
 }
