@@ -33,9 +33,10 @@
         </activity>
 
         <!-- Bound only by Play services: WearableListenerService rejects any other caller. It
-             receives the phone's pushes and answers even while this app is not running. -->
+             receives the phone's pushes and answers even while this app is not running, and hands
+             them to PhoneLinkReceiver. -->
         <service
-            android:name=".link.PhoneLinkListenerService"
+            android:name="app.openhikes.core.wearable.DataLayerListenerService"
             android:exported="true"
             tools:ignore="ExportedService">
             <intent-filter>

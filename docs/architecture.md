@@ -364,8 +364,9 @@ on the watch alone with its own journal, are later slices.
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every
   5 minutes as a keepalive. A command forgets the baseline.
-- **Watch half:** `PhoneLinkListenerService` (Play services' bound listener)
-  feeds `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
+- **Watch half:** `:core:wearable`'s `DataLayerListenerService` (Play services'
+  bound listener) hands messages to `PhoneLinkReceiver`, which feeds
+  `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
   the app screen, the tile, and the ongoing activity draw from. A reading
   expires after two missed keepalives; silence after a request means nothing is
   recording; an unanswered press ends as `PHONE_UNREACHABLE` and keeps the

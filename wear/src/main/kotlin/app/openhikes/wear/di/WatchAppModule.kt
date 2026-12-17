@@ -5,6 +5,8 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.SystemOpenHikesClock
+import app.openhikes.core.common.watch.WearableLinkReceiver
+import app.openhikes.wear.link.PhoneLinkReceiver
 import app.openhikes.wear.surfaces.NotificationOngoingRecordingSurface
 import app.openhikes.wear.surfaces.OngoingRecordingSurface
 import app.openhikes.wear.surfaces.TileRefresher
@@ -14,6 +16,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -48,7 +51,7 @@ object WatchAppModule {
 }
 
 /**
- * Binds the platform surfaces outside the watch app.
+ * Binds the platform surfaces outside the watch app, and the receiver of the phone's messages.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -59,4 +62,8 @@ interface WatchSurfacesModule {
 
     @Binds
     fun bindTileRefresher(impl: SystemTileRefresher): TileRefresher
+
+    @Binds
+    @IntoSet
+    fun bindPhoneLinkReceiver(impl: PhoneLinkReceiver): WearableLinkReceiver
 }
