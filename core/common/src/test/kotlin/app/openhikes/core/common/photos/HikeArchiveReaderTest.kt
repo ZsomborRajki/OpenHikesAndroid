@@ -51,6 +51,37 @@ class HikeArchiveReaderTest {
     }
 
     @Test
+    fun keepsOnlyTheCreditsFilesBesideTheGpx() {
+        val zip = zipOf(
+            "Hike/Credits.txt" to "beside".encodeToByteArray(),
+            "Credits.txt" to "root".encodeToByteArray(),
+            "Hike/Other/Credits.json" to "elsewhere".encodeToByteArray(),
+            "Hike/Credits.json" to "data".encodeToByteArray(),
+            "Hike/Hike.gpx" to gpx
+        )
+
+        val contents = readSuccess(zip, temporaryFolder.newFolder("staging"))
+
+        assertThat(contents.creditsText?.decodeToString()).isEqualTo("beside")
+        assertThat(contents.creditsData?.decodeToString()).isEqualTo("data")
+    }
+
+    @Test
+    fun refusesAnArchiveWithMoreCreditsFilesThanAnyWriterLeavesOrAnOversizedOne() {
+        val crowded = zipOf(
+            *Array(9) { index -> "Folder$index/Credits.txt" to "x".encodeToByteArray() },
+            "Hike.gpx" to gpx
+        )
+        val oversized = zipOf(
+            "Credits.json" to ByteArray(HikeArchiveCredits.MAX_FILE_BYTES + 1),
+            "Hike.gpx" to gpx
+        )
+
+        assertThat(readFailure(crowded, temporaryFolder.newFolder("crowded"))).isEqualTo(GpxImportFailure.TOO_LARGE)
+        assertThat(readFailure(oversized, temporaryFolder.newFolder("oversized"))).isEqualTo(GpxImportFailure.TOO_LARGE)
+    }
+
+    @Test
     fun readsARezippedArchiveAndSkipsResourceForksHiddenFilesAndStrayPhotos() {
         val zip = zipOf(
             "__MACOSX/Photos/._photo-1.jpeg" to jpeg,

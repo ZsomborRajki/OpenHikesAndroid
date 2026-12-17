@@ -11,6 +11,11 @@ import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.entity.HikeLocalStateEntity
+import app.openhikes.core.model.CommonsCopy
+import app.openhikes.core.model.CommonsPhotoCredit
+import app.openhikes.core.model.CommonsPhotoLicense
+import app.openhikes.core.model.CommonsPhotoRefetchOutcome
+import app.openhikes.core.model.CommonsPictureAnswer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -20,6 +25,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.FakeCommonsPhotoRefetchSource
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -127,6 +133,72 @@ class HikeArchiveImportStoreTest {
         assertThat(photo.license?.name).isEqualTo("CC BY-SA 4.0")
         assertThat(photo.license?.sourceUrl).isEqualTo("https://commons.wikimedia.org/wiki/File:Thumsee.jpg")
         assertThat(restoredDevice.repo.readPhotoBytes(photo)).isEqualTo(source.repo.readPhotoBytes(commons))
+    }
+
+    @Test
+    fun commonsCreditsSurviveARestoreAndTheNextShareWhetherOrNotAPhotoIsAnchored() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        val anchored = source.insertCommonsPhoto(
+            hikeId = hikeId,
+            id = "commons-anchored",
+            seed = 21,
+            coordinate = GeoCoordinate(47.719474, 12.830948),
+            author = "Bavarian Hiker",
+            license = THUMSEE_LICENSE
+        )
+        val unanchored = source.insertCommonsPhoto(
+            hikeId = hikeId,
+            id = "commons-unanchored",
+            seed = 22,
+            coordinate = null,
+            author = null,
+            license = HikePhotoLicense(
+                name = "CC0",
+                url = "https://creativecommons.org/publicdomain/zero/1.0/",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Lake_Shore.jpg",
+                fileSha1 = "0123456789abcdef0123456789abcdef01234567"
+            )
+        )
+        val own = source.repo.addPickedPhoto(
+            hikeId = hikeId,
+            bytes = SeededPhotoGenerator.generateJpeg(23),
+            assetLocalIdentifier = null,
+            fallbackCoordinate = null,
+            placeId = null
+        ).getOrThrow()
+        // Robolectric encodes every seeded picture alike; a distinct tail tells the three files apart.
+        File(source.photosDir, own.fileName).appendBytes(byteArrayOf(23))
+        val firstShare = source.exportArchive(hikeId)
+
+        val restoredDevice = newDevice(dispatcher, documents = mapOf(ARCHIVE_URI to firstShare))
+        val restored = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri(ARCHIVE_URI))
+
+        assertThat(restored.photos).hasSize(3)
+        val byBytes = restored.photos.associateBy { restoredDevice.repo.readPhotoBytes(it)!!.toList() }
+        val restoredAnchored = byBytes.getValue(source.repo.readPhotoBytes(anchored)!!.toList())
+        assertThat(restoredAnchored.coordinate).isEqualTo(anchored.coordinate)
+        assertThat(restoredAnchored.importedAuthorName).isEqualTo("Bavarian Hiker")
+        assertThat(restoredAnchored.license).isEqualTo(anchored.license)
+        assertThat(restoredAnchored.isOwn).isFalse()
+        val restoredUnanchored = byBytes.getValue(source.repo.readPhotoBytes(unanchored)!!.toList())
+        assertThat(restoredUnanchored.coordinate).isNull()
+        assertThat(restoredUnanchored.importedAuthorName).isNull()
+        assertThat(restoredUnanchored.license).isEqualTo(unanchored.license)
+        assertThat(restoredUnanchored.isOwn).isFalse()
+        val restoredOwn = byBytes.getValue(source.repo.readPhotoBytes(own)!!.toList())
+        assertThat(restoredOwn.license to restoredOwn.importedAuthorName).isEqualTo(null to null)
+        assertThat(restoredOwn.isOwn).isTrue()
+
+        val secondShare = restoredDevice.exportArchive(restored.id)
+        assertThat(creditsByPhotoBytes(secondShare.bytes)).isEqualTo(creditsByPhotoBytes(firstShare.bytes))
+        assertThat(creditsByPhotoBytes(secondShare.bytes).values).containsExactly(
+            "Photo by Bavarian Hiker · CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/) · " +
+                "https://commons.wikimedia.org/wiki/File:Thumsee.jpg",
+            "Photo by Unknown author · CC0 (https://creativecommons.org/publicdomain/zero/1.0/) · " +
+                "https://commons.wikimedia.org/wiki/File:Lake_Shore.jpg"
+        )
     }
 
     @Test
@@ -326,6 +398,152 @@ class HikeArchiveImportStoreTest {
             .isInstanceOf(HikeArchiveTooLargeException::class.java)
     }
 
+    @Test
+    fun iosCreditsBlockRestoresAnUnanchoredCopyAndATamperedOneIsNotTakenForTheHikersOwn() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        val commons = source.insertCommonsPhoto(
+            hikeId = hikeId,
+            id = "commons-ios",
+            seed = 31,
+            coordinate = null,
+            author = "Wanderin",
+            license = THUMSEE_LICENSE
+        )
+        val archive = source.exportArchive(hikeId)
+        val path = creditsTextOf(archive.bytes).substringBefore(" — ")
+        fun iosArchive(page: String) = replaceCredits(
+            archive.bytes,
+            "$path\nFoto von Wanderin · CC BY-SA 4.0\n$page\nhttps://creativecommons.org/licenses/by-sa/4.0/\n"
+        )
+        val restoredDevice = newDevice(
+            dispatcher,
+            documents = mapOf(
+                "content://downloads/ios.zip" to archive.copy(bytes = iosArchive(THUMSEE_LICENSE.sourceUrl)),
+                "content://downloads/tampered.zip" to
+                    archive.copy(bytes = iosArchive("https://example.org/wiki/File:Thumsee.jpg"))
+            )
+        )
+
+        val fromIos = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri("content://downloads/ios.zip"))
+        val photo = fromIos.photos.single()
+        assertThat(photo.importedAuthorName).isEqualTo("Wanderin")
+        assertThat(photo.license).isEqualTo(commons.license)
+        assertThat(restoredDevice.repo.readPhotoBytes(photo)).isEqualTo(source.repo.readPhotoBytes(commons))
+
+        val tampered = restoredDevice.singleRestoredHike(
+            restoredDevice.repo.importGpxUri("content://downloads/tampered.zip")
+        )
+        assertThat(tampered.photos).isEmpty()
+    }
+
+    @Test
+    fun aRestoredCommonsCopyWhoseFileGoesMissingIsAskedForAgainByTheCreditItCameBackWith() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newDevice(dispatcher)
+        val hikeId = source.importPlacesFixture()
+        val sha1 = "0123456789abcdef0123456789abcdef01234567"
+        val commons = source.insertCommonsPhoto(
+            hikeId = hikeId,
+            id = "commons-refetch",
+            seed = 41,
+            coordinate = null,
+            author = "Bavarian Hiker",
+            license = THUMSEE_LICENSE.copy(fileSha1 = sha1)
+        )
+        val archive = source.exportArchive(hikeId)
+        val path = creditsTextOf(archive.bytes).substringBefore(" — ")
+        val fromIos = replaceCredits(
+            archive.bytes,
+            "$path\nPhoto by Bavarian Hiker · CC BY-SA 4.0\n${THUMSEE_LICENSE.sourceUrl}\n"
+        )
+        val restoredDevice = newDevice(
+            dispatcher,
+            documents = mapOf(
+                "content://downloads/android.zip" to archive,
+                "content://downloads/ios.zip" to archive.copy(bytes = fromIos)
+            )
+        )
+        val commonsSource = FakeCommonsPhotoRefetchSource()
+        val refetch = DefaultCommonsPhotoRefetchRepository(
+            source = commonsSource,
+            hikePhotoDao = restoredDevice.portableDb.hikePhotoDao(),
+            photoStore = restoredDevice.photoStore,
+            applicationScope = backgroundScope,
+            ioDispatcher = dispatcher
+        )
+        suspend fun restoredWithoutItsFile(uri: String): HikePhoto {
+            val photo = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri(uri)).photos.single()
+            restoredDevice.photoStore.deleteFiles(photo)
+            assertThat(restoredDevice.repo.hasPhotoFile(photo)).isFalse()
+            return photo
+        }
+
+        // An Android archive carries the SHA-1, so Try Again asks for that very revision.
+        val fromAndroid = restoredWithoutItsFile("content://downloads/android.zip")
+        commonsSource.defaultAnswer = CommonsPictureAnswer.Picture(source.repo.readPhotoBytes(commons)!!)
+        assertThat(refetch.refetch(fromAndroid)).isEqualTo(CommonsPhotoRefetchOutcome.Restored)
+        assertThat(commonsSource.askedCopies.last())
+            .isEqualTo(CommonsCopy("Thumsee.jpg", sha1, "Bavarian Hiker", "CC BY-SA 4.0"))
+        assertThat(restoredDevice.repo.hasPhotoFile(fromAndroid)).isTrue()
+
+        // An iOS archive carries no SHA-1: the copy is matched by its author and license, and is
+        // refused once Commons credits the file differently.
+        val fromIosPhoto = restoredWithoutItsFile("content://downloads/ios.zip")
+        commonsSource.defaultAnswer = CommonsPictureAnswer.Refused
+        assertThat(refetch.refetch(fromIosPhoto)).isEqualTo(CommonsPhotoRefetchOutcome.GoneFromCommons)
+        val iosCopy = commonsSource.askedCopies.last()
+        assertThat(iosCopy).isEqualTo(CommonsCopy("Thumsee.jpg", null, "Bavarian Hiker", "CC BY-SA 4.0"))
+        val commonsCredit = CommonsPhotoCredit(
+            author = "Bavarian Hiker",
+            license = CommonsPhotoLicense(name = "CC BY-SA 4.0", sourceUrl = THUMSEE_LICENSE.sourceUrl)
+        )
+        assertThat(iosCopy.revisionOf(commonsCredit)).isEqualTo(CommonsCopy.Revision.Current)
+        assertThat(iosCopy.revisionOf(commonsCredit.copy(author = "Someone Else")))
+            .isEqualTo(CommonsCopy.Revision.Unlike)
+    }
+
+    private fun creditsTextOf(zipBytes: ByteArray): String = ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        generateSequence { zis.nextEntry }.first { it.name.endsWith("/Credits.txt") }
+        zis.readBytes().decodeToString()
+    }
+
+    /** [zipBytes] as iOS writes it: no `Credits.json`, and [creditsText] as its `Credits.txt`. */
+    private fun replaceCredits(zipBytes: ByteArray, creditsText: String): ByteArray {
+        val withoutData = rewriteZip(zipBytes) { name -> !name.endsWith("/Credits.json") }
+        val out = ByteArrayOutputStream()
+        ZipInputStream(ByteArrayInputStream(withoutData)).use { input ->
+            ZipOutputStream(out).use { output ->
+                for (entry in generateSequence { input.nextEntry }) {
+                    output.putNextEntry(ZipEntry(entry.name))
+                    val bytes = input.readBytes()
+                    output.write(if (entry.name.endsWith("/Credits.txt")) creditsText.encodeToByteArray() else bytes)
+                    output.closeEntry()
+                }
+            }
+        }
+        return out.toByteArray()
+    }
+
+    /** Each credited photo's `Credits.txt` line (without its file name), keyed by the photo's bytes. */
+    private fun creditsByPhotoBytes(zipBytes: ByteArray): Map<List<Byte>, String> {
+        val entries = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                entries[entry.name] = zis.readBytes()
+                entry = zis.nextEntry
+            }
+        }
+        val credits = entries.entries.single { it.key.endsWith("/Credits.txt") }
+        val stem = credits.key.substringBeforeLast('/')
+        return credits.value.decodeToString().lines().filter { it.isNotBlank() }.associate { line ->
+            val path = line.substringBefore(" — ")
+            entries.getValue("$stem/$path").toList() to line.substringAfter(" — ")
+        }
+    }
+
     private fun uncompressedBytes(zipBytes: ByteArray): Long {
         var total = 0L
         ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
@@ -466,6 +684,29 @@ class HikeArchiveImportStoreTest {
             )
         }
 
+        @Suppress("LongParameterList")
+        suspend fun insertCommonsPhoto(
+            hikeId: HikeId,
+            id: String,
+            seed: Int,
+            coordinate: GeoCoordinate?,
+            author: String?,
+            license: HikePhotoLicense
+        ): HikePhoto {
+            val photo = HikePhoto(
+                id = id,
+                hikeId = hikeId,
+                capturedAtEpochMillis = FIXTURE_START_MILLIS + seed * 1_000L,
+                coordinate = coordinate,
+                importedAuthorName = author,
+                license = license
+            )
+            val bytes = SeededPhotoGenerator.generateJpeg(seed) + byteArrayOf(seed.toByte())
+            photoStore.writeOriginal(photo.id, bytes, "jpeg").getOrThrow()
+            portableDb.hikePhotoDao().insert(photo.toEntity())
+            return photo
+        }
+
         suspend fun singleRestoredHike(result: GpxImportResult): Hike {
             assertThat(result).isInstanceOf(GpxImportResult.Success::class.java)
             val summary = (result as GpxImportResult.Success).importedHikes.single()
@@ -489,5 +730,10 @@ class HikeArchiveImportStoreTest {
         const val EXPORT_URI = "content://exports/thumsee-loop.zip"
         const val FIXTURE_START_MILLIS = 1_767_225_600_000L
         const val RESTORE_NOW_MILLIS = 1_780_000_000_000L
+        val THUMSEE_LICENSE = HikePhotoLicense(
+            name = "CC BY-SA 4.0",
+            url = "https://creativecommons.org/licenses/by-sa/4.0/",
+            sourceUrl = "https://commons.wikimedia.org/wiki/File:Thumsee.jpg"
+        )
     }
 }
