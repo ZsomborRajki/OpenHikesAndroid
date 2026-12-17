@@ -26,9 +26,11 @@ import kotlin.math.atan
 import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.maplibre.compose.camera.CameraPosition
@@ -119,13 +121,14 @@ class CliffTeethSideInstrumentedTest {
         val worldX: Double = (EDGE_TILE_X + 0.5) / (1 shl EDGE_ZOOM)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     private fun capture(seed: Seed): ImageBitmap = runBlocking(Dispatchers.Main) {
         val paths = OpenHikesPathTileProvider(
             basemapProvider = SeededProvider(seed, layer = "earth"),
             extrasProvider = if (seed.extrasFail) FailingProvider else SeededProvider(seed, layer = "cliffs"),
             extrasMaxZoom = seed.extrasMaxZoom,
             tileNetworkPolicy = OnlinePolicy,
-            defaultDispatcher = Dispatchers.Default,
+            defaultDispatcher = UnconfinedTestDispatcher(),
             nowMs = { 0L }
         )
         val snapshotter = DefaultMapRuntime.instance.createSnapshotter(BaseStyle.Json(styleWithNorth(seed))) {
