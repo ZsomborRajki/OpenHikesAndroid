@@ -169,4 +169,41 @@ class HikeLineSketchTest {
         assertThat(HikeLineSketch.simplified(pair)).isEqualTo(pair)
         assertThat(HikeLineSketch.simplified(emptyList())).isEmpty()
     }
+
+    @Test
+    fun aWholeRouteIsCutAtEveryBreakItCarriesAndNeverJoinedAcrossIt() {
+        // A shared route in two pieces: the second begins at a break, a hundred meters east.
+        val route = listOf(
+            RouteCoordinate(latitude = 0.0, longitude = 0.0),
+            RouteCoordinate(latitude = 0.01, longitude = 0.0),
+            RouteCoordinate(latitude = 0.01, longitude = 0.001, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(latitude = 0.0, longitude = 0.001)
+        )
+
+        val sketch = requireNotNull(HikeLineSketch.fitRoute(route))
+
+        assertThat(sketch.runs).hasSize(2)
+        val (first, second) = sketch.runs
+        assertThat(first.last()).isNotEqualTo(second.first())
+        assertThat(sketch).isEqualTo(HikeLineSketch.fit(LibraryLineOutline.runs(route)))
+    }
+
+    @Test
+    fun aWholeRouteAcrossTheAntimeridianFitsAsTheFewKilometersItCovers() {
+        val acrossTheSeam = listOf(
+            RouteCoordinate(latitude = 0.0, longitude = 179.995),
+            RouteCoordinate(latitude = 0.01, longitude = -179.995)
+        )
+
+        val run = requireNotNull(HikeLineSketch.fitRoute(acrossTheSeam)).runs.single()
+
+        assertThat(run.last().x - run.first().x).isWithin(1e-6).of(1.0)
+        assertThat(run.first().y - run.last().y).isWithin(1e-6).of(1.0)
+    }
+
+    @Test
+    fun aRouteWithNoLineInItHasNoSketch() {
+        assertThat(HikeLineSketch.fitRoute(emptyList())).isNull()
+        assertThat(HikeLineSketch.fitRoute(listOf(RouteCoordinate(latitude = 47.0, longitude = 12.0)))).isNull()
+    }
 }

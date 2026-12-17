@@ -165,7 +165,7 @@ fun HikeLibraryScreen(
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
     onMoveHike: (Int, Int) -> Unit = { _, _ -> },
-    lines: HikeLineLookup = HikeLineLookup.None
+    lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
     val filteredHikes = remember(uiState.hikes, searchQuery) {
         filterHikes(uiState.hikes, searchQuery)
@@ -300,7 +300,7 @@ private fun HikeLibraryBody(
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
     onMoveHike: (Int, Int) -> Unit,
-    lines: HikeLineLookup,
+    lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
     when {
@@ -342,7 +342,7 @@ private fun HikeLibraryRowsList(
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
     onMoveHike: (Int, Int) -> Unit,
-    lines: HikeLineLookup,
+    lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
     val firstHikeId = filteredHikes.firstOrNull()?.id

@@ -15,6 +15,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,8 +31,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLineSketch
+import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.min
 
 private val TileSize = 40.dp
@@ -42,18 +46,19 @@ private val TileIconSize = 20.dp
 private val TileContentColor = Color.White
 
 /**
- * Looks up each hike's fitted row line ([HikeLineSketch]).
+ * Looks up each row's fitted line ([HikeLineSketch]) by whatever names the row: a saved hike by
+ * [HikeId], a community listing by its listing id.
  *
  * Handed down the list unread and read only by each row's leading tile, so a line landing
  * recomposes that tile alone and never the list or the rows that hold it.
  */
 @Stable
-fun interface HikeLineLookup {
-    fun lineOf(hikeId: HikeId): HikeLineSketch?
+fun interface HikeLineLookup<in K> {
+    fun lineOf(key: K): HikeLineSketch?
 
     companion object {
-        /** No hike has a line yet: every tile shows its stand-in icon. */
-        val None: HikeLineLookup = HikeLineLookup { null }
+        /** No row has a line yet: every tile shows its stand-in icon. */
+        val None: HikeLineLookup<Any?> = HikeLineLookup { null }
     }
 }
 
@@ -62,8 +67,28 @@ fun interface HikeLineLookup {
  * that collects the lines never recomposes when one lands.
  */
 @Composable
-fun rememberHikeLineLookup(lines: State<Map<HikeId, HikeLineSketch>>): HikeLineLookup =
-    remember(lines) { HikeLineLookup { hikeId -> lines.value[hikeId] } }
+fun <K> rememberHikeLineLookup(lines: State<Map<K, HikeLineSketch>>): HikeLineLookup<K> =
+    remember(lines) { HikeLineLookup { key -> lines.value[key] } }
+
+/**
+ * What a community listing's row leads with, in Community browse and in search: the trail's own
+ * line on a tile of the listing's tint, the same tint its route is drawn in on the map.
+ *
+ * The leaf that reads this listing's line, so that nothing above it does: a line landing
+ * recomposes this tile alone. A listing with no line coming (found by name only, or its route
+ * refused) keeps the route symbol.
+ */
+@Composable
+fun CommunityRowMark(listingId: String, tint: Color, lines: HikeLineLookup<String>, modifier: Modifier = Modifier) {
+    val sketch by remember(listingId, lines) { derivedStateOf { lines.lineOf(listingId) } }
+    HikeLineTile(
+        sketch = sketch,
+        tint = tint,
+        standInIcon = OpenHikesIcons.Route,
+        modifier = modifier,
+        lineTestTag = OpenHikesTestTags.communityRowLine(listingId)
+    )
+}
 
 /**
  * What a hike's row leads with: the hike's own line, in white on a rounded tile of the hike's

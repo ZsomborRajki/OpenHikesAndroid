@@ -14,6 +14,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeLineSketchCache
+import app.openhikes.core.model.outlinesByHike
 import app.openhikes.core.model.HikeListOrder
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
@@ -151,7 +152,7 @@ class HikeLibraryViewModel @Inject constructor(
         initialValue = HikeLibraryUiState()
     )
 
-    private val lineSketches = HikeLineSketchCache()
+    private val lineSketches = HikeLineSketchCache.forLibrary()
 
     /**
      * Each hike's row line, fitted off the main thread from the outlines the library already
@@ -159,7 +160,7 @@ class HikeLibraryViewModel @Inject constructor(
      * tile, never the list.
      */
     val rowLines: StateFlow<Map<HikeId, HikeLineSketch>> = hikeRepository.libraryLines
-        .map(lineSketches::sketches)
+        .map { lines -> lineSketches.sketches(lines.outlinesByHike()) }
         .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,

@@ -18,15 +18,15 @@ class HikeLineSketchCacheTest {
 
     @Test
     fun anUnchangedOutlineKeepsItsSketchInstanceAcrossEmissions() {
-        val cache = HikeLineSketchCache()
-        val first = cache.sketches(listOf(LibraryLine(loopId, RouteTint.DEFAULT_HEX, loopRuns)))
+        val cache = HikeLineSketchCache.forLibrary()
+        val first = cache.sketches(listOf(LibraryLine(loopId, RouteTint.DEFAULT_HEX, loopRuns)).outlinesByHike())
 
         // A recolor and an unrelated hike's import re-emit the loop with equal runs.
         val second = cache.sketches(
             listOf(
                 LibraryLine(ridgeId, RouteTint.DEFAULT_HEX, ridgeRuns),
                 LibraryLine(loopId, RouteTint.palette[1], loopRuns.map { it.toList() })
-            )
+            ).outlinesByHike()
         )
 
         assertThat(second.keys).containsExactly(ridgeId, loopId).inOrder()
@@ -36,11 +36,11 @@ class HikeLineSketchCacheTest {
 
     @Test
     fun anEditedOutlineIsRefitted() {
-        val cache = HikeLineSketchCache()
-        val before = cache.sketches(listOf(LibraryLine(loopId, RouteTint.DEFAULT_HEX, loopRuns)))
+        val cache = HikeLineSketchCache.forLibrary()
+        val before = cache.sketches(listOf(LibraryLine(loopId, RouteTint.DEFAULT_HEX, loopRuns)).outlinesByHike())
         val editedRuns = listOf(loopRuns.single().dropLast(1))
 
-        val after = cache.sketches(listOf(LibraryLine(loopId, RouteTint.DEFAULT_HEX, editedRuns)))
+        val after = cache.sketches(listOf(LibraryLine(loopId, RouteTint.DEFAULT_HEX, editedRuns)).outlinesByHike())
 
         assertThat(after.getValue(loopId)).isNotEqualTo(before.getValue(loopId))
         assertThat(after.getValue(loopId)).isEqualTo(HikeLineSketch.fit(editedRuns))
@@ -48,12 +48,12 @@ class HikeLineSketchCacheTest {
 
     @Test
     fun aDeletedHikeLeavesTheMapAndALineWithNothingToDrawIsLeftOut() {
-        val cache = HikeLineSketchCache()
+        val cache = HikeLineSketchCache.forLibrary()
         cache.sketches(
             listOf(
                 LibraryLine(loopId, RouteTint.DEFAULT_HEX, loopRuns),
                 LibraryLine(ridgeId, RouteTint.DEFAULT_HEX, ridgeRuns)
-            )
+            ).outlinesByHike()
         )
         val loneFix = listOf(listOf(GeoCoordinate(47.2, 12.2)))
 
@@ -61,10 +61,47 @@ class HikeLineSketchCacheTest {
             listOf(
                 LibraryLine(ridgeId, RouteTint.DEFAULT_HEX, ridgeRuns),
                 LibraryLine(HikeId("lone"), RouteTint.DEFAULT_HEX, loneFix)
-            )
+            ).outlinesByHike()
         )
 
         assertThat(after.keys).containsExactly(ridgeId)
-        assertThat(cache.sketches(emptyList())).isEmpty()
+        assertThat(cache.sketches(emptyMap())).isEmpty()
+    }
+
+    @Test
+    fun routesAreFittedOnceByKeyAndARouteWithNoLineIsLeftOut() {
+        val cache = HikeLineSketchCache.forRoutes<String>()
+        val ridge = listOf(RouteCoordinate(47.1, 12.1), RouteCoordinate(47.12, 12.1))
+        val lake = listOf(RouteCoordinate(47.2, 12.2), RouteCoordinate(47.2, 12.23))
+        var fits = 0
+        val first = cache.sketches(mapOf("ridge" to ridge, "found-by-name" to emptyList())) { fits++ }
+
+        // A new search keeps the ridge (equal, not the same list) and brings the lake.
+        val second = cache.sketches(mapOf("lake" to lake, "ridge" to ridge.toList())) { fits++ }
+
+        assertThat(first.keys).containsExactly("ridge")
+        assertThat(second.keys).containsExactly("lake", "ridge").inOrder()
+        assertThat(second.getValue("ridge")).isSameInstanceAs(first.getValue("ridge"))
+        assertThat(second.getValue("lake")).isEqualTo(HikeLineSketch.fitRoute(lake))
+        assertThat(fits).isEqualTo(3)
+    }
+
+    @Test
+    fun givingUpBetweenFitsLeavesTheCacheAsItWas() {
+        val cache = HikeLineSketchCache.forRoutes<String>()
+        val ridge = listOf(RouteCoordinate(47.1, 12.1), RouteCoordinate(47.12, 12.1))
+        val lake = listOf(RouteCoordinate(47.2, 12.2), RouteCoordinate(47.2, 12.23))
+        val kept = cache.sketches(mapOf("ridge" to ridge))
+
+        // Replaced by a newer search while the lake was being fitted.
+        val replaced = runCatching {
+            cache.sketches(mapOf("lake" to lake)) { throw IllegalStateException("replaced") }
+        }
+
+        assertThat(replaced.isFailure).isTrue()
+        var fits = 0
+        val again = cache.sketches(mapOf("ridge" to ridge)) { fits++ }
+        assertThat(again.getValue("ridge")).isSameInstanceAs(kept.getValue("ridge"))
+        assertThat(fits).isEqualTo(0)
     }
 }
