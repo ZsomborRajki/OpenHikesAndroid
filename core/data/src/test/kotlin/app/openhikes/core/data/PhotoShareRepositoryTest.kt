@@ -133,12 +133,12 @@ class PhotoShareRepositoryTest {
     }
 
     @Test
-    fun copiesLiveForTheirHourThenTheSweepRetiresThemWithoutTouchingTheirSources() = runTest {
+    fun copiesLiveForTheirRetentionThenTheSweepRetiresThemWithoutTouchingTheirSources() = runTest {
         val repository = repository()
         val cache = shareCache()
         val staged = stage(pageId = 606, bytes = JPEG_BYTES)
         val older = repository.prepareCommonsPhoto(photo(606, staged, "File:Older.jpg")).getOrThrow()
-        clock.advanceBy(Duration.ofMinutes(40))
+        clock.advanceBy(Duration.ofMillis(ShareFileStore.RETENTION_MILLIS).minusMinutes(20))
         val newer = repository.prepareCommonsPhoto(photo(606, staged, "File:Newer.jpg")).getOrThrow()
 
         clock.advanceBy(Duration.ofMinutes(20))

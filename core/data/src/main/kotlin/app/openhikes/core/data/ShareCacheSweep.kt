@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import android.content.Context
 import androidx.hilt.work.HiltWorker
+import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
@@ -25,6 +26,10 @@ fun interface ShareCacheSweepScheduler {
  * [ShareCacheSweepScheduler] backed by WorkManager, which keeps the sweep across process death and
  * reboots. Each share replaces the pending sweep with one due when its own copy expires, by when
  * every earlier copy has expired too, so one sweep is ever pending however often the hiker shares.
+ *
+ * Nothing about the sweep is urgent (the next share and the next app start sweep too), so it
+ * waits for the phone to be idle and its battery not low: it runs in a window the system already
+ * keeps for maintenance and never wakes the phone for itself.
  */
 @Singleton
 internal class WorkManagerShareCacheSweepScheduler @Inject constructor(
@@ -43,6 +48,12 @@ internal class WorkManagerShareCacheSweepScheduler @Inject constructor(
 
         fun buildWorkRequest(): OneTimeWorkRequest = OneTimeWorkRequestBuilder<ShareCacheSweepWorker>()
             .setInitialDelay(SWEEP_DELAY_MILLIS, TimeUnit.MILLISECONDS)
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiresDeviceIdle(true)
+                    .setRequiresBatteryNotLow(true)
+                    .build()
+            )
             .build()
     }
 }

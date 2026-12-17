@@ -353,7 +353,7 @@ class HikePhotoImportStoreTest {
     }
 
     @Test
-    fun storageUpkeepAlsoSweepsSharedFilesPastTheirHour() = runTest {
+    fun storageUpkeepAlsoSweepsSharedFilesPastTheirRetention() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val clock = TestClock(1_780_000_000_000L)
         val repo = createRepository(dispatcher, clock = clock)

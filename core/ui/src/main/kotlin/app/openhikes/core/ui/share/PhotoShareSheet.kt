@@ -30,13 +30,22 @@ object PhotoShareSheet {
         text: String? = null
     ): Boolean = launch(context) { chooserIntent(context, file, displayName, mimeType, chooserTitle, text) }
 
-    /** Opens the share sheet for [text] alone, or returns false when it can't be opened. */
-    fun openText(context: Context, text: String, chooserTitle: String): Boolean = launch(context) {
+    /**
+     * Opens the share sheet for [text] alone, or returns false when it can't be opened.
+     * [previewTitle] heads the sheet's preview of the text, which is where the hiker sees what is
+     * being sent: Android 10 and later show no chooser title for a share.
+     */
+    fun openText(context: Context, text: String, chooserTitle: String, previewTitle: String? = null): Boolean =
+        launch(context) { textChooserIntent(text, chooserTitle, previewTitle) }
+
+    /** The chooser [openText] starts, for tests. */
+    fun textChooserIntent(text: String, chooserTitle: String, previewTitle: String? = null): Intent {
         val send = Intent(Intent.ACTION_SEND).apply {
             type = TEXT_MIME
             putExtra(Intent.EXTRA_TEXT, text)
+            previewTitle?.let { putExtra(Intent.EXTRA_TITLE, it) }
         }
-        Intent.createChooser(send, chooserTitle)
+        return Intent.createChooser(send, chooserTitle)
     }
 
     /** The chooser [open] starts, for tests. */

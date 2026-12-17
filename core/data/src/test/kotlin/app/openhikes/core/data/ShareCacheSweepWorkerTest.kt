@@ -36,6 +36,9 @@ class ShareCacheSweepWorkerTest {
 
         assertThat(request.workSpec.initialDelay).isAtLeast(ShareFileStore.RETENTION_MILLIS)
         assertThat(request.workSpec.workerClassName).isEqualTo(ShareCacheSweepWorker::class.java.name)
+        // Never wakes the phone for itself: it waits for an idle phone with battery to spare.
+        assertThat(request.workSpec.constraints.requiresDeviceIdle()).isTrue()
+        assertThat(request.workSpec.constraints.requiresBatteryNotLow()).isTrue()
     }
 
     @Test

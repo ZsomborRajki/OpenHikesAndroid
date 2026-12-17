@@ -1267,11 +1267,16 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override suspend fun hasPhotoFile(photo: HikePhoto): Boolean =
         !photo.recordsPlaceOnly && photoBytesById.containsKey(photo.id)
 
+    /** How many times a photo copy for the share sheet was asked for. */
+    var sharePhotoPreparations: Int = 0
+        private set
+
     override suspend fun prepareSharePhotoFile(
         hikeTitle: String,
         positionOneBased: Int,
         photo: HikePhoto
     ): Result<app.openhikes.core.data.PreparedSharePhoto> {
+        sharePhotoPreparations += 1
         val bytes = readPhotoBytes(photo)
             ?: return Result.failure(IOException("Photo file is not on this device"))
         val temp = File.createTempFile("share-${UUID.randomUUID()}-", ".${photo.pathExtension}")

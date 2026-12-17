@@ -32,7 +32,11 @@ sealed interface CommunityPhotoShare {
     /** A copy of the picture of its own, readable after the Community screens close. */
     data class Picture(val prepared: PreparedSharePhoto, override val sourceUrl: String) : CommunityPhotoShare
 
-    /** Only the source page, for a picture that is not on the device and could not be fetched. */
+    /**
+     * Only the source page, for a picture that is not on the device and could not be fetched, such
+     * as out of signal. The share sheet's preview says it is a link, so the hiker is not left to
+     * think the photo went.
+     */
     data class Link(override val sourceUrl: String) : CommunityPhotoShare
 }
 
@@ -111,6 +115,7 @@ internal fun CommunityPhotoShareEffects(
 ) {
     val context = LocalContext.current
     val title = stringResource(R.string.community_photo_share)
+    val linkTitle = stringResource(R.string.community_photo_share_link_title)
     LaunchedEffect(state.pending) {
         val pending = state.pending ?: return@LaunchedEffect
         val opened = when (pending) {
@@ -123,7 +128,12 @@ internal fun CommunityPhotoShareEffects(
                 text = pending.sourceUrl
             )
 
-            is CommunityPhotoShare.Link -> PhotoShareSheet.openText(context, pending.sourceUrl, title)
+            is CommunityPhotoShare.Link -> PhotoShareSheet.openText(
+                context = context,
+                text = pending.sourceUrl,
+                chooserTitle = title,
+                previewTitle = linkTitle
+            )
         }
         onShareSheetResult(opened)
     }

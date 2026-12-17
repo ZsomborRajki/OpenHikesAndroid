@@ -4,6 +4,12 @@ import app.openhikes.core.common.OpenHikesClock
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineDispatcher
@@ -29,12 +35,14 @@ data class PreparedShareFile(val file: File, val displayName: String, val mimeTy
  *
  * The receiving app reads the file when it gets to it, after the share sheet has closed, and
  * nothing tells OpenHikes when it has. So each share sweeps the folders written more than
- * [RETENTION_MILLIS] before it, by when any app that took a file has long read it, and so do the
- * storage upkeep the app runs at startup and the sweep [onWritten] schedules for when the newest
- * share expires ([sweepExpired]), so a copy does not wait for the app to be opened again; the
- * system may clear the cache sooner. A folder whose time can't be read (such as a file earlier
- * versions wrote straight into the folder), or that is dated that far in the future after the
- * clock was turned back, goes too.
+ * [RETENTION_MILLIS] before it, and so do the storage upkeep the app runs at startup and the sweep
+ * [onWritten] schedules for when the newest share expires ([sweepExpired]), so a copy does not
+ * wait for the app to be opened again; the system may clear the cache sooner. A folder whose time
+ * can't be read (such as a file earlier versions wrote straight into the folder), or that is dated
+ * that far in the future after the clock was turned back, goes too.
+ *
+ * Only the entries of the share folder itself are swept, and a symbolic link among them is
+ * removed without following it, so nothing outside the folder is ever deleted.
  */
 internal class ShareFileStore(
     private val shareRoot: () -> File,
@@ -92,12 +100,37 @@ internal class ShareFileStore(
     }
 
     private fun sweep(root: File, nowMillis: Long) {
+        if (Files.isSymbolicLink(root.toPath())) return
         root.listFiles()?.forEach { entry ->
             val writtenAtMillis = entry.name.substringBefore('-').toLongOrNull()
             if (writtenAtMillis == null || abs(nowMillis - writtenAtMillis) >= RETENTION_MILLIS) {
-                entry.deleteRecursively()
+                // A copy that can't be removed now is left to the next sweep.
+                runCatching { deleteWithoutFollowingLinks(entry.toPath()) }
             }
         }
+    }
+
+    /** Deletes [path] and what it holds, removing a symbolic link itself and never its target. */
+    private fun deleteWithoutFollowingLinks(path: Path) {
+        if (!Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(path)
+            return
+        }
+        // walkFileTree does not follow links unless asked to, so a link inside goes as a file.
+        Files.walkFileTree(
+            path,
+            object : SimpleFileVisitor<Path>() {
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    Files.deleteIfExists(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
+                    Files.deleteIfExists(dir)
+                    return FileVisitResult.CONTINUE
+                }
+            }
+        )
     }
 
     private fun isBareFileName(fileName: String): Boolean = fileName.isNotBlank() &&
@@ -112,7 +145,19 @@ internal class ShareFileStore(
         /** The folder under the app's cache that the `FileProvider` serves shared photos from. */
         const val PHOTOS_DIR = "shared_photos"
 
-        /** How long a shared file is kept for the app that received it. */
-        const val RETENTION_MILLIS = 60 * 60 * 1_000L
+        /**
+         * How long a shared file is kept for the app that received it: a day.
+         *
+         * On iOS the share sheet copies the file while it hands it over, so an hour of slack is
+         * plenty there. Android hands over a `content:` URI instead, and the grant on it lasts as
+         * long as the receiving app's task, so many apps read the file only when they need it:
+         * a mail draft with the photo attached reads it when the hiker taps Send, perhaps hours
+         * later, and a messenger or upload queued with no signal, which is normal on a hike, reads
+         * it when the phone is back in coverage. A day covers a day out of signal. The copy stays
+         * in the app's private cache, readable only through that grant, and never backed up;
+         * Android may clear it sooner when storage runs low. Keeping it longer would hold on to
+         * hike archives of hundreds of megabytes for little gain.
+         */
+        const val RETENTION_MILLIS = 24 * 60 * 60 * 1_000L
     }
 }
