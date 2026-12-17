@@ -156,6 +156,7 @@ sealed interface HikeWalkAction {
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
     data object ToggleJunctionWarnings : HikeWalkAction
+    data object RetryJunctionSpeech : HikeWalkAction
 }
 
 sealed interface HikePlaceAction {
@@ -194,7 +195,9 @@ internal fun HikeDetailUiState.sheetContextActions(
     junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
         JunctionWarningsAction(
             isEnabled = walkSession.isJunctionWarningsEnabled,
-            onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) }
+            onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) },
+            speechStatus = walkSession.junctionSpeechStatus,
+            onRetrySpeech = { onWalkAction(HikeWalkAction.RetryJunctionSpeech) }
         )
     } else {
         null

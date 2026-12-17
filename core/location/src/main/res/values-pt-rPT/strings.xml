@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">A sua gravação está em pausa automática há %1$s e continua a usar a localização. Se a sua caminhada terminou, pare a gravação.</string>
     <string name="reminder_pause_recording_title">A fazer uma pausa?</string>
     <string name="reminder_pause_recording_body">Não se mexe há %1$s. Pause a gravação para que a paragem não conte no seu tempo em movimento.</string>
+    <string name="junction_warnings_enabled_announcement">Avisos de cruzamento ativados</string>
+    <string name="junction_cue_keep_left_at_fork">Mantenha-se à esquerda na bifurcação</string>
+    <string name="junction_cue_keep_left_at_fork_in">Mantenha-se à esquerda na bifurcação em %1$s</string>
+    <string name="junction_cue_keep_right_at_fork">Mantenha-se à direita na bifurcação</string>
+    <string name="junction_cue_keep_right_at_fork_in">Mantenha-se à direita na bifurcação em %1$s</string>
+    <string name="junction_cue_turn_left_at_junction">Vire à esquerda no cruzamento</string>
+    <string name="junction_cue_turn_left_at_junction_in">Vire à esquerda no cruzamento em %1$s</string>
+    <string name="junction_cue_turn_right_at_junction">Vire à direita no cruzamento</string>
+    <string name="junction_cue_turn_right_at_junction_in">Vire à direita no cruzamento em %1$s</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Faça uma curva apertada à esquerda no cruzamento</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Faça uma curva apertada à esquerda no cruzamento em %1$s</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Faça uma curva apertada à direita no cruzamento</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Faça uma curva apertada à direita no cruzamento em %1$s</string>
+    <string name="junction_cue_go_straight_at_junction">Siga em frente no cruzamento</string>
+    <string name="junction_cue_go_straight_at_junction_in">Siga em frente no cruzamento em %1$s</string>
 </resources>

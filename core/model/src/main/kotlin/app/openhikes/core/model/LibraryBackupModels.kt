@@ -38,22 +38,41 @@ sealed interface LibraryBackupOutcome {
     val operation: LibraryBackupOperation
 
     /**
-     * [photosLeftOut] counts photos whose originals pass the size a restore accepts, so the backup
-     * keeps their records without the files rather than becoming one that cannot be restored.
+     * [oversizedPhotoCount] counts originals past the restore size cap, and [unavailablePhotoCount]
+     * counts expected originals that were missing or unreadable on this phone; both keep their
+     * metadata without files.
      */
-    data class BackedUp(val hikeCount: Int, val photoCount: Int, val photosLeftOut: Int = 0) : LibraryBackupOutcome {
+    data class BackedUp(
+        val hikeCount: Int,
+        val photoCount: Int,
+        val oversizedPhotoCount: Int = 0,
+        val unavailablePhotoCount: Int = 0
+    ) : LibraryBackupOutcome {
         override val operation: LibraryBackupOperation
             get() = LibraryBackupOperation.BACK_UP
+
+        val photosLeftOut: Int
+            get() = oversizedPhotoCount + unavailablePhotoCount
     }
 
     /**
      * [alreadyPresentCount] hikes were skipped because a hike with the same id is already in the
      * library; [unreadableCount] hikes were skipped because their record failed validation.
+     * [missingPhotoCount] and [invalidPhotoCount] count expected originals in restored hikes whose
+     * files were absent or not valid images; their metadata was still restored.
      */
-    data class Restored(val restoredHikeCount: Int, val alreadyPresentCount: Int, val unreadableCount: Int) :
-        LibraryBackupOutcome {
+    data class Restored(
+        val restoredHikeCount: Int,
+        val alreadyPresentCount: Int,
+        val unreadableCount: Int,
+        val missingPhotoCount: Int = 0,
+        val invalidPhotoCount: Int = 0
+    ) : LibraryBackupOutcome {
         override val operation: LibraryBackupOperation
             get() = LibraryBackupOperation.RESTORE
+
+        val missingOrInvalidPhotoCount: Int
+            get() = missingPhotoCount + invalidPhotoCount
     }
 
     data class Failed(override val operation: LibraryBackupOperation, val reason: LibraryBackupFailure) :

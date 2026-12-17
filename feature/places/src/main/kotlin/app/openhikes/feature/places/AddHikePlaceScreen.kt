@@ -21,10 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -35,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.openhikes.core.data.CameraCaptureTempStore
+import app.openhikes.core.map.CameraCaptureTarget
+import app.openhikes.core.map.rememberCameraCaptureLauncher
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -44,12 +44,13 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.io.File
-import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val MAX_STAGED_LIBRARY_PICK = 10
+private const val PLACE_CAMERA_FILE_PREFIX = "place"
+private const val DEFAULT_PLACE_CAMERA_OWNER_KEY = "place-camera-staging"
 
 @Composable
 fun AddHikePlaceRoute(
@@ -68,8 +69,11 @@ fun AddHikePlaceRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val photoLaunchers = rememberPlacePhotoStagingLaunchers(
+        ownerKey = "${hikeId.value}:$initialLatitude:$initialLongitude",
+        tempStore = viewModel.cameraCaptureTempStore,
         onSetBusy = viewModel::onSetStagingPhoto,
         onStageCameraPhoto = viewModel::onStageCameraPhoto,
+        onCameraCaptureFailed = viewModel::onStageCameraCaptureFailed,
         onStageLibraryPhotos = viewModel::onStageLibraryPhotos
     )
 
@@ -109,66 +113,57 @@ fun AddHikePlaceRoute(
 
 private data class PlacePhotoStagingLaunchers(val onTakePhoto: () -> Unit, val onAddPhotos: () -> Unit)
 
+@Suppress("LongParameterList")
 @Composable
 private fun rememberPlacePhotoStagingLaunchers(
+    ownerKey: String,
+    tempStore: CameraCaptureTempStore?,
     onSetBusy: (Boolean) -> Unit,
     onStageCameraPhoto: (ByteArray, Long?) -> Unit,
+    onCameraCaptureFailed: () -> Unit,
     onStageLibraryPhotos: (List<ByteArray>) -> Unit
 ): PlacePhotoStagingLaunchers {
-    val onTakePhoto = rememberPlaceCameraStagingAction(onSetBusy, onStageCameraPhoto)
+    val onTakePhoto = rememberPlaceCameraStagingAction(
+        onSetBusy = onSetBusy,
+        onStageCameraPhoto = onStageCameraPhoto,
+        onCameraCaptureFailed = onCameraCaptureFailed,
+        ownerKey = ownerKey,
+        tempStore = tempStore
+    )
     val onAddPhotos = rememberPlaceLibraryStagingAction(onSetBusy, onStageLibraryPhotos)
     return PlacePhotoStagingLaunchers(onTakePhoto = onTakePhoto, onAddPhotos = onAddPhotos)
 }
 
-@Suppress("InjectDispatcher")
+@Suppress("LongParameterList")
 @Composable
 internal fun rememberPlaceCameraStagingAction(
     onSetBusy: (Boolean) -> Unit,
     onStageCameraPhoto: (ByteArray, Long?) -> Unit,
+    onCameraCaptureFailed: () -> Unit = {},
+    ownerKey: String = DEFAULT_PLACE_CAMERA_OWNER_KEY,
+    tempStore: CameraCaptureTempStore? = null,
+    fileReader: (suspend (File) -> ByteArray?)? = null,
+    clockMillisProvider: () -> Long = { System.currentTimeMillis() },
     uriProvider: (android.content.Context, File) -> android.net.Uri = { ctx, file ->
         FileProvider.getUriForFile(ctx, "${ctx.packageName}.fileprovider", file)
     }
 ): () -> Unit {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var pendingCameraPath by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicture()
-    ) { success ->
-        val file = pendingCameraPath?.let(::File)
-        pendingCameraPath = null
-        if (!success || file == null) {
-            file?.delete()
-            onSetBusy(false)
-        } else {
-            val fallbackMillis = System.currentTimeMillis()
-            scope.launch {
-                val bytes = withContext(Dispatchers.IO) {
-                    runCatching { file.readBytes() }.getOrNull().also { file.delete() }
-                }
-                if (bytes != null && bytes.isNotEmpty()) {
-                    onStageCameraPhoto(bytes, fallbackMillis)
-                } else {
-                    onSetBusy(false)
-                }
-            }
-        }
-    }
-
+    val launchCapture = rememberCameraCaptureLauncher(
+        ownerKey = ownerKey,
+        filePrefix = PLACE_CAMERA_FILE_PREFIX,
+        busyWhileCameraOpen = true,
+        onBusyChanged = onSetBusy,
+        onCaptured = { accepted, bytes ->
+            onStageCameraPhoto(bytes, accepted.capturedAtEpochMillis)
+        },
+        onFailed = onCameraCaptureFailed,
+        tempStore = tempStore,
+        fileReader = fileReader,
+        clockMillisProvider = clockMillisProvider,
+        uriProvider = uriProvider
+    )
     return {
-        onSetBusy(true)
-        runCatching {
-            val dir = File(context.cacheDir, "camera_captures").apply { mkdirs() }
-            val file = File(dir, "place-${UUID.randomUUID()}.jpg")
-            pendingCameraPath = file.absolutePath
-            val uri = uriProvider(context, file)
-            cameraLauncher.launch(uri)
-        }.onFailure {
-            pendingCameraPath?.let { path -> File(path).delete() }
-            pendingCameraPath = null
-            onSetBusy(false)
-        }
+        launchCapture(CameraCaptureTarget(hikeId = ownerKey, placeId = null))
     }
 }
 

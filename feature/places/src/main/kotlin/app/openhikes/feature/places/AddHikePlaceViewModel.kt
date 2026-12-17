@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
+import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
@@ -13,6 +14,7 @@ import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapPlacePin
 import app.openhikes.core.map.MapTrailPlacesOverlay
+import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.TrailPlacesClaim
@@ -86,6 +88,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     }
 
     val hikeId: HikeId = HikeId(rawHikeId)
+    val cameraCaptureTempStore: CameraCaptureTempStore?
+        get() = photoCaptureController.tempStore
     private val initialCoordinate = GeoCoordinate(latitude = initialLatitude, longitude = initialLongitude)
     private val routeKey = AddHikePlaceRoute(
         hikeId = hikeId,
@@ -161,6 +165,11 @@ class AddHikePlaceViewModel @AssistedInject constructor(
             fromCamera = true
         )
         uiStateFlow.update { it.copy(stagedPhotos = it.stagedPhotos + staged, isStagingPhoto = false) }
+    }
+
+    fun onStageCameraCaptureFailed() {
+        uiStateFlow.update { it.copy(isStagingPhoto = false) }
+        photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
     }
 
     fun onStageLibraryPhotos(bytesList: List<ByteArray>) {

@@ -108,7 +108,7 @@ class HikeReminderActionHandlerTest {
         override fun onHikeDeleted(hikeId: HikeId) = Unit
         override fun onHikeRouteChanged(hikeId: HikeId, newRoute: List<app.openhikes.core.model.RouteCoordinate>) = Unit
         override fun dismissStartNotice() = Unit
-        override fun keepFollowingAfterOffTrail() = Unit
+        override fun keepFollowingAfterOffTrail(expectedWalk: app.openhikes.core.model.AskedWalkKey?) = Unit
         override fun consumeLastEndedWalk() = Unit
         override fun onLocationPermissionDenied(hasCoarse: Boolean) = Unit
         override fun dismissPermissionIssue() = Unit
