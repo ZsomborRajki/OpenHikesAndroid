@@ -27,6 +27,7 @@ import app.openhikes.core.model.SearchQueryAction
 import app.openhikes.core.model.SearchQueryPolicy
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.outlinesByHike
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.feature.map.MapSearchUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -169,20 +170,26 @@ class HomeSearchViewModel @Inject constructor(
         initialValue = MapSearchUiState()
     )
 
-    private val lineSketches = HikeLineSketchCache()
+    private val lineSketches = HikeLineSketchCache.forLibrary()
 
     /**
      * Each matching hike's row line, fitted off the main thread from the library's map outlines
      * and kept apart from [uiState] so a line landing redraws only its own row's tile.
      */
     val rowLines: StateFlow<Map<HikeId, HikeLineSketch>> = hikeRepository.libraryLines
-        .map(lineSketches::sketches)
+        .map { lines -> lineSketches.sketches(lines.outlinesByHike()) }
         .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
             initialValue = emptyMap()
         )
+
+    /**
+     * Each Community result's row line, keyed by listing id: fitted where the listings are held
+     * ([CommunitySessionStore.rowLines]), never by a row.
+     */
+    val communityRowLines: StateFlow<Map<String, HikeLineSketch>> = communitySessionStore.rowLines
 
     fun onQueryChanged(query: String) {
         if (queryFlow.value == query) return
