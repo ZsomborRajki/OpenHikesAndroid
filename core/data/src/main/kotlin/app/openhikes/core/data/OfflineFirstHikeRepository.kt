@@ -104,7 +104,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         clock = clock,
         ioDispatcher = ioDispatcher
     ),
-    shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {})
+    shareCache: ShareCache = ShareCache(context, clock, ioDispatcher, sweepScheduler = {}),
+    creditWording: ResourcePhotoCreditWording = ResourcePhotoCreditWording(context)
 ) : HikeRepository {
     private val hasSeededFixture = AtomicBoolean(false)
     private val hasConsumedFirstSaveFailure = AtomicBoolean(false)
@@ -211,6 +212,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher,
         shareCache = shareCache,
+        creditWording = creditWording,
         archiveLimits = { singleHikeArchiveLimits }
     )
     private val libraryMetricsStore = LibraryMetricsStore(

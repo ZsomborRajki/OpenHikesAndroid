@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.core.graphics.createBitmap
+import androidx.exifinterface.media.ExifInterface
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
@@ -11,6 +12,7 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
+import app.openhikes.core.common.photos.PhotoCreditXmp
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GeoCoordinate
@@ -228,6 +230,73 @@ class HikePhotoImportStoreTest {
         assertThat(preparedB.displayName).isEqualTo("Thumsee Loop-1.jpeg")
         assertThat(preparedA.file.readBytes()).isEqualTo(snapshotA)
         assertThat(preparedB.file.readBytes()).isNotEqualTo(snapshotA)
+    }
+
+    @Test
+    fun aSharedCommonsCopyCarriesItsCreditAndTheHikersOwnPhotoGoesWithout() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        val own = repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = createSizedJpeg(width = 16, height = 12),
+            capturedAtEpochMillis = 1_780_000_100_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        ).getOrThrow()
+        val licensed = insertLicensedPhoto(hikeId, "commons-zsofia", author = "Zsófia \u05D3\u05E0\u05D4")
+        val unnamed = insertLicensedPhoto(hikeId, "commons-unnamed", author = null, licenseUrl = null)
+        val originalBytes = File(photosDir, licensed.fileName).readBytes()
+
+        val ownShare = repo.prepareSharePhotoFile("Thumsee Loop", 1, own).getOrThrow()
+        val licensedShare = repo.prepareSharePhotoFile("Thumsee Loop", 2, licensed).getOrThrow()
+        val unnamedShare = repo.prepareSharePhotoFile("Thumsee Loop", 3, unnamed).getOrThrow()
+
+        // The hiker's own photo goes byte for byte, with no Commons text.
+        assertThat(ownShare.creditText).isNull()
+        assertThat(ownShare.file.readBytes()).isEqualTo(repo.readPhotoBytes(own))
+        val expected = "Photo by \u2068Zsófia \u05D3\u05E0\u05D4\u2069 · CC BY-SA 4.0\n" +
+            "https://commons.wikimedia.org/wiki/File:Sample.jpg\n" +
+            "https://creativecommons.org/licenses/by-sa/4.0/"
+        assertThat(licensedShare.creditText).isEqualTo(expected)
+        assertThat(unnamedShare.creditText)
+            .isEqualTo("Photo · CC BY-SA 4.0\nhttps://commons.wikimedia.org/wiki/File:Sample.jpg")
+
+        val exif = ExifInterface(licensedShare.file)
+        // EXIF holds ASCII only: a name it can't hold is left out, never turned into question marks.
+        assertThat(exif.getAttribute(ExifInterface.TAG_ARTIST)).isNull()
+        assertThat(exif.getAttribute(ExifInterface.TAG_COPYRIGHT)).isEqualTo(
+            "CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Sample.jpg " +
+                "https://creativecommons.org/licenses/by-sa/4.0/"
+        )
+        val xmp = checkNotNull(exif.getAttributeBytes(ExifInterface.TAG_XMP)).toString(Charsets.US_ASCII)
+        assertThat(xmp).contains("<rdf:li>Zs&#xF3;fia &#x5D3;&#x5E0;&#x5D4;</rdf:li>")
+        assertThat(xmp).contains(PhotoCreditXmp.escaped(expected))
+        assertThat(ExifInterface(unnamedShare.file).getAttribute(ExifInterface.TAG_COPYRIGHT))
+            .isEqualTo("CC BY-SA 4.0 https://commons.wikimedia.org/wiki/File:Sample.jpg")
+        // The original in the hike is never stamped.
+        assertThat(File(photosDir, licensed.fileName).readBytes()).isEqualTo(originalBytes)
+    }
+
+    private suspend fun insertLicensedPhoto(
+        hikeId: HikeId,
+        id: String,
+        author: String?,
+        licenseUrl: String? = "https://creativecommons.org/licenses/by-sa/4.0/"
+    ): HikePhoto {
+        val photo = HikePhoto(
+            id = id,
+            hikeId = hikeId,
+            capturedAtEpochMillis = 1_780_000_180_000L,
+            importedAuthorName = author,
+            license = HikePhotoLicense(
+                name = "CC BY-SA 4.0",
+                url = licenseUrl,
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Sample.jpg"
+            )
+        )
+        File(photosDir, photo.fileName).writeBytes(createSizedJpeg(width = 12, height = 16))
+        portableDb.hikePhotoDao().insert(photo.toEntity())
+        return photo
     }
 
     @Test

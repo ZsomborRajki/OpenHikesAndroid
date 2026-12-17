@@ -41,8 +41,16 @@ import kotlinx.coroutines.flow.Flow
  * Read-only photo copy prepared for Android's share sheet in a share-cache folder of its own, so
  * [file] is already named [displayName] and the URI the app's `FileProvider` gives it ends in that
  * name. [mimeType] is the type the share intent hands it over with.
+ *
+ * [creditText] is the Wikimedia Commons credit (`PhotoCreditNotice.text`) a licensed copy goes out
+ * with as the share's message, and `null` for every other picture, such as the hiker's own.
  */
-data class PreparedSharePhoto(val file: File, val displayName: String, val mimeType: String)
+data class PreparedSharePhoto(
+    val file: File,
+    val displayName: String,
+    val mimeType: String,
+    val creditText: String? = null
+)
 
 /**
  * Main-safe repository owning the local hike library, GPX import/export, and route styling.

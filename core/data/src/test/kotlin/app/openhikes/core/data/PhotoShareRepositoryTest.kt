@@ -70,6 +70,31 @@ class PhotoShareRepositoryTest {
     }
 
     @Test
+    fun aCommunityPhotoGoesAsCommonsServedItWithItsCreditAsTheMessage() = runTest {
+        val repository = repository()
+        val staged = stage(pageId = 111, bytes = JPEG_BYTES)
+        val credited = photo(111, staged, "File:Thumsee_in_autumn.jpg")
+        val unnamed = credited.copy(
+            credit = credited.credit.copy(
+                author = null,
+                license = credited.credit.license.copy(url = null)
+            )
+        )
+
+        val prepared = repository.prepareCommonsPhoto(credited).getOrThrow()
+
+        assertThat(prepared.file.readBytes()).isEqualTo(JPEG_BYTES)
+        assertThat(prepared.creditText).isEqualTo(
+            "Photo by Clara Berg · CC BY-SA 4.0\n" +
+                "https://commons.wikimedia.org/wiki/File:Thumsee_in_autumn.jpg\n" +
+                "https://creativecommons.org/licenses/by-sa/4.0/"
+        )
+        assertThat(repository.creditText(credited.credit)).isEqualTo(prepared.creditText)
+        assertThat(repository.creditText(unnamed.credit))
+            .isEqualTo("Photo · CC BY-SA 4.0\nhttps://commons.wikimedia.org/wiki/File:Thumsee_in_autumn.jpg")
+    }
+
+    @Test
     fun theNameAndTypeFollowThePictureNotTheDownloadsName() = runTest {
         val repository = repository()
         // Commons hands a PNG thumbnail of an SVG; it was downloaded as commons_202.jpg.
@@ -205,6 +230,7 @@ class PhotoShareRepositoryTest {
 
     private fun TestScope.repository() = DefaultPhotoShareRepository(
         shareCache = shareCache(),
+        creditWording = ResourcePhotoCreditWording(context),
         ioDispatcher = StandardTestDispatcher(testScheduler)
     )
 
@@ -221,6 +247,7 @@ class PhotoShareRepositoryTest {
             author = "Clara Berg",
             license = CommonsPhotoLicense(
                 name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
                 sourceUrl = if (source.startsWith("https://")) {
                     source
                 } else {

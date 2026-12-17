@@ -1,7 +1,5 @@
 package app.openhikes.core.common.photos
 
-import app.openhikes.core.common.BoundedText
-import app.openhikes.core.common.TextBound
 import app.openhikes.core.common.places.CommonsLicense
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
@@ -113,11 +111,11 @@ object HikeArchiveCredits {
         sourceUrl: String?,
         fileSha1: String? = null
     ): ArchivedPhotoCredit {
-        val name = displayable(licenseName)?.let(CommonsLicense::accepted)
+        val name = displayableCredit(licenseName)?.let(CommonsLicense::accepted)
         val source = sourceUrl?.trim()?.takeIf(::isCommonsFilePage)
         return if (name != null && source != null) {
             ArchivedPhotoCredit.Credited(
-                author = displayable(author),
+                author = displayableCredit(author),
                 license = HikePhotoLicense(
                     name = name,
                     url = licenseUrl?.trim()?.takeIf(::isLicenseLink),
@@ -234,26 +232,6 @@ object HikeArchiveCredits {
         val sha1: String? = null
     )
 }
-
-/**
- * [raw] as one bounded line the viewer can show: a control character (a line break that would
- * split a `Credits.txt` line on the next share, say) becomes a space, and a bidirectional
- * embedding, override or isolate is dropped, so an author cannot reorder the license shown after it.
- */
-private fun displayable(raw: String?): String? = raw?.let { text ->
-    buildString(text.length) {
-        text.codePoints().forEach { codePoint ->
-            when {
-                Character.isISOControl(codePoint) -> append(' ')
-                codePoint in BIDI_EMBEDDINGS || codePoint in BIDI_ISOLATES -> Unit
-                else -> appendCodePoint(codePoint)
-            }
-        }
-    }
-}?.let { BoundedText.bounded(it, TextBound.CREDIT) }
-
-private val BIDI_EMBEDDINGS = 0x202A..0x202E
-private val BIDI_ISOLATES = 0x2066..0x2069
 
 /** The author an iOS credit line names; `null` when it names none or is in wording iOS never wrote. */
 private fun iosAuthor(head: String): String? = if (head in IOS_NO_AUTHOR_WORDS) {
