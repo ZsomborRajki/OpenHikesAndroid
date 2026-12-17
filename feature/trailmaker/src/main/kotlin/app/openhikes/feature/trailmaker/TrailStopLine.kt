@@ -46,7 +46,7 @@ internal class ResourceTrailStopWords(private val resources: Resources) : TrailS
     override fun alongRoute(distance: String): String = resources.getString(R.string.trail_stop_along_route, distance)
 
     override fun alternativeRoute(spokenTime: String): String =
-        resources.getString(R.string.trail_alternative_route_description, spokenTime)
+        resources.getString(R.string.trail_alternative_spoken, spokenTime)
 }
 
 /** The application's words, read at each call so a change of the app's language is followed. */

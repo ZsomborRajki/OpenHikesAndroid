@@ -9,5 +9,7 @@
     <string name="photo_share_credit_license_only">Φωτογραφία · %1$s</string>
     <string name="hike_title_drawn_trail">Μονοπάτι, %1$s</string>
     <string name="hike_title_track">Ίχνος %1$d</string>
+    <string name="hike_title_file_track">%1$s, ίχνος %2$d</string>
     <string name="hike_title_imported">Εισηγμένη πεζοπορία</string>
+    <string name="hike_title_restored">Πεζοπορία από επαναφορά</string>
 </resources>

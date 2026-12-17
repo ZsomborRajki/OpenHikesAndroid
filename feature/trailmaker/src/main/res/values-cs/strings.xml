@@ -84,5 +84,4 @@
     <string name="trail_place_before_return">Poslední zastávka před cestou zpět</string>
     <string name="trail_place_between">Mezi body %1$s a %2$s</string>
     <string name="trail_place_add_stop_hint">Přidat zastávku: %1$s</string>
-    <string name="trail_alternative_route_description">Alternativní trasa, %1$s</string>
 </resources>

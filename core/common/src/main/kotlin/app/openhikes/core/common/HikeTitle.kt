@@ -20,8 +20,17 @@ interface HikeTitleWords {
     /** “Track {number}”: an unnamed track of a file holding several, by its place in the file. */
     fun track(number: Int): String
 
+    /**
+     * “{file name}, Track {number}”: the same track when the file has a name. Its own phrase, not
+     * the file name before [track], because several languages write the word in lower case there.
+     */
+    fun fileTrack(stem: String, number: Int): String
+
     /** “Imported Hike”: a track with neither a name nor a file name to take one from. */
     fun importedHike(): String
+
+    /** “Restored Hike”: a hike from a backup whose record carries no title. */
+    fun restoredHike(): String
 }
 
 /**
@@ -48,14 +57,14 @@ object HikeTitle {
      */
     fun imported(trackName: String?, fileName: String?, trackNumber: Int, words: HikeTitleWords): String {
         bounded(trackName)?.let { return it }
-        val number = words.track(trackNumber)
-        val suffix = "$TRACK_NUMBER_SEPARATOR$number"
+        // The words around the stem, measured with an empty one: what is left of the bounds is the stem's.
+        val frame = words.fileTrack("", trackNumber)
         val stem = BoundedText.bounded(
             extractFileStem(fileName),
-            maxCharacters = MAXIMUM_CHARACTERS - suffix.length,
-            maxUtf8Bytes = MAXIMUM_UTF8_BYTES - suffix.toByteArray(Charsets.UTF_8).size
+            maxCharacters = MAXIMUM_CHARACTERS - frame.length,
+            maxUtf8Bytes = MAXIMUM_UTF8_BYTES - frame.toByteArray(Charsets.UTF_8).size
         )
-        return if (stem != null) "$stem$suffix" else number
+        return if (stem != null) words.fileTrack(stem, trackNumber) else words.track(trackNumber)
     }
 
     /**
@@ -77,8 +86,6 @@ object HikeTitle {
             .format(Instant.ofEpochMilli(madeOnEpochMillis))
         return bounded(words.drawnTrail(stamp)).orEmpty()
     }
-
-    private const val TRACK_NUMBER_SEPARATOR = ", "
 
     private fun extractFileStem(fileName: String?): String? {
         val lastSegment = fileName

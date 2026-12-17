@@ -11,5 +11,9 @@ object EnglishHikeTitleWords : HikeTitleWords {
 
     override fun track(number: Int): String = "Track $number"
 
+    override fun fileTrack(stem: String, number: Int): String = "$stem, Track $number"
+
     override fun importedHike(): String = "Imported Hike"
+
+    override fun restoredHike(): String = "Restored Hike"
 }

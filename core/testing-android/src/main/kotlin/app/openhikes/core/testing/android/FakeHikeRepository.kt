@@ -272,7 +272,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         tintIndex: Int
     ): Hike {
         val id = HikeId(UUID.randomUUID().toString())
-        val title = importedTitle.ifBlank { "Imported Hike" }
+        val title = importedTitle.ifBlank { EnglishHikeTitleWords.importedHike() }
         val stats = HikeRouteStatistics.from(track.distanceMeters, track.route)
         val hike = Hike(
             id = id,

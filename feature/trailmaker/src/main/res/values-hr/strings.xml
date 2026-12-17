@@ -84,5 +84,4 @@
     <string name="trail_place_before_return">Posljednje zaustavljanje prije povratka</string>
     <string name="trail_place_between">Između točaka %1$s i %2$s</string>
     <string name="trail_place_add_stop_hint">Dodaj zaustavljanje: %1$s</string>
-    <string name="trail_alternative_route_description">Alternativna ruta, %1$s</string>
 </resources>

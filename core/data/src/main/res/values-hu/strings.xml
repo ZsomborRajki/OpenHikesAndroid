@@ -9,5 +9,7 @@
     <string name="photo_share_credit_license_only">Fotó · %1$s</string>
     <string name="hike_title_drawn_trail">Útvonal, %1$s</string>
     <string name="hike_title_track">%1$d. nyomvonal</string>
+    <string name="hike_title_file_track">%1$s, %2$d. nyomvonal</string>
     <string name="hike_title_imported">Importált túra</string>
+    <string name="hike_title_restored">Visszaállított túra</string>
 </resources>

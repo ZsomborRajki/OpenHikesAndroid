@@ -9,5 +9,7 @@
     <string name="photo_share_credit_license_only">Foto · %1$s</string>
     <string name="hike_title_drawn_trail">Trilha, %1$s</string>
     <string name="hike_title_track">Traçado %1$d</string>
+    <string name="hike_title_file_track">%1$s, Traçado %2$d</string>
     <string name="hike_title_imported">Trilha importada</string>
+    <string name="hike_title_restored">Trilha restaurada</string>
 </resources>

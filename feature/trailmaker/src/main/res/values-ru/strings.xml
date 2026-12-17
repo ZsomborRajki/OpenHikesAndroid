@@ -84,5 +84,4 @@
     <string name="trail_place_before_return">Последняя остановка перед обратным путем</string>
     <string name="trail_place_between">Между точками %1$s и %2$s</string>
     <string name="trail_place_add_stop_hint">Добавить остановку: %1$s</string>
-    <string name="trail_alternative_route_description">Альтернативный маршрут, %1$s</string>
 </resources>

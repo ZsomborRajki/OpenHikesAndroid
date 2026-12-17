@@ -9,5 +9,7 @@
     <string name="photo_share_credit_license_only">Poză · %1$s</string>
     <string name="hike_title_drawn_trail">Traseu, %1$s</string>
     <string name="hike_title_track">Traseul %1$d</string>
+    <string name="hike_title_file_track">%1$s, traseul %2$d</string>
     <string name="hike_title_imported">Drumeție importată</string>
+    <string name="hike_title_restored">Drumeție restaurată</string>
 </resources>

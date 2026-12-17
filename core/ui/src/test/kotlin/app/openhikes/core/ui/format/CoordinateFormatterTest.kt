@@ -38,4 +38,20 @@ class CoordinateFormatterTest {
             CoordinateFormatter.toDisplayText(GeoCoordinate(-1.0, -2.0), words, Locale.forLanguageTag("hu"))
         ).isEqualTo("1,00000° D, 2,00000° Ny")
     }
+
+    @Test
+    @Config(qualifiers = "fr")
+    fun frenchWritesOForWestBesideItsDecimalCommas() {
+        assertThat(
+            CoordinateFormatter.toDisplayText(GeoCoordinate(47.721, -12.825), words, Locale.FRENCH)
+        ).isEqualTo("47,72100° N, 12,82500° O")
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun germanWritesOForEast() {
+        assertThat(
+            CoordinateFormatter.toDisplayText(GeoCoordinate(47.721, 12.825), words, Locale.GERMAN)
+        ).isEqualTo("47,72100° N, 12,82500° O")
+    }
 }
