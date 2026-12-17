@@ -21,11 +21,11 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailWidgetPins
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.testing.JourneyApplication_Application
 import app.openhikes.waitUntilMainLooperShows
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
 import org.junit.Before
@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class TrailWidgetConfigActivityTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
