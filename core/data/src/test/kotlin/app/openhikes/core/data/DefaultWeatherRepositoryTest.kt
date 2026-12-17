@@ -389,7 +389,7 @@ class DefaultWeatherRepositoryTest {
 
         // Resolving place sets city name for a trail.
         repo.resolvePlaceForCurrentSubject()
-        assertThat(repo.resolvedCityName.value).isEqualTo("Bad Reichenhall")
+        assertThat(repo.placedBadge.value.cityName).isEqualTo("Bad Reichenhall")
 
         // Walking session tries to post alert; failed delivery retracts mark so retry succeeds once enabled.
         repo.updateAlertSession(WeatherAlertSession.Walking(hikeId))
@@ -410,11 +410,11 @@ class DefaultWeatherRepositoryTest {
         runCurrent()
         assertThat(notifier.posted).hasSize(2)
 
-        // Searched place keeps its own name (resolvedCityName stays null).
+        // Searched place keeps its own name (no town on the badge).
         repo.focusOnPlace(budapest, "Budapest")
         runCurrent()
         repo.resolvePlaceForCurrentSubject()
-        assertThat(repo.resolvedCityName.value).isNull()
+        assertThat(repo.placedBadge.value.cityName).isNull()
         val walkDaylight = repo.daylightForWalk(hikeId, thumsee)
         assertThat(walkDaylight).isNotNull()
         assertThat(walkDaylight?.timeZoneId).isEqualTo(WeatherTestFixtures.BERLIN_ZONE)
@@ -448,7 +448,7 @@ class DefaultWeatherRepositoryTest {
         repo.focusOnPlace(yosemite, "Yosemite")
         runCurrent()
 
-        assertThat(repo.forecastTimeZoneId.value).isEqualTo("America/Los_Angeles")
+        assertThat(repo.placedBadge.value.timeZoneId).isEqualTo("America/Los_Angeles")
         val walkDaylight = repo.daylightForWalk(hikeId, thumsee)
         assertThat(walkDaylight?.daylight?.civilDuskEpochMillis).isNotNull()
         assertThat(walkDaylight?.timeZoneId).isEqualTo(WeatherTestFixtures.BERLIN_ZONE)

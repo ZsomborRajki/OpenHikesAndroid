@@ -29,6 +29,7 @@ import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteStyleUpdate
+import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
@@ -185,6 +186,12 @@ interface HikeRepository {
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long
     ): Result<Hike>
+
+    /**
+     * Keeps a hike someone shared by link as [hikeId], dated [dateEpochMillis], its line without
+     * times. Answers `null`, with nothing written, when [hikeId] is already in the library.
+     */
+    suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?>
 
     suspend fun importCommunityTrail(
         listing: CommunityListing,

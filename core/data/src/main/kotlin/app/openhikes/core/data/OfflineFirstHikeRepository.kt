@@ -50,6 +50,7 @@ import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteElevationRevision
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteStyleUpdate
+import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
@@ -78,7 +79,7 @@ import kotlinx.coroutines.withContext
  * off-main GPX parsing/export, live recording draft storage, and deterministic test overrides.
  */
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 internal class OfflineFirstHikeRepository @Inject constructor(
     @ApplicationContext context: Context,
     private val database: OpenHikesDatabase,
@@ -581,6 +582,14 @@ internal class OfflineFirstHikeRepository @Inject constructor(
             )
         }
     }
+
+    override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?> =
+        withContext(ioDispatcher) {
+            if (shouldFailFirstSave()) {
+                return@withContext Result.failure(IOException("Simulated shared hike save failure"))
+            }
+            runCatching { gpxImportStore.persistSharedHike(hike, hikeId.value, dateEpochMillis) }
+        }
 
     override suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean> =
         hikePlaceStore.addPlace(hikeId, place)

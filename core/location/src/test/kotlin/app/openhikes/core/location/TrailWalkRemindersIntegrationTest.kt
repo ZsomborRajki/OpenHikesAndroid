@@ -10,6 +10,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeReminderKind
 import app.openhikes.core.model.HikeReminderPayload
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
@@ -156,7 +157,7 @@ class TrailWalkRemindersIntegrationTest {
         val (controller, reminderController) = createControllers()
         val duskMillis = START_TIME_MILLIS + 45L * 60_000L
         // Weather badge shows a searched place in California while the walked trail's cached snapshot is Bavaria.
-        weatherRepository.timeZoneFlow.value = "America/Los_Angeles"
+        weatherRepository.placedFlow.value = PlacedWeatherBadge(timeZoneId = "America/Los_Angeles")
         weatherRepository.walkDaylightProvider = { _, _ ->
             WalkDaylight(
                 daylight = WeatherDaylight(civilDuskEpochMillis = duskMillis),

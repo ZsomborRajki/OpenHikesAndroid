@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,9 +19,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -33,8 +36,11 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,12 +61,16 @@ import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private val SheetBottomPadding = 28.dp
 private val TopBarHorizontalPadding = 12.dp
 private val TopBarVerticalPadding = 4.dp
 private val TitleFoldDp = 112.dp
 private val LoadingVerticalPadding = 48.dp
+
+// Long enough for TalkBack to pick a changed town up, even behind speech already under way.
+internal const val TOWN_ANNOUNCEMENT_HOLD_MILLIS = 5_000L
 
 /**
  * Stateful Weather Detail destination collecting [WeatherDetailViewModel] state.
@@ -149,7 +159,7 @@ fun WeatherDetailScreen(
             .testTag(OpenHikesTestTags.WEATHER_DETAIL_SCREEN)
     ) {
         WeatherDetailTopBar(
-            title = uiState.displayPlaceName ?: stringResource(R.string.weather_my_location),
+            uiState = uiState,
             showTitle = showBarTitle,
             palette = palette,
             onClose = onClose
@@ -183,8 +193,53 @@ fun WeatherDetailScreen(
     }
 }
 
+/**
+ * Tells TalkBack once when the town on an open sheet becomes another town, as the forecast moves
+ * with the hiker: a polite live region that speaks only on that change. Not the first town found as
+ * the sheet opens, not the subject's own title standing in while the next town is looked up, not
+ * the same town found again, and not again after rotation (the last town survives it; the
+ * announcement does not). Every other update of the sheet (each reading, each clock tick) leaves it
+ * unchanged, so it is never spoken for them.
+ *
+ * The region carries no words except for the few seconds an announcement is held: a leaf with a
+ * content description, even an empty one, is a stop of its own for TalkBack, and this one would
+ * sit silent, or repeat the header, before the Close button.
+ */
 @Composable
-private fun WeatherDetailTopBar(title: String, showTitle: Boolean, palette: WeatherSkyPalette, onClose: () -> Unit) {
+private fun WeatherTownChangeAnnouncement(town: String?, modifier: Modifier = Modifier) {
+    var lastTown by rememberSaveable { mutableStateOf(town) }
+    var announcedTown by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(town) {
+        if (town != null && town != lastTown) {
+            if (lastTown != null) announcedTown = town
+            lastTown = town
+        }
+    }
+    LaunchedEffect(announcedTown) {
+        if (announcedTown != null) {
+            delay(TOWN_ANNOUNCEMENT_HOLD_MILLIS)
+            announcedTown = null
+        }
+    }
+    val announcement = announcedTown?.let { stringResource(R.string.weather_conditions_place_label, it) }
+    Box(
+        modifier = modifier
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                if (announcement != null) contentDescription = announcement
+            }
+            .testTag(OpenHikesTestTags.WEATHER_DETAIL_TOWN_ANNOUNCEMENT)
+    )
+}
+
+@Composable
+private fun WeatherDetailTopBar(
+    uiState: WeatherDetailUiState,
+    showTitle: Boolean,
+    palette: WeatherSkyPalette,
+    onClose: () -> Unit
+) {
+    val title = uiState.displayPlaceName ?: stringResource(R.string.weather_my_location)
     val titleAlpha by animateFloatAsState(
         targetValue = if (showTitle) 1f else 0f,
         label = "weatherBarTitleAlpha"
@@ -195,7 +250,11 @@ private fun WeatherDetailTopBar(title: String, showTitle: Boolean, palette: Weat
             .fillMaxWidth()
             .padding(horizontal = TopBarHorizontalPadding, vertical = TopBarVerticalPadding)
     ) {
-        Spacer(modifier = Modifier.defaultMinSize(minWidth = WeatherTouchTarget))
+        // Balances the Close button, and holds the sheet's announcement of a changed town.
+        WeatherTownChangeAnnouncement(
+            town = uiState.resolvedCityName,
+            modifier = Modifier.defaultMinSize(minWidth = WeatherTouchTarget, minHeight = WeatherTouchTarget)
+        )
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.weight(1f)

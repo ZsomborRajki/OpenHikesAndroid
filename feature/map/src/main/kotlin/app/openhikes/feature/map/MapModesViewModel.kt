@@ -7,9 +7,11 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.FirstRunTipsRepository
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.MapStylePreviewProvider
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.MapAttribution
+import app.openhikes.core.model.MapBasemapDecision
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.OfflineCountriesState
@@ -43,6 +45,7 @@ class MapModesViewModel @Inject constructor(
     private val firstRunTipsRepository: FirstRunTipsRepository,
     private val mapProviderKeys: MapProviderKeys,
     private val previewProvider: MapStylePreviewProvider,
+    basemapCoordinator: MapBasemapCoordinator,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     /**
@@ -65,14 +68,16 @@ class MapModesViewModel @Inject constructor(
         },
         offlineCountryRepository.state,
         saveErrorState,
-        firstRunTipsRepository.state
-    ) { settings, offlineState, saveError, tipsState ->
+        firstRunTipsRepository.state,
+        basemapCoordinator.decision
+    ) { settings, offlineState, saveError, tipsState, basemap ->
         buildMapModesUiState(
             settings = settings,
             offlineState = offlineState,
             keys = mapProviderKeys,
             saveError = saveError,
-            showOfflineMapsTip = tipsState.isDue(FirstRunTip.OFFLINE_MAPS)
+            showOfflineMapsTip = tipsState.isDue(FirstRunTip.OFFLINE_MAPS),
+            basemap = basemap
         )
     }
         .flowOn(defaultDispatcher)
@@ -148,9 +153,11 @@ private fun buildMapModesUiState(
     offlineState: OfflineCountriesState,
     keys: MapProviderKeys,
     saveError: Boolean,
-    showOfflineMapsTip: Boolean
+    showOfflineMapsTip: Boolean,
+    basemap: MapBasemapDecision? = null
 ): MapModesUiState {
     val selectedStyle = MapStyleCatalog.renderable(settings.mapStyleId, keys)
+    val standsIn = basemap?.takeIf { it.chosenStyleId == selectedStyle.id }?.showsDownloadedMapInstead == true
     val usableStyles = MapStyleCatalog.usableStyles(keys)
     val locale = Locale.getDefault()
     val installedNames = offlineState.installed.values
@@ -169,6 +176,7 @@ private fun buildMapModesUiState(
             picturedStyles = usableStyles
         ),
         saveError = saveError,
-        showOfflineMapsTip = showOfflineMapsTip
+        showOfflineMapsTip = showOfflineMapsTip,
+        showsDownloadedMapInstead = standsIn
     )
 }

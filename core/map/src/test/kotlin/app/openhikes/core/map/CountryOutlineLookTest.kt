@@ -90,7 +90,7 @@ class CountryOutlineLookTest {
         val plan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_OUTDOORS),
             allowRemoteRequests = true,
-            hasLoadedRemoteStyle = false,
+            loadedRemoteStyleIds = emptySet(),
             mapProviderKeys = MapProviderKeys.Empty
         )
         assertThat(plan.countryOutlineBackdrop).isEqualTo(countryOutlineBackdropFor(MapStyleCatalog.default))
@@ -98,7 +98,7 @@ class CountryOutlineLookTest {
         val darkPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK),
             allowRemoteRequests = false,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(darkPlan.countryOutlineBackdrop.chrome).isEqualTo(MapChrome.DARK)
         assertThat(darkPlan.countryOutlineBackdrop.ground).contains(OpenHikesDarkPalette.forest)

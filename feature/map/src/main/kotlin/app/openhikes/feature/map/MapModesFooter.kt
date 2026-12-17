@@ -159,6 +159,43 @@ internal fun MapModesSaveErrorBanner(onDismiss: () -> Unit, modifier: Modifier =
     }
 }
 
+/**
+ * Says that the selected style cannot draw now and the downloaded map is drawn in its place, until
+ * the selected one can load again.
+ */
+@Composable
+internal fun MapModesDownloadedMapNote(styleName: String, modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = RoundedCornerShape(CardCornerRadius),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = HorizontalMargin)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
+                .padding(horizontal = CardInnerPadding, vertical = RowVerticalPadding)
+                .testTag(OpenHikesTestTags.MAP_MODES_DOWNLOADED_MAP_NOTE),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(RowItemSpacing)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.CloudOff),
+                contentDescription = null,
+                modifier = Modifier.size(LeadingIconSize)
+            )
+            Text(
+                text = stringResource(R.string.map_modes_downloaded_map_note, styleName),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
 @Composable
 internal fun MapModesFooter(
     hasMissingApiKeyStyles: Boolean,
