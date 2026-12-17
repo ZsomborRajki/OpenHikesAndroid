@@ -1,11 +1,13 @@
 package app.openhikes.feature.hikes
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -14,7 +16,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -185,27 +189,42 @@ internal fun HikeOfflineCountryDialog(
         title = { Text(text = stringResource(R.string.hike_detail_offline_dialog_title)) },
         text = {
             // The title and Close stay put while the message and every country, retry and cancel
-            // action scroll, so a short window or large text never leaves one out of reach.
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.verticalScroll(rememberScrollState())
-            ) {
-                Text(text = message, style = MaterialTheme.typography.bodyMedium)
-                if (active != null) {
-                    ActiveDownloadDialogActions(
-                        countryId = active.country.id,
-                        isFailed = active.phase == OfflineDownloadPhase.FAILED,
-                        onRetryCountry = onRetryCountry,
-                        onCancelCountry = onCancelCountry,
-                        onDismiss = onDismiss
-                    )
-                } else {
-                    MissingCountriesDialogActions(
-                        coverage = coverage,
-                        onDownloadCountry = onDownloadCountry,
-                        onDismiss = onDismiss
-                    )
+            // action scroll, so a short window or large text never leaves one out of reach. A divider
+            // shows at each edge with more beyond it, as Material's scrolling dialogs do, so a row cut
+            // exactly at the edge still reads as more to scroll to.
+            val scrollState = rememberScrollState()
+            Column {
+                ScrollEdgeDivider(
+                    isShown = scrollState.canScrollBackward,
+                    tag = OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_ABOVE
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(scrollState)
+                ) {
+                    Text(text = message, style = MaterialTheme.typography.bodyMedium)
+                    if (active != null) {
+                        ActiveDownloadDialogActions(
+                            countryId = active.country.id,
+                            isFailed = active.phase == OfflineDownloadPhase.FAILED,
+                            onRetryCountry = onRetryCountry,
+                            onCancelCountry = onCancelCountry,
+                            onDismiss = onDismiss
+                        )
+                    } else {
+                        MissingCountriesDialogActions(
+                            coverage = coverage,
+                            onDownloadCountry = onDownloadCountry,
+                            onDismiss = onDismiss
+                        )
+                    }
                 }
+                ScrollEdgeDivider(
+                    isShown = scrollState.canScrollForward,
+                    tag = OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_BELOW
+                )
             }
         },
         confirmButton = {
@@ -217,6 +236,18 @@ internal fun HikeOfflineCountryDialog(
             }
         }
     )
+}
+
+/** Keeps its line's height whether shown or not, so the content never shifts as a divider comes and goes. */
+@Composable
+private fun ScrollEdgeDivider(isShown: Boolean, tag: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(DividerDefaults.Thickness)
+    ) {
+        if (isShown) HorizontalDivider(modifier = Modifier.testTag(tag))
+    }
 }
 
 @Composable

@@ -145,12 +145,23 @@ class HikeOfflineCountryDialogTest {
             onDismiss = { dismissed++ }
         )
 
+        // Before scrolling only the lower edge says there is more.
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_BELOW).assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_ABOVE).assertDoesNotExist()
+
         val slovenia = countries.last()
-        composeRule.onNodeWithText("Download ${slovenia.fullName()} · $quotedSize")
+        val lastCountry = composeRule.onNodeWithText("Download ${slovenia.fullName()} · $quotedSize")
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MIN_TOUCH_TARGET)
-            .performClick()
+
+        // At the end the upper edge says there is more above, and the title and Close stay in view.
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_ABOVE).assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_BELOW).assertDoesNotExist()
+        composeRule.onNodeWithText("Offline Maps").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
+
+        lastCountry.performClick()
 
         assertThat(downloaded).containsExactly("SI")
         assertThat(dismissed).isEqualTo(1)
