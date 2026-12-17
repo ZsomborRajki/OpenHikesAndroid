@@ -1,5 +1,7 @@
 package app.openhikes.core.model
 
+import kotlin.math.abs
+
 /**
  * Turns one recording's own step counts into the distance [TrailMatcher] may use across a sparse
  * leg, and refuses whenever the count is not credible.
@@ -27,6 +29,31 @@ package app.openhikes.core.model
  *
  * There is no upper bound from the straight distance: an out-and-back to a viewpoint really is
  * much longer than the line between its fixes, and the time and cadence bounds already cap it.
+ *
+ * ## The count's own error
+ *
+ * Even a credible count is not a measured distance. A stride changes with slope (shorter climbing
+ * and on steep descents, by up to about a quarter), with ground and with pace, and a counter
+ * misses or adds about 5% of steps. A gap is by its nature ground the calibration did not see:
+ * under trees, in a gorge, often steeper. So a leg's distance comes as a range
+ * ([GapDistanceEvidence]) the walked distance is taken to lie in, and [TrailMatcher] treats every
+ * path inside it as equally likely: it settles a fork only when one path alone fits, and draws a
+ * walk to a dead end and back only when no path without one fits.
+ *
+ * The range allows the count to read up to a relative error r too high or too low: a distance d
+ * read from the count gives d / (1 + r) to d / (1 − r), so a walked distance w is inside it
+ * whenever d is within r of w either way. r comes from this recording ([StrideCalibration]): the
+ * counter's [COUNTER_ERROR] plus how far the stride over its calibration blocks, each about as
+ * many steps as the shortest leg with evidence, strays from the recording's stride at most. It is
+ * never below [MINIMUM_RELATIVE_ERROR]: 30% is the top of the 10–30% error step distance is
+ * known to have, and a recording calibrated on one kind of ground cannot show that the gap had the
+ * same. Above [MAXIMUM_RELATIVE_ERROR] the range is too wide to tell any two paths apart, so there
+ * is no evidence at all. A count that is only bounded between readings widens the range further.
+ *
+ * At the floor, a count settles a fork only when the paths differ by more than about a factor of
+ * 1.3 / 0.7, or by less with a count that happens to be close: for the walk that GPS alone would
+ * get wrong, the clearly longer branch, or a long out-and-back to a viewpoint. That is the price
+ * of never drawing the wrong branch, or a spur nobody walked, from a count off by up to 30%.
  */
 object StepDistanceEvidence {
     /** Fewest steps over a leg that say anything beyond GPS noise. */
@@ -52,6 +79,15 @@ object StepDistanceEvidence {
     const val MINIMUM_STRIDE_METERS = 0.35
     const val MAXIMUM_STRIDE_METERS = 1.1
 
+    /** Share of steps a phone's counter misses or adds. */
+    const val COUNTER_ERROR = 0.05
+
+    /** Least relative error a count's distance is ever given; see the class header. */
+    const val MINIMUM_RELATIVE_ERROR = 0.3
+
+    /** Largest relative error that still says anything; a recording above it has no evidence. */
+    const val MAXIMUM_RELATIVE_ERROR = 0.5
+
     enum class Verdict {
         CREDIBLE,
         NOT_COVERED,
@@ -63,24 +99,56 @@ object StepDistanceEvidence {
         NO_STRIDE
     }
 
-    data class Assessment(val verdict: Verdict, val distanceMeters: Double? = null)
+    data class Assessment(val verdict: Verdict, val evidence: GapDistanceEvidence? = null) {
+        val distanceMeters: Double? get() = evidence?.distanceMeters
+    }
+
+    /**
+     * This recording's stride, [meters] per step, and the [relativeError] a distance read from a
+     * count with it is given (see the class header).
+     */
+    data class StrideCalibration(val meters: Double, val relativeError: Double = MINIMUM_RELATIVE_ERROR)
 
     /** Credible distances keyed by the index of each leg's end point, for [TrailMatcher.match]. */
-    fun gapDistances(points: List<RecordingPoint>, trace: StepCountTrace, legs: List<Int>): Map<Int, Double> {
+    fun gapDistances(
+        points: List<RecordingPoint>,
+        trace: StepCountTrace,
+        legs: List<Int>
+    ): Map<Int, GapDistanceEvidence> {
         if (legs.isEmpty() || trace.isEmpty) return emptyMap()
-        val stride = strideMeters(points, trace)
+        val calibration = calibration(points, trace)
         return buildMap {
             for (leg in legs) {
                 if (leg !in 1 until points.size) continue
-                val assessment = assess(points[leg - 1], points[leg], trace, stride)
-                assessment.distanceMeters?.let { put(leg, it) }
+                val assessment = assess(points[leg - 1], points[leg], trace, calibration)
+                assessment.evidence?.let { put(leg, it) }
             }
         }
     }
 
-    fun assess(from: RecordingPoint, to: RecordingPoint, trace: StepCountTrace, strideMeters: Double?): Assessment {
+    /**
+     * The range of walked distances [span] steps allow at [calibration]'s stride: the count read at
+     * its midpoint, and from its least steps a relative error too high to its most a relative
+     * error too low.
+     */
+    fun evidence(span: StepCountSpan, calibration: StrideCalibration): GapDistanceEvidence {
+        val error = calibration.relativeError
+        return GapDistanceEvidence(
+            distanceMeters = span.midpoint * calibration.meters,
+            minimumMeters = span.minimum * calibration.meters / (1.0 + error),
+            maximumMeters = span.maximum * calibration.meters / (1.0 - error)
+        )
+    }
+
+    fun assess(
+        from: RecordingPoint,
+        to: RecordingPoint,
+        trace: StepCountTrace,
+        calibration: StrideCalibration?
+    ): Assessment {
         val seconds = (to.timestampEpochMillis - from.timestampEpochMillis) / TrailMatcher.MILLIS_PER_SECOND
         val span = trace.stepsBetween(from.timestampEpochMillis, to.timestampEpochMillis)
+        val strideMeters = calibration?.meters
         val distance = if (span != null && strideMeters != null) span.midpoint * strideMeters else 0.0
         val verdict = when {
             from.hasFlag(RecordingPointFlags.NON_PEDESTRIAN) || to.hasFlag(RecordingPointFlags.NON_PEDESTRIAN) ->
@@ -94,7 +162,12 @@ object StepDistanceEvidence {
                 else -> Verdict.CREDIBLE
             }
         }
-        return Assessment(verdict = verdict, distanceMeters = distance.takeIf { verdict == Verdict.CREDIBLE })
+        val evidence = if (verdict == Verdict.CREDIBLE && span != null && calibration != null) {
+            evidence(span, calibration)
+        } else {
+            null
+        }
+        return Assessment(verdict = verdict, evidence = evidence)
     }
 
     /** Why the count alone is not walking evidence over [seconds], or `null` when it is. */
@@ -115,9 +188,13 @@ object StepDistanceEvidence {
         return (straight - accuracy) * STRIDE_TOLERANCE
     }
 
+    /** This recording's stride in meters per step, or `null` without a [calibration]. */
+    fun strideMeters(points: List<RecordingPoint>, trace: StepCountTrace): Double? = calibration(points, trace)?.meters
+
     /**
      * This recording's stride: GPS length over steps across its dense, on-foot, well-fixed
-     * stretches, or `null` when they are too short or the result is not a human stride.
+     * stretches, with the relative error its distances get; `null` when the stretches are too
+     * short, the result is not a human stride, or the stride strays too much to say anything.
      *
      * The length is measured in chords of at least [CALIBRATION_CHORD_METERS], not fix to fix.
      * Kept fixes are about 5 m apart, and GPS scatter of a few metres adds length to every short
@@ -126,14 +203,50 @@ object StepDistanceEvidence {
      * but standing still still adds a fix every 10 s). A too-long stride overstates every gap and
      * pulls the match toward the longer branch or a turnaround. Over 30 m chords the same scatter
      * adds 2–5%, about what chords cut off a winding trail, so the two roughly cancel.
+     *
+     * The chords are also gathered into blocks of at least [MINIMUM_LEG_STEPS] steps, about as
+     * many as the shortest leg with evidence. The block whose stride strays furthest from the
+     * recording's says how far a leg's stride can, on ground like this recording's.
      */
-    fun strideMeters(points: List<RecordingPoint>, trace: StepCountTrace): Double? {
-        var meters = 0.0
-        var steps = 0.0
-        var stretchStart = -1
-        var anchor = -1
-        var stretchMeters = 0.0
-        fun closeStretch(end: Int) {
+    fun calibration(points: List<RecordingPoint>, trace: StepCountTrace): StrideCalibration? {
+        val calibrator = Calibrator(points, trace)
+        for (index in 1 until points.size) {
+            if (isCalibrationLeg(points[index - 1], points[index])) {
+                calibrator.extend(index)
+            } else {
+                calibrator.close(index - 1)
+            }
+        }
+        calibrator.close(points.size - 1)
+        return calibrator.result()
+    }
+
+    private class Calibrator(private val points: List<RecordingPoint>, private val trace: StepCountTrace) {
+        private var meters = 0.0
+        private var steps = 0.0
+        private val blocks = ArrayList<Pair<Double, Double>>()
+        private var stretchStart = -1
+        private var anchor = -1
+        private var stretchMeters = 0.0
+        private var blockStart = -1
+        private var blockMeters = 0.0
+
+        fun extend(index: Int) {
+            if (stretchStart < 0) {
+                stretchStart = index - 1
+                anchor = index - 1
+                blockStart = index - 1
+            }
+            val chord = RouteGeometry.distanceMeters(points[anchor].coordinate, points[index].coordinate)
+            if (chord >= CALIBRATION_CHORD_METERS) {
+                stretchMeters += chord
+                blockMeters += chord
+                anchor = index
+                closeBlockIfFull(index)
+            }
+        }
+
+        fun close(end: Int) {
             if (stretchStart >= 0 && end > stretchStart) {
                 stretchMeters += RouteGeometry.distanceMeters(points[anchor].coordinate, points[end].coordinate)
                 calibrationSteps(points[stretchStart], points[end], trace)?.let { counted ->
@@ -144,31 +257,29 @@ object StepDistanceEvidence {
             stretchStart = -1
             anchor = -1
             stretchMeters = 0.0
+            blockStart = -1
+            blockMeters = 0.0
         }
-        for (index in 1 until points.size) {
-            val from = points[index - 1]
-            val to = points[index]
-            if (isCalibrationLeg(from, to)) {
-                if (stretchStart < 0) {
-                    stretchStart = index - 1
-                    anchor = index - 1
-                }
-                val chord = RouteGeometry.distanceMeters(points[anchor].coordinate, to.coordinate)
-                if (chord >= CALIBRATION_CHORD_METERS) {
-                    stretchMeters += chord
-                    anchor = index
-                }
-            } else {
-                closeStretch(index - 1)
+
+        fun result(): StrideCalibration? {
+            if (steps < CALIBRATION_MINIMUM_STEPS || meters < CALIBRATION_MINIMUM_METERS) return null
+            val stride = meters / steps
+            val stray = blocks.maxOfOrNull { (blockMeters, blockSteps) -> abs(blockMeters / blockSteps - stride) }
+                ?.div(stride) ?: 0.0
+            val error = maxOf(MINIMUM_RELATIVE_ERROR, COUNTER_ERROR + stray)
+            return StrideCalibration(stride, error).takeIf {
+                stride in MINIMUM_STRIDE_METERS..MAXIMUM_STRIDE_METERS && error <= MAXIMUM_RELATIVE_ERROR
             }
         }
-        closeStretch(points.size - 1)
-        val stride = if (steps >= CALIBRATION_MINIMUM_STEPS && meters >= CALIBRATION_MINIMUM_METERS) {
-            meters / steps
-        } else {
-            null
+
+        private fun closeBlockIfFull(index: Int) {
+            val counted = calibrationSteps(points[blockStart], points[index], trace) ?: return
+            if (counted >= MINIMUM_LEG_STEPS) {
+                blocks.add(blockMeters to counted)
+                blockStart = index
+                blockMeters = 0.0
+            }
         }
-        return stride?.takeIf { it in MINIMUM_STRIDE_METERS..MAXIMUM_STRIDE_METERS }
     }
 
     private fun isCalibrationLeg(from: RecordingPoint, to: RecordingPoint): Boolean {
