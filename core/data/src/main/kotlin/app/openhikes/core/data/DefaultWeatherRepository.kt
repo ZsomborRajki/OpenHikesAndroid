@@ -540,7 +540,7 @@ class DefaultWeatherRepository internal constructor(
     private fun announceStandingAlerts(loopScope: CoroutineScope) {
         val current = badgeStateFlow.value as? WeatherBadgeState.Reading
         val now = clock.nowEpochMillis()
-        val alerts = current?.snapshot?.alerts?.standingAt(now)
+        val alerts = current?.snapshot?.standingAlertsAt(now)
         val eligible = current != null &&
             alerts != null &&
             alertSession.covers(current.subject) &&

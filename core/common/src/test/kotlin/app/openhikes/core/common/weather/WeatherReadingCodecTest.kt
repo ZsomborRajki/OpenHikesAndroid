@@ -69,7 +69,8 @@ class WeatherReadingCodecTest {
                     detailsUrl = "https://open-meteo.com",
                     source = "DWD",
                     endsAtEpochMillis = 1_750_020_000_000L,
-                    replacesIds = listOf("w-0")
+                    replacesIds = listOf("w-0"),
+                    languageTag = "de-DE"
                 )
             )
         ),
@@ -80,7 +81,8 @@ class WeatherReadingCodecTest {
     fun decodesWarningsCachedBeforeTheyCarriedAnEndOrEarlierIssues() {
         val subject = WeatherSubject.Me(GeoCoordinate(47.674, 13.019))
         val encoded = WeatherReadingCodec.encode(StoredWeatherReading(sampleSnapshot, subject))
-        val older = encoded.replace(""","endsAtEpochMillis":1750020000000,"replacesIds":["w-0"]""", "")
+        val newerFields = ""","endsAtEpochMillis":1750020000000,"replacesIds":["w-0"],"languageTag":"de-DE""""
+        val older = encoded.replace(newerFields, "")
         assertThat(older).isNotEqualTo(encoded)
 
         val alert = WeatherReadingCodec.decode(older)?.snapshot?.alerts?.summaries?.single()
@@ -88,6 +90,7 @@ class WeatherReadingCodecTest {
         assertThat(alert?.id).isEqualTo("w-1")
         assertThat(alert?.endsAtEpochMillis).isNull()
         assertThat(alert?.replacesIds).isEmpty()
+        assertThat(alert?.languageTag).isNull()
     }
 
     @Test

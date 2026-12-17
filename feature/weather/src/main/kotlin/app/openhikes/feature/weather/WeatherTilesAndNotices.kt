@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +43,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -384,8 +388,18 @@ internal fun WeatherAlertsCard(
 @Composable
 private fun WeatherAlertText(alert: WeatherAlertSummary, palette: WeatherSkyPalette, modifier: Modifier = Modifier) {
     Column(verticalArrangement = Arrangement.spacedBy(HeroSpacing), modifier = modifier) {
+        // Authorities word their warnings in their own language (NWS: English) whatever the app's
+        // language, so TalkBack is told to read the title with that language's voice.
+        val title = remember(alert.summary, alert.languageTag) {
+            val language = alert.languageTag
+            if (language == null) {
+                AnnotatedString(alert.summary)
+            } else {
+                AnnotatedString(alert.summary, SpanStyle(localeList = LocaleList(language)))
+            }
+        }
         Text(
-            text = alert.summary,
+            text = title,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = palette.primaryText
@@ -729,7 +743,7 @@ private fun buildStandingRows(
     val ageLabel = stringResource(R.string.weather_age_label)
 
     return buildList {
-        when (snapshot.alerts?.standingAt(nowEpochMillis)) {
+        when (snapshot.standingAlertsAt(nowEpochMillis)) {
             WeatherAlerts.Clear -> add(
                 WeatherRowItem(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR, warningsLabel, warningsNone)
             )

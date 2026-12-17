@@ -10,6 +10,7 @@ import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPollingPolicy
+import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.FakeWeatherAlertSource
 import app.openhikes.core.testing.FakeWeatherPlaceNameSource
@@ -94,8 +95,10 @@ class DefaultWeatherRepositoryWarningsTest {
         runCurrent()
     }
 
-    private fun DefaultWeatherRepository.shownAlerts(): WeatherAlerts? =
-        (badgeState.value as? WeatherBadgeState.Reading)?.snapshot?.alerts
+    private fun DefaultWeatherRepository.shownSnapshot(): WeatherSnapshot? =
+        (badgeState.value as? WeatherBadgeState.Reading)?.snapshot
+
+    private fun DefaultWeatherRepository.shownAlerts(): WeatherAlerts? = shownSnapshot()?.alerts
 
     @Test
     fun clearAndUnsupportedPlacesStayDistinctAndNeverInterrupt() = runTest {
@@ -192,7 +195,8 @@ class DefaultWeatherRepositoryWarningsTest {
         runCurrent()
 
         assertThat(notifier.attempts).isEmpty()
-        assertThat(repo.shownAlerts()?.standingAt(clock.nowEpochMillis())).isEqualTo(WeatherAlerts.Clear)
+        // Nobody has checked since the warning ended, so it is neither standing nor an all-clear.
+        assertThat(repo.shownSnapshot()?.standingAlertsAt(clock.nowEpochMillis())).isNull()
     }
 
     @Test

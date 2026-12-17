@@ -128,7 +128,8 @@ private fun WeatherAlerts.toPayload(): AlertsPayload = when (this) {
                 detailsUrl = it.detailsUrl,
                 source = it.source,
                 endsAtEpochMillis = it.endsAtEpochMillis,
-                replacesIds = it.replacesIds
+                replacesIds = it.replacesIds,
+                languageTag = it.languageTag
             )
         }
     )
@@ -297,7 +298,8 @@ private fun AlertsPayload.toDomainOrNull(): WeatherAlerts? = when {
                     detailsUrl = item.detailsUrl,
                     source = item.source,
                     endsAtEpochMillis = item.endsAtEpochMillis,
-                    replacesIds = item.replacesIds
+                    replacesIds = item.replacesIds,
+                    languageTag = item.languageTag
                 )
             }
         }
@@ -386,5 +388,6 @@ private data class AlertSummaryPayload(
     val detailsUrl: String,
     val source: String,
     val endsAtEpochMillis: Long? = null,
-    val replacesIds: List<String> = emptyList()
+    val replacesIds: List<String> = emptyList(),
+    val languageTag: String? = null
 )

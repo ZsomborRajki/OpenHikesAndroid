@@ -143,8 +143,13 @@ class WeatherDetailScreenTest {
             source = "NWS Juneau AK",
             endsAtEpochMillis = now + 3_600_000L
         )
+        val capturedAt = now - 600_000L
         var snapshot by mutableStateOf(
-            WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = WeatherAlerts.Active(listOf(ended, standing)))
+            WeatherTestFixtures.snapshot(
+                nowEpochMillis = now,
+                capturedAtEpochMillis = capturedAt,
+                alerts = WeatherAlerts.Active(listOf(ended, standing))
+            )
         )
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
@@ -172,10 +177,22 @@ class WeatherDetailScreenTest {
             .assertTextContains("Issued by NWS Juneau AK")
         composeRule.onNodeWithText("Flood Watch").assertDoesNotExist()
 
-        // Every warning ended: the area was watched with nothing else standing.
-        snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = WeatherAlerts.Active(listOf(ended)))
+        // Every warning ended since the reading: nobody has looked for new ones, so it is not "None".
+        snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now,
+            capturedAtEpochMillis = capturedAt,
+            alerts = WeatherAlerts.Active(listOf(ended))
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertDoesNotExist()
-        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_NOT_CHECKED)
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).assertDoesNotExist()
+
+        // Ended by this phone's clock already when NWS listed it as standing: the clock is wrong.
+        snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = WeatherAlerts.Active(listOf(ended)))
+        composeRule.onNodeWithText("Flood Watch").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).assertDoesNotExist()
 
         // The warning check failed: neither clear nor unwatched.
         snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = null)
