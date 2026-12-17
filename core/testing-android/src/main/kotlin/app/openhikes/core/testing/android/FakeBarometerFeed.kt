@@ -2,6 +2,7 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.RecordingDistanceEvidenceSource
+import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.RecordingPoint
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -47,7 +48,7 @@ class FakeBarometerFeed @Inject constructor() : BarometerFeed {
 }
 
 /**
- * Deterministic [RecordingDistanceEvidenceSource] fake returning programmed pedometer distances
+ * Deterministic [RecordingDistanceEvidenceSource] fake returning programmed exact distances
  * for sparse recording leg tests, keyed by each leg's start and end time.
  */
 @Singleton
@@ -67,11 +68,11 @@ class FakeRecordingDistanceEvidenceSource @Inject constructor() : RecordingDista
         sessionId: String,
         points: List<RecordingPoint>,
         legs: List<Int>
-    ): Map<Int, Double> = buildMap {
+    ): Map<Int, GapDistanceEvidence> = buildMap {
         for (leg in legs) {
             val from = points[leg - 1].timestampEpochMillis
             val to = points[leg].timestampEpochMillis
-            (responses[from to to] ?: defaultDistanceMeters)?.let { put(leg, it) }
+            (responses[from to to] ?: defaultDistanceMeters)?.let { put(leg, GapDistanceEvidence.exact(it)) }
         }
     }
 

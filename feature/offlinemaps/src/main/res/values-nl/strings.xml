@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="offline_maps_options_save_failed">Kon je wijzigingen niet bewaren. Probeer het opnieuw.</string>
     <string name="offline_maps_use_openhikes_map_failed">Kan niet overschakelen naar de OpenHikes-kaart. Controleer de beschikbare opslag en probeer het opnieuw.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: kan de download niet annuleren. De download gaat door.</string>
+    <string name="offline_maps_cancel_failed">%1$s: kan de download niet annuleren.</string>
+    <string name="offline_maps_delete_failed">%1$s: kan de kaart niet verwijderen. Hij staat nog op dit apparaat.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: kan de extra details niet verwijderen. Ze staan nog op dit apparaat.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: kan de hoogtegegevens niet verwijderen. Ze staan nog op dit apparaat.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: kan de extra details en hoogtegegevens niet verwijderen. Ze staan nog op dit apparaat.</string>
+    <string name="offline_maps_removal_failed_advice">Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="offline_maps_search_empty_title">Geen resultaten voor ‘%1$s’</string>
     <string name="offline_maps_search_empty_body">Zoek op de naam van een land of regio.</string>
     <string name="offline_maps_status_waiting_wifi">Wachten op wifi</string>

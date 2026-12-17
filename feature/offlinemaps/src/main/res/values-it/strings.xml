@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
     <string name="offline_maps_options_save_failed">Impossibile salvare le modifiche. Riprova.</string>
     <string name="offline_maps_use_openhikes_map_failed">Impossibile passare alla mappa OpenHikes. Controlla lo spazio disponibile e riprova.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: impossibile annullare il download. Il download continua.</string>
+    <string name="offline_maps_cancel_failed">%1$s: impossibile annullare il download.</string>
+    <string name="offline_maps_delete_failed">%1$s: impossibile eliminare la mappa. È ancora su questo dispositivo.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: impossibile rimuovere i dettagli aggiuntivi. Sono ancora su questo dispositivo.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: impossibile rimuovere i dati altimetrici. Sono ancora su questo dispositivo.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: impossibile rimuovere i dettagli aggiuntivi e i dati altimetrici. Sono ancora su questo dispositivo.</string>
+    <string name="offline_maps_removal_failed_advice">Controlla lo spazio disponibile e riprova.</string>
     <string name="offline_maps_search_empty_title">Nessun risultato per «%1$s»</string>
     <string name="offline_maps_search_empty_body">Prova a cercare per nome di Paese o regione.</string>
     <string name="offline_maps_status_waiting_wifi">In attesa del Wi-Fi</string>
