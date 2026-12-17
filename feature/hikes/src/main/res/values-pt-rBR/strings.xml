@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Não foi possível ler sua biblioteca agora.</string>
     <string name="library_totals_retry">Tentar Novamente</string>
     <string name="library_totals_chart_description">Distância mensal de trilhas comparando %1$s e %2$s</string>
+    <string name="library_totals_month_not_yet">Ainda não</string>
+    <string name="library_totals_show_year">Mostrar o Ano Inteiro</string>
+    <string name="library_totals_next_month">Próximo Mês</string>
+    <string name="library_totals_previous_month">Mês Anterior</string>
     <string name="hikes_library_title">Minhas Trilhas</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d trilha salva</item>

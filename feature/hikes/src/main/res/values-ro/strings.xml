@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Nu s-au putut citi drumețiile dvs. momentan.</string>
     <string name="library_totals_retry">Reîncercați</string>
     <string name="library_totals_chart_description">Distanța lunară a drumețiilor, comparând %1$s și %2$s</string>
+    <string name="library_totals_month_not_yet">Încă nu</string>
+    <string name="library_totals_show_year">Afișați tot anul</string>
+    <string name="library_totals_next_month">Luna următoare</string>
+    <string name="library_totals_previous_month">Luna anterioară</string>
     <string name="hikes_library_title">Drumețiile mele</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d drumeție salvată</item>

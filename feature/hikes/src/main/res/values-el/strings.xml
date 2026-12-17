@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Δεν ήταν δυνατή η ανάγνωση της βιβλιοθήκης σας αυτήν τη στιγμή.</string>
     <string name="library_totals_retry">Νέα δοκιμή</string>
     <string name="library_totals_chart_description">Μηνιαία απόσταση πεζοπορίας, σύγκριση %1$s και %2$s</string>
+    <string name="library_totals_month_not_yet">Όχι ακόμα</string>
+    <string name="library_totals_show_year">Εμφάνιση όλου του έτους</string>
+    <string name="library_totals_next_month">Επόμενος μήνας</string>
+    <string name="library_totals_previous_month">Προηγούμενος μήνας</string>
     <string name="hikes_library_title">Οι πεζοπορίες μου</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d αποθηκευμένη πεζοπορία</item>

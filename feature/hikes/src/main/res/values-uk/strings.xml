@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Наразі не вдалося прочитати ваші походи.</string>
     <string name="library_totals_retry">Ще раз</string>
     <string name="library_totals_chart_description">Відстань походів за місяцями: %1$s порівняно з %2$s</string>
+    <string name="library_totals_month_not_yet">Ще ні</string>
+    <string name="library_totals_show_year">Показати весь рік</string>
+    <string name="library_totals_next_month">Наступний місяць</string>
+    <string name="library_totals_previous_month">Попередній місяць</string>
     <string name="hikes_library_title">Мої походи</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d збережений похід</item>

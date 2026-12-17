@@ -101,10 +101,19 @@ data class LibraryTotals(
     val steepest: LibraryRecordCandidate?,
     /**
      * The first moment after the one summed at when these figures stop being true by the
-     * passing of time alone: an outing ahead begins, or a new year starts.
+     * passing of time alone: an outing ahead begins, or a new month or year starts.
      */
-    val refreshAtEpochMillis: Long
+    val refreshAtEpochMillis: Long,
+    /**
+     * The moment these figures are summed at. A month of [monthsThisYear] that begins after it
+     * has not begun yet ([hasBegun]): its nothing walked is not yet a figure, and the next month
+     * to begin is one of the moments [refreshAtEpochMillis] names.
+     */
+    val asOfEpochMillis: Long
 ) {
+    /** Whether [month] had begun by [asOfEpochMillis]. */
+    fun hasBegun(month: MonthDistance): Boolean = month.startEpochMillis <= asOfEpochMillis
+
     data class Figures(
         val distanceMeters: Double = 0.0,
         val climbMeters: Double = 0.0,
@@ -192,13 +201,17 @@ data class LibraryTotals(
                 it.dateEpochMillis >= priorBounds.first && it.dateEpochMillis < priorBounds.second
             }
             val candidates = buildRecordCandidates(hikes, allOutings)
+            val monthsThisYear = bucketMonths(currentYear, currentOutings, zoneId)
+            val nextMonthStart = monthsThisYear.firstOrNull { it.startEpochMillis > asOfEpochMillis }
+                ?.startEpochMillis
+                ?: currentBounds.second
             return LibraryTotals(
                 year = currentYear,
                 previousYear = priorYear,
                 thisYear = Figures.from(currentOutings),
                 lastYear = Figures.from(priorOutings),
                 allTime = Figures.from(allOutings),
-                monthsThisYear = bucketMonths(currentYear, currentOutings, zoneId),
+                monthsThisYear = monthsThisYear,
                 monthsLastYear = bucketMonths(priorYear, priorOutings, zoneId),
                 longest = candidates.maxWithOrNull(compareBy { it.distanceMeters }),
                 highest = candidates.filter { it.highestMeters != null }
@@ -207,8 +220,9 @@ data class LibraryTotals(
                     it.distanceMeters >= STEEPEST_MINIMUM_METERS && (it.climbMeters ?: 0.0) > 0.0
                 }.maxWithOrNull(compareBy { it.gradient }),
                 refreshAtEpochMillis = nextStartAfter(hikes, walks, asOfEpochMillis)
-                    ?.coerceAtMost(currentBounds.second)
-                    ?: currentBounds.second
+                    ?.coerceAtMost(nextMonthStart)
+                    ?: nextMonthStart,
+                asOfEpochMillis = asOfEpochMillis
             )
         }
 
