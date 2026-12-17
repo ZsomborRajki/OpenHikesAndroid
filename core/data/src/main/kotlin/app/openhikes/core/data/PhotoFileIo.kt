@@ -180,7 +180,13 @@ internal class AndroidPhotoFileIo @Inject constructor(
         const val MAX_IMAGE_BYTES = 64 * 1024 * 1024
         const val STREAM_BUFFER_SIZE = 8192
 
-        /** The Android user this process runs as, the profile whose `MediaStore` bare IDs belong to. */
+        /**
+         * The Android user this process runs as, the profile whose `MediaStore` rows the local photo
+         * picker's `content://media/picker/<user>/…` URIs name. Apps have no public getter for it
+         * (`UserHandle.getIdentifier()` is a system API), so this is the platform's own
+         * `UserHandle.getUserId(uid)` arithmetic. Were it ever wrong, a local picker item would get a
+         * scoped identity: a second copy of a picture, never someone else's.
+         */
         fun currentUserId(): Int = Process.myUid() / UIDS_PER_USER
 
         fun readBoundedStream(stream: InputStream, maxBytes: Int): ByteArray? {

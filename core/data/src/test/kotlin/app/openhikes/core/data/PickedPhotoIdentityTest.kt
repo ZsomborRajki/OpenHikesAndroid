@@ -151,6 +151,45 @@ class PickedPhotoIdentityTest {
             .containsExactly(captured.id to LAKES_PLACE)
     }
 
+    @Test
+    fun photoSavedUnderABareLegacyNumberIsNeverTakenForAMediaStorePicture() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val mediaStoreId = PhotoAssetIdentity.mediaStoreImage(7L)!!
+        val mirror = TestPhotoLibraryMirror().apply { nextAssetId = mediaStoreId }
+        val repo = createRepository(dispatcher, mirror)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        // Before the scoped rule a gallery app's picture `7` was saved under the bare key "7".
+        val legacyBytes = createSizedJpeg(64, 64)
+        val legacy = repo.addPickedPhoto(hikeId, legacyBytes, "7", ALPS_SPOT, ALPS_PLACE).getOrThrow()
+
+        // A capture mirrored to MediaStore row 7 must neither merge into nor delete the legacy row.
+        val cameraBytes = SeededPhotoGenerator.generateJpeg(9)
+        val captured = repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = cameraBytes,
+            capturedAtEpochMillis = CAPTURED_AT,
+            coordinate = LAKES_SPOT,
+            placeId = null,
+            saveToSystemLibrary = true
+        ).getOrThrow()
+        assertThat(repo.observeHike(hikeId).first()!!.importedPhotoAssetIdentifiers)
+            .containsExactly("7", mediaStoreId)
+
+        // Picking MediaStore row 7 finds the mirrored capture, never the legacy photo.
+        Robolectric.setupContentProvider(TestPictureProvider::class.java, PhotoAssetIdentity.MEDIA_STORE_AUTHORITY)
+            .filesByPath["/external/images/media/7"] =
+            File(providerDir, "media7.jpeg").apply { writeBytes(cameraBytes) }
+        val picked = repo.addPickedPhotoUri(hikeId, "content://media/external/images/media/7", placeId = LAKES_PLACE)
+            .getOrThrow()
+
+        assertThat(picked.id).isEqualTo(captured.id)
+        val photos = repo.observeHike(hikeId).first()!!.photos.associateBy { it.id }
+        assertThat(photos.mapValues { it.value.placeId })
+            .containsExactly(legacy.id, ALPS_PLACE, captured.id, LAKES_PLACE)
+        assertThat(repo.readPhotoBytes(photos.getValue(legacy.id))).isEqualTo(legacyBytes)
+    }
+
     private suspend fun assertDistinctOriginalsAndPlaces(
         repo: OfflineFirstHikeRepository,
         hikeId: HikeId,

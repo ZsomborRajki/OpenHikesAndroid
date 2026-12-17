@@ -26,7 +26,7 @@ class PhotoAssetIdentityTest {
                 viaDownloads
             )
         ).containsExactly(PhotoAssetIdentity.mediaStoreImage(42L))
-        assertThat(PhotoAssetIdentity.mediaStoreImage(42L)).isEqualTo("42")
+        assertThat(PhotoAssetIdentity.mediaStoreImage(42L)).isEqualTo("media:42")
     }
 
     @Test
@@ -66,7 +66,7 @@ class PhotoAssetIdentityTest {
         val workProfile = resolve("media", "picker", "10", localPicker, "media", "7")
         val cloud = resolve("media", "picker", "0", "cloud.example.picker", "media", "7")
 
-        assertThat(local).isEqualTo("7")
+        assertThat(local).isEqualTo("media:7")
         assertThat(setOf(local, workProfile, cloud)).hasSize(3)
         assertThat(workProfile).startsWith("src:")
         assertThat(cloud).startsWith("src:")
@@ -79,7 +79,7 @@ class PhotoAssetIdentityTest {
                 ),
                 currentUserId = 10
             ) { null }
-        ).isEqualTo("7")
+        ).isEqualTo("media:7")
     }
 
     @Test
@@ -96,6 +96,50 @@ class PhotoAssetIdentityTest {
         assertThat(PhotoAssetIdentity.resolve(PickedImageLocation("file", null, listOf("7")), 0, query)).isNull()
         assertThat(PhotoAssetIdentity.resolve(PickedImageLocation("content", "", listOf("7")), 0, query)).isNull()
         assertThat(queried).isFalse()
+    }
+
+    @Test
+    fun noIdentityCanMatchAKeySavedBeforeTheRule() {
+        // Rows saved before this rule hold a bare number from any provider, or a whole URI.
+        val legacyKeys = setOf("7", "content://media/external/images/media/7")
+        val current = listOf(
+            resolve("media", "external", "images", "media", "7"),
+            resolve("media", "picker", "0", PhotoAssetIdentity.PHOTO_PICKER_LOCAL_AUTHORITY, "media", "7"),
+            resolveDocument(PhotoAssetIdentity.MEDIA_DOCUMENTS_AUTHORITY, "image:7"),
+            resolve("alps.example", "pictures", "7", rowId = "7"),
+            PhotoAssetIdentity.mediaStoreImage(7L)
+        )
+
+        assertThat(current).containsNoneIn(legacyKeys)
+        assertThat(PhotoAssetIdentity.mediaStoreRowId("7")).isNull()
+    }
+
+    @Test
+    fun mediaStoreRowIdReadsBackOnlyMediaStoreIdentities() {
+        assertThat(PhotoAssetIdentity.mediaStoreRowId(PhotoAssetIdentity.mediaStoreImage(42L)!!)).isEqualTo(42L)
+        assertThat(PhotoAssetIdentity.mediaStoreRowId(resolve("alps.example", "pictures", "7", rowId = "7")!!))
+            .isNull()
+        assertThat(PhotoAssetIdentity.mediaStoreRowId("media:")).isNull()
+        assertThat(PhotoAssetIdentity.mediaStoreRowId("media:-1")).isNull()
+        assertThat(PhotoAssetIdentity.mediaStoreRowId("media:99999999999999999999")).isNull()
+    }
+
+    @Test
+    fun hostileOrOversizedIdsNeverPassForALocalRow() {
+        val localPicker = PhotoAssetIdentity.PHOTO_PICKER_LOCAL_AUTHORITY
+        val nonAsciiDigit = "\u0667" // ARABIC-INDIC DIGIT SEVEN
+        val oversized = "9".repeat(40)
+
+        assertThat(resolve("media", "external", "images", "media", nonAsciiDigit)).isNull()
+        assertThat(resolve("media", "external", "images", "media", oversized)).isNull()
+        assertThat(resolve("media", "picker", "0", localPicker, "media", nonAsciiDigit)).startsWith("src:")
+        assertThat(resolve("media", "picker", "0", localPicker, "media", oversized)).startsWith("src:")
+        assertThat(resolveDocument(PhotoAssetIdentity.MEDIA_DOCUMENTS_AUTHORITY, "image:$oversized")).startsWith("src:")
+        // A user-prefixed authority is another profile's MediaStore, and a look-alike authority is
+        // just another provider: neither is a local row, whatever `_id` it answers with.
+        assertThat(resolve("10@media", "external", "images", "media", "7", rowId = "7")).startsWith("src:")
+        assertThat(resolve("media.example", "external", "images", "media", "7", rowId = "7")).startsWith("src:")
+        assertThat(resolve("alps.example", "pictures", "7", rowId = "x".repeat(100_000))).matches("src:[0-9a-f]{64}")
     }
 
     private fun resolve(authority: String, vararg segments: String, rowId: String? = null): String? =

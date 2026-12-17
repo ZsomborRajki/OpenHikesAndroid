@@ -135,7 +135,7 @@ internal class AndroidPhotoLibrarySource @Inject constructor(
             }
         }
         return withContext(ioDispatcher) {
-            val id = localIdentifier.toLongOrNull() ?: return@withContext null
+            val id = PhotoAssetIdentity.mediaStoreRowId(localIdentifier) ?: return@withContext null
             val contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
             val resolvedUri = if (hasMediaLocationPermission()) {
                 runCatching { MediaStore.setRequireOriginal(contentUri) }.getOrDefault(contentUri)
@@ -154,7 +154,7 @@ internal class AndroidPhotoLibrarySource @Inject constructor(
         }
         val targetMax = maxDimensionPx.coerceAtLeast(1)
         return withContext(ioDispatcher) {
-            val id = localIdentifier.toLongOrNull() ?: return@withContext null
+            val id = PhotoAssetIdentity.mediaStoreRowId(localIdentifier) ?: return@withContext null
             val contentUri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
             val bitmap = runCatching {
                 context.contentResolver.loadThumbnail(contentUri, Size(targetMax, targetMax), null)

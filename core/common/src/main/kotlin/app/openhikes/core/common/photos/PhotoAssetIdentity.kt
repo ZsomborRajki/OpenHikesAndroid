@@ -20,9 +20,16 @@ data class PickedImageLocation(
  *
  * A hike holds at most one photo per identity: a repeat pick, a *Find Photos* match or a camera
  * capture mirrored to the system gallery resolves to the photo already there and can refile it
- * under a place. A bare number is therefore only safe when it names a row of this user's own
- * `MediaStore`, the one source the photo picker, the media documents provider, *Find Photos* and the
- * camera mirror share; every one of them resolves to the same plain decimal `_ID`.
+ * under a place. A row of this user's own `MediaStore`, the one source the photo picker, the media
+ * documents provider, *Find Photos* and the camera mirror share, is `media:` and its decimal `_ID`
+ * whichever way it arrives.
+ *
+ * The prefix is what keeps rows saved before this rule harmless. Those carry a bare number that may
+ * have come from any provider, or a whole URI, and no new identity is ever a bare number or starts
+ * with `content:`, so an old row is never mistaken for a new pick, a *Find Photos* match or a
+ * mirrored capture (at worst the picture is copied once more). The identity names an asset on this
+ * phone only: `MediaStore` IDs are small numbers another phone reuses for other pictures, so library
+ * backups and hike archives never carry it.
  *
  * Every other source is scoped to its provider authority and hashed with SHA-256, so two apps that
  * both number their pictures from 1 never collide, and no document path, file name or URI is kept
@@ -38,6 +45,7 @@ object PhotoAssetIdentity {
 
     private const val CONTENT_SCHEME = "content"
     private const val INTERNAL_VOLUME = "internal"
+    private const val MEDIA_STORE_PREFIX = "media:"
     private const val SCOPED_PREFIX = "src:"
     private const val MEDIA_ROW_SEGMENT_COUNT = 4
     private const val FILE_ROW_SEGMENT_COUNT = 3
@@ -55,7 +63,11 @@ object PhotoAssetIdentity {
     )
 
     /** The identity of `MediaStore` row [id] of this user's own library, or `null` for an invalid ID. */
-    fun mediaStoreImage(id: Long): String? = id.takeIf { it >= 0L }?.toString()
+    fun mediaStoreImage(id: Long): String? = id.takeIf { it >= 0L }?.let { "$MEDIA_STORE_PREFIX$it" }
+
+    /** The `MediaStore` row ID [identity] names, or `null` when it is not a [mediaStoreImage] identity. */
+    fun mediaStoreRowId(identity: String): Long? =
+        identity.takeIf { it.startsWith(MEDIA_STORE_PREFIX) }?.removePrefix(MEDIA_STORE_PREFIX)?.toDecimalId()
 
     /**
      * Resolves the identity of the image at [location] for the Android user [currentUserId].
@@ -115,7 +127,10 @@ object PhotoAssetIdentity {
         return if (mediaId != null) mediaStoreImage(mediaId) else scoped("doc", authority, documentId)
     }
 
-    private fun String.toDecimalId(): Long? = takeIf { it.isNotEmpty() && it.all(Char::isDigit) }?.toLongOrNull()
+    /** ASCII digits only: `toLongOrNull` would also read other scripts' digits as a row ID. */
+    private fun String.toDecimalId(): Long? = takeIf { it.isNotEmpty() && it.all(::isAsciiDigit) }?.toLongOrNull()
+
+    private fun isAsciiDigit(char: Char): Boolean = char in '0'..'9'
 
     private fun scoped(kind: String, authority: String, value: String): String {
         val digest = MessageDigest.getInstance("SHA-256")
