@@ -157,6 +157,32 @@ class GpxTrackPickerTest {
     }
 
     @Test
+    fun theTrackChoiceSaysTheSameCountsTheImportThenLeavesOutForEveryChoice() = runTest {
+        // Places and photo markers split between two days: 201 of each over both, 200 over both.
+        listOf(101 to 100, 100 to 100).forEach { (dayOne, dayTwo) ->
+            val bytes = twoDays(dayOne = dayOne, dayTwo = dayTwo)
+            val contents = (GpxParser.parseContents(bytes) as GpxParseResult.Success).value
+            val question = GpxTrackPicker.question(contents, "two-days.gpx")
+            assertThat(question.tracks.map { it.placeCount }).containsExactly(dayOne, dayTwo).inOrder()
+            assertThat(question.tracks.map { it.photoCount }).containsExactly(dayOne, dayTwo).inOrder()
+
+            listOf(setOf(0), setOf(1), setOf(0, 1)).forEach { chosen ->
+                val pick = (GpxTrackPicker.pick(contents, "two-days.gpx", { chosen }) as GpxParseResult.Success).value
+                val left = pick.result(listOf(sampleSummary()))
+
+                assertThat(left.placesPastLimit).isEqualTo(question.placesPastLimit(chosen))
+                assertThat(left.photoMarkersPastLimit).isEqualTo(question.photoMarkersPastLimit(chosen))
+                assertThat(pick.keptCounts().first + left.placesPastLimit)
+                    .isEqualTo(question.tracks.filter { it.index in chosen }.sumOf { it.placeCount })
+            }
+            val both = pick(twoDays(dayOne = dayOne, dayTwo = dayTwo), "two-days.gpx", GpxTrackChooser.EveryTrack)
+            val overTheCaps = dayOne + dayTwo - GpxImportLimits.STANDARD_MAX_PLACES
+            assertThat(both.placesPastLimit to both.photoMarkersPastLimit).isEqualTo(overTheCaps to overTheCaps)
+            assertThat(both.keptCounts()).isEqualTo(200 to 200)
+        }
+    }
+
+    @Test
     fun aFileWhoseEveryTrackIsOnePointIsTooShort() = runTest {
         val gpx = """
             <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
@@ -232,6 +258,24 @@ class GpxTrackPickerTest {
               $placeWaypoints$unreadable$photoWaypoints
               <trk><trkseg>
                 <trkpt lat="47.6300" lon="12.8600"/><trkpt lat="47.6320" lon="12.8600"/>
+              </trkseg></trk>
+            </gpx>
+        """.trimIndent().encodeToByteArray()
+    }
+
+    private fun twoDays(dayOne: Int, dayTwo: Int): ByteArray {
+        fun marks(count: Int, lat: String, day: String) = (1..count).joinToString("") { index ->
+            """<wpt lat="$lat" lon="12.8600"><name>$day place $index</name></wpt>""" +
+                """<wpt lat="$lat" lon="12.8600"><time>2026-07-0${day.last()}T08:00:00Z</time><sym>Photo</sym></wpt>"""
+        }
+        return """
+            <gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1">
+              ${marks(dayOne, "47.6310", "Day 1")}${marks(dayTwo, "47.8010", "Day 2")}
+              <trk><name>Day 1</name><trkseg>
+                <trkpt lat="47.6300" lon="12.8600"/><trkpt lat="47.6320" lon="12.8600"/>
+              </trkseg></trk>
+              <trk><name>Day 2</name><trkseg>
+                <trkpt lat="47.8000" lon="12.8600"/><trkpt lat="47.8020" lon="12.8600"/>
               </trkseg></trk>
             </gpx>
         """.trimIndent().encodeToByteArray()

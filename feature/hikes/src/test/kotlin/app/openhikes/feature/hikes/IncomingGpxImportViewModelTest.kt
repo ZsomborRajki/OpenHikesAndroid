@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.CrowdedTrailFixture
@@ -26,7 +27,7 @@ class IncomingGpxImportViewModelTest {
     fun asksWhichTracksOfAMultiTrackFileToKeepAndOpensTheFirstKeptOnce() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "Traverse.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI)
@@ -56,7 +57,7 @@ class IncomingGpxImportViewModelTest {
     fun genericallyTypedFileIsImportedOnlyWhenItsDisplayNameIsGpx() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "notes.txt")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI, requireGpxFileName = true)
@@ -77,7 +78,7 @@ class IncomingGpxImportViewModelTest {
     fun cancellingTheTrackChoiceImportsNothingAndOpensNothing() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "Traverse.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI)
@@ -95,7 +96,7 @@ class IncomingGpxImportViewModelTest {
     fun explainsWhyAFileCouldNotBeImportedUntilDismissed() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "Broken.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(BROKEN_URI)
@@ -115,7 +116,7 @@ class IncomingGpxImportViewModelTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "Traverse.gpx")
         repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI)
@@ -141,7 +142,7 @@ class IncomingGpxImportViewModelTest {
     fun aOneTrackFileOpensItsHikeAndSaysWhatItsCapsLeftOutUntilDismissed() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(201, 201), "Crowded.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(CROWDED_URI)
@@ -168,7 +169,7 @@ class IncomingGpxImportViewModelTest {
     fun aFileThatLeftNothingOutOpensItsHikeWithNothingMoreToSay() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(200, 200), "Crowded.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(CROWDED_URI)
@@ -182,7 +183,7 @@ class IncomingGpxImportViewModelTest {
     fun aFileWhoseChoiceAlreadySaidWhatItLeavesOutSaysNothingMoreOnceImported() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(TRAVERSE_URI, TestFixtures.thumseeThreeDaysGpxBytes(), "thumsee-three-days.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(TRAVERSE_URI)
@@ -200,7 +201,7 @@ class IncomingGpxImportViewModelTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(201, 0), "Crowded.gpx")
         repo.registerUriPayload(PHOTOS_URI, CrowdedTrailFixture.gpxBytes(0, 203), "Photos.gpx")
-        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
+        val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), SavedStateHandle())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
         viewModel.onIncomingGpx(CROWDED_URI)
@@ -221,6 +222,50 @@ class IncomingGpxImportViewModelTest {
         viewModel.onDismissImportReport(second.token)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.importReport).isNull()
+    }
+
+    @Test
+    fun aReportTheSystemEndedTheAppUnderComesBackUntilDismissed() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(201, 0), "Crowded.gpx")
+        repo.registerUriPayload(PHOTOS_URI, CrowdedTrailFixture.gpxBytes(0, 203), "Photos.gpx")
+        val savedState = SavedStateHandle()
+        val before = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), savedState)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { before.uiState.collect {} }
+        before.onIncomingGpx(CROWDED_URI)
+        advanceUntilIdle()
+        val unread = checkNotNull(before.uiState.value.importReport)
+
+        // The process ends with the report up; the activity's saved state is all that is left.
+        val restoredState = SavedStateHandle(savedState.keys().associateWith { savedState.get<Any>(it) })
+        val after = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository(), restoredState)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { after.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(after.uiState.value.importReport).isEqualTo(unread)
+        assertThat(after.uiState.value.hikeToOpen).isNull()
+
+        // A file handed over afterwards queues behind it, and never takes its token.
+        after.onIncomingGpx(PHOTOS_URI)
+        advanceUntilIdle()
+        assertThat(after.uiState.value.importReport).isEqualTo(unread)
+        after.onDismissImportReport(unread.token)
+        advanceUntilIdle()
+        val next = checkNotNull(after.uiState.value.importReport)
+        assertThat(next.token).isNotEqualTo(unread.token)
+        assertThat(next.report.photoMarkersPastLimit).isEqualTo(3)
+        after.onDismissImportReport(next.token)
+        advanceUntilIdle()
+        assertThat(after.uiState.value.importReport).isNull()
+
+        // Once read, it stays read through another restart.
+        val again = IncomingGpxImportViewModel(
+            repo,
+            FakeUserSettingsRepository(),
+            SavedStateHandle(restoredState.keys().associateWith { restoredState.get<Any>(it) })
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { again.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(again.uiState.value.importReport).isNull()
     }
 
     private suspend fun hikeIdTitled(repo: FakeHikeRepository, title: String): HikeId =

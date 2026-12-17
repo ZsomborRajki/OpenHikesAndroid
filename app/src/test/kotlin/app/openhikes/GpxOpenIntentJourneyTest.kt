@@ -16,18 +16,30 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.location.di.RecordingJournalDir
+import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.testing.CrowdedTrailFixture
+import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
+import app.openhikes.launch.LaunchConfigReader
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.time.Duration
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -55,12 +67,36 @@ class GpxOpenIntentJourneyTest {
     @Inject
     lateinit var hikeRepository: HikeRepository
 
+    @Inject
+    lateinit var recordingController: RecordingController
+
+    @Inject
+    lateinit var trailWalkController: TrailWalkController
+
+    @Inject
+    lateinit var clock: TestClock
+
+    @Inject
+    lateinit var locationFeed: FakeLocationFeed
+
+    @Inject
+    @RecordingJournalDir
+    lateinit var journalDir: File
+
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
 
     @Before
     fun setUp() {
         hiltRule.inject()
+    }
+
+    @After
+    fun tearDown() = runBlocking {
+        trailWalkController.endWalk()
+        recordingController.discard()
+        journalDir.deleteRecursively()
+        Unit
     }
 
     @Test
@@ -203,6 +239,109 @@ class GpxOpenIntentJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).assertDoesNotExist()
             assertThat(libraryTitles()).isEmpty()
         }
+    }
+
+    @Test
+    fun aCrowdedFileOpenedDuringARecordingSaysWhatItLeftOutAndTheRecordingRunsOn() {
+        ActivityScenario.launch<MainActivity>(activityReadyLaunchIntent()).use { scenario ->
+            startRecordingWithTwoFixes()
+
+            scenario.deliverToOpenApp(crowdedFileFromFiles(placeCount = 201, photoMarkerCount = 0))
+
+            waitForOpenedHike(CrowdedTrailFixture.TITLE)
+            waitForReport(context.resources.getQuantityString(HikesR.plurals.hikes_import_report_past_limit, 1, 1))
+            composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DISMISS).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG))
+
+            // The file neither stopped nor paused the recording, and Back returns to it.
+            assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aCrowdedFileOpenedDuringAWalkSaysWhatItLeftOutAndTheWalkGoesOn() {
+        ActivityScenario.launch<MainActivity>(activityReadyLaunchIntent(seedFixture = true)).use { scenario ->
+            startWalkOnSeededHike()
+
+            scenario.deliverToOpenApp(crowdedFileFromFiles(placeCount = 0, photoMarkerCount = 201))
+
+            waitForOpenedHike(CrowdedTrailFixture.TITLE)
+            waitForReport(
+                context.resources.getQuantityString(HikesR.plurals.hikes_import_report_photo_markers_past_limit, 1, 1)
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DISMISS).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG))
+
+            // The walk keeps following its own trail, not the hike the file became.
+            val walk = trailWalkController.sessionState.value
+            assertThat(walk.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+            assertThat(walk.walkedHikeId).isNotEqualTo(hikeIdTitled(CrowdedTrailFixture.TITLE))
+        }
+    }
+
+    private fun crowdedFileFromFiles(placeCount: Int, photoMarkerCount: Int): Intent {
+        val fileUri = registerFile(CROWDED_DOCUMENT_URI, CrowdedTrailFixture.gpxBytes(placeCount, photoMarkerCount))
+        return Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(fileUri, "application/octet-stream")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+    }
+
+    private fun startRecordingWithTwoFixes() {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+            recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX
+        }
+        emitFix(lat = 47.71842, lon = 12.83177)
+        clock.advanceBy(Duration.ofSeconds(10))
+        emitFix(lat = 47.71900, lon = 12.83177)
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+            recordingController.state.value.phase == RecordingPhase.RECORDING
+        }
+    }
+
+    private fun startWalkOnSeededHike() {
+        composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
+        composeRule.onNode(hasText("Thumsee Loop", substring = true)).performClick()
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+            trailWalkController.sessionState.value.isWalkActive
+        }
+    }
+
+    private fun emitFix(lat: Double, lon: Double) {
+        val fix = LocationFix(
+            latitude = lat,
+            longitude = lon,
+            timestampEpochMillis = clock.now().toEpochMilli(),
+            horizontalAccuracyMeters = 4.0,
+            elevationMeters = 540.0,
+            verticalAccuracyMeters = 3.0,
+            speedMps = 1.4
+        )
+        runBlocking { locationFeed.emitFix(fix) }
+    }
+
+    private fun activityReadyLaunchIntent(seedFixture: Boolean = false): Intent =
+        Intent(context, MainActivity::class.java).apply {
+            putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
+            putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, "true")
+            putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
+            putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
+            putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")
+            putExtra(LaunchConfigReader.EXTRA_ENABLE_LOCATION, "true")
+            putExtra(LaunchConfigReader.EXTRA_DISABLE_AUTO_RECOVERY, "true")
+            if (seedFixture) putExtra(LaunchConfigReader.EXTRA_IMPORT_GPX, TestFixtures.THUMSEE_LOOP_FAST_NAME)
+        }
+
+    private fun hikeIdTitled(title: String) = runBlocking {
+        hikeRepository.hikes.first().single { it.displayTitle == title }.id
     }
 
     /**

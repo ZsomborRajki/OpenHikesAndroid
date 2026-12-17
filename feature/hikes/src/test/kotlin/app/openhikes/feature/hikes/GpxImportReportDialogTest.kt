@@ -42,7 +42,7 @@ class GpxImportReportDialogTest {
         composeRule.onNodeWithText("Not Everything Was Imported").assertExists()
         composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE).assertTextEquals(
             "1 more place wasn’t imported, because one file can bring only so many. " +
-                "3 more photo locations weren’t imported, because one file can bring only so many. " +
+                "3 more places where photos were taken weren’t imported, because one file can bring only so many. " +
                 "2 photos by someone else weren’t imported, because their authors and licenses couldn’t be read."
         )
 
@@ -62,7 +62,7 @@ class GpxImportReportDialogTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE).assertTextEquals(
-            "1 more photo location wasn’t imported, because one file can bring only so many."
+            "1 more place where a photo was taken wasn’t imported, because one file can bring only so many."
         )
     }
 }

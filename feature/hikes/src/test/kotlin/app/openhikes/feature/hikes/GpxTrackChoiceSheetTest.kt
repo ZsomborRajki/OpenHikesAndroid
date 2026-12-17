@@ -63,7 +63,7 @@ class GpxTrackChoiceSheetTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_NOTE).assertTextEquals(
             "2 waypoints lie on none of these tracks and won’t be imported. " +
                 "1 more place lies on these tracks but won’t be imported, because one file can bring only so many. " +
-                "1 more photo location lies on these tracks but won’t be imported, " +
+                "1 more place where a photo was taken lies on these tracks but won’t be imported, " +
                 "because one file can bring only so many."
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).assertTextEquals("Import 2 Hikes")
