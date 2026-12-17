@@ -82,7 +82,7 @@ class DrawnRouteSquareTest {
         assertThat(signs.map { it.network })
             .containsExactly(RouteNetwork.INTERNATIONAL, RouteNetwork.REGIONAL, RouteNetwork.LOCAL)
             .inOrder()
-        assertThat(signs.first().reference).isEqualTo("E4")
+        assertThat(signs.first().text).isEqualTo("E4")
         assertThat(drawn.signs).hasSize(3)
     }
 
@@ -116,7 +116,7 @@ class DrawnRouteSquareTest {
         )
         val drawn = DrawnRouteSquare.from(file)
         assertThat(drawn.signs).hasSize(13)
-        val shown = drawn.lines.map { line -> line.signs.map { drawn.signs[it].reference } }
+        val shown = drawn.lines.map { line -> line.signs.map { drawn.signs[it].text } }
         assertThat(shown).contains(listOf("E1", "E2", "N1", "N2", "R1", "L1", "L2", "L3", "L4", "L5"))
         assertThat(shown).contains(listOf("R1", "L1", "L2", "L3", "L4", "L5"))
     }

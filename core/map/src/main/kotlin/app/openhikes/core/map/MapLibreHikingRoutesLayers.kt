@@ -73,10 +73,9 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider) {
             source = source,
             minZoom = layer.minZoom,
             maxZoom = layer.maxZoom,
-            filter = feature.has(layer.signsProperty),
-            placement = const(SymbolPlacement.Line),
-            spacing = const(layer.spacingDp.dp),
-            iconImage = image(feature[layer.signsProperty].asString()),
+            filter = feature.has(HikingRoutesRenderPlan.SIGN_PROPERTY),
+            placement = const(SymbolPlacement.Point),
+            iconImage = image(feature[HikingRoutesRenderPlan.SIGN_PROPERTY].asString()),
             iconPadding = const(DpPadding(left = padding, top = padding, right = padding, bottom = padding)),
             iconRotationAlignment = const(IconRotationAlignment.Viewport),
             iconPitchAlignment = const(IconPitchAlignment.Viewport)
@@ -85,7 +84,7 @@ internal fun HikingRoutesLayers(provider: HikingRoutesTileProvider) {
 }
 
 /**
- * Hands MapLibre every hiking-routes sign row it finds missing, drawn at the screen's density off
+ * Hands MapLibre every hiking-routes sign it finds missing, drawn at the screen's density off
  * the main thread. Installed once a map exists, before any tile of the layer can be drawn.
  */
 @Composable

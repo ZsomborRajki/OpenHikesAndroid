@@ -2,6 +2,9 @@ package app.openhikes.core.map
 
 import app.openhikes.core.common.hikingroutes.DrawnRouteSquare
 import app.openhikes.core.common.hikingroutes.RouteSquareFile
+import app.openhikes.core.common.hikingroutes.WaymarkSign
+import app.openhikes.core.common.hikingroutes.WaymarkSignMeasure
+import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.RouteNetwork
 import app.openhikes.core.model.RouteNetworkSet
 import app.openhikes.core.model.RouteSquareGrid
@@ -12,13 +15,18 @@ import com.google.common.truth.Truth.assertThat
 import kotlin.math.floor
 import kotlin.math.ln
 import kotlin.math.tan
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Test
+import org.maplibre.spatialk.geojson.Feature
+import org.maplibre.spatialk.geojson.Geometry
+import org.maplibre.spatialk.geojson.LineString
+import org.maplibre.spatialk.geojson.Point
 
 /**
- * One tile of the hiking-routes source: the squares it waits for, and the lines that reach it,
- * cut to what the tile shows and carrying what the layers stroke and sign them by.
+ * One tile of the hiking-routes source: the squares it waits for, the lines that reach it, cut to
+ * what the tile shows and carrying what the layers stroke them by, and the signs that stand in it.
  */
 class HikingRoutesTileFeaturesTest {
     @Test
@@ -42,35 +50,43 @@ class HikingRoutesTileFeaturesTest {
     }
 
     @Test
-    fun linesCarryTheirNetworksAndTheirSignsCutAtEachLayersThreshold() {
+    fun linesCarryTheirNetworksAndTheSignsTheirSquarePlacedStandAsPoints() {
         val tile = tileAt(latitude = 47.72, longitude = 12.84, zoom = 13)
-        val features = HikingRoutesTileFeatures.build(tile, listOf(DrawnRouteSquare.from(thumsee)))
+        val square = DrawnRouteSquare.from(thumsee)
+        val features = HikingRoutesTileFeatures.build(tile, listOf(square), measure)
 
-        val shared = features.features.first {
-            it.properties[HikingRoutesRenderPlan.NETWORKS_PROPERTY]?.jsonPrimitive?.int ==
-                (RouteNetworkSet.INTERNATIONAL + RouteNetworkSet.LOCAL).bits
-        }
-        val international = shared.properties[HikingRoutesRenderPlan.signsProperty(RouteNetwork.INTERNATIONAL)]
-        val everyRoute = shared.properties[HikingRoutesRenderPlan.signsProperty(RouteNetwork.LOCAL)]
-        assertThat(
-            international?.jsonPrimitive?.content?.let(HikingRouteSignRow::fromImageId)?.signs?.map {
-                it.reference
-            }
-        )
-            .containsExactly("E4")
-        assertThat(
-            everyRoute?.jsonPrimitive?.content?.let(HikingRouteSignRow::fromImageId)?.signs?.map {
-                it.reference
-            }
-        )
-            .containsExactly("E4", "T1")
-            .inOrder()
+        val lines = features.features.filter { it.geometry is LineString }
+        assertThat(lines.map { it.properties[HikingRoutesRenderPlan.NETWORKS_PROPERTY]?.jsonPrimitive?.int })
+            .contains((RouteNetworkSet.INTERNATIONAL + RouteNetworkSet.LOCAL).bits)
+        assertThat(lines.all { HikingRoutesRenderPlan.SIGN_PROPERTY !in it.properties }).isTrue()
 
-        val local = features.features.first {
-            it.properties[HikingRoutesRenderPlan.NETWORKS_PROPERTY]?.jsonPrimitive?.int == RouteNetworkSet.LOCAL.bits
+        val texts = tilesWithSigns(square, tile.z).flatMap { signed ->
+            HikingRoutesTileFeatures.build(signed, listOf(square), measure).features
+                .filter { it.geometry is Point }
+                .map { signOf(it)?.text }
         }
-        assertThat(local.properties.keys).doesNotContain(HikingRoutesRenderPlan.signsProperty(RouteNetwork.REGIONAL))
-        assertThat(local.properties.keys).contains(HikingRoutesRenderPlan.signsProperty(RouteNetwork.LOCAL))
+        assertThat(texts.toSet()).containsExactly("E4", "T1")
+    }
+
+    @Test
+    fun aSignStandsOnlyInTheTileItIsInSoNoTileDrawsItTwice() {
+        val square = DrawnRouteSquare.from(thumsee)
+        val placed = square.waymarks(HikingRoutesRenderPlan.slippyZoom(13), measure)
+        val drawn = tilesWithSigns(square, 13).sumOf { tile ->
+            HikingRoutesTileFeatures.build(tile, listOf(square), measure).features.count { it.geometry is Point }
+        }
+        assertThat(drawn).isEqualTo(placed.size)
+    }
+
+    @Test
+    fun onlyTheLongRoutesAreSignedFromFarOut() {
+        val square = DrawnRouteSquare.from(thumsee)
+        val signs = tilesWithSigns(square, 9)
+            .flatMap { HikingRoutesTileFeatures.build(it, listOf(square), measure).features }
+            .filter { it.geometry is Point }
+            .map { signOf(it)?.network }
+        assertThat(signs).isNotEmpty()
+        assertThat(signs.toSet()).containsExactly(RouteNetwork.INTERNATIONAL)
     }
 
     @Test
@@ -79,7 +95,7 @@ class HikingRoutesTileFeaturesTest {
         val square = DrawnRouteSquare.from(file(RouteNetwork.NATIONAL, "nwn", longLine))
         val tile = tileAt(latitude = 47.70, longitude = 12.84, zoom = 13)
 
-        val pieces = HikingRoutesTileFeatures.build(tile, listOf(square)).features.map { it.geometry.coordinates }
+        val pieces = build(tile, square).lines().map { it.coordinates }
 
         assertThat(pieces).hasSize(1)
         val longitudes = pieces.single().map { it.longitude }
@@ -94,7 +110,7 @@ class HikingRoutesTileFeaturesTest {
         val square = DrawnRouteSquare.from(file(RouteNetwork.NATIONAL, "nwn", dense))
         val tile = tileAt(latitude = 47.70, longitude = 12.8302, zoom = 6)
 
-        val piece = HikingRoutesTileFeatures.build(tile, listOf(square)).features.single().geometry.coordinates
+        val piece = HikingRoutesTileFeatures.build(tile, listOf(square), measure).features.lines().single().coordinates
 
         assertThat(piece).hasSize(2)
         assertThat(piece.last().longitude).isWithin(1e-9).of(12.8304)
@@ -108,8 +124,8 @@ class HikingRoutesTileFeaturesTest {
         val westEdge = tileAt(latitude = -16.8, longitude = -179.95, zoom = 9)
         val eastEdge = tileAt(latitude = -16.8, longitude = 179.95, zoom = 9)
 
-        val west = HikingRoutesTileFeatures.build(westEdge, listOf(square)).features.single().geometry.coordinates
-        val east = HikingRoutesTileFeatures.build(eastEdge, listOf(square)).features.single().geometry.coordinates
+        val west = build(westEdge, square).lines().single().coordinates
+        val east = build(eastEdge, square).lines().single().coordinates
 
         assertThat(
             west.map {
@@ -126,8 +142,26 @@ class HikingRoutesTileFeaturesTest {
     @Test
     fun linesThatDoNotReachTheTileAreNotWritten() {
         val far = tileAt(latitude = 46.0, longitude = 7.0, zoom = 13)
-        assertThat(HikingRoutesTileFeatures.build(far, listOf(DrawnRouteSquare.from(thumsee))).features).isEmpty()
+        assertThat(build(far, DrawnRouteSquare.from(thumsee))).isEmpty()
     }
+
+    /** Every tile of [zoom] one of [square]'s signs stands in. */
+    private fun tilesWithSigns(square: DrawnRouteSquare, zoom: Int): Set<TileAddress> {
+        val placed = square.waymarks(HikingRoutesRenderPlan.slippyZoom(zoom), measure)
+        return (0 until placed.size)
+            .map { tileAt(Mercator.latitude(placed.y(it)), Mercator.longitude(placed.x(it)), zoom) }
+            .toSet()
+    }
+
+    private fun build(tile: TileAddress, square: DrawnRouteSquare): List<Feature<Geometry, JsonObject>> =
+        HikingRoutesTileFeatures.build(tile, listOf(square), measure).features
+
+    private fun signOf(feature: Feature<Geometry, JsonObject>) = HikingRouteSignImage.sign(
+        feature.properties.getValue(HikingRoutesRenderPlan.SIGN_PROPERTY).jsonPrimitive.content
+    )
+
+    private fun List<Feature<Geometry, JsonObject>>.lines(): List<LineString> =
+        mapNotNull { it.geometry as? LineString }
 
     private fun tileAt(latitude: Double, longitude: Double, zoom: Int): TileAddress {
         val n = (1 shl zoom).toDouble()
@@ -138,6 +172,9 @@ class HikingRoutesTileFeaturesTest {
     }
 
     private companion object {
+        /** Every sign as wide as it is high, as the layer draws one with no text. */
+        val measure = WaymarkSignMeasure { WaymarkSign.SIDE }
+
         val thumsee = RouteSquareFile(
             coordinateScale = 1_000_000,
             routes = listOf(

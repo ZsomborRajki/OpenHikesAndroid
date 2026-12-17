@@ -131,6 +131,13 @@ object HikingRoutesStyle {
         else -> localRule
     }
 
+    /**
+     * How far along a line a sign may be moved from where its spacing puts it, to stand clear of
+     * another, and the step it is moved by, in tile pixels.
+     */
+    const val POSITION_TOLERANCE = 200.0
+    const val POSITION_STEP = 8.0
+
     /** Zoom ranges that share one [waymarkRule], shallowest first, the last open-ended. */
     val waymarkBands: List<IntRange> = listOf(
         RouteSquareLevel.MINIMUM_ZOOM until WIDE_CONTINENT_ZOOM,

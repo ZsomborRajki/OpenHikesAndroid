@@ -25,12 +25,15 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
 /**
  * The hiking-routes tile provider: a tile drawn whole from its squares or drawn empty and asked for
  * again when a square arrives, when the network comes back, or a minute on.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
 class HikingRoutesTileProviderTest {
     private val tile = TileAddress(z = 13, x = 4388, y = 2856)
 
