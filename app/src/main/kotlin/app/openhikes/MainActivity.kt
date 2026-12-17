@@ -23,6 +23,7 @@ import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingEntryCoordinator
 import app.openhikes.core.location.RecordingForegroundService
 import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingStartHandoff
@@ -89,6 +90,9 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var recentHikeShortcutPublisher: RecentHikeShortcutPublisher
 
+    @Inject
+    lateinit var mapFocusGate: MapFocusGate
+
     private var openRecordingRequestCount by mutableIntStateOf(0)
     private var openWalkRequest by mutableStateOf<Pair<Int, HikeId>?>(null)
     private var openWalkConflictRequestCount by mutableIntStateOf(0)
@@ -106,6 +110,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         recentHikeShortcutPublisher.start()
         if (savedInstanceState == null) {
+            // Nothing is restored, so whatever an earlier activity showed is no screen this one
+            // moved away from, and a file this launch opens may still take the map.
+            mapFocusGate.startFresh()
             handleLaunchNavigationIntent(intent)
         }
         observeTrustedQuickSettingsCommands()
@@ -122,7 +129,8 @@ class MainActivity : ComponentActivity() {
                     openWalkConflictRequestCount = openWalkConflictRequestCount,
                     openTrailMakerRequestCount = openTrailMakerRequestCount,
                     openSharedHikeRequest = openSharedHikeRequest,
-                    onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart
+                    onRequestAutoStartRecording = recordingEntryCoordinator::requestAutoStart,
+                    onMapFocusChanged = mapFocusGate::observe
                 )
                 IncomingGpxImportHost(onOpenHike = ::requestOpenHike, viewModel = incomingGpxImports)
             }
@@ -172,6 +180,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleTrustedQuickSettingsCommand(command: QuickSettingsCommand) {
+        mapFocusGate.noteChoice()
         when (command) {
             QuickSettingsCommand.START_RECORDING -> handOffStart(startsRecording = true)
             QuickSettingsCommand.STOP_DISCARD_PROMPT -> {
@@ -187,28 +196,25 @@ class MainActivity : ComponentActivity() {
 
     private fun handleLaunchNavigationIntent(targetIntent: Intent?) {
         if (targetIntent == null) return
-        if (targetIntent.getBooleanExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, false)) {
-            openRecordingRequestCount += 1
-        }
+        val opensRecording = targetIntent.getBooleanExtra(RecordingForegroundService.EXTRA_OPEN_RECORDING, false)
         val walkHikeId = targetIntent.getStringExtra(RecordingForegroundService.EXTRA_OPEN_WALK_HIKE_ID)
             ?.takeIf { it.isNotBlank() }
+        val deepLinkUri = targetIntent.getStringExtra(EXTRA_WIDGET_DEEP_LINK) ?: targetIntent.dataString
+        val destination = TrailWidgetDeepLink.parse(deepLinkUri)
+        val sharedHikeLinkId = IncomingSharedHikeLink.linkId(targetIntent)
+        // A screen asked for from outside is the hiker's newest choice even before the shell draws
+        // it, so an import that ended while the app was away no longer takes the map over it.
+        val asksForScreen = opensRecording || walkHikeId != null || destination != null || sharedHikeLinkId != null
+        if (asksForScreen) mapFocusGate.noteChoice()
+        if (opensRecording) {
+            openRecordingRequestCount += 1
+        }
         if (walkHikeId != null) {
             requestOpenHike(HikeId(walkHikeId))
         }
-        val deepLinkUri = targetIntent.getStringExtra(EXTRA_WIDGET_DEEP_LINK) ?: targetIntent.dataString
-        // Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap.
-        when (val destination = TrailWidgetDeepLink.parse(deepLinkUri)) {
-            is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
-            TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
-            TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
-            TrailWidgetDeepLink.Destination.AskToStopRecording -> {
-                recordingEntryCoordinator.requestStopQuestion()
-                openRecordingRequestCount += 1
-            }
-            null -> Unit
-        }
+        destination?.let(::openDestination)
         // A shared hike's link only opens the screen showing it; adding it waits for the hiker's tap.
-        IncomingSharedHikeLink.linkId(targetIntent)?.let { linkId ->
+        sharedHikeLinkId?.let { linkId ->
             val nextSeq = (openSharedHikeRequest?.first ?: 0) + 1
             openSharedHikeRequest = nextSeq to linkId
         }
@@ -219,6 +225,19 @@ class MainActivity : ComponentActivity() {
                     requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, fileUri)
                 )
             }
+    }
+
+    /** Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap. */
+    private fun openDestination(destination: TrailWidgetDeepLink.Destination) {
+        when (destination) {
+            is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
+            TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
+            TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
+            TrailWidgetDeepLink.Destination.AskToStopRecording -> {
+                recordingEntryCoordinator.requestStopQuestion()
+                openRecordingRequestCount += 1
+            }
+        }
     }
 
     /**
