@@ -60,6 +60,7 @@ import app.openhikes.core.data.OfflineCountryTrailGraphSquares
 import app.openhikes.core.data.OfflineFirstTrailDraftRepository
 import app.openhikes.core.data.OfflineFirstUserSettingsRepository
 import app.openhikes.core.data.OfflineTileArchiveSource
+import app.openhikes.core.data.OfflineTrailGraphCoverage
 import app.openhikes.core.data.OsmTrailLegRouter
 import app.openhikes.core.data.PhotoFileIo
 import app.openhikes.core.data.PhotoLibraryMirror
@@ -70,6 +71,7 @@ import app.openhikes.core.data.ShareCacheSweepScheduler
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.StoredCommonsPhotosConsent
 import app.openhikes.core.data.TrailDraftRepository
+import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailGraphRouteStretchRouter
 import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.data.UserSettingsRepository
@@ -243,6 +245,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindTrailLegRouter(impl: OsmTrailLegRouter): TrailLegRouter
+
+    @Binds
+    @Singleton
+    internal abstract fun bindTrailGraphCoverage(impl: OfflineTrailGraphCoverage): TrailGraphCoverage
 }
 
 @Module

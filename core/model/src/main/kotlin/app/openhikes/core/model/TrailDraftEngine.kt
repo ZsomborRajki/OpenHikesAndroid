@@ -494,6 +494,58 @@ class TrailDraftEngine {
         )
     }
 
+    /**
+     * Legs drawn without the trail graph's say: a straight line the router found no path for, or
+     * one it could not read the graph for. An area downloaded since may hold the path, so these
+     * may be asked again. A leg the hiker chose a way for, a leg too long to route, a mode the
+     * graph cannot carry, a leg still being asked, and every leg of a drawing that does not follow
+     * paths keep what they have.
+     */
+    fun legsDrawnWithoutGraph(): List<TrailLegEnds> {
+        if (!_snapsToPaths || _travelMode.trailGraphNetwork == null) return emptyList()
+        return _legs.mapNotNull { leg -> leg.ends.takeIf { leg.isDrawnWithoutGraph() } }
+    }
+
+    /**
+     * Lands an answer asked again for a leg drawn without the graph, see [legsDrawnWithoutGraph].
+     * Refused for a leg that has since gone, been moved, been asked anew, or been answered another
+     * way, so nothing the hiker did meanwhile is undone, and for an answer that changes nothing.
+     */
+    fun refreshRoute(ends: TrailLegEnds, route: TrailLegRoute): Boolean {
+        val index = if (route.snap.isRouting) -1 else _legs.indexOfFirst { it.ends == ends }
+        val leg = _legs.getOrNull(index)
+        val refreshes = leg != null &&
+            _snapsToPaths &&
+            _travelMode.trailGraphNetwork != null &&
+            leg.isDrawnWithoutGraph() &&
+            (leg.coordinates != route.coordinates || leg.snap != route.snap)
+        if (refreshes) {
+            val updated = _legs.toMutableList()
+            updated[index] = leg.copy(
+                coordinates = route.coordinates,
+                distanceMeters = route.distanceMeters,
+                snap = route.snap,
+                travelTimeSeconds = route.travelTimeSeconds,
+                alternatives = route.alternatives
+            )
+            publish(updated)
+        }
+        return refreshes
+    }
+
+    /**
+     * Forgets the remembered straight lines the router found no path for, so a leg put back
+     * between the same two spots after an area was downloaded is asked again rather than drawn
+     * from an answer the old graph gave.
+     */
+    fun forgetLegsDrawnWithoutGraph() {
+        memo.forget { it.snap == TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) }
+    }
+
+    private fun TrailLeg.isDrawnWithoutGraph(): Boolean =
+        !choices.containsKey(ends) &&
+            (snap == TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) || snap is TrailLegSnap.Refused)
+
     fun abandonRouting(ends: TrailLegEnds) {
         publish(
             _legs.map { leg ->

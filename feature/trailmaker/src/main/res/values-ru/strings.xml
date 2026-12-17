@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">На карте</string>
     <string name="trail_notice_routing">Поиск пути…</string>
     <string name="trail_notice_no_path">Здесь нет нанесенной на карту дорожки</string>
+    <string name="trail_notice_offline_paths">Теперь проходит по дорожкам из офлайн-карт</string>
     <string name="trail_notice_too_far">Слишком далеко друг от друга для маршрута по дорожкам</string>
     <string name="trail_notice_mode_unsupported">Для этого способа передвижения маршруты недоступны, поэтому остановки соединены прямыми линиями</string>
     <string name="trail_notice_off_network">Проверьте доступ между остановками и маршрутом</string>

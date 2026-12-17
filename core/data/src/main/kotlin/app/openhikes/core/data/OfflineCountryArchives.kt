@@ -33,6 +33,7 @@ class OfflineCountryArchives @Inject constructor() :
     OfflineTileArchiveSource,
     Closeable {
     private val lock = Any()
+    private val reopenLock = Any()
     private val revisionCounter = AtomicLong(0L)
     private val revisionState = MutableStateFlow(0L)
     private val maxBasemapZoomState = MutableStateFlow(0)
@@ -47,9 +48,20 @@ class OfflineCountryArchives @Inject constructor() :
      * Reopens archives for [records] from [store], atomically swaps the active handle list,
      * closes replaced handles, and returns any unopenable roles keyed by country id.
      */
-    fun reopen(records: List<InstalledCountryRecord>, store: OfflineCountryStore): Map<String, Set<OfflineFileRole>> {
+    fun reopen(records: List<InstalledCountryRecord>, store: OfflineCountryStore): Map<String, Set<OfflineFileRole>> =
+        // One reopen at a time, so each takes the next revision and the routing files it kept.
+        synchronized(reopenLock) { reopenNow(records, store) }
+
+    private fun reopenNow(
+        records: List<InstalledCountryRecord>,
+        store: OfflineCountryStore
+    ): Map<String, Set<OfflineFileRole>> {
         val nextOpened = ArrayList<OpenedCountry>(records.size)
         val unopenable = LinkedHashMap<String, Set<OfflineFileRole>>()
+        val nextRevision = revisionCounter.get() + 1L
+        val routingSince = synchronized(lock) {
+            openedCountries.mapNotNull { country -> country.routingFile?.let { it to country.routingSince } }.toMap()
+        }
 
         for (record in records) {
             val failedRoles = LinkedHashSet<OfflineFileRole>()
@@ -70,6 +82,10 @@ class OfflineCountryArchives @Inject constructor() :
             }
             val basemap = archivesByRole[OfflineFileRole.BASEMAP]
             if (basemap != null) {
+                val routingFile = record.files
+                    .firstOrNull { it.role == OfflineFileRole.ROUTING }
+                    ?.takeIf { archivesByRole[OfflineFileRole.ROUTING] != null }
+                    ?.let { "${it.path}#${it.sha256}" }
                 nextOpened.add(
                     OpenedCountry(
                         id = record.country.id,
@@ -82,7 +98,9 @@ class OfflineCountryArchives @Inject constructor() :
                         elevation = archivesByRole[OfflineFileRole.ELEVATION],
                         trails = archivesByRole[OfflineFileRole.TRAILS],
                         routing = archivesByRole[OfflineFileRole.ROUTING],
-                        places = archivesByRole[OfflineFileRole.PLACES]
+                        places = archivesByRole[OfflineFileRole.PLACES],
+                        routingFile = routingFile,
+                        routingSince = routingFile?.let(routingSince::get) ?: nextRevision
                     )
                 )
             } else {
@@ -105,7 +123,8 @@ class OfflineCountryArchives @Inject constructor() :
         previous.forEach { it.close() }
         maxBasemapZoomState.value = nextMaxBasemapZoom
         maxExtrasZoomState.value = nextMaxExtrasZoom
-        revisionState.value = revisionCounter.incrementAndGet()
+        revisionCounter.set(nextRevision)
+        revisionState.value = nextRevision
         return unopenable
     }
 
@@ -147,6 +166,21 @@ class OfflineCountryArchives @Inject constructor() :
     fun trailGraphSquare(region: TrailGraphRegion): ByteArray? {
         if (region.zoom != TrailGraphSquareGrid.REGION_ZOOM) return null
         return readSquares(listOf(region), archiveOf = { it.routing }, tileOf = TrailGraphRegion::toTileAddress)[region]
+    }
+
+    /**
+     * Whether a routing file opened after [revision] holds any of [regions]: an area installed since,
+     * or one whose routing file was replaced by an update. An area removed since adds no path, and a
+     * file that was open at [revision] already answered then, so neither counts.
+     */
+    fun routingGainedSince(revision: Long, regions: Collection<TrailGraphRegion>): Boolean {
+        if (regions.isEmpty()) return false
+        return synchronized(lock) {
+            openedCountries.any { country ->
+                country.routingSince > revision &&
+                    regions.any { region -> archiveContains(country.routing, region.toTileAddress()) }
+            }
+        }
     }
 
     /**
@@ -243,7 +277,11 @@ class OfflineCountryArchives @Inject constructor() :
         val elevation: PMTilesArchive?,
         val trails: PMTilesArchive?,
         val routing: PMTilesArchive?,
-        val places: PMTilesArchive?
+        val places: PMTilesArchive?,
+        /** What the routing file is, its path and digest, so a reopen tells a kept file from a new one. */
+        val routingFile: String? = null,
+        /** The revision the routing file was first opened at. */
+        val routingSince: Long = 0L
     ) : Closeable {
         override fun close() {
             runCatching { basemap.close() }

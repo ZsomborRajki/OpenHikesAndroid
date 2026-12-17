@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">Na mapě</string>
     <string name="trail_notice_routing">Hledá se cesta…</string>
     <string name="trail_notice_no_path">Tady není zmapovaná cesta</string>
+    <string name="trail_notice_offline_paths">Teď vede po cestách z offline map</string>
     <string name="trail_notice_too_far">Příliš daleko od sebe na vedení po cestě</string>
     <string name="trail_notice_mode_unsupported">Pro tento způsob dopravy trasy nejsou k dispozici, takže zastávky spojují rovné čáry</string>
     <string name="trail_notice_off_network">Ověřte přístup mezi zastávkami a trasou</string>
