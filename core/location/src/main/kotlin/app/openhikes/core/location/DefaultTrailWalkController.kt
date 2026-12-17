@@ -16,6 +16,7 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -55,6 +56,14 @@ internal class DefaultTrailWalkController @Inject constructor(
 ) : TrailWalkController {
     private val mutex = Mutex()
     private val junctionWarningsWriteMutex = Mutex()
+
+    /**
+     * The newest Follow This Trail value asked for each hike and not yet applied. Each change is
+     * applied by a coroutine launched on the multi-threaded application scope, and two launched
+     * a few milliseconds apart can reach the lock in either order; whichever runs first applies
+     * the newest value and the other finds nothing left, so an older change never wins.
+     */
+    private val requestedAutoFollow = ConcurrentHashMap<HikeId, Boolean>()
 
     /** Guarded by [mutex]. */
     private var hasRestoredAtLaunch = false
@@ -367,18 +376,20 @@ internal class DefaultTrailWalkController @Inject constructor(
         startedAtEpochMillis == expectedWalk.startedAtEpochMillis
 
     override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
+        requestedAutoFollow[hikeId] = enabled
         applicationScope.launch {
             mutex.withLock {
-                if (enabled) {
+                val latest = requestedAutoFollow.remove(hikeId) ?: return@withLock
+                if (latest) {
                     runtime.endedHikeIds.remove(hikeId)
                 }
                 if (runtime.foregroundHike?.id == hikeId) {
-                    runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = enabled)
+                    runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = latest)
                 }
                 if (runtime.walkedHike?.id == hikeId) {
-                    runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = enabled)
+                    runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = latest)
                 }
-                if (!enabled && runtime.pendingStart?.hikeId == hikeId.value) {
+                if (!latest && runtime.pendingStart?.hikeId == hikeId.value) {
                     runtime.pendingStart = null
                 }
                 runtime.syncLocationFeed()
