@@ -191,6 +191,46 @@ class TrailMatcherGapEvidenceTest {
         }
     }
 
+    /**
+     * Up a viewpoint spur halfway along the shorter branch and back, in the middle of the gap. The
+     * matcher cannot draw that walk, and it is as long as the longer branch, which a count fits
+     * too. The leg may leave the spur out, as GPS alone does, or go to review, but never draws the
+     * branch not walked.
+     */
+    @Test
+    fun aViewpointInTheMiddleOfTheGapNeverSettlesTheBranchNotWalked() {
+        for (eastMeters in listOf(300.0, 400.0, 460.0)) {
+            for (spurMeters in listOf(40.0, 85.0, 115.0)) {
+                val fork = GapEvidenceFixtures.forkWithViewpoint(SHORTER_BRANCH_METERS, eastMeters, spurMeters)
+                for (countError in COUNT_ERRORS) {
+                    val result = fork.match(countError)
+
+                    assertWithMessage("east $eastMeters m, spur $spurMeters m, count off $countError")
+                        .that(result.isSettled() && result.passesNear(fork.eastMid))
+                        .isFalse()
+                }
+            }
+        }
+    }
+
+    /** A loop walked in the gap: no path the matcher can draw fits the count, so none is settled. */
+    @Test
+    fun aLoopWalkedInTheGapIsNeverSettled() {
+        for (fixOffsetMeters in listOf(-6.0, 0.0, 6.0)) {
+            val loop = GapEvidenceFixtures.loop(fixOffsetMeters)
+            for (countError in COUNT_ERRORS) {
+                val result = TrailMatcher.match(
+                    points = loop.points,
+                    graph = loop.graph,
+                    gapDistances = mapOf(1 to stepEvidence(loop.walkedMeters, countError))
+                )
+
+                assertWithMessage("fixes $fixOffsetMeters m east, count off $countError").that(result.isSettled())
+                    .isFalse()
+            }
+        }
+    }
+
     /** Every fixture matched without evidence, and with exact distances, as on the matcher before ranges. */
     @Test
     fun withoutEvidenceOrWithAnExactDistanceEveryFixtureMatchesAsBefore() {

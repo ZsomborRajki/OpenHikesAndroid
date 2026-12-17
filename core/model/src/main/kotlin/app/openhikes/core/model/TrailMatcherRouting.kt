@@ -15,10 +15,10 @@ import kotlin.math.max
  * candidate beside the first. When two fixes scattered either side of the trail put the expected
  * distance nearer twice those meters than nothing, that turn won and the line had a spur nobody
  * walked. Without distance evidence the expected distance is the straight line between the fixes,
- * which favors a turn only through their scatter, so such an option is dropped ([doublesBack]).
+ * which favors a turn only through their scatter, so such an option is dropped ([turnNodes]).
  * A pedometer's count can say the hiker walked to a dead end and back between two fixes; a leg
  * with one keeps its turns, as long as no option without a turn also fits the count's error
- * ([withoutTurnsTheEvidenceDoesNotNeed]). Beside each turn stands an option shorter by twice the stretch turned
+ * ([rankedOptions]). Beside each turn stands an option shorter by twice the stretch turned
  * on, so dropping turns never leaves a transition without an answer it had a walk for.
  *
  * A turn is told by the two nodes walked between, never by the edge: OpenStreetMap can draw one
@@ -44,7 +44,8 @@ object TrailMatcherRouting {
         val coordinates: List<GeoCoordinate>,
         val signature: List<Traversal>,
         val trailNames: List<String>,
-        val turns: Boolean = false
+        val turns: Boolean = false,
+        val turnsMidTrail: Boolean = false
     )
 
     /**
@@ -90,6 +91,51 @@ object TrailMatcherRouting {
         end: TrailMatcherCandidate,
         parameters: TrailMatcherTransitionParameters
     ): TrailMatcherTransition? {
+        val ranked = rankedOptions(index, start, end, parameters)
+        val best = ranked.firstOrNull() ?: return null
+        val margin = computeLikelihoodMargin(ranked, parameters)
+        return makeTransitionResult(best, ranked, margin, parameters)
+    }
+
+    /**
+     * Every option between [start] and [end], best first: all of them, where [transition] keeps
+     * only the best and offers [SPARSE_ALTERNATIVE_LIMIT], and with the walks to a dead end and
+     * back that [rankedOptions] otherwise drops while a path without a turn fits. Such
+     * a walk is no likelier than that path, but no less likely either, so it is a rival to it. A
+     * turn on a trail that leads on, back from a junction short of where the trail ends, is no
+     * place hikers walk to, and stays out.
+     */
+    internal fun options(
+        index: TrailGraphIndex,
+        start: TrailMatcherCandidate,
+        end: TrailMatcherCandidate,
+        parameters: TrailMatcherTransitionParameters
+    ): List<TrailMatcherTransitionAlternative> =
+        rankedOptions(index, start, end, parameters, keepTurns = true).map { option ->
+            TrailMatcherTransitionAlternative(
+                distanceMeters = option.distance,
+                coordinates = option.coordinates,
+                trailNames = option.trailNames.sorted()
+            )
+        }
+
+    /**
+     * The options between [start] and [end] a leg's evidence leaves eligible, best first. A count
+     * with an error can say the hiker walked to a dead end and back only when no path without a
+     * turn fits inside that error: a count a little high is far likelier than a walk out a few
+     * meters and straight back. So while any option without a turn fits, the turns go, as they do
+     * without evidence. A turn back from a node where the trail leads on is never a walk a count
+     * can stand for: such a count is as likely a dead end and back somewhere the matcher cannot
+     * draw. Exact evidence keeps them all. With [keepTurns], every walk to a dead end and back
+     * stays.
+     */
+    private fun rankedOptions(
+        index: TrailGraphIndex,
+        start: TrailMatcherCandidate,
+        end: TrailMatcherCandidate,
+        parameters: TrailMatcherTransitionParameters,
+        keepTurns: Boolean = false
+    ): List<PathOption> {
         val options = ArrayList<PathOption>()
         val startEdge = index.edges[start.edgeIndex]
         val endEdge = index.edges[end.edgeIndex]
@@ -114,14 +160,20 @@ object TrailMatcherRouting {
                 }
             }
         }
-        val ranked = withoutTurnsTheEvidenceDoesNotNeed(unique.values, parameters).sortedWith(
+        val eligible = when {
+            keepTurns -> unique.values.filterNot { it.turnsMidTrail }
+            !parameters.hasUncertainEvidence -> unique.values
+            else -> {
+                val walkable = unique.values.filterNot { it.turnsMidTrail }
+                val straightFits = walkable.any { !it.turns && parameters.distanceError(it.distance) == 0.0 }
+                if (straightFits) walkable.filterNot { it.turns } else walkable
+            }
+        }
+        return eligible.sortedWith(
             compareBy<PathOption> { parameters.distanceError(it.distance) }
                 .thenBy { abs(it.distance - parameters.expectedDistance) }
                 .thenBy { it.distance }
         )
-        val best = ranked.firstOrNull() ?: return null
-        val margin = computeLikelihoodMargin(ranked, parameters)
-        return makeTransitionResult(best, ranked, margin, parameters)
     }
 
     @Suppress("LongParameterList")
@@ -187,7 +239,8 @@ object TrailMatcherRouting {
             startTolerance = COST_EPSILON_METERS,
             endTolerance = COST_EPSILON_METERS
         )
-        val turns = doublesBack(index, rawTraversals)
+        val turnNodes = turnNodes(index, rawTraversals)
+        val turns = turnNodes.isNotEmpty()
         if (turns && !parameters.hasDistanceEvidence) return null
 
         val coordinates = ArrayList<GeoCoordinate>(path.nodes.size + 2)
@@ -218,7 +271,10 @@ object TrailMatcherRouting {
                 endTolerance = parameters.endEndpointTolerance
             ),
             trailNames = names.toList(),
-            turns = turns
+            turns = turns,
+            turnsMidTrail = turnNodes.any { node ->
+                index.adjacency[node].orEmpty().distinctBy { it.nodeId }.size > 1
+            }
         )
     }
 
@@ -251,36 +307,21 @@ object TrailMatcherRouting {
     }
 
     /**
-     * Whether [traversals] walks between two nodes and then straight back between them, along the
-     * same edge or another drawing over the same two nodes. A loop edge, from a node to itself,
-     * turns nowhere.
+     * The nodes where [traversals] walks between two nodes and then straight back between them,
+     * along the same edge or another drawing over the same two nodes. A loop edge, from a node to
+     * itself, turns nowhere.
      */
-    private fun doublesBack(index: TrailGraphIndex, traversals: List<Traversal>): Boolean =
-        (1 until traversals.size).any { i ->
+    private fun turnNodes(index: TrailGraphIndex, traversals: List<Traversal>): List<Long> =
+        (1 until traversals.size).mapNotNull { i ->
             val walked = index.edges[traversals[i - 1].edgeIndex]
             val next = index.edges[traversals[i].edgeIndex]
             val walkedTowards = if (traversals[i - 1].isForward) walked.toNodeId else walked.fromNodeId
             val walkedFrom = if (traversals[i - 1].isForward) walked.fromNodeId else walked.toNodeId
             val nextTowards = if (traversals[i].isForward) next.toNodeId else next.fromNodeId
             val nextFrom = if (traversals[i].isForward) next.fromNodeId else next.toNodeId
-            walkedFrom != walkedTowards && nextFrom == walkedTowards && nextTowards == walkedFrom
+            val turnsBack = walkedFrom != walkedTowards && nextFrom == walkedTowards && nextTowards == walkedFrom
+            walkedTowards.takeIf { turnsBack }
         }
-
-    /**
-     * The options a leg's evidence leaves eligible. A count with an error can say the hiker walked
-     * to a dead end and back only when no path without a turn fits inside that error: a count a
-     * little high is far likelier than a walk out a few meters and straight back. So while any
-     * option without a turn fits, the turns go, as they do without evidence. Exact evidence keeps
-     * them all.
-     */
-    private fun withoutTurnsTheEvidenceDoesNotNeed(
-        options: Collection<PathOption>,
-        parameters: TrailMatcherTransitionParameters
-    ): Collection<PathOption> {
-        val straightFits = parameters.hasUncertainEvidence &&
-            options.any { !it.turns && parameters.distanceError(it.distance) == 0.0 }
-        return if (straightFits) options.filterNot { it.turns } else options
-    }
 
     /**
      * How far the best option leads the runner-up, in log likelihood. Without evidence, options

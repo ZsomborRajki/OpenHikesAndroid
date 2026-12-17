@@ -148,6 +148,13 @@ data class TrailMatcherTransitionParameters(
     val hasUncertainEvidence: Boolean get() = hasDistanceEvidence && expectedMaximum > expectedMinimum
 
     /**
+     * Whether [meters] lies within the range of ranged evidence; always, without one. When no
+     * path does, the hiker walked one the matcher cannot draw (a loop, or a detour in the middle
+     * of the gap), and the path nearest the range is a guess.
+     */
+    fun fitsUncertainEvidence(meters: Double): Boolean = !hasUncertainEvidence || distanceError(meters) == 0.0
+
+    /**
      * How far [meters] falls outside the expected range: zero inside it, and the plain difference
      * from [expectedDistance] when the range is a single distance.
      */

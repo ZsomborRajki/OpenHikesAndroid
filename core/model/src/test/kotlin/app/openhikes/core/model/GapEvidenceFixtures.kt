@@ -18,6 +18,7 @@ internal object GapEvidenceFixtures {
     private const val SPUR_JUNCTION_METERS = 250.0
     private const val TRAIL_BEYOND_METERS = 100.0
     private const val SHORT_TRAIL_BEYOND_METERS = 20.0
+    private const val TRAIL_BEHIND_METERS = 1_000.0
     private const val FIX_PAST_JUNCTION_METERS = 3.0
     private const val NEXT_FIX_PAST_JUNCTION_METERS = 16.0
     private const val NEXT_FIX_SECONDS = 10L
@@ -32,18 +33,24 @@ internal object GapEvidenceFixtures {
         val eastMeters: Double,
         val westMid: GeoCoordinate,
         val eastMid: GeoCoordinate,
-        val walked: Branch
-    ) {
-        val walkedMeters: Double get() = if (walked == Branch.WEST) westMeters else eastMeters
-    }
+        val walked: Branch,
+        val walkedMeters: Double = if (walked == Branch.WEST) westMeters else eastMeters
+    )
+
+    /**
+     * A trail north to a junction where a loop of [loopMeters] begins, walked round in a gap: one
+     * fix 20 m short of the junction on the way up, the next 25 m short of it on the way back
+     * down. The matcher draws only simple paths, so no path it can draw is the walk.
+     */
+    class Loop(val graph: TrailGraph, val points: List<RecordingPoint>, val walkedMeters: Double)
 
     /**
      * A straight trail north with a dead-end spur [spurMeters] long going east at a junction 250 m
      * along it. The first leg runs 253 m from the trail's start to just past the junction, then a
      * dense fix 13 m further on. With [deadEndsBeyond] the trail goes on 100 m past the start and
-     * the junction, to dead ends of its own; without, it starts at the first fix and ends 20 m
-     * past the junction. With [walkedTheSpur] the hiker went to the spur's end
-     * and back in between.
+     * the junction, to dead ends of its own; without, it comes from 1 km behind the first fix, too
+     * far to walk back to and return within the gap, and ends 20 m past the junction. With
+     * [walkedTheSpur] the hiker went to the spur's end and back in between.
      */
     class Spur(
         val graph: TrailGraph,
@@ -88,9 +95,64 @@ internal object GapEvidenceFixtures {
         return Fork(graph, points, west, eastLength, westMid, eastMid, walked)
     }
 
+    /**
+     * [fork] with a dead-end spur [spurMeters] long going west from the middle of the west branch,
+     * and a hiker who walked the west branch with a detour up the spur and back.
+     */
+    fun forkWithViewpoint(westMeters: Double, eastMeters: Double, spurMeters: Double): Fork {
+        val plain = fork(westMeters, eastMeters, Branch.WEST)
+        val tip = GeoCoordinate(plain.westMid.latitude, plain.westMid.longitude - east(spurMeters))
+        val nodes = plain.graph.nodes + TrailGraphNode(plain.graph.nodes.size + 1L, tip.latitude, tip.longitude)
+        val spur = TrailGraphEdge(
+            id = TrailGraphEdgeId(plain.graph.edges.size + 1L, 0),
+            fromNodeId = 2L,
+            toNodeId = nodes.last().id,
+            lengthMeters = RouteGeometry.distanceMeters(plain.westMid, tip),
+            name = "Viewpoint Spur"
+        )
+        val walked = plain.westMeters + 2 * spur.lengthMeters
+        val arrival = plain.points.first().timestampEpochMillis + secondsToWalk(walked) * 1_000L
+        val points = listOf(plain.points.first(), plain.points.last().copy(timestampEpochMillis = arrival))
+        return Fork(
+            graph = TrailGraph(nodes = nodes, edges = plain.graph.edges + spur),
+            points = points,
+            westMeters = plain.westMeters,
+            eastMeters = plain.eastMeters,
+            westMid = plain.westMid,
+            eastMid = plain.eastMid,
+            walked = Branch.WEST,
+            walkedMeters = walked
+        )
+    }
+
+    /** See [Loop]; its fixes lie [fixOffsetMeters] east of the trail. */
+    fun loop(fixOffsetMeters: Double): Loop {
+        fun at(eastMeters: Double, northMeters: Double) =
+            GeoCoordinate(LATITUDE + north(northMeters), LONGITUDE + east(eastMeters))
+        val nodes = listOf(at(0.0, -200.0), at(0.0, 0.0), at(200.0, 150.0), at(0.0, 400.0), at(-90.0, 120.0))
+        val graph = graph(
+            nodes,
+            listOf(
+                Triple(0, 1, "Approach"),
+                Triple(1, 2, "Loop"),
+                Triple(2, 3, "Loop"),
+                Triple(3, 4, "Loop"),
+                Triple(4, 1, "Loop")
+            )
+        )
+        val loopMeters = (1..4).sumOf { RouteGeometry.distanceMeters(nodes[it], nodes[if (it == 4) 1 else it + 1]) }
+        val walked = 20.0 + loopMeters + 25.0
+        val points = listOf(
+            point(at(fixOffsetMeters, -20.0), 0L),
+            point(at(fixOffsetMeters, -25.0), secondsToWalk(walked))
+        )
+        return Loop(graph, points, walked)
+    }
+
     fun spur(spurMeters: Double, walkedTheSpur: Boolean, deadEndsBeyond: Boolean = true): Spur {
         val beyond = if (deadEndsBeyond) TRAIL_BEYOND_METERS else SHORT_TRAIL_BEYOND_METERS
-        val trailStart = GeoCoordinate(LATITUDE - north(beyond), LONGITUDE)
+        val behind = if (deadEndsBeyond) TRAIL_BEYOND_METERS else TRAIL_BEHIND_METERS
+        val trailStart = GeoCoordinate(LATITUDE - north(behind), LONGITUDE)
         val start = GeoCoordinate(LATITUDE, LONGITUDE)
         val junction = GeoCoordinate(LATITUDE + north(SPUR_JUNCTION_METERS), LONGITUDE)
         val trailEnd = GeoCoordinate(junction.latitude + north(beyond), LONGITUDE)
@@ -102,7 +164,7 @@ internal object GapEvidenceFixtures {
             Triple(2, 3, "Valley Trail"),
             Triple(2, 4, "Viewpoint Spur")
         )
-        val graph = graph(nodes, if (deadEndsBeyond) edges else edges.drop(1))
+        val graph = graph(nodes, edges)
         val fix = GeoCoordinate(junction.latitude + north(FIX_PAST_JUNCTION_METERS), LONGITUDE)
         val next = GeoCoordinate(junction.latitude + north(NEXT_FIX_PAST_JUNCTION_METERS), LONGITUDE)
         val straight = RouteGeometry.distanceMeters(start, fix)

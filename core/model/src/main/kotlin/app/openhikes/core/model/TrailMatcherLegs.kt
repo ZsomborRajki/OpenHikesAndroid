@@ -122,14 +122,19 @@ internal object TrailMatcherLegs {
             null
         }
         return if (pair != null && parameters != null && transition != null) {
-            val settled = isConfidentLeg(selection, previousIndex, pointIndex, parameters, transition)
+            val settled = isConfidentLeg(selection, previousIndex, pointIndex, parameters, transition) &&
+                parameters.fitsUncertainEvidence(transition.distanceMeters)
             val rival = if (settled && parameters.hasUncertainEvidence) {
                 TrailMatcherRivals.rivalWithinEvidence(
                     index = index,
-                    from = points[previousIndex],
-                    to = points[pointIndex],
-                    starts = candidates[previousIndex],
-                    ends = candidates[pointIndex],
+                    leg = TrailMatcherRivals.Leg(
+                        from = points[previousIndex],
+                        to = points[pointIndex],
+                        starts = candidates[previousIndex],
+                        ends = candidates[pointIndex],
+                        chosenStart = pair.first,
+                        chosenEnd = pair.second
+                    ),
                     parameters = parameters,
                     chosen = transition
                 )
