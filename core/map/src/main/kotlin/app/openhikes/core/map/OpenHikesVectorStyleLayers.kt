@@ -16,15 +16,19 @@ import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.ReliefHeights
 import kotlin.time.Duration.Companion.milliseconds
 import org.maplibre.compose.expressions.dsl.all
+import org.maplibre.compose.expressions.dsl.any
 import org.maplibre.compose.expressions.dsl.asBoolean
 import org.maplibre.compose.expressions.dsl.asNumber
+import org.maplibre.compose.expressions.dsl.asString
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expressions.dsl.eq
 import org.maplibre.compose.expressions.dsl.feature
 import org.maplibre.compose.expressions.dsl.image
 import org.maplibre.compose.expressions.dsl.interpolate
 import org.maplibre.compose.expressions.dsl.linear
 import org.maplibre.compose.expressions.dsl.lte
+import org.maplibre.compose.expressions.dsl.neq
 import org.maplibre.compose.expressions.dsl.switch
 import org.maplibre.compose.expressions.dsl.zoom
 import org.maplibre.compose.expressions.value.LineCap
@@ -55,8 +59,6 @@ private const val CONTOUR_BUFFER = 64
 private const val CONTOUR_TOLERANCE = 0.25f
 private const val BUILDINGS_MIN_ZOOM = 13f
 private const val BRIDGE_AREAS_MIN_ZOOM = 12f
-private const val PATH_BRIDGE_MIN_ZOOM = 14f
-private const val PATHS_MIN_ZOOM = 11f
 private const val NATURAL_LINES_MIN_ZOOM = 12f
 private const val PRIMARY_POIS_MIN_ZOOM = 14f
 private const val MICRO_POIS_MIN_ZOOM = 15f
@@ -66,8 +68,6 @@ private const val LANDUSE_OPACITY = 0.60f
 private const val BUILDINGS_OPACITY = 0.78f
 private const val ROAD_CASING_WIDTH_DP = 2.4f
 private const val ROAD_WIDTH_DP = 1.5f
-private const val PATH_BRIDGE_CASING_WIDTH_DP = 2.8f
-private const val PATH_WIDTH_DP = 1.2f
 private const val BOUNDARY_WIDTH_DP = 1.1f
 private const val NATURAL_LINE_WIDTH_DP = 1.0f
 private const val POI_ICON_SIZE_DP = 16
@@ -77,8 +77,6 @@ private const val SUMMITS_MIN_ZOOM = 11f
 private const val POI_HALO_WIDTH_DP = 1.5f
 private const val BOUNDARY_DASH = 3.0
 private const val BOUNDARY_GAP = 2.0
-private const val PATH_DASH = 2.2
-private const val PATH_GAP = 1.6
 private const val CONTOUR_PLAIN_WIDTH_Z12 = 0.35f
 private const val CONTOUR_PLAIN_WIDTH_Z14 = 0.45f
 private const val CONTOUR_PLAIN_WIDTH_Z17 = 0.65f
@@ -162,8 +160,15 @@ private object OpenHikesWayKinds {
     val TRUNK_KINDS: List<String> = listOf("trunk", "trunk_link")
     val PRIMARY_KINDS: List<String> = listOf("primary", "primary_link", "major_road")
     val SECONDARY_KINDS: List<String> = listOf("secondary", "secondary_link")
-    val TRACK_KINDS: List<String> = listOf("track", "bridleway")
-    val CYCLEWAY_KINDS: List<String> = listOf("cycleway")
+
+    /** The basemap files every path, track and flight of steps as a road of this kind. */
+    const val PATH_KIND = "path"
+
+    /**
+     * The basemap's paths drawn with the roads: a pedestrian street is a street, and a pier a
+     * deck. Every other path is drawn by [OpenHikesPathLayers], from the extras where they arrived.
+     */
+    val ROAD_LIKE_PATH_DETAILS: List<String> = listOf("pedestrian", "pier")
 }
 
 /**
@@ -189,10 +194,14 @@ internal enum class OpenHikesVectorLayerSlot {
     /** Lakes, seasonal water, rivers and streams ([OpenHikesWaterLayers]). */
     WATER,
 
-    /** Bridge decks, buildings, roads and boundaries. */
+    /** Bridge decks, buildings, roads off bridges, and boundaries. */
     BUILT,
 
-    /** The extras' paths, ridges and cliffs. */
+    /**
+     * Paths, tracks and steps ([OpenHikesPathLayers]), from the extras or, where they are missing,
+     * the basemap; then the roads on bridges, which pass over the paths under them; then the
+     * extras' ridges and cliffs.
+     */
     PATHS,
 
     /** The hiking routes and their signs, when shown. */
@@ -223,6 +232,7 @@ internal fun OpenHikesVectorBaseLayers(
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
     labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
+    pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
     hikingRoutes: HikingRoutesTileProvider? = null
 ) {
@@ -277,7 +287,17 @@ internal fun OpenHikesVectorBaseLayers(
                     palette = palette
                 )
                 OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource = basemapSource, palette = palette)
-                OpenHikesVectorLayerSlot.PATHS -> OpenHikesExtrasWayLayers(source = extrasSource, palette = palette)
+                OpenHikesVectorLayerSlot.PATHS -> {
+                    OpenHikesPathLayers(
+                        basemapProvider = basemapProvider,
+                        extrasProvider = extrasProvider,
+                        sourceSpec = sourceSpec,
+                        pathTileProviderFactory = pathTileProviderFactory,
+                        palette = palette
+                    )
+                    OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
+                    OpenHikesTerrainLineLayers(source = extrasSource, palette = palette)
+                }
                 OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let { HikingRoutesLayers(provider = it) }
                 OpenHikesVectorLayerSlot.POI_ICONS -> {
                     OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
@@ -602,25 +622,51 @@ private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikes
         color = const(palette.buildings),
         opacity = const(BUILDINGS_OPACITY)
     )
-    OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette)
+    OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = false)
+    LineLayer(
+        id = "openhikes-boundaries",
+        source = basemapSource,
+        sourceLayer = "boundaries",
+        color = const(palette.boundaries),
+        width = const(BOUNDARY_WIDTH_DP.dp),
+        dasharray = const(listOf<Number>(BOUNDARY_DASH, BOUNDARY_GAP))
+    )
 }
 
+/**
+ * The basemap's roads on the ground and in tunnels ([onBridges] `false`, under the paths), or on
+ * bridges ([onBridges] `true`, over them), so a path passing under a road bridge is not drawn
+ * across its deck as though it crossed the road, while a footbridge still crosses over a road.
+ */
 @Composable
 @MaplibreComposable
-private fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
+private fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikesVectorPalette, onBridges: Boolean) {
+    // A path is drawn once, by OpenHikesPathLayers, never as a cased road under its dashes.
+    val isRoad = any(
+        feature["kind"].asString(const("")) neq const(OpenHikesWayKinds.PATH_KIND),
+        switch(
+            input = feature["kind_detail"].asString(const("")),
+            case(label = OpenHikesWayKinds.ROAD_LIKE_PATH_DETAILS, output = const(true)),
+            fallback = const(false)
+        )
+    )
+    val filter = all(isRoad, feature["is_bridge"].asBoolean(const(false)) eq const(onBridges))
+    val idPrefix = if (onBridges) "openhikes-road-bridges" else "openhikes-roads"
     LineLayer(
-        id = "openhikes-roads-casing",
+        id = "$idPrefix-casing",
         source = source,
         sourceLayer = "roads",
+        filter = filter,
         color = const(palette.roadCasing),
         width = const(ROAD_CASING_WIDTH_DP.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
     )
     LineLayer(
-        id = "openhikes-roads",
+        id = idPrefix,
         source = source,
         sourceLayer = "roads",
+        filter = filter,
         color = switch(
             input = feature["kind"],
             case(label = OpenHikesWayKinds.MOTORWAY_KINDS, output = const(palette.motorway)),
@@ -633,46 +679,12 @@ private fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikesV
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
     )
-    LineLayer(
-        id = "openhikes-boundaries",
-        source = source,
-        sourceLayer = "boundaries",
-        color = const(palette.boundaries),
-        width = const(BOUNDARY_WIDTH_DP.dp),
-        dasharray = const(listOf<Number>(BOUNDARY_DASH, BOUNDARY_GAP))
-    )
 }
 
+/** The extras' ridges and cliffs, drawn over the paths. */
 @Composable
 @MaplibreComposable
-private fun OpenHikesExtrasWayLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
-    LineLayer(
-        id = "openhikes-extras-path-bridges",
-        source = source,
-        sourceLayer = "paths",
-        minZoom = PATH_BRIDGE_MIN_ZOOM,
-        filter = feature["is_bridge"].asBoolean(const(false)),
-        color = const(palette.bridgeArea),
-        width = const(PATH_BRIDGE_CASING_WIDTH_DP.dp),
-        cap = const(LineCap.Butt),
-        join = const(LineJoin.Round)
-    )
-    LineLayer(
-        id = "openhikes-extras-paths",
-        source = source,
-        sourceLayer = "paths",
-        minZoom = PATHS_MIN_ZOOM,
-        color = switch(
-            input = feature["kind"],
-            case(label = OpenHikesWayKinds.TRACK_KINDS, output = const(palette.track)),
-            case(label = OpenHikesWayKinds.CYCLEWAY_KINDS, output = const(palette.cycleway)),
-            fallback = const(palette.footpath)
-        ),
-        width = const(PATH_WIDTH_DP.dp),
-        cap = const(LineCap.Round),
-        join = const(LineJoin.Round),
-        dasharray = const(listOf<Number>(PATH_DASH, PATH_GAP))
-    )
+private fun OpenHikesTerrainLineLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
     LineLayer(
         id = "openhikes-extras-ridges",
         source = source,

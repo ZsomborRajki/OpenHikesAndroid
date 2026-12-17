@@ -274,7 +274,7 @@ private fun WaterTileInvalidationEffect(
             isTileVisible = { tile ->
                 val viewport = activeMap.viewport
                 viewport == null ||
-                    isWaterTileVisible(
+                    isComposedTileVisible(
                         tile = tile,
                         cameraZoom = viewport.cameraPosition.zoom,
                         visibleBounds = viewport.visibleBounds,
@@ -288,7 +288,7 @@ private fun WaterTileInvalidationEffect(
     }
 }
 
-private fun isWaterTileVisible(
+internal fun isComposedTileVisible(
     tile: TileCoordinate,
     cameraZoom: Double,
     visibleBounds: VisibleBounds,
