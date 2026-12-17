@@ -18,6 +18,7 @@ import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.CommonsAreaPhotos
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.model.CommunityHandOrder
 import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityMapRegion
 import app.openhikes.core.model.CommunityQueryAction
@@ -112,6 +113,8 @@ class CommunitySessionStore @Inject constructor(
     private val previewPhotosByOwnerFlow = MutableStateFlow<Map<String, List<CommonsTrailPhoto>>>(emptyMap())
     private val activePreviewListingIdFlow = MutableStateFlow<String?>(null)
     private val overlayRefreshFlow = MutableStateFlow(0L)
+    private val handOrderFlow = MutableStateFlow(CommunityHandOrder.None)
+    private val isReorderingFlow = MutableStateFlow(false)
     private val searchGeneration = AtomicLong(0L)
 
     @Volatile
@@ -141,6 +144,17 @@ class CommunitySessionStore @Inject constructor(
     val isSearchingTitles: StateFlow<Boolean> = titleSearchController.isSearching
     val previewPhotosByOwner: StateFlow<Map<String, List<CommonsTrailPhoto>>> = previewPhotosByOwnerFlow.asStateFlow()
     val activePreviewListingId: StateFlow<String?> = activePreviewListingIdFlow.asStateFlow()
+
+    /**
+     * Where the hiker has moved nearby rows by hand ([CommunityHandOrder]). Held here, beside the
+     * results it orders, so it outlives the list leaving the screen for a preview, a rotation or a
+     * resize; in memory only, so the next launch starts from the search's order again. It orders
+     * the list alone: the map's routes and pins are drawn from [snapshot] as the search gave them.
+     */
+    val handOrder: StateFlow<CommunityHandOrder> = handOrderFlow.asStateFlow()
+
+    /** Whether the nearby list shows its Move up and Move down controls. */
+    val isReordering: StateFlow<Boolean> = isReorderingFlow.asStateFlow()
 
     private val rowLineSketches = HikeLineSketchCache.forRoutes<String>()
 
@@ -267,6 +281,7 @@ class CommunitySessionStore @Inject constructor(
     }
 
     fun stopBrowsing() {
+        isReorderingFlow.value = false
         searchGeneration.incrementAndGet()
         searchJob?.cancel()
         areaPhotosJob?.cancel()
@@ -321,6 +336,28 @@ class CommunitySessionStore @Inject constructor(
             fetchArea(target)
         } else {
             searchCurrentRegion()
+        }
+    }
+
+    fun enterReorderMode() {
+        isReorderingFlow.value = true
+    }
+
+    fun exitReorderMode() {
+        isReorderingFlow.value = false
+    }
+
+    /**
+     * Moves [listingId] [offset] rows within the nearby list as it is shown now, against the
+     * listings held at the tap, so a refresh that arrived first is what the move applies to.
+     *
+     * Applied at once on the caller's thread rather than launched: a nearby answer is a page of
+     * rows, cheap to sort, and a launched move could land after the next tap's, so two quick moves
+     * would come out in either order and the buttons would read an order a tap had already left.
+     */
+    fun moveListing(listingId: String, offset: Int) {
+        handOrderFlow.update { order ->
+            order.moving(order.arranged(snapshotFlow.value.listings), listingId, offset)
         }
     }
 

@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d min</string>
     <string name="elapsed_hours_minutes">%1$d godz. %2$02d min</string>
+
+    <string name="trails_header">Trasy z telefonu</string>
+    <string name="trails_empty">Wyślij trasę z ekranu wędrówki w OpenHikes na telefonie, aby podążać nią tutaj.</string>
+    <string name="follow_action">Podążaj</string>
+    <string name="following_label">Podążasz</string>
+    <string name="remove_action">Usuń z zegarka</string>
+    <string name="remove_confirm_title">Usunąć tę trasę z zegarka?</string>
+    <string name="remove_confirm_body">Możesz wysłać ją ponownie z telefonu.</string>
+    <string name="follow_stop">Przestań podążać</string>
+    <string name="follow_left">Zostało %1$s</string>
+    <string name="follow_walked">Przebyto %1$s trasy</string>
+    <string name="follow_finding">Szukanie lokalizacji…</string>
+    <string name="follow_on_trail">Na trasie</string>
+    <string name="follow_off_trail">Poza trasą</string>
+    <string name="follow_reached_end">Dotarłeś do końca trasy.</string>
+    <string name="follow_notification_title">Podążasz: %1$s</string>
+    <string name="follow_channel_name">Podążanie trasą</string>
+    <string name="follow_channel_description">Pokazuje trasę, którą podążasz, gdy nie jesteś w aplikacji.</string>
+    <string name="follow_permission_needed">Zezwól na dokładną lokalizację, aby podążać trasą z zegarkiem.</string>
+    <string name="follow_permission_allow">Zezwól</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Na rozwidleniu trzymaj się lewej</string>
+    <string name="junction_cue_keep_left_at_fork_in">Do rozwidlenia %1$s: trzymaj się lewej</string>
+    <string name="junction_cue_keep_right_at_fork">Na rozwidleniu trzymaj się prawej</string>
+    <string name="junction_cue_keep_right_at_fork_in">Do rozwidlenia %1$s: trzymaj się prawej</string>
+    <string name="junction_cue_turn_left_at_junction">Na skrzyżowaniu skręć w lewo</string>
+    <string name="junction_cue_turn_left_at_junction_in">Do skrzyżowania %1$s: skręć w lewo</string>
+    <string name="junction_cue_turn_right_at_junction">Na skrzyżowaniu skręć w prawo</string>
+    <string name="junction_cue_turn_right_at_junction_in">Do skrzyżowania %1$s: skręć w prawo</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Na skrzyżowaniu skręć ostro w lewo</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Do skrzyżowania %1$s: skręć ostro w lewo</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Na skrzyżowaniu skręć ostro w prawo</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Do skrzyżowania %1$s: skręć ostro w prawo</string>
+    <string name="junction_cue_go_straight_at_junction">Na skrzyżowaniu idź prosto</string>
+    <string name="junction_cue_go_straight_at_junction_in">Do skrzyżowania %1$s: idź prosto</string>
 </resources>

@@ -42,7 +42,6 @@ dependencies {
     implementation(libs.androidx.wear.protolayout.material3)
     implementation(libs.androidx.wear.tiles)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.play.services.wearable)
 
     testImplementation(projects.core.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)

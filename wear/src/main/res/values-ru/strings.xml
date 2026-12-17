@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s ми</string>
     <string name="elapsed_minutes">%1$d мин</string>
     <string name="elapsed_hours_minutes">%1$d ч %2$02d мин</string>
+
+    <string name="trails_header">Маршруты с телефона</string>
+    <string name="trails_empty">Отправьте маршрут с экрана похода в OpenHikes на телефоне, чтобы идти по нему здесь.</string>
+    <string name="follow_action">Идти</string>
+    <string name="following_label">Вы идёте</string>
+    <string name="remove_action">Убрать с часов</string>
+    <string name="remove_confirm_title">Убрать этот маршрут с часов?</string>
+    <string name="remove_confirm_body">Его можно снова отправить с телефона.</string>
+    <string name="follow_stop">Закончить</string>
+    <string name="follow_left">Осталось %1$s</string>
+    <string name="follow_walked">Пройдено %1$s маршрута</string>
+    <string name="follow_finding">Поиск местоположения…</string>
+    <string name="follow_on_trail">На маршруте</string>
+    <string name="follow_off_trail">Вне маршрута</string>
+    <string name="follow_reached_end">Вы дошли до конца маршрута.</string>
+    <string name="follow_notification_title">Маршрут: %1$s</string>
+    <string name="follow_channel_name">Следование маршруту</string>
+    <string name="follow_channel_description">Показывает маршрут, по которому вы идёте, пока вы не в приложении.</string>
+    <string name="follow_permission_needed">Разрешите точное местоположение, чтобы идти по маршруту с часами.</string>
+    <string name="follow_permission_allow">Разрешить</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">На развилке держитесь левее</string>
+    <string name="junction_cue_keep_left_at_fork_in">До развилки %1$s: держитесь левее</string>
+    <string name="junction_cue_keep_right_at_fork">На развилке держитесь правее</string>
+    <string name="junction_cue_keep_right_at_fork_in">До развилки %1$s: держитесь правее</string>
+    <string name="junction_cue_turn_left_at_junction">На перекрестке поверните налево</string>
+    <string name="junction_cue_turn_left_at_junction_in">До перекрестка %1$s: поверните налево</string>
+    <string name="junction_cue_turn_right_at_junction">На перекрестке поверните направо</string>
+    <string name="junction_cue_turn_right_at_junction_in">До перекрестка %1$s: поверните направо</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">На перекрестке резко поверните налево</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">До перекрестка %1$s: резко поверните налево</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">На перекрестке резко поверните направо</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">До перекрестка %1$s: резко поверните направо</string>
+    <string name="junction_cue_go_straight_at_junction">На перекрестке продолжайте прямо</string>
+    <string name="junction_cue_go_straight_at_junction_in">До перекрестка %1$s: продолжайте прямо</string>
 </resources>

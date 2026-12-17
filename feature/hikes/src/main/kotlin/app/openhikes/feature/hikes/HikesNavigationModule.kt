@@ -10,6 +10,7 @@ import app.openhikes.core.ui.navigation.PhotoDiscoveryRoute
 import app.openhikes.core.ui.navigation.PlacesAroundRoute
 import app.openhikes.core.ui.navigation.RouteEditRoute
 import app.openhikes.core.ui.navigation.RouteStyleRoute
+import app.openhikes.core.ui.navigation.SharedHikeRoute
 import app.openhikes.core.ui.navigation.WalkShareRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import dagger.Module
@@ -19,7 +20,8 @@ import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
 
 /**
- * Contributes hike detail and route style destinations into the shared Navigation 3 graph.
+ * Contributes hike detail, route style, totals, and shared hike destinations into the shared
+ * Navigation 3 graph.
  */
 @Module
 @InstallIn(SingletonComponent::class)
@@ -56,6 +58,13 @@ object HikesNavigationModule {
             RouteStyleRoute(
                 hikeId = route.hikeId,
                 onBack = { navigator.pop() }
+            )
+        }
+        entry<SharedHikeRoute> { route ->
+            SharedHikeRoute(
+                linkId = route.linkId,
+                onClose = { navigator.pop() },
+                onOpenSavedHike = { hikeId -> navigator.replaceTop(HikeDetailRoute(hikeId)) }
             )
         }
         entry<LibraryTotalsRoute> {

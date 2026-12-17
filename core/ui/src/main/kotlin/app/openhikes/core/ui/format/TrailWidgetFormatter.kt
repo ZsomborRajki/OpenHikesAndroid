@@ -22,12 +22,14 @@ data class FormattedTrailWidgetMetric(
  * Single formatting and TalkBack speech source of truth for home screen trail widgets.
  *
  * Delegates every number to [HikeMetricsFormatter] and [WeatherReadingFormatter] so the home screen
- * widget and in-app screens never disagree on rounding or unit conversion.
+ * widget and in-app screens never disagree on rounding or unit conversion, and takes the words
+ * around them from [TrailWidgetWords] as whole phrases.
  */
 object TrailWidgetFormatter {
     fun formatMetrics(
         candidates: List<TrailWidgetMetricCandidate>,
         unit: DistanceUnit,
+        words: TrailWidgetWords,
         locale: Locale = Locale.getDefault()
     ): List<FormattedTrailWidgetMetric> = candidates.map { candidate ->
         val formattedValue = when (candidate.kind) {
@@ -50,12 +52,12 @@ object TrailWidgetFormatter {
             TrailWidgetMetricKind.AVERAGE_SPEED ->
                 HikeMetricsFormatter.formatSpokenSpeed(candidate.rawValue, unit, locale)
         }
-        val label = spokenLabel(candidate.kind)
+        val label = words.metricLabel(candidate.kind)
         FormattedTrailWidgetMetric(
             kind = candidate.kind,
             value = formattedValue,
             spokenLabel = label,
-            accessibilityPhrase = "$label $spokenValue"
+            accessibilityPhrase = words.metricSpoken(label, spokenValue)
         )
     }
 
@@ -66,38 +68,33 @@ object TrailWidgetFormatter {
     fun progressStatusText(
         snapshot: SharedTrailSnapshot,
         unit: DistanceUnit,
+        words: TrailWidgetWords,
         locale: Locale = Locale.getDefault()
     ): String? {
         val walk = snapshot.walk
+        val remaining = snapshot.remainingDistanceMeters?.let { HikeMetricsFormatter.formatDistance(it, unit, locale) }
         return if (walk != null) {
-            val percent = HikeMetricsFormatter.formatPercent(walk.coveredFraction, locale)
-            val prefix = if (walk.state == SharedTrailSnapshot.Walk.State.PAUSED) "Paused · " else ""
-            val covered = "$prefix$percent hiked"
-            val remaining = snapshot.remainingDistanceMeters
-            if (remaining != null) {
-                "$covered · ${HikeMetricsFormatter.formatDistance(remaining, unit, locale)} left"
-            } else {
-                covered
-            }
+            words.walkProgress(
+                percent = HikeMetricsFormatter.formatPercent(walk.coveredFraction, locale),
+                isPaused = walk.state == SharedTrailSnapshot.Walk.State.PAUSED,
+                remaining = remaining
+            )
         } else {
             val fraction = snapshot.fractionComplete
-            val remaining = snapshot.remainingDistanceMeters
             if (fraction != null && remaining != null) {
-                val percent = HikeMetricsFormatter.formatPercent(fraction, locale)
-                "$percent · ${HikeMetricsFormatter.formatDistance(remaining, unit, locale)} left"
+                words.trailProgress(HikeMetricsFormatter.formatPercent(fraction, locale), remaining)
             } else {
                 null
             }
         }
     }
 
-    fun recordingTitle(snapshot: SharedRecordingSnapshot): String =
-        if (snapshot.isCapturingFixes) "Recording Hike" else "Recording Paused"
+    fun recordingTitle(snapshot: SharedRecordingSnapshot, words: TrailWidgetWords): String =
+        words.recordingTitle(snapshot.isCapturingFixes)
 
-    fun pointCountText(pointCount: Int, locale: Locale = Locale.getDefault()): String {
+    fun pointCountText(pointCount: Int, words: TrailWidgetWords, locale: Locale = Locale.getDefault()): String {
         val safe = pointCount.coerceAtLeast(0)
-        val count = HikeMetricsFormatter.formatCount(safe, locale)
-        return if (safe == 1) "$count pt" else "$count pts"
+        return words.pointCount(safe, HikeMetricsFormatter.formatCount(safe, locale))
     }
 
     fun temperatureNarrow(
@@ -117,11 +114,12 @@ object TrailWidgetFormatter {
         metrics: List<FormattedTrailWidgetMetric>,
         weather: SharedWeatherReading?,
         unit: DistanceUnit,
+        words: TrailWidgetWords,
         locale: Locale = Locale.getDefault()
     ): String = joinSpeechParts(
         listOf(
             snapshot.title,
-            progressStatusText(snapshot, unit, locale),
+            progressStatusText(snapshot, unit, words, locale),
             metrics.joinToString(separator = ", ") { it.accessibilityPhrase },
             weather?.let { temperatureSpoken(it, unit, locale) }
         )
@@ -132,23 +130,16 @@ object TrailWidgetFormatter {
         metrics: List<FormattedTrailWidgetMetric>,
         weather: SharedWeatherReading?,
         unit: DistanceUnit,
+        words: TrailWidgetWords,
         locale: Locale = Locale.getDefault()
     ): String = joinSpeechParts(
         listOf(
-            recordingTitle(snapshot),
-            if (snapshot.pointCount > 0) pointCountText(snapshot.pointCount, locale) else null,
+            recordingTitle(snapshot, words),
+            if (snapshot.pointCount > 0) pointCountText(snapshot.pointCount, words, locale) else null,
             metrics.joinToString(separator = ", ") { it.accessibilityPhrase },
             weather?.let { temperatureSpoken(it, unit, locale) }
         )
     )
-
-    private fun spokenLabel(kind: TrailWidgetMetricKind): String = when (kind) {
-        TrailWidgetMetricKind.ASCENT -> "Ascent"
-        TrailWidgetMetricKind.AVERAGE_SPEED -> "Average speed"
-        TrailWidgetMetricKind.CURRENT_ELEVATION -> "Elevation"
-        TrailWidgetMetricKind.DISTANCE -> "Hiked"
-        TrailWidgetMetricKind.LENGTH -> "Length"
-    }
 
     private fun joinSpeechParts(parts: List<String?>): String =
         parts.filterNotNull().filter { it.isNotBlank() }.joinToString(separator = ", ")

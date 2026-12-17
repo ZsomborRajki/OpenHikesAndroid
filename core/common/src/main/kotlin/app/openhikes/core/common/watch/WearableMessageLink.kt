@@ -33,3 +33,18 @@ interface WearableMessageLink {
     /** Sends one message; `false` when it could not be handed to the link. */
     suspend fun send(nodeId: String, path: String, payload: ByteArray): Boolean
 }
+
+/**
+ * Receives what the link delivers while the receiving app may not be running: the peer's messages
+ * and changes in whether a peer that declares a capability is nearby.
+ *
+ * `:core:wearable` hands these over from Play services' listener service, so an app module never
+ * touches Play services itself. An app registers one into a Hilt set; an app that registers none
+ * (the phone, which listens through [WearableMessageLink.messages] while it runs) handles nothing.
+ */
+interface WearableLinkReceiver {
+    fun receive(message: WearableMessage)
+
+    /** Whether any peer declaring [capability] is now reachable over a nearby link. */
+    fun peerReachabilityChanged(capability: String, isNearbyReachable: Boolean)
+}

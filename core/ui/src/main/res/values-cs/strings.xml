@@ -154,4 +154,46 @@
     <string name="sheet_action_junction_warnings_retry">Zkusit znovu</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Pro tuto trasu zatím nejsou data o stezkách, takže rozcestí nebudou hlášena.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Pro část této trasy zatím nejsou data o stezkách, takže rozcestí tam nebudou hlášena.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">S</string>
+    <string name="compass_nne">SSV</string>
+    <string name="compass_ne">SV</string>
+    <string name="compass_ene">VSV</string>
+    <string name="compass_e">V</string>
+    <string name="compass_ese">VJV</string>
+    <string name="compass_se">JV</string>
+    <string name="compass_sse">JJV</string>
+    <string name="compass_s">J</string>
+    <string name="compass_ssw">JJZ</string>
+    <string name="compass_sw">JZ</string>
+    <string name="compass_wsw">ZJZ</string>
+    <string name="compass_w">Z</string>
+    <string name="compass_wnw">ZSZ</string>
+    <string name="compass_nw">SZ</string>
+    <string name="compass_nnw">SSZ</string>
+    <string name="weather_uv_low">Nízký</string>
+    <string name="weather_uv_moderate">Střední</string>
+    <string name="weather_uv_high">Vysoký</string>
+    <string name="weather_uv_very_high">Velmi vysoký</string>
+    <string name="weather_uv_extreme">Extrémní</string>
+    <string name="weather_wind_gusting">%1$s, v nárazech %2$s</string>
+    <string name="weather_wind_gusts_only">Nárazy větru %1$s</string>
+    <string name="trail_widget_metric_ascent">Stoupání</string>
+    <string name="trail_widget_metric_average_speed">Průměrná rychlost</string>
+    <string name="trail_widget_metric_elevation">Nadmořská výška</string>
+    <string name="trail_widget_metric_hiked">Ujito</string>
+    <string name="trail_widget_metric_length">Délka</string>
+    <string name="trail_widget_walk">Ujito %1$s</string>
+    <string name="trail_widget_walk_paused">Pozastaveno · Ujito %1$s</string>
+    <string name="trail_widget_walk_left">Ujito %1$s · zbývá %2$s</string>
+    <string name="trail_widget_walk_paused_left">Pozastaveno · Ujito %1$s · zbývá %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · zbývá %2$s</string>
+    <string name="trail_widget_recording">Probíhá záznam túry</string>
+    <string name="trail_widget_recording_paused">Záznam pozastaven</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s b.</item>
+        <item quantity="few">%1$s b.</item>
+        <item quantity="many">%1$s b.</item>
+        <item quantity="other">%1$s b.</item>
+    </plurals>
 </resources>
