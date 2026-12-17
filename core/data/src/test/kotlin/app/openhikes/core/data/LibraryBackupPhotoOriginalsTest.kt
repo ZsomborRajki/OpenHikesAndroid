@@ -9,6 +9,7 @@ import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.backup.LibraryArchiveCodec
 import app.openhikes.core.common.backup.LibraryArchiveCompletion
 import app.openhikes.core.common.backup.LibraryArchiveLayout
+import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.entity.HikePhotoEntity
@@ -105,13 +106,14 @@ class LibraryBackupPhotoOriginalsTest {
     @Test
     fun originalDisappearingBeforeOpenLeavesNoDanglingReferenceAndCountsOnce() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val deletedIds = mutableSetOf<String>()
+        var lookups = 0
         lateinit var disappearingId: String
         val source = newPhone(dispatcher) { delegate ->
             object : HikePhotoStore by delegate {
                 override suspend fun originalFile(photo: HikePhoto): File? {
                     val file = delegate.originalFile(photo)
-                    if (photo.id == disappearingId && file != null && deletedIds.add(photo.id)) file.delete()
+                    // The preflight sizes it first; it vanishes once the backup itself has listed it.
+                    if (photo.id == disappearingId && file != null && ++lookups == 2) file.delete()
                     return file
                 }
             }
@@ -177,7 +179,7 @@ class LibraryBackupPhotoOriginalsTest {
         val healthySize = source.photoStore.originalFile(healthy)!!.length()
         val oversizedFile = source.photoStore.originalFile(oversized)!!
         oversizedFile.appendBytes(ByteArray(healthySize.toInt() + 1_024))
-        source.backup.maxExportedPhotoBytes = oversizedFile.length() - 1
+        source.backup.archiveLimits = LibraryArchiveLimits(maxPhotoBytes = oversizedFile.length() - 1)
         assertThat(source.photoStore.originalFile(missingAtEnum)!!.delete()).isTrue()
 
         val backedUp = source.backup.backUp(BACKUP_URI) as LibraryBackupOutcome.BackedUp
@@ -397,6 +399,10 @@ class LibraryBackupPhotoOriginalsTest {
 
         override suspend fun delete(uriString: String) {
             documents.remove(uriString)
+        }
+
+        override suspend fun deleteIfEmpty(uriString: String) {
+            if (documents[uriString]?.isEmpty() == true) documents.remove(uriString)
         }
     }
 

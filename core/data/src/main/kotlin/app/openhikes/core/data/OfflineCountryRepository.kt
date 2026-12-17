@@ -26,7 +26,9 @@ interface OfflineCountryRepository {
 
     /**
      * Ensures the local offline country index and installed PMTiles archives have been opened from
-     * disk without triggering network activity. Safe to call concurrently with [start].
+     * disk without triggering network activity. Safe to call concurrently with [start]. Where the
+     * index or the pending list could not be read, it does not read them again: [start] and
+     * [refreshCatalog] do.
      */
     suspend fun ensurePrepared() = Unit
 

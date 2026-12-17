@@ -25,6 +25,13 @@ interface LibraryArchiveFileIo {
 
     /** Removes the document at [uriString], best effort; used to drop a backup that failed half-way. */
     suspend fun delete(uriString: String)
+
+    /**
+     * Removes the document at [uriString] only while it holds no bytes: the empty file the save
+     * picker created for a backup refused before writing began. A file the hiker chose to replace
+     * still has its old contents and is kept.
+     */
+    suspend fun deleteIfEmpty(uriString: String)
 }
 
 internal class AndroidLibraryArchiveFileIo @Inject constructor(
@@ -50,6 +57,16 @@ internal class AndroidLibraryArchiveFileIo @Inject constructor(
     override suspend fun delete(uriString: String) {
         withContext(ioDispatcher) {
             runCatching { DocumentsContract.deleteDocument(context.contentResolver, uriString.toUri()) }
+        }
+    }
+
+    override suspend fun deleteIfEmpty(uriString: String) {
+        withContext(ioDispatcher) {
+            val uri = uriString.toUri()
+            val isEmpty = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.read() < 0 }
+            }.getOrNull() == true
+            if (isEmpty) runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
         }
     }
 }

@@ -197,6 +197,7 @@ internal fun HikeDetailUiState.sheetContextActions(
             isEnabled = walkSession.isJunctionWarningsEnabled,
             onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) },
             speechStatus = walkSession.junctionSpeechStatus,
+            coverage = walkSession.junctionCoverage,
             onRetrySpeech = { onWalkAction(HikeWalkAction.RetryJunctionSpeech) }
         )
     } else {

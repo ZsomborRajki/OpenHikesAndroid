@@ -7,13 +7,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -52,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
+import app.openhikes.core.model.OfflineHoldingsState
+import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.mapStyleDisplayName
@@ -432,6 +437,84 @@ internal fun OfflineCountryGroupHeader(
 }
 
 @Composable
+internal fun OfflineMapsEmptyStatusBody(
+    uiState: OfflineMapsUiState,
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    when {
+        uiState.holdings == OfflineHoldingsState.UNREADABLE -> OfflineMapsScrollableStatusCard(
+            iconRes = OpenHikesIcons.Warning,
+            title = stringResource(R.string.offline_maps_holdings_error_title),
+            body = stringResource(R.string.offline_maps_holdings_error_body),
+            testTag = OpenHikesTestTags.OFFLINE_MAPS_HOLDINGS_ERROR,
+            actionLabel = stringResource(R.string.offline_maps_try_again),
+            actionTag = OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN,
+            actionEnabled = !uiState.isRetryingHoldingsRead,
+            onAction = onRefresh,
+            modifier = modifier
+        )
+
+        !uiState.isAvailable -> OfflineMapsScrollableStatusCard(
+            iconRes = OpenHikesIcons.Map,
+            title = stringResource(R.string.offline_maps_unavailable_title),
+            body = stringResource(R.string.offline_maps_unavailable_body),
+            testTag = OpenHikesTestTags.OFFLINE_MAPS_UNAVAILABLE,
+            modifier = modifier
+        )
+
+        !uiState.hasAnyEntries && uiState.listPhase == OfflineListPhase.FAILED -> OfflineMapsScrollableStatusCard(
+            iconRes = OpenHikesIcons.WifiOff,
+            title = stringResource(R.string.offline_maps_error_title),
+            body = stringResource(R.string.offline_maps_error_body),
+            testTag = OpenHikesTestTags.OFFLINE_MAPS_LOAD_ERROR,
+            actionLabel = stringResource(R.string.offline_maps_try_again),
+            actionTag = OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN,
+            onAction = onRefresh,
+            modifier = modifier
+        )
+
+        else -> {
+            val loadingDescription = stringResource(R.string.offline_maps_loading_description)
+            Box(contentAlignment = Alignment.Center, modifier = modifier.fillMaxSize()) {
+                CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = loadingDescription })
+            }
+        }
+    }
+}
+
+@Composable
+private fun OfflineMapsScrollableStatusCard(
+    iconRes: Int,
+    title: String,
+    body: String,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    actionTag: String? = null,
+    actionEnabled: Boolean = true,
+    onAction: (() -> Unit)? = null
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(CardPadding)
+    ) {
+        OfflineMapsStatusCard(
+            iconRes = iconRes,
+            title = title,
+            body = body,
+            testTag = testTag,
+            actionLabel = actionLabel,
+            actionTag = actionTag,
+            actionEnabled = actionEnabled,
+            onAction = onAction
+        )
+    }
+}
+
+@Composable
 internal fun OfflineMapsStatusCard(
     iconRes: Int,
     title: String,
@@ -440,6 +523,7 @@ internal fun OfflineMapsStatusCard(
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     actionTag: String? = null,
+    actionEnabled: Boolean = true,
     onAction: (() -> Unit)? = null
 ) {
     Surface(
@@ -472,6 +556,7 @@ internal fun OfflineMapsStatusCard(
             if (actionLabel != null && onAction != null) {
                 FilledTonalButton(
                     onClick = onAction,
+                    enabled = actionEnabled,
                     modifier = Modifier
                         .defaultMinSize(minHeight = TouchTargetMinSize)
                         .then(if (actionTag != null) Modifier.testTag(actionTag) else Modifier)

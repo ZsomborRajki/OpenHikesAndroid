@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Loading countries</string>
     <string name="offline_maps_unavailable_title">Offline Maps Aren’t Available</string>
     <string name="offline_maps_unavailable_body">This build can’t download countries right now.</string>
+    <string name="offline_maps_holdings_error_title">Couldn’t Open Local Download List</string>
+    <string name="offline_maps_holdings_error_body">The local download list on this device couldn’t be read right now. Your downloaded maps were left untouched. Try again.</string>
     <string name="offline_maps_error_title">Couldn’t Load Countries</string>
     <string name="offline_maps_error_body">Check your connection and try again.</string>
     <string name="offline_maps_refresh_error_title">Couldn’t Refresh Countries</string>

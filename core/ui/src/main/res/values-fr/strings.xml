@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Les alertes vocales ne sont pas disponibles dans cette langue.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Les alertes vocales ne sont pas disponibles pour le moment.</string>
     <string name="sheet_action_junction_warnings_retry">Réessayer</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Aucune donnée de sentier pour ce sentier pour l’instant : les intersections ne seront pas annoncées.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Une partie de ce sentier n’a pas encore de données de sentier : les intersections n’y seront pas annoncées.</string>
 </resources>
