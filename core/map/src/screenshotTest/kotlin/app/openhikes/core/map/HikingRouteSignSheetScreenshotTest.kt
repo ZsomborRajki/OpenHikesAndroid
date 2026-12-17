@@ -1,16 +1,17 @@
 package app.openhikes.core.map
 
+import android.graphics.Bitmap
+import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.core.graphics.createBitmap
 import app.openhikes.core.common.hikingroutes.WaymarkSign
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import com.android.tools.screenshot.PreviewTest
@@ -22,14 +23,14 @@ import com.android.tools.screenshot.PreviewTest
  */
 
 @PreviewTest
-@Preview(name = "Hiking Route Signs Light", showBackground = true, widthDp = 360, heightDp = 240)
+@Preview(name = "Hiking Route Signs Light", showBackground = true, device = SHEET_DEVICE)
 @Composable
 fun HikingRouteSignsLightPreview() {
     HikingRouteSignSheet(paletteId = OpenHikesVectorPaletteId.CARTO_LIGHT)
 }
 
 @PreviewTest
-@Preview(name = "Hiking Route Signs Dark", showBackground = true, widthDp = 360, heightDp = 240)
+@Preview(name = "Hiking Route Signs Dark", showBackground = true, device = SHEET_DEVICE)
 @Composable
 fun HikingRouteSignsDarkPreview() {
     HikingRouteSignSheet(paletteId = OpenHikesVectorPaletteId.DARK)
@@ -38,24 +39,48 @@ fun HikingRouteSignsDarkPreview() {
 @Composable
 private fun HikingRouteSignSheet(paletteId: OpenHikesVectorPaletteId) {
     val ground = openHikesVectorPaletteFor(paletteId).earth
-    val density = LocalDensity.current.density
-    val images = remember(density) {
-        val renderer = HikingRouteSignRenderer(density)
-        typicalSigns.map { renderer.render(it).asImageBitmap() }
+    val images = remember(ground) {
+        val renderer = HikingRouteSignRenderer(SIGN_DENSITY)
+        typicalSigns.map { renderer.render(it).flattenedOn(ground.toArgb()).asImageBitmap() }
     }
-    Canvas(modifier = Modifier.fillMaxWidth().height(240.dp)) {
+    Canvas(modifier = Modifier.fillMaxSize()) {
         drawRect(ground)
-        val cell = CELL_DP.dp.toPx()
-        val columns = (size.width / cell).toInt().coerceAtLeast(1)
+        val columns = (size.width / CELL_PIXELS).toInt().coerceAtLeast(1)
         images.forEachIndexed { index, image ->
-            val centerX = (index % columns + 0.5f) * cell
-            val centerY = (index / columns + 0.5f) * cell
-            drawImage(image, topLeft = Offset(centerX - image.width / 2f, centerY - image.height / 2f))
+            val left = index % columns * CELL_PIXELS + (CELL_PIXELS - image.width) / 2
+            val top = index / columns * CELL_PIXELS + (CELL_PIXELS - image.height) / 2
+            drawImage(image, topLeft = Offset(left.toFloat(), top.toFloat()))
         }
     }
 }
 
-private const val CELL_DP = 56
+/**
+ * The sign on [ground] with no see-through pixel left. A Mac and a Linux CI machine round the rim's
+ * see-through white one step apart, which the comparison counts; whole numbers round alike.
+ */
+private fun Bitmap.flattenedOn(ground: Int): Bitmap {
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    for (index in pixels.indices) {
+        val pixel = pixels[index]
+        val alpha = AndroidColor.alpha(pixel)
+        fun blend(over: Int, under: Int): Int = (over * alpha + under * (OPAQUE - alpha) + OPAQUE / 2) / OPAQUE
+        pixels[index] = AndroidColor.rgb(
+            blend(AndroidColor.red(pixel), AndroidColor.red(ground)),
+            blend(AndroidColor.green(pixel), AndroidColor.green(ground)),
+            blend(AndroidColor.blue(pixel), AndroidColor.blue(ground))
+        )
+    }
+    return createBitmap(width, height).also { it.setPixels(pixels, 0, width, 0, 0, width, height) }
+}
+
+private const val OPAQUE = 255
+
+/** Pixels a dp at which a sign's rim and frame end on whole pixels and need no smoothing. */
+private const val SIGN_DENSITY = 5f
+private const val CELL_PIXELS = 280
+
+private const val SHEET_DEVICE = "spec:width=360dp,height=360dp,dpi=640"
 
 private val typicalSigns: List<WaymarkSign> = listOf(
     "iwn" to "red:white:red_bar",
