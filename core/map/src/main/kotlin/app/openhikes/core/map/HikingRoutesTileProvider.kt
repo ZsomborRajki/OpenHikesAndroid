@@ -27,7 +27,7 @@ import org.maplibre.compose.map.ResolvedStyleImage
 import org.maplibre.compose.sources.GeometryTileProvider
 import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.spatialk.geojson.FeatureCollection
-import org.maplibre.spatialk.geojson.LineString
+import org.maplibre.spatialk.geojson.Geometry
 
 /**
  * The hiking-routes layer's [GeometryTileProvider]: each 512-pixel tile drawn from OpenHikes's own
@@ -47,10 +47,13 @@ internal class HikingRoutesTileProvider @Inject constructor(
 ) : GeometryTileProvider {
     private val retries = HikingRoutesTileRetries()
 
-    override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<LineString, JsonObject> =
+    /** Measures a sign as [HikingRouteSignRenderer] draws it, which is the same at every density. */
+    private val signMeasure = HikingRouteSignRenderer(density = 1f)
+
+    override suspend fun loadTile(tile: TileCoordinate): FeatureCollection<Geometry, JsonObject> =
         loadTile(TileAddress(z = tile.zoomLevel, x = tile.x.toInt(), y = tile.y.toInt()))
 
-    suspend fun loadTile(address: TileAddress): FeatureCollection<LineString, JsonObject> {
+    suspend fun loadTile(address: TileAddress): FeatureCollection<Geometry, JsonObject> {
         val needed = if (address.isValid) HikingRoutesTileFeatures.neededSquares(address) else emptyList()
         if (needed.isEmpty()) return HikingRoutesTileFeatures.EMPTY
         val allowNetwork = tileNetworkPolicy.allowsInteractiveRequests.value
@@ -61,20 +64,20 @@ internal class HikingRoutesTileProvider @Inject constructor(
             }
             is HikingRouteSquaresAnswer.Squares -> {
                 retries.markComplete(address)
-                withContext(defaultDispatcher) { HikingRoutesTileFeatures.build(address, answer.squares) }
+                withContext(defaultDispatcher) { HikingRoutesTileFeatures.build(address, answer.squares, signMeasure) }
             }
         }
     }
 
     /**
-     * Draws each row of signs MapLibre asks the layer for by image id ([HikingRouteSignRow]) at
-     * [density] pixels a dp, off the main thread; any other missing image is not the layer's.
+     * Draws each sign MapLibre asks the layer for by image id ([HikingRouteSignImage]) at [density]
+     * pixels a dp, off the main thread; any other missing image is not the layer's.
      */
     fun signImageResolver(density: Float): MissingImageResolver {
         val renderer = HikingRouteSignRenderer(density)
         return MissingImageResolver { request ->
-            HikingRouteSignRow.fromImageId(request.id)?.let { row ->
-                withContext(defaultDispatcher) { ResolvedStyleImage.fromBitmap(renderer.render(row).asImageBitmap()) }
+            HikingRouteSignImage.sign(request.id)?.let { sign ->
+                withContext(defaultDispatcher) { ResolvedStyleImage.fromBitmap(renderer.render(sign).asImageBitmap()) }
             }
         }
     }

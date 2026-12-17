@@ -21,17 +21,16 @@ internal data class HikingRouteStrokeLayer(
 )
 
 /**
- * One MapLibre symbol layer of the hiking-routes layer: each line's row of signs for the routes of
- * [minimumNetwork] and up, read from the feature property [signsProperty], over the camera zooms
- * `[minZoom, maxZoom)`.
+ * One MapLibre symbol layer of the hiking-routes layer: the signs the squares placed for the
+ * camera zooms `[minZoom, maxZoom)` ([HikingRoutesTileFeatures]), the routes of [minimumNetwork]
+ * and up, each a point whose image is named by the feature property
+ * [HikingRoutesRenderPlan.SIGN_PROPERTY], with [paddingDp] around it.
  */
 internal data class HikingRouteSignLayer(
     val id: String,
     val minZoom: Float,
     val maxZoom: Float,
     val minimumNetwork: RouteNetwork,
-    val signsProperty: String,
-    val spacingDp: Float,
     val paddingDp: Float
 )
 
@@ -44,21 +43,27 @@ internal data class HikingRouteSignLayer(
  * scale exactly, so the lines are the width hikers knew, only sharp and on every map: the figures
  * of slippy zoom `Z` are drawn at camera zooms `[Z - 1, Z)`, each tile pixel a dp, and the
  * `CustomGeometrySource`'s 512-pixel tile of zoom `t` reads the squares of [slippyZoom] `t + 1`.
+ *
+ * **Signs stand where the squares placed them**, at the shallowest camera zoom of their band, and
+ * only spread apart as the camera zooms in. The squares keep a [HikingRoutesStyle.waymarkRule]'s
+ * margin between any two signs, which MapLibre measures from both: each sign is padded by half of
+ * it, so MapLibre's collision hides none the squares placed, and still settles two that crowd at a
+ * square's edge, and the street names and points around them.
  */
 internal object HikingRoutesRenderPlan {
     const val SLIPPY_ZOOM_OFFSET = 1
     const val MAX_LAYER_ZOOM = 24f
     const val NETWORKS_PROPERTY = "networks"
     private const val LAYER_PREFIX = "openhikes-hiking-routes"
-    private const val SIGNS_PROPERTY_PREFIX = "signs_"
+
+    /** The point feature property naming a sign's image ([HikingRouteSignImage]). */
+    const val SIGN_PROPERTY = "sign"
 
     /** The shallowest camera zoom anything is drawn at. */
     val minimumCameraZoom: Int = RouteSquareLevel.MINIMUM_ZOOM - SLIPPY_ZOOM_OFFSET
 
     /** The slippy zoom whose figures and squares the source's 512-pixel tile of zoom [tileZoom] draws. */
     fun slippyZoom(tileZoom: Int): Int = tileZoom + SLIPPY_ZOOM_OFFSET
-
-    fun signsProperty(minimumNetwork: RouteNetwork): String = SIGNS_PROPERTY_PREFIX + minimumNetwork.name.lowercase()
 
     /** Every line layer, the bottom one first: each zoom band's strokes in [HikingRoutesStyle]'s order. */
     val strokeLayers: List<HikingRouteStrokeLayer> = HikingRoutesStyle.strokeBands.flatMap { band ->
@@ -83,14 +88,9 @@ internal object HikingRoutesRenderPlan {
             minZoom = cameraZoom(band.first),
             maxZoom = cameraZoomAfter(band),
             minimumNetwork = rule.minimumNetwork,
-            signsProperty = signsProperty(rule.minimumNetwork),
-            spacingDp = rule.spacing.toFloat(),
-            paddingDp = rule.margin.toFloat()
+            paddingDp = (rule.margin / 2).toFloat() - HikingRouteSignRenderer.EDGE_DP
         )
     }
-
-    /** The networks a line's signs are cut at, one a sign layer. */
-    val signThresholds: List<RouteNetwork> = signLayers.map { it.minimumNetwork }.distinct()
 
     private fun cameraZoom(slippyZoom: Int): Float = (slippyZoom - SLIPPY_ZOOM_OFFSET).toFloat()
 
