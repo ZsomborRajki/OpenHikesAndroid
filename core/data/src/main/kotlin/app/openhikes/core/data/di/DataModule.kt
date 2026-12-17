@@ -17,8 +17,10 @@ import app.openhikes.core.data.AssetBundledGpxFixtureSource
 import app.openhikes.core.data.AssetBundledTrailGraphFixtureSource
 import app.openhikes.core.data.BundledGpxFixtureSource
 import app.openhikes.core.data.BundledTrailGraphFixtureSource
+import app.openhikes.core.data.CommonsPhotoRefetchRepository
 import app.openhikes.core.data.CommonsPhotosConsent
 import app.openhikes.core.data.DataStoreMapViewpointRepository
+import app.openhikes.core.data.DefaultCommonsPhotoRefetchRepository
 import app.openhikes.core.data.DefaultFirstRunTipsRepository
 import app.openhikes.core.data.DefaultHikeCommonsPhotoSearch
 import app.openhikes.core.data.DefaultOfflineCountryRepository
@@ -38,6 +40,7 @@ import app.openhikes.core.data.HikeCommonsPhotoSearch
 import app.openhikes.core.data.HikeHealthExport
 import app.openhikes.core.data.HikePhotoStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.LaunchAwareCommonsPhotoRefetchSource
 import app.openhikes.core.data.LaunchAwareCommonsPhotoSource
 import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareMapPlaceSearchSource
@@ -72,6 +75,7 @@ import app.openhikes.core.data.WeatherReadingStore
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WorkManagerOfflineCountryDownloadScheduler
+import app.openhikes.core.model.CommonsPhotoRefetchSource
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.MapPlaceSearchSource
@@ -163,6 +167,17 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindCommonsPhotoSource(impl: LaunchAwareCommonsPhotoSource): CommonsPhotoSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindCommonsPhotoRefetchSource(
+        impl: LaunchAwareCommonsPhotoRefetchSource
+    ): CommonsPhotoRefetchSource
+
+    @Binds
+    internal abstract fun bindCommonsPhotoRefetchRepository(
+        impl: DefaultCommonsPhotoRefetchRepository
+    ): CommonsPhotoRefetchRepository
 
     @Binds
     internal abstract fun bindHikeCommonsPhotoSearch(impl: DefaultHikeCommonsPhotoSearch): HikeCommonsPhotoSearch

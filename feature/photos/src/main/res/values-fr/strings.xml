@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Partager la photo</string>
     <string name="photos_share_failed">Impossible de préparer cette photo pour le partage.</string>
     <string name="photos_delete_failed">Impossible de supprimer cette photo pour le moment.</string>
+    <string name="photos_downloading">Téléchargement…</string>
+    <string name="photos_download_offline">Vous êtes hors ligne. Connectez-vous à Internet pour télécharger cette photo depuis Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">L’Économiseur de données est activé, cette photo n’a donc pas été téléchargée. Désactivez l’Économiseur de données pour la télécharger depuis Wikimedia Commons.</string>
+    <string name="photos_download_failed">Impossible de joindre Wikimedia Commons pour l’instant. Réessayez dans un moment.</string>
     <string name="photo_discovery_title">Photos de cette randonnée</string>
     <string name="photo_discovery_add">Ajouter</string>
     <string name="photo_discovery_add_count">Ajouter %1$d</string>

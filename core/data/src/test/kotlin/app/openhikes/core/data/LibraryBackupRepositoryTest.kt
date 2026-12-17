@@ -6,12 +6,15 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.backup.LibraryArchiveCodec
+import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveManifest
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.entity.HikeOriginalRouteChunkEntity
+import app.openhikes.core.database.entity.HikePhotoEntity
 import app.openhikes.core.database.entity.HikeRawRouteChunkEntity
+import app.openhikes.core.database.entity.HikeRouteChunkEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
 import app.openhikes.core.database.entity.PendingCommonsPhotoEntity
 import app.openhikes.core.model.GeoCoordinate
@@ -208,7 +211,7 @@ class LibraryBackupRepositoryTest {
         val photoIds = source.db.hikePhotoDao().getByHikeId(seeded.styledHikeId).map { it.id }
         val largest = source.db.hikePhotoDao().getByHikeId(seeded.styledHikeId)
             .maxOf { source.photoStore.originalFile(it.toDomain())!!.length() }
-        source.backup.maxExportedPhotoBytes = largest - 1
+        source.backup.archiveLimits = LibraryArchiveLimits(maxPhotoBytes = largest - 1)
 
         val backedUp = source.backup.backUp(BACKUP_URI)
 
@@ -270,6 +273,247 @@ class LibraryBackupRepositoryTest {
                 LibraryBackupOutcome.Restored(restoredHikeCount = 0, alreadyPresentCount = 1, unreadableCount = 0)
             )
         )
+    }
+
+    @Test
+    fun largeEditedHikeAlongsideSmallHikeRoundTripsAtExactRecordTotalAndItemLimits() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newPhone(dispatcher)
+        val seeded = seedEditedAndSmallLibrary(source)
+
+        assertThat(source.backup.backUp(FIRST_BACKUP_URI))
+            .isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 2, photoCount = 2))
+        val entrySizes = zipEntrySizes(fileIo.documents.getValue(FIRST_BACKUP_URI))
+        val largeRecordBytes = entrySizes.filterKeys { it.endsWith("/hike.json") }.values.max()
+        val totalBytes = entrySizes.values.sum()
+        val exactLimits = LibraryArchiveLimits(
+            maxEntries = 6,
+            maxHikes = 2,
+            maxPhotos = 2,
+            maxHikeRecordBytes = largeRecordBytes,
+            maxTotalBytes = totalBytes,
+            maxRoutePoints = 420,
+            maxPlacesPerHike = 3,
+            maxWalksPerHike = 2,
+            maxPhotosPerHike = 2
+        )
+        source.backup.archiveLimits = exactLimits
+
+        val backedUp = source.backup.backUp(BACKUP_URI)
+
+        assertThat(backedUp).isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 2, photoCount = 2))
+        val fresh = newPhone(dispatcher).apply { backup.archiveLimits = exactLimits }
+        val restored = fresh.backup.restore(BACKUP_URI)
+
+        assertThat(restored).isEqualTo(
+            LibraryBackupOutcome.Restored(restoredHikeCount = 2, alreadyPresentCount = 0, unreadableCount = 0)
+        )
+        assertThat(fresh.db.hikeDao().getAllFinishedHikes()).isEqualTo(source.db.hikeDao().getAllFinishedHikes())
+        assertSamePortableRows(source, fresh, seeded.largeHikeId)
+        assertSamePortableRows(source, fresh, seeded.smallHikeId)
+        for (hikeId in listOf(seeded.largeHikeId, seeded.smallHikeId)) {
+            for (photo in fresh.db.hikePhotoDao().getByHikeId(hikeId)) {
+                assertThat(fresh.photoStore.readOriginalBytes(photo.toDomain()))
+                    .isEqualTo(source.photoStore.readOriginalBytes(photo.toDomain()))
+            }
+        }
+    }
+
+    @Test
+    fun backupJustBeyondRecordTotalOrItemLimitsIsRefusedBeforeWritingAndKeepsLibraryAndOldBackup() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val source = newPhone(dispatcher)
+        val seeded = seedEditedAndSmallLibrary(source)
+        assertThat(source.backup.backUp(FIRST_BACKUP_URI))
+            .isEqualTo(LibraryBackupOutcome.BackedUp(hikeCount = 2, photoCount = 2))
+        val entrySizes = zipEntrySizes(fileIo.documents.getValue(FIRST_BACKUP_URI))
+        val largeRecordBytes = entrySizes.filterKeys { it.endsWith("/hike.json") }.values.max()
+        val totalBytes = entrySizes.values.sum()
+        val baseline = LibraryArchiveLimits(
+            maxEntries = 6,
+            maxHikes = 2,
+            maxPhotos = 2,
+            maxHikeRecordBytes = largeRecordBytes,
+            maxTotalBytes = totalBytes,
+            maxRoutePoints = 420,
+            maxPlacesPerHike = 3,
+            maxWalksPerHike = 2,
+            maxPhotosPerHike = 2
+        )
+        val expectedHikes = source.db.hikeDao().getAllFinishedHikes()
+        val expectedPhotos = source.db.hikePhotoDao().getAll()
+
+        val overLimitConfigs = listOf(
+            baseline.copy(maxHikeRecordBytes = largeRecordBytes - 1),
+            baseline.copy(maxTotalBytes = totalBytes - 1),
+            baseline.copy(maxEntries = 5),
+            baseline.copy(maxHikes = 1),
+            baseline.copy(maxPhotos = 1),
+            baseline.copy(maxRoutePoints = 419),
+            baseline.copy(maxPlacesPerHike = 2),
+            baseline.copy(maxWalksPerHike = 1),
+            baseline.copy(maxPhotosPerHike = 1)
+        )
+
+        val previousBackup = fileIo.documents.getValue(FIRST_BACKUP_URI)
+
+        for (tooTight in overLimitConfigs) {
+            fileIo.deleted.clear()
+            fileIo.opened.clear()
+            source.backup.archiveLimits = tooTight
+            // The save picker's new, still-empty document, and an older backup the hiker chose to replace.
+            fileIo.documents[BACKUP_URI] = ByteArray(0)
+            val tooLarge = LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
+
+            assertThat(source.backup.backUp(BACKUP_URI)).isEqualTo(tooLarge)
+            assertThat(source.backup.backUp(FIRST_BACKUP_URI)).isEqualTo(tooLarge)
+
+            assertThat(fileIo.opened).isEmpty()
+            assertThat(fileIo.deleted).containsExactly(BACKUP_URI)
+            assertThat(fileIo.documents).doesNotContainKey(BACKUP_URI)
+            assertThat(fileIo.documents.getValue(FIRST_BACKUP_URI)).isEqualTo(previousBackup)
+            assertThat(source.db.hikeDao().getAllFinishedHikes()).isEqualTo(expectedHikes)
+            assertThat(source.db.hikePhotoDao().getAll()).isEqualTo(expectedPhotos)
+            assertThat(source.db.trailPointDao().getByHikeId(seeded.largeHikeId)).hasSize(3)
+            assertThat(source.db.trailPointDao().getByHikeId(seeded.smallHikeId)).hasSize(1)
+        }
+    }
+
+    private class SeededEditedLibrary(val largeHikeId: String, val smallHikeId: String)
+
+    private suspend fun seedEditedAndSmallLibrary(phone: Phone): SeededEditedLibrary {
+        val small = seedSmallEditedTestHike(phone)
+        val large = seedLargeEditedTestHike(phone)
+        seedLargeEditedTestExtras(phone, large)
+        return SeededEditedLibrary(largeHikeId = large.value, smallHikeId = small.value)
+    }
+
+    private suspend fun seedSmallEditedTestHike(phone: Phone): HikeId {
+        val small = importFixture(phone.repository, TestFixtures.thumseeLoopFastGpxBytes(), "Small.gpx")
+        phone.addPlace(small, id = "small-place", name = "Bench")
+        phone.db.hikeWalkDao().insert(
+            testWalk(id = "small-walk", hikeId = small.value, startedAt = 1_780_000_000_000L, distance = 1_000.0)
+        )
+        phone.repository.addPickedPhoto(small, SeededPhotoGenerator.generateJpeg(3)).getOrThrow()
+        return small
+    }
+
+    private suspend fun seedLargeEditedTestHike(phone: Phone): HikeId {
+        val large = importFixture(phone.repository, TestFixtures.thumseeLoopFastGpxBytes(), "LargeEdited.gpx")
+        val current = syntheticRoute(350)
+        val original = syntheticRoute(380)
+        val raw = syntheticRoute(420, pausedAt = 200)
+        val edit = RouteEdit(
+            original = RouteEdit.Original(distanceMeters = 9_500.0, dateEpochMillis = 1_779_000_000_000L),
+            trimStartMeters = 50.0,
+            trimEndMeters = 8_000.0
+        )
+        val dao = phone.db.hikeDao()
+        dao.replaceHikeWithRoute(
+            dao.getHikeById(large.value)!!.copy(
+                dateEpochMillis = 1_779_500_000_000L,
+                routePointCount = current.size,
+                routeEditJson = encodeRouteEdit(edit)
+            ),
+            RouteBlobCodec.encodeChunked(current).mapIndexed { i, blob -> HikeRouteChunkEntity(large.value, i, blob) }
+        )
+        dao.replaceOriginalRouteChunks(
+            large.value,
+            RouteBlobCodec.encodeChunked(original).mapIndexed { i, blob ->
+                HikeOriginalRouteChunkEntity(large.value, i, blob)
+            }
+        )
+        dao.replaceRawRouteChunks(
+            large.value,
+            RouteBlobCodec.encodeChunked(raw).mapIndexed { i, blob -> HikeRawRouteChunkEntity(large.value, i, blob) }
+        )
+        return large
+    }
+
+    private suspend fun seedLargeEditedTestExtras(phone: Phone, large: HikeId) {
+        repeat(3) { index -> phone.addPlace(large, id = "large-place-$index", name = "Peak $index") }
+        repeat(2) { index ->
+            phone.db.hikeWalkDao().insert(
+                testWalk(
+                    id = "large-walk-$index",
+                    hikeId = large.value,
+                    startedAt = 1_780_100_000_000L + index * 1_000L,
+                    distance = 4_000.0
+                )
+            )
+        }
+        phone.repository.addCameraPhoto(
+            hikeId = large,
+            rawBytes = SeededPhotoGenerator.generateJpeg(4),
+            capturedAtEpochMillis = 1_780_000_400_000L,
+            coordinate = NEAR_THUMSEE,
+            placeId = "large-place-0"
+        ).getOrThrow()
+        phone.db.hikePhotoDao().insertAll(
+            listOf(
+                HikePhotoEntity(
+                    id = "large-place-photo",
+                    hikeId = large.value,
+                    capturedAtEpochMillis = 1_780_000_450_000L,
+                    isPlaceOnly = true,
+                    placeId = "large-place-1"
+                )
+            )
+        )
+        phone.db.hikePhotoDao().insertPendingCommonsPhotos(
+            listOf(
+                testPendingCommons(large.value, "M900", 900, 500.0),
+                testPendingCommons(large.value, "M901", 901, 900.0)
+            )
+        )
+    }
+
+    private fun syntheticRoute(count: Int, pausedAt: Int? = null): List<RouteCoordinate> = List(count) { i ->
+        RouteCoordinate(
+            latitude = 47.71 + i * 0.0001,
+            longitude = 12.83 + i * 0.0001,
+            elevationMeters = 520.0 + (i % 50),
+            timestampEpochMillis = 1_780_000_000_000L + i * 1_000L,
+            boundary = if (pausedAt == i) RouteBoundary.PAUSED else null
+        )
+    }
+
+    private fun testWalk(id: String, hikeId: String, startedAt: Long, distance: Double) = HikeWalkEntity(
+        id = id,
+        hikeId = hikeId,
+        startedAtEpochMillis = startedAt,
+        endedAtEpochMillis = startedAt + 500_000L,
+        distanceMeters = distance,
+        durationSeconds = 1_200.0,
+        coveredIntervalsJson = "[0.0,$distance]",
+        furthestDistanceMeters = distance,
+        routeDistanceMeters = distance * 2,
+        endReasonId = "reachedEnd",
+        routeRevision = "rev"
+    )
+
+    private fun testPendingCommons(hikeId: String, commonsId: String, pageId: Int, alongMeters: Double) =
+        PendingCommonsPhotoEntity(
+            hikeId = hikeId,
+            commonsId = commonsId,
+            pageId = pageId,
+            latitude = NEAR_THUMSEE.latitude,
+            longitude = NEAR_THUMSEE.longitude,
+            capturedAtEpochMillis = 1_780_000_500_000L + pageId,
+            thumbnailUrl = "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Lake.jpg/1280px-Lake.jpg",
+            creditJson = """{"author":"Hiker $pageId"}""",
+            distanceAlongRouteMeters = alongMeters
+        )
+
+    private fun zipEntrySizes(zipBytes: ByteArray): Map<String, Long> {
+        val sizes = LinkedHashMap<String, Long>()
+        java.util.zip.ZipInputStream(ByteArrayInputStream(zipBytes)).use { input ->
+            while (true) {
+                val entry = input.nextEntry ?: break
+                sizes[entry.name] = input.readAllBytes().size.toLong()
+            }
+        }
+        return sizes
     }
 
     private class SeededLibrary(val styledHikeId: String, val finishedHikeIds: List<String>)
@@ -497,9 +741,11 @@ class LibraryBackupRepositoryTest {
     private class InMemoryLibraryArchiveFileIo : LibraryArchiveFileIo {
         val documents = LinkedHashMap<String, ByteArray>()
         val deleted = mutableListOf<String>()
+        val opened = mutableListOf<String>()
         var failWritesAfterBytes: Int? = null
 
         override suspend fun <T> write(uriString: String, block: suspend (OutputStream) -> T): T {
+            opened.add(uriString)
             val sink = ByteArrayOutputStream()
             try {
                 return block(FailingOutputStream(sink, failWritesAfterBytes))
@@ -516,6 +762,10 @@ class LibraryBackupRepositoryTest {
         override suspend fun delete(uriString: String) {
             deleted.add(uriString)
             documents.remove(uriString)
+        }
+
+        override suspend fun deleteIfEmpty(uriString: String) {
+            if (documents[uriString]?.isEmpty() == true) delete(uriString)
         }
     }
 

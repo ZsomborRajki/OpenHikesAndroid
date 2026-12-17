@@ -88,37 +88,32 @@ internal fun WeatherWindCard(
     modifier: Modifier = Modifier
 ) {
     val windLabel = stringResource(R.string.weather_section_wind)
-    val speedLabel = stringResource(R.string.weather_wind_speed_label)
-    val gustsLabel = stringResource(R.string.weather_wind_gusts_label)
-    val directionLabel = stringResource(R.string.weather_wind_direction_label)
-
-    val rows = buildList {
-        add(
+    val speedMeters = wind.speedMetersPerSecond?.takeIf { it.isFinite() }
+    val gustMeters = wind.gustMetersPerSecond?.takeIf { it.isFinite() }
+    val rows = listOfNotNull(
+        speedMeters?.let {
             WeatherRowItem(
                 tag = "weather-detail-wind-speed",
-                label = speedLabel,
-                value = WeatherReadingFormatter.formatWindSpeed(wind.speedMetersPerSecond, distanceUnit)
+                label = stringResource(R.string.weather_wind_speed_label),
+                value = WeatherReadingFormatter.formatWindSpeed(it, distanceUnit)
             )
-        )
-        wind.gustMetersPerSecond?.let { gust ->
-            add(
-                WeatherRowItem(
-                    tag = "weather-detail-wind-gusts",
-                    label = gustsLabel,
-                    value = WeatherReadingFormatter.formatWindSpeed(gust, distanceUnit)
-                )
+        },
+        gustMeters?.let {
+            WeatherRowItem(
+                tag = "weather-detail-wind-gusts",
+                label = stringResource(R.string.weather_wind_gusts_label),
+                value = WeatherReadingFormatter.formatWindSpeed(it, distanceUnit)
             )
-        }
+        },
         WeatherReadingFormatter.windBearing(wind.directionDegrees)?.let { bearing ->
-            add(
-                WeatherRowItem(
-                    tag = "weather-detail-wind-direction",
-                    label = directionLabel,
-                    value = bearing
-                )
+            WeatherRowItem(
+                tag = "weather-detail-wind-direction",
+                label = stringResource(R.string.weather_wind_direction_label),
+                value = bearing
             )
         }
-    }
+    )
+    if (rows.isEmpty()) return
 
     val spokenWind = WeatherReadingFormatter.formatWindSpoken(wind, distanceUnit)
     WeatherCard(
@@ -128,21 +123,18 @@ internal fun WeatherWindCard(
         modifier = modifier
             .semantics(mergeDescendants = true) {
                 contentDescription = windLabel
-                stateDescription = spokenWind
+                spokenWind?.let { stateDescription = it }
             }
             .testTag(OpenHikesTestTags.WEATHER_DETAIL_WIND)
     ) {
-        WeatherBeside(
-            leading = { WeatherRows(rows = rows, palette = palette) },
-            trailing = {
-                WeatherCompass(
-                    wind = wind,
-                    distanceUnit = distanceUnit,
-                    palette = palette,
-                    modifier = Modifier.size(CompassSize)
-                )
-            }
-        )
+        if (speedMeters != null) {
+            WeatherBeside(
+                leading = { WeatherRows(rows = rows, palette = palette) },
+                trailing = { WeatherCompass(wind, distanceUnit, palette, Modifier.size(CompassSize)) }
+            )
+        } else {
+            WeatherRows(rows = rows, palette = palette)
+        }
     }
 }
 
@@ -169,8 +161,9 @@ private fun WeatherCompass(
             val center = Offset(size.width / 2f, size.height / 2f)
             drawCompassTicks(center, radius)
             drawCompassLetters(center, radius, textMeasurer, cardinalStyle)
-            if (wind.directionDegrees.isFinite()) {
-                drawWindArrow(center, radius, wind.directionDegrees)
+            val direction = wind.directionDegrees
+            if (direction != null && direction.isFinite()) {
+                drawWindArrow(center, radius, direction)
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {

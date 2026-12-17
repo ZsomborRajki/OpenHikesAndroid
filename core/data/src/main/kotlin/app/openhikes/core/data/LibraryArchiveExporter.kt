@@ -2,15 +2,20 @@ package app.openhikes.core.data
 
 import androidx.room.withTransaction
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.backup.ArchivedHike
+import app.openhikes.core.common.backup.LibraryArchiveHikeWriteResult
 import app.openhikes.core.common.backup.LibraryArchiveLayout
 import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveManifest
+import app.openhikes.core.common.backup.LibraryArchiveWriteResult
 import app.openhikes.core.common.backup.LibraryArchiveWriter
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikePhotoDao
 import app.openhikes.core.database.dao.HikeWalkDao
 import app.openhikes.core.database.dao.TrailPointDao
+import app.openhikes.core.model.LibraryBackupFailure
+import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import java.io.File
 import java.io.IOException
@@ -22,9 +27,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
- * Writes every finished hike in the portable library into one backup, a hike at a time: its rows
- * are read in one transaction, mapped off the I/O thread, and streamed out with its photo
- * originals before the next hike is read. Recording drafts are not finished hikes and stay out.
+ * Writes every finished hike in the portable library into one backup within [limits], a hike at
+ * a time: its rows are read in one transaction, mapped off the I/O thread, and streamed out with
+ * its photo originals before the next hike is read. Recording drafts are not finished hikes and
+ * stay out. Every completed backup passes the bounds a restore enforces; [preflight] checks them
+ * before the destination is opened, so a library that cannot fit never costs the hiker a file.
  */
 @Suppress("LongParameterList")
 internal class LibraryArchiveExporter(
@@ -36,42 +43,78 @@ internal class LibraryArchiveExporter(
     private val photoStore: HikePhotoStore,
     private val clock: OpenHikesClock,
     private val defaultDispatcher: CoroutineDispatcher,
-    /** The largest original a backup carries: what [LibraryArchiveLimits] lets a restore stage. */
-    private val maxPhotoBytes: () -> Long = { LibraryArchiveLimits.STANDARD_MAX_PHOTO_BYTES }
+    private val limits: () -> LibraryArchiveLimits = { LibraryArchiveLimits() }
 ) {
+    /**
+     * Why the library cannot be backed up within [limits], or `null` when it fits: the same
+     * accounting [export] does, sizing originals from disk instead of reading them, writing nothing.
+     */
+    suspend fun preflight(): LibraryBackupFailure? {
+        val activeLimits = limits()
+        val hikeIds = hikeDao.getAllFinishedHikes().map { it.id }
+        val writer = LibraryArchiveWriter.measuring(activeLimits)
+        var failure = writer.writeManifest(manifest(hikeIds.size))
+        for (hikeId in hikeIds) {
+            if (failure != null) break
+            currentCoroutineContext().ensureActive()
+            val prepared = readSnapshot(hikeId)?.let { prepareHike(it, activeLimits.maxPhotoBytes) }
+            val result = prepared?.let {
+                writer.measureHike(it.archived) { photo -> photo.file?.let(it.originals::get)?.length() }
+            }
+            if (result is LibraryArchiveHikeWriteResult.Failure) failure = result.reason
+        }
+        return failure ?: (writer.writeCompletion() as? LibraryArchiveWriteResult.Failure)?.reason
+    }
+
     /** Streams the library into [output], which must be called on an I/O thread, and closes it. */
     suspend fun export(output: OutputStream, onProgress: (completed: Int, total: Int) -> Unit): LibraryBackupOutcome {
+        val activeLimits = limits()
         val hikeIds = hikeDao.getAllFinishedHikes().map { it.id }
         onProgress(0, hikeIds.size)
-        var hikeCount = 0
-        var photoCount = 0
-        var oversizedPhotoCount = 0
-        var unavailablePhotoCount = 0
-        LibraryArchiveWriter(output).use { writer ->
-            writer.writeManifest(
-                LibraryArchiveManifest(createdAtEpochMillis = clock.nowEpochMillis(), hikeCount = hikeIds.size)
-            )
-            for ((index, hikeId) in hikeIds.withIndex()) {
-                currentCoroutineContext().ensureActive()
-                val snapshot = readSnapshot(hikeId)
-                if (snapshot != null) {
-                    val written = writeHike(writer, snapshot)
-                    photoCount += written.photoCount
-                    oversizedPhotoCount += written.oversizedPhotoCount
-                    unavailablePhotoCount += written.unavailablePhotoCount
-                    hikeCount += 1
-                }
-                onProgress(index + 1, hikeIds.size)
-            }
-            writer.writeCompletion()
+        return LibraryArchiveWriter(output, activeLimits).use { writer ->
+            exportToWriter(writer, hikeIds, activeLimits, onProgress)
         }
-        return LibraryBackupOutcome.BackedUp(
-            hikeCount = hikeCount,
-            photoCount = photoCount,
-            oversizedPhotoCount = oversizedPhotoCount,
-            unavailablePhotoCount = unavailablePhotoCount
-        )
     }
+
+    private suspend fun exportToWriter(
+        writer: LibraryArchiveWriter,
+        hikeIds: List<String>,
+        activeLimits: LibraryArchiveLimits,
+        onProgress: (completed: Int, total: Int) -> Unit
+    ): LibraryBackupOutcome {
+        var failure = writer.writeManifest(manifest(hikeIds.size))
+        val totals = ExportTotals()
+        for ((index, hikeId) in hikeIds.withIndex()) {
+            if (failure != null) break
+            currentCoroutineContext().ensureActive()
+            val prepared = readSnapshot(hikeId)?.let { prepareHike(it, activeLimits.maxPhotoBytes) }
+            if (prepared != null) {
+                val result = writer.writeHike(prepared.archived) { photo ->
+                    photo.file?.let(prepared.originals::get)?.let(::openStreamOrNull)
+                }
+                when (result) {
+                    is LibraryArchiveHikeWriteResult.Written -> totals.add(prepared, result)
+                    is LibraryArchiveHikeWriteResult.Failure -> failure = result.reason
+                }
+            }
+            if (failure == null) onProgress(index + 1, hikeIds.size)
+        }
+        val completion = failure?.let(LibraryArchiveWriteResult::Failure) ?: writer.writeCompletion()
+        return when (completion) {
+            is LibraryArchiveWriteResult.Failure ->
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, completion.reason)
+            // The completion record also counts truncated entries; the hiker hears about whole originals.
+            is LibraryArchiveWriteResult.Completed -> LibraryBackupOutcome.BackedUp(
+                hikeCount = totals.hikeCount,
+                photoCount = totals.photoCount,
+                oversizedPhotoCount = totals.oversizedPhotoCount,
+                unavailablePhotoCount = totals.unavailablePhotoCount
+            )
+        }
+    }
+
+    private fun manifest(hikeCount: Int) =
+        LibraryArchiveManifest(createdAtEpochMillis = clock.nowEpochMillis(), hikeCount = hikeCount)
 
     /** `null` when the hike was deleted after the backup listed it. */
     private suspend fun readSnapshot(hikeId: String): LibraryHikeSnapshot? = database.withTransaction {
@@ -89,21 +132,29 @@ internal class LibraryArchiveExporter(
         }
     }
 
-    private class WrittenHike(val photoCount: Int, val oversizedPhotoCount: Int, val unavailablePhotoCount: Int)
+    /**
+     * [archived] names an original for every photo whose file is on disk within [maxPhotoBytes];
+     * one past that size is left out by itself as oversized, so a restore can still stage the rest.
+     */
+    private class PreparedHike(
+        val archived: ArchivedHike,
+        val originals: Map<String, File>,
+        val oversizedPhotoCount: Int,
+        val unavailablePhotoCount: Int
+    )
 
-    private suspend fun writeHike(writer: LibraryArchiveWriter, snapshot: LibraryHikeSnapshot): WrittenHike {
+    private suspend fun prepareHike(snapshot: LibraryHikeSnapshot, maxPhotoBytes: Long): PreparedHike {
         val originals = LinkedHashMap<String, File>()
         val paths = HashMap<String, String>()
         var oversized = 0
         var unavailable = 0
-        val limitBytes = maxPhotoBytes()
         for (entity in snapshot.photos) {
             val photo = entity.toDomain()
             if (photo.recordsPlaceOnly) continue
             val file = photoStore.originalFile(photo)
             when {
                 file == null -> unavailable += 1
-                file.length() > limitBytes -> oversized += 1
+                file.length() > maxPhotoBytes -> oversized += 1
                 else -> {
                     val path = LibraryArchiveLayout.photoFile(originals.size + 1, photo.pathExtension)
                     originals[path] = file
@@ -112,14 +163,21 @@ internal class LibraryArchiveExporter(
             }
         }
         val archived = withContext(defaultDispatcher) { snapshot.toArchivedHike(paths) }
-        val result = writer.writeHike(archived) { photo ->
-            photo.file?.let(originals::get)?.let(::openStreamOrNull)
+        return PreparedHike(archived, originals, oversized, unavailable)
+    }
+
+    private class ExportTotals {
+        var hikeCount = 0
+        var photoCount = 0
+        var oversizedPhotoCount = 0
+        var unavailablePhotoCount = 0
+
+        fun add(prepared: PreparedHike, written: LibraryArchiveHikeWriteResult.Written) {
+            hikeCount += 1
+            photoCount += written.photoCount
+            oversizedPhotoCount += prepared.oversizedPhotoCount
+            unavailablePhotoCount += prepared.unavailablePhotoCount + written.omittedPhotoCount
         }
-        return WrittenHike(
-            photoCount = result.photoCount,
-            oversizedPhotoCount = oversized,
-            unavailablePhotoCount = unavailable + result.omittedPhotoCount
-        )
     }
 
     private fun openStreamOrNull(file: File): InputStream? = try {

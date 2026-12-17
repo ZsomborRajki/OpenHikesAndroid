@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Komunikaty głosowe nie są dostępne w tym języku.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Komunikaty głosowe są teraz niedostępne.</string>
     <string name="sheet_action_junction_warnings_retry">Spróbuj ponownie</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Dla tego szlaku nie ma jeszcze danych szlaków, więc rozwidlenia nie będą zapowiadane.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Dla części tego szlaku nie ma jeszcze danych szlaków, więc rozwidlenia na tym odcinku nie będą zapowiadane.</string>
 </resources>

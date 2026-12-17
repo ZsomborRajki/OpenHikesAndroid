@@ -14,6 +14,7 @@ import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -263,7 +264,10 @@ class JunctionSpeechRecoveryIntegrationTest {
             serviceBridge = serviceBridge,
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
-                override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = stubJunctions
+                override suspend fun junctionsAlong(
+                    profile: RouteProfile,
+                    earlier: List<TrailJunction>
+                ): TrailJunctionRead = TrailJunctionRead(stubJunctions)
             },
             junctionVoice = voice,
             applicationScope = scope

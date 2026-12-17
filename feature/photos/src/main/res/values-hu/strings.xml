@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Fotó megosztása</string>
     <string name="photos_share_failed">Nem sikerült előkészíteni ezt a fotót a megosztáshoz.</string>
     <string name="photos_delete_failed">Ezt a fotót most nem sikerült törölni.</string>
+    <string name="photos_downloading">Letöltés…</string>
+    <string name="photos_download_offline">Nincs internetkapcsolat. Csatlakozzon az internethez a fotó letöltéséhez a Wikimedia Commonsból.</string>
+    <string name="photos_download_data_saver">Az Adatforgalom-csökkentő be van kapcsolva, ezért a fotó nem töltődött le. Kapcsolja ki az Adatforgalom-csökkentőt a letöltéshez a Wikimedia Commonsból.</string>
+    <string name="photos_download_failed">A Wikimedia Commons most nem érhető el. Próbálja újra egy kis idő múlva.</string>
     <string name="photo_discovery_title">A túra fotói</string>
     <string name="photo_discovery_add">Hozzáadás</string>
     <string name="photo_discovery_add_count">%1$d hozzáadása</string>

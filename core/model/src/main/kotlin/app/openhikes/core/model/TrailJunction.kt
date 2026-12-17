@@ -121,6 +121,29 @@ class JunctionAnnouncer(junctions: List<TrailJunction>, initialDirection: TrailW
     }
 
     /**
+     * An announcer for [junctions] read again over more (or less) of the graph that keeps the
+     * travel direction, the position it was tracking, and every cue already said for a junction
+     * found again within [SAME_JUNCTION_METERS], so a late download never repeats a warning and a
+     * turn already said still holds the next junction back.
+     */
+    fun replacingJunctions(junctions: List<TrailJunction>): JunctionAnnouncer {
+        val replaced = JunctionAnnouncer(junctions, direction)
+        replaced.anchorMeters = anchorMeters
+        replaced.reversalRun = reversalRun
+        for ((key, stage) in spoken) {
+            val index = replaced.indexOfJunctionAt(this.junctions[key.index].distanceMeters) ?: continue
+            val replacedKey = SpokenKey(index = index, direction = key.direction)
+            replaced.spoken[replacedKey] = maxOf(replaced.spoken[replacedKey] ?: stage, stage)
+        }
+        return replaced
+    }
+
+    /** The junction nearest [distanceMeters] along the line, if one is within [SAME_JUNCTION_METERS]. */
+    fun indexOfJunctionAt(distanceMeters: Double): Int? = junctions.indices
+        .filter { abs(junctions[it].distanceMeters - distanceMeters) <= SAME_JUNCTION_METERS }
+        .minByOrNull { abs(junctions[it].distanceMeters - distanceMeters) }
+
+    /**
      * Returns whether a cue previously emitted for [junctionIndex] along [queuedDirection] is now
      * behind the hiker or obsolete due to a direction reversal.
      */
@@ -266,12 +289,19 @@ class JunctionAnnouncer(junctions: List<TrailJunction>, initialDirection: TrailW
         const val REVERSAL_METERS = 30.0
         const val REVERSAL_FIXES = 2
         const val REARM_METERS = 250.0
+
+        /**
+         * Two reads of one junction stand this close along the line: a node's coordinates differ
+         * by centimeters between sources.
+         */
+        const val SAME_JUNCTION_METERS = 1.0
     }
 }
 
 /**
- * Geometry-based fallback detector finding clear trail turns along a [RouteProfile] when
- * an offline routing graph tile is not yet available.
+ * Geometry-only detector finding clear bends along a [RouteProfile]. It knows nothing of other
+ * paths, so walk junction warnings never use it (see [TrailJunctionFinder]); route editing still
+ * uses its bends as stretch bounds.
  */
 object RouteTurnJunctionDetector {
     private const val MIN_COORDINATES_FOR_TURN = 3

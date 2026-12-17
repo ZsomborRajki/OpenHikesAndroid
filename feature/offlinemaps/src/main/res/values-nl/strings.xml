@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Landen laden</string>
     <string name="offline_maps_unavailable_title">Offline kaarten zijn niet beschikbaar</string>
     <string name="offline_maps_unavailable_body">Deze build kan nu geen landen downloaden.</string>
+    <string name="offline_maps_holdings_error_title">Kon lokale downloadlijst niet openen</string>
+    <string name="offline_maps_holdings_error_body">De lokale downloadlijst op dit apparaat kon nu niet worden gelezen. Je gedownloade kaarten zijn onaangeroerd gebleven. Probeer het opnieuw.</string>
     <string name="offline_maps_error_title">Kon landen niet laden</string>
     <string name="offline_maps_error_body">Controleer je verbinding en probeer het opnieuw.</string>
     <string name="offline_maps_try_again">Probeer opnieuw</string>

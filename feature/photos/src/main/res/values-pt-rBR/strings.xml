@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Compartilhar foto</string>
     <string name="photos_share_failed">Não foi possível preparar esta foto para compartilhar.</string>
     <string name="photos_delete_failed">Não foi possível apagar esta foto agora.</string>
+    <string name="photos_downloading">Baixando…</string>
+    <string name="photos_download_offline">Você está off-line. Conecte-se à internet para baixar esta foto do Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">A Economia de dados está ativada, por isso esta foto não foi baixada. Desative a Economia de dados para baixá-la do Wikimedia Commons.</string>
+    <string name="photos_download_failed">Não foi possível acessar o Wikimedia Commons agora. Tente novamente em instantes.</string>
     <string name="photo_discovery_title">Fotos Desta Trilha</string>
     <string name="photo_discovery_add">Adicionar</string>
     <string name="photo_discovery_add_count">Adicionar %1$d</string>

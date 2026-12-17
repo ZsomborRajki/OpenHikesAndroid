@@ -455,6 +455,25 @@ class SettingsScreenTest {
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
             .assertTextEquals("This file isn’t an OpenHikes library backup.")
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals(
+                "Your library is too large to back up in one file. " +
+                    "Save individual hikes from their pages or remove hikes you don’t need, then try again."
+            )
+
+        uiState = uiState.copy(
+            libraryBackup = LibraryBackupState.Finished(
+                LibraryBackupOutcome.Failed(LibraryBackupOperation.RESTORE, LibraryBackupFailure.TOO_LARGE)
+            )
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_OUTCOME)
+            .assertTextEquals("This backup is too large to restore. Free up some space, then try again.")
         composeRule.onNodeWithTag(OpenHikesTestTags.SETTINGS_LIBRARY_BACKUP_DISMISS).performClick()
         assertThat(dismissed).isEqualTo(1)
     }

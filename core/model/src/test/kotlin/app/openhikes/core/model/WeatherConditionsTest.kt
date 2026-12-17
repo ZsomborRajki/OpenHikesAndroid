@@ -9,12 +9,15 @@ class WeatherConditionsTest {
         assertThat(WeatherConditionCode.fromWmoCode(0)).isEqualTo(WeatherConditionCode.CLEAR_SKY)
         assertThat(WeatherConditionCode.CLEAR_SKY.icon(isDay = true)).isEqualTo(WeatherIcon.CLEAR_DAY)
         assertThat(WeatherConditionCode.CLEAR_SKY.icon(isDay = false)).isEqualTo(WeatherIcon.CLEAR_NIGHT)
-        assertThat(WeatherConditionCode.fromWmoCode(2).icon(isDay = true)).isEqualTo(WeatherIcon.PARTLY_CLOUDY_DAY)
-        assertThat(WeatherConditionCode.fromWmoCode(2).icon(isDay = false)).isEqualTo(WeatherIcon.PARTLY_CLOUDY_NIGHT)
-        assertThat(WeatherConditionCode.fromWmoCode(63).icon(isDay = true)).isEqualTo(WeatherIcon.RAIN)
-        assertThat(WeatherConditionCode.fromWmoCode(75).icon(isDay = false)).isEqualTo(WeatherIcon.SNOW)
-        assertThat(WeatherConditionCode.fromWmoCode(95).icon(isDay = true)).isEqualTo(WeatherIcon.STORM)
-        assertThat(WeatherConditionCode.fromWmoCode(999)).isEqualTo(WeatherConditionCode.OVERCAST)
+        assertThat(WeatherConditionCode.fromWmoCode(2)?.icon(isDay = true)).isEqualTo(WeatherIcon.PARTLY_CLOUDY_DAY)
+        assertThat(WeatherConditionCode.fromWmoCode(2)?.icon(isDay = false)).isEqualTo(WeatherIcon.PARTLY_CLOUDY_NIGHT)
+        assertThat(WeatherConditionCode.fromWmoCode(63)?.icon(isDay = true)).isEqualTo(WeatherIcon.RAIN)
+        assertThat(WeatherConditionCode.fromWmoCode(75)?.icon(isDay = false)).isEqualTo(WeatherIcon.SNOW)
+        assertThat(WeatherConditionCode.fromWmoCode(95)?.icon(isDay = true)).isEqualTo(WeatherIcon.STORM)
+        assertThat(WeatherConditionCode.fromWmoCode(999)).isNull()
+        assertThat(WeatherConditionCode.fromWmoCode(null)).isNull()
+        assertThat(WeatherWind().hasAnyMeasurement).isFalse()
+        assertThat(WeatherWind(speedMetersPerSecond = 0.0).hasAnyMeasurement).isTrue()
     }
 
     @Test
