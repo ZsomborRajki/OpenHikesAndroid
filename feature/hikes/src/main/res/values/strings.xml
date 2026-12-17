@@ -267,4 +267,29 @@
     <string name="hike_detail_send_to_watch_unreachable">Couldn’t reach your watch. Open OpenHikes on it and try again.</string>
     <string name="hike_detail_send_to_watch_too_long">This trail is too long to send to your watch.</string>
     <string name="hike_detail_send_to_watch_no_trail">This hike has no trail to follow.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Shared Hike</string>
+    <string name="shared_hike_loading">Opening the shared hike…</string>
+    <string name="shared_hike_offline_title">No Connection</string>
+    <string name="shared_hike_offline_body">Opening a shared hike needs a connection. Check your connection and try again.</string>
+    <string name="shared_hike_data_saver_title">Data Saver Is On</string>
+    <string name="shared_hike_data_saver_body">Data Saver is on, so this hike wasn’t downloaded. Turn off Data Saver to open it.</string>
+    <string name="shared_hike_not_found_title">Link Not Found</string>
+    <string name="shared_hike_not_found_body">No hike has this link. Whoever shared it may have stopped sharing it.</string>
+    <string name="shared_hike_newer_title">Update OpenHikes</string>
+    <string name="shared_hike_newer_body">This hike was shared from a newer version of OpenHikes. Update the app to open it.</string>
+    <string name="shared_hike_unreadable_title">Couldn’t Read This Hike</string>
+    <string name="shared_hike_unreadable_body">The answer for this link isn’t a hike OpenHikes can read.</string>
+    <string name="shared_hike_unavailable_title">Couldn’t Open This Hike</string>
+    <string name="shared_hike_unavailable_body">openhikes.app didn’t answer. Try again in a moment.</string>
+    <string name="shared_hike_try_again">Try Again</string>
+    <string name="shared_hike_add">Add to My Hikes</string>
+    <string name="shared_hike_open_saved">Open in My Hikes</string>
+    <string name="shared_hike_add_failed">Couldn’t add this hike. Check that the device has storage available, then try again.</string>
+    <string name="shared_hike_shared_by">Shared by %1$s</string>
+    <string name="shared_hike_not_saved">Nothing is saved on this phone until you add it.</string>
+    <string name="shared_hike_already_saved">You added this hike before.</string>
+    <string name="shared_hike_notes_heading">Notes</string>
+    <string name="shared_hike_adding">Adding to My Hikes…</string>
 </resources>

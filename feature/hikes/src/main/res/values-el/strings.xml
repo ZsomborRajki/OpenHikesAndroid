@@ -252,4 +252,29 @@
     <string name="hike_detail_send_to_watch_unreachable">Δεν ήταν δυνατή η σύνδεση με το ρολόι σας. Ανοίξτε το OpenHikes σε αυτό και δοκιμάστε ξανά.</string>
     <string name="hike_detail_send_to_watch_too_long">Αυτή η διαδρομή είναι πολύ μεγάλη για το ρολόι σας.</string>
     <string name="hike_detail_send_to_watch_no_trail">Αυτή η πεζοπορία δεν έχει διαδρομή για να ακολουθήσετε.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Κοινόχρηστη πεζοπορία</string>
+    <string name="shared_hike_loading">Άνοιγμα κοινόχρηστης πεζοπορίας…</string>
+    <string name="shared_hike_offline_title">Χωρίς σύνδεση</string>
+    <string name="shared_hike_offline_body">Για να ανοίξει μια κοινόχρηστη πεζοπορία χρειάζεται σύνδεση. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
+    <string name="shared_hike_data_saver_title">Η Εξοικονόμηση δεδομένων είναι ενεργή</string>
+    <string name="shared_hike_data_saver_body">Η Εξοικονόμηση δεδομένων είναι ενεργή, γι’ αυτό δεν έγινε λήψη της πεζοπορίας. Απενεργοποιήστε την Εξοικονόμηση δεδομένων για να την ανοίξετε.</string>
+    <string name="shared_hike_not_found_title">Ο σύνδεσμος δεν βρέθηκε</string>
+    <string name="shared_hike_not_found_body">Καμία πεζοπορία δεν έχει αυτόν τον σύνδεσμο. Ίσως σταμάτησε η κοινοποίησή της.</string>
+    <string name="shared_hike_newer_title">Ενημερώστε το OpenHikes</string>
+    <string name="shared_hike_newer_body">Αυτή η πεζοπορία κοινοποιήθηκε από νεότερη έκδοση του OpenHikes. Ενημερώστε την εφαρμογή για να την ανοίξετε.</string>
+    <string name="shared_hike_unreadable_title">Δεν είναι δυνατή η ανάγνωση της πεζοπορίας</string>
+    <string name="shared_hike_unreadable_body">Η απάντηση για αυτόν τον σύνδεσμο δεν είναι πεζοπορία που μπορεί να διαβάσει το OpenHikes.</string>
+    <string name="shared_hike_unavailable_title">Δεν ήταν δυνατό το άνοιγμα της πεζοπορίας</string>
+    <string name="shared_hike_unavailable_body">Το openhikes.app δεν απάντησε. Δοκιμάστε ξανά σε λίγο.</string>
+    <string name="shared_hike_try_again">Νέα δοκιμή</string>
+    <string name="shared_hike_add">Προσθήκη στις πεζοπορίες μου</string>
+    <string name="shared_hike_open_saved">Άνοιγμα στις πεζοπορίες μου</string>
+    <string name="shared_hike_add_failed">Δεν ήταν δυνατή η προσθήκη της πεζοπορίας. Ελέγξτε ότι η συσκευή έχει διαθέσιμο αποθηκευτικό χώρο και δοκιμάστε ξανά.</string>
+    <string name="shared_hike_shared_by">Κοινοποιήθηκε από %1$s</string>
+    <string name="shared_hike_not_saved">Τίποτα δεν αποθηκεύεται σε αυτό το τηλέφωνο μέχρι να την προσθέσετε.</string>
+    <string name="shared_hike_already_saved">Έχετε ήδη προσθέσει αυτή την πεζοπορία.</string>
+    <string name="shared_hike_notes_heading">Σημειώσεις</string>
+    <string name="shared_hike_adding">Προσθήκη στις πεζοπορίες μου…</string>
 </resources>

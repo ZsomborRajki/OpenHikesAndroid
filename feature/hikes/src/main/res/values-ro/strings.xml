@@ -267,4 +267,29 @@
     <string name="hike_detail_send_to_watch_unreachable">Ceasul nu a putut fi contactat. Deschideți OpenHikes pe el și încercați din nou.</string>
     <string name="hike_detail_send_to_watch_too_long">Acest traseu este prea lung pentru ceas.</string>
     <string name="hike_detail_send_to_watch_no_trail">Această drumeție nu are un traseu de urmat.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Drumeție partajată</string>
+    <string name="shared_hike_loading">Se deschide drumeția partajată…</string>
+    <string name="shared_hike_offline_title">Nicio conexiune</string>
+    <string name="shared_hike_offline_body">Pentru a deschide o drumeție partajată este nevoie de conexiune. Verificați conexiunea și reîncercați.</string>
+    <string name="shared_hike_data_saver_title">Economizorul de date este activat</string>
+    <string name="shared_hike_data_saver_body">Economizorul de date este activat, așa că această drumeție nu a fost descărcată. Dezactivați Economizorul de date pentru a o deschide.</string>
+    <string name="shared_hike_not_found_title">Linkul nu a fost găsit</string>
+    <string name="shared_hike_not_found_body">Nicio drumeție nu are acest link. Persoana care a partajat-o poate să fi oprit partajarea.</string>
+    <string name="shared_hike_newer_title">Actualizați OpenHikes</string>
+    <string name="shared_hike_newer_body">Această drumeție a fost partajată dintr-o versiune mai nouă a OpenHikes. Actualizați aplicația pentru a o deschide.</string>
+    <string name="shared_hike_unreadable_title">Drumeția nu poate fi citită</string>
+    <string name="shared_hike_unreadable_body">Răspunsul pentru acest link nu este o drumeție pe care OpenHikes o poate citi.</string>
+    <string name="shared_hike_unavailable_title">Drumeția nu a putut fi deschisă</string>
+    <string name="shared_hike_unavailable_body">openhikes.app nu a răspuns. Reîncercați în câteva momente.</string>
+    <string name="shared_hike_try_again">Reîncercați</string>
+    <string name="shared_hike_add">Adăugați la drumețiile mele</string>
+    <string name="shared_hike_open_saved">Deschideți în „Drumețiile mele”</string>
+    <string name="shared_hike_add_failed">Drumeția nu a putut fi adăugată. Verificați dacă dispozitivul are spațiu de stocare disponibil, apoi reîncercați.</string>
+    <string name="shared_hike_shared_by">Partajată de %1$s</string>
+    <string name="shared_hike_not_saved">Nimic nu se salvează pe acest telefon până nu o adăugați.</string>
+    <string name="shared_hike_already_saved">Ați adăugat deja această drumeție.</string>
+    <string name="shared_hike_notes_heading">Notițe</string>
+    <string name="shared_hike_adding">Se adaugă la drumețiile mele…</string>
 </resources>

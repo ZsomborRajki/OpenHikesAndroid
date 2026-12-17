@@ -1,8 +1,6 @@
 package app.openhikes.core.data
 
 import app.cash.turbine.test
-import app.openhikes.core.common.LaunchConfig
-import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.links.SharedHikeDocument
 import app.openhikes.core.common.links.SharedHikeDocumentRead
 import app.openhikes.core.model.SharedHike
@@ -31,19 +29,12 @@ class DefaultSharedHikeRepositoryTest {
     private val source = FakeSharedHikeLinkSource(mapOf(id to SharedHikeLoad.Loaded(hike)))
     private val library = FakeHikeRepository()
 
-    private fun repository(config: LaunchConfig = LaunchConfig()) =
-        DefaultSharedHikeRepository(source, library, LaunchConfigHolder(config))
+    private fun repository() = DefaultSharedHikeRepository(source, library)
 
     @Test
     fun loadAsksTheSourceForTheLink() = runTest {
         assertThat(repository().load(id)).isEqualTo(SharedHikeLoad.Loaded(hike))
         assertThat(source.requests).containsExactly(id)
-    }
-
-    @Test
-    fun aUiTestNeverReachesTheSite() = runTest {
-        assertThat(repository(LaunchConfig(isUiTesting = true)).load(id)).isEqualTo(SharedHikeLoad.Unavailable)
-        assertThat(source.requests).isEmpty()
     }
 
     @Test

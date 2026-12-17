@@ -100,6 +100,14 @@ A single hike can be exported in two forms, each either through **Share** or wit
 
 For **Share**, OpenHikes writes the file to a folder in its app cache that only the app you choose is given read access to, and deletes it once it is a day old: the next time you share, open the app, or leave the phone idle after that. The same goes for a photo or walk card you share. Android may clear it sooner. Once another app or the place you saved to has a copy, that copy is under its control, not OpenHikes’s.
 
+**Opening a hike someone shared as a link.** When you open a link of the form `https://openhikes.app/<id>` in OpenHikes, it asks **`openhikes.app`** (`GET https://openhikes.app/api/hikes/<id>`) for that hike, and shows it over the map. OpenHikes for Android cannot make such links; this is only about opening one.
+
+- **What is sent:** the link’s 22-character id, and, like any web request, your IP address and the OpenHikes `User-Agent`. No account, device identifier, location, or anything from your library is sent. The request goes only to `openhikes.app`: OpenHikes never follows a redirect elsewhere, keeps no cookies, and caches nothing. An address in any other form (another site, a port, a user name, a longer path) is not opened and sends nothing.
+- **When:** once when you open the link, and again only when you tap **Try Again**. Turning the phone or switching apps does not ask again; only if Android closed OpenHikes in the background while the hike was on screen does returning to it ask once more. Nothing is sent when offline or when Android Data Saver restricts metered connections; the screen says which held it back. OpenHikes sends nothing to `openhikes.app` before you open a link.
+- **What comes back:** the hike as its sender shared it: its title, day, line, figures, places, and, if the sender added them, their name and notes. OpenHikes shows these as plain text and keeps them only in memory while the screen is open.
+- **Adding it to My Hikes:** nothing is saved on your phone until you tap **Add to My Hikes**. The copy then lives in your library like a hike you imported: it stays on your device, is part of a library backup you make (section 11), and never goes to Health Connect (section 9). It has a day but no times, so it is not counted in Totals. Opening the same link later finds that copy instead of adding the hike twice.
+- **In the browser instead:** until `openhikes.app` declares that its links belong with this app, Android may open such a link in your browser, or ask which app to use. A link opened in the browser is between your browser and the site, not OpenHikes.
+
 ## 9. Health Connect (Optional)
 
 *Save Hikes to Health Connect* in Settings is off until you turn it on. OpenHikes asks Health Connect for permission only when you turn it on, and it asks to **write** data only: it never reads your health or fitness data.

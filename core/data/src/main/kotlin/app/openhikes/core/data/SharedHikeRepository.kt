@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.SharedHikeAddOutcome
@@ -41,21 +40,14 @@ interface SharedHikeRepository {
 
 /**
  * The [SharedHikeRepository] the app uses: [SharedHikeLinkSource] for the document, and the
- * library for the copy. A UI test never reaches the site: under one, a link answers as if the
- * site could not be asked.
+ * library for the copy. The source the app binds keeps a UI test off the site.
  */
 @Singleton
 internal class DefaultSharedHikeRepository @Inject constructor(
     private val source: SharedHikeLinkSource,
-    private val hikeRepository: HikeRepository,
-    private val launchConfigHolder: LaunchConfigHolder
+    private val hikeRepository: HikeRepository
 ) : SharedHikeRepository {
-    override suspend fun load(id: SharedHikeLinkId): SharedHikeLoad =
-        if (launchConfigHolder.current.value.isUiTesting) {
-            SharedHikeLoad.Unavailable
-        } else {
-            source.load(id)
-        }
+    override suspend fun load(id: SharedHikeLinkId): SharedHikeLoad = source.load(id)
 
     override fun observeSavedCopy(id: SharedHikeLinkId): Flow<HikeId?> =
         hikeRepository.observeHike(SharedHikeCopies.firstCopyId(id))
