@@ -132,7 +132,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -856,8 +855,7 @@ class MapShellViewModel internal constructor(
      * The walk's time left as the map draws it: on the walked hike's line, so only while the map
      * draws that hike's route (not another selected hike, not while the trail maker or a route edit
      * has the map), and never while a recording is under way, which outranks the walk. The figure
-     * is steadied to whole minutes ([WalkTimeLeft.steadyMinutes]) so it never flicks between two
-     * values, and starts afresh whenever it was gone or the walked hike changed.
+     * is [WalkTimeLeft.minutesLeft], the one the hike's own screen shows beside it.
      *
      * Per fix this flow alone changes; the map collects it in a leaf of its own.
      */
@@ -866,9 +864,8 @@ class MapShellViewModel internal constructor(
         chromeUiState.map { chrome -> chrome.overlayState.routes.map { it.hikeId }.toSet() }.distinctUntilChanged(),
         isRecordingActive
     ) { mark, drawnHikeIds, recording ->
-        mark?.takeIf { !recording && it.hikeId in drawnHikeIds }
+        mark?.takeIf { !recording && it.hikeId in drawnHikeIds }?.toMapWalkTimeLeft()
     }
-        .scan(null as MapWalkTimeLeft?) { shown, mark -> mark?.toMapWalkTimeLeft(shown) }
         .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
@@ -1430,11 +1427,8 @@ class MapShellViewModel internal constructor(
     }
 }
 
-private fun WalkTimeLeftMark.toMapWalkTimeLeft(shown: MapWalkTimeLeft?): MapWalkTimeLeft = MapWalkTimeLeft(
+private fun WalkTimeLeftMark.toMapWalkTimeLeft(): MapWalkTimeLeft = MapWalkTimeLeft(
     hikeId = hikeId,
     coordinate = coordinate,
-    minutesLeft = WalkTimeLeft.steadyMinutes(
-        shownMinutes = shown?.takeIf { it.hikeId == hikeId }?.minutesLeft,
-        estimateSeconds = remainingSeconds
-    )
+    minutesLeft = WalkTimeLeft.minutesLeft(remainingSeconds)
 )

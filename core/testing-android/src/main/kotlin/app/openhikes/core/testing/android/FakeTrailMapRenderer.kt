@@ -96,6 +96,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
     private val placeMarkerFlow = MutableStateFlow<MapPlaceMarker?>(null)
     private val walkTimeLeftFlow = MutableStateFlow<MapWalkTimeLeft?>(null)
+    private val renderCountFlow = MutableStateFlow(0)
 
     val lastCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
     val lastOverlayState: StateFlow<MapOverlayState?> = overlayStateFlow.asStateFlow()
@@ -135,6 +136,12 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     /** The walk's time left the shell last asked the map to draw on the walked line, or `null`. */
     val lastWalkTimeLeft: StateFlow<MapWalkTimeLeft?> = walkTimeLeftFlow.asStateFlow()
+
+    /**
+     * How many times the shell has composed the map: [Render] is an interface member, so it is
+     * never skipped and runs again whenever the shell around the map recomposes.
+     */
+    val renderCount: StateFlow<Int> = renderCountFlow.asStateFlow()
 
     @Volatile
     private var latestOnMapTap: ((GeoCoordinate) -> Unit)? = null
@@ -296,6 +303,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         val focusPadding = rememberUpdatedState(cameraFocusPadding)
         LaunchedEffect(cameraFocusPadding) { cameraFocusPaddingFlow.value = cameraFocusPadding }
         SideEffect { sheetTop = sheetTopProvider }
+        SideEffect { renderCountFlow.value += 1 }
         ObserveOverlayFlows(
             cameraState = cameraState,
             cameraCommand = cameraCommand,

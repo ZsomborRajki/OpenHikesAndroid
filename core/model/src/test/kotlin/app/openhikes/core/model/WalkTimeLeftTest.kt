@@ -112,27 +112,17 @@ class WalkTimeLeftTest {
     }
 
     @Test
-    fun steadyMinutesHoldsTheShownFigureUntilTheEstimateIsAWholeMinuteAway() {
-        // First figure: rounded, and never under a minute while there is time left.
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = null, estimateSeconds = 64.5 * 60)).isEqualTo(65)
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = null, estimateSeconds = 12.0)).isEqualTo(1)
+    fun minutesLeftRoundsUpToTheMinuteAndNeverReadsZero() {
+        assertThat(WalkTimeLeft.minutesLeft(64.0 * 60)).isEqualTo(64)
+        assertThat(WalkTimeLeft.minutesLeft(64.1 * 60)).isEqualTo(65)
+        assertThat(WalkTimeLeft.minutesLeft(64.9 * 60)).isEqualTo(65)
+        assertThat(WalkTimeLeft.minutesLeft(26.5 * 3_600)).isEqualTo(1_590)
 
-        // An estimate wobbling either side of a half minute keeps one figure.
-        var shown = 65
-        for (estimateMinutes in listOf(64.4, 64.6, 64.4, 65.4, 64.1, 65.9)) {
-            shown = WalkTimeLeft.steadyMinutes(shown, estimateMinutes * 60)
-            assertThat(shown).isEqualTo(65)
-        }
-
-        // A steady walk still counts down, a minute at a time.
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = 65, estimateSeconds = 63.9 * 60)).isEqualTo(64)
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = 64, estimateSeconds = 62.9 * 60)).isEqualTo(63)
-
-        // A real jump is shown at once, and long walks are minutes too.
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = 65, estimateSeconds = 90.0 * 60)).isEqualTo(90)
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = 1, estimateSeconds = 12.0)).isEqualTo(1)
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = null, estimateSeconds = 26.5 * 3_600)).isEqualTo(1_590)
-        assertThat(WalkTimeLeft.steadyMinutes(shownMinutes = 5, estimateSeconds = Double.NaN)).isEqualTo(1)
+        // The last minute, and the last seconds of it, still read as a minute.
+        assertThat(WalkTimeLeft.minutesLeft(59.0)).isEqualTo(1)
+        assertThat(WalkTimeLeft.minutesLeft(0.4)).isEqualTo(1)
+        assertThat(WalkTimeLeft.minutesLeft(0.0)).isEqualTo(1)
+        assertThat(WalkTimeLeft.minutesLeft(Double.NaN)).isEqualTo(1)
     }
 
     @Test

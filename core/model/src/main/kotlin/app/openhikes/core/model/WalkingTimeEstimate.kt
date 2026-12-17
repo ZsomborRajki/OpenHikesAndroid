@@ -1,9 +1,8 @@
 package app.openhikes.core.model
 
-import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * Ascent and descent totals over a slice or directed coverage of a [RouteProfile].
@@ -239,21 +238,14 @@ object WalkTimeLeft {
     }
 
     /**
-     * The whole minutes the map shows for [estimateSeconds], given the [shownMinutes] it shows now.
-     *
-     * The estimate moves with every fix and with the walk's clock, and rounding it afresh each time
-     * makes a figure near a half minute flick back and forth between two values. The shown figure
-     * therefore stays until the estimate is a whole minute away from it, then takes the estimate
-     * rounded; a hiker walking at a steady pace still sees it count down a minute at a time. Never
-     * less than one minute while there is any time left to show.
+     * The whole minutes a time left reads as, wherever it is shown: the estimate rounded up to the
+     * minute, and never under one minute while there is any time left, as a planned route writes a
+     * time still to come (iOS `WidgetFormat.timeLeft`). One rule, so the figure on the map and the
+     * one on the hike's screen cannot disagree.
      */
-    fun steadyMinutes(shownMinutes: Int?, estimateSeconds: Double): Int {
-        val estimateMinutes = if (estimateSeconds.isFinite()) max(0.0, estimateSeconds) / SECONDS_PER_MINUTE else 0.0
-        return if (shownMinutes != null && abs(estimateMinutes - shownMinutes) < 1.0) {
-            shownMinutes
-        } else {
-            max(1, estimateMinutes.roundToInt())
-        }
+    fun minutesLeft(estimateSeconds: Double): Int {
+        val minutes = if (estimateSeconds.isFinite()) ceil(max(0.0, estimateSeconds) / SECONDS_PER_MINUTE) else 0.0
+        return max(1, minutes.toInt())
     }
 
     private fun signpostSeconds(meters: Double, climb: RouteClimb?): Double = WalkingTimeEstimate.seconds(
