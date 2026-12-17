@@ -156,11 +156,15 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
 
     private var mirroredPins: List<MapPhotoPinItem> = emptyList()
 
+    /** Photo the map was asked to show before its pin landed; the hiker's own pin choice drops it. */
+    private var pendingFocusPhotoId: String? = null
+
     @Volatile
     private var previewHandler: TrailPhotosMapInteractionHandler? = null
 
     private val mapHandler = object : TrailPhotosMapInteractionHandler {
         override fun onTapPhotoPin(pinId: String) {
+            pendingFocusPhotoId = null
             trailPhotosOverlayState.selectPhoto(routeKey, pinId)
         }
 
@@ -169,6 +173,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
         }
 
         override fun onDismissPhotoCallout() {
+            pendingFocusPhotoId = null
             trailPhotosOverlayState.selectPhoto(routeKey, null)
         }
 
@@ -259,7 +264,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
                 bounds = bounds
             )
         )
-        trailPhotosOverlayState.selectPhoto(routeKey, photo.id)
+        focusPhotoPin(photo.id)
         revealState.update {
             it.copy(isMapRevealed = true, revealToken = tokenGenerator.incrementAndGet())
         }
@@ -267,6 +272,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
 
     fun onTapSurface() {
         if (revealState.value.isMapRevealed) {
+            pendingFocusPhotoId = null
             trailPhotosOverlayState.selectPhoto(routeKey, null)
             revealState.update {
                 it.copy(isMapRevealed = false, expandToken = tokenGenerator.incrementAndGet())
@@ -302,7 +308,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     }
 
     private fun followPhotoOnMap(photo: CommonsTrailPhoto) {
-        trailPhotosOverlayState.selectPhoto(routeKey, photo.id)
+        focusPhotoPin(photo.id)
         mapClaimCoordinator.requestCameraCommand(
             routeKey = routeKey,
             command = MapCameraCommand.MoveTo(
@@ -311,6 +317,12 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
                 zoom = null
             )
         )
+    }
+
+    /** Opens the pin of [photoId], or waits for that pin to land if the preview has not published it yet. */
+    private fun focusPhotoPin(photoId: String) {
+        trailPhotosOverlayState.selectPhoto(routeKey, photoId)
+        pendingFocusPhotoId = photoId.takeIf { mirroredPins.none { pin -> pin.contains(photoId) } }
     }
 
     /**
@@ -325,6 +337,7 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
         val targetId = if (current != null && tappedPin?.contains(current.id) == true) current.id else photoId
         if (photos.none { it.id == targetId }) return
         selectedPhotoIdState.value = targetId
+        pendingFocusPhotoId = null
         trailPhotosOverlayState.selectPhoto(routeKey, null)
         revealState.update {
             it.copy(isMapRevealed = false, expandToken = tokenGenerator.incrementAndGet())
@@ -351,10 +364,11 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
                 handler = mapHandler
             )
         )
-        // A pin landing after Show on Map opens as soon as it arrives.
-        val focusPhotoId = currentPhoto()?.id?.takeIf { revealState.value.isMapRevealed } ?: return
-        val focusPinId = pins.firstOrNull { it.contains(focusPhotoId) }?.id
-        if (focusPinId != null && focusPinId != retainedSelection) {
+        // A pin landing after Show on Map opens as soon as it arrives, unless the hiker has since
+        // opened or closed a pin themselves.
+        val focusPhotoId = pendingFocusPhotoId?.takeIf { revealState.value.isMapRevealed } ?: return
+        if (pins.any { it.contains(focusPhotoId) }) {
+            pendingFocusPhotoId = null
             trailPhotosOverlayState.selectPhoto(routeKey, focusPhotoId)
         }
     }

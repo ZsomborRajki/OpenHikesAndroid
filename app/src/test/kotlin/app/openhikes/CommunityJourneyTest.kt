@@ -7,13 +7,16 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.filter
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -265,6 +268,11 @@ class CommunityJourneyTest {
         composeRule.onAllNodesWithTag(OpenHikesTestTags.PHOTO_PIN).assertCountEquals(pinCount)
         composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_PIN_PREVIEW)
             .assert(hasContentDescription(openPin.previewAccessibilityLabel))
+        composeRule.onAllNodesWithTag(OpenHikesTestTags.PHOTO_PIN)
+            .filter(isSelected())
+            .assertCountEquals(1)
+            .onFirst()
+            .assert(hasContentDescription(openPin.spokenLabel))
 
         // The pin's picture brings back the same gallery at that photo, with the callout closed.
         renderer.simulatePhotoCalloutTap(openPin.pin.photo.id)

@@ -120,6 +120,30 @@ class CommunityPhotoViewerViewModelTest {
     }
 
     @Test
+    fun aLatePinDoesNotOverrideAPinTheHikerOpenedOrClosedMeanwhile() = runTest {
+        val harness = createHarness(startPhotoId = second.id)
+        val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
+        harness.publishPreviewPins(listOf(first))
+        advanceUntilIdle()
+        harness.viewModel.onShowOnMap()
+        advanceUntilIdle()
+
+        val firstPin = requireNotNull(harness.viewerOverlay()?.pins?.single())
+        harness.viewerHandler().onTapPhotoPin(firstPin.id)
+        advanceUntilIdle()
+        harness.publishPreviewPins(listOf(first, second))
+        advanceUntilIdle()
+        assertThat(harness.viewerOverlay()?.selectedPinId).isEqualTo(firstPin.id)
+
+        harness.viewerHandler().onDismissPhotoCallout()
+        advanceUntilIdle()
+        harness.publishPreviewPins(photos)
+        advanceUntilIdle()
+        assertThat(harness.viewerOverlay()?.selectedPinId).isNull()
+        collector.cancel()
+    }
+
+    @Test
     fun photosAtOneSpotShareAPinAndItsPictureKeepsTheGalleryOnTheVisiblePhoto() = runTest {
         val harness = createHarness(startPhotoId = sameSpotAsSecond.id)
         val collector = backgroundScope.launch { harness.viewModel.uiState.collect {} }
