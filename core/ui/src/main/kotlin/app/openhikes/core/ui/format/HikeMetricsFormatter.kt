@@ -109,26 +109,38 @@ object HikeMetricsFormatter {
 
     /**
      * The compact clock of stats, rows and notifications: `45s`, `12m`, `1h`, `1h 30m` in English,
-     * each language's own narrow unit symbols elsewhere.
+     * each language's own unit abbreviations elsewhere: `1 ч 30 мин`, `1 год 30 хв`.
      */
     fun formatDuration(seconds: Double, locale: Locale = Locale.getDefault()): String {
         val units = LocaleUnits.of(locale)
-        return durationParts(seconds, units.narrowDuration, units)
+        return durationParts(seconds, units.compactDuration) { hours, minutes -> "$hours $minutes" }
     }
 
     /** [formatDuration] spelled out for TalkBack: `1 hour 30 minutes`, `1 second`. */
     fun formatSpokenDuration(seconds: Double, locale: Locale = Locale.getDefault()): String {
         val units = LocaleUnits.of(locale)
-        return durationParts(seconds, units.wideDuration, units)
+        return durationParts(seconds, units.wideDuration) { hours, minutes ->
+            units.narrowUnitList.format(hours, minutes)
+        }
     }
 
-    private fun durationParts(seconds: Double, width: LocaleUnits.DurationUnits, units: LocaleUnits): String {
+    /**
+     * Seconds under a minute, whole minutes under an hour, and hours and minutes past it; [join]
+     * sets an hour beside its minutes. The compact clock joins them with a space in every language
+     * the app ships, `1 h 30 min`, as the iOS app does in nearly all of them: ICU's narrow list puts a word between them in
+     * some (`1 h i 30 min`, `1 ó és 30 p`), which reads as a sentence in a stat tile.
+     */
+    private inline fun durationParts(
+        seconds: Double,
+        width: LocaleUnits.DurationUnits,
+        join: (hours: String, minutes: String) -> String
+    ): String {
         val totalSeconds = seconds.roundToLong().coerceAtLeast(0L)
         val totalMinutes = totalSeconds / SECONDS_PER_MINUTE
         val hours = totalMinutes / MINUTES_PER_HOUR
         val minutes = totalMinutes % MINUTES_PER_HOUR
         return when {
-            hours > 0 && minutes > 0 -> units.narrowUnitList.format(width.hours(hours), width.minutes(minutes))
+            hours > 0 && minutes > 0 -> join(width.hours(hours), width.minutes(minutes))
             hours > 0 -> width.hours(hours)
             totalMinutes > 0 -> width.minutes(totalMinutes)
             else -> width.seconds(totalSeconds % SECONDS_PER_MINUTE)

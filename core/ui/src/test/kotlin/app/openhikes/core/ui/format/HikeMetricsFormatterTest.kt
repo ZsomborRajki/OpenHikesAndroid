@@ -59,7 +59,7 @@ class HikeMetricsFormatterTest {
             .isEqualTo("1 метр")
         assertThat(HikeMetricsFormatter.formatSpokenElevation(5.0, DistanceUnit.METRIC, russian))
             .isEqualTo("5 метров")
-        assertThat(HikeMetricsFormatter.formatDuration(5400.0, russian)).isEqualTo("1 ч 30 мин")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, russian)).isEqualTo("1\u00A0ч 30\u00A0мин")
         assertThat(HikeMetricsFormatter.formatSpokenDuration(5460.0, russian)).isEqualTo("1 час 31 минута")
         assertThat(HikeMetricsFormatter.majorDistanceUnitLabel(DistanceUnit.METRIC, russian)).isEqualTo("км")
 
@@ -76,10 +76,33 @@ class HikeMetricsFormatterTest {
     }
 
     @Test
+    fun theCompactClockSetsHoursBesideMinutesInWordsEveryLanguageCanRead() {
+        fun compact(seconds: Double, tag: String) =
+            HikeMetricsFormatter.formatDuration(seconds, Locale.forLanguageTag(tag)).replace('\u00A0', ' ')
+
+        // No conjunction between an hour and its minutes, where ICU's narrow list puts one.
+        assertThat(compact(5400.0, "pl")).isEqualTo("1 h 30 min")
+        assertThat(compact(5400.0, "hu")).isEqualTo("1 ó 30 p")
+        assertThat(compact(5400.0, "pt-PT")).isEqualTo("1 h 30 min")
+        // Ukrainian minutes and Turkish hours take ICU's short units, which stay words.
+        assertThat(compact(5400.0, "uk")).isEqualTo("1 год 30 хв")
+        assertThat(compact(720.0, "uk")).isEqualTo("12 хв")
+        assertThat(compact(7500.0, "tr")).isEqualTo("2 sa. 5 dk.")
+        assertThat(compact(45.0, "tr")).isEqualTo("45 sn.")
+    }
+
+    @Test
+    fun theChartsUnitLabelIsTheSymbolBesideAFigure() {
+        assertThat(HikeMetricsFormatter.majorDistanceUnitLabel(DistanceUnit.METRIC, Locale.US)).isEqualTo("km")
+        assertThat(HikeMetricsFormatter.majorDistanceUnitLabel(DistanceUnit.IMPERIAL, Locale.US)).isEqualTo("mi")
+        assertThat(HikeMetricsFormatter.majorDistanceUnitLabel(DistanceUnit.IMPERIAL, Locale.GERMANY)).isEqualTo("mi")
+    }
+
+    @Test
     fun eachLanguageBuildsItsFormattersOnceAndAChangedLanguageGetsItsOwn() {
         assertThat(LocaleUnits.of(Locale.GERMANY)).isSameInstanceAs(LocaleUnits.of(Locale.GERMANY))
         assertThat(LocaleUnits.of(Locale.FRANCE)).isNotSameInstanceAs(LocaleUnits.of(Locale.GERMANY))
         assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.US)).isEqualTo("1h 30m")
-        assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.forLanguageTag("ru"))).isEqualTo("1 ч 30 мин")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.forLanguageTag("ru"))).isEqualTo("1\u00A0ч 30\u00A0мин")
     }
 }
