@@ -656,6 +656,40 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
     }
 
+    @Test
+    fun hikeScreenClosedRightAfterItOpenedStaysClosedEvenWhenTheirCoroutinesRunOutOfOrder() = runTest {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+
+        // Opened, then straight away closed: the close's coroutine can reach the lock first.
+        controller.attachForegroundHike(hike, profile)
+        controller.detachForegroundHike(hike.id)
+        dispatcher.runNewestFirst()
+
+        assertThat(locationFeed.activeProfile.value).isNull()
+    }
+
+    @Test
+    fun hikeScreenOpenedRightAfterItClosedStaysOpenEvenWhenTheirCoroutinesRunOutOfOrder() = runTest {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+        controller.attachForegroundHike(hike, profile)
+        dispatcher.runInOrder()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        // Closed, then straight back open: the open's coroutine can reach the lock first.
+        controller.detachForegroundHike(hike.id)
+        controller.attachForegroundHike(hike, profile)
+        dispatcher.runNewestFirst()
+
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        for (coord in TestFixtures.TRAIL_POINTS.take(4)) {
+            emitCoordinate(coord, stepMillis = 2_000L)
+            dispatcher.runInOrder()
+        }
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+    }
+
     private fun TestScope.createController(
         dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
     ): DefaultTrailWalkController {
