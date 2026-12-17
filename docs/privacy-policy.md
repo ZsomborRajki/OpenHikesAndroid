@@ -107,7 +107,7 @@ For **Share**, OpenHikes writes the file to a folder in its app cache that only 
 While it is on, each hike you record on this device is saved to Health Connect as one hiking exercise session containing:
 
 - when the hike started and ended, and the stretches it was paused;
-- its route: the timestamped points of the line, each with its altitude when it has one. These are the GPS points this phone recorded, with two exceptions: if you chose to record after leaving a trail you were following, the stretch you had already walked is carried over as points along that trail’s line, timed from your walk and with the trail’s heights; and if the phone recorded no altitude at all, the points carry the heights OpenHikes later fills in from map elevation data;
+- its route: the points of the hike’s line that have a time, each with its altitude when it has one. Most are the GPS points this phone recorded. The rest OpenHikes places on the line: along a trail it matched the recording to, where you edited the route, and, if you chose to record after leaving a trail you were following, along that trail for the stretch you had already walked. Their times come from your walk, and their altitudes from the GPS points around them or from that trail. If the phone recorded no altitude at all, the points carry the heights OpenHikes later fills in from map elevation data;
 - its distance;
 - its elevation gain, when the hike has one;
 - that it was actively recorded on a phone, and an identifier derived from the hike’s own identifier, so OpenHikes can replace or delete the session later without reading it.

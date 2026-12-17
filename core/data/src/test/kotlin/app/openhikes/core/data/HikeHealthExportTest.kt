@@ -31,8 +31,12 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -397,6 +401,59 @@ class HikeHealthExportTest {
 
         val (_, restarted) = createRepository(SupervisorJob())
         restarted.onAppForegrounded().join()
+
+        assertThat(gateway.sessions.value.getValue(HIKE).session.route.map { it.altitudeMeters }).isEqualTo(HEIGHTS)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
+    }
+
+    @Test
+    fun aDeletionMadeWhileHeightsAreFilledRemovesTheSessionWithoutWaitingForTheForeground() = runTest {
+        val (repository, export, library) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE, withHeights = false)
+        awaitHealthConnect()
+
+        // Filed as the repository files a fill: the deletion lands while it is under way, so the
+        // deletion's own turn finds the hike changing and leaves it, and the fill finds no hike.
+        val filled = export.fileChange(
+            hikeId = HIKE,
+            change = {
+                repository.deleteHike(HIKE).getOrThrow()
+                awaitHealthConnect()
+                library.fillHikeElevation(HIKE, heightsFor(route))
+            },
+            committed = { it.getOrNull() != false },
+            unchanged = { it.getOrNull() == false }
+        )
+        awaitHealthConnect()
+
+        assertThat(filled.getOrThrow()).isFalse()
+        assertThat(gateway.sessions.value).isEmpty()
+        assertThat(exportDao().getByHikeId(HIKE.value)).isNull()
+    }
+
+    @Test
+    fun heightsSavedByAFillCancelledBeforeItAnswersAreWrittenWithoutWaitingForTheForeground() = runTest {
+        val (repository, export, library) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE, withHeights = false)
+        awaitHealthConnect()
+
+        // The hike's screen moves on once the heights are saved, before the fill answers.
+        launch {
+            export.fileChange<Result<Boolean>>(
+                hikeId = HIKE,
+                change = {
+                    library.fillHikeElevation(HIKE, heightsFor(route)).also {
+                        currentCoroutineContext().cancel()
+                        currentCoroutineContext().ensureActive()
+                    }
+                },
+                committed = { it.getOrNull() != false },
+                unchanged = { it.getOrNull() == false }
+            )
+        }.join()
+        awaitHealthConnect()
 
         assertThat(gateway.sessions.value.getValue(HIKE).session.route.map { it.altitudeMeters }).isEqualTo(HEIGHTS)
         assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()

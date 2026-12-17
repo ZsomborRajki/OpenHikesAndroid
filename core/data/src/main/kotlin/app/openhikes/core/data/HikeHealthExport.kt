@@ -93,6 +93,9 @@ internal class HealthConnectHikeExport @Inject constructor(
      * as the change left it, or as it was if the change never landed, which is right either way.
      */
     private val changing = HashMap<String, Int>()
+
+    /** Hikes a turn found [changing] and left, owed a turn once their last change is done. */
+    private val putOff = HashSet<String>()
     private val changingLock = Mutex()
 
     /** Files a recording about to be saved as owed, when the hiker has the switch on. */
@@ -109,6 +112,10 @@ internal class HealthConnectHikeExport @Inject constructor(
      * When [unchanged] says for certain that [change] left the hike as it was, a filing that was
      * settled before is settled again, so a change that turned out to be nothing writes nothing.
      * Its version stays spent: the next filing is newer still.
+     *
+     * A [change] that throws, cancelled once its commit was made for one, may have landed, so a
+     * turn is queued for it as for one that committed. So is a turn another change queued while
+     * this one was under way: it found the hike changing and left it.
      */
     suspend fun <T> fileChange(
         hikeId: HikeId,
@@ -124,22 +131,38 @@ internal class HealthConnectHikeExport @Inject constructor(
                 version.takeUnless { before.isOwed }
             }
         }
+        var returned = false
+        var turnPutOff = false
         val result = try {
-            change()
+            change().also { returned = true }
         } finally {
-            withContext(NonCancellable) {
-                changingLock.withLock {
-                    val left = (changing[hikeId.value] ?: 1) - 1
-                    if (left > 0) changing[hikeId.value] = left else changing.remove(hikeId.value)
-                }
-            }
+            turnPutOff = withContext(NonCancellable) { finishChanging(hikeId) }
+            if (!returned) settleLater(hikeId)
         }
         if (committed(result)) {
             settleLater(hikeId)
-        } else if (settledVersion != null && unchanged(result)) {
-            storage { exportDao.settle(hikeId.value, settledVersion) }
+        } else {
+            if (settledVersion != null && unchanged(result)) {
+                storage { exportDao.settle(hikeId.value, settledVersion) }
+            }
+            if (turnPutOff) settleLater(hikeId)
         }
         return result
+    }
+
+    /**
+     * Counts one change of [hikeId] as done, answering whether the hike is no longer changing and
+     * a turn found it changing meanwhile, so that turn is owed now.
+     */
+    private suspend fun finishChanging(hikeId: HikeId): Boolean = changingLock.withLock {
+        val left = (changing[hikeId.value] ?: 1) - 1
+        if (left > 0) {
+            changing[hikeId.value] = left
+            false
+        } else {
+            changing.remove(hikeId.value)
+            putOff.remove(hikeId.value)
+        }
     }
 
     /** Settles what [hikeId] owes on the application's scope, after whatever is ahead of it. */
@@ -155,7 +178,12 @@ internal class HealthConnectHikeExport @Inject constructor(
             // Read under the same lock a change files under, so a filing read here is never one
             // whose change is still to commit; the change's own turn settles it once it has.
             val filing = changingLock.withLock {
-                if (hikeId.value in changing) null else storage { exportDao.getByHikeId(hikeId.value) }
+                if (hikeId.value in changing) {
+                    putOff += hikeId.value
+                    null
+                } else {
+                    storage { exportDao.getByHikeId(hikeId.value) }
+                }
             }
             if (filing != null && filing.isOwed) settle(filing, lookUp(hikeId))
         }

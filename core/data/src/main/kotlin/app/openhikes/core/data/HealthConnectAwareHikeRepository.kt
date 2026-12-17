@@ -68,13 +68,14 @@ internal class HealthConnectAwareHikeRepository @Inject constructor(
     /**
      * Heights filled in from map data give a recording that had none its route's altitudes and its
      * climb, both of which its session carries. A fill that found nothing to do (`false`) puts back
-     * the filing it made; one that failed may have landed before failing, so it stays owed.
+     * the filing it made. One that failed may have landed first, its climb left to update, so it is
+     * written as one that landed: the turn writes the hike as it is, either way.
      */
     override suspend fun fillHikeElevation(hikeId: HikeId, samples: RouteHeightSamples): Result<Boolean> =
         healthExport.fileChange(
             hikeId = hikeId,
             change = { library.fillHikeElevation(hikeId, samples) },
-            committed = { it.getOrNull() == true },
+            committed = { it.getOrNull() != false },
             unchanged = { it.getOrNull() == false }
         )
 
