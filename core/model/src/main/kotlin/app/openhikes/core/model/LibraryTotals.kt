@@ -361,18 +361,21 @@ data class LibraryTotals(
         }
 
         /**
-         * The first moment whose same moment one year back is [epochMillis] or later: a year on,
-         * or, for a leap day that the next year lacks, the start of the day after it.
+         * The first moment whose same moment one year back is [epochMillis] or later: a year on;
+         * for a leap day that the next year lacks, the start of the day after it; and for a time
+         * of day the clocks skip a year on, the moment they skip it.
          */
         private fun firstMomentAYearAfter(epochMillis: Long, zoneId: ZoneId): Long {
             val then = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
             val yearOn = then.plusYears(1)
-            val reached = if (yearOn.minusYears(1).isBefore(then)) {
-                yearOn.toLocalDate().plusDays(1).atStartOfDay(zoneId)
-            } else {
-                yearOn
+            if (yearOn.minusYears(1).isBefore(then)) {
+                return yearOn.toLocalDate().plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
             }
-            return reached.toInstant().toEpochMilli()
+            // A year on, the same wall-clock time can fall in the hour the clocks skip, and
+            // plusYears moves it past the skip: every moment from the skip on is already a year
+            // after it, so the figures change when the clocks go forward.
+            val gap = zoneId.rules.getTransition(then.toLocalDateTime().plusYears(1))
+            return if (gap?.isGap == true) gap.instant.toEpochMilli() else yearOn.toInstant().toEpochMilli()
         }
 
         private fun yearBounds(year: Int, zoneId: ZoneId): Pair<Long, Long> {

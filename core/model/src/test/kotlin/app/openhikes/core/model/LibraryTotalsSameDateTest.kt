@@ -141,6 +141,21 @@ class LibraryTotalsSameDateTest {
         assertThat(result.thisYear.outings).isEqualTo(0)
     }
 
+    @Test
+    fun anOutingAtATimeTheClocksSkipAYearOnIsReachedWhenTheyGoForward() {
+        // 02:30 on March 8, 2025 in New York; on March 8, 2026 the clocks go from 02:00 to 03:00.
+        val outing = hike(at(2025, 3, 8, 2, 30, zone = newYork), 5_000.0)
+
+        val before = totals(listOf(outing), asOf = at(2026, 3, 8, 1, 30, zone = newYork), zone = newYork)
+
+        val clocksForward = at(2026, 3, 8, 3, zone = newYork)
+        assertThat(before.refreshAtEpochMillis).isEqualTo(clocksForward)
+        val atTheSkip = totals(listOf(outing), asOf = clocksForward, zone = newYork)
+        assertThat(atTheSkip.lastYearByNow.distanceMeters).isWithin(1e-6).of(5_000.0)
+        val justBefore = totals(listOf(outing), asOf = clocksForward - 1, zone = newYork)
+        assertThat(justBefore.lastYearByNow.outings).isEqualTo(0)
+    }
+
     private companion object {
         const val HOUR = 3_600_000L
     }
