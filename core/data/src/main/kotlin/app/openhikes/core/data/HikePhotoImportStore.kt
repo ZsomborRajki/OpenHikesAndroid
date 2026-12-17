@@ -600,11 +600,15 @@ internal class HikePhotoImportStore(
         bytes: ByteArray,
         extension: String
     ): HikePhoto {
-        if (existing.recordsPlaceOnly || photoStore.hasOriginalFile(existing)) return existing
-        if (photoStore.writeOriginal(existing.id, bytes, extension).isFailure) return existing
-        if (extension == existing.pathExtension) return existing
-        hikePhotoDao.updatePathExtension(hikeId.value, existing.id, extension)
-        return existing.copy(pathExtension = extension)
+        val restored = !existing.recordsPlaceOnly &&
+            !photoStore.hasOriginalFile(existing) &&
+            photoStore.writeOriginal(existing.id, bytes, extension).isSuccess
+        return if (restored && extension != existing.pathExtension) {
+            hikePhotoDao.updatePathExtension(hikeId.value, existing.id, extension)
+            existing.copy(pathExtension = extension)
+        } else {
+            existing
+        }
     }
 
     private suspend fun resolveExistingPlaceId(hikeId: HikeId, placeId: String?): String? {
