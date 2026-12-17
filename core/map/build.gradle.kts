@@ -3,10 +3,20 @@ plugins {
     id("openhikes.hilt")
     id("openhikes.lint")
     id("openhikes.android.screenshot")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
     namespace = "app.openhikes.core.map"
+
+    @Suppress("UnstableApiUsage")
+    testOptions {
+        screenshotTests.named("screenshotTest") {
+            dependencies {
+                implementation.add(projects.core.testing)
+            }
+        }
+    }
 }
 
 dependencies {
@@ -16,7 +26,9 @@ dependencies {
     implementation(projects.core.designsystem)
     implementation(projects.core.network)
     implementation(projects.core.ui)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.maplibre.compose)
     runtimeOnly(libs.maplibre.compose.runtime.vulkan.android)
     implementation(libs.kotlinx.coroutines.android)

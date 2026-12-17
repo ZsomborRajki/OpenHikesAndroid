@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -149,7 +150,7 @@ fun HikePhotoViewerScreen(
                 loadPageContent = loadPageContent,
                 onSelectPhoto = { onAction(HikePhotoViewerAction.SelectPhoto(it)) },
                 onTapSurface = { onAction(HikePhotoViewerAction.TapPhotoSurface) },
-                onRequestDelete = { onAction(HikePhotoViewerAction.RequestDelete) }
+                onRequestDelete = { photoId -> onAction(HikePhotoViewerAction.RequestDeletePhoto(photoId)) }
             )
 
             PhotoViewerTopBar(
@@ -225,8 +226,10 @@ private fun PhotoViewerTopBar(
         )
         if (current != null) {
             PhotoViewerTopBarActions(
+                currentPhotoId = current.id,
                 isAnchored = current.isAnchored,
                 canShare = uiState.canShareCurrent,
+                isDeleting = uiState.isDeleting,
                 onAction = onAction
             )
         }
@@ -235,8 +238,10 @@ private fun PhotoViewerTopBar(
 
 @Composable
 private fun PhotoViewerTopBarActions(
+    currentPhotoId: String,
     isAnchored: Boolean,
     canShare: Boolean,
+    isDeleting: Boolean,
     onAction: (HikePhotoViewerAction) -> Unit
 ) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -270,7 +275,8 @@ private fun PhotoViewerTopBarActions(
         }
         Spacer(modifier = Modifier.width(ToolbarDestructiveGap))
         IconButton(
-            onClick = { onAction(HikePhotoViewerAction.RequestDelete) },
+            onClick = { onAction(HikePhotoViewerAction.RequestDeletePhoto(currentPhotoId)) },
+            enabled = !isDeleting,
             modifier = Modifier
                 .defaultMinSize(minWidth = ViewerTouchTarget, minHeight = ViewerTouchTarget)
                 .testTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON)
@@ -290,27 +296,44 @@ private fun PhotoViewerPagerBody(
     loadPageContent: suspend (HikePhoto) -> PhotoPageContent,
     onSelectPhoto: (String) -> Unit,
     onTapSurface: () -> Unit,
-    onRequestDelete: () -> Unit
+    onRequestDelete: (String) -> Unit
 ) {
     if (uiState.photos.isEmpty()) return
     val targetPage = uiState.currentIndex.coerceIn(0, uiState.photos.lastIndex)
+    val photoIds = remember(uiState.photos) { uiState.photos.map { it.id } }
     val pagerState = rememberPagerState(
         initialPage = targetPage,
         pageCount = { uiState.photos.size }
     )
+    val latestPhotos by rememberUpdatedState(uiState.photos)
+    val latestOnSelectPhoto by rememberUpdatedState(onSelectPhoto)
+    var lastTargetPage by remember { mutableIntStateOf(targetPage) }
+    var lastPhotoIds by remember { mutableStateOf(photoIds) }
+    var awaitingProgrammaticPage by remember { mutableStateOf<Int?>(null) }
 
-    LaunchedEffect(targetPage, uiState.photos.size) {
+    if ((targetPage != lastTargetPage || photoIds != lastPhotoIds) && pagerState.currentPage != targetPage) {
+        awaitingProgrammaticPage = targetPage
+    }
+    lastTargetPage = targetPage
+    lastPhotoIds = photoIds
+
+    LaunchedEffect(targetPage, photoIds) {
         if (pagerState.currentPage != targetPage && targetPage in uiState.photos.indices) {
+            awaitingProgrammaticPage = targetPage
             pagerState.scrollToPage(targetPage)
         }
+        awaitingProgrammaticPage = null
     }
 
-    LaunchedEffect(pagerState, uiState.photos) {
+    LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                uiState.photos.getOrNull(page)?.let { photo ->
-                    onSelectPhoto(photo.id)
+                val expected = awaitingProgrammaticPage
+                if (expected != null && page != expected) return@collect
+                awaitingProgrammaticPage = null
+                latestPhotos.getOrNull(page)?.let { photo ->
+                    latestOnSelectPhoto(photo.id)
                 }
             }
     }
@@ -328,7 +351,7 @@ private fun PhotoViewerPagerBody(
         PhotoViewerPage(
             photo = photo,
             loadPageContent = loadPageContent,
-            onRequestDelete = onRequestDelete
+            onRequestDelete = { onRequestDelete(photo.id) }
         )
     }
 }
@@ -401,7 +424,7 @@ private fun PhotoViewerDialogs(
     onOpenUrl: (String) -> Unit,
     onAction: (HikePhotoViewerAction) -> Unit
 ) {
-    if (uiState.showDeleteDialog) {
+    uiState.pendingDelete?.let { pending ->
         AlertDialog(
             onDismissRequest = { onAction(HikePhotoViewerAction.DismissDelete) },
             modifier = Modifier.testTag(OpenHikesTestTags.PHOTO_DELETE_DIALOG),
@@ -409,7 +432,7 @@ private fun PhotoViewerDialogs(
             text = { Text(text = stringResource(R.string.photos_delete_dialog_message)) },
             confirmButton = {
                 TextButton(
-                    onClick = { onAction(HikePhotoViewerAction.ConfirmDelete) },
+                    onClick = { onAction(HikePhotoViewerAction.ConfirmDeleteTarget(pending)) },
                     modifier = Modifier
                         .defaultMinSize(minHeight = ViewerTouchTarget)
                         .testTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM)

@@ -169,7 +169,7 @@ class GpxOpenIntentJourneyTest {
     }
 
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 10_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
         const val FILES_DOCUMENT_URI =
             "content://com.android.externalstorage.documents/document/primary%3ADownload%2FThumsee.gpx"
         const val BROKEN_FILE_URI =

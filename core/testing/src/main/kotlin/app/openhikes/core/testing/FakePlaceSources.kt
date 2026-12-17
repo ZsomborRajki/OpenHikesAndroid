@@ -1,5 +1,6 @@
 package app.openhikes.core.testing
 
+import app.openhikes.core.model.CachedPlaceStandIn
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.GeoCoordinate
@@ -10,6 +11,7 @@ import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailPointSearchResult
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.WikidataFetchResult
@@ -46,11 +48,72 @@ class FakeTrailPointSource(
         }
     }
 
-    override suspend fun cachedPlaces(area: PlaceSearchArea, limit: Int): List<TrailPoint> = cachedList.take(limit)
+    var cachedReadCount: Int = 0
+        private set
+
+    var lastCachedSymbols: Set<TrailPlaceSymbol>? = null
+        private set
+
+    /**
+     * Honors the [TrailPointSource.cachedPlaces] contract as the device sources do: the kinds in
+     * [symbols] (and any drawn as no known symbol) within [area], nearest its center, then [limit].
+     */
+    override suspend fun cachedPlaces(
+        area: PlaceSearchArea,
+        symbols: Set<TrailPlaceSymbol>,
+        limit: Int
+    ): List<TrailPoint> {
+        cachedReadCount += 1
+        lastCachedSymbols = symbols
+        val within = cachedList.filter { area.contains(it.coordinate) }
+        return CachedPlaceStandIn.merged(within, emptyList(), area.center, symbols, limit)
+    }
 
     companion object {
         const val SEEDED_WIKIDATA_ITEM = "Q4115189"
+        const val CROWDED_VALLEY_SUMMIT_NAME = "Valley Summit"
         private val UNASSIGNED_HIKE_ID = HikeId("unassigned")
+        private const val CROWDED_VALLEY_STEP_DEGREES = 0.0002
+        private const val CROWDED_VALLEY_COLUMNS = 10
+        private const val CROWDED_VALLEY_FIRST_ID = 10_000L
+        private const val CROWDED_VALLEY_SURPLUS = 50
+        private const val METERS_PER_DEGREE_LATITUDE = 111_320.0
+
+        /**
+         * A dense valley: [carParks] car parks packed within a few hundred meters of [center], more
+         * than a refused search's stand-in reads, and one summit [summitNorthMeters] north of it.
+         */
+        fun crowdedValley(
+            center: GeoCoordinate,
+            summitNorthMeters: Double,
+            carParks: Int = TrailPointQuery.MAXIMUM_STORED_RESULTS + CROWDED_VALLEY_SURPLUS
+        ): List<TrailPoint> {
+            val parking = List(carParks) { index ->
+                TrailPoint(
+                    id = "osm-node-${CROWDED_VALLEY_FIRST_ID + index}",
+                    hikeId = UNASSIGNED_HIKE_ID,
+                    coordinate = GeoCoordinate(
+                        latitude = center.latitude + (index % CROWDED_VALLEY_COLUMNS) * CROWDED_VALLEY_STEP_DEGREES,
+                        longitude = center.longitude - (index / CROWDED_VALLEY_COLUMNS) * CROWDED_VALLEY_STEP_DEGREES
+                    ),
+                    name = "Car Park $index",
+                    symbol = TrailPlaceSymbol.PARKING.rawValue,
+                    osm = TrailPlaceOsm(elementType = "node", elementId = CROWDED_VALLEY_FIRST_ID + index)
+                )
+            }
+            val summit = TrailPoint(
+                id = "osm-node-1",
+                hikeId = UNASSIGNED_HIKE_ID,
+                coordinate = GeoCoordinate(
+                    latitude = center.latitude + summitNorthMeters / METERS_PER_DEGREE_LATITUDE,
+                    longitude = center.longitude
+                ),
+                name = CROWDED_VALLEY_SUMMIT_NAME,
+                symbol = TrailPlaceSymbol.SUMMIT.rawValue,
+                osm = TrailPlaceOsm(elementType = "node", elementId = 1L)
+            )
+            return parking + summit
+        }
 
         val SEEDED_THUMSEE_PLACES: List<TrailPoint> = listOf(
             TrailPoint(

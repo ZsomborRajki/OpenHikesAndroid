@@ -5,7 +5,6 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
-import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingTrailNames
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteShape
@@ -16,7 +15,7 @@ import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailMatchResult
 import app.openhikes.core.model.TrailMatcher
-import app.openhikes.core.model.sharesBoundaryFix
+import app.openhikes.core.model.appendJoiningRoute
 import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -129,7 +128,7 @@ internal class RecordingLiveTrailMatcher(
         provisionalCoordinates.isEmpty() -> committedCoordinates.toList()
         else -> ArrayList<RouteCoordinate>(committedCoordinates.size + provisionalCoordinates.size).apply {
             addAll(committedCoordinates)
-            appendJoiningRouteCoordinates(this, provisionalCoordinates)
+            appendJoiningRoute(provisionalCoordinates)
         }
     }
 
@@ -170,20 +169,19 @@ internal class RecordingLiveTrailMatcher(
     }
 
     /**
-     * Loads the cached graph covering [points] plus any gap-bridging corridor, downloading missing
-     * corridor regions within [GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS] only when the recording has gaps.
+     * Loads the cached graph covering the walked runs of [points], fetching missing gap corridors
+     * within [GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS] only when genuine GPS gaps exist.
      */
     suspend fun loadGraphForSave(points: List<RecordingPoint>): TrailGraph? {
-        if (!isEnabled || points.size < 2) return null
-        val corridor = TrailGraphCorridor.gapBridgingCoordinates(points)
-        if (corridor.isNotEmpty()) {
-            prefetchTracker.prefetchCorridorWithinBudget(corridor)
-        }
-        val runs = walkedRuns(points) + corridor.map(::listOf)
-        return if (runs.isEmpty()) {
+        val walkedRuns = if (isEnabled && points.size >= 2) TrailGraphCorridor.walkedRuns(points) else emptyList()
+        return if (walkedRuns.isEmpty()) {
             null
         } else {
-            runCatching { trailGraphProvider.cachedGraphOnlyForRuns(runs) }.getOrNull()
+            val gapRuns = TrailGraphCorridor.gapBridgingRuns(points)
+            if (gapRuns.isNotEmpty()) {
+                prefetchTracker.prefetchCorridorWithinBudget(gapRuns)
+            }
+            runCatching { trailGraphProvider.cachedGraphOnlyForRuns(walkedRuns) }.getOrNull()
         }
     }
 
@@ -247,11 +245,13 @@ internal class RecordingLiveTrailMatcher(
         expectedSessionId: String?,
         expectedGeneration: Long
     ) {
-        val runs = walkedRuns(points)
+        val runs = TrailGraphCorridor.walkedRuns(points)
         val graph = if (runs.isEmpty()) {
             TrailGraph.Empty
         } else {
-            runCatching { trailGraphProvider.cachedGraphOnlyForRuns(runs) }.getOrNull() ?: TrailGraph.Empty
+            runCatching {
+                trailGraphProvider.cachedGraphOnlyForRuns(runs)
+            }.getOrNull() ?: TrailGraph.Empty
         }
         val match = withContext(defaultDispatcher) {
             TrailMatcher.match(points = points, graph = graph)
@@ -289,7 +289,7 @@ internal class RecordingLiveTrailMatcher(
             provisionalPoints = match.points
         }
 
-        appendJoiningRouteCoordinates(committedCoordinates, stablePoints.map { it.toRouteCoordinate() })
+        committedCoordinates.appendJoiningRoute(stablePoints.map { it.toRouteCoordinate() })
         provisionalCoordinates = (provisionalPoints + newerPoints).map { it.toRouteCoordinate() }
         liveMatchWindow.clear()
         liveMatchWindow.addAll(retainedPoints)
@@ -307,25 +307,6 @@ internal class RecordingLiveTrailMatcher(
         const val LIVE_MATCHING_MAX_POINTS = 20
         const val LIVE_MATCHING_DURATION_MILLIS = 60_000L
         const val GAP_GRAPH_DOWNLOAD_BUDGET_MILLIS = 8_000L
-
-        /**
-         * Splits [points] at every resume so the graph is read along what was walked, never across
-         * a pause. A run of one fix, as right after a resume, still names the region it lies in:
-         * the matcher snaps that fix too.
-         */
-        internal fun walkedRuns(points: List<RecordingPoint>): List<List<GeoCoordinate>> {
-            val runs = ArrayList<List<GeoCoordinate>>()
-            val current = ArrayList<GeoCoordinate>()
-            for (point in points) {
-                if (point.hasFlag(RecordingPointFlags.RESUMED) && current.isNotEmpty()) {
-                    runs.add(current.toList())
-                    current.clear()
-                }
-                current.add(point.coordinate)
-            }
-            if (current.isNotEmpty()) runs.add(current.toList())
-            return runs
-        }
 
         internal fun liveWindowRetainedStart(points: List<RecordingPoint>): Int {
             if (points.size <= 2) return 0
@@ -384,9 +365,9 @@ internal class RecordingPrefetchTracker(
         prefetchJobs.add(job)
     }
 
-    suspend fun prefetchCorridorWithinBudget(corridor: List<GeoCoordinate>) {
-        val targets = TrailGraphCorridor.regionsCovering(
-            covering = corridor,
+    suspend fun prefetchCorridorWithinBudget(corridorRuns: List<List<GeoCoordinate>>) {
+        val targets = TrailGraphCorridor.regionsCoveringRuns(
+            runs = corridorRuns,
             maxRegions = TrailGraphCorridor.MAXIMUM_GAP_REGIONS
         ).map { it.toTileAddress().centerCoordinate() }
         if (targets.isEmpty()) return
@@ -495,14 +476,3 @@ private fun windowMatchesPrefix(window: List<RecordingPoint>, points: List<Recor
                 current.latitude == expected.latitude &&
                 current.longitude == expected.longitude
         }
-
-private fun appendJoiningRouteCoordinates(target: MutableList<RouteCoordinate>, segment: List<RouteCoordinate>) {
-    if (segment.isEmpty()) return
-    val previous = target.lastOrNull()
-    val joins = previous != null && sharesBoundaryFix(previous, segment.first())
-    if (joins) {
-        for (i in 1 until segment.size) target.add(segment[i])
-    } else {
-        target.addAll(segment)
-    }
-}

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
@@ -11,6 +12,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
@@ -414,5 +416,53 @@ class AddHikePlaceViewModelTest {
         assertThat(finalState.addedPlaceId).isEqualTo(persistedPlace.id)
         assertThat(finalState.stagedPhotos).isEmpty()
         assertThat(finalState.photoAttachFailureCount).isEqualTo(0)
+    }
+
+    @Test
+    fun failedCameraCaptureClearsBusyStateAndPreservesLibraryOptInWhenStagedPhotoSaves() = runTest {
+        val hikeId = HikeId("h-opt-in")
+        val initial = GeoCoordinate(47.7185, 12.8318)
+        val repo = FakeHikeRepository(
+            listOf(
+                Hike(
+                    id = hikeId,
+                    title = "Lake Loop",
+                    distanceMeters = 1_000.0,
+                    dateEpochMillis = 10_000L,
+                    route = listOf(RouteCoordinate(47.7184, 12.8317), RouteCoordinate(47.7220, 12.8290))
+                )
+            )
+        )
+        val photoController = PhotoCaptureController()
+        val viewModel = AddHikePlaceViewModel(
+            rawHikeId = hikeId.value,
+            initialLatitude = initial.latitude,
+            initialLongitude = initial.longitude,
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings(savePhotosToLibrary = true)),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            mapCameraTracker = MapCameraTracker().apply { update(MapCameraState(center = initial, zoom = 15.0)) },
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            photoCaptureController = photoController
+        )
+        advanceUntilIdle()
+
+        viewModel.onSetStagingPhoto(true)
+        assertThat(viewModel.uiState.value.canConfirmAdd).isFalse()
+
+        viewModel.onStageCameraCaptureFailed()
+        assertThat(viewModel.uiState.value.isStagingPhoto).isFalse()
+        assertThat(viewModel.uiState.value.canConfirmAdd).isTrue()
+        assertThat(photoController.alert.value).isEqualTo(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
+
+        val captureTime = 1_781_530_000_000L
+        val stagedPayload = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+        viewModel.onStageCameraPhoto(stagedPayload, captureTime)
+        viewModel.onConfirmAdd(currentKindLabel = "Viewpoint")
+        advanceUntilIdle()
+
+        val savedPhoto = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(savedPhoto.capturedAtEpochMillis).isEqualTo(captureTime)
+        assertThat(repo.mirroredCameraPhotoIds).containsExactly(savedPhoto.id)
     }
 }

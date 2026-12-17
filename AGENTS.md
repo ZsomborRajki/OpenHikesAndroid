@@ -397,7 +397,9 @@ contracts across every slice:
 
 ## Build, lint, and test commands
 
-*(CI gates in `.github/workflows/ci.yml` map 1:1 to these commands. See
+*(CI gates in `.github/workflows/ci.yml` map 1:1 to these commands; `verify`
+runs the full gate's tasks in four sequential invocations, `:app`'s Robolectric
+journeys last and alone, so they never compete for the runner's memory. See
 [docs/testing-and-roadmap.md](docs/testing-and-roadmap.md) for the 3-tier test
 strategy and static analysis details.)*
 
