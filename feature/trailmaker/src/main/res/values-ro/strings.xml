@@ -84,4 +84,12 @@
     <string name="trail_place_before_return">Ultima oprire înainte de întoarcere</string>
     <string name="trail_place_between">Între %1$s și %2$s</string>
     <string name="trail_place_add_stop_hint">Adăugați o oprire: %1$s</string>
+
+    <string name="trail_places_title">Căutați în această zonă</string>
+    <string name="trail_places_footer">Alegeți ce locuri găsește căutarea pe hartă în apropierea traseului dvs. Dacă dezactivați o categorie, îi ascundeți și reperele.</string>
+    <string name="trail_places_searching">Se caută în jur…</string>
+    <string name="trail_places_nothing_here">Nimic cartografiat aici – încercați altă zonă</string>
+    <string name="trail_places_everything_held">Toate locurile cartografiate aici sunt deja pe traseu</string>
+    <string name="trail_places_on_trail">Pe traseu</string>
+    <string name="trail_places_zoom_in">Harta arată o zonă prea mare pentru căutare. Măriți harta, apoi apăsați pe „Căutați în această zonă”.</string>
 </resources>

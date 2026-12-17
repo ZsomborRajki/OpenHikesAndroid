@@ -24,6 +24,8 @@ internal class GpxDocumentImporter(
                 ?: GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         }
 
+    suspend fun displayName(uriString: String): String? = gpxFileSource.displayName(uriString)
+
     /** Like [import]; with [requireGpxFileName], a document not named `*.gpx` is refused unread. */
     suspend fun importIncoming(
         uriString: String,

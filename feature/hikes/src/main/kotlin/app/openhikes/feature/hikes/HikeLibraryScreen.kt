@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,8 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -29,6 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +58,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -98,10 +103,11 @@ fun HikeLibraryRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val lines = rememberHikeLineLookup(viewModel.rowLines.collectAsStateWithLifecycle())
+    // Several files in one trip, so a trek kept as one file per day is one pick rather than one per day.
     val importLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { viewModel.onImportGpxUri(it.toString()) }
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.onImportGpxUris(uris.map { it.toString() })
     }
 
     val handleImportClick = onImportGpxClick ?: {
@@ -123,6 +129,8 @@ fun HikeLibraryRoute(
         onCancelDelete = viewModel::onCancelDelete,
         onDismissImportError = viewModel::onDismissImportError,
         onDismissImportReport = viewModel::onDismissImportReport,
+        onDismissImportSummary = viewModel::onDismissImportSummary,
+        onStopImport = viewModel::onStopImport,
         onToggleImportTrack = viewModel::onToggleImportTrack,
         onConfirmTrackChoice = viewModel::onConfirmTrackChoice,
         onCancelTrackChoice = viewModel::onCancelTrackChoice,
@@ -159,6 +167,8 @@ fun HikeLibraryScreen(
     onOpenTotals: () -> Unit = {},
     onDismissImportError: () -> Unit = {},
     onDismissImportReport: () -> Unit = {},
+    onDismissImportSummary: () -> Unit = {},
+    onStopImport: () -> Unit = {},
     onToggleImportTrack: (Int) -> Unit = {},
     onConfirmTrackChoice: () -> Unit = {},
     onCancelTrackChoice: () -> Unit = {},
@@ -203,7 +213,9 @@ fun HikeLibraryScreen(
         LibraryActionsHeader(
             totalCount = uiState.hikes.size,
             isImporting = uiState.isImporting,
-            onImportGpxClick = onImportGpxClick
+            importProgress = uiState.importProgress,
+            onImportGpxClick = onImportGpxClick,
+            onStopImport = onStopImport
         )
         if (searchQuery.isBlank()) {
             Spacer(modifier = Modifier.height(ContentSpacing))
@@ -226,6 +238,10 @@ fun HikeLibraryScreen(
         uiState.importReport?.let { report ->
             Spacer(modifier = Modifier.height(ContentSpacing))
             ImportReportBanner(report = report, onDismiss = onDismissImportReport)
+        }
+        uiState.importSummary?.let { summary ->
+            Spacer(modifier = Modifier.height(ContentSpacing))
+            ImportSummaryBanner(summary = summary, onDismiss = onDismissImportSummary)
         }
         Spacer(modifier = Modifier.height(ContentSpacing))
         HikeLibraryBody(
@@ -437,7 +453,13 @@ private fun rememberLibraryListState(
  * *My Hikes* the way a Google Maps sheet names what it lists. Import sits beside it.
  */
 @Composable
-private fun LibraryActionsHeader(totalCount: Int, isImporting: Boolean, onImportGpxClick: () -> Unit) {
+private fun LibraryActionsHeader(
+    totalCount: Int,
+    isImporting: Boolean,
+    importProgress: GpxImportProgress?,
+    onImportGpxClick: () -> Unit,
+    onStopImport: () -> Unit
+) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -455,7 +477,9 @@ private fun LibraryActionsHeader(totalCount: Int, isImporting: Boolean, onImport
                     .testTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE)
             )
             Text(
-                text = if (isImporting) {
+                text = if (importProgress != null) {
+                    stringResource(R.string.hikes_importing_file_of, importProgress.position, importProgress.total)
+                } else if (isImporting) {
                     stringResource(R.string.hikes_importing)
                 } else {
                     pluralStringResource(R.plurals.hikes_library_count, totalCount, totalCount)
@@ -465,20 +489,31 @@ private fun LibraryActionsHeader(totalCount: Int, isImporting: Boolean, onImport
             )
         }
         Spacer(modifier = Modifier.width(SearchChromeGap))
-        FilledTonalButton(
-            onClick = onImportGpxClick,
-            enabled = !isImporting,
-            modifier = Modifier
-                .defaultMinSize(minHeight = TouchTargetMinSize)
-                .testTag(OpenHikesTestTags.IMPORT_GPX_BUTTON)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.UploadFile),
-                contentDescription = null,
-                modifier = Modifier.size(ButtonDefaults.IconSize)
-            )
-            Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
-            Text(text = stringResource(R.string.hikes_import_gpx))
+        if (isImporting) {
+            // A slow cloud file, or a long batch, can be stopped; what is already imported stays.
+            OutlinedButton(
+                onClick = onStopImport,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = TouchTargetMinSize)
+                    .testTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON)
+            ) {
+                Text(text = stringResource(R.string.hikes_import_stop))
+            }
+        } else {
+            FilledTonalButton(
+                onClick = onImportGpxClick,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = TouchTargetMinSize)
+                    .testTag(OpenHikesTestTags.IMPORT_GPX_BUTTON)
+            ) {
+                Icon(
+                    painter = painterResource(OpenHikesIcons.UploadFile),
+                    contentDescription = null,
+                    modifier = Modifier.size(ButtonDefaults.IconSize)
+                )
+                Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
+                Text(text = stringResource(R.string.hikes_import_gpx))
+            }
         }
     }
 }
@@ -665,8 +700,17 @@ internal fun LibraryBanner(
     onDismiss: () -> Unit,
     tag: String,
     containerColor: Color,
-    contentColor: Color
+    contentColor: Color,
+    maxMessageHeight: Dp = Dp.Unspecified
 ) {
+    // A long message scrolls inside the banner, so it never pushes the list, or Dismiss, away.
+    val messageBound = if (maxMessageHeight == Dp.Unspecified) {
+        Modifier
+    } else {
+        Modifier
+            .heightIn(max = maxMessageHeight)
+            .verticalScroll(rememberScrollState())
+    }
     Surface(
         color = containerColor,
         shape = RoundedCornerShape(BannerCornerRadius),
@@ -678,7 +722,7 @@ internal fun LibraryBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = BannerPadding, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = if (maxMessageHeight == Dp.Unspecified) Alignment.CenterVertically else Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
@@ -688,6 +732,7 @@ internal fun LibraryBanner(
                 // Arrives after an import or a failed action, wherever focus is: TalkBack reads it out.
                 modifier = Modifier
                     .weight(1f)
+                    .then(messageBound)
                     .semantics { liveRegion = LiveRegionMode.Polite }
             )
             TextButton(

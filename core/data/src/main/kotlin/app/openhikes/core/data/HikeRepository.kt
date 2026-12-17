@@ -109,6 +109,12 @@ interface HikeRepository {
         chooser: GpxTrackChooser = GpxTrackChooser.EveryTrack
     ): GpxImportResult = importGpxUri(uriString, chooser)
 
+    /**
+     * The name the document at [uriString] is shown under, such as `day-3.gpx`, read from its
+     * provider without opening its contents; `null` when it has none or cannot be asked.
+     */
+    suspend fun documentDisplayName(uriString: String): String? = null
+
     suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx>
 
     suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit>
@@ -180,11 +186,16 @@ interface HikeRepository {
 
     suspend fun deleteOwnedOrphanedRecordingDrafts(exceptHikeId: HikeId? = null): Result<Int>
 
+    /**
+     * Keeps a drawn trail as a hike, with [places] (the found places its line passes) written in the
+     * same transaction, each once.
+     */
     suspend fun saveDrawnTrail(
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint> = emptyList()
     ): Result<Hike>
 
     /**

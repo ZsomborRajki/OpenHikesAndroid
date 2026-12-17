@@ -1,9 +1,12 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.test
 import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocus
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.MapRouteHighlight
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.model.GeoCoordinate
@@ -23,8 +26,11 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -51,7 +57,10 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = coordinator,
             routeHighlightState = RouteHighlightState(),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -102,7 +111,10 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -151,7 +163,10 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -254,7 +269,10 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = highlightState,
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedState = SavedStateHandle()
         )
 
         val deletedIds = mutableListOf<HikeId>()
@@ -379,7 +397,10 @@ class HikeLibraryViewModelTest {
             trailWalkController = FakeTrailWalkController(),
             mapClaimCoordinator = MapClaimCoordinator(),
             routeHighlightState = RouteHighlightState(),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            mapFocusGate = MapFocusGate(),
+            importLandings = GpxImportLandings(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedState = SavedStateHandle()
         )
 
         viewModel.uiState.test {
@@ -420,6 +441,206 @@ class HikeLibraryViewModelTest {
         }
     }
 
+    @Test
+    fun aPickedFileHandsItsKeptHikesOnClaimedWhenThePickerAnswered() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload("content://docs/thumsee.gpx", TestFixtures.thumseeLoopFastGpxBytes(), "thumsee.gpx")
+        repo.registerUriPayload("content://docs/broken.gpx", "<gpx><trk>".encodeToByteArray(), "broken.gpx")
+        val gate = MapFocusGate().apply { observe(MapFocus(screens = listOf("home"))) }
+        val landings = GpxImportLandings()
+        val viewModel = HikeLibraryViewModel(
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            recordingController = FakeRecordingController(),
+            trailWalkController = FakeTrailWalkController(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState(),
+            mapFocusGate = gate,
+            importLandings = landings,
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            savedState = SavedStateHandle()
+        )
+
+        viewModel.onImportGpxUri("content://docs/thumsee.gpx")
+        advanceUntilIdle()
+
+        val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
+        assertThat(landing.hikes.map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+        // Nothing happened since the picker answered, so the hike may still take the map.
+        assertThat(gate.holds(landing.focus, underWay = null)).isTrue()
+
+        // A file that became no hike has nothing to land.
+        viewModel.onImportGpxUri("content://docs/broken.gpx")
+        advanceUntilIdle()
+        assertThat(landings.landings.tryReceive().getOrNull()).isNull()
+        // Picking it was still a newer choice than the first file.
+        assertThat(gate.holds(landing.focus, underWay = null)).isFalse()
+    }
+
+    @Test
+    fun severalPickedFilesShowTheirProgressSayOneSummaryAndLandOnce() = runTest {
+        val repo = batchRepo()
+        val lastFile = CompletableDeferred<Unit>()
+        repo.importGatesByUri[CROWDED_URI] = lastFile
+        val gate = MapFocusGate().apply { observe(MapFocus(screens = listOf("home"))) }
+        val landings = GpxImportLandings()
+        val viewModel = batchViewModel(repo, gate, landings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onImportGpxUris(listOf(LOOP_URI, BROKEN_URI, LOOP_URI, CROWDED_URI))
+        advanceUntilIdle()
+
+        // The same file picked twice is read once, so this is the third file of three.
+        val reading = viewModel.uiState.value
+        assertThat(reading.isImporting).isTrue()
+        assertThat(reading.importProgress).isEqualTo(GpxImportProgress(position = 3, total = 3))
+        assertThat(landings.landings.tryReceive().getOrNull()).isNull()
+
+        lastFile.complete(Unit)
+        advanceUntilIdle()
+
+        val done = viewModel.uiState.value
+        assertThat(done.isImporting).isFalse()
+        assertThat(done.importProgress).isNull()
+        // One summary for the lot, not a banner per file.
+        assertThat(done.importError).isNull()
+        assertThat(done.importReport).isNull()
+        val summary = checkNotNull(done.importSummary)
+        assertThat(summary.importedHikeCount).isEqualTo(2)
+        assertThat(summary.failures.map { it.fileName }).containsExactly("broken.gpx")
+        assertThat(summary.leftOut.map { it.fileName }).containsExactly("crowded.gpx")
+        assertThat(repo.importedUris).containsExactly(LOOP_URI, BROKEN_URI, CROWDED_URI).inOrder()
+
+        val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
+        assertThat(landing.hikes.map { it.displayTitle })
+            .containsExactly(CrowdedTrailFixture.TITLE, TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+            .inOrder()
+        assertThat(gate.holds(landing.focus, underWay = null)).isTrue()
+        assertThat(landings.landings.tryReceive().getOrNull()).isNull()
+
+        viewModel.onDismissImportSummary()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.importSummary).isNull()
+    }
+
+    @Test
+    fun stoppingABatchKeepsTheFilesAlreadyImportedAndSaysTheRestWereNot() = runTest {
+        val repo = batchRepo()
+        repo.importGatesByUri[CROWDED_URI] = CompletableDeferred()
+        val landings = GpxImportLandings()
+        val viewModel = batchViewModel(repo, MapFocusGate(), landings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onImportGpxUris(listOf(LOOP_URI, CROWDED_URI, BROKEN_URI))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.importProgress).isEqualTo(GpxImportProgress(position = 2, total = 3))
+
+        // The second file's provider never answers; Stop doesn't wait for it.
+        viewModel.onStopImport()
+        advanceUntilIdle()
+
+        val stopped = viewModel.uiState.value
+        assertThat(stopped.isImporting).isFalse()
+        val summary = checkNotNull(stopped.importSummary)
+        assertThat(summary.importedHikeCount).isEqualTo(1)
+        assertThat(summary.stoppedCount).isEqualTo(2)
+        assertThat(repo.hikes.first().map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+        val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
+        assertThat(landing.hikes.map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+
+        // A new pick may start straight away.
+        viewModel.onImportGpxUris(listOf(BROKEN_URI))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.importError).isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(viewModel.uiState.value.importSummary).isNull()
+    }
+
+    @Test
+    fun aBatchTheSystemEndedTheAppInSaysWhatItKeptAndWhatItNeverRead() = runTest {
+        val repo = batchRepo()
+        repo.importGatesByUri[CROWDED_URI] = CompletableDeferred()
+        val savedState = SavedStateHandle()
+        val viewModel = batchViewModel(repo, MapFocusGate(), GpxImportLandings(), savedState)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onImportGpxUris(listOf(LOOP_URI, CROWDED_URI, BROKEN_URI))
+        advanceUntilIdle()
+
+        // The system ends the app while the second file is read; the batch is not resumed.
+        val restored = batchViewModel(
+            batchRepo(),
+            MapFocusGate(),
+            GpxImportLandings(),
+            SavedStateHandle(savedState.keys().associateWith { savedState.get<Any>(it) })
+        )
+        val summary = checkNotNull(restored.uiState.first { it.importSummary != null }.importSummary)
+        assertThat(summary.importedHikeCount).isEqualTo(1)
+        assertThat(summary.stoppedCount).isEqualTo(2)
+        assertThat(restored.uiState.value.isImporting).isFalse()
+
+        // A batch that ends normally leaves nothing to say after a later restore.
+        viewModel.onStopImport()
+        advanceUntilIdle()
+        assertThat(savedState.keys()).isEmpty()
+    }
+
+    @Test
+    fun aStopThatLandsWhileAFileIsBeingWrittenCountsThatFileAsImported() = runTest {
+        val repo = batchRepo()
+        val write = CompletableDeferred<Unit>()
+        repo.commitHold = write
+        val landings = GpxImportLandings()
+        val viewModel = batchViewModel(repo, MapFocusGate(), landings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onImportGpxUris(listOf(LOOP_URI, CROWDED_URI))
+        advanceUntilIdle()
+        viewModel.onStopImport()
+        advanceUntilIdle()
+        // The first file's hike is being written: Stop waits for it rather than drop it unsaid.
+        assertThat(viewModel.uiState.value.isImporting).isTrue()
+
+        repo.commitHold = null
+        write.complete(Unit)
+        advanceUntilIdle()
+
+        val summary = checkNotNull(viewModel.uiState.value.importSummary)
+        assertThat(repo.hikes.first().map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+        assertThat(summary.importedHikeCount).isEqualTo(1)
+        assertThat(summary.stoppedCount).isEqualTo(1)
+        assertThat(repo.importedUris).containsExactly(LOOP_URI)
+        val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
+        assertThat(landing.hikes.map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+    }
+
+    private fun batchRepo() = FakeHikeRepository().apply {
+        registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "thumsee.gpx")
+        registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "broken.gpx")
+        registerUriPayload(
+            CROWDED_URI,
+            CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 0),
+            "crowded.gpx"
+        )
+    }
+
+    private fun batchViewModel(
+        repo: FakeHikeRepository,
+        gate: MapFocusGate,
+        landings: GpxImportLandings,
+        savedState: SavedStateHandle = SavedStateHandle()
+    ) = HikeLibraryViewModel(
+        hikeRepository = repo,
+        userSettingsRepository = FakeUserSettingsRepository(),
+        recordingController = FakeRecordingController(),
+        trailWalkController = FakeTrailWalkController(),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        routeHighlightState = RouteHighlightState(),
+        mapFocusGate = gate,
+        importLandings = landings,
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        savedState = savedState
+    )
+
     private fun createSortViewModel(
         repo: FakeHikeRepository,
         recordingController: FakeRecordingController
@@ -430,7 +651,10 @@ class HikeLibraryViewModelTest {
         trailWalkController = FakeTrailWalkController(),
         mapClaimCoordinator = MapClaimCoordinator(),
         routeHighlightState = RouteHighlightState(),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        mapFocusGate = MapFocusGate(),
+        importLandings = GpxImportLandings(),
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        savedState = SavedStateHandle()
     )
 
     private fun sampleSortTestHikes(): Triple<Hike, Hike, Hike> = Triple(
@@ -465,4 +689,10 @@ class HikeLibraryViewModelTest {
             )
         )
     )
+
+    private companion object {
+        const val LOOP_URI = "content://docs/thumsee.gpx"
+        const val BROKEN_URI = "content://docs/broken.gpx"
+        const val CROWDED_URI = "content://docs/crowded.gpx"
+    }
 }

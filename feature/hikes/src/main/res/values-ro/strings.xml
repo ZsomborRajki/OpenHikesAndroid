@@ -243,6 +243,27 @@
         <item quantity="few">%1$d poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
         <item quantity="other">%1$d de poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
     </plurals>
+    <string name="hikes_import_landed">S-a importat „%1$s”.</string>
+    <string name="hikes_import_landed_open">Deschideți</string>
+    <string name="hikes_importing_file_of">Se importă fișierul %1$d din %2$d…</string>
+    <string name="hikes_import_stop">Opriți</string>
+    <string name="hikes_import_batch_none">Nu s-a importat nicio drumeție.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d fișier nu a putut fi importat.</item>
+        <item quantity="few">%1$d fișiere nu au putut fi importate.</item>
+        <item quantity="other">%1$d de fișiere nu au putut fi importate.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">Încă %1$d fișier nu a fost importat, deoarece importul a fost oprit.</item>
+        <item quantity="few">Încă %1$d fișiere nu au fost importate, deoarece importul a fost oprit.</item>
+        <item quantity="other">Încă %1$d de fișiere nu au fost importate, deoarece importul a fost oprit.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">Încă %1$d fișier nu a fost importat, deoarece se pot importa doar %2$d odată.</item>
+        <item quantity="few">Încă %1$d fișiere nu au fost importate, deoarece se pot importa doar %2$d odată.</item>
+        <item quantity="other">Încă %1$d de fișiere nu au fost importate, deoarece se pot importa doar %2$d odată.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Fișierul %1$d</string>
     <string name="hikes_share_failed_error">Drumeția nu a putut fi pregătită pentru distribuire. Încearcă din nou.</string>
     <string name="hikes_archive_too_large_error">Această drumeție cu fotografii este prea mare pentru a fi exportată ca o singură arhivă. Exportă fișierul GPX sau distribuie fotografiile separat.</string>
     <string name="hike_detail_share">Distribuie</string>

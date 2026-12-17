@@ -14,6 +14,7 @@ import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedShareFile
+import app.openhikes.core.data.mayCommitGpxImport
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
 import app.openhikes.core.model.CommunityListing
@@ -129,6 +130,20 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     /** Holds Follow writes until completed, like a slow disk. */
     var autoFollowGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds every GPX file read through a URI until completed, like a slow document provider. */
+    var importGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds the write of an import's hikes, once begun, until completed: a write a Stop lands during. */
+    var commitHold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds the GPX file at one URI until its gate is completed, like one slow cloud file. */
+    val importGatesByUri = HashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
+
+    /** Every URI a GPX import started to read, in order. */
+    val importedUris: List<String>
+        get() = importedUriLog.toList()
+    private val importedUriLog = mutableListOf<String>()
 
     /** Holds every route edit write (apply, revert, checks looked) until completed, like a slow disk. */
     var routeEditGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -249,7 +264,19 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
         return when (picked) {
             is GpxParseResult.Failure -> GpxImportResult.Failure(picked.reason)
-            is GpxParseResult.Success -> picked.value.result(saveTracks(picked.value.tracks))
+            is GpxParseResult.Success -> {
+                val pick = picked.value
+                pick.result(if (pick.tracks.isEmpty()) emptyList() else commitTracks(pick.tracks))
+            }
+        }
+    }
+
+    /** Writes like the real store: only past an open [GpxImportCommitGate], then non-cancellable. */
+    private suspend fun commitTracks(tracks: List<PickedGpxTrack>): List<HikeSummary> {
+        if (!mayCommitGpxImport()) throw kotlinx.coroutines.CancellationException("The import was stopped")
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            commitHold?.await()
+            saveTracks(tracks)
         }
     }
 
@@ -323,10 +350,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult {
+        importedUriLog += uriString
+        importGate?.await()
+        importGatesByUri[uriString]?.await()
         val (fileName, bytes) = uriPayloads[uriString]
             ?: return GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         return importGpxBytes(bytes, fileName, chooser)
     }
+
+    override suspend fun documentDisplayName(uriString: String): String? = uriPayloads[uriString]?.first
 
     override suspend fun importIncomingGpxUri(
         uriString: String,
@@ -938,13 +970,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint>
     ): Result<Hike> {
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
-            else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis))
+            else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
         }
     }
 
@@ -990,10 +1023,17 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint>
     ): Hike {
         val id = HikeId(UUID.randomUUID().toString())
         val stats = HikeRouteStatistics.from(distanceMeters, route)
+        // Each place once, as the store keeps them: by element, or by standing where one kept stands.
+        val kept = buildList<TrailPoint> {
+            for (place in places) {
+                if (!TrailPlaceHolding.holds(place, this)) add(place.copy(hikeId = id))
+            }
+        }
         val hike = Hike(
             id = id,
             title = HikeTitle.drawn(title, madeOnEpochMillis),
@@ -1004,7 +1044,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
             linePattern = RouteLinePattern.Default,
             routeBorderHex = RouteBorder.NONE_HEX,
-            route = route
+            route = route,
+            places = kept
         )
         hikesState.update { current -> listOf(hike) + current }
         localStateMap.update { map ->

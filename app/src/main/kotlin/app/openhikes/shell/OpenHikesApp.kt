@@ -22,6 +22,7 @@ import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCommunityOverlay
+import app.openhikes.core.map.MapFocus
 import app.openhikes.core.map.MapPlaceMarker
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.MapRouteHighlight
@@ -178,6 +179,7 @@ fun OpenHikesApp(
     openTrailMakerRequestCount: Int = 0,
     openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
+    onMapFocusChanged: (MapFocus) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
@@ -234,6 +236,7 @@ fun OpenHikesApp(
         ).withShellRequests(state, shellViewModel),
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
+        onMapFocusChanged = onMapFocusChanged,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
         onClearSearch = shellViewModel::onClearSearch,
         cameraChrome = shellViewModel.createCameraChrome(),
@@ -347,6 +350,7 @@ internal fun OpenHikesShellContent(
     onDismissWalkStartNotice: () -> Unit = {},
     externalRequests: ShellExternalNavRequests = ShellExternalNavRequests(),
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
+    onMapFocusChanged: (MapFocus) -> Unit = {},
     homeContent: @Composable (ShellHomeScope) -> Unit
 ) {
     val shellLayout = resolveShellLayout(windowSizeClass)
@@ -365,6 +369,7 @@ internal fun OpenHikesShellContent(
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onRequestEndWalkForRecording = walkDialogs.onRequestEndWalkForRecording,
         onSyncBackStack = onSyncBackStack,
+        onMapFocusChanged = onMapFocusChanged,
         onSearchQueryChange = onSearchQueryChange,
         onClearSearch = onClearSearch,
         onDismissAttributionDialog = attributionActions.onDismissAttributionDialog,

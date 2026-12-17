@@ -6,6 +6,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.location.RecordingController
+import app.openhikes.core.location.TrailWalkController
+import app.openhikes.core.map.MapFocusGate
+import app.openhikes.core.map.MapFocusToken
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -23,6 +27,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * An imported hike waiting to be opened; [token] tells one import's request from the next.
@@ -38,20 +44,44 @@ data class ImportedHikeToOpen(val token: Long, val hikeId: HikeId)
 data class IncomingImportReport(val token: Long, val report: GpxImportReport)
 
 /**
- * Outcome of the latest GPX file another app handed OpenHikes. [pendingReports] holds one report
- * per file that left something out, in arrival order, until each is dismissed; [importReport] is
- * the one on screen.
+ * What several files shared together became, said once for all of them; [token] tells one share's
+ * summary from the next.
+ */
+@Immutable
+data class IncomingImportSummary(val token: Long, val summary: GpxImportBatchSummary)
+
+/**
+ * An imported hike that didn't take the map, because the hiker chose something else while its file
+ * was being read: said in a notice with an Open action rather than pulled over what they chose.
+ * [hikeCount] counts every hike the file became, and those of earlier files whose notice was still
+ * up; [hikeId] and [title] are the first of the newest file's.
+ */
+@Immutable
+data class ImportedHikeNotice(val token: Long, val hikeId: HikeId, val title: String, val hikeCount: Int)
+
+/**
+ * Outcome of the latest GPX file another app handed OpenHikes, or the library imported. [hikeToOpen]
+ * is a hike allowed to take the map; [landedNotice] one that wasn't. [pendingReports] holds one
+ * report per file that left something out, in arrival order, until each is dismissed;
+ * [importReport] is the one on screen. [pendingSummaries] holds one summary per share of several
+ * files that failed or left something out, shown after any failure and report.
  */
 @Immutable
 data class IncomingGpxImportUiState(
     val hikeToOpen: ImportedHikeToOpen? = null,
+    val landedNotice: ImportedHikeNotice? = null,
     val failure: GpxImportFailure? = null,
     val trackChoice: GpxTrackChoiceState? = null,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
-    val pendingReports: List<IncomingImportReport> = emptyList()
+    val pendingReports: List<IncomingImportReport> = emptyList(),
+    val pendingSummaries: List<IncomingImportSummary> = emptyList(),
+    val importProgress: GpxImportProgress? = null
 ) {
     val importReport: IncomingImportReport?
         get() = pendingReports.firstOrNull()
+
+    val importSummary: IncomingImportSummary?
+        get() = pendingSummaries.firstOrNull()
 }
 
 /**
@@ -62,25 +92,65 @@ data class IncomingGpxImportUiState(
  *
  * It belongs to the activity rather than to a screen, so an import finishes and its outcome is
  * shown whatever screen is up, and survives a configuration change. Files are imported one at a
- * time in the order they arrive, so a second file handed over mid-import is never dropped.
+ * time in the order they arrive, so a second file handed over mid-import is never dropped. Several
+ * files shared at once are one [GpxImportBatch]: one choice of the hiker's, one landing, and one
+ * [GpxImportBatchSummary] for every file that failed or left something out, rather than a dialog
+ * per file.
  *
- * A file kept without everything it marked opens its hike all the same and says what was left out
- * ([GpxImportReport]) until the hiker dismisses it: held as state rather than sent as an event, so
- * a rotation or a screen change neither loses it nor shows it twice, and kept in [savedState], so
+ * It also decides where every finished import lands, its own and those the library hands over
+ * through [GpxImportLandings]. The first hike a file became takes the map only if [MapFocusGate]
+ * says nothing newer happened since the hiker asked for the file, and the same recording or walk,
+ * or none, is under way, checked when the import ends and again when the hike is about to open.
+ * Otherwise the hiker chose something else meanwhile (another hike, Search, Trail Maker, a
+ * recording, a second file, Back), and what they chose stays: the hike is kept and said in
+ * [IncomingGpxImportUiState.landedNotice], with an Open action, instead. The notice is kept in
+ * [savedState], and so is a hike still waiting to open, as a notice, because a gate taken before
+ * the system ended the app can't vouch for the screen after it.
+ *
+ * A file kept without everything it marked says what was left out ([GpxImportReport]) until the
+ * hiker dismisses it, wherever its hike landed: held as state rather than sent as an event, so a
+ * rotation or a screen change neither loses it nor shows it twice, and kept in [savedState], so
  * one the system ended the app under comes back when the hiker returns rather than being lost.
  */
 @HiltViewModel
+@Suppress("LongParameterList", "TooManyFunctions")
 class IncomingGpxImportViewModel @Inject constructor(
     private val hikeRepository: HikeRepository,
     userSettingsRepository: UserSettingsRepository,
+    private val recordingController: RecordingController,
+    private val trailWalkController: TrailWalkController,
+    private val mapFocusGate: MapFocusGate,
+    landings: GpxImportLandings,
     private val savedState: SavedStateHandle
 ) : ViewModel() {
     private val state = MutableStateFlow(
-        IncomingGpxImportUiState(pendingReports = decodeReports(savedState.get<LongArray>(PENDING_REPORTS_KEY)))
+        IncomingGpxImportUiState(
+            pendingReports = decodeReports(savedState.get<LongArray>(PENDING_REPORTS_KEY)),
+            pendingSummaries = decodeSummaries(savedState.get<String>(PENDING_SUMMARIES_KEY)),
+            landedNotice = decodeNotice(savedState.get<Array<String>>(LANDED_NOTICE_KEY))
+        )
     )
     private val trackChoice = GpxTrackChoiceHolder()
-    private val pendingFiles = Channel<Pair<String, Boolean>>(Channel.UNLIMITED)
-    private var nextToken = state.value.pendingReports.maxOfOrNull { it.token } ?: 0L
+    private val pendingFiles = Channel<IncomingFiles>(Channel.UNLIMITED)
+    private var runningBatch: GpxImportBatch? = null
+    private var nextToken = maxOf(
+        state.value.pendingReports.maxOfOrNull { it.token } ?: 0L,
+        state.value.pendingSummaries.maxOfOrNull { it.token } ?: 0L,
+        state.value.landedNotice?.token ?: 0L
+    )
+
+    init {
+        // A share the system ended the app in the middle of is not resumed, but said: what it
+        // kept, and how many files it never got to.
+        decodeBatchSummary(savedState.get<String>(BATCH_IN_FLIGHT_KEY))?.let { interrupted ->
+            savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
+            nextToken += 1
+            updateSummaries { it + IncomingImportSummary(nextToken, interrupted) }
+        }
+    }
+
+    /** The hike in [IncomingGpxImportUiState.hikeToOpen], and when its file was asked for. */
+    private var waitingToOpen: Pair<MapFocusToken, ImportedHikeNotice>? = null
 
     val uiState: StateFlow<IncomingGpxImportUiState> = combine(
         state,
@@ -92,40 +162,148 @@ class IncomingGpxImportViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            for ((uriString, requireGpxFileName) in pendingFiles) {
-                importFile(uriString, requireGpxFileName)
+            for (files in pendingFiles) {
+                if (files.uriStrings.size == 1) importFile(files) else importFiles(files)
+            }
+        }
+        viewModelScope.launch {
+            for (landing in landings.landings) {
+                land(landing)
             }
         }
     }
 
     /**
      * Queues the file at [uriString]. [requireGpxFileName] is set for a file handed over with a
-     * generic type, which is imported only if its display name ends in `.gpx`.
+     * generic type, which is imported only if its display name ends in `.gpx`. Handing a file over
+     * is the hiker's newest choice, so it outranks any import still running.
      */
     fun onIncomingGpx(uriString: String, requireGpxFileName: Boolean = false) {
-        pendingFiles.trySend(uriString to requireGpxFileName)
+        pendingFiles.trySend(IncomingFiles(listOf(uriString), requireGpxFileName, mapFocusGate.claim(underWay())))
     }
 
-    private suspend fun importFile(uriString: String, requireGpxFileName: Boolean) {
-        when (val result = hikeRepository.importIncomingGpxUri(uriString, requireGpxFileName, trackChoice)) {
+    /**
+     * Queues several files shared together ([android.content.Intent.ACTION_SEND_MULTIPLE]) as one
+     * batch: one newer choice of the hiker's, landing once, with one summary, its progress in
+     * [IncomingGpxImportUiState.importProgress] and a Stop ([onStopImport]). A share whose type is
+     * not a GPX type can mix in other files: those in [needingGpxFileName] are imported only if
+     * their display name ends in `.gpx`, and are otherwise named among the files that failed.
+     */
+    fun onIncomingGpxFiles(uriStrings: List<String>, needingGpxFileName: Set<String> = emptySet()) {
+        val distinct = uriStrings.distinct()
+        when {
+            distinct.size == 1 -> onIncomingGpx(distinct.single(), distinct.single() in needingGpxFileName)
+            distinct.size > 1 -> pendingFiles.trySend(
+                IncomingFiles(distinct, false, mapFocusGate.claim(underWay()), needingGpxFileName)
+            )
+        }
+    }
+
+    /** Stops the share of several files being imported, keeping the files already imported. */
+    fun onStopImport() {
+        runningBatch?.stop()
+    }
+
+    private suspend fun importFiles(files: IncomingFiles) {
+        val batch = GpxImportBatch(files.uriStrings)
+        runningBatch = batch
+        savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(batch.summaryBeforeStart())
+        val outcome = try {
+            batch.run(
+                scope = viewModelScope,
+                nameOf = hikeRepository::documentDisplayName,
+                import = { uri ->
+                    hikeRepository.importIncomingGpxUri(uri, uri in files.needingGpxFileName, trackChoice)
+                },
+                onFileStarted = { progress -> state.update { it.copy(importProgress = progress) } },
+                onFileDone = { soFar -> savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(soFar) }
+            )
+        } finally {
+            runningBatch = null
+            state.update { it.copy(importProgress = null) }
+        }
+        savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
+        val hikes = outcome.landingHikes
+        if (hikes.isNotEmpty()) land(GpxImportLanding(files.focus, hikes))
+        if (outcome.summary.leavesSomethingOut) {
+            nextToken += 1
+            updateSummaries { it + IncomingImportSummary(nextToken, outcome.summary) }
+        }
+    }
+
+    private suspend fun importFile(files: IncomingFiles) {
+        val uriString = files.uriStrings.single()
+        when (
+            val result = hikeRepository.importIncomingGpxUri(uriString, files.requireGpxFileName, trackChoice)
+        ) {
             is GpxImportResult.Success -> {
-                val first = result.importedHikes.firstOrNull() ?: return
+                if (result.importedHikes.isEmpty()) return
+                land(GpxImportLanding(files.focus, result.importedHikes))
+                val report = GpxImportReport.of(result)?.takeIf { it.leavesSomethingOut } ?: return
                 nextToken += 1
-                val opened = ImportedHikeToOpen(nextToken, first.id)
-                val report = GpxImportReport.of(result)
-                    ?.takeIf { it.leavesSomethingOut }
-                    ?.let { IncomingImportReport(nextToken, it) }
-                state.update { it.copy(hikeToOpen = opened) }
-                if (report != null) updateReports { it + report }
+                updateReports { it + IncomingImportReport(nextToken, report) }
             }
             is GpxImportResult.Failure -> state.update { it.copy(failure = result.reason) }
         }
     }
 
-    fun onHikeOpened(token: Long) {
-        state.update { current ->
-            if (current.hikeToOpen?.token == token) current.copy(hikeToOpen = null) else current
+    private fun land(landing: GpxImportLanding) {
+        val first = landing.hikes.firstOrNull() ?: return
+        nextToken += 1
+        val notice = ImportedHikeNotice(nextToken, first.id, first.displayTitle, landing.hikes.size)
+        if (mapFocusGate.holds(landing.focus, underWay())) {
+            // A hike still waiting to open is older than this one, so it is said rather than lost.
+            waitingToOpen?.let { (_, older) -> showNotice(older) }
+            waitingToOpen = landing.focus to notice
+            state.update { it.copy(hikeToOpen = ImportedHikeToOpen(notice.token, notice.hikeId)) }
+            persistNotice()
+        } else {
+            showNotice(notice)
         }
+    }
+
+    /**
+     * The hike for [token] is about to open: answers whether it still may take the map. If the
+     * hiker chose something else since, it is said in a notice instead and this answers `false`.
+     */
+    fun onOpeningHike(token: Long): Boolean {
+        val (focus, notice) = waitingToOpen?.takeIf { it.second.token == token } ?: return false
+        waitingToOpen = null
+        state.update { it.copy(hikeToOpen = null) }
+        return if (mapFocusGate.holds(focus, underWay())) {
+            persistNotice()
+            true
+        } else {
+            showNotice(notice)
+            false
+        }
+    }
+
+    /** The notice went away unread, or the hiker opened its hike from it. */
+    fun onDismissLandedNotice(token: Long) {
+        if (state.value.landedNotice?.token != token) return
+        state.update { it.copy(landedNotice = null) }
+        persistNotice()
+    }
+
+    private fun underWay() = activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
+
+    /**
+     * Says [notice], counting in the hikes of one still up, so a second file landing while the
+     * hiker is busy never takes an unread notice down without a word.
+     */
+    private fun showNotice(notice: ImportedHikeNotice) {
+        state.update { current ->
+            val shown = current.landedNotice
+            val counted = shown?.let { notice.copy(hikeCount = notice.hikeCount + it.hikeCount) } ?: notice
+            current.copy(landedNotice = counted)
+        }
+        persistNotice()
+    }
+
+    private fun persistNotice() {
+        val kept = state.value.landedNotice ?: waitingToOpen?.second
+        savedState[LANDED_NOTICE_KEY] = kept?.let(::encodeNotice)
     }
 
     fun onToggleTrack(index: Int) {
@@ -148,15 +326,35 @@ class IncomingGpxImportViewModel @Inject constructor(
         updateReports { reports -> reports.filterNot { it.token == token } }
     }
 
+    fun onDismissImportSummary(token: Long) {
+        updateSummaries { summaries -> summaries.filterNot { it.token == token } }
+    }
+
+    private fun updateSummaries(transform: (List<IncomingImportSummary>) -> List<IncomingImportSummary>) {
+        val updated = state.updateAndGet { it.copy(pendingSummaries = transform(it.pendingSummaries)) }
+        savedState[PENDING_SUMMARIES_KEY] = encodeSummaries(updated.pendingSummaries)
+    }
+
     private fun updateReports(transform: (List<IncomingImportReport>) -> List<IncomingImportReport>) {
         val updated = state.updateAndGet { it.copy(pendingReports = transform(it.pendingReports)) }
         savedState[PENDING_REPORTS_KEY] = encodeReports(updated.pendingReports)
     }
+
+    private data class IncomingFiles(
+        val uriStrings: List<String>,
+        val requireGpxFileName: Boolean,
+        val focus: MapFocusToken,
+        val needingGpxFileName: Set<String> = emptySet()
+    )
 }
 
 private const val STOP_TIMEOUT_MILLIS = 5_000L
 private const val PENDING_REPORTS_KEY = "incoming_gpx_pending_reports"
+private const val LANDED_NOTICE_KEY = "incoming_gpx_landed_notice"
+private const val PENDING_SUMMARIES_KEY = "incoming_gpx_pending_summaries"
+private const val BATCH_IN_FLIGHT_KEY = "incoming_gpx_batch_in_flight"
 private const val FIELDS_PER_REPORT = 6
+private const val FIELDS_PER_NOTICE = 4
 
 /** The reports as one flat array a saved-state bundle holds: a token, then the report's counts. */
 private fun encodeReports(reports: List<IncomingImportReport>): LongArray = reports.flatMap { (token, report) ->
@@ -185,3 +383,31 @@ private fun decodeReports(saved: LongArray?): List<IncomingImportReport> {
         )
     }
 }
+
+/** The notice as the strings a saved-state bundle holds: its token, hike, title and hike count. */
+private fun encodeNotice(notice: ImportedHikeNotice): Array<String> =
+    arrayOf(notice.token.toString(), notice.hikeId.value, notice.title, notice.hikeCount.toString())
+
+private fun decodeNotice(saved: Array<String>?): ImportedHikeNotice? {
+    val fields = saved?.takeIf { it.size == FIELDS_PER_NOTICE && it[1].isNotBlank() }
+    val token = fields?.get(0)?.toLongOrNull()
+    val hikeCount = fields?.get(3)?.toIntOrNull()
+    return if (fields != null && token != null && hikeCount != null) {
+        ImportedHikeNotice(token = token, hikeId = HikeId(fields[1]), title = fields[2], hikeCount = hikeCount)
+    } else {
+        null
+    }
+}
+
+@Serializable
+private data class SavedSummary(val token: Long, val summary: GpxImportBatchSummary)
+
+/** The summaries as one JSON string a saved-state bundle holds, file names and all. */
+private fun encodeSummaries(summaries: List<IncomingImportSummary>): String? = summaries
+    .takeIf { it.isNotEmpty() }
+    ?.let { list -> Json.encodeToString(list.map { SavedSummary(it.token, it.summary) }) }
+
+private fun decodeSummaries(saved: String?): List<IncomingImportSummary> = saved
+    ?.let { runCatching { Json.decodeFromString<List<SavedSummary>>(it) }.getOrNull() }
+    .orEmpty()
+    .map { IncomingImportSummary(it.token, it.summary) }

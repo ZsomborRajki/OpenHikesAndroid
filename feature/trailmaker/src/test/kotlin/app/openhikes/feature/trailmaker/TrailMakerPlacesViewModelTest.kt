@@ -1,0 +1,414 @@
+package app.openhikes.feature.trailmaker
+
+import androidx.lifecycle.ViewModelStore
+import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.map.TrailPlacesClaim
+import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.PlaceSearchArea
+import app.openhikes.core.model.PlaceSearchOutage
+import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailDraftPlace
+import app.openhikes.core.model.TrailPlaceOsm
+import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.TrailPointSearchResult
+import app.openhikes.core.model.TrailPointSource
+import app.openhikes.core.model.TrailStopPlacementHint
+import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.TrailWaypoint
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.FakeTrailLegRouter
+import app.openhikes.core.testing.FakeTrailPointSource
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
+import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeTrailGraphCoverage
+import app.openhikes.core.testing.android.FakeTrailStopGround
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.TrailMakerRoute
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * *Search This Area* in Trail Maker: asked only on a tap, once at a time, about the area on the map;
+ * offline said as offline; every place offered as a stop where it stands; and a save that keeps the
+ * places the line passes, once.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class TrailMakerPlacesViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(testDispatcher)
+
+    private val south = TrailWaypoint.at(GeoCoordinate(47.7180, 12.8300), name = "Thumsee", id = "a")
+    private val aside = TrailWaypoint.at(GeoCoordinate(47.7200, 12.8350), name = "Bench", id = "b")
+    private val north = TrailWaypoint.at(GeoCoordinate(47.7220, 12.8300), name = "Viewpoint", id = "c")
+
+    /** Two meters off the way back from [north] to [south]: unnamed, as most springs are. */
+    private val spring = place("spring", GeoCoordinate(47.7200, 12.83003), TrailPlaceSymbol.WATER, name = "")
+
+    /** Beside the first leg. */
+    private val hut = place("hut", GeoCoordinate(47.71901, 12.8325), TrailPlaceSymbol.SHELTER, name = "Lakeshore Hut")
+
+    /** Across the valley, off every leg. */
+    private val summit = place("summit", GeoCoordinate(47.7300, 12.8400), TrailPlaceSymbol.SUMMIT, name = "Kopf")
+
+    private val draftRepository = FakeTrailDraftRepository(
+        initialDraft = StoredTrailDraft(waypoints = listOf(south, aside, north))
+    )
+    private val hikeRepository = FakeHikeRepository()
+    private val placesOverlay = TrailPlacesOverlayState()
+    private val draftOverlay = TrailDraftOverlayState()
+    private val camera = MapCameraTracker().apply {
+        update(MapCameraState(center = GeoCoordinate(47.7200, 12.8320), zoom = SEARCHABLE_ZOOM))
+    }
+
+    private fun TestScope.openMaker(
+        source: TrailPointSource = FakeTrailPointSource(placesList = listOf(hut, spring, summit)),
+        draft: FakeTrailDraftRepository = draftRepository
+    ): TrailMakerViewModel {
+        val viewModel = TrailMakerViewModel(
+            trailDraftRepository = draft,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailLegRouter = FakeTrailLegRouter(),
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            trailGraphCoverage = FakeTrailGraphCoverage(),
+            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+            stopPlaceSearchSource = FakeStopPlaceSearchSource(),
+            trailStopGround = FakeTrailStopGround(),
+            stopWords = EnglishTrailStopWords,
+            locationFeed = FakeLocationFeed(),
+            clock = TestClock(1_780_000_000_000L),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailDraftOverlayState = draftOverlay,
+            draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+            placeSources = TrailMakerPlaceSources(source, placesOverlay, camera),
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    private val claim: TrailPlacesClaim
+        get() = requireNotNull(placesOverlay.claimFor(TrailMakerRoute))
+
+    private fun tapSearchThisArea() = requireNotNull(claim.searchAreaPill).onSearchArea()
+
+    @Test
+    fun nothingIsAskedUntilTheHikerTapsSearchThisArea() = runTest(testDispatcher) {
+        val source = FakeTrailPointSource(placesList = listOf(hut, spring, summit))
+        val viewModel = openMaker(source)
+
+        assertThat(source.searchCount).isEqualTo(0)
+        val pill = requireNotNull(claim.searchAreaPill)
+        assertThat(pill.isVisible).isTrue()
+        assertThat(pill.isEnabled).isTrue()
+        assertThat(claim.overlay.candidates).isEmpty()
+
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        assertThat(source.searchCount).isEqualTo(1)
+        assertThat(claim.overlay.candidates.map { it.title }).containsExactly("Lakeshore Hut", "Water", "Kopf")
+        assertThat(claim.overlay.candidates.all { it.isCandidate }).isTrue()
+        val places = viewModel.uiState.value.places
+        assertThat(places.notice).isNull()
+        assertThat(places.rows.map { it.id to it.isOnTheLine })
+            .containsExactly("hut" to true, "spring" to false, "summit" to false)
+    }
+
+    @Test
+    fun aSecondTapWhileOneIsOutAndAPanMeanwhileAskNothingMore() = runTest(testDispatcher) {
+        val source = GatedTrailPointSource(answer = listOf(hut))
+        val viewModel = openMaker(source)
+
+        tapSearchThisArea()
+        advanceUntilIdle()
+        assertThat(claim.searchAreaPill?.isSearching).isTrue()
+        assertThat(claim.searchAreaPill?.isEnabled).isFalse()
+        assertThat(viewModel.uiState.value.places.isSearching).isTrue()
+
+        tapSearchThisArea()
+        camera.update(MapCameraState(center = GeoCoordinate(47.7400, 12.8600), zoom = SEARCHABLE_ZOOM))
+        advanceUntilIdle()
+        assertThat(source.askedAreas).hasSize(1)
+        assertThat(source.askedAreas.single().center).isEqualTo(GeoCoordinate(47.7200, 12.8320))
+
+        source.gate.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(source.askedAreas).hasSize(1)
+        assertThat(claim.searchAreaPill?.isSearching).isFalse()
+        assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut")
+    }
+
+    @Test
+    fun anAreaTooWideToAskAboutDimsThePillAndAsksNothing() = runTest(testDispatcher) {
+        val source = FakeTrailPointSource(placesList = listOf(hut))
+        camera.update(MapCameraState(center = GeoCoordinate(47.7200, 12.8320), zoom = TOO_WIDE_ZOOM))
+        val viewModel = openMaker(source)
+
+        assertThat(claim.searchAreaPill?.isEnabled).isFalse()
+        assertThat(viewModel.uiState.value.places.canSearchArea).isFalse()
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        assertThat(source.searchCount).isEqualTo(0)
+    }
+
+    @Test
+    fun offlineSaysOfflineAndOffersWhatTheDeviceAlreadyHolds() = runTest(testDispatcher) {
+        val source = FakeTrailPointSource(
+            placesList = listOf(summit),
+            cachedList = listOf(hut),
+            nextOutage = PlaceSearchOutage.OFFLINE
+        )
+        val viewModel = openMaker(source)
+
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.OFFLINE)
+        assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut")
+    }
+
+    @Test
+    fun anAreaWithNothingMappedSaysSoRatherThanOffline() = runTest(testDispatcher) {
+        val viewModel = openMaker(FakeTrailPointSource(placesList = emptyList()))
+
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.NOTHING_HERE)
+        assertThat(claim.overlay.candidates).isEmpty()
+    }
+
+    @Test
+    fun aPlacePinAddsAStopNamedAfterItBeforeTheWayBackAndRemovingTheStopBringsThePinBack() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        requireNotNull(claim.handler).onTapCandidatePin("spring")
+        advanceUntilIdle()
+        val card = requireNotNull(viewModel.uiState.value.placeCard)
+        assertThat(card.placeId).isEqualTo("spring")
+        assertThat(card.placeSymbol).isEqualTo(TrailPlaceSymbol.WATER)
+        assertThat(card.placementHint)
+            .isEqualTo(
+                TrailStopPlacementHint.Between(fromRole = TrailStopRole.Stop(2), toRole = TrailStopRole.Start)
+            )
+
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+
+        val state = viewModel.uiState.value
+        assertThat(state.placeCard).isNull()
+        assertThat(state.rows.map { it.name }).containsExactly("Thumsee", "Bench", "Viewpoint", "Water").inOrder()
+        assertThat(state.returnRow?.isClosed).isTrue()
+        assertThat(claim.overlay.candidates.map { it.id }).doesNotContain("spring")
+
+        val added = requireNotNull(state.rows.last().waypointId)
+        viewModel.onAction(TrailMakerAction.DeleteStop(added))
+        advanceUntilIdle()
+
+        assertThat(claim.overlay.candidates.map { it.id }).contains("spring")
+        assertThat(viewModel.uiState.value.returnRow?.isClosed).isTrue()
+    }
+
+    @Test
+    fun aNamedPlaceListedInTheSheetOpensItsCardAndBecomesAStopOnTheLegItIsBeside() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        viewModel.onAction(TrailMakerAction.OpenFoundPlace("hut"))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.placeCard?.placementHint)
+            .isEqualTo(TrailStopPlacementHint.Between(fromRole = TrailStopRole.Start, toRole = TrailStopRole.Stop(1)))
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.rows.map { it.name })
+            .containsExactly("Thumsee", "Lakeshore Hut", "Bench", "Viewpoint")
+            .inOrder()
+    }
+
+    @Test
+    fun anAnswerOfOnlyPlacesAlreadyFoundSaysSoRatherThanNothingHere() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.notice).isNull()
+
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.EVERYTHING_HELD)
+        assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut", "spring", "summit")
+    }
+
+    @Test
+    fun aSecondTapOnAddStopAfterAPlaceCardClosedLeavesThePinDroppedBeforeItAlone() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val dropped = GeoCoordinate(47.7350, 12.8500)
+        requireNotNull(draftOverlay.interactionHandler).onDropPin(dropped, legEnds = null)
+        requireNotNull(claim.handler).onTapCandidatePin("summit")
+        advanceUntilIdle()
+
+        // A double tap: both land before the card is gone from the screen.
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+
+        val rows = viewModel.uiState.value.rows
+        assertThat(rows.map { it.name }).containsExactly("Thumsee", "Bench", "Viewpoint", "Kopf").inOrder()
+        assertThat(draftOverlay.overlay.value?.droppedPin?.coordinate).isEqualTo(dropped)
+    }
+
+    @Test
+    fun saveKeepsThePlacesTheLinePassesOnceAndNoneOfAKindSwitchedOff() = runTest(testDispatcher) {
+        val settings = FakeUserSettingsRepository()
+        val viewModel = openMakerWith(settings)
+        viewModel.onAction(TrailMakerAction.SetReturnsToStart(true))
+        tapSearchThisArea()
+        advanceUntilIdle()
+        // Found again: the same places, nothing twice.
+        tapSearchThisArea()
+        advanceUntilIdle()
+        viewModel.onAction(TrailMakerAction.TogglePlaceKind(TrailPlaceSymbol.SHELTER, visible = false))
+        advanceUntilIdle()
+        assertThat(claim.overlay.candidates.map { it.id }).doesNotContain("hut")
+
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        var savedId: app.openhikes.core.model.HikeId? = null
+        viewModel.onConfirmSave { savedId = it }
+        advanceUntilIdle()
+
+        val saved = requireNotNull(hikeRepository.observeHike(requireNotNull(savedId)).first())
+        assertThat(saved.places.map { it.osm?.elementKey }).containsExactly(spring.osm?.elementKey)
+    }
+
+    @Test
+    fun foundPlacesComeBackWithTheDrawingAfterTheProcessIsKilled() = runTest(testDispatcher) {
+        openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+        assertThat(draftRepository.currentStoredDraft.places.map { it.id }).containsExactly("hut", "spring", "summit")
+
+        placesOverlay.clearClaim(TrailMakerRoute)
+        val restored = openMaker(source = FakeTrailPointSource(placesList = emptyList()))
+
+        assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut", "spring", "summit")
+        assertThat(restored.uiState.value.rows).hasSize(3)
+    }
+
+    @Test
+    fun aDrawingWithoutFoundPlacesRestoresWithNone() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+
+        assertThat(draftRepository.currentStoredDraft.places).isEmpty()
+        assertThat(viewModel.uiState.value.places.rows).isEmpty()
+        assertThat(claim.overlay.candidates).isEmpty()
+    }
+
+    @Test
+    fun leavingTheMakerTakesItsPlacesAndItsPillOffTheMap() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+        assertThat(placesOverlay.claimFor(TrailMakerRoute)).isNotNull()
+
+        ViewModelStore().apply { put("maker", viewModel) }.clear()
+
+        assertThat(placesOverlay.claimFor(TrailMakerRoute)).isNull()
+    }
+
+    private fun TestScope.openMakerWith(settings: FakeUserSettingsRepository): TrailMakerViewModel {
+        val viewModel = TrailMakerViewModel(
+            trailDraftRepository = draftRepository,
+            hikeRepository = hikeRepository,
+            userSettingsRepository = settings,
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailLegRouter = FakeTrailLegRouter(),
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            trailGraphCoverage = FakeTrailGraphCoverage(),
+            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+            stopPlaceSearchSource = FakeStopPlaceSearchSource(),
+            trailStopGround = FakeTrailStopGround(),
+            stopWords = EnglishTrailStopWords,
+            locationFeed = FakeLocationFeed(),
+            clock = TestClock(1_780_000_000_000L),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailDraftOverlayState = TrailDraftOverlayState(),
+            draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+            placeSources = TrailMakerPlaceSources(
+                FakeTrailPointSource(placesList = listOf(hut, spring, summit)),
+                placesOverlay,
+                camera
+            ),
+            defaultDispatcher = testDispatcher
+        )
+        advanceUntilIdle()
+        return viewModel
+    }
+
+    /** Holds every answer until [gate] opens, and remembers each area it was asked about. */
+    private class GatedTrailPointSource(private val answer: List<TrailPoint>) : TrailPointSource {
+        val gate = CompletableDeferred<Unit>()
+        val askedAreas = mutableListOf<PlaceSearchArea>()
+        override val isAvailable: Boolean = true
+
+        override suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult {
+            askedAreas.add(area)
+            gate.await()
+            return TrailPointSearchResult.Places(answer)
+        }
+    }
+
+    private fun place(id: String, at: GeoCoordinate, symbol: TrailPlaceSymbol, name: String): TrailPoint = TrailPoint(
+        id = id,
+        hikeId = TrailDraftPlace.UNASSIGNED_HIKE_ID,
+        coordinate = at,
+        name = name,
+        symbol = symbol.rawValue,
+        osm = TrailPlaceOsm(elementType = "node", elementId = id.hashCode().toLong())
+    )
+
+    private companion object {
+        const val SEARCHABLE_ZOOM = 14.0
+        const val TOO_WIDE_ZOOM = 6.0
+    }
+}
