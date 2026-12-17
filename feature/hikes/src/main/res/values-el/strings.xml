@@ -195,6 +195,11 @@
         <item quantity="one">%1$d ακόμη μέρος βρίσκεται σε αυτές τις διαδρομές αλλά δεν θα εισαχθεί, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
         <item quantity="other">%1$d ακόμη μέρη βρίσκονται σε αυτές τις διαδρομές αλλά δεν θα εισαχθούν, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">%1$d ακόμη σημείο φωτογραφίας βρίσκεται σε αυτές τις διαδρομές αλλά δεν θα εισαχθεί, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
+        <item quantity="other">%1$d ακόμη σημεία φωτογραφιών βρίσκονται σε αυτές τις διαδρομές αλλά δεν θα εισαχθούν, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Δεν εισήχθησαν όλα</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">Εισήχθη %1$d πεζοπορία.</item>
         <item quantity="other">Εισήχθησαν %1$d πεζοπορίες.</item>
@@ -203,13 +208,13 @@
         <item quantity="one">Εισήχθη %1$d από %2$d διαδρομή.</item>
         <item quantity="other">Εισήχθησαν %1$d από %2$d διαδρομές.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d σημείο διαδρομής δεν βρισκόταν σε καμία διαδρομή και δεν εισήχθη.</item>
-        <item quantity="other">%1$d σημεία διαδρομής δεν βρίσκονταν σε καμία διαδρομή και δεν εισήχθησαν.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d ακόμη μέρος δεν εισήχθη, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
         <item quantity="other">%1$d ακόμη μέρη δεν εισήχθησαν, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">%1$d ακόμη σημείο φωτογραφίας δεν εισήχθη, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
+        <item quantity="other">%1$d ακόμη σημεία φωτογραφιών δεν εισήχθησαν, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d φωτογραφία άλλου προσώπου δεν εισήχθη, επειδή ο δημιουργός και η άδειά της δεν ήταν δυνατό να διαβαστούν.</item>

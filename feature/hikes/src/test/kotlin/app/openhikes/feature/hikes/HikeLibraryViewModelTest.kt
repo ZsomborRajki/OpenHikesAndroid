@@ -23,6 +23,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -81,7 +82,61 @@ class HikeLibraryViewModelTest {
     }
 
     @Test
-    fun multiTrackImportAsksWhichTracksKeepsTheTickedAndReportsWhatItLeftOut() = runTest {
+    fun oneTrackImportReportsThePlacesAndPhotoMarkersItsCapsLeftOutUntilDismissed() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(
+            uriString = "content://docs/crowded.gpx",
+            bytes = TestFixtures.crowdedTrailGpxBytes(placeCount = 201, photoMarkerCount = 201),
+            fileName = "crowded.gpx"
+        )
+        repo.registerUriPayload(
+            uriString = "content://docs/at-the-caps.gpx",
+            bytes = TestFixtures.crowdedTrailGpxBytes(placeCount = 200, photoMarkerCount = 200),
+            fileName = "at-the-caps.gpx"
+        )
+        val viewModel = HikeLibraryViewModel(
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            recordingController = FakeRecordingController(),
+            trailWalkController = FakeTrailWalkController(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState(),
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+        viewModel.uiState.test {
+            assertThat(awaitItem().hikes).isEmpty()
+
+            viewModel.onImportGpxUri("content://docs/crowded.gpx")
+            advanceUntilIdle()
+            val imported = expectMostRecentItem()
+            assertThat(imported.trackChoice).isNull()
+            assertThat(imported.importReport).isEqualTo(
+                GpxImportReport(
+                    importedCount = 1,
+                    offeredTrackCount = 1,
+                    placesPastLimit = 1,
+                    photoMarkersPastLimit = 1
+                )
+            )
+            val hike = repo.observeHike(imported.hikes.single().id).first()
+            assertThat(hike?.places).hasSize(200)
+            assertThat(hike?.photos).hasSize(200)
+
+            viewModel.onDismissImportReport()
+            assertThat(awaitItem().importReport).isNull()
+
+            viewModel.onImportGpxUri("content://docs/at-the-caps.gpx")
+            advanceUntilIdle()
+            val atTheCaps = expectMostRecentItem()
+            assertThat(atTheCaps.hikes).hasSize(2)
+            assertThat(atTheCaps.importReport).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun multiTrackImportAsksWhichTracksKeepsTheTickedAndReportsHowManyBecameHikes() = runTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(
             uriString = "content://docs/three-days.gpx",
@@ -121,9 +176,8 @@ class HikeLibraryViewModelTest {
             assertThat(imported.isImporting).isFalse()
             assertThat(imported.hikes.map { it.displayTitle })
                 .containsExactly(TestFixtures.THUMSEE_DAY_ONE_TITLE, TestFixtures.THUMSEE_DAY_THREE_TITLE)
-            assertThat(imported.importReport).isEqualTo(
-                GpxImportReport(importedCount = 2, offeredTrackCount = 3, waypointsOffTrack = 1)
-            )
+            // The choice's note already said the file's off-track waypoint stays behind.
+            assertThat(imported.importReport).isEqualTo(GpxImportReport(importedCount = 2, offeredTrackCount = 3))
 
             viewModel.onDismissImportReport()
             assertThat(awaitItem().importReport).isNull()

@@ -203,6 +203,12 @@
         <item quantity="few">Încă %1$d locuri se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
         <item quantity="other">Încă %1$d de locuri se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">Încă %1$d loc de fotografie se află pe aceste trasee, dar nu va fi importat, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="few">Încă %1$d locuri de fotografie se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="other">Încă %1$d de locuri de fotografie se află pe aceste trasee, dar nu vor fi importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Nu s-a importat tot</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">S-a importat %1$d drumeție.</item>
         <item quantity="few">S-au importat %1$d drumeții.</item>
@@ -213,15 +219,15 @@
         <item quantity="few">S-au importat %1$d din %2$d trasee.</item>
         <item quantity="other">S-au importat %1$d din %2$d de trasee.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d punct de reper nu se afla pe niciun traseu și nu a fost importat.</item>
-        <item quantity="few">%1$d puncte de reper nu se aflau pe niciun traseu și nu au fost importate.</item>
-        <item quantity="other">%1$d de puncte de reper nu se aflau pe niciun traseu și nu au fost importate.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">Încă %1$d loc nu a fost importat, pentru că un fișier poate aduce doar un număr limitat.</item>
         <item quantity="few">Încă %1$d locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
         <item quantity="other">Încă %1$d de locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">Încă %1$d loc de fotografie nu a fost importat, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="few">Încă %1$d locuri de fotografie nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+        <item quantity="other">Încă %1$d de locuri de fotografie nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d poză a altei persoane nu a fost importată, pentru că autorul și licența nu au putut fi citite.</item>

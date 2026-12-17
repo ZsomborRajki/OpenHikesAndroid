@@ -203,6 +203,12 @@
         <item quantity="many">Mais %1$d de locais estão nestes trilhos, mas não serão importados, porque um ficheiro só pode trazer um número limitado.</item>
         <item quantity="other">Mais %1$d locais estão nestes trilhos, mas não serão importados, porque um ficheiro só pode trazer um número limitado.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">Mais %1$d local de fotografia está nestes trilhos, mas não será importado, porque um ficheiro só pode trazer um número limitado.</item>
+        <item quantity="many">Mais %1$d de locais de fotografia estão nestes trilhos, mas não serão importados, porque um ficheiro só pode trazer um número limitado.</item>
+        <item quantity="other">Mais %1$d locais de fotografia estão nestes trilhos, mas não serão importados, porque um ficheiro só pode trazer um número limitado.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Nem tudo foi importado</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">%1$d caminhada importada.</item>
         <item quantity="many">%1$d de caminhadas importadas.</item>
@@ -213,15 +219,15 @@
         <item quantity="many">%1$d de %2$d trilhos importados.</item>
         <item quantity="other">%1$d de %2$d trilhos importados.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d ponto de passagem não estava em nenhum trilho e não foi importado.</item>
-        <item quantity="many">%1$d de pontos de passagem não estavam em nenhum trilho e não foram importados.</item>
-        <item quantity="other">%1$d pontos de passagem não estavam em nenhum trilho e não foram importados.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">Mais %1$d local não foi importado, porque um ficheiro só pode trazer um número limitado.</item>
         <item quantity="many">Mais %1$d de locais não foram importados, porque um ficheiro só pode trazer um número limitado.</item>
         <item quantity="other">Mais %1$d locais não foram importados, porque um ficheiro só pode trazer um número limitado.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">Mais %1$d local de fotografia não foi importado, porque um ficheiro só pode trazer um número limitado.</item>
+        <item quantity="many">Mais %1$d de locais de fotografia não foram importados, porque um ficheiro só pode trazer um número limitado.</item>
+        <item quantity="other">Mais %1$d locais de fotografia não foram importados, porque um ficheiro só pode trazer um número limitado.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d fotografia de outra pessoa não foi importada, porque não foi possível ler o autor e a licença.</item>

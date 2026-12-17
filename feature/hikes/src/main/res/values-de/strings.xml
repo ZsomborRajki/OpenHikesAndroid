@@ -195,6 +195,11 @@
         <item quantity="one">%1$d weiterer Ort liegt auf diesen Tracks, wird aber nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
         <item quantity="other">%1$d weitere Orte liegen auf diesen Tracks, werden aber nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">%1$d weiterer Fotostandort liegt auf diesen Tracks, wird aber nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
+        <item quantity="other">%1$d weitere Fotostandorte liegen auf diesen Tracks, werden aber nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Nicht alles wurde importiert</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">%1$d Wanderung importiert.</item>
         <item quantity="other">%1$d Wanderungen importiert.</item>
@@ -203,13 +208,13 @@
         <item quantity="one">%1$d von %2$d Track importiert.</item>
         <item quantity="other">%1$d von %2$d Tracks importiert.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d Wegpunkt lag auf keinem der Tracks und wurde nicht importiert.</item>
-        <item quantity="other">%1$d Wegpunkte lagen auf keinem der Tracks und wurden nicht importiert.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d weiterer Ort wurde nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
         <item quantity="other">%1$d weitere Orte wurden nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">%1$d weiterer Fotostandort wurde nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
+        <item quantity="other">%1$d weitere Fotostandorte wurden nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d Foto einer anderen Person wurde nicht importiert, weil Urheber und Lizenz nicht lesbar waren.</item>

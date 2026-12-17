@@ -32,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
@@ -73,6 +74,80 @@ class GpxOpenIntentJourneyTest {
         ActivityScenario.launch<MainActivity>(resolvedToMainActivity(openFromFiles)).use {
             waitForOpenedHike(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
             assertThat(libraryTitles()).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+            // A file that left nothing out has nothing more to say.
+            composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun coldLaunchForACrowdedFileKeepsItsHikeAndSaysWhatItLeftOutOnceAcrossRotation() {
+        val fileUri = registerFile(
+            CROWDED_DOCUMENT_URI,
+            TestFixtures.crowdedTrailGpxBytes(placeCount = 201, photoMarkerCount = 201)
+        )
+        val openFromFiles = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(fileUri, "application/octet-stream")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+
+        ActivityScenario.launch<MainActivity>(resolvedToMainActivity(openFromFiles)).use { scenario ->
+            // The hike is kept with the first places and photo markers, and opened all the same.
+            waitForOpenedHike(TestFixtures.CROWDED_TRAIL_TITLE)
+            assertThat(keptPlacesAndPhotos(TestFixtures.CROWDED_TRAIL_TITLE)).isEqualTo(200 to 200)
+            waitForReport(
+                context.resources.getQuantityString(HikesR.plurals.hikes_import_report_past_limit, 1, 1) + " " +
+                    context.resources.getQuantityString(
+                        HikesR.plurals.hikes_import_report_photo_markers_past_limit,
+                        1,
+                        1
+                    )
+            )
+
+            // Turning the phone keeps the report up, unread, rather than losing or repeating it.
+            RuntimeEnvironment.setQualifiers("w891dp-h411dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DISMISS).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG))
+
+            // Once dismissed it stays dismissed, and the file is never imported twice.
+            RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
+            scenario.recreate()
+            waitForOpenedHike(TestFixtures.CROWDED_TRAIL_TITLE)
+            composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG).assertDoesNotExist()
+            assertThat(libraryTitles()).containsExactly(TestFixtures.CROWDED_TRAIL_TITLE)
+        }
+    }
+
+    @Test
+    fun aFileSharedIntoTheOpenAppSaysWhichPhotoMarkersItLeftOut() {
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java)).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE), WAIT_TIMEOUT_MILLIS)
+
+            val attachmentUri = registerFile(
+                MAIL_ATTACHMENT_URI,
+                TestFixtures.crowdedTrailGpxBytes(placeCount = 200, photoMarkerCount = 202)
+            )
+            val share = Intent(Intent.ACTION_SEND).apply {
+                type = "application/gpx+xml"
+                putExtra(Intent.EXTRA_STREAM, attachmentUri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            scenario.deliverToOpenApp(share)
+
+            waitForOpenedHike(TestFixtures.CROWDED_TRAIL_TITLE)
+            // Only the photo markers went past their cap: the places, at theirs, are never mentioned.
+            waitForReport(
+                context.resources.getQuantityString(
+                    HikesR.plurals.hikes_import_report_photo_markers_past_limit,
+                    2,
+                    2
+                )
+            )
+            assertThat(keptPlacesAndPhotos(TestFixtures.CROWDED_TRAIL_TITLE)).isEqualTo(200 to 200)
         }
     }
 
@@ -164,6 +239,19 @@ class GpxOpenIntentJourneyTest {
         )
     }
 
+    private fun waitForReport(message: String) {
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.GPX_IMPORT_REPORT_MESSAGE) and hasText(message),
+            WAIT_TIMEOUT_MILLIS
+        )
+    }
+
+    private fun keptPlacesAndPhotos(title: String): Pair<Int, Int> = runBlocking {
+        val id = hikeRepository.hikes.first().single { it.displayTitle == title }.id
+        val hike = checkNotNull(hikeRepository.observeHike(id).first())
+        hike.places.size to hike.photos.size
+    }
+
     private fun libraryTitles(): List<String> = runBlocking {
         hikeRepository.hikes.first().map { it.displayTitle }
     }
@@ -174,6 +262,8 @@ class GpxOpenIntentJourneyTest {
             "content://com.android.externalstorage.documents/document/primary%3ADownload%2FThumsee.gpx"
         const val BROKEN_FILE_URI =
             "content://com.android.externalstorage.documents/document/primary%3ADownload%2FBroken.gpx"
+        const val CROWDED_DOCUMENT_URI =
+            "content://com.android.externalstorage.documents/document/primary%3ADownload%2FCrowded.gpx"
         const val MAIL_ATTACHMENT_URI = "content://com.example.mail.attachments/message/7/attachment/2"
         const val DAY_ONE_TITLE = "Thumsee Traverse Day 1"
         const val DAY_TWO_TITLE = "Thumsee Traverse Day 2"

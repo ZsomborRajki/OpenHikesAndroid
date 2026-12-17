@@ -3,6 +3,10 @@ package app.openhikes.feature.hikes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -122,6 +126,8 @@ class HikeLibraryScreenTest {
             "2 photos by someone else weren’t imported, because their authors and licenses couldn’t be read.",
             substring = true
         ).assertIsDisplayed()
+            // It arrives wherever focus is, so TalkBack reads it out as it appears.
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
     @Test

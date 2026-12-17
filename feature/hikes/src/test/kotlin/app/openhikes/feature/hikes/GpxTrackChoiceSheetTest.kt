@@ -62,7 +62,9 @@ class GpxTrackChoiceSheetTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
         composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_NOTE).assertTextEquals(
             "2 waypoints lie on none of these tracks and won’t be imported. " +
-                "1 more place lies on these tracks but won’t be imported, because one file can bring only so many."
+                "1 more place lies on these tracks but won’t be imported, because one file can bring only so many. " +
+                "1 more photo location lies on these tracks but won’t be imported, " +
+                "because one file can bring only so many."
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.GPX_TRACK_CHOICE_IMPORT).assertTextEquals("Import 2 Hikes")
 
@@ -93,18 +95,21 @@ class GpxTrackChoiceSheetTest {
                     distanceMeters = 4_200.0,
                     pointCount = 312,
                     startTimeEpochMillis = 1_782_889_200_000L,
-                    placeCount = 3
+                    placeCount = 3,
+                    photoCount = 2
                 ),
                 GpxTrackOption(
                     index = 1,
                     title = "thumsee-three-days, Track 2",
                     distanceMeters = 1_500.0,
                     pointCount = 1,
-                    placeCount = 2
+                    placeCount = 2,
+                    photoCount = 1
                 )
             ),
             waypointsOffTrack = 2,
-            maxPlaces = 4
+            maxPlaces = 4,
+            maxPhotos = 2
         )
     }
 }

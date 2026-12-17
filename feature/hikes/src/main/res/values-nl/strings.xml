@@ -195,6 +195,11 @@
         <item quantity="one">Nog %1$d plek ligt op deze tracks, maar wordt niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
         <item quantity="other">Nog %1$d plekken liggen op deze tracks, maar worden niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">Nog %1$d fotoplek ligt op deze tracks, maar wordt niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+        <item quantity="other">Nog %1$d fotoplekken liggen op deze tracks, maar worden niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Niet alles is geïmporteerd</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">%1$d wandeling geïmporteerd.</item>
         <item quantity="other">%1$d wandelingen geïmporteerd.</item>
@@ -203,13 +208,13 @@
         <item quantity="one">%1$d van %2$d track geïmporteerd.</item>
         <item quantity="other">%1$d van %2$d tracks geïmporteerd.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d waypoint lag op geen enkele track en is niet geïmporteerd.</item>
-        <item quantity="other">%1$d waypoints lagen op geen enkele track en zijn niet geïmporteerd.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">Nog %1$d plek is niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
         <item quantity="other">Nog %1$d plekken zijn niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">Nog %1$d fotoplek is niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+        <item quantity="other">Nog %1$d fotoplekken zijn niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d foto van iemand anders is niet geïmporteerd, omdat de maker en licentie niet te lezen waren.</item>
