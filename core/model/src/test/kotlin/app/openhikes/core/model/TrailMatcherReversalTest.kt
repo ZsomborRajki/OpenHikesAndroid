@@ -189,6 +189,29 @@ class TrailMatcherReversalTest {
         }
     }
 
+    /** Three drawings of the last edge, both ways round, turn no more than two: any pair is the same spur. */
+    @Test
+    fun recordingShortOfAStretchDrawnThreeTimesEndsWhereTheSingleDrawingDoes() {
+        val way = deadEndWay()
+        val lastEdge = way.edges[1]
+        val thrice = TrailGraph(
+            way.nodes,
+            way.edges +
+                lastEdge.copy(id = TrailGraphEdgeId(TWIN_WAY, 0)) +
+                lastEdge.copy(id = TrailGraphEdgeId(WAY, 2), fromNodeId = 3, toNodeId = 2) +
+                lastEdge.copy(id = TrailGraphEdgeId(THIRD_WAY, 0), fromNodeId = 3, toNodeId = 2)
+        )
+        for (accuracy in listOf(5.0, 10.0, 15.0)) {
+            for (pausedBefore in listOf(null, 2, 5)) {
+                val points = recordingShortOfTheEnd(accuracy, pausedBefore)
+                val case = "accuracy $accuracy, paused before $pausedBefore"
+
+                assertWithMessage(case).that(TrailMatcher.match(points, thrice).points.map { it.coordinate })
+                    .isEqualTo(TrailMatcher.match(points, way).points.map { it.coordinate })
+            }
+        }
+    }
+
     /**
      * One fix 2 m short of node 2 on the first edge and the other 8 m short of node 3 on a 14 m
      * second edge: on to node 3 and back is nearer the 17 m expected than the 8 m of trail between
@@ -309,6 +332,7 @@ class TrailMatcherReversalTest {
         const val END_LONGITUDE = 12.8640
         const val WAY = 10L
         const val TWIN_WAY = 11L
+        const val THIRD_WAY = 12L
         const val PAUSE_SECONDS = 600L
 
         fun north(meters: Double): Double = meters / RouteGeometry.METERS_PER_DEGREE_LATITUDE
