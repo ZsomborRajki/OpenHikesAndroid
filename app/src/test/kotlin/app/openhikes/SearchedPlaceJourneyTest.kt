@@ -189,7 +189,7 @@ class SearchedPlaceJourneyTest {
         }
 
     private companion object {
-        const val WAIT_MILLIS = 5_000L
+        const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         const val KOENIGSSEE_LATITUDE = 47.55
         const val LATITUDE_TOLERANCE = 0.01
     }

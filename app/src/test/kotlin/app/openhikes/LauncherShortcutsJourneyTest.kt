@@ -255,6 +255,6 @@ class LauncherShortcutsJourneyTest {
     private companion object {
         const val RECORD_HIKE = "record_hike"
         const val MAKE_TRAIL = "make_trail"
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }

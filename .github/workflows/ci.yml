@@ -13,7 +13,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
 
     steps:
       - name: Check out repository
@@ -34,8 +34,23 @@ jobs:
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           fi
 
-      - name: Run formatting, static analysis, tests, screenshot checks, and debug builds
-        run: ./gradlew ktlintCheck detektAll lintDebug test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite assembleDebug assembleDebugAndroidTest --stacktrace
+      # The full gate runs in stages rather than one parallel invocation. In
+      # one, a 4 GB Gradle daemon, its Kotlin daemon and up to four 2 GB
+      # Robolectric test JVMs shared a 4-core, 16 GB runner: :app's journeys,
+      # which normally finish in a second or two, stalled past their waits,
+      # and D8 ran out of daemon heap. :app's journeys now run last, alone.
+      # Together the stages run exactly the tasks AGENTS.md lists.
+      - name: Check formatting and run static analysis
+        run: ./gradlew ktlintCheck detektAll lintDebug --stacktrace
+
+      - name: Build the debug app and test APKs
+        run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
+
+      - name: Run JVM, Android unit, and screenshot tests apart from the app journeys
+        run: ./gradlew test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite -x :app:testDebugUnitTest --stacktrace
+
+      - name: Run the app journeys
+        run: ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: Verify JVM, Android unit, and screenshot tests executed
         run: |
