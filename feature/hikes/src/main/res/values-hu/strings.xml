@@ -204,6 +204,11 @@
         <item quantity="one">Még %1$d hely van ezeken a nyomvonalakon, de nem lesz importálva, mert egy fájl csak korlátozott számút hozhat.</item>
         <item quantity="other">Még %1$d hely van ezeken a nyomvonalakon, de nem lesznek importálva, mert egy fájl csak korlátozott számút hozhat.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">Még %1$d fotóhely van ezeken a nyomvonalakon, de nem lesz importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+        <item quantity="other">Még %1$d fotóhely van ezeken a nyomvonalakon, de nem lesznek importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Nem minden lett importálva</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">%1$d túra importálva.</item>
         <item quantity="other">%1$d túra importálva.</item>
@@ -212,13 +217,13 @@
         <item quantity="one">%2$d nyomvonalból %1$d importálva.</item>
         <item quantity="other">%2$d nyomvonalból %1$d importálva.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d útpont egyik nyomvonalon sem volt rajta, ezért nem lett importálva.</item>
-        <item quantity="other">%1$d útpont egyik nyomvonalon sem volt rajta, ezért nem lettek importálva.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">További %1$d hely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
         <item quantity="other">További %1$d hely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">További %1$d fotóhely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
+        <item quantity="other">További %1$d fotóhely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d mástól származó fotó nem lett importálva, mert a szerzője és a licence nem olvasható.</item>

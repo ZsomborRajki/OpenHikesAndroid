@@ -204,6 +204,11 @@
         <item quantity="one">%1$d yer daha bu izlerde bulunuyor ancak bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmayacak.</item>
         <item quantity="other">%1$d yer daha bu izlerde bulunuyor ancak bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmayacak.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">%1$d fotoğraf noktası daha bu izlerde bulunuyor ancak bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmayacak.</item>
+        <item quantity="other">%1$d fotoğraf noktası daha bu izlerde bulunuyor ancak bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmayacak.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Her şey içe aktarılmadı</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">%1$d yürüyüş içe aktarıldı.</item>
         <item quantity="other">%1$d yürüyüş içe aktarıldı.</item>
@@ -212,13 +217,13 @@
         <item quantity="one">%2$d izden %1$d tanesi içe aktarıldı.</item>
         <item quantity="other">%2$d izden %1$d tanesi içe aktarıldı.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d yol noktası hiçbir izde değildi ve içe aktarılmadı.</item>
-        <item quantity="other">%1$d yol noktası hiçbir izde değildi ve içe aktarılmadı.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d yer daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
         <item quantity="other">%1$d yer daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">%1$d fotoğraf noktası daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
+        <item quantity="other">%1$d fotoğraf noktası daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">Başka birine ait %1$d fotoğraf, sahibi ve lisansı okunamadığı için içe aktarılmadı.</item>

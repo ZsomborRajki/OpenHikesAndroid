@@ -212,6 +212,12 @@
         <item quantity="few">Na ovim tragovima su još %1$d mjesta, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
         <item quantity="other">Na ovim tragovima je još %1$d mjesta, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">Na ovim tragovima je još %1$d fotolokacija, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="few">Na ovim tragovima su još %1$d fotolokacije, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="other">Na ovim tragovima je još %1$d fotolokacija, ali neće se uvesti jer jedna datoteka može donijeti samo ograničen broj.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Nije sve uvezeno</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">Uvezena je %1$d tura.</item>
         <item quantity="few">Uvezene su %1$d ture.</item>
@@ -222,15 +228,15 @@
         <item quantity="few">Uvezeno %1$d od %2$d traga.</item>
         <item quantity="other">Uvezeno %1$d od %2$d tragova.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d točka puta nije bila ni na jednom tragu i nije uvezena.</item>
-        <item quantity="few">%1$d točke puta nisu bile ni na jednom tragu i nisu uvezene.</item>
-        <item quantity="other">%1$d točaka puta nije bilo ni na jednom tragu i nisu uvezene.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">Još %1$d mjesto nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
         <item quantity="few">Još %1$d mjesta nisu uvezena jer jedna datoteka može donijeti samo ograničen broj.</item>
         <item quantity="other">Još %1$d mjesta nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">Još %1$d fotolokacija nije uvezena jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="few">Još %1$d fotolokacije nisu uvezene jer jedna datoteka može donijeti samo ograničen broj.</item>
+        <item quantity="other">Još %1$d fotolokacija nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d fotografija druge osobe nije uvezena jer se autor i licencija nisu mogli pročitati.</item>
