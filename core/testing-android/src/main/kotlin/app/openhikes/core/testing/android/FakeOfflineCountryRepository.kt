@@ -174,10 +174,7 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
      * stored: each write first waits for its gate in [optionWriteGates], then refuses itself while
      * [refuseOptionWrites] is set, leaving the state as it was.
      */
-    private suspend fun saveOption(
-        enabled: Boolean,
-        apply: (OfflineCountriesState) -> OfflineCountriesState
-    ): Boolean {
+    private suspend fun saveOption(enabled: Boolean, apply: (OfflineCountriesState) -> OfflineCountriesState): Boolean {
         optionWrites.add(enabled)
         optionWriteGates.removeFirstOrNull()?.await()
         if (refuseOptionWrites) return false

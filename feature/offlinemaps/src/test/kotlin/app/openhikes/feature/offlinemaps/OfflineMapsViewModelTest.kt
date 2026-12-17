@@ -28,8 +28,8 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -57,17 +57,12 @@ class OfflineMapsViewModelTest {
         val locationFeed = FakeLocationFeed().apply {
             lastKnownCoordinateOverride = TestFixtures.TRAILHEAD
         }
-        val viewModel = OfflineMapsViewModel(
+        val viewModel = createViewModel(
             overMap = true,
-            offlineCountryRepository = repo,
-            userSettingsRepository = settingsRepo,
-            firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapClaimCoordinator = coordinator,
-            mapProviderKeys = MapProviderKeys.Empty,
-            locationFeed = locationFeed,
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            defaultDispatcher = mainDispatcherRule.testDispatcher,
-            applicationScope = TestScope(mainDispatcherRule.testDispatcher)
+            repo = repo,
+            coordinator = coordinator,
+            settingsRepo = settingsRepo,
+            locationFeed = locationFeed
         )
         val store = ViewModelStore().apply { put("offline", viewModel) }
 
@@ -123,18 +118,7 @@ class OfflineMapsViewModelTest {
             OfflineCountriesState(isPrepared = true, offered = seededCountries)
         )
         val settingsRepo = FakeUserSettingsRepository()
-        val viewModel = OfflineMapsViewModel(
-            overMap = true,
-            offlineCountryRepository = repo,
-            userSettingsRepository = settingsRepo,
-            firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            mapProviderKeys = MapProviderKeys.Empty,
-            locationFeed = FakeLocationFeed(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            defaultDispatcher = mainDispatcherRule.testDispatcher,
-            applicationScope = TestScope(mainDispatcherRule.testDispatcher)
-        )
+        val viewModel = createViewModel(overMap = true, repo = repo, settingsRepo = settingsRepo)
 
         viewModel.uiState.test {
             for (styleId in listOf(
@@ -478,15 +462,17 @@ class OfflineMapsViewModelTest {
         overMap: Boolean,
         repo: OfflineCountryRepository,
         tipsRepo: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
-        coordinator: MapClaimCoordinator = MapClaimCoordinator()
+        coordinator: MapClaimCoordinator = MapClaimCoordinator(),
+        settingsRepo: FakeUserSettingsRepository = FakeUserSettingsRepository(),
+        locationFeed: FakeLocationFeed = FakeLocationFeed()
     ): OfflineMapsViewModel = OfflineMapsViewModel(
         overMap = overMap,
         offlineCountryRepository = repo,
-        userSettingsRepository = FakeUserSettingsRepository(),
+        userSettingsRepository = settingsRepo,
         firstRunTipsRepository = tipsRepo,
         mapClaimCoordinator = coordinator,
         mapProviderKeys = MapProviderKeys.Empty,
-        locationFeed = FakeLocationFeed(),
+        locationFeed = locationFeed,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
         applicationScope = TestScope(mainDispatcherRule.testDispatcher)

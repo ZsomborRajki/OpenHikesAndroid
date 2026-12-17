@@ -316,8 +316,10 @@ class OfflineCountryOptionSaveTest {
         }
     }
 
-    private class StubServer(private val manifest: OfflineCountryManifest, private val payloads: Map<String, ByteArray>) :
-        OfflineCountryServer {
+    private class StubServer(
+        private val manifest: OfflineCountryManifest,
+        private val payloads: Map<String, ByteArray>
+    ) : OfflineCountryServer {
         override suspend fun fetchManifest(): OfflineCountryManifest = manifest
 
         override fun fileUrl(file: OfflineCountryFile): String =
