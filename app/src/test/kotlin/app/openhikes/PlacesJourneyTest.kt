@@ -37,7 +37,7 @@ import app.openhikes.launch.LaunchConfigReader
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
+import app.openhikes.testing.JourneyApplication_Application
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
@@ -53,7 +53,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class PlacesJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)

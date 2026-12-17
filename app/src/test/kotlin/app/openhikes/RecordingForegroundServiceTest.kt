@@ -17,7 +17,7 @@ import app.openhikes.core.testing.android.FakeLocationFeed
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
+import app.openhikes.testing.JourneyApplication_Application
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
@@ -34,7 +34,7 @@ import org.robolectric.shadows.ShadowLooper
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class)
+@Config(sdk = [36], application = JourneyApplication_Application::class)
 class RecordingForegroundServiceTest {
     @get:Rule
     val hiltRule = HiltAndroidRule(this)

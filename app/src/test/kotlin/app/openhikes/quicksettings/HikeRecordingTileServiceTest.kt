@@ -19,7 +19,7 @@ import app.openhikes.core.testing.android.FakeLocationFeed
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
+import app.openhikes.testing.JourneyApplication_Application
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.TimeUnit
@@ -43,7 +43,7 @@ import org.robolectric.shadows.ShadowTileService
 @RunWith(RobolectricTestRunner::class)
 @Config(
     sdk = [36],
-    application = HiltTestApplication::class,
+    application = JourneyApplication_Application::class,
     shadows = [HikeRecordingTileServiceTest.LaunchCapturingShadowTileService::class]
 )
 class HikeRecordingTileServiceTest {

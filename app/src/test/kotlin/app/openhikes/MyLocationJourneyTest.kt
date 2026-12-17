@@ -31,7 +31,7 @@ import app.openhikes.launch.LaunchConfigReader
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
+import app.openhikes.testing.JourneyApplication_Application
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import org.junit.Before
@@ -45,7 +45,7 @@ import org.robolectric.shadows.ShadowLooper
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class MyLocationJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)

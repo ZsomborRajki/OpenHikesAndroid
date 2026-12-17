@@ -17,7 +17,7 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
+import app.openhikes.testing.JourneyApplication_Application
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +28,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class MainActivitySmokeTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
@@ -86,7 +86,7 @@ class MainActivitySmokeTest {
 
     @Test
     fun manifestDisablesAutomaticBackup() {
-        val app = ApplicationProvider.getApplicationContext<HiltTestApplication>()
+        val app = ApplicationProvider.getApplicationContext<JourneyApplication_Application>()
         val allowBackupFlag = app.applicationInfo.flags and ApplicationInfo.FLAG_ALLOW_BACKUP
         assertThat(allowBackupFlag).isEqualTo(0)
     }

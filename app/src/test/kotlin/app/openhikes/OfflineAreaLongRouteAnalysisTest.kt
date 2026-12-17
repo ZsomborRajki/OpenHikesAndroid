@@ -23,7 +23,7 @@ import app.openhikes.core.model.TrailSurface
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
+import app.openhikes.testing.JourneyApplication_Application
 import javax.inject.Inject
 import kotlin.math.roundToInt
 import kotlinx.coroutines.test.runTest
@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class)
+@Config(sdk = [36], application = JourneyApplication_Application::class)
 class OfflineAreaLongRouteAnalysisTest {
     @get:Rule
     val hiltRule = HiltAndroidRule(this)

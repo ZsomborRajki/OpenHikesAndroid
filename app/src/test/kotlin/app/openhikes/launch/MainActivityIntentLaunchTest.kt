@@ -24,7 +24,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
+import app.openhikes.testing.JourneyApplication_Application
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import kotlinx.coroutines.test.runTest
@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class MainActivityIntentLaunchTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
