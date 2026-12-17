@@ -234,7 +234,7 @@ class CommunityJourneyTest {
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityPhotoTile(0)), JOURNEY_WAIT_MILLIS)
-        waitUntilCondition {
+        composeRule.waitUntilMainLooperShows {
             val pins = renderer.lastTrailPhotosOverlay.value?.pins.orEmpty()
             val gallery = communitySessionStore.photosForOwner(loopId)
             gallery.size == 3 && gallery.all { photo -> pins.any { it.contains(photo.id) } }
@@ -250,14 +250,14 @@ class CommunityJourneyTest {
         assertThat(renderer.lastTrailPhotosOverlay.value?.selectedPinId).isNull()
 
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_SHOW_ON_MAP).performClick()
-        waitUntilCondition {
+        composeRule.waitUntilMainLooperShows {
             renderer.lastTrailPhotosOverlay.value?.selectedPin?.contains(firstPhoto.id) == true &&
                 renderer.handledCommands.value.lastOrNull() is MapCameraCommand.FitBounds
         }
 
         // Paging with the map revealed moves the open pin and the camera, keeping the hiker's zoom.
         composeRule.onNodeWithTag(OpenHikesTestTags.NEXT_PHOTO_BUTTON).performSemanticsAction(SemanticsActions.OnClick)
-        waitUntilCondition {
+        composeRule.waitUntilMainLooperShows {
             val move = renderer.handledCommands.value.lastOrNull() as? MapCameraCommand.MoveTo
             renderer.lastTrailPhotosOverlay.value?.selectedPin?.contains(secondPhoto.id) == true &&
                 move?.center == secondPhoto.coordinate &&
@@ -276,15 +276,17 @@ class CommunityJourneyTest {
         // The pin's picture brings back the same gallery at that photo, with the callout closed.
         renderer.simulatePhotoCalloutTap(openPin.pin.photo.id)
         composeRule.waitUntilExactlyOneExists(hasText("2 of 3 · by Lukas Weber"), timeoutMillis = JOURNEY_WAIT_MILLIS)
-        waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.selectedPinId == null }
+        composeRule.waitUntilMainLooperShows { renderer.lastTrailPhotosOverlay.value?.selectedPinId == null }
         composeRule.onAllNodesWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER).assertCountEquals(1)
 
         // Leaving the gallery while its pin is open hands the map back to the preview, callout closed.
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_SHOW_ON_MAP).performClick()
-        waitUntilCondition { renderer.lastTrailPhotosOverlay.value?.selectedPin?.contains(secondPhoto.id) == true }
+        composeRule.waitUntilMainLooperShows {
+            renderer.lastTrailPhotosOverlay.value?.selectedPin?.contains(secondPhoto.id) == true
+        }
         composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER), JOURNEY_WAIT_MILLIS)
-        waitUntilCondition {
+        composeRule.waitUntilMainLooperShows {
             val overlay = renderer.lastTrailPhotosOverlay.value
             overlay?.pins?.size == pinCount && overlay.selectedPinId == null
         }
