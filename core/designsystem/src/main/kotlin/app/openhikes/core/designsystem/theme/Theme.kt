@@ -64,6 +64,29 @@ fun OpenHikesMapChromeTheme(darkTheme: Boolean, content: @Composable () -> Unit)
     }
 }
 
+/**
+ * The color scheme for things drawn on a map whose appearance is [darkTheme], such as the Offline
+ * Maps country outlines, which have no theme of their own to wrap. Like [OpenHikesMapChromeTheme] it
+ * keeps the enclosing scheme when its polarity already matches, and otherwise builds the other
+ * polarity with dynamic color or the pinned OpenHikes palette, whichever the enclosing scheme uses.
+ */
+@Composable
+fun rememberMapChromeColorScheme(darkTheme: Boolean): ColorScheme {
+    val currentScheme = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(currentScheme, context, configuration, darkTheme) {
+        val isCurrentlyDark = currentScheme.background.luminance() < DARK_SURFACE_LUMINANCE_THRESHOLD
+        when {
+            isCurrentlyDark == darkTheme -> currentScheme
+            currentScheme.isOpenHikesFallbackPalette() ->
+                if (darkTheme) OpenHikesDarkColorScheme else OpenHikesLightColorScheme
+            darkTheme -> dynamicDarkColorScheme(context)
+            else -> dynamicLightColorScheme(context)
+        }
+    }
+}
+
 private fun ColorScheme.isOpenHikesFallbackPalette(): Boolean = (
     primary == OpenHikesLightColorScheme.primary &&
         surface == OpenHikesLightColorScheme.surface &&
