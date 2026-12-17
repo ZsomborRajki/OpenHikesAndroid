@@ -1,9 +1,11 @@
 package app.openhikes.di
 
 import app.openhikes.core.map.MapStylePreviewProvider
+import app.openhikes.core.map.TrailMapPictureRenderer
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.di.MapModule
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
+import app.openhikes.core.testing.android.FakeTrailMapPictureRenderer
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import dagger.Binds
 import dagger.Module
@@ -23,6 +25,10 @@ interface TestMapModule {
     @Binds
     @Singleton
     fun bindFakeTrailMapRenderer(impl: FakeTrailMapRenderer): TrailMapRenderer
+
+    @Binds
+    @Singleton
+    fun bindFakeTrailMapPictureRenderer(impl: FakeTrailMapPictureRenderer): TrailMapPictureRenderer
 
     @Binds
     @Singleton
