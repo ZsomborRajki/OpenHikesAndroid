@@ -17,15 +17,25 @@ import kotlinx.coroutines.coroutineScope
  * [WeatherSnapshot.alerts] `null`, meaning "not checked", so the sheet never words a missed check as
  * [WeatherAlerts.Clear] or [WeatherAlerts.Unavailable] (the repository keeps warnings it already
  * knows about; see `DefaultWeatherRepository`).
+ *
+ * The forecast never waits for the warnings: when they are still out once it lands, it is handed on
+ * at once with [WeatherSnapshot.alerts] `null` (not checked yet), and the whole reading follows when
+ * the warning service answers or gives up.
  */
 internal class AlertingWeatherReadingSource(
     private val forecastSource: WeatherReadingSource,
     private val alertSource: WeatherAlertSource
 ) : WeatherReadingSource {
-    override suspend fun fetchReading(coordinate: GeoCoordinate): WeatherSnapshot = coroutineScope {
+    override suspend fun fetchReading(coordinate: GeoCoordinate): WeatherSnapshot = fetchReading(coordinate) {}
+
+    override suspend fun fetchReading(
+        coordinate: GeoCoordinate,
+        onForecast: suspend (WeatherSnapshot) -> Unit
+    ): WeatherSnapshot = coroutineScope {
         val alerts = async { checkAlerts(coordinate) }
         // A forecast failure leaves this scope and cancels the warning request with it.
         val forecast = forecastSource.fetchReading(coordinate)
+        if (!alerts.isCompleted) onForecast(forecast.copy(alerts = null))
         forecast.copy(alerts = alerts.await())
     }
 

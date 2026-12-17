@@ -5,6 +5,17 @@ package app.openhikes.core.model
  */
 interface WeatherReadingSource {
     suspend fun fetchReading(coordinate: GeoCoordinate): WeatherSnapshot
+
+    /**
+     * The whole reading at [coordinate], first handing [onForecast] the forecast alone as soon as it
+     * is there while a slower part of the reading (official warnings) is still on its way, so the
+     * forecast is shown without waiting for it. The early forecast carries `null` warnings, meaning
+     * "not checked yet". A source with nothing to wait for never calls [onForecast].
+     */
+    suspend fun fetchReading(
+        coordinate: GeoCoordinate,
+        onForecast: suspend (WeatherSnapshot) -> Unit
+    ): WeatherSnapshot = fetchReading(coordinate)
 }
 
 /**
