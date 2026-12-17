@@ -41,6 +41,15 @@ internal fun ImportReportBanner(report: GpxImportReport, onDismiss: () -> Unit) 
                 )
             )
         }
+        if (report.photosLeftOut > 0) {
+            add(
+                pluralStringResource(
+                    R.plurals.hikes_import_report_photos_left_out,
+                    report.photosLeftOut,
+                    report.photosLeftOut
+                )
+            )
+        }
     }
     LibraryBanner(
         message = sentences.joinToString(separator = " "),

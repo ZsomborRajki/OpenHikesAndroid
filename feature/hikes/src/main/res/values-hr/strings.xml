@@ -223,6 +223,11 @@
         <item quantity="few">Još %1$d mjesta nisu uvezena jer jedna datoteka može donijeti samo ograničen broj.</item>
         <item quantity="other">Još %1$d mjesta nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d fotografija druge osobe nije uvezena jer se autor i licencija nisu mogli pročitati.</item>
+        <item quantity="few">%1$d fotografije drugih osoba nisu uvezene jer se autori i licencije nisu mogli pročitati.</item>
+        <item quantity="other">%1$d fotografija drugih osoba nije uvezeno jer se autori i licencije nisu mogli pročitati.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Turu nije moguće pripremiti za dijeljenje. Pokušajte ponovno.</string>
     <string name="hikes_archive_too_large_error">Ova tura s fotografijama prevelika je za izvoz u jednu arhivu. Umjesto toga izvezite GPX datoteku ili podijelite fotografije zasebno.</string>
     <string name="hike_detail_share">Podijeli</string>

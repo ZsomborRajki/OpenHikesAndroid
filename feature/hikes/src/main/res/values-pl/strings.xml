@@ -235,6 +235,12 @@
         <item quantity="many">%1$d kolejnych miejsc nie zostało zaimportowanych, bo jeden plik może przenieść ograniczoną liczbę.</item>
         <item quantity="other">%1$d kolejnego miejsca nie zaimportowano, bo jeden plik może przenieść ograniczoną liczbę.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d zdjęcie innej osoby nie zostało zaimportowane, bo nie udało się odczytać autora i licencji.</item>
+        <item quantity="few">%1$d zdjęcia innych osób nie zostały zaimportowane, bo nie udało się odczytać autorów i licencji.</item>
+        <item quantity="many">%1$d zdjęć innych osób nie zostało zaimportowanych, bo nie udało się odczytać autorów i licencji.</item>
+        <item quantity="other">%1$d zdjęcia innych osób nie zaimportowano, bo nie udało się odczytać autorów i licencji.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Nie udało się przygotować wędrówki do udostępnienia. Spróbuj ponownie.</string>
     <string name="hikes_archive_too_large_error">Ta wędrówka ze zdjęciami jest zbyt duża, aby wyeksportować ją jako jedno archiwum. Wyeksportuj plik GPX lub udostępnij zdjęcia osobno.</string>
     <string name="hike_detail_share">Udostępnij</string>

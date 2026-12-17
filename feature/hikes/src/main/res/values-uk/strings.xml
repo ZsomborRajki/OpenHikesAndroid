@@ -235,6 +235,12 @@
         <item quantity="many">Ще %1$d місць не імпортовано: один файл може принести лише обмежену кількість.</item>
         <item quantity="other">Ще %1$d місця не імпортовано: один файл може принести лише обмежену кількість.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d фото іншого автора не імпортовано: не вдалося прочитати автора й ліцензію.</item>
+        <item quantity="few">%1$d фото інших авторів не імпортовано: не вдалося прочитати авторів і ліцензії.</item>
+        <item quantity="many">%1$d фото інших авторів не імпортовано: не вдалося прочитати авторів і ліцензії.</item>
+        <item quantity="other">%1$d фото інших авторів не імпортовано: не вдалося прочитати авторів і ліцензії.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Не вдалося підготувати похід до надсилання. Спробуйте ще раз.</string>
     <string name="hikes_archive_too_large_error">Цей похід із фото завеликий для експорту в один архів. Експортуйте файл GPX або поділіться фото окремо.</string>
     <string name="hike_detail_share">Поділитися</string>
