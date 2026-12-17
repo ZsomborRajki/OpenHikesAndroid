@@ -10,6 +10,7 @@ import app.openhikes.core.ui.navigation.PhotoDiscoveryRoute
 import app.openhikes.core.ui.navigation.PlacesAroundRoute
 import app.openhikes.core.ui.navigation.RouteEditRoute
 import app.openhikes.core.ui.navigation.RouteStyleRoute
+import app.openhikes.core.ui.navigation.WalkShareRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import dagger.Module
 import dagger.Provides
@@ -46,6 +47,7 @@ object HikesNavigationModule {
                     )
                 },
                 onOpenWalkSummary = { hikeId, walkId -> navigator.navigate(WalkSummaryRoute(hikeId, walkId)) },
+                onOpenWalkShare = { hikeId, walkId -> navigator.navigate(WalkShareRoute(hikeId, walkId)) },
                 onHikeDeleted = { hikeId -> navigator.removeRoutesForHike(hikeId) },
                 onCollapseSheet = { navigator.collapseSheet() }
             )

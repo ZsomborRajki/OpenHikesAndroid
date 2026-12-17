@@ -56,4 +56,28 @@ class WalkSharePhotoFrameTest {
         assertThat(zoomed.zoom).isEqualTo(WalkSharePhotoFrame.MIN_ZOOM)
         assertThat(zoomed.offset.dy).isWithin(1e-9).of(0.0)
     }
+
+    @Test
+    fun theShareUnderABoxIsThePartOfThePhotoDrawnThere() {
+        // Filling the card, the photo's middle is under the card's middle.
+        val whole = WalkSharePhotoFrame().share(
+            rect = WalkShareRect(0.0, 0.0, canvas.width, canvas.height),
+            image = photo,
+            canvas = canvas
+        )
+        val drawn = WalkSharePhotoFrame().drawnSize(image = photo, canvas = canvas)
+        assertThat(whole.width).isWithin(1e-9).of(canvas.width / drawn.width)
+        assertThat(whole.height).isWithin(1e-9).of(canvas.height / drawn.height)
+        assertThat(whole.midX).isWithin(1e-9).of(0.5)
+        assertThat(whole.midY).isWithin(1e-9).of(0.5)
+
+        // Zoomed in twice over and moved, a box in the top left corner is over less of the photo.
+        val moved = WalkSharePhotoFrame(zoom = 2.0, offset = WalkShareVector(dx = 0.1, dy = 0.0))
+            .clamped(image = photo, canvas = canvas)
+        val corner = moved.share(WalkShareRect(0.0, 0.0, 10.0, 10.0), image = photo, canvas = canvas)
+        val zoomedDrawn = moved.drawnSize(image = photo, canvas = canvas)
+        assertThat(corner.width).isWithin(1e-9).of(10.0 / zoomedDrawn.width)
+        val originX = canvas.width / 2.0 + moved.offset.dx * canvas.width - zoomedDrawn.width / 2.0
+        assertThat(corner.x).isWithin(1e-9).of(-originX / zoomedDrawn.width)
+    }
 }

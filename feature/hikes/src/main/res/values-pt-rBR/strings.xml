@@ -244,6 +244,7 @@
     <string name="hike_detail_share_gpx">Compartilhar arquivo GPX</string>
     <string name="hike_detail_save_gpx">Salvar GPX em Arquivos</string>
     <string name="hike_detail_save_with_photos">Salvar trilha com fotos em Arquivos</string>
+    <string name="hike_detail_share_picture">Compartilhar Imagem</string>
     <string name="hike_detail_share_sheet_title">Compartilhar trilha</string>
     <string name="hike_detail_offline_paused_conserving">O download fica pausado até a Economia de bateria ser desativada e o aparelho esfriar; depois continua sozinho.</string>
     <string name="hike_detail_community_photos_try_again">Tentar de novo</string>

@@ -8,23 +8,27 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRect
@@ -113,38 +117,69 @@ private fun WalkShareCardCanvas(
     } else {
         WalkSharePlainLayer(tint = trailTint)
     }
-    if (uiState.layout.statsStyle == WalkShareBoxStyle.BARE) {
+    val shown = uiState.layout.shownBoxes(uiState.availableBoxes)
+    if (uiState.layout.statsStyle == WalkShareBoxStyle.BARE && WalkShareWidget.STATS in shown) {
         WalkShareScrimLayer(statsFrame = { frames.liveFrame(WalkShareWidget.STATS) }, canvasSize = card)
     }
     val figures = uiState.figures
     if (figures != null) {
-        for (widget in listOf(WalkShareWidget.ROUTE, WalkShareWidget.STATS)) {
-            if (!uiState.isShown(widget)) continue
-            WalkShareEditableBox(
-                widget = widget,
-                figures = figures,
-                shape = uiState.shape,
-                trailTint = trailTint,
-                layout = uiState.layout,
-                distanceUnit = uiState.distanceUnit,
-                isSelected = uiState.selectedWidget == widget,
-                canvasSize = card,
-                frames = frames,
-                zoneId = zoneId,
-                onAction = onAction
-            )
+        val content = rememberBoxContent(uiState, figures, trailTint.toArgb(), zoneId)
+        val backing = remember(uiState.ground, uiState.photoFrame, uiState.pictureSize) {
+            WalkShareBackingSource(uiState.ground, uiState.photoFrame, uiState.pictureSize)
+        }
+        for (widget in shown) {
+            key(widget) {
+                WalkShareEditableBox(
+                    widget = widget,
+                    content = content,
+                    isSelected = uiState.selectedWidget == widget,
+                    canvasSize = card,
+                    frames = frames,
+                    backing = backing,
+                    onAction = onAction
+                )
+            }
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        WalkShareWordmark(
-            unitDp = WalkShareLayout.unit(card).toFloat(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .offset(y = -(card.height * WalkShareLayout.WORDMARK_BAND / HALF).dp)
-        )
-        if (picture == null || !uiState.isRouteReady) {
+    WalkShareWordmark(format = uiState.layout.format, unitDp = WalkShareLayout.unit(card).toFloat())
+    if (picture == null || !uiState.isRouteReady) {
+        Box(modifier = Modifier.fillMaxSize()) {
             CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))
         }
+    }
+}
+
+/** What the boxes say and draw, in the reader's language and units, worked out again only when it changes. */
+@Composable
+private fun rememberBoxContent(
+    uiState: WalkShareUiState,
+    figures: WalkShareFigures,
+    tintArgb: Int,
+    zoneId: ZoneId
+): WalkShareBoxContent {
+    val resources = LocalResources.current
+    val locale = LocalLocale.current.platformLocale
+    val layout = uiState.layout
+    val stats =
+        remember(figures, layout.shownStats, layout.showsDate, uiState.distanceUnit, locale, zoneId, resources) {
+            WalkShareFormatting.statsContent(
+                figures = figures,
+                layout = layout,
+                unit = uiState.distanceUnit,
+                captionFor = { stat -> resources.getString(WalkShareFormatting.captionRes(stat)) },
+                fullNameFor = { stat -> resources.getString(WalkShareFormatting.fullNameRes(stat)) },
+                locale = locale,
+                zoneId = zoneId
+            )
+        }
+    return remember(stats, uiState.shape, uiState.elevation, layout, tintArgb) {
+        WalkShareBoxContent(
+            stats = stats,
+            route = uiState.shape,
+            elevation = uiState.elevation,
+            layout = layout,
+            tintArgb = tintArgb
+        )
     }
 }
 

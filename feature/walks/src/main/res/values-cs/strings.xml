@@ -53,6 +53,10 @@
     <string name="walk_share_line_color_white">Bílá</string>
     <string name="walk_share_line_color_trail">Trasa</string>
     <string name="walk_share_figures_label">Údaje</string>
+    <string name="walk_share_box_elevation_label">Nadmořská výška</string>
+    <string name="walk_share_hide">Skrýt</string>
+    <string name="walk_share_layout">Rozložení</string>
+    <string name="walk_share_reset_layout">Obnovit rozložení</string>
     <string name="walk_share_stat_distance">Vzdálenost</string>
     <string name="walk_share_stat_ascent">Stoupání</string>
     <string name="walk_share_stat_time">Čas</string>

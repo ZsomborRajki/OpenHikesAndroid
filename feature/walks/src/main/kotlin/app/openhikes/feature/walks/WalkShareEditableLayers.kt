@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -29,14 +30,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -51,14 +49,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareGuides
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRect
-import app.openhikes.core.model.WalkShareRouteShape
 import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStep
 import app.openhikes.core.model.WalkShareWidget
@@ -67,7 +63,6 @@ import app.openhikes.core.model.drawnCenter
 import app.openhikes.core.model.fitFactor
 import app.openhikes.core.model.target
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import java.time.ZoneId
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -208,22 +203,31 @@ private fun Modifier.photoSemantics(
 }
 
 /**
- * Interactive stats or route box supporting local-state drag/pinch (preventing parent recomposition
- * during gestures and avoiding self-chasing coordinates), snapping onto the card's margins and
- * middles and the other box's edges, a selection outline, and TalkBack step/center/rescale actions.
+ * What a box's card backing is darkened for: the picture under it, and how it is framed.
+ */
+@Immutable
+internal data class WalkShareBackingSource(
+    val ground: WalkShareGround?,
+    val photoFrame: WalkSharePhotoFrame,
+    val pictureSize: WalkShareSize
+)
+
+/**
+ * Interactive box supporting local-state drag/pinch (preventing parent recomposition during
+ * gestures and avoiding self-chasing coordinates), snapping onto the card's margins and middles and
+ * the other boxes' edges, a selection outline, and TalkBack step/center/rescale/hide actions.
+ *
+ * The box is measured and drawn by [WalkShareCardGeometry] on the reference card, as the export is,
+ * and only scaled to this card, so the picture that is sent is the one arranged here.
  */
 @Composable
 internal fun WalkShareEditableBox(
     widget: WalkShareWidget,
-    figures: WalkShareFigures,
-    shape: WalkShareRouteShape,
-    trailTint: Color,
-    layout: WalkShareLayout,
-    distanceUnit: DistanceUnit,
+    content: WalkShareBoxContent,
     isSelected: Boolean,
     canvasSize: WalkShareSize,
     frames: WalkShareBoxFrames,
-    zoneId: ZoneId,
+    backing: WalkShareBackingSource,
     onAction: (WalkShareAction) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -231,15 +235,12 @@ internal fun WalkShareEditableBox(
     var liveTranslationDp by remember(widget) { mutableStateOf(WalkShareSize.Zero) }
     var liveMagnification by remember(widget) { mutableDoubleStateOf(1.0) }
 
+    val layout = content.layout
     val placement = layout.placement(widget)
     val unitDp = WalkShareLayout.unit(canvasSize).toFloat()
-    val requestedMetricDp = unitDp * WalkShareWidgetPlacement.clampedScale(placement.scale * liveMagnification)
-        .toFloat()
-    val metricDp = rememberFittedWidgetMetricDp(
-        spec = WidgetMetricFitSpec(widget, figures, layout, distanceUnit, canvasSize, zoneId),
-        requestedMetricDp = requestedMetricDp
-    )
-    val effectiveScale = if (unitDp > 0f) (metricDp / unitDp).toDouble() else placement.scale
+    val drawing = rememberMeasuredBox(widget, content, placement.scale * liveMagnification)
+    val metricDp = drawing.metric * unitDp
+    val effectiveScale = drawing.metric.toDouble()
     val boxSize = frames.size(widget)
     val isMoving = liveTranslationDp != WalkShareSize.Zero
     val others = if (isMoving) otherFrames(widget, layout, canvasSize, frames) else emptyList()
@@ -248,18 +249,16 @@ internal fun WalkShareEditableBox(
     if (boxSize.width > 0.0) {
         SideEffect { frames.noteLiveFrame(widget, WalkShareRect.centered(liveTarget.center, boxSize)) }
     }
-    // A box taken off the card (the route, when the map lands) lines nothing up and lays no scrim.
+    // A box taken off the card (hidden, or the route when the map lands) lines nothing up and lays no scrim.
     DisposableEffect(widget, frames) { onDispose { frames.forget(widget) } }
     val accessibility = rememberBoxAccessibility(
         widget = widget,
-        figures = figures,
-        layout = layout,
-        distanceUnit = distanceUnit,
-        zoneId = zoneId,
+        spokenFigures = content.stats.spoken,
         boxSizeProvider = { frames.size(widget) },
         scaleProvider = { effectiveScale },
         onAction = onAction
     )
+    val currentBacking = rememberUpdatedState(backing)
 
     Box(modifier = modifier.fillMaxSize()) {
         if (isMoving) WalkShareGuideLines(liveTarget.guides)
@@ -284,11 +283,50 @@ internal fun WalkShareEditableBox(
                 },
                 onAction = onAction
             ) {
-                WalkShareWidgetContent(widget, figures, shape, trailTint, layout, distanceUnit, metricDp, zoneId)
+                WalkShareBoxCanvas(
+                    drawing = drawing,
+                    unitDp = unitDp,
+                    backingOpacity = { backingOpacityUnder(widget, frames, currentBacking.value, canvasSize) }
+                )
             }
         }
     }
 }
+
+/**
+ * [widget] measured on the reference card at [scale], as the export measures it, and measured
+ * again only when what it shows or its size changes.
+ */
+@Composable
+private fun rememberMeasuredBox(
+    widget: WalkShareWidget,
+    content: WalkShareBoxContent,
+    scale: Double
+): WalkShareBoxDrawing {
+    val requested = WalkShareWidgetPlacement.clampedScale(scale).toFloat()
+    val reference = WalkShareCardGeometry.referenceCanvas(content.layout.format)
+    return remember(widget, content, requested, reference) {
+        WalkShareCardGeometry.measure(widget, content, requested, reference)
+    }
+}
+
+/**
+ * How dark [widget]'s card backing is over the picture where the box is drawn now. Read while
+ * drawing, so a drag redraws the backing as the picture under it changes and recomposes nothing.
+ */
+private fun backingOpacityUnder(
+    widget: WalkShareWidget,
+    frames: WalkShareBoxFrames,
+    source: WalkShareBackingSource,
+    canvasSize: WalkShareSize
+): Float = WalkShareCardGeometry.backingOpacity(
+    widget = widget,
+    frame = frames.liveFrame(widget) ?: WalkShareRect(0.0, 0.0, 0.0, 0.0),
+    ground = source.ground,
+    photoFrame = source.photoFrame,
+    pictureSize = source.pictureSize,
+    canvas = canvasSize
+)
 
 /** The lines a dragged box is sitting on, drawn across the card. */
 @Composable
@@ -376,36 +414,6 @@ private fun WalkShareInteractiveBoxSurface(
             .testTag(OpenHikesTestTags.walkShareBox(widget.rawValue))
     ) {
         content()
-    }
-}
-
-@Composable
-private fun WalkShareWidgetContent(
-    widget: WalkShareWidget,
-    figures: WalkShareFigures,
-    shape: WalkShareRouteShape,
-    trailTint: Color,
-    layout: WalkShareLayout,
-    distanceUnit: DistanceUnit,
-    metricDp: Float,
-    zoneId: ZoneId
-) {
-    when (widget) {
-        WalkShareWidget.STATS -> WalkShareStatsBox(
-            figures = figures,
-            shown = layout.shownStats,
-            style = layout.statsStyle,
-            distanceUnit = distanceUnit,
-            metricDp = metricDp,
-            zoneId = zoneId
-        )
-        WalkShareWidget.ROUTE -> WalkShareRouteBox(
-            shape = shape,
-            style = layout.routeStyle,
-            lineColor = Color(WalkShareLineColors.lineArgb(layout.lineColor, trailTint.toArgb())),
-            casingColor = Color(WalkShareLineColors.casingArgb(layout.lineColor)),
-            metricDp = metricDp
-        )
     }
 }
 
@@ -564,32 +572,17 @@ private data class BoxAccessibilityData(
 @ReadOnlyComposable
 private fun rememberBoxAccessibility(
     widget: WalkShareWidget,
-    figures: WalkShareFigures,
-    layout: WalkShareLayout,
-    distanceUnit: DistanceUnit,
-    zoneId: ZoneId,
+    spokenFigures: String,
     boxSizeProvider: () -> WalkShareSize,
     scaleProvider: () -> Double,
     onAction: (WalkShareAction) -> Unit
 ): BoxAccessibilityData {
-    val resources = LocalResources.current
-    val locale = LocalLocale.current.platformLocale
     val label = when (widget) {
         WalkShareWidget.STATS -> stringResource(R.string.walk_share_box_stats_label)
         WalkShareWidget.ROUTE -> stringResource(R.string.walk_share_box_route_label)
+        WalkShareWidget.ELEVATION -> stringResource(R.string.walk_share_box_elevation_label)
     }
-    val value = if (widget == WalkShareWidget.STATS) {
-        WalkShareFormatting.spokenSummary(
-            figures = figures,
-            shown = layout.shownStats,
-            unit = distanceUnit,
-            fullNameFor = { stat -> resources.getString(WalkShareFormatting.fullNameRes(stat)) },
-            locale = locale,
-            zoneId = zoneId
-        )
-    } else {
-        null
-    }
+    val value = if (widget == WalkShareWidget.STATS) spokenFigures else null
     val hint = stringResource(R.string.walk_share_box_options_hint)
     val actions = listOf(
         CustomAccessibilityAction(stringResource(R.string.walk_share_action_move_up)) {
@@ -618,6 +611,10 @@ private fun rememberBoxAccessibility(
         },
         CustomAccessibilityAction(stringResource(R.string.walk_share_action_smaller)) {
             onAction(WalkShareAction.RescaleWidget(widget, larger = false, boxSizeProvider(), scaleProvider()))
+            true
+        },
+        CustomAccessibilityAction(stringResource(R.string.walk_share_hide)) {
+            onAction(WalkShareAction.SetBoxHidden(widget, hidden = true))
             true
         }
     )

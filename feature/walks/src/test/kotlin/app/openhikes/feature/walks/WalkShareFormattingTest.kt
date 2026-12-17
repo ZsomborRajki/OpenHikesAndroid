@@ -87,6 +87,7 @@ class WalkShareFormattingTest {
         val spoken = WalkShareFormatting.spokenSummary(
             figures = figures,
             shown = listOf(WalkShareStat.DISTANCE, WalkShareStat.ASCENT, WalkShareStat.SPEED),
+            showsDate = false,
             unit = DistanceUnit.METRIC,
             fullNameFor = { stat -> context.getString(WalkShareFormatting.fullNameRes(stat)) },
             locale = Locale.US,
@@ -94,6 +95,18 @@ class WalkShareFormattingTest {
         )
 
         assertThat(spoken).isEqualTo("Distance 5.0 km, Average Speed 5.0 km/h")
+        val withDate = WalkShareFormatting.spokenSummary(
+            figures = figures,
+            shown = listOf(WalkShareStat.DISTANCE),
+            showsDate = true,
+            unit = DistanceUnit.METRIC,
+            fullNameFor = { stat -> context.getString(WalkShareFormatting.fullNameRes(stat)) },
+            locale = Locale.US,
+            zoneId = ZoneId.of("UTC")
+        )
+        assertThat(
+            withDate
+        ).isEqualTo("${WalkShareFormatting.dateText(figures, Locale.US, ZoneId.of("UTC"))}, Distance 5.0 km")
     }
 
     @Test
