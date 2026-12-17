@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,8 +20,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -55,6 +58,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -696,8 +700,17 @@ internal fun LibraryBanner(
     onDismiss: () -> Unit,
     tag: String,
     containerColor: Color,
-    contentColor: Color
+    contentColor: Color,
+    maxMessageHeight: Dp = Dp.Unspecified
 ) {
+    // A long message scrolls inside the banner, so it never pushes the list, or Dismiss, away.
+    val messageBound = if (maxMessageHeight == Dp.Unspecified) {
+        Modifier
+    } else {
+        Modifier
+            .heightIn(max = maxMessageHeight)
+            .verticalScroll(rememberScrollState())
+    }
     Surface(
         color = containerColor,
         shape = RoundedCornerShape(BannerCornerRadius),
@@ -709,7 +722,7 @@ internal fun LibraryBanner(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = BannerPadding, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = if (maxMessageHeight == Dp.Unspecified) Alignment.CenterVertically else Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
@@ -719,6 +732,7 @@ internal fun LibraryBanner(
                 // Arrives after an import or a failed action, wherever focus is: TalkBack reads it out.
                 modifier = Modifier
                     .weight(1f)
+                    .then(messageBound)
                     .semantics { liveRegion = LiveRegionMode.Polite }
             )
             TextButton(

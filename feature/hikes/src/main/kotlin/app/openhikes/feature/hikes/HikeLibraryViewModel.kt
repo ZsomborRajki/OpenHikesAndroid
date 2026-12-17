@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
@@ -62,9 +63,14 @@ class HikeLibraryViewModel @Inject constructor(
     private val routeHighlightState: RouteHighlightState,
     private val mapFocusGate: MapFocusGate,
     private val importLandings: GpxImportLandings,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+    private val savedState: SavedStateHandle
 ) : ViewModel() {
-    private val importStatus = MutableStateFlow(ImportStatus())
+    // A batch the system ended the app in the middle of is not resumed, but said: what it kept,
+    // and how many files it never got to.
+    private val importStatus = MutableStateFlow(
+        ImportStatus(summary = decodeBatchSummary(savedState.get<String>(BATCH_IN_FLIGHT_KEY)))
+    ).also { savedState.remove<String>(BATCH_IN_FLIGHT_KEY) }
     private val trackChoice = GpxTrackChoiceHolder()
     private var runningBatch: GpxImportBatch? = null
     private val actionErrorState = MutableStateFlow<String?>(null)
@@ -281,6 +287,7 @@ class HikeLibraryViewModel @Inject constructor(
         val batch = GpxImportBatch(uriStrings)
         runningBatch = batch
         importStatus.value = ImportStatus(isImporting = true)
+        if (!batch.isSingleFile) savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(batch.summaryBeforeStart())
         viewModelScope.launch {
             val outcome = batch.run(
                 scope = viewModelScope,
@@ -288,8 +295,12 @@ class HikeLibraryViewModel @Inject constructor(
                 import = { uri -> hikeRepository.importGpxUri(uri, trackChoice) },
                 onFileStarted = { progress ->
                     if (progress.total > 1) importStatus.update { it.copy(progress = progress) }
+                },
+                onFileDone = { soFar ->
+                    if (!batch.isSingleFile) savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(soFar)
                 }
             )
+            savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
             val single = outcome.results.singleOrNull()?.result?.takeIf { batch.isSingleFile }
             importStatus.value = when {
                 single is GpxImportResult.Success -> ImportStatus(importReport = GpxImportReport.of(single))
@@ -395,3 +406,5 @@ class HikeLibraryViewModel @Inject constructor(
         private const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
+
+private const val BATCH_IN_FLIGHT_KEY = "library_gpx_batch_in_flight"

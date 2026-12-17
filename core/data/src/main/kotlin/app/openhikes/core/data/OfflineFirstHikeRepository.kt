@@ -1,7 +1,6 @@
 package app.openhikes.core.data
 
 import android.content.Context
-import androidx.core.net.toUri
 import androidx.room.withTransaction
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.HikeTitleEdit
@@ -298,9 +297,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         chooser: GpxTrackChooser
     ): GpxImportResult = documentImporter.importIncoming(uriString, requireGpxFileName, chooser)
 
-    // The provider's name, else the URI's last segment: the name a multi-track file's question shows.
+    // The provider's name only: a URI's last segment is often an ID (msf:1234) that means nothing to a hiker.
     override suspend fun documentDisplayName(uriString: String): String? = documentImporter.displayName(uriString)
-        ?: runCatching { uriString.toUri().lastPathSegment }.getOrNull()
 
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withHike(hikeId) { hike ->
         withContext(defaultDispatcher) { Result.success(GpxExporter.export(hike)) }

@@ -4,6 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.core.text.BidiFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 /**
@@ -86,9 +88,13 @@ internal fun ImportSummaryBanner(summary: GpxImportBatchSummary, onDismiss: () -
             MaterialTheme.colorScheme.onErrorContainer
         } else {
             MaterialTheme.colorScheme.onSecondaryContainer
-        }
+        },
+        // A hundred failed files, or one at 200% font in the side panel, scroll inside the banner.
+        maxMessageHeight = SummaryMaxHeight
     )
 }
+
+private val SummaryMaxHeight = 160.dp
 
 /**
  * The lines of a [GpxImportBatchSummary], in the order a hiker checks them: how many hikes the files
@@ -136,7 +142,8 @@ internal fun batchSummaryLines(summary: GpxImportBatchSummary): List<String> = b
 
 @Composable
 private fun fileLine(note: GpxImportFileNote, text: String): String {
-    val name = note.fileName?.takeIf { it.isNotBlank() }
+    // Isolated, so a right-to-left name never turns the reason after it around.
+    val name = note.fileName?.takeIf { it.isNotBlank() }?.let { BidiFormatter.getInstance().unicodeWrap(it) }
         ?: stringResource(R.string.hikes_import_batch_unnamed_file, note.position)
     return stringResource(R.string.hikes_import_batch_file_line, name, text)
 }

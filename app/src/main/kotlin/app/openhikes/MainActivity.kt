@@ -232,7 +232,11 @@ class MainActivity : ComponentActivity() {
                 uriString = files.single().toString(),
                 requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, files.single())
             )
-            else -> incomingGpxImports.onIncomingGpxFiles(files.map { it.toString() })
+            else -> incomingGpxImports.onIncomingGpxFiles(
+                uriStrings = files.map { it.toString() },
+                needingGpxFileName = files.filter { IncomingGpxIntent.needsGpxFileName(targetIntent, it) }
+                    .mapTo(HashSet()) { it.toString() }
+            )
         }
     }
 

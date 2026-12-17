@@ -127,6 +127,16 @@ class IncomingGpxIntentTest {
         assertThat(resolved.map { it.activityInfo.name }).contains(MainActivity::class.java.name)
     }
 
+    @Test
+    fun eachFileOfAShareOfSeveralWithAWildcardTypeNeedsItsNameChecked() {
+        val downloads = Uri.parse("content://com.android.providers.downloads.documents/document/msf%3A1234")
+        val mixed = Intent(Intent.ACTION_SEND_MULTIPLE).setType("*/*")
+        assertThat(IncomingGpxIntent.needsGpxFileName(mixed, downloads)).isTrue()
+        assertThat(IncomingGpxIntent.needsGpxFileName(mixed, fileUri)).isFalse()
+        val typedGpx = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/gpx+xml")
+        assertThat(IncomingGpxIntent.needsGpxFileName(typedGpx, downloads)).isFalse()
+    }
+
     private fun contentUris(intent: Intent): List<Uri> =
         IncomingGpxIntent.contentUris(intent) { authority -> IncomingGpxIntent.isOwnAuthority(context, authority) }
 

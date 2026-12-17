@@ -53,13 +53,16 @@ internal object IncomingGpxIntent {
     /**
      * Whether the import must check that [uri]'s display name ends in `.gpx` before reading it: a
      * file opened with a generic type (`application/octet-stream`, XML) whose URI does not name a
-     * `.gpx` file, such as a Downloads entry with an opaque document ID. A GPX type, or a share
-     * (whose filter accepts GPX types only), is taken at its word.
+     * `.gpx` file, such as a Downloads entry with an opaque document ID. A GPX type is taken at its
+     * word, and so is a share of one file. A share of several files with a wildcard type (any type,
+     * or any `application` type) reaches the GPX filter too and can mix other files in, so each of
+     * its files is checked like a generic open.
      */
-    fun needsGpxFileName(intent: Intent, uri: Uri): Boolean = intent.action == Intent.ACTION_VIEW &&
+    fun needsGpxFileName(intent: Intent, uri: Uri): Boolean = intent.action in NAME_CHECKED_ACTIONS &&
         intent.type?.lowercase() !in GPX_MIME_TYPES &&
         uri.path?.endsWith(GPX_EXTENSION, ignoreCase = true) != true
 
+    private val NAME_CHECKED_ACTIONS = setOf(Intent.ACTION_VIEW, Intent.ACTION_SEND_MULTIPLE)
     private const val GPX_EXTENSION = ".gpx"
     private val GPX_MIME_TYPES = setOf("application/gpx+xml", "application/gpx", "application/x-gpx+xml")
 

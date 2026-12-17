@@ -214,13 +214,14 @@ class GpxBatchImportJourneyTest {
         const val BROKEN_URI = "content://com.android.externalstorage.documents/document/primary%3ADay%202.gpx"
         const val CROWDED_URI = "content://com.android.externalstorage.documents/document/primary%3ADay%203.gpx"
 
-        // Robolectric's documents have no display name, so each is named by its URI's last segment.
+        // Robolectric's documents have no display name, so each is named by its place in the pick,
+        // never by its URI's last segment (`primary:Day 2.gpx`), a path the hiker did not choose.
         val EXPECTED_SUMMARY = listOf(
             "Imported 2 hikes.",
             "1 file couldn’t be imported.",
-            "primary:Day 2.gpx: This file couldn’t be read. " +
+            "File 2: This file couldn’t be read. " +
                 "Check that it’s a .gpx file or a hike shared with its photos.",
-            "primary:Day 3.gpx: 1 more place wasn’t imported, because one file can bring only so many."
+            "File 3: 1 more place wasn’t imported, because one file can bring only so many."
         ).joinToString(separator = "\n")
     }
 }

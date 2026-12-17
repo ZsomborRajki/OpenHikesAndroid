@@ -1,6 +1,8 @@
 package app.openhikes.feature.hikes
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.common.BoundedText
+import app.openhikes.core.data.GpxImportCommitGate
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeSummary
@@ -9,6 +11,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 
 /**
  * The most files one trip to the picker, or one share, imports. Files are read one at a time and
@@ -104,7 +107,9 @@ private val GpxImportFileResult.hikes: List<HikeSummary>
  *
  * [stop] ends the batch at once, keeping every file already imported: the file being read is
  * abandoned, even a cloud file whose provider never answers, and the rest are left unread. Its
- * read is cancelled, so its hike is not kept once its provider answers.
+ * read is cancelled, so its hike is not kept once its provider answers. A file whose hikes had
+ * begun to be written when Stop came ([GpxImportCommitGate]) is waited for and counted, so the
+ * summary says what is really in the library.
  */
 internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES_PER_IMPORT) {
     private val distinct = requested.distinct()
@@ -115,6 +120,7 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
     private var stopped = false
     private var waiting: CompletableDeferred<Pair<String?, GpxImportResult>?>? = null
     private var reading: Job? = null
+    private var gate: GpxImportCommitGate? = null
 
     /** Whether this is one file, which says its outcome the way a lone import always has. */
     val isSingleFile: Boolean
@@ -123,12 +129,15 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
     /**
      * Reads every file in turn and returns what became of them. Each read runs in [scope] rather
      * than in the caller, so [stop] need not wait for a provider that never answers.
+     * [onFileDone] hears the summary of the files done so far, the rest counted as stopped: what
+     * to say if the system ends the app before the batch does.
      */
     suspend fun run(
         scope: CoroutineScope,
         nameOf: suspend (String) -> String?,
         import: suspend (String) -> GpxImportResult,
-        onFileStarted: (GpxImportProgress) -> Unit = {}
+        onFileStarted: (GpxImportProgress) -> Unit = {},
+        onFileDone: (GpxImportBatchSummary) -> Unit = {}
     ): GpxImportBatchOutcome {
         val results = mutableListOf<GpxImportFileResult>()
         while (!stopped && results.size < files.size) {
@@ -136,24 +145,33 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
             val uri = files[results.size]
             onFileStarted(GpxImportProgress(position = position, total = files.size))
             val answer = CompletableDeferred<Pair<String?, GpxImportResult>?>()
+            val fileGate = GpxImportCommitGate()
             waiting = answer
-            reading = scope.launch {
-                val name = nameOf(uri)
+            gate = fileGate
+            reading = scope.launch(fileGate) {
+                val name = displayableFileName(nameOf(uri))
                 answer.complete(name to import(uri))
             }
-            // Null once stopped: the file being read stays out, and the loop ends.
+            // Null once stopped before the file was kept: it stays out, and the loop ends.
             answer.await()?.let { (name, result) ->
                 results += GpxImportFileResult(position = position, fileName = name, result = result)
+                onFileDone(summarize(results))
             }
         }
         waiting = null
         reading = null
+        gate = null
         return GpxImportBatchOutcome(results = results, summary = summarize(results))
     }
+
+    /** The summary of this batch before any file is read: every file to read counted as left out. */
+    fun summaryBeforeStart(): GpxImportBatchSummary = summarize(emptyList())
 
     /** Stops after the files already imported; the file being read and those after it stay out. */
     fun stop() {
         stopped = true
+        // A file whose hikes are being written is in the library: its answer is waited for.
+        if (gate?.close() == false) return
         reading?.cancel()
         waiting?.complete(null)
     }
@@ -179,3 +197,43 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
         }
     }
 }
+
+/** The longest file name a summary shows, in characters a reader sees, before it is cut with `…`. */
+internal const val MAX_SHOWN_FILE_NAME_CHARACTERS = 80
+
+/**
+ * [raw], a name a document provider gave, made fit to stand on one line of a summary: control,
+ * line-breaking and direction-changing characters, which could fake a line or turn the rest of the
+ * line around, become spaces, and a long name is cut on a whole character with `…`. `null` when
+ * nothing readable is left, so the summary names the file by its place in the pick instead.
+ */
+internal fun displayableFileName(raw: String?): String? {
+    val cleaned = raw
+        ?.map { symbol -> if (symbol.isHiddenInFileName()) ' ' else symbol }
+        ?.joinToString(separator = "")
+        ?.replace(RUN_OF_SPACES, " ")
+    val cut = BoundedText.bounded(
+        cleaned,
+        maxCharacters = MAX_SHOWN_FILE_NAME_CHARACTERS,
+        maxUtf8Bytes = MAX_SHOWN_FILE_NAME_CHARACTERS * UTF8_BYTES_PER_CHARACTER
+    )
+    return if (cut != null && cut.length < cleaned.orEmpty().trim().length) "$cut…" else cut
+}
+
+private fun Char.isHiddenInFileName(): Boolean = isISOControl() ||
+    this == '\u2028' ||
+    this == '\u2029' ||
+    this in '\u202A'..'\u202E' ||
+    this in '\u2066'..'\u2069' ||
+    this == '\u200E' ||
+    this == '\u200F' ||
+    this == '\u061C'
+
+private val RUN_OF_SPACES = Regex("\\s+")
+private const val UTF8_BYTES_PER_CHARACTER = 4
+
+/** A summary as the one string a saved-state bundle holds, file names and all. */
+internal fun encodeBatchSummary(summary: GpxImportBatchSummary): String = Json.encodeToString(summary)
+
+internal fun decodeBatchSummary(saved: String?): GpxImportBatchSummary? =
+    saved?.let { runCatching { Json.decodeFromString<GpxImportBatchSummary>(it) }.getOrNull() }

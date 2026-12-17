@@ -118,6 +118,8 @@ object OpenHikesTestTags {
     const val GPX_IMPORT_SUMMARY_DIALOG = "gpx-import-summary-dialog"
     const val GPX_IMPORT_SUMMARY_MESSAGE = "gpx-import-summary-message"
     const val GPX_IMPORT_SUMMARY_DISMISS = "gpx-import-summary-dismiss"
+    const val GPX_IMPORT_PROGRESS_NOTICE = "gpx-import-progress-notice"
+    const val GPX_IMPORT_PROGRESS_STOP = "gpx-import-progress-stop"
     const val GPX_TRACK_CHOICE_SHEET = "gpx-track-choice-sheet"
     const val GPX_TRACK_CHOICE_IMPORT = "gpx-track-choice-import"
     const val GPX_TRACK_CHOICE_CANCEL = "gpx-track-choice-cancel"

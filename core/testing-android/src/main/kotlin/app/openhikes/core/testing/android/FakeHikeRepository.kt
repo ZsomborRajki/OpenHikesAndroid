@@ -14,6 +14,7 @@ import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedShareFile
+import app.openhikes.core.data.mayCommitGpxImport
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
 import app.openhikes.core.model.CommunityListing
@@ -132,6 +133,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
 
     /** Holds every GPX file read through a URI until completed, like a slow document provider. */
     var importGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds the write of an import's hikes, once begun, until completed: a write a Stop lands during. */
+    var commitHold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     /** Holds the GPX file at one URI until its gate is completed, like one slow cloud file. */
     val importGatesByUri = HashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
@@ -260,7 +264,19 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
         return when (picked) {
             is GpxParseResult.Failure -> GpxImportResult.Failure(picked.reason)
-            is GpxParseResult.Success -> picked.value.result(saveTracks(picked.value.tracks))
+            is GpxParseResult.Success -> {
+                val pick = picked.value
+                pick.result(if (pick.tracks.isEmpty()) emptyList() else commitTracks(pick.tracks))
+            }
+        }
+    }
+
+    /** Writes like the real store: only past an open [GpxImportCommitGate], then non-cancellable. */
+    private suspend fun commitTracks(tracks: List<PickedGpxTrack>): List<HikeSummary> {
+        if (!mayCommitGpxImport()) throw kotlinx.coroutines.CancellationException("The import was stopped")
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            commitHold?.await()
+            saveTracks(tracks)
         }
     }
 

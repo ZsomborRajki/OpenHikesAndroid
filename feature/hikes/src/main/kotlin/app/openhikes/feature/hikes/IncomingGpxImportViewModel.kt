@@ -74,7 +74,8 @@ data class IncomingGpxImportUiState(
     val trackChoice: GpxTrackChoiceState? = null,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
     val pendingReports: List<IncomingImportReport> = emptyList(),
-    val pendingSummaries: List<IncomingImportSummary> = emptyList()
+    val pendingSummaries: List<IncomingImportSummary> = emptyList(),
+    val importProgress: GpxImportProgress? = null
 ) {
     val importReport: IncomingImportReport?
         get() = pendingReports.firstOrNull()
@@ -131,11 +132,22 @@ class IncomingGpxImportViewModel @Inject constructor(
     )
     private val trackChoice = GpxTrackChoiceHolder()
     private val pendingFiles = Channel<IncomingFiles>(Channel.UNLIMITED)
+    private var runningBatch: GpxImportBatch? = null
     private var nextToken = maxOf(
         state.value.pendingReports.maxOfOrNull { it.token } ?: 0L,
         state.value.pendingSummaries.maxOfOrNull { it.token } ?: 0L,
         state.value.landedNotice?.token ?: 0L
     )
+
+    init {
+        // A share the system ended the app in the middle of is not resumed, but said: what it
+        // kept, and how many files it never got to.
+        decodeBatchSummary(savedState.get<String>(BATCH_IN_FLIGHT_KEY))?.let { interrupted ->
+            savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
+            nextToken += 1
+            updateSummaries { it + IncomingImportSummary(nextToken, interrupted) }
+        }
+    }
 
     /** The hike in [IncomingGpxImportUiState.hikeToOpen], and when its file was asked for. */
     private var waitingToOpen: Pair<MapFocusToken, ImportedHikeNotice>? = null
@@ -172,23 +184,45 @@ class IncomingGpxImportViewModel @Inject constructor(
 
     /**
      * Queues several files shared together ([android.content.Intent.ACTION_SEND_MULTIPLE]) as one
-     * batch: one newer choice of the hiker's, landing once, with one summary. Shared files come with
-     * a GPX type, so none needs its name checked.
+     * batch: one newer choice of the hiker's, landing once, with one summary, its progress in
+     * [IncomingGpxImportUiState.importProgress] and a Stop ([onStopImport]). A share whose type is
+     * not a GPX type can mix in other files: those in [needingGpxFileName] are imported only if
+     * their display name ends in `.gpx`, and are otherwise named among the files that failed.
      */
-    fun onIncomingGpxFiles(uriStrings: List<String>) {
+    fun onIncomingGpxFiles(uriStrings: List<String>, needingGpxFileName: Set<String> = emptySet()) {
         val distinct = uriStrings.distinct()
         when {
-            distinct.size == 1 -> onIncomingGpx(distinct.single())
-            distinct.size > 1 -> pendingFiles.trySend(IncomingFiles(distinct, false, mapFocusGate.claim(underWay())))
+            distinct.size == 1 -> onIncomingGpx(distinct.single(), distinct.single() in needingGpxFileName)
+            distinct.size > 1 -> pendingFiles.trySend(
+                IncomingFiles(distinct, false, mapFocusGate.claim(underWay()), needingGpxFileName)
+            )
         }
     }
 
+    /** Stops the share of several files being imported, keeping the files already imported. */
+    fun onStopImport() {
+        runningBatch?.stop()
+    }
+
     private suspend fun importFiles(files: IncomingFiles) {
-        val outcome = GpxImportBatch(files.uriStrings).run(
-            scope = viewModelScope,
-            nameOf = hikeRepository::documentDisplayName,
-            import = { uri -> hikeRepository.importIncomingGpxUri(uri, files.requireGpxFileName, trackChoice) }
-        )
+        val batch = GpxImportBatch(files.uriStrings)
+        runningBatch = batch
+        savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(batch.summaryBeforeStart())
+        val outcome = try {
+            batch.run(
+                scope = viewModelScope,
+                nameOf = hikeRepository::documentDisplayName,
+                import = { uri ->
+                    hikeRepository.importIncomingGpxUri(uri, uri in files.needingGpxFileName, trackChoice)
+                },
+                onFileStarted = { progress -> state.update { it.copy(importProgress = progress) } },
+                onFileDone = { soFar -> savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(soFar) }
+            )
+        } finally {
+            runningBatch = null
+            state.update { it.copy(importProgress = null) }
+        }
+        savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
         val hikes = outcome.landingHikes
         if (hikes.isNotEmpty()) land(GpxImportLanding(files.focus, hikes))
         if (outcome.summary.leavesSomethingOut) {
@@ -309,7 +343,8 @@ class IncomingGpxImportViewModel @Inject constructor(
     private data class IncomingFiles(
         val uriStrings: List<String>,
         val requireGpxFileName: Boolean,
-        val focus: MapFocusToken
+        val focus: MapFocusToken,
+        val needingGpxFileName: Set<String> = emptySet()
     )
 }
 
@@ -317,6 +352,7 @@ private const val STOP_TIMEOUT_MILLIS = 5_000L
 private const val PENDING_REPORTS_KEY = "incoming_gpx_pending_reports"
 private const val LANDED_NOTICE_KEY = "incoming_gpx_landed_notice"
 private const val PENDING_SUMMARIES_KEY = "incoming_gpx_pending_summaries"
+private const val BATCH_IN_FLIGHT_KEY = "incoming_gpx_batch_in_flight"
 private const val FIELDS_PER_REPORT = 6
 private const val FIELDS_PER_NOTICE = 4
 

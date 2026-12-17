@@ -36,6 +36,7 @@ import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.SharedHike
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
@@ -130,6 +131,8 @@ internal class GpxImportStore(
     ): List<HikeSummary> = withContext(ioDispatcher) {
         val baseCount = hikeDao.getHikeCount()
         val prepared = withContext(defaultDispatcher) { prepare(baseCount) }
+        // A Stop that won the gate keeps this file out; one that lost it waits for this write.
+        if (!mayCommitGpxImport()) throw CancellationException("The import was stopped before it was kept")
         withContext(NonCancellable) { commitPrepared(prepared, onCommitted) }
         prepared.map { it.hike.toSummary(it.localState) }
     }

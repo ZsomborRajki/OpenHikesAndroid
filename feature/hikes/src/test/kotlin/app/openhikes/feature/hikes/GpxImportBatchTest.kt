@@ -114,6 +114,45 @@ class GpxImportBatchTest {
         assertThat(repo.importedUris).doesNotContain(BROKEN_URI)
     }
 
+    @Test
+    fun aStopWhileAFileIsBeingWrittenWaitsForItAndCountsIt() = runTest {
+        val repo = repoWithFiles()
+        val write = CompletableDeferred<Unit>()
+        repo.commitHold = write
+        val batch = GpxImportBatch(listOf(LOOP_URI, CROWDED_URI))
+
+        val running = async { batch.runOn(repo, this@runTest) }
+        advanceUntilIdle()
+        batch.stop()
+        advanceUntilIdle()
+        assertThat(running.isCompleted).isFalse()
+
+        write.complete(Unit)
+        val outcome = running.await()
+
+        // The summary says what is really in the library: the file written as Stop came is in it.
+        assertThat(repo.hikes.first()).hasSize(1)
+        assertThat(outcome.summary.importedHikeCount).isEqualTo(1)
+        assertThat(outcome.summary.stoppedCount).isEqualTo(1)
+        assertThat(outcome.landingHikes).hasSize(1)
+        assertThat(repo.importedUris).containsExactly(LOOP_URI)
+    }
+
+    @Test
+    fun aFileNameIsShownOnOneLineWithoutControlsAndCutWhenLong() {
+        assertThat(displayableFileName("Day 1\n.gpx")).isEqualTo("Day 1 .gpx")
+        assertThat(displayableFileName("\u202Excg.gpx\u0007")).isEqualTo("xcg.gpx")
+        assertThat(displayableFileName("יום 2.gpx")).isEqualTo("יום 2.gpx")
+        assertThat(displayableFileName(" \u0000 ")).isNull()
+        assertThat(displayableFileName(null)).isNull()
+        assertThat(displayableFileName("x".repeat(200) + ".gpx"))
+            .isEqualTo("x".repeat(MAX_SHOWN_FILE_NAME_CHARACTERS) + "…")
+        // Cut on a whole character: an emoji and its variation selector stay together.
+        val emoji = checkNotNull(displayableFileName("🏔️".repeat(200) + ".gpx"))
+        assertThat(emoji).endsWith("🏔️…")
+        assertThat(emoji.removeSuffix("…").replace("🏔️", "")).isEmpty()
+    }
+
     private fun repoWithFiles(): FakeHikeRepository = FakeHikeRepository().apply {
         registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
         registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "Broken.gpx")
