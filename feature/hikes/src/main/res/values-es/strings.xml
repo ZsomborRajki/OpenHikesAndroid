@@ -226,6 +226,7 @@
     <string name="hike_detail_share_gpx">Compartir archivo GPX</string>
     <string name="hike_detail_save_gpx">Guardar GPX en Archivos</string>
     <string name="hike_detail_save_with_photos">Guardar excursión con fotos en Archivos</string>
+    <string name="hike_detail_share_picture">Compartir imagen</string>
     <string name="hike_detail_share_sheet_title">Compartir excursión</string>
     <string name="hike_detail_offline_paused_conserving">La descarga está en pausa hasta que se desactive el ahorro de batería y el dispositivo se enfríe. Después continuará sola.</string>
     <string name="hike_detail_community_photos_try_again">Reintentar</string>

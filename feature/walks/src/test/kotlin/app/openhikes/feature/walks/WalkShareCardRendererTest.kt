@@ -1,12 +1,17 @@
 package app.openhikes.feature.walks
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.Drawable
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
@@ -16,8 +21,10 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.WalkShareArrangement
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
+import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePhotoFrame
@@ -46,8 +53,7 @@ class WalkShareCardRendererTest {
         WalkShareStat.TIME to "Time",
         WalkShareStat.SPEED to "Avg Speed",
         WalkShareStat.DESCENT to "Descent",
-        WalkShareStat.COMPLETION to "Completed",
-        WalkShareStat.DATE to "Date"
+        WalkShareStat.COMPLETION to "Completed"
     )
     private val tealArgb = Color.rgb(48, 176, 199)
 
@@ -60,7 +66,10 @@ class WalkShareCardRendererTest {
     private fun renderInput(
         photo: Bitmap,
         layout: WalkShareLayout = WalkShareLayout.Standard,
-        showsRoute: Boolean = true
+        showsRoute: Boolean = true,
+        ground: WalkShareGround? = null,
+        elevation: WalkShareElevationShape = WalkShareElevationShape.Empty,
+        icon: Drawable? = null
     ): WalkShareRenderInput = WalkShareRenderInput(
         photo = photo,
         figures = WalkShareFigures(
@@ -82,7 +91,10 @@ class WalkShareCardRendererTest {
         distanceUnit = DistanceUnit.METRIC,
         statCaptions = captions,
         wordmarkText = "OpenHikes",
+        wordmarkIcon = icon,
         showsRoute = showsRoute,
+        elevation = elevation,
+        ground = ground,
         locale = Locale.US,
         zoneId = ZoneId.of("UTC")
     )
@@ -141,7 +153,7 @@ class WalkShareCardRendererTest {
                         WalkShareStat.DISTANCE,
                         WalkShareStat.TIME,
                         WalkShareStat.SPEED,
-                        WalkShareStat.DATE
+                        WalkShareStat.DESCENT
                     )
                 )
                 .withPlacement(WalkShareWidget.STATS, WalkShareWidgetPlacement(WalkSharePoint(0.5, 0.5), 2.2))
@@ -223,6 +235,105 @@ class WalkShareCardRendererTest {
 
         assertPausedTransferNotDrawn(pausedRoute)
         assertPausedTransferNotDrawn(parsedGpxRoute)
+    }
+
+    /**
+     * The figures' card backing is as dark as the picture under it needs: over white, dark enough
+     * to bring it to the legible ground; over a dark picture, only the light tint.
+     */
+    @Test
+    fun theFiguresCardBackingDarkensAsFarAsThePictureUnderItNeeds() {
+        val layout = WalkShareLayout.Standard.copy(statsStyle = WalkShareBoxStyle.CARD)
+        fun backingRed(photoArgb: Int, readsGround: Boolean): Int {
+            val photo = solidPhoto(photoArgb)
+            val ground = if (readsGround) WalkShareGroundReader.read(photo) else null
+            val rendered = WalkShareCardRenderer.renderBitmap(
+                renderInput(photo, layout, showsRoute = false, ground = ground)
+            )
+            photo.recycle()
+            // Inside the backing's bottom padding, clear of its corner and of any letter.
+            val unit = rendered.width / WalkShareLayout.REFERENCE_WIDTH
+            val margin = rendered.width * WalkShareLayout.EDGE_MARGIN
+            val bottom = rendered.height * (1.0 - WalkShareLayout.WORDMARK_BAND)
+            val x = (margin + WalkShareCardMetrics.CARD_CORNER_RADIUS * 2 * unit).roundToInt()
+            val y = (bottom - WalkShareCardMetrics.CARD_PADDING / 3.0 * unit).roundToInt()
+            return Color.red(rendered.getPixel(x, y)).also { rendered.recycle() }
+        }
+
+        val legible = (255 * WalkShareScrim.LEGIBLE_GROUND).roundToInt()
+        assertThat(abs(backingRed(Color.WHITE, readsGround = true) - legible)).isAtMost(4)
+        // Not read, it keeps the light tint, as a dark photograph does.
+        val light = (255 * (1.0 - WalkShareLayout.BACKING_OPACITY)).roundToInt()
+        assertThat(abs(backingRed(Color.WHITE, readsGround = false) - light)).isAtMost(4)
+        val darkGray = Color.rgb(60, 60, 60)
+        val lightOnDark = (60 * (1.0 - WalkShareLayout.BACKING_OPACITY)).roundToInt()
+        assertThat(abs(backingRed(darkGray, readsGround = true) - lightOnDark)).isAtMost(3)
+    }
+
+    @Test
+    fun theSignatureIsTheAppsIconBesideItsName() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val icon = requireNotNull(ContextCompat.getDrawable(context, OpenHikesIcons.AppMark))
+        val photo = solidPhoto(Color.BLACK)
+        val rendered = WalkShareCardRenderer.renderBitmap(renderInput(photo, showsRoute = false, icon = icon))
+        photo.recycle()
+
+        val y = (rendered.height * (1.0 - WalkShareLayout.WORDMARK_BAND / 2.0)).roundToInt()
+        val iconGreen = Color.rgb(0x1B, 0x5E, 0x3A)
+        val greenPixels = (0 until rendered.width).count { x -> rendered.getPixel(x, y) == iconGreen }
+        rendered.recycle()
+
+        // The icon is drawn in its own colors, a few units of it either side of its white mountain.
+        assertThat(greenPixels).isGreaterThan(10)
+    }
+
+    @Test
+    fun theElevationBoxLeavesAPauseAsAGap() {
+        val shape = WalkShareElevationShape(
+            profile = listOf(
+                listOf(WalkSharePoint(0.0, 1.0), WalkSharePoint(0.4, 0.0)),
+                listOf(WalkSharePoint(0.6, 0.0), WalkSharePoint(1.0, 1.0))
+            ),
+            walked = emptyList()
+        )
+        val bitmap = WalkShareCardRenderer.renderElevationBoxBitmap(shape, Color.WHITE, metric = 2f)
+        val padding = WalkShareCardMetrics.BARE_PADDING * 2f
+        val width = WalkShareCardMetrics.ELEVATION_WIDTH * 2f
+        fun column(share: Float): List<Int> {
+            val x = (padding + share * width).roundToInt()
+            return (0 until bitmap.height).map { y -> Color.alpha(bitmap.getPixel(x, y)) }
+        }
+
+        assertThat(column(0.5f).max()).isEqualTo(0)
+        assertThat(column(0.35f).max()).isGreaterThan(200)
+        assertThat(column(0.75f).max()).isGreaterThan(200)
+        bitmap.recycle()
+    }
+
+    @Test
+    fun theProfileIsDrawnOnlyWhereTheTrailHasHeightsAndTheHikerShowsIt() {
+        val profile = WalkShareElevationShape(
+            profile = listOf(listOf(WalkSharePoint(0.0, 1.0), WalkSharePoint(1.0, 0.0))),
+            walked = emptyList()
+        )
+        val shown = WalkShareLayout.Standard.withHidden(WalkShareWidget.ELEVATION, isHidden = false)
+        // The profile's standard place is the top left corner.
+        val margin = (1080 * WalkShareLayout.EDGE_MARGIN).roundToInt()
+        val unit = 1080 / WalkShareLayout.REFERENCE_WIDTH
+        val probeX = (margin + (WalkShareCardMetrics.ELEVATION_WIDTH * 0.95f) * unit).roundToInt()
+        val probeY = (margin + (WalkShareCardMetrics.ELEVATION_HEIGHT - 4f) * unit).roundToInt()
+        fun probe(layout: WalkShareLayout, elevation: WalkShareElevationShape): Int {
+            val photo = solidPhoto()
+            val rendered = WalkShareCardRenderer.renderBitmap(
+                renderInput(photo, layout, showsRoute = false, elevation = elevation)
+            )
+            photo.recycle()
+            return rendered.getPixel(probeX, probeY).also { rendered.recycle() }
+        }
+
+        assertThat(probe(shown, profile)).isNotEqualTo(tealArgb)
+        assertThat(probe(WalkShareLayout.Standard, profile)).isEqualTo(tealArgb)
+        assertThat(probe(shown, WalkShareElevationShape.Empty)).isEqualTo(tealArgb)
     }
 
     /** Where the diagonal of the standard route box crosses its middle, in the exported pixels. */

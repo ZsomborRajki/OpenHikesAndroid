@@ -206,4 +206,11 @@ object OpenHikesIcons {
     @DrawableRes val TouchApp: Int = R.drawable.ic_touch_app_24
 
     @DrawableRes val AltRoute: Int = R.drawable.ic_alt_route_24
+
+    @DrawableRes val VisibilityOff: Int = R.drawable.ic_visibility_off_24
+
+    @DrawableRes val Dashboard: Int = R.drawable.ic_dashboard_24
+
+    /** The app's own icon, in full color, for a signature on a picture that leaves the app. */
+    @DrawableRes val AppMark: Int = R.drawable.ic_app_mark
 }

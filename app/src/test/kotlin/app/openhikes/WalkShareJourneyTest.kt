@@ -76,20 +76,21 @@ class WalkShareJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(routeTag), WAIT_TIMEOUT_MILLIS)
             waitUntilSendEnabled()
 
-            // Drag the figures up and right from their corner, away from every line they snap to.
+            // Drag the figures up from their corner, away from every line they snap to. Their one row
+            // spans nearly the card, so a sideways drag would only hold them against a margin.
             val before = composeRule.onNodeWithTag(statsTag).getUnclippedBoundsInRoot()
             val beforeMidX = (before.left.value + before.right.value) / 2f
             val beforeMidY = (before.top.value + before.bottom.value) / 2f
             composeRule.onNodeWithTag(statsTag).performTouchInput {
                 val start = center
-                val end = Offset(x = start.x + 40.dp.toPx(), y = start.y - 180.dp.toPx())
+                val end = Offset(x = start.x, y = start.y - 180.dp.toPx())
                 swipe(start = start, end = end, durationMillis = 250L)
             }
             composeRule.waitForIdle()
             val after = composeRule.onNodeWithTag(statsTag).getUnclippedBoundsInRoot()
             val afterMidX = (after.left.value + after.right.value) / 2f
             val afterMidY = (after.top.value + after.bottom.value) / 2f
-            assertThat(abs(afterMidX - (beforeMidX + 40f))).isLessThan(12f)
+            assertThat(abs(afterMidX - beforeMidX)).isLessThan(12f)
             assertThat(abs(afterMidY - (beforeMidY - 180f))).isLessThan(12f)
 
             // Dragging selects the box and stands its options beside it.
@@ -160,6 +161,43 @@ class WalkShareJourneyTest {
                 .assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue))
                 .assertIsDisplayed()
+            waitUntilSendEnabled()
+        }
+    }
+
+    @Test
+    fun theHikesShareMenuOpensAPictureOfItsLatestWalkAndTheLayoutMenuAddsItsProfile() {
+        ActivityScenario.launch<MainActivity>(buildWalkShareIntent(seedPhotos = false)).use { _ ->
+            composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("actions")
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_MENU_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)),
+                WAIT_TIMEOUT_MILLIS
+            )
+
+            // The fixture trail has heights: its profile is offered and goes on the card.
+            val elevationTag = OpenHikesTestTags.walkShareBox(WalkShareWidget.ELEVATION.rawValue)
+            val offered = OpenHikesTestTags.walkShareLayoutBox(WalkShareWidget.ELEVATION.rawValue)
+            composeRule.onNodeWithTag(elevationTag).assertDoesNotExist()
+            // The trail, its figures and its profile arrive together; the card can be sent once they have.
+            waitUntilSendEnabled()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LAYOUT).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(offered), WAIT_TIMEOUT_MILLIS)
+            composeRule.onNodeWithTag(offered).assertIsEnabled().performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(elevationTag), WAIT_TIMEOUT_MILLIS)
             waitUntilSendEnabled()
         }
     }

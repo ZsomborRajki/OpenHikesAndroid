@@ -8,8 +8,10 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
+import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
 import app.openhikes.core.model.WalkSharePhotoFrame
@@ -55,6 +57,9 @@ data class WalkShareUiState(
     val mapFormat: WalkShareFormat? = null,
     val figures: WalkShareFigures? = null,
     val shape: WalkShareRouteShape = WalkShareRouteShape.Empty,
+    val elevation: WalkShareElevationShape = WalkShareElevationShape.Empty,
+    /** How bright the picture is, which the figures' card backing is darkened for. */
+    val ground: WalkShareGround? = null,
     val layout: WalkShareLayout = WalkShareLayout.Standard,
     val photoFrame: WalkSharePhotoFrame = WalkSharePhotoFrame(),
     val selectedWidget: WalkShareWidget? = null,
@@ -77,10 +82,17 @@ data class WalkShareUiState(
     val isRouteShown: Boolean
         get() = shape.trail.isNotEmpty() && !isMapPicture
 
-    fun isShown(widget: WalkShareWidget): Boolean = when (widget) {
-        WalkShareWidget.STATS -> true
-        WalkShareWidget.ROUTE -> isRouteShown
-    }
+    /**
+     * The boxes with something to draw on this card: a trail with no heights has no profile, and a
+     * map draws the route already. The Layout menu offers only these.
+     */
+    val availableBoxes: Set<WalkShareWidget>
+        get() = WalkShareBoxes.availableBoxes(hasRoute = isRouteShown, hasElevation = !elevation.isEmpty)
+
+    fun isAvailable(widget: WalkShareWidget): Boolean = widget in availableBoxes
+
+    /** Whether [widget] is on the card: it has something to draw, and the hiker has not hidden it. */
+    fun isShown(widget: WalkShareWidget): Boolean = isAvailable(widget) && widget !in layout.hidden
 
     /**
      * Whether the card can be sent as it stands: on a picture, and not on a map drawn for another
@@ -142,6 +154,15 @@ sealed interface WalkShareAction {
     data class SetLineColor(val color: WalkShareLineColor) : WalkShareAction
 
     data class ToggleStat(val stat: WalkShareStat) : WalkShareAction
+
+    /** Prints the walk's date under the trail's name, or leaves it off. */
+    data class SetShowsDate(val showsDate: Boolean) : WalkShareAction
+
+    /** Takes [widget] off the card, or puts it back where it was. */
+    data class SetBoxHidden(val widget: WalkShareWidget, val hidden: Boolean) : WalkShareAction
+
+    /** Puts every box back where a new card has it, in the card's current shape. */
+    data object ResetLayout : WalkShareAction
 
     data class SetPhotoFrame(val frame: WalkSharePhotoFrame) : WalkShareAction
 

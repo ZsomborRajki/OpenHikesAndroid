@@ -86,7 +86,9 @@ class OpenHikesPreferencesDataSourceTest {
                 format = WalkShareFormat.SQUARE,
                 routeStyle = WalkShareBoxStyle.CARD,
                 lineColor = WalkShareLineColor.TRAIL,
-                shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.DATE)
+                shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.DESCENT),
+                showsDate = false,
+                hidden = setOf(WalkShareWidget.ROUTE)
             )
             .withPlacement(
                 WalkShareWidget.STATS,

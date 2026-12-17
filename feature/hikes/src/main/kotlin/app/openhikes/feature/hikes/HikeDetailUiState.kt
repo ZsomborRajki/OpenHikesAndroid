@@ -110,6 +110,13 @@ data class HikeDetailUiState(
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null
 
+    /**
+     * The walk *Share Picture* is about: the hike's latest, since the picture a hiker wants on the
+     * way home is of the walk just made. An earlier one is shared from its own summary, under History.
+     */
+    val latestWalkId: String?
+        get() = walks.maxByOrNull { it.startedAtEpochMillis }?.id
+
     val isWalkingOtherHike: Boolean
         get() = walkSession.walkedHikeId != null && walkSession.walkedHikeId != hikeId && walkSession.phase != null
 }

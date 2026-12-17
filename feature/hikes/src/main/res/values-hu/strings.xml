@@ -214,6 +214,7 @@
     <string name="hike_detail_share_gpx">GPX-fájl megosztása</string>
     <string name="hike_detail_save_gpx">GPX mentése a Fájlokba</string>
     <string name="hike_detail_save_with_photos">Túra mentése fotókkal a Fájlokba</string>
+    <string name="hike_detail_share_picture">Kép megosztása</string>
     <string name="hike_detail_share_sheet_title">Túra megosztása</string>
     <string name="hike_detail_offline_paused_conserving">A letöltés szünetel, amíg az akkumulátorkímélő ki nem kapcsol és az eszköz le nem hűl, aztán magától folytatódik.</string>
     <string name="hike_detail_community_photos_try_again">Újra</string>
