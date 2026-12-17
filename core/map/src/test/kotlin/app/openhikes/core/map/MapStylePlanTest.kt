@@ -20,7 +20,10 @@ class MapStylePlanTest {
         assertThat(offlinePlan.usesOpenHikesVector).isTrue()
         assertThat(offlinePlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.CARTO_LIGHT)
         assertThat(offlinePlan.reliefStyle).isNull()
-        assertThat(offlinePlan.baseStyle).isEqualTo(BaseStyle.Empty)
+        // The OpenHikes map's names are written from glyphs drawn on the phone, never a font server.
+        assertThat(offlinePlan.baseStyle).isEqualTo(OpenHikesGlyphs.baseStyle)
+        assertThat((offlinePlan.baseStyle as BaseStyle.Json).json)
+            .contains("\"glyphs\":\"openhikes-glyphs://v1/{fontstack}/{range}.pbf\"")
         assertThat(offlinePlan.baseRasterTileUrl).isNull()
         assertThat(offlinePlan.showsHikingRoutes).isTrue()
 
