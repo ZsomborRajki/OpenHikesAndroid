@@ -13,6 +13,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -26,6 +27,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -150,6 +153,18 @@ internal class DefaultRecordingController @Inject constructor(
             }
         }
         applicationScope.launch {
+            // Steps count only while recording: a pause or Auto-Pause ends the counter's run, and a
+            // new or ended session forgets the last one's readings.
+            runtime.stateFlow
+                .map { state ->
+                    val capturing = state.phase == RecordingPhase.WAITING_FOR_FIX ||
+                        state.phase == RecordingPhase.RECORDING
+                    state.sessionId to (capturing && !state.isAutoPaused)
+                }
+                .distinctUntilChanged()
+                .collect { (sessionId, collecting) -> distanceEvidenceSource.track(sessionId, collecting) }
+        }
+        applicationScope.launch {
             barometerFeed.relativeAltitudeMeters.collect { relativeMeters ->
                 if (relativeMeters != null) {
                     engineMutex.withLock {
@@ -198,7 +213,18 @@ internal class DefaultRecordingController @Inject constructor(
         }
     }
 
-    override suspend fun start() = withContext(engineContext) {
+    override val unclaimedSeed: RecordingSeed?
+        get() = runtime.unclaimedSeed
+
+    override fun letGoOfUnclaimedWalk() {
+        applicationScope.launch {
+            engineMutex.withLock { runtime.unclaimedSeed = null }
+        }
+    }
+
+    override suspend fun start() = start(carrying = null)
+
+    override suspend fun start(carrying: RecordingSeed?) = withContext(engineContext) {
         engineMutex.withLock {
             val current = runtime.stateFlow.value
             if (current.phase == RecordingPhase.FAILED && current.sessionId == null) {
@@ -206,12 +232,17 @@ internal class DefaultRecordingController @Inject constructor(
             }
             if (runtime.stateFlow.value.phase != RecordingPhase.IDLE) return@withLock
             runtime.completedSaveFlow.value = null
+            runtime.takeSeedForStart(carrying)
             runtime.startRequested = true
             lifecycleSupport.activateSessionIfPossible()
         }
     }
 
-    override suspend fun onPermissionResult(grantedFine: Boolean) = withContext(engineContext) {
+    override suspend fun onPermissionResult(grantedFine: Boolean) = onPermissionResult(grantedFine, carrying = null)
+
+    override suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) = withContext(
+        engineContext
+    ) {
         engineMutex.withLock {
             locationFeed.refreshPermissionStatus()
             val current = runtime.stateFlow.value
@@ -221,6 +252,7 @@ internal class DefaultRecordingController @Inject constructor(
                 }
                 if (runtime.stateFlow.value.phase == RecordingPhase.IDLE) {
                     runtime.completedSaveFlow.value = null
+                    runtime.takeSeedForStart(carrying)
                     runtime.startRequested = true
                 }
                 if (runtime.startRequested && runtime.stateFlow.value.sessionId == null) {
@@ -236,6 +268,8 @@ internal class DefaultRecordingController @Inject constructor(
                 } else {
                     RecordingFailure.LocationDenied
                 }
+                // The refused start's seed stays for the recording screen's retry.
+                if (current.sessionId == null) runtime.takeSeedForStart(carrying)
                 runtime.fail(failure, endLocationUpdates = current.sessionId != null)
             }
         }

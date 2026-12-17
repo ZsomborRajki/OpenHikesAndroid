@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Je bibliotheek kon zojuist niet worden gelezen.</string>
     <string name="library_totals_retry">Probeer opnieuw</string>
     <string name="library_totals_chart_description">Maandelijkse wandelafstand, %1$s vergeleken met %2$s</string>
+    <string name="library_totals_month_not_yet">Nog niet</string>
+    <string name="library_totals_show_year">Hele jaar tonen</string>
+    <string name="library_totals_next_month">Volgende maand</string>
+    <string name="library_totals_previous_month">Vorige maand</string>
     <string name="hikes_library_title">Mijn wandelingen</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d bewaarde wandeling</item>
@@ -206,6 +210,10 @@
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">Nog %1$d plek is niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
         <item quantity="other">Nog %1$d plekken zijn niet geïmporteerd, omdat één bestand er maar een beperkt aantal kan meebrengen.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d foto van iemand anders is niet geïmporteerd, omdat de maker en licentie niet te lezen waren.</item>
+        <item quantity="other">%1$d foto’s van anderen zijn niet geïmporteerd, omdat de makers en licenties niet te lezen waren.</item>
     </plurals>
     <string name="hikes_share_failed_error">Kan deze wandeling niet voorbereiden om te delen. Probeer het opnieuw.</string>
     <string name="hikes_archive_too_large_error">Deze wandeling is te groot om met foto’s als één archief te exporteren. Exporteer in plaats daarvan het GPX-bestand of deel foto’s afzonderlijk.</string>

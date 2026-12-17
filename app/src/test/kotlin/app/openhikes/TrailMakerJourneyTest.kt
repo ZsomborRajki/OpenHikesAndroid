@@ -172,7 +172,7 @@ class TrailMakerJourneyTest {
             // Turning Follow Paths off keeps stops and Save enabled, switching leg to Freehand.
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).performClick()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailDraftOverlay.value?.legs?.singleOrNull()?.snap == TrailLegSnap.Freehand
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
@@ -216,7 +216,7 @@ class TrailMakerJourneyTest {
             // Add 2 stops, insert a 3rd into the leg, reorder, delete one, then rotate to landscape.
             addStopViaMapDrop(renderer, GeoCoordinate(47.71842, 12.83177))
             addStopViaMapDrop(renderer, GeoCoordinate(47.72450, 12.82900))
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailDraftOverlay.value?.legs?.size == 1
             }
             val legEnds = requireNotNull(renderer.lastTrailDraftOverlay.value?.legs?.single()?.ends)

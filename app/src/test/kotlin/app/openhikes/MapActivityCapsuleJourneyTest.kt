@@ -114,14 +114,14 @@ class MapActivityCapsuleJourneyTest {
 
             // Pause turns into Resume; tapping again resumes recording.
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE).performClick()
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 recordingController.state.value.phase == RecordingPhase.PAUSED
             }
             composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Resume"), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE)
                 .assertContentDescriptionEquals("Resume")
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE).performClick()
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 recordingController.state.value.phase == RecordingPhase.RECORDING
             }
             composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Pause"), WAIT_TIMEOUT_MILLIS)
@@ -187,11 +187,13 @@ class MapActivityCapsuleJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX
             }
             emitFix(lat = 47.71842, lon = 12.83177)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount == 1 }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.stats.value.pointCount == 1
+            }
 
             // Mark a custom place over the active recording so Stop must ask before removing keepsakes.
             composeRule.waitUntilExactlyOneExists(
@@ -255,7 +257,7 @@ class MapActivityCapsuleJourneyTest {
 
             // Pause and Resume directly from the map capsule.
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE).performClick()
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 trailWalkController.sessionState.value.phase == TrailWalkPhase.PAUSED
             }
             composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Resume Hike"), WAIT_TIMEOUT_MILLIS)
@@ -263,7 +265,7 @@ class MapActivityCapsuleJourneyTest {
                 .assertContentDescriptionEquals("Resume Hike")
 
             composeRule.onNodeWithTag(OpenHikesTestTags.ACTIVITY_CAPSULE_PAUSE).performClick()
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 trailWalkController.sessionState.value.phase == TrailWalkPhase.FOLLOWING
             }
             composeRule.waitUntilExactlyOneExists(capsulePauseLabeled("Pause Hike"), WAIT_TIMEOUT_MILLIS)
@@ -325,7 +327,7 @@ class MapActivityCapsuleJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
             recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX
         }
         emitFix(lat = 47.71842, lon = 12.83177)
@@ -345,14 +347,16 @@ class MapActivityCapsuleJourneyTest {
         val profile = RouteProfile.from(hike.route)
 
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { trailWalkController.sessionState.value.isWalkActive }
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+            trailWalkController.sessionState.value.isWalkActive
+        }
 
         listOf(0.0, 75.0, 155.0).forEach { distance ->
             val coord = checkNotNull(profile.coordinateAt(distance))
             clock.advanceBy(Duration.ofSeconds(15))
             emitFix(lat = coord.latitude, lon = coord.longitude)
         }
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
             trailWalkController.progressState.value.coveredFraction > 0.0
         }
         return profile

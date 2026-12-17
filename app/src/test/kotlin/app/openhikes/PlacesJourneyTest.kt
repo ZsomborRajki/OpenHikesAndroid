@@ -115,7 +115,7 @@ class PlacesJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE) and isOff(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPlacesOverlay.value?.pins.isNullOrEmpty()
             }
             composeRule.onNodeWithText("Boathouse").assertIsDisplayed()
@@ -126,13 +126,14 @@ class PlacesJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKE_PLACE_PINS_TOGGLE) and isOn(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPlacesOverlay.value?.pins?.size == 2
             }
 
             // Open hiker's own place ("Boathouse"): editable, note shown, no OSM link.
             composeRule.onNodeWithText("Boathouse").performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
+            // The place screen opens first; its body comes once the hike is read.
+            awaitTag(OpenHikesTestTags.HIKE_PLACE_NOTE)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NOTE).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_OSM_LINK).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT).performClick()
@@ -178,7 +179,7 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).assertDoesNotExist()
             assertThat(renderer.lastTrailPlacesOverlay.value?.showCenterPlacementPin).isTrue()
             // Portrait Add Place reserves bottom viewport above the half sheet so the reticle stays visible.
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 (renderer.lastViewportPadding.value?.calculateBottomPadding() ?: 0.dp) > 400.dp
             }
 
@@ -214,7 +215,7 @@ class PlacesJourneyTest {
                 hasTestTag(OpenHikesTestTags.PLACES_AROUND_ON_TRAIL),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPlacesOverlay.value?.candidates?.any { it.title == "Thumsee Kopf" } == true
             }
             composeRule.waitForIdle()
@@ -302,7 +303,7 @@ class PlacesJourneyTest {
                     )
                 )
             }
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 recordingController.trace.value.points.isNotEmpty()
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_ADD_PLACE_BUTTON).performClick()

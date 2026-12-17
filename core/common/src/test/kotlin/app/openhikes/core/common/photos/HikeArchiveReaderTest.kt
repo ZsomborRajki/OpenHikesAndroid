@@ -51,6 +51,52 @@ class HikeArchiveReaderTest {
     }
 
     @Test
+    fun keepsOnlyTheCreditsFilesBesideTheGpx() {
+        val zip = zipOf(
+            "Hike/Credits.txt" to "beside".encodeToByteArray(),
+            "Credits.txt" to "root".encodeToByteArray(),
+            "Hike/Other/Credits.json" to "elsewhere".encodeToByteArray(),
+            "Hike/Credits.json" to "data".encodeToByteArray(),
+            "Hike/Hike.gpx" to gpx
+        )
+
+        val contents = readSuccess(zip, temporaryFolder.newFolder("staging"))
+
+        assertThat(contents.creditsText?.decodeToString()).isEqualTo("beside")
+        assertThat(contents.creditsData?.decodeToString()).isEqualTo("data")
+    }
+
+    @Test
+    fun refusesAnArchiveWithMoreCreditsFilesThanAnyWriterLeavesOrAnOversizedOne() {
+        val crowded = zipOf(
+            *Array(9) { index -> "Folder$index/Credits.txt" to "x".encodeToByteArray() },
+            "Hike.gpx" to gpx
+        )
+        val oversized = zipOf(
+            "Credits.json" to ByteArray(HikeArchiveCredits.MAX_FILE_BYTES + 1),
+            "Hike.gpx" to gpx
+        )
+
+        assertThat(readFailure(crowded, temporaryFolder.newFolder("crowded"))).isEqualTo(GpxImportFailure.TOO_LARGE)
+        assertThat(readFailure(oversized, temporaryFolder.newFolder("oversized"))).isEqualTo(GpxImportFailure.TOO_LARGE)
+    }
+
+    @Test
+    fun refusesTwoCreditsEntriesAtOnePathRatherThanPickOne() {
+        val twin = "Hike/Credits.jsoX"
+        val zip = zipOf(
+            "Hike/Credits.json" to "first".encodeToByteArray(),
+            twin to "second".encodeToByteArray(),
+            "Hike/Hike.gpx" to gpx
+        ).let { bytes ->
+            // ZipOutputStream refuses a repeated name, so the second entry is renamed in place.
+            String(bytes, Charsets.ISO_8859_1).replace(twin, "Hike/Credits.json").toByteArray(Charsets.ISO_8859_1)
+        }
+
+        assertThat(readFailure(zip, temporaryFolder.newFolder("twin"))).isEqualTo(GpxImportFailure.UNREADABLE)
+    }
+
+    @Test
     fun readsARezippedArchiveAndSkipsResourceForksHiddenFilesAndStrayPhotos() {
         val zip = zipOf(
             "__MACOSX/Photos/._photo-1.jpeg" to jpeg,

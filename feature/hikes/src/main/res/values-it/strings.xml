@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Impossibile leggere le tue escursioni in questo momento.</string>
     <string name="library_totals_retry">Riprova</string>
     <string name="library_totals_chart_description">Distanza mensile delle escursioni a confronto, %1$s e %2$s</string>
+    <string name="library_totals_month_not_yet">Non ancora</string>
+    <string name="library_totals_show_year">Mostra l’anno intero</string>
+    <string name="library_totals_next_month">Mese successivo</string>
+    <string name="library_totals_previous_month">Mese precedente</string>
     <string name="hikes_library_title">Le mie escursioni</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d escursione salvata</item>
@@ -218,6 +222,11 @@
         <item quantity="one">%1$d altro luogo non è stato importato, perché un file può portarne solo un numero limitato.</item>
         <item quantity="many">%1$d di altri luoghi non sono stati importati, perché un file può portarne solo un numero limitato.</item>
         <item quantity="other">%1$d altri luoghi non sono stati importati, perché un file può portarne solo un numero limitato.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d foto di un’altra persona non è stata importata, perché non è stato possibile leggerne autore e licenza.</item>
+        <item quantity="many">%1$d di foto di altre persone non sono state importate, perché non è stato possibile leggerne autori e licenze.</item>
+        <item quantity="other">%1$d foto di altre persone non sono state importate, perché non è stato possibile leggerne autori e licenze.</item>
     </plurals>
     <string name="hikes_share_failed_error">Impossibile preparare l’escursione per la condivisione. Riprova.</string>
     <string name="hikes_archive_too_large_error">Questa escursione è troppo grande per essere esportata con le foto in un unico archivio. Esporta invece il file GPX o condividi le foto singolarmente.</string>

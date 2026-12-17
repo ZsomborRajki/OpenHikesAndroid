@@ -36,6 +36,11 @@
     <string name="library_totals_error_body">Your library couldn’t be read just now.</string>
     <string name="library_totals_retry">Try Again</string>
     <string name="library_totals_chart_description">Monthly hiking distance comparing %1$s and %2$s</string>
+    <string name="library_totals_month_description_single" translatable="false">%1$s: %2$s %3$s</string>
+    <string name="library_totals_month_not_yet">Not yet</string>
+    <string name="library_totals_show_year">Show Whole Year</string>
+    <string name="library_totals_next_month">Next Month</string>
+    <string name="library_totals_previous_month">Previous Month</string>
     <string name="library_totals_month_description" translatable="false">%1$s: %2$s %3$s, %4$s %5$s</string>
 
     <string name="hikes_library_title">My Hikes</string>
@@ -96,6 +101,10 @@
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d more place wasn’t imported, because one file can bring only so many.</item>
         <item quantity="other">%1$d more places weren’t imported, because one file can bring only so many.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d photo by someone else wasn’t imported, because its author and license couldn’t be read.</item>
+        <item quantity="other">%1$d photos by someone else weren’t imported, because their authors and licenses couldn’t be read.</item>
     </plurals>
 
     <string name="hikes_delete_dialog_title">Delete Hike?</string>

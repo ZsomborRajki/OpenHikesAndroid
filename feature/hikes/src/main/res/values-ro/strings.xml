@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Nu s-au putut citi drumețiile dvs. momentan.</string>
     <string name="library_totals_retry">Reîncercați</string>
     <string name="library_totals_chart_description">Distanța lunară a drumețiilor, comparând %1$s și %2$s</string>
+    <string name="library_totals_month_not_yet">Încă nu</string>
+    <string name="library_totals_show_year">Afișați tot anul</string>
+    <string name="library_totals_next_month">Luna următoare</string>
+    <string name="library_totals_previous_month">Luna anterioară</string>
     <string name="hikes_library_title">Drumețiile mele</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d drumeție salvată</item>
@@ -218,6 +222,11 @@
         <item quantity="one">Încă %1$d loc nu a fost importat, pentru că un fișier poate aduce doar un număr limitat.</item>
         <item quantity="few">Încă %1$d locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
         <item quantity="other">Încă %1$d de locuri nu au fost importate, pentru că un fișier poate aduce doar un număr limitat.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d poză a altei persoane nu a fost importată, pentru că autorul și licența nu au putut fi citite.</item>
+        <item quantity="few">%1$d poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
+        <item quantity="other">%1$d de poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
     </plurals>
     <string name="hikes_share_failed_error">Drumeția nu a putut fi pregătită pentru distribuire. Încearcă din nou.</string>
     <string name="hikes_archive_too_large_error">Această drumeție cu fotografii este prea mare pentru a fi exportată ca o singură arhivă. Exportă fișierul GPX sau distribuie fotografiile separat.</string>

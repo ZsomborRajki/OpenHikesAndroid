@@ -19,7 +19,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.test.core.app.ApplicationProvider
-import app.openhikes.JOURNEY_WAIT_MILLIS
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.map.PhotoCaptureRequest
@@ -28,6 +27,7 @@ import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.android.FileProviderRootsRule
+import app.openhikes.waitUntilMainLooperShows
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import java.io.IOException
@@ -38,7 +38,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -65,8 +64,7 @@ class PhotoCaptureHostTest {
         composeRule.waitForIdle()
 
         harness.dispatchCameraResult(requestCode, true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.deliveries.isNotEmpty()
         }
 
@@ -101,8 +99,7 @@ class PhotoCaptureHostTest {
         val requestCode = requireNotNull(harness.registry.lastRequestCode)
 
         harness.dispatchCameraResult(requestCode, true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             readCalls == 1
         }
         assertThat(tempFile.exists()).isTrue()
@@ -118,8 +115,7 @@ class PhotoCaptureHostTest {
         assertThat(harness.deliveries).isEmpty()
 
         readGate.complete(JPEG_A)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.deliveries.isNotEmpty()
         }
 
@@ -149,8 +145,7 @@ class PhotoCaptureHostTest {
         val firstFile = harness.requestAndWriteCameraFile(originalHike, "place-1", token = 1L, payload = JPEG_A)
         val firstCode = requireNotNull(harness.registry.lastRequestCode)
         harness.dispatchCameraResult(firstCode, true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.isBusy
         }
 
@@ -171,8 +166,7 @@ class PhotoCaptureHostTest {
         assertThat(harness.isBusy).isTrue()
 
         firstReadGate.complete(JPEG_A)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.deliveries.isNotEmpty()
         }
 
@@ -220,8 +214,7 @@ class PhotoCaptureHostTest {
 
         val ioFile = harness.requestAndWriteCameraFile(HikeId("hike-err"), null, token = 1L, payload = JPEG_A)
         harness.dispatchCameraResult(requireNotNull(harness.registry.lastRequestCode), true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.alerts.size == 1
         }
         assertThat(ioFile.exists()).isFalse()
@@ -232,8 +225,7 @@ class PhotoCaptureHostTest {
         nextBehavior = { ByteArray(0) }
         val emptyFile = harness.requestAndWriteCameraFile(HikeId("hike-empty"), null, token = 2L, payload = JPEG_A)
         harness.dispatchCameraResult(requireNotNull(harness.registry.lastRequestCode), true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.alerts.size == 2
         }
         assertThat(emptyFile.exists()).isFalse()
@@ -242,8 +234,7 @@ class PhotoCaptureHostTest {
         nextBehavior = { throw CancellationException("Interrupted read") }
         val canceledFile = harness.requestAndWriteCameraFile(HikeId("hike-cxl"), null, token = 3L, payload = JPEG_A)
         harness.dispatchCameraResult(requireNotNull(harness.registry.lastRequestCode), true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.alerts.size == 3
         }
         assertThat(canceledFile.exists()).isFalse()
@@ -266,8 +257,7 @@ class PhotoCaptureHostTest {
         val hikeId = HikeId("hike-recover")
         val tempFile = harness.requestAndWriteCameraFile(hikeId, "place-4", token = 1L, payload = JPEG_A)
         harness.dispatchCameraResult(requireNotNull(harness.registry.lastRequestCode), true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             callCount == 1
         }
 
@@ -275,8 +265,7 @@ class PhotoCaptureHostTest {
         val initialOwner = harness.viewModelStoreOwner
         harness.viewModelStoreOwner = TestViewModelStoreOwner()
         restorationTester.emulateSavedInstanceStateRestore()
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.deliveries.size == 1
         }
         assertThat(harness.deliveries.single().hikeId).isEqualTo(hikeId)
@@ -291,16 +280,14 @@ class PhotoCaptureHostTest {
         harness.fileReader = { secondGate.await() }
         val missingFile = harness.requestAndWriteCameraFile(hikeId, "place-5", token = 2L, payload = JPEG_B)
         harness.dispatchCameraResult(requireNotNull(harness.registry.lastRequestCode), true)
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.isBusy
         }
         missingFile.delete()
         val secondOwner = harness.viewModelStoreOwner
         harness.viewModelStoreOwner = TestViewModelStoreOwner()
         restorationTester.emulateSavedInstanceStateRestore()
-        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
-            harness.idleMainLooper()
+        composeRule.waitUntilMainLooperShows {
             harness.alerts.size == 1
         }
         assertThat(harness.isBusy).isFalse()
@@ -411,10 +398,6 @@ class PhotoCaptureHostTest {
 
         fun dispatchCameraResult(requestCode: Int, success: Boolean) {
             composeRule.runOnUiThread { registry.dispatchDeferredResult(requestCode, success) }
-        }
-
-        fun idleMainLooper() {
-            shadowOf(context.mainLooper).idle()
         }
     }
 

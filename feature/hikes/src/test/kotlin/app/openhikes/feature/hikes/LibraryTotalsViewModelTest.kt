@@ -271,6 +271,48 @@ class LibraryTotalsViewModelTest {
         }
     }
 
+    @Test
+    fun sumsAgainWhenShownAfterTheClockIsSetBackBeforeTheFiguresMoment() = runTest {
+        val start = Instant.parse("2026-05-10T08:00:00Z").toEpochMilli()
+        val hike = Hike(
+            id = HikeId("h-may"),
+            title = "May Ridge",
+            distanceMeters = 7_000.0,
+            dateEpochMillis = start,
+            route = listOf(
+                RouteCoordinate(47.70, 12.80, elevationMeters = 600.0, timestampEpochMillis = start),
+                RouteCoordinate(47.72, 12.82, elevationMeters = 950.0, timestampEpochMillis = start + 3_600_000L)
+            )
+        )
+        val clock = TestClock(Instant.parse("2026-05-20T12:00:00Z"))
+        val viewModel = LibraryTotalsViewModel(
+            hikeRepository = FakeHikeRepository(listOf(hike)),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = clock,
+            zoneIdProvider = { ZoneOffset.UTC }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val inMay = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(inMay.thisYear.outings).isEqualTo(1)
+            assertThat(inMay.hasBegun(inMay.monthsThisYear[4])).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+        advanceTimeBy(STOP_TIMEOUT_MILLIS + 1)
+
+        // The device clock is set back to March: May has not begun, and its hike is not walked yet.
+        clock.set(Instant.parse("2026-03-05T12:00:00Z"))
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val inMarch = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(inMarch.thisYear.outings).isEqualTo(0)
+            assertThat(inMarch.hasBegun(inMarch.monthsThisYear[4])).isFalse()
+            assertThat(inMarch.refreshAtEpochMillis).isEqualTo(Instant.parse("2026-04-01T00:00:00Z").toEpochMilli())
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }

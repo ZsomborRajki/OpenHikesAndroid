@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Δεν ήταν δυνατή η ανάγνωση της βιβλιοθήκης σας αυτήν τη στιγμή.</string>
     <string name="library_totals_retry">Νέα δοκιμή</string>
     <string name="library_totals_chart_description">Μηνιαία απόσταση πεζοπορίας, σύγκριση %1$s και %2$s</string>
+    <string name="library_totals_month_not_yet">Όχι ακόμα</string>
+    <string name="library_totals_show_year">Εμφάνιση όλου του έτους</string>
+    <string name="library_totals_next_month">Επόμενος μήνας</string>
+    <string name="library_totals_previous_month">Προηγούμενος μήνας</string>
     <string name="hikes_library_title">Οι πεζοπορίες μου</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d αποθηκευμένη πεζοπορία</item>
@@ -206,6 +210,10 @@
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d ακόμη μέρος δεν εισήχθη, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
         <item quantity="other">%1$d ακόμη μέρη δεν εισήχθησαν, επειδή ένα αρχείο μπορεί να φέρει περιορισμένο αριθμό.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d φωτογραφία άλλου προσώπου δεν εισήχθη, επειδή ο δημιουργός και η άδειά της δεν ήταν δυνατό να διαβαστούν.</item>
+        <item quantity="other">%1$d φωτογραφίες άλλων προσώπων δεν εισήχθησαν, επειδή οι δημιουργοί και οι άδειές τους δεν ήταν δυνατό να διαβαστούν.</item>
     </plurals>
     <string name="hikes_share_failed_error">Δεν ήταν δυνατή η προετοιμασία της πεζοπορίας για κοινοποίηση. Δοκιμάστε ξανά.</string>
     <string name="hikes_archive_too_large_error">Αυτή η πεζοπορία με τις φωτογραφίες είναι πολύ μεγάλη για εξαγωγή σε ένα αρχείο. Εξαγάγετε το αρχείο GPX ή κοινοποιήστε τις φωτογραφίες ξεχωριστά.</string>

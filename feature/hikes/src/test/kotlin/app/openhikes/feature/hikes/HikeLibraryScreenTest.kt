@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GpxImportFailure
+import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
@@ -84,6 +85,43 @@ class HikeLibraryScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_DIALOG).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_CONFIRM_BUTTON).performClick()
         assertThat(confirmedDelete).isTrue()
+    }
+
+    @Test
+    fun importReportCountsPhotosLeftOutForACreditThatCouldNotBeKept() {
+        val restored = HikeSummary(
+            id = HikeId("h1"),
+            title = "Thumsee Loop",
+            distanceMeters = 0.0,
+            dateEpochMillis = 0L
+        )
+        val report = GpxImportReport.of(
+            GpxImportResult.Success(importedHikes = listOf(restored), photosLeftOut = 2)
+        )
+        assertThat(report).isEqualTo(GpxImportReport(importedCount = 1, offeredTrackCount = 1, photosLeftOut = 2))
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = HikeLibraryUiState(hikes = listOf(restored), importReport = report),
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSearchFocusChanged = {},
+                    onOpenSettings = {},
+                    onImportGpxClick = {},
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText(
+            "2 photos by someone else weren’t imported, because their authors and licenses couldn’t be read.",
+            substring = true
+        ).assertIsDisplayed()
     }
 
     @Test
