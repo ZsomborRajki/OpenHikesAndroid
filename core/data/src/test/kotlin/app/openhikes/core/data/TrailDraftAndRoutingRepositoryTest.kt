@@ -77,7 +77,7 @@ class TrailDraftAndRoutingRepositoryTest {
         val draft = StoredTrailDraft(
             waypoints = listOf(
                 TrailWaypoint(id = "a", latitude = 47.718, longitude = 12.831, name = "Trailhead"),
-                TrailWaypoint(id = "b", latitude = 47.719, longitude = 12.832, name = "Ridge")
+                TrailWaypoint(id = "b", latitude = 47.719, longitude = 12.832, name = "Ridge", heightMeters = 1_420.5)
             ),
             snapsToPaths = false,
             travelMode = TrailTravelMode.WALKING,
@@ -103,6 +103,9 @@ class TrailDraftAndRoutingRepositoryTest {
         val restored = repository.loadDraft()
         assertThat(restored.waypoints.map { it.id }).containsExactly("a")
         assertThat(restored.travelMode).isEqualTo(TrailTravelMode.HIKING)
+        // Saved before stops carried a height: none is known, so the namer asks for one again.
+        assertThat(restored.waypoints.single().heightMeters).isNull()
+        assertThat(restored.waypoints.single().name).isEmpty()
     }
 
     @Test

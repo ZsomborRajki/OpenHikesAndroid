@@ -239,6 +239,14 @@ decision diverges them:
   whichever map is chosen and under the OpenHikes maps’ points of interest.
   Squares are kept in the app’s cache directory and drawn offline once seen;
   the layer is never auto-saved or downloaded with a country.
+- **Names on the OpenHikes maps:** one `SymbolLayer` (`openhikes-name-labels`)
+  over a label source composed on-device from the basemap and extras tiles
+  (`OpenHikesLabelTileComposer`): places, water, summits, passes and huts in
+  the app language (`name:<language>`, then `name`), with heights in the
+  chosen units. Its glyphs are drawn from the phone’s own sans-serif font in
+  process (`openhikes-glyphs://`, `OpenHikesGlyphResourceProvider`), so names
+  show offline and no font server is called. The OpenHikes maps’ layers stack
+  in the order `OpenHikesVectorLayerSlot` lists, names on top.
 - **Seam:** Expose `MapCameraState`, `MapOverlayState`, `MapInteractionEvents`,
   and `TrailMapHost` from `:core:map`. In JVM/Robolectric UI tests,
   `:core:testing-android` binds a lightweight semantic fake exposing

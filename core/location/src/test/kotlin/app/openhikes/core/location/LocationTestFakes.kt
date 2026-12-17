@@ -297,7 +297,15 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     override suspend fun setMapStyleId(styleId: String) = Unit
     override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = Unit
     override suspend fun setOfflineCountriesElevationData(enabled: Boolean) = Unit
+
+    /** Thrown, once, by the next junction warnings write instead of storing it. */
+    var nextJunctionWarningsWriteFailure: Exception? = null
+
     override suspend fun setJunctionWarningsEnabled(enabled: Boolean) {
+        nextJunctionWarningsWriteFailure?.let { failure ->
+            nextJunctionWarningsWriteFailure = null
+            throw failure
+        }
         state.update { it.copy(junctionWarningsEnabled = enabled) }
     }
 

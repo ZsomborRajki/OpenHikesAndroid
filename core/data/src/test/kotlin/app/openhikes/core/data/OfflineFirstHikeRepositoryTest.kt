@@ -160,7 +160,7 @@ class OfflineFirstHikeRepositoryTest {
         val shared = repo.prepareShareFile(hikeId, HikeExportFormat.GPX).getOrThrow()
 
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
-        val shareRoot = File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR)
+        val shareRoot = File(context.cacheDir, ShareFileStore.HIKES_DIR)
         assertThat(shared.file.parentFile?.parentFile).isEqualTo(shareRoot)
         assertThat(shared.displayName).isEqualTo(GpxExporter.fileName(hike))
         assertThat(shared.file.name).isEqualTo(shared.displayName)

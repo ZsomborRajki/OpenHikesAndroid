@@ -107,7 +107,8 @@ class HikePhotoViewerViewModelTest {
         val coordinator: MapClaimCoordinator,
         val highlight: RouteHighlightState,
         val overlayState: TrailPhotosOverlayState,
-        val viewModel: HikePhotoViewerViewModel
+        val viewModel: HikePhotoViewerViewModel,
+        val repo: FakeHikeRepository
     )
 
     private fun createViewerHarness(): ViewerHarness {
@@ -147,7 +148,7 @@ class HikePhotoViewerViewModelTest {
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
-        return ViewerHarness(p1, p2, coordinator, highlight, overlayState, viewModel)
+        return ViewerHarness(p1, p2, coordinator, highlight, overlayState, viewModel, repo)
     }
 
     @Test
@@ -250,6 +251,30 @@ class HikePhotoViewerViewModelTest {
         harness.viewModel.onAction(HikePhotoViewerAction.ConsumeShareFile)
         assertThat(harness.viewModel.uiState.value.pendingSharePhoto).isNull()
         prepared?.file?.delete()
+    }
+
+    @Test
+    fun aDoubleTapOnShareWritesOneCopyAndOpensOneSheet() = runTest {
+        val harness = createViewerHarness()
+        advanceUntilIdle()
+
+        harness.viewModel.onAction(HikePhotoViewerAction.ShareCurrent)
+        harness.viewModel.onAction(HikePhotoViewerAction.ShareCurrent)
+        advanceUntilIdle()
+        val prepared = checkNotNull(harness.viewModel.uiState.value.pendingSharePhoto)
+        // A tap while the copy waits for the sheet is ignored too.
+        harness.viewModel.onAction(HikePhotoViewerAction.ShareCurrent)
+        advanceUntilIdle()
+
+        assertThat(harness.repo.sharePhotoPreparations).isEqualTo(1)
+        assertThat(harness.viewModel.uiState.value.pendingSharePhoto).isEqualTo(prepared)
+
+        harness.viewModel.onAction(HikePhotoViewerAction.ConsumeShareFile)
+        harness.viewModel.onAction(HikePhotoViewerAction.ShareCurrent)
+        advanceUntilIdle()
+        assertThat(harness.repo.sharePhotoPreparations).isEqualTo(2)
+        prepared.file.delete()
+        harness.viewModel.uiState.value.pendingSharePhoto?.file?.delete()
     }
 
     @Test

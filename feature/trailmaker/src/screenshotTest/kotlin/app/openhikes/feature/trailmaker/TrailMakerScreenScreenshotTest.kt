@@ -84,6 +84,49 @@ private fun filledPreviewRows(secondSnap: TrailLegSnap = TrailLegSnap.Snapped): 
     )
 )
 
+/**
+ * Stops named from the map's own data and measured: the start by the path it is on, the unnamed pass
+ * along the way by its height, and the destination by the hut beside it.
+ */
+private fun measuredPreviewRows(): List<TrailStopRowItem> = filledPreviewRows().let { rows ->
+    listOf(
+        rows[0].copy(name = "Thumsee Shore Path", heightMeters = 612.0),
+        rows[1].copy(name = "", heightMeters = 1_420.0),
+        rows[2].copy(name = "Lakeshore Hut", heightMeters = 880.0)
+    )
+}
+
+private fun measuredStopsState(): TrailMakerUiState = TrailMakerUiState(
+    travelMode = TrailTravelMode.HIKING,
+    rows = measuredPreviewRows(),
+    distanceMeters = 5_420.0,
+    travelTimeSeconds = 4_878.0,
+    canBeSaved = true,
+    isEmpty = false,
+    canSnapToPaths = true,
+    snapsToPaths = true
+)
+
+@PreviewTest
+@Preview(name = "Trail Maker Light Named And Measured Stops", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun TrailMakerLightMeasuredStopsPreview() {
+    TrailMakerPreviewHost(darkTheme = false, uiState = measuredStopsState())
+}
+
+@PreviewTest
+@Preview(
+    name = "Trail Maker Dark Named And Measured Stops 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun TrailMakerDarkMeasuredStopsLargeFontPreview() {
+    TrailMakerPreviewHost(darkTheme = true, uiState = measuredStopsState())
+}
+
 @PreviewTest
 @Preview(name = "Trail Maker Light Empty", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable

@@ -1,0 +1,217 @@
+package app.openhikes.core.map
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import app.openhikes.core.common.vectortile.OpenHikesLabelCategory
+import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.MapNameLanguage
+import org.maplibre.compose.expressions.ast.Expression
+import org.maplibre.compose.expressions.dsl.all
+import org.maplibre.compose.expressions.dsl.asNumber
+import org.maplibre.compose.expressions.dsl.asString
+import org.maplibre.compose.expressions.dsl.case
+import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expressions.dsl.feature
+import org.maplibre.compose.expressions.dsl.interpolate
+import org.maplibre.compose.expressions.dsl.linear
+import org.maplibre.compose.expressions.dsl.lt
+import org.maplibre.compose.expressions.dsl.lte
+import org.maplibre.compose.expressions.dsl.switch
+import org.maplibre.compose.expressions.dsl.textOffset
+import org.maplibre.compose.expressions.dsl.zoom
+import org.maplibre.compose.expressions.value.ColorValue
+import org.maplibre.compose.expressions.value.ListValue
+import org.maplibre.compose.expressions.value.NumberValue
+import org.maplibre.compose.expressions.value.StringValue
+import org.maplibre.compose.expressions.value.SymbolAnchor
+import org.maplibre.compose.layers.SymbolLayer
+import org.maplibre.compose.sources.CustomVectorTileSourceOptions
+import org.maplibre.compose.sources.VectorTileProvider
+import org.maplibre.compose.sources.rememberCustomVectorTileSource
+import org.maplibre.compose.util.MaplibreComposable
+
+private const val LABELS_MIN_ZOOM = 2
+private const val LABEL_HALO_WIDTH_DP = 1.5f
+private const val LABEL_HALO_BLUR_DP = 0.5f
+private const val LABEL_PADDING_DP = 3f
+private const val LABEL_MAX_WIDTH_EM = 7f
+private const val LABEL_LINE_HEIGHT_EM = 1.1f
+
+/** How far under its point a landmark's name starts: clear of the icon drawn on the point. */
+private const val LANDMARK_OFFSET_EM = 0.9f
+
+private const val SIZE_ZOOM_LOW = 6
+private const val SIZE_ZOOM_MID = 11
+private const val SIZE_ZOOM_HIGH = 15
+
+/**
+ * The names' looks, by [OpenHikesLabelCategory]: the faces they are set in, their sizes at three
+ * zooms (in `sp`, so the names grow with the phone's font size), and which ink they take.
+ */
+internal object OpenHikesLabelStyle {
+    private fun keys(vararg categories: OpenHikesLabelCategory): List<String> = categories.map { it.key }
+
+    val MAJOR_PLACES = keys(OpenHikesLabelCategory.COUNTRY, OpenHikesLabelCategory.CITY, OpenHikesLabelCategory.TOWN)
+    val PLACES = keys(OpenHikesLabelCategory.REGION, OpenHikesLabelCategory.VILLAGE)
+    val MINOR_PLACES = keys(
+        OpenHikesLabelCategory.SUBURB,
+        OpenHikesLabelCategory.HAMLET,
+        OpenHikesLabelCategory.NEIGHBORHOOD,
+        OpenHikesLabelCategory.DWELLING,
+        OpenHikesLabelCategory.LOCALITY
+    )
+    val WATER = keys(OpenHikesLabelCategory.WATER, OpenHikesLabelCategory.GLACIER)
+    val HUTS = keys(OpenHikesLabelCategory.HUT, OpenHikesLabelCategory.SHELTER)
+
+    val SUMMITS_AND_VIEWS = keys(
+        OpenHikesLabelCategory.PEAK,
+        OpenHikesLabelCategory.SADDLE,
+        OpenHikesLabelCategory.VIEWPOINT
+    )
+
+    /** The points whose names stand under an icon, as Carto writes a summit's or a hut's. */
+    val LANDMARKS = SUMMITS_AND_VIEWS + HUTS
+
+    /**
+     * The groups each look is chosen by. MapLibre refuses a `match` that names a category twice,
+     * and refuses the whole layer with it, so no category may stand in two groups of one look.
+     */
+    val SIZE_GROUPS = listOf(MAJOR_PLACES, PLACES, MINOR_PLACES, WATER)
+    val INK_GROUPS = listOf(MINOR_PLACES, WATER, HUTS, SUMMITS_AND_VIEWS)
+    val FACE_GROUPS = listOf(MAJOR_PLACES, WATER)
+
+    /** Sizes at [SIZE_ZOOM_LOW], [SIZE_ZOOM_MID] and [SIZE_ZOOM_HIGH]. */
+    val MAJOR_PLACE_SIZES = Triple(12.sp, 15.sp, 18.sp)
+    val PLACE_SIZES = Triple(11.sp, 13.sp, 15.sp)
+    val MINOR_PLACE_SIZES = Triple(10.sp, 11.sp, 12.sp)
+    val WATER_SIZES = Triple(11.sp, 12.sp, 13.sp)
+    val LANDMARK_SIZES = Triple(10.sp, 11.sp, 12.sp)
+}
+
+/**
+ * The label spec for the app's current language, read from the configuration: a per-app language
+ * change while the map is open gives the map a new spec, and its names are written again.
+ */
+@Composable
+internal fun rememberOpenHikesLabelSpec(distanceUnit: DistanceUnit): OpenHikesLabelSpec {
+    val locales = LocalConfiguration.current.locales
+    return remember(locales, distanceUnit) {
+        val tags = (0 until locales.size()).map { locales[it].toLanguageTag() }
+        OpenHikesLabelSpec(
+            language = MapNameLanguage.resolve(tags),
+            distanceUnit = distanceUnit,
+            locale = locales[0]
+        )
+    }
+}
+
+/**
+ * The OpenHikes map's names of places, water, summits, passes and huts, from their own source
+ * ([OpenHikesLabelTileProvider]) so each is written in the app's language and its height in the
+ * hiker's units with no lookup at draw time. One symbol layer writes them all, so MapLibre places
+ * them in one order ([OpenHikesLabelTileComposer.PROP_SORT]) and never writes two over each other
+ * or over an icon or a route sign placed before them.
+ */
+@Composable
+@MaplibreComposable
+internal fun OpenHikesNameLabelLayers(
+    basemapProvider: VectorTileProvider,
+    extrasProvider: VectorTileProvider,
+    sourceSpec: OpenHikesVectorSourceSpec,
+    labelSpec: OpenHikesLabelSpec,
+    labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
+    palette: OpenHikesVectorPalette
+) {
+    val provider = remember(basemapProvider, extrasProvider, sourceSpec, labelSpec, labelTileProviderFactory) {
+        labelTileProviderFactory.create(
+            basemapProvider = basemapProvider,
+            extrasProvider = extrasProvider,
+            extrasMinZoom = OPENHIKES_LABEL_EXTRAS_MIN_ZOOM,
+            extrasMaxZoom = sourceSpec.extrasMaxZoom,
+            spec = labelSpec
+        )
+    }
+    val source = rememberCustomVectorTileSource(
+        options = CustomVectorTileSourceOptions {
+            minZoom = 0
+            maxZoom = sourceSpec.basemapMaxZoom
+        },
+        provider = provider
+    )
+    val category = feature[OpenHikesLabelTileComposer.PROP_CATEGORY].asString()
+    SymbolLayer(
+        id = "openhikes-name-labels",
+        source = source,
+        sourceLayer = OpenHikesLabelTileComposer.OUTPUT_LAYER,
+        minZoom = LABELS_MIN_ZOOM.toFloat(),
+        filter = all(
+            feature[OpenHikesLabelTileComposer.PROP_MIN_ZOOM].asNumber() lte zoom(),
+            zoom() lt feature[OpenHikesLabelTileComposer.PROP_MAX_ZOOM].asNumber()
+        ),
+        sortKey = feature[OpenHikesLabelTileComposer.PROP_SORT].asNumber(),
+        textField = feature[OpenHikesLabelTileComposer.PROP_LABEL].asString(),
+        textFont = labelFont(category),
+        textSize = labelSize(category),
+        textColor = labelColor(category, palette),
+        textHaloColor = const(palette.labelHalo),
+        textHaloWidth = const(LABEL_HALO_WIDTH_DP.dp),
+        textHaloBlur = const(LABEL_HALO_BLUR_DP.dp),
+        textMaxWidth = const(LABEL_MAX_WIDTH_EM.em),
+        textLineHeight = const(LABEL_LINE_HEIGHT_EM.em),
+        textPadding = const(LABEL_PADDING_DP.dp),
+        textAnchor = switch(
+            input = category,
+            case(label = OpenHikesLabelStyle.LANDMARKS, output = const(SymbolAnchor.Top)),
+            fallback = const(SymbolAnchor.Center)
+        ),
+        textOffset = switch(
+            input = category,
+            case(label = OpenHikesLabelStyle.LANDMARKS, output = textOffset(0.em, LANDMARK_OFFSET_EM.em)),
+            fallback = textOffset(0.em, 0.em)
+        )
+    )
+}
+
+/** The extras give huts from their first zoom; below it the basemap's own are named. */
+private const val OPENHIKES_LABEL_EXTRAS_MIN_ZOOM = 4
+
+private fun labelFont(category: Expression<StringValue>): Expression<ListValue<StringValue>> = switch(
+    input = category,
+    case(label = OpenHikesLabelStyle.MAJOR_PLACES, output = const(listOf(OpenHikesGlyphFace.MEDIUM.stack))),
+    case(label = OpenHikesLabelStyle.WATER, output = const(listOf(OpenHikesGlyphFace.ITALIC.stack))),
+    fallback = const(listOf(OpenHikesGlyphFace.REGULAR.stack))
+)
+
+private fun labelSize(category: Expression<StringValue>): Expression<NumberValue<TextUnit>> {
+    fun at(pick: (Triple<TextUnit, TextUnit, TextUnit>) -> TextUnit) = switch(
+        input = category,
+        case(label = OpenHikesLabelStyle.MAJOR_PLACES, output = const(pick(OpenHikesLabelStyle.MAJOR_PLACE_SIZES))),
+        case(label = OpenHikesLabelStyle.PLACES, output = const(pick(OpenHikesLabelStyle.PLACE_SIZES))),
+        case(label = OpenHikesLabelStyle.MINOR_PLACES, output = const(pick(OpenHikesLabelStyle.MINOR_PLACE_SIZES))),
+        case(label = OpenHikesLabelStyle.WATER, output = const(pick(OpenHikesLabelStyle.WATER_SIZES))),
+        fallback = const(pick(OpenHikesLabelStyle.LANDMARK_SIZES))
+    )
+    return interpolate(
+        type = linear(),
+        input = zoom(),
+        SIZE_ZOOM_LOW to at { it.first },
+        SIZE_ZOOM_MID to at { it.second },
+        SIZE_ZOOM_HIGH to at { it.third }
+    )
+}
+
+private fun labelColor(category: Expression<StringValue>, palette: OpenHikesVectorPalette): Expression<ColorValue> =
+    switch(
+        input = category,
+        case(label = OpenHikesLabelStyle.MINOR_PLACES, output = const(palette.labelMinorPlace)),
+        case(label = OpenHikesLabelStyle.WATER, output = const(palette.labelWater)),
+        case(label = OpenHikesLabelStyle.HUTS, output = const(palette.labelHut)),
+        case(label = OpenHikesLabelStyle.SUMMITS_AND_VIEWS, output = const(palette.labelLandmark)),
+        fallback = const(palette.labelPlace)
+    )

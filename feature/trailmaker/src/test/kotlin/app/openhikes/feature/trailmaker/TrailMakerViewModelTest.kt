@@ -41,6 +41,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
 import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -76,6 +77,7 @@ class TrailMakerViewModelTest {
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         routeElevationSource: RouteElevationSource = FakeRouteElevationSource(isAvailable = false),
         searchSource: FakeStopPlaceSearchSource = FakeStopPlaceSearchSource(),
+        stopGround: FakeTrailStopGround = FakeTrailStopGround(),
         locationFeed: FakeLocationFeed = FakeLocationFeed(),
         overlayState: TrailDraftOverlayState = TrailDraftOverlayState(),
         claimCoordinator: MapClaimCoordinator = MapClaimCoordinator(),
@@ -90,6 +92,8 @@ class TrailMakerViewModelTest {
         trailGraphProvider = trailGraphProvider,
         routeElevationSource = routeElevationSource,
         stopPlaceSearchSource = searchSource,
+        trailStopGround = stopGround,
+        stopWords = EnglishTrailStopWords,
         locationFeed = locationFeed,
         clock = TestClock(1_780_000_000_000L),
         mapClaimCoordinator = claimCoordinator,
