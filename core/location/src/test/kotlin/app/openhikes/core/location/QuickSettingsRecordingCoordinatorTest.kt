@@ -79,6 +79,8 @@ class QuickSettingsRecordingCoordinatorTest {
         val savedOutcome = coordinator.toggleRecording()
         assertThat(savedOutcome).isEqualTo(QuickSettingsToggleOutcome.StoppedSaved(HikeId("saved-1")))
         assertThat(recording.state.value.phase).isEqualTo(RecordingPhase.IDLE)
+        // The tile shows no name, so it offers none: the save names the walk with what it has by then.
+        assertThat(recording.offeredTitles).containsExactly(null)
 
         recording.start()
         recording.nextStopStep = RecordingStopStep.END_EMPTY
@@ -287,6 +289,7 @@ class QuickSettingsRecordingCoordinatorTest {
         var failNextFinalSave = false
         var stopCount = 0
             private set
+        val offeredTitles = mutableListOf<String?>()
 
         override fun elapsedSeconds(): Double = 0.0
         override fun photoCoordinateAt(shutterEpochMillis: Long?): GeoCoordinate? = null
@@ -313,6 +316,7 @@ class QuickSettingsRecordingCoordinatorTest {
             expectedSessionId: String?
         ): Result<Hike> {
             stopCount += 1
+            offeredTitles += offeredTitle
             if (failNextFinalSave) {
                 failNextFinalSave = false
                 stateFlow.value = stateFlow.value.copy(

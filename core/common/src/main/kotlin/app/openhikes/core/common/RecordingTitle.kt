@@ -12,15 +12,57 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
+ * The part of the day a recording started in, which names a walk nothing else names.
+ */
+enum class RecordingTimeOfDay {
+    MORNING,
+    AFTERNOON,
+    EVENING,
+
+    /** Night: the walk is called a plain hike. */
+    OTHER;
+
+    companion object {
+        private const val MORNING_START_HOUR = 5
+        private const val NOON_HOUR = 12
+        private const val AFTERNOON_END_HOUR = 17
+        private const val EVENING_END_HOUR = 22
+
+        fun atHour(hour: Int): RecordingTimeOfDay = when (hour) {
+            in MORNING_START_HOUR until NOON_HOUR -> MORNING
+            in NOON_HOUR until AFTERNOON_END_HOUR -> AFTERNOON
+            in AFTERNOON_END_HOUR until EVENING_END_HOUR -> EVENING
+            else -> OTHER
+        }
+    }
+}
+
+/**
+ * The sentences a recording's suggested name is made of, in the hiker's language.
+ *
+ * Each is a whole pattern with its parts as placeholders, so a language can put the day, the town,
+ * or the word for a loop where its grammar wants them; nothing here glues words together. The
+ * app's are string resources (`:core:location`), which keeps this module free of Android; tests
+ * use the English ones in `:core:testing`.
+ */
+interface RecordingTitleWords {
+    /** “Morning Hike – {day}”: the name of a walk with neither a town nor a trail. */
+    fun timeOfDay(timeOfDay: RecordingTimeOfDay, day: String): String
+
+    /** “{town or trail} – {day}”. */
+    fun placeAndDay(place: String, day: String): String
+
+    /** “{town} – {trail} – {day}”. */
+    fun townTrailAndDay(town: String, trail: String, day: String): String
+
+    /** “{trail} Loop”: a trail's name, as somebody else wrote it, with the word for a loop. */
+    fun loop(trail: String): String
+}
+
+/**
  * Generates default and trail-aware hike titles for recordings and applies [HikeTitle] bounds.
  */
 object RecordingTitle {
-    const val SEPARATOR = " – "
-    private const val MORNING_START_HOUR = 5
-    private const val NOON_HOUR = 12
-    private const val AFTERNOON_END_HOUR = 17
-    private const val EVENING_END_HOUR = 22
-    private const val LOOP_SUFFIX = " Loop"
     private val BYTES_PER_CLUSTER = HikeTitle.MAXIMUM_UTF8_BYTES / HikeTitle.MAXIMUM_CHARACTERS
     private val COMBINING_MARKS_REGEX = Regex("\\p{M}+")
 
@@ -69,32 +111,32 @@ object RecordingTitle {
 
     fun defaultTitle(
         startedAtEpochMillis: Long,
+        words: RecordingTitleWords,
         zoneId: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault()
     ): String {
-        val instant = Instant.ofEpochMilli(startedAtEpochMillis)
-        val localTime = instant.atZone(zoneId)
-        val timeOfDay = when (localTime.hour) {
-            in MORNING_START_HOUR until NOON_HOUR -> "Morning Hike"
-            in NOON_HOUR until AFTERNOON_END_HOUR -> "Afternoon Hike"
-            in AFTERNOON_END_HOUR until EVENING_END_HOUR -> "Evening Hike"
-            else -> "Hike"
-        }
-        val dayText = day(startedAtEpochMillis, zoneId = zoneId, locale = locale)
-        val raw = "$timeOfDay$SEPARATOR$dayText"
-        return HikeTitle.bounded(raw).orEmpty().ifBlank { timeOfDay }
+        val localTime = Instant.ofEpochMilli(startedAtEpochMillis).atZone(zoneId)
+        val timeOfDay = RecordingTimeOfDay.atHour(localTime.hour)
+        val raw = words.timeOfDay(timeOfDay, day(startedAtEpochMillis, zoneId = zoneId, locale = locale))
+        return HikeTitle.bounded(raw).orEmpty().ifBlank { raw }
     }
 
     /**
      * Composes a title from the walk's optional [city], dominant [trail], [shape], and date,
-     * preserving the day and `" Loop"` suffix within [HikeTitle] grapheme and UTF-8 bounds.
+     * preserving the day and the loop's word within [HikeTitle] grapheme and UTF-8 bounds.
      * Returns `null` when neither [city] nor [trail] is available.
+     *
+     * The day, the words and the separators take their room first, and the town and the trail
+     * share what is left: a long town gives up its end only to leave the trail what it needs, or
+     * half the room when the trail needs more.
      */
+    @Suppress("LongParameterList")
     fun title(
         city: String?,
         trail: String?,
         shape: RouteShape?,
         startedAtEpochMillis: Long,
+        words: RecordingTitleWords,
         zoneId: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault()
     ): String? {
@@ -105,25 +147,38 @@ object RecordingTitle {
         return if (town == null && trailName == null) {
             null
         } else {
-            composeBoundedTitle(town = town, trailName = trailName, isLoop = isLoop, dayPart = dayPart)
+            composeBoundedTitle(town = town, trailName = trailName, isLoop = isLoop, dayPart = dayPart, words = words)
         }
     }
 
-    private fun composeBoundedTitle(town: String?, trailName: String?, isLoop: Boolean, dayPart: String): String? {
+    private fun composeBoundedTitle(
+        town: String?,
+        trailName: String?,
+        isLoop: Boolean,
+        dayPart: String,
+        words: RecordingTitleWords
+    ): String? {
         val room = Room()
-        room.take(dayPart)
-        room.take(SEPARATOR)
-        if (town != null && trailName != null) room.take(SEPARATOR)
-        if (isLoop) room.take(LOOP_SUFFIX)
+        // The sentence with its names left out is what the day, the words and the separators need.
+        room.take(
+            if (town != null && trailName != null) {
+                words.townTrailAndDay(town = "", trail = "", day = dayPart)
+            } else {
+                words.placeAndDay(place = "", day = dayPart)
+            }
+        )
+        if (isLoop) room.take(words.loop(""))
 
         val fittedTown = town?.let { room.fit(it, leavingRoomFor = trailName) }
         val fittedTrail = trailName?.let { room.fit(it) }
-        val trailPart = fittedTrail?.let { if (isLoop) "$it$LOOP_SUFFIX" else it }
-        return if (fittedTown == null && trailPart == null) {
-            null
-        } else {
-            HikeTitle.bounded(listOfNotNull(fittedTown, trailPart, dayPart).joinToString(SEPARATOR))
+        val trailPart = fittedTrail?.let { if (isLoop) words.loop(it) else it }
+        val composed = when {
+            fittedTown != null && trailPart != null -> words.townTrailAndDay(fittedTown, trailPart, dayPart)
+            fittedTown != null -> words.placeAndDay(fittedTown, dayPart)
+            trailPart != null -> words.placeAndDay(trailPart, dayPart)
+            else -> null
         }
+        return composed?.let(HikeTitle::bounded)
     }
 
     fun day(epochMillis: Long, zoneId: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): String =

@@ -4,6 +4,7 @@ import android.content.Context
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.location.AndroidBarometerFeed
 import app.openhikes.core.location.AndroidDevicePowerMonitor
 import app.openhikes.core.location.AndroidHikeReminderNotifier
@@ -12,6 +13,7 @@ import app.openhikes.core.location.AndroidJunctionVoice
 import app.openhikes.core.location.AndroidLocationFeed
 import app.openhikes.core.location.AndroidNotificationPoster
 import app.openhikes.core.location.AndroidRecordingServiceBridge
+import app.openhikes.core.location.AndroidRecordingTitleWords
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DefaultHikeReminderController
 import app.openhikes.core.location.DefaultMotionFeed
@@ -70,6 +72,10 @@ abstract class LocationBindingsModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeReminderController(impl: DefaultHikeReminderController): HikeReminderController
+
+    @Binds
+    @Singleton
+    abstract fun bindRecordingTitleWords(impl: AndroidRecordingTitleWords): RecordingTitleWords
 
     companion object {
         @Provides
