@@ -31,14 +31,15 @@ import org.maplibre.compose.expressions.value.NumberValue
 import org.maplibre.compose.expressions.value.StringValue
 import org.maplibre.compose.expressions.value.SymbolAnchor
 import org.maplibre.compose.layers.SymbolLayer
+import org.maplibre.compose.sources.CustomVectorTileSource
 import org.maplibre.compose.sources.CustomVectorTileSourceOptions
 import org.maplibre.compose.sources.VectorTileProvider
 import org.maplibre.compose.sources.rememberCustomVectorTileSource
 import org.maplibre.compose.util.MaplibreComposable
 
 private const val LABELS_MIN_ZOOM = 2
-private const val LABEL_HALO_WIDTH_DP = 1.5f
-private const val LABEL_HALO_BLUR_DP = 0.5f
+internal const val LABEL_HALO_WIDTH_DP = 1.5f
+internal const val LABEL_HALO_BLUR_DP = 0.5f
 private const val LABEL_PADDING_DP = 3f
 private const val LABEL_MAX_WIDTH_EM = 7f
 private const val LABEL_LINE_HEIGHT_EM = 1.1f
@@ -112,22 +113,20 @@ internal fun rememberOpenHikesLabelSpec(distanceUnit: DistanceUnit): OpenHikesLa
 }
 
 /**
- * The OpenHikes map's names of places, water, summits, passes and huts, from their own source
- * ([OpenHikesLabelTileProvider]) so each is written in the app's language and its height in the
- * hiker's units with no lookup at draw time. One symbol layer writes them all, so MapLibre places
- * them in one order ([OpenHikesLabelTileComposer.PROP_SORT]) and never writes two over each other
- * or over an icon or a route sign placed before them.
+ * The source of the OpenHikes map's names ([OpenHikesLabelTileProvider]): the names of places,
+ * water, summits, passes and huts ([OpenHikesNameLabelLayers]) and the names and numbers along
+ * roads and paths ([OpenHikesLineLabelLayers]), each written in the app's language and its height
+ * in the hiker's units with no lookup at draw time. One source serves both, so each basemap tile is
+ * read once for its names.
  */
 @Composable
-@MaplibreComposable
-internal fun OpenHikesNameLabelLayers(
+internal fun rememberOpenHikesLabelSource(
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     labelSpec: OpenHikesLabelSpec,
-    labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
-    palette: OpenHikesVectorPalette
-) {
+    labelTileProviderFactory: OpenHikesLabelTileProviderFactory
+): CustomVectorTileSource {
     val provider = remember(basemapProvider, extrasProvider, sourceSpec, labelSpec, labelTileProviderFactory) {
         labelTileProviderFactory.create(
             basemapProvider = basemapProvider,
@@ -137,13 +136,24 @@ internal fun OpenHikesNameLabelLayers(
             spec = labelSpec
         )
     }
-    val source = rememberCustomVectorTileSource(
+    return rememberCustomVectorTileSource(
         options = CustomVectorTileSourceOptions {
             minZoom = 0
             maxZoom = sourceSpec.basemapMaxZoom
         },
         provider = provider
     )
+}
+
+/**
+ * The OpenHikes map's names of places, water, summits, passes and huts, from the label [source].
+ * One symbol layer writes them all, so MapLibre places them in one order
+ * ([OpenHikesLabelTileComposer.PROP_SORT]) and never writes two over each other or over an icon
+ * or a route sign placed before them. Street names sit lower, so these names claim space first.
+ */
+@Composable
+@MaplibreComposable
+internal fun OpenHikesNameLabelLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
     val category = feature[OpenHikesLabelTileComposer.PROP_CATEGORY].asString()
     SymbolLayer(
         id = "openhikes-name-labels",

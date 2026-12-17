@@ -204,6 +204,13 @@ internal enum class OpenHikesVectorLayerSlot {
      */
     PATHS,
 
+    /**
+     * Names and numbers along roads and paths, main roads' plates, and one-way arrows
+     * ([OpenHikesLineLabelLayers]): placed after every slot above them, so they give way to a
+     * route's sign, a point's icon and a place's name.
+     */
+    LINE_LABELS,
+
     /** The hiking routes and their signs, when shown. */
     HIKING_ROUTES,
 
@@ -254,6 +261,13 @@ internal fun OpenHikesVectorBaseLayers(
             },
             provider = extrasProvider
         )
+        val labelSource = rememberOpenHikesLabelSource(
+            basemapProvider = basemapProvider,
+            extrasProvider = extrasProvider,
+            sourceSpec = sourceSpec,
+            labelSpec = labelSpec,
+            labelTileProviderFactory = labelTileProviderFactory
+        )
         val waterBinding = rememberOpenHikesWaterSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
@@ -298,6 +312,11 @@ internal fun OpenHikesVectorBaseLayers(
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
                     OpenHikesTerrainLineLayers(source = extrasSource, palette = palette)
                 }
+                OpenHikesVectorLayerSlot.LINE_LABELS -> OpenHikesLineLabelLayers(
+                    labelSource = labelSource,
+                    extrasSource = extrasSource,
+                    palette = palette
+                )
                 OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let { HikingRoutesLayers(provider = it) }
                 OpenHikesVectorLayerSlot.POI_ICONS -> {
                     OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
@@ -316,11 +335,7 @@ internal fun OpenHikesVectorBaseLayers(
                     )
                 }
                 OpenHikesVectorLayerSlot.NAME_LABELS -> OpenHikesNameLabelLayers(
-                    basemapProvider = basemapProvider,
-                    extrasProvider = extrasProvider,
-                    sourceSpec = sourceSpec,
-                    labelSpec = labelSpec,
-                    labelTileProviderFactory = labelTileProviderFactory,
+                    source = labelSource,
                     palette = palette
                 )
             }
