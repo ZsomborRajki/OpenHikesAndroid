@@ -85,7 +85,9 @@ class MapShellBasemapTest {
         settle()
         val overlay = shell.chromeUiState.value.overlayState
         assertThat(overlay.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
-        assertThat(overlay.attribution).isEqualTo(MapAttribution.forStyle(MapStyleId.OPENHIKES, overlay.showsHikingRoutes))
+        assertThat(
+            overlay.attribution
+        ).isEqualTo(MapAttribution.forStyle(MapStyleId.OPENHIKES, overlay.showsHikingRoutes))
         assertThat(shell.basemapNotice.value).isNull()
         assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
 

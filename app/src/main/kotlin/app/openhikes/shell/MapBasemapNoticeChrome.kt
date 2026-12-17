@@ -82,17 +82,7 @@ internal fun MapBasemapNoticeCard(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val title = when (notice) {
-        is MapBasemapNotice.OfferDownloadedMap -> stringResource(
-            R.string.map_basemap_offer_title,
-            mapStyleDisplayName(notice.chosenStyleId)
-        )
-        MapBasemapNotice.DownloadsUnreadable -> stringResource(R.string.map_basemap_unreadable_title)
-    }
-    val actionLabel = when (notice) {
-        is MapBasemapNotice.OfferDownloadedMap -> stringResource(R.string.map_basemap_offer_action)
-        MapBasemapNotice.DownloadsUnreadable -> stringResource(R.string.map_basemap_unreadable_action)
-    }
+    val (title, actionLabel) = noticeTexts(notice)
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -113,12 +103,7 @@ internal fun MapBasemapNoticeCard(
                     .testTag(OpenHikesTestTags.MAP_BASEMAP_NOTICE_ACTION)
             ) {
                 Icon(
-                    painter = painterResource(
-                        when (notice) {
-                            is MapBasemapNotice.OfferDownloadedMap -> OpenHikesIcons.CloudOff
-                            MapBasemapNotice.DownloadsUnreadable -> OpenHikesIcons.Warning
-                        }
-                    ),
+                    painter = painterResource(noticeIcon(notice)),
                     contentDescription = null,
                     modifier = Modifier.size(NoticeIconSize)
                 )
@@ -145,4 +130,20 @@ internal fun MapBasemapNoticeCard(
             }
         }
     }
+}
+
+/** The notice's title and the label of its action. */
+@Composable
+private fun noticeTexts(notice: MapBasemapNotice): Pair<String, String> = when (notice) {
+    is MapBasemapNotice.OfferDownloadedMap -> stringResource(
+        R.string.map_basemap_offer_title,
+        mapStyleDisplayName(notice.chosenStyleId)
+    ) to stringResource(R.string.map_basemap_offer_action)
+    MapBasemapNotice.DownloadsUnreadable ->
+        stringResource(R.string.map_basemap_unreadable_title) to stringResource(R.string.map_basemap_unreadable_action)
+}
+
+private fun noticeIcon(notice: MapBasemapNotice): Int = when (notice) {
+    is MapBasemapNotice.OfferDownloadedMap -> OpenHikesIcons.CloudOff
+    MapBasemapNotice.DownloadsUnreadable -> OpenHikesIcons.Warning
 }

@@ -108,20 +108,7 @@ fun MapModesScreen(
                 )
             }
             item(key = "offline-maps") {
-                Column(verticalArrangement = Arrangement.spacedBy(OfflineTipSpacing)) {
-                    if (uiState.showOfflineMapsTip) {
-                        FirstRunTipCard(
-                            tip = FirstRunTip.OFFLINE_MAPS,
-                            onDismiss = onDismissOfflineMapsTip,
-                            modifier = Modifier.padding(horizontal = OfflineTipHorizontalPadding)
-                        )
-                    }
-                    MapModesOfflineMapsRow(
-                        installedCountryNames = uiState.installedCountryNames,
-                        installedByteCount = uiState.installedByteCount,
-                        onOpenOfflineMaps = onOpenOfflineMaps
-                    )
-                }
+                OfflineMapsItem(uiState, onOpenOfflineMaps, onDismissOfflineMapsTip)
             }
             item(key = "footer") {
                 MapModesFooter(
@@ -131,5 +118,23 @@ fun MapModesScreen(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun OfflineMapsItem(uiState: MapModesUiState, onOpenOfflineMaps: () -> Unit, onDismissTip: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(OfflineTipSpacing)) {
+        if (uiState.showOfflineMapsTip) {
+            FirstRunTipCard(
+                tip = FirstRunTip.OFFLINE_MAPS,
+                onDismiss = onDismissTip,
+                modifier = Modifier.padding(horizontal = OfflineTipHorizontalPadding)
+            )
+        }
+        MapModesOfflineMapsRow(
+            installedCountryNames = uiState.installedCountryNames,
+            installedByteCount = uiState.installedByteCount,
+            onOpenOfflineMaps = onOpenOfflineMaps
+        )
     }
 }

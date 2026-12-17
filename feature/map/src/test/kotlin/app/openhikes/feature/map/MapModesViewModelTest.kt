@@ -5,8 +5,8 @@ import app.openhikes.core.common.offline.OfflineCountryManifestParser
 import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
-import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog

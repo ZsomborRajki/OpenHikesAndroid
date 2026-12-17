@@ -457,13 +457,7 @@ private fun rememberShellNavActions(
                 proceedToRecording()
             }
         },
-        onOpenActivity = { activity ->
-            val route = when (activity) {
-                MapActivity.Recording -> RecordingRoute
-                is MapActivity.Walk -> HikeDetailRoute(activity.hikeId)
-            }
-            controllers.openActiveActivityRoute(route, exitSearch, clearFocus)
-        },
+        onOpenActivity = { activity -> controllers.openActiveActivityRoute(activity.route(), exitSearch, clearFocus) },
         onOpenTrailMaker = { controllers.openTrailMaker(exitSearch, clearFocus) },
         onAddPlace = {
             clearFocus()
@@ -479,6 +473,11 @@ private fun rememberShellNavActions(
         onOpenOfflineMaps = { controllers.openOfflineMaps(exitSearch, clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
     )
+}
+
+private fun MapActivity.route(): OpenHikesRoute = when (this) {
+    MapActivity.Recording -> RecordingRoute
+    is MapActivity.Walk -> HikeDetailRoute(hikeId)
 }
 
 internal fun ShellNavControllers.updateSearchFocus(focused: Boolean, currentSearchQuery: String) {

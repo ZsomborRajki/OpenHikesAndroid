@@ -120,7 +120,9 @@ class OfflineBasemapRecoveryJourneyTest {
             )
             // The credits name the map actually drawn, and the drawn map reads the local download.
             val overlay = requireNotNull(renderer.lastOverlayState.value)
-            assertThat(overlay.attribution).isEqualTo(MapAttribution.forStyle(MapStyleId.OPENHIKES, overlay.showsHikingRoutes))
+            assertThat(
+                overlay.attribution
+            ).isEqualTo(MapAttribution.forStyle(MapStyleId.OPENHIKES, overlay.showsHikingRoutes))
             assertThat(offlineTileArchiveSource.readBasemapTile(DE_TILE_ADDRESS)).isEqualTo(DE_TILE_PAYLOAD)
             // The choice, the open screen, and the camera stay as they were.
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)).assertIsSelected()

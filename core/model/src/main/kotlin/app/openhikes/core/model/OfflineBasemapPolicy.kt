@@ -110,7 +110,8 @@ object OfflineBasemapPolicy {
         }
         // Once taken, the offer holds while any downloaded map can draw, so panning across a
         // border does not swap the whole map back and forth.
-        val standsIn = needsConnection(chosenStyle) && tookOffer &&
+        val standsIn = needsConnection(chosenStyle) &&
+            tookOffer &&
             (coverage == DownloadedBasemapCoverage.IN_VIEW || coverage == DownloadedBasemapCoverage.ELSEWHERE)
         return MapBasemapDecision(
             chosenStyleId = chosenStyleId,

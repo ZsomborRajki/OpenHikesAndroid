@@ -24,10 +24,10 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
-import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.CommunityOverlayState
+import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
 import app.openhikes.core.map.MapCameraTracker
