@@ -24,6 +24,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.map.CommunityMapNavigationEvent
+import app.openhikes.core.map.MapFocus
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
@@ -271,6 +272,7 @@ internal fun rememberShellNavigationHost(
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit,
     onRequestEndWalkForRecording: () -> Unit,
     onSyncBackStack: (List<Any>) -> Unit,
+    onMapFocusChanged: (MapFocus) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onClearSearch: () -> Unit,
     onDismissAttributionDialog: () -> Unit,
@@ -296,6 +298,7 @@ internal fun rememberShellNavigationHost(
         onClearSearch = onClearSearch
     )
     OpenTrailMakerOnRequest(externalRequests.openTrailMakerRequestCount, actions.onOpenTrailMaker)
+    ReportMapFocusEffect(controllers, onMapFocusChanged)
     CoordinateShellNavigation(
         controllers = controllers,
         showAttributionDialog = showAttributionDialog,

@@ -257,6 +257,8 @@
         <item quantity="many">%1$d fotky jiných autorů nebylo importováno, protože se nepodařilo přečíst autory a licence.</item>
         <item quantity="other">%1$d fotek jiných autorů nebylo importováno, protože se nepodařilo přečíst autory a licence.</item>
     </plurals>
+    <string name="hikes_import_landed">Importováno: „%1$s“.</string>
+    <string name="hikes_import_landed_open">Otevřít</string>
     <string name="hikes_share_failed_error">Túru se nepodařilo připravit ke sdílení. Zkuste to prosím znovu.</string>
     <string name="hikes_archive_too_large_error">Tato túra s fotkami je příliš velká pro export do jednoho archivu. Exportujte místo toho soubor GPX nebo sdílejte fotky jednotlivě.</string>
     <string name="hike_detail_share">Sdílet</string>

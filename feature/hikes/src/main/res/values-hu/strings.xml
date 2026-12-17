@@ -229,6 +229,8 @@
         <item quantity="one">%1$d mástól származó fotó nem lett importálva, mert a szerzője és a licence nem olvasható.</item>
         <item quantity="other">%1$d mástól származó fotó nem lett importálva, mert a szerzőjük és a licencük nem olvasható.</item>
     </plurals>
+    <string name="hikes_import_landed">A(z) „%1$s” túra importálva.</string>
+    <string name="hikes_import_landed_open">Megnyitás</string>
     <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbáld újra.</string>
     <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumként exportáld. Exportáld inkább a GPX-fájlt, vagy oszd meg külön a fotókat.</string>
     <string name="hike_detail_share">Megosztás</string>

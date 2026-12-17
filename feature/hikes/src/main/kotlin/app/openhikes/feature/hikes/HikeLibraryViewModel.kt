@@ -8,6 +8,7 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -42,16 +43,22 @@ import kotlinx.coroutines.launch
  * Coordinates the hike library list, sorting, custom reordering, background Hilliest elevation
  * validation, GPX import flow (asking which tracks of a multi-track file to keep, then reporting
  * what was imported and left out), and delete confirmation state.
+ *
+ * A picked file's hikes are handed to [GpxImportLandings], which opens the first on the map as long
+ * as the hiker chose nothing else while the file was read: the moment they picked it is claimed
+ * from [MapFocusGate] when the picker answers, so the trip to the picker and back is not a move.
  */
 @HiltViewModel
 @Suppress("LongParameterList", "TooManyFunctions")
 class HikeLibraryViewModel @Inject constructor(
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
-    recordingController: RecordingController,
+    private val recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
     mapClaimCoordinator: MapClaimCoordinator,
     private val routeHighlightState: RouteHighlightState,
+    private val mapFocusGate: MapFocusGate,
+    private val importLandings: GpxImportLandings,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val isImportingState = MutableStateFlow(false)
@@ -265,12 +272,20 @@ class HikeLibraryViewModel @Inject constructor(
 
     fun onImportGpxUri(uriString: String) {
         if (isImportingState.value) return
+        val focus = mapFocusGate.claim(
+            activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
+        )
         viewModelScope.launch {
             isImportingState.value = true
             importErrorState.value = null
             importReportState.value = null
             when (val result = hikeRepository.importGpxUri(uriString, trackChoice)) {
-                is GpxImportResult.Success -> importReportState.value = GpxImportReport.of(result)
+                is GpxImportResult.Success -> {
+                    importReportState.value = GpxImportReport.of(result)
+                    if (result.importedHikes.isNotEmpty()) {
+                        importLandings.land(GpxImportLanding(focus, result.importedHikes))
+                    }
+                }
                 is GpxImportResult.Failure -> importErrorState.value = result.reason
             }
             isImportingState.value = false

@@ -257,6 +257,8 @@
         <item quantity="many">%1$d фото других авторов не импортированы: не удалось прочитать авторов и лицензии.</item>
         <item quantity="other">%1$d фото других авторов не импортированы: не удалось прочитать авторов и лицензии.</item>
     </plurals>
+    <string name="hikes_import_landed">Импортирован поход «%1$s».</string>
+    <string name="hikes_import_landed_open">Открыть</string>
     <string name="hikes_share_failed_error">Не удалось подготовить поход к отправке. Попробуйте снова.</string>
     <string name="hikes_archive_too_large_error">Этот поход с фото слишком велик для экспорта в один архив. Экспортируйте файл GPX или отправьте фото по отдельности.</string>
     <string name="hike_detail_share">Поделиться</string>

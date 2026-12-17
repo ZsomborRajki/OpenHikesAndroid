@@ -37,7 +37,8 @@ import org.robolectric.annotation.Config
 
 /**
  * A GPX file of three days picked with Import GPX asks which tracks to keep, becomes a hike for
- * each one kept, with the places along it, and says what it imported and what it left out.
+ * each one kept, with the places along it, opens the first, and says what it imported and what it
+ * left out.
  */
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -77,8 +78,14 @@ class GpxTrackChoiceJourneyTest {
                 .assertTextEquals("Import 2 Hikes")
                 .performClick()
 
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_REPORT), WAIT_MILLIS)
+            // Nothing else was chosen while the file was read, so the first kept hike takes the map.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText(TestFixtures.THUMSEE_DAY_ONE_TITLE),
+                WAIT_MILLIS
+            )
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.GPX_TRACK_CHOICE_SHEET), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_REPORT), WAIT_MILLIS)
             // The choice's note already said the off-track waypoint stays behind: said once, not twice.
             composeRule.onNode(
                 hasText("Imported 2 of 3 tracks.") and hasAnyAncestor(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_REPORT))

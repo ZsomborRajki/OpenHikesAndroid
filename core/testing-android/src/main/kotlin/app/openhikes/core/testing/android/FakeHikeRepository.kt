@@ -128,6 +128,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var autoFollowGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** Holds every GPX file read through a URI until completed, like a slow document provider. */
+    var importGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
     /** Holds every route edit write (apply, revert, checks looked) until completed, like a slow disk. */
     var routeEditGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var validateElevationCalls: Int = 0
@@ -321,6 +324,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult {
+        importGate?.await()
         val (fileName, bytes) = uriPayloads[uriString]
             ?: return GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         return importGpxBytes(bytes, fileName, chooser)

@@ -257,6 +257,8 @@
         <item quantity="many">%1$d фото інших авторів не імпортовано: не вдалося прочитати авторів і ліцензії.</item>
         <item quantity="other">%1$d фото інших авторів не імпортовано: не вдалося прочитати авторів і ліцензії.</item>
     </plurals>
+    <string name="hikes_import_landed">Імпортовано похід «%1$s».</string>
+    <string name="hikes_import_landed_open">Відкрити</string>
     <string name="hikes_share_failed_error">Не вдалося підготувати похід до надсилання. Спробуйте ще раз.</string>
     <string name="hikes_archive_too_large_error">Цей похід із фото завеликий для експорту в один архів. Експортуйте файл GPX або поділіться фото окремо.</string>
     <string name="hike_detail_share">Поділитися</string>
