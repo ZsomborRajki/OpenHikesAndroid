@@ -325,7 +325,8 @@ class CommunityBrowseViewModelTest {
             update(MapCameraState(center = GeoCoordinate(47.674, 13.019), zoom = 12.5))
         }
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
-        val sessionStore = createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
+        val sessionStore =
+            createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
         val viewModel = createViewModel(sessionStore, cameraTracker)
         val collector = backgroundScope.launch {
             launch { viewModel.uiState.collect {} }

@@ -17,7 +17,6 @@ import app.openhikes.core.model.CommunityQueryPolicy
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeLineSketchCache
-import app.openhikes.core.model.outlinesByHike
 import app.openhikes.core.model.HikeSearch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.MapPlaceSearchSource
@@ -28,6 +27,7 @@ import app.openhikes.core.model.SearchQueryAction
 import app.openhikes.core.model.SearchQueryPolicy
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.outlinesByHike
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.feature.map.MapSearchUiState
 import dagger.hilt.android.lifecycle.HiltViewModel

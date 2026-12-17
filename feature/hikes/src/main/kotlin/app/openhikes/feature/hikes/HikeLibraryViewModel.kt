@@ -14,12 +14,12 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeLineSketchCache
-import app.openhikes.core.model.outlinesByHike
 import app.openhikes.core.model.HikeListOrder
 import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.outlinesByHike
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
