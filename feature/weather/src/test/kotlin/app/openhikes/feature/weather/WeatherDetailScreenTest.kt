@@ -5,6 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -12,8 +17,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -60,6 +67,62 @@ class WeatherDetailScreenTest {
     val composeRule = createComposeRule()
 
     private val juneau = GeoCoordinate(latitude = 58.3019, longitude = -134.4197)
+
+    @Test
+    fun talkBackHearsAChangedTownOnceAndNotForOtherUpdatesOrRotation() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val trail = WeatherSubject.Trail(WeatherTestFixtures.THUMSEE_COORDINATE, HikeId("h1"), "Thumsee Loop")
+        fun sheet(town: String?, temperatureCelsius: Double = 12.0) = WeatherDetailUiState(
+            badgeState = WeatherBadgeState.Reading(
+                WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = temperatureCelsius),
+                trail
+            ),
+            resolvedCityName = town,
+            nowEpochMillis = now
+        )
+        var uiState by mutableStateOf(sheet(town = "Bad Reichenhall"))
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(uiState = uiState, onClose = {}, onRetry = {}, onOpenUrl = {})
+            }
+        }
+        fun announcement(): String? = composeRule
+            .onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_TOWN_ANNOUNCEMENT, useUnmergedTree = true)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .fetchSemanticsNode()
+            .config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            ?.joinToString()
+            ?.takeIf { it.isNotEmpty() }
+
+        // The town the sheet opened with is not news.
+        assertThat(announcement()).isNull()
+        // The forecast moved: the trail's title stands in while the next town is looked up, unspoken.
+        uiState = sheet(town = null, temperatureCelsius = 4.0)
+        composeRule.waitForIdle()
+        assertThat(announcement()).isNull()
+        assertThat(composeRule.onAllNodesWithText("Thumsee Loop").fetchSemanticsNodes()).isNotEmpty()
+        uiState = sheet(town = "Piding", temperatureCelsius = 4.0)
+        composeRule.waitForIdle()
+        assertThat(announcement()).isEqualTo("Conditions in Piding")
+
+        // Later readings for the same town leave what was said alone, and rotation repeats nothing.
+        uiState = sheet(town = "Piding", temperatureCelsius = 5.0)
+        composeRule.waitForIdle()
+        assertThat(announcement()).isEqualTo("Conditions in Piding")
+        restoration.emulateSavedInstanceStateRestore()
+        assertThat(announcement()).isNull()
+        uiState = sheet(town = null, temperatureCelsius = 5.0)
+        composeRule.waitForIdle()
+        uiState = sheet(town = "Piding", temperatureCelsius = 6.0)
+        composeRule.waitForIdle()
+        assertThat(announcement()).isNull()
+
+        uiState = sheet(town = "Bad Reichenhall", temperatureCelsius = 7.0)
+        composeRule.waitForIdle()
+        assertThat(announcement()).isEqualTo("Conditions in Bad Reichenhall")
+    }
 
     @Test
     fun rendersAllForecastPanelsAttributionAlertsAndSevenDaysInOrder() {

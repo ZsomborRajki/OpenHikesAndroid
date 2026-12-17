@@ -10,6 +10,7 @@ import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPollingPolicy
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.FakeWeatherAlertSource
@@ -20,6 +21,7 @@ import app.openhikes.core.testing.WeatherTestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -139,6 +141,48 @@ class DefaultWeatherRepositoryWarningsTest {
         clock.advanceBy(Duration.ofHours(7))
         poll(repo)
         assertThat(repo.shownAlerts()).isNull()
+    }
+
+    @Test
+    fun theForecastIsShownWhileAWarningServiceIsSlowAndItsWarningsFollow() = runTest {
+        val slowAnswer = CompletableDeferred<WeatherAlerts>()
+        warnings.provider = { slowAnswer.await() }
+        val repo = repository(backgroundScope)
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(thumsee))
+        runCurrent()
+
+        // Shown at once, not held back for the warning service; and "not checked" rather than "none".
+        val first = repo.badgeState.value as WeatherBadgeState.Reading
+        assertThat(first.snapshot.temperatureCelsius).isEqualTo(12.0)
+        assertThat(first.snapshot.alerts).isNull()
+        assertThat(repo.refreshState.value.statusFor(first.subject.key)).isEqualTo(WeatherRefreshStatus.IDLE)
+        assertThat(notifier.attempts).isEmpty()
+
+        slowAnswer.complete(WeatherAlerts.Active(listOf(storm())))
+        runCurrent()
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Active(listOf(storm())))
+        assertThat(repo.shownSnapshot()?.capturedAtEpochMillis).isEqualTo(first.snapshot.capturedAtEpochMillis)
+        assertThat(store.stored?.snapshot?.alerts).isEqualTo(WeatherAlerts.Active(listOf(storm())))
+        assertThat(notifier.delivered.map { it.id }).containsExactly("storm-1")
+        assertThat(forecast.requestedCoordinates).containsExactly(thumsee)
+    }
+
+    @Test
+    fun warningsForAReadingAlreadyReplacedAreDropped() = runTest {
+        val slowAnswer = CompletableDeferred<WeatherAlerts>()
+        warnings.provider = { slowAnswer.await() }
+        val repo = repository(backgroundScope)
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(thumsee))
+        runCurrent()
+
+        // A newer reading lands, with its own clear check, before the first one's warnings answer.
+        warnings.answer(WeatherAlerts.Clear)
+        poll(repo)
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Clear)
+        slowAnswer.complete(WeatherAlerts.Active(listOf(storm())))
+        runCurrent()
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Clear)
     }
 
     @Test

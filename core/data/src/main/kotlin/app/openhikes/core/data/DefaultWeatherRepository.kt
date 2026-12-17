@@ -6,6 +6,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
+import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
@@ -15,6 +16,7 @@ import app.openhikes.core.model.WeatherFocus
 import app.openhikes.core.model.WeatherFocusState
 import app.openhikes.core.model.WeatherPlaceDescription
 import app.openhikes.core.model.WeatherPlaceNameSource
+import app.openhikes.core.model.WeatherPlaceQuestion
 import app.openhikes.core.model.WeatherPollingPolicy
 import app.openhikes.core.model.WeatherReadingSource
 import app.openhikes.core.model.WeatherRefreshState
@@ -93,12 +95,12 @@ class DefaultWeatherRepository internal constructor(
         data object RefreshNow : WeatherCommand
         data object ExpiryDue : WeatherCommand
         data class Answered(val subject: WeatherSubject, val result: Result<WeatherSnapshot>) : WeatherCommand
+        data class WarningsFollowed(val subject: WeatherSubject, val reading: WeatherSnapshot) : WeatherCommand
         data class ResolvePlace(val completion: CompletableDeferred<Unit>) : WeatherCommand
         data class PlaceResolved(
             val key: String,
             val source: WeatherSubject,
-            val description: WeatherPlaceDescription?,
-            val completion: CompletableDeferred<Unit>
+            val description: WeatherPlaceDescription?
         ) : WeatherCommand
         data class RetractAlertPass(val key: String, val passId: String) : WeatherCommand
     }
@@ -110,8 +112,8 @@ class DefaultWeatherRepository internal constructor(
 
     private val badgeStateFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
     private val refreshStateFlow = MutableStateFlow(WeatherRefreshState())
-    private val resolvedCityNameFlow = MutableStateFlow<String?>(null)
-    private val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
+    private val placedBadgeFlow = MutableStateFlow(PlacedWeatherBadge())
+    private val placeQuestionFlow = MutableStateFlow<WeatherPlaceQuestion?>(null)
 
     private var focusState = WeatherFocusState()
     private val requestState = WeatherRequestState()
@@ -120,7 +122,9 @@ class DefaultWeatherRepository internal constructor(
     private val alertWatches = LinkedHashMap<String, WeatherAlertWatch>()
     private val askingKeys = HashSet<String>()
     private var alertSession: WeatherAlertSession = WeatherAlertSession.Browsing
-    private var resolvedPlace: KnownPlace? = null
+
+    // Town lookups out now, by the reading source they are about; a lookup of the same place joins.
+    private val placeLookups = HashMap<WeatherSubject, CompletableDeferred<Unit>>()
     private var dueJob: Job? = null
     private var hasRestored = false
 
@@ -132,8 +136,8 @@ class DefaultWeatherRepository internal constructor(
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
     override val refreshState: StateFlow<WeatherRefreshState> = refreshStateFlow.asStateFlow()
-    override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
-    override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
+    override val placedBadge: StateFlow<PlacedWeatherBadge> = placedBadgeFlow.asStateFlow()
+    override val placeQuestion: StateFlow<WeatherPlaceQuestion?> = placeQuestionFlow.asStateFlow()
 
     override fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -230,10 +234,22 @@ class DefaultWeatherRepository internal constructor(
         val initialBadgeState = cached?.let { WeatherBadgeState.Reading(it.snapshot, place) }
             ?: WeatherBadgeState.Loading(place)
         emit(PlaceForecastState(badgeState = initialBadgeState, refreshStatus = WeatherRefreshStatus.REFRESHING))
+        var forecastFirst = false
         val result = try {
             Result.success(
-                readingSource.fetchReading(place.coordinate)
-                    .keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
+                readingSource.fetchReading(place.coordinate) { forecast ->
+                    // Shown at once; its warnings follow (see WeatherReadingSource.fetchReading).
+                    forecastFirst = true
+                    val early = forecast.keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
+                    start()
+                    commands.trySend(WeatherCommand.Answered(place, Result.success(early)))
+                    emit(
+                        PlaceForecastState(
+                            badgeState = WeatherBadgeState.Reading(early, place),
+                            refreshStatus = WeatherRefreshStatus.IDLE
+                        )
+                    )
+                }.keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -243,7 +259,12 @@ class DefaultWeatherRepository internal constructor(
         // The reading joins the shared cache through the command loop, which publishes it only if
         // the place is already what the badge shows.
         start()
-        commands.trySend(WeatherCommand.Answered(place, result))
+        val answered = result.getOrNull()
+        if (forecastFirst && answered != null) {
+            commands.trySend(WeatherCommand.WarningsFollowed(place, answered))
+        } else {
+            commands.trySend(WeatherCommand.Answered(place, result))
+        }
         result.fold(
             onSuccess = { snapshot ->
                 emit(
@@ -355,6 +376,7 @@ class DefaultWeatherRepository internal constructor(
             WeatherCommand.RefreshNow -> handleRefreshNow(loopScope)
             WeatherCommand.ExpiryDue -> evaluateCurrentSubject(WeatherRequestReason.EXPIRY, loopScope)
             is WeatherCommand.Answered -> handleAnswered(command.subject, command.result, loopScope)
+            is WeatherCommand.WarningsFollowed -> handleWarningsFollowed(command.subject, command.reading, loopScope)
             is WeatherCommand.ResolvePlace -> handleResolvePlace(command.completion, loopScope)
             is WeatherCommand.PlaceResolved -> handlePlaceResolved(command)
             is WeatherCommand.RetractAlertPass -> alertWatches[command.key]?.retract(command.passId)
@@ -436,14 +458,26 @@ class DefaultWeatherRepository internal constructor(
     private fun launchFetch(subject: WeatherSubject, loopScope: CoroutineScope) {
         askingKeys.add(subject.key)
         loopScope.launch {
+            var forecastFirst = false
             val result = try {
-                Result.success(readingSource.fetchReading(subject.coordinate))
+                Result.success(
+                    readingSource.fetchReading(subject.coordinate) { forecast ->
+                        // The badge and sheet show the forecast now; its warnings follow.
+                        forecastFirst = true
+                        commands.trySend(WeatherCommand.Answered(subject, Result.success(forecast)))
+                    }
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
                 Result.failure(error)
             }
-            commands.trySend(WeatherCommand.Answered(subject, result))
+            val answered = result.getOrNull()
+            if (forecastFirst && answered != null) {
+                commands.trySend(WeatherCommand.WarningsFollowed(subject, answered))
+            } else {
+                commands.trySend(WeatherCommand.Answered(subject, result))
+            }
         }
     }
 
@@ -477,6 +511,28 @@ class DefaultWeatherRepository internal constructor(
         rearmDueTimer(loopScope)
     }
 
+    /**
+     * Fills in the warnings of a forecast already shown without them, if that forecast is still the
+     * one cached for its subject; a newer reading has already replaced it otherwise. A warning check
+     * that failed changes nothing: the forecast shown keeps the warnings still standing, or reads as
+     * not checked.
+     */
+    private fun handleWarningsFollowed(subject: WeatherSubject, reading: WeatherSnapshot, loopScope: CoroutineScope) {
+        val alerts = reading.alerts ?: return
+        val key = subject.key
+        val cached = cache[key]?.takeIf {
+            it.subject == subject && it.snapshot.capturedAtEpochMillis == reading.capturedAtEpochMillis
+        } ?: return
+        val snapshot = cached.snapshot.copy(alerts = alerts)
+        val inFront = focusState.subject
+        rememberReading(snapshot, subject, keepingInFront = inFront?.key)
+        if (inFront?.key == key) {
+            publish(WeatherBadgeState.Reading(snapshot, inFront))
+            pendingSaves.trySend(StoredWeatherReading(snapshot = snapshot, subject = subject))
+        }
+        announceStandingAlerts(loopScope)
+    }
+
     private fun syncRefreshStatus() {
         val key = focusState.subject?.key
         val status = when {
@@ -488,20 +544,34 @@ class DefaultWeatherRepository internal constructor(
         refreshStateFlow.value = WeatherRefreshState(subjectKey = key, status = status)
     }
 
+    /**
+     * Looks up the town where the badge's reading was fetched (the subject itself before a reading
+     * lands). The hiker's own forecast has no town: the sheet calls it by what it is. A known town is
+     * published without a round trip, and a lookup of a place already being looked up joins it, so
+     * a sheet that asks as it opens and again as the first reading lands there costs one geocode.
+     */
     private fun handleResolvePlace(completion: CompletableDeferred<Unit>, loopScope: CoroutineScope) {
-        val subject = badgeStateFlow.value.subject
-        if (subject == null || subject is WeatherSubject.Me) {
-            completion.complete(Unit)
-            return
+        val subject = badgeStateFlow.value.subject?.takeIf { it !is WeatherSubject.Me }
+        val source = subject?.let(::readingSourceOf)
+        val lookupOut = source?.let { placeLookups[it] }
+        when {
+            subject == null || source == null -> completion.complete(Unit)
+            places[subject.key]?.source == source -> {
+                syncPlaceFlows()
+                completion.complete(Unit)
+            }
+            lookupOut != null -> lookupOut.invokeOnCompletion { completion.complete(Unit) }
+            else -> launchPlaceLookup(subject, source, completion, loopScope)
         }
-        val source = readingSourceOf(subject)
-        val cachedPlace = places[subject.key]?.takeIf { it.source == source }
-        if (cachedPlace != null) {
-            resolvedPlace = cachedPlace
-            syncPlaceFlows()
-            completion.complete(Unit)
-            return
-        }
+    }
+
+    private fun launchPlaceLookup(
+        subject: WeatherSubject,
+        source: WeatherSubject,
+        completion: CompletableDeferred<Unit>,
+        loopScope: CoroutineScope
+    ) {
+        placeLookups[source] = completion
         loopScope.launch {
             val description = try {
                 placeNameSource.resolvePlace(source.coordinate)
@@ -511,30 +581,36 @@ class DefaultWeatherRepository internal constructor(
             } catch (@Suppress("TooGenericExceptionCaught") _: Throwable) {
                 null
             }
+            // A searched place keeps the name the hiker searched for; only its zone is borrowed.
             val normalized = if (subject is WeatherSubject.Place) {
                 description?.copy(cityName = null)
             } else {
                 description
             }
-            commands.trySend(WeatherCommand.PlaceResolved(subject.key, source, normalized, completion))
+            commands.trySend(WeatherCommand.PlaceResolved(subject.key, source, normalized))
         }
     }
 
+    /**
+     * Keeps a town only while it still describes where the reading for its subject was fetched: an
+     * answer that lands after the forecast has moved again is about a superseded reading and would
+     * otherwise replace the current town.
+     */
     private fun handlePlaceResolved(command: WeatherCommand.PlaceResolved) {
         val description = command.description
-        if (description != null) {
-            val known = KnownPlace(source = command.source, description = description)
-            places[command.key] = known
+        val currentSource = cache[command.key]?.subject
+            ?: badgeStateFlow.value.subject?.takeIf { it.key == command.key }
+        if (description != null && currentSource == command.source) {
+            places[command.key] = KnownPlace(source = command.source, description = description)
             places.touchWeatherRecency(
                 key = command.key,
                 keepingInFront = null,
                 limit = WeatherRequestState.TRACKED_SUBJECT_LIMIT
             )
             placesSnapshot = places.toMap()
-            resolvedPlace = known
             syncPlaceFlows()
         }
-        command.completion.complete(Unit)
+        placeLookups.remove(command.source)?.complete(Unit)
     }
 
     private fun announceStandingAlerts(loopScope: CoroutineScope) {
@@ -556,7 +632,7 @@ class DefaultWeatherRepository internal constructor(
         )
         val passId = UUID.randomUUID().toString()
         val worst = watch.observed(alerts, passId = passId).firstOrNull() ?: return
-        val placeLabel = resolvedCityNameFlow.value ?: current.subject.placeName
+        val placeLabel = placedBadgeFlow.value.cityName ?: current.subject.placeName
         loopScope.launch {
             val posted = try {
                 alertNotifier.notifySevereAlert(worst, placeLabel)
@@ -601,18 +677,25 @@ class DefaultWeatherRepository internal constructor(
         }
     }
 
+    /**
+     * Republishes the badge with the town of the place its reading was fetched, as one value (see
+     * [PlacedWeatherBadge]), and what that town answers. A town looked up where an earlier reading
+     * was fetched is not carried over: until the new place is looked up the sheet shows the
+     * subject's own title, and the forecast's own zone.
+     */
     private fun syncPlaceFlows() {
-        val subject = badgeStateFlow.value.subject
-        val activePlace = if (subject != null) {
-            val expectedSource = readingSourceOf(subject)
-            resolvedPlace?.takeIf { it.source == expectedSource }?.description
-                ?: places[subject.key]?.takeIf { it.source == expectedSource }?.description
-        } else {
-            null
-        }
-        resolvedCityNameFlow.value = activePlace?.cityName
-        forecastTimeZoneIdFlow.value = activePlace?.timeZoneId
-            ?: badgeStateFlow.value.snapshot?.forecastTimeZoneId
+        val badge = badgeStateFlow.value
+        val subject = badge.subject
+        val source = subject?.let(::readingSourceOf)
+        val activePlace = subject?.let { places[it.key] }?.takeIf { it.source == source }?.description
+        placedBadgeFlow.value = PlacedWeatherBadge(
+            badgeState = badge,
+            cityName = activePlace?.cityName,
+            timeZoneId = activePlace?.timeZoneId ?: badge.snapshot?.forecastTimeZoneId
+        )
+        placeQuestionFlow.value = subject
+            ?.takeIf { it !is WeatherSubject.Me }
+            ?.let { WeatherPlaceQuestion(subjectKey = it.key, readingSource = cache[it.key]?.subject) }
     }
 
     private fun readingSourceOf(subject: WeatherSubject): WeatherSubject = cache[subject.key]?.subject ?: subject
