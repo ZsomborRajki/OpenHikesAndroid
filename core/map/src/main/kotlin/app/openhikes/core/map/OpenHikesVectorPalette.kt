@@ -63,7 +63,14 @@ internal data class OpenHikesVectorPalette(
     val labelWater: Color,
     val labelLandmark: Color,
     val labelHut: Color,
-    val labelHalo: Color
+    val labelHalo: Color,
+    val labelRoad: Color,
+    val labelPath: Color,
+    val roadNumberFill: Color,
+    val roadNumberEdge: Color,
+    val roadNumberInk: Color,
+    val onewayTraffic: Color,
+    val onewayWalkers: Color
 )
 
 /**
@@ -121,7 +128,14 @@ internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     labelWater = Color(0xFF2F6699),
     labelLandmark = Color(0xFF6E441E),
     labelHut = Color(0xFF0057C2),
-    labelHalo = Color(0xF2FFFFFF)
+    labelHalo = Color(0xF2FFFFFF),
+    labelRoad = Color(0xFF333333),
+    labelPath = Color(0xFF5C4033),
+    roadNumberFill = Color(0xFFFFFFFF),
+    roadNumberEdge = Color(0xFF8F8F8F),
+    roadNumberInk = Color(0xFF3B3B3B),
+    onewayTraffic = Color(0xFF6E6E6E),
+    onewayWalkers = Color(0xFFB31806)
 )
 
 /**
@@ -198,7 +212,14 @@ internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     labelWater = Color(0xFF8CC4F2),
     labelLandmark = Color(0xFFE3BE96),
     labelHut = Color(0xFF94BCFF),
-    labelHalo = Color(0xF00F1113)
+    labelHalo = Color(0xF00F1113),
+    labelRoad = Color(0xFFD9D6D1),
+    labelPath = Color(0xFFEBC8BC),
+    roadNumberFill = Color(0xFF2E3135),
+    roadNumberEdge = Color(0xFF8A8E94),
+    roadNumberInk = Color(0xFFE6E3DE),
+    onewayTraffic = Color(0xFFA7ABB0),
+    onewayWalkers = Color(0xFFF28470)
 )
 
 internal fun openHikesVectorPaletteFor(paletteId: OpenHikesVectorPaletteId): OpenHikesVectorPalette = when (paletteId) {
