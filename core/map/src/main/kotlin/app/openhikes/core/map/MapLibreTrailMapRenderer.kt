@@ -98,7 +98,9 @@ internal fun resolveMapStylePlan(
         MapStyleKind.RASTER_TILES -> {
             val rasterUrl = if (remoteAllowed) style.resolvedUrl(mapProviderKeys) else null
             MapStylePlan(
-                baseStyle = BaseStyle.Empty,
+                // The same base as the OpenHikes maps, so switching between them keeps the style
+                // and only swaps layers, as it did before the OpenHikes maps named glyphs.
+                baseStyle = OpenHikesGlyphs.baseStyle,
                 baseRasterTileUrl = rasterUrl,
                 baseRasterMaxZoom = style.maximumZoom,
                 showsHikingRoutes = showsHikingRoutes

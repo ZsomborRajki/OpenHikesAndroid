@@ -15,6 +15,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.maplibre.compose.resource.MapResourceLoad
 import org.maplibre.compose.resource.MapResourceLoadRequest
@@ -185,7 +186,11 @@ internal class OpenHikesGlyphResourceProvider @Inject constructor(
 
     private suspend fun draw(key: Pair<OpenHikesGlyphFace, GlyphRange>): ByteArray = withContext(defaultDispatcher) {
         val (face, range) = key
-        val glyphs = range.codePoints.mapNotNull { codePoint -> rasterizer.rasterize(face, codePoint) }
+        // A sheet MapLibre stops waiting for, as when the style changes, is not drawn to its end.
+        val glyphs = range.codePoints.mapNotNull { codePoint ->
+            ensureActive()
+            rasterizer.rasterize(face, codePoint)
+        }
         range.encode(face.stack, glyphs)
     }
 

@@ -210,6 +210,39 @@ class OpenHikesLabelTileComposerTest {
     }
 
     @Test
+    fun leavesAPointInTheTilesBufferToItsNeighborSoALakeCutByTheEdgeKeepsItsName() {
+        // The buffer copy sorts first by position; MapLibre would drop it as outside the tile, and
+        // with it the lake's only name here.
+        val basemap = tile(
+            "water" to listOf(
+                point(-40, 100, "kind" to "water", "kind_detail" to "lake", "name" to "Brienzersee"),
+                point(30, 100, "kind" to "water", "kind_detail" to "lake", "name" to "Brienzersee")
+            ),
+            "places" to listOf(
+                point(4096, 200, "kind" to "locality", "kind_detail" to "village", "name" to "Next tile's")
+            )
+        )
+
+        val bytes = OpenHikesLabelTileComposer.compose(basemap, null, "en", meters)
+        val features = MapboxVectorTile.decode(bytes).layers.getValue("labels").features
+
+        assertThat(features.map { it.string("label") }).containsExactly("Brienzersee")
+        assertThat(features.single().geometry.toList()).containsExactly(9, 30 shl 1, 100 shl 1).inOrder()
+    }
+
+    @Test
+    fun cutsAnEndlessNameOnAWholeCharacter() {
+        val endless = "Ab́".repeat(10_000)
+        val basemap = tile(
+            "places" to listOf(point(10, 10, "kind" to "locality", "kind_detail" to "village", "name" to endless))
+        )
+
+        val label = compose(basemap).single().label
+
+        assertThat(label).isEqualTo("Ab́".repeat(OpenHikesLabelTileComposer.MAX_NAME_CHARACTERS / 2))
+    }
+
+    @Test
     fun writesNothingForAnEmptyOrUnreadableTile() {
         assertThat(compose(ByteArray(0))).isEmpty()
         assertThat(compose(byteArrayOf(0x1A, 0x7F, 0x00), extras = byteArrayOf(0x12))).isEmpty()

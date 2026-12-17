@@ -96,7 +96,7 @@ class MapStylePlanTest {
             hasLoadedRemoteStyle = false
         )
         assertThat(osmOnline.usesOpenHikesVector).isFalse()
-        assertThat(osmOnline.baseStyle).isEqualTo(BaseStyle.Empty)
+        assertThat(osmOnline.baseStyle).isEqualTo(OpenHikesGlyphs.baseStyle)
         assertThat(osmOnline.baseRasterTileUrl).isEqualTo(MapStyleCatalog.OSM_RASTER_URL_TEMPLATE)
         assertThat(osmOnline.baseRasterMaxZoom).isEqualTo(19)
         assertThat(osmOnline.showsHikingRoutes).isTrue()

@@ -1,5 +1,6 @@
 package app.openhikes.core.common.vectortile
 
+import app.openhikes.core.common.BoundedText
 import app.openhikes.core.model.MapNameLanguage
 import app.openhikes.core.model.TileAddress
 import kotlin.math.abs
@@ -124,6 +125,10 @@ object OpenHikesLabelTileComposer {
     private const val KEY_POPULATION_RANK = "population_rank"
     private const val KEY_ELEVATION = "elevation"
 
+    /** The longest name written, in extended grapheme clusters: longer than any real place's. */
+    const val MAX_NAME_CHARACTERS = 96
+    private const val UTF8_BYTES_PER_CHARACTER = 4
+
     /** How far apart, in a 4096-unit tile, the basemap's and the extras' points of one hut stand. */
     private const val SAME_SPOT_UNITS = 16.0
 
@@ -158,8 +163,12 @@ object OpenHikesLabelTileComposer {
         val projection = ExtrasProjection(extrasTile = extrasTile, targetTile = targetTile, targetExtent = extent)
 
         val huts = extras?.layers?.get(LAYER_POIS)?.let { hutLabels(it, projection, language, heightText) }.orEmpty()
+        val hutsByName = huts.filter { it.name != null }.groupBy { it.name }
+        // A point in the tile's buffer is the neighboring tile's to name: MapLibre places no
+        // name outside its own tile, so keeping one here could only cost a lake its one name.
         val base = basemap?.let { basemapLabels(it, extent, language, heightText) }.orEmpty()
-        val unsuperseded = base.filterNot { label -> huts.any { hut -> hut.sameThingAs(label) } }
+            .filter { it.x in 0 until extent && it.y in 0 until extent }
+        val unsuperseded = base.filterNot { label -> hutsByName[label.name]?.any { it.sameThingAs(label) } == true }
 
         val namedWater = HashSet<String>()
         val labels = (huts + unsuperseded)
@@ -168,10 +177,15 @@ object OpenHikesLabelTileComposer {
         return if (labels.isEmpty()) ByteArray(0) else encode(labels, extent)
     }
 
-    /** The name a feature is written with in [language], or its local name, or `null`. */
-    fun name(feature: MvtFeature, language: String): String? =
-        feature.string(MapNameLanguage.nameKey(language))?.takeIf { it.isNotBlank() }
+    /**
+     * The name a feature is written with in [language], or its local name, or `null`, cut to
+     * [MAX_NAME_CHARACTERS] whole characters so no archive's name can stall MapLibre's text layout.
+     */
+    fun name(feature: MvtFeature, language: String): String? {
+        val raw = feature.string(MapNameLanguage.nameKey(language))?.takeIf { it.isNotBlank() }
             ?: feature.string(KEY_NAME)?.takeIf { it.isNotBlank() }
+        return BoundedText.bounded(raw, MAX_NAME_CHARACTERS, MAX_NAME_CHARACTERS * UTF8_BYTES_PER_CHARACTER)
+    }
 
     private class Label(
         val category: OpenHikesLabelCategory,
