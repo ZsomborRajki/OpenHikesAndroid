@@ -1,0 +1,160 @@
+package app.openhikes.watch
+
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.watch.WatchLinkCodec
+import app.openhikes.core.common.watch.WatchLinkPaths
+import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.common.watch.WearableMessageLink
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.data.WatchTrailSender
+import app.openhikes.core.location.TrailJunctionProvider
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.WatchTrailPackaging
+import app.openhikes.core.model.WatchTrailPacking
+import app.openhikes.core.model.WatchTrailReceipt
+import app.openhikes.core.model.WatchTrailSendOutcome
+import java.util.concurrent.atomic.AtomicBoolean
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/**
+ * The phone's half of trails on the watch: *Send to watch* from a hike's screen, and the answers
+ * to a watch asking whether the trails it keeps are current.
+ *
+ * A trail crosses whole, in one `MessageClient` message to nearby watches only
+ * ([WatchTrailPackaging] says how it is made to fit). It is reported sent only when a watch says
+ * it keeps that revision ([WatchLinkPaths.TRAIL_RECEIVED]), so a message lost on the way, or a
+ * watch app too old to read it, reads as not reached rather than sent.
+ *
+ * The phone keeps no list of what it sent. The hike library is the one authority: a watch's check
+ * is answered with [WatchLinkPaths.TRAIL_GONE] for hikes deleted here, and with a refreshed trail
+ * for one whose route, name, or junctions changed. A check or a receipt from a node that is not
+ * nearby is not answered.
+ */
+@Singleton
+class WatchTrailLink @Inject constructor(
+    private val link: WearableMessageLink,
+    private val hikeRepository: HikeRepository,
+    private val junctionProvider: TrailJunctionProvider,
+    private val userSettingsRepository: UserSettingsRepository,
+    private val clock: OpenHikesClock,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    @ApplicationScope private val applicationScope: CoroutineScope
+) : WatchTrailSender {
+    private val started = AtomicBoolean(false)
+    private val receipts = MutableStateFlow<Set<WatchTrailReceipt>>(emptySet())
+
+    override val isWatchNearby: Flow<Boolean> = flow {
+        while (true) {
+            emit(link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY).isNotEmpty())
+            delay(NEARBY_RECHECK_MILLIS)
+        }
+    }.distinctUntilChanged()
+
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        applicationScope.launch {
+            link.messages.collect { message -> applicationScope.launch { handle(message) } }
+        }
+    }
+
+    override suspend fun send(hikeId: HikeId): WatchTrailSendOutcome {
+        val trail = when (val packing = pack(hikeId)) {
+            null, WatchTrailPacking.NoLine -> return WatchTrailSendOutcome.NO_TRAIL
+            WatchTrailPacking.TooLong -> return WatchTrailSendOutcome.TOO_LONG
+            is WatchTrailPacking.Packed -> packing.trail
+        }
+        val payload = WatchLinkCodec.encodeTrail(trail) ?: return WatchTrailSendOutcome.TOO_LONG
+        val receipt = WatchTrailReceipt.of(trail)
+        receipts.update { it - receipt }
+        val watches = link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
+        val handed = watches.map { link.send(it, WatchLinkPaths.TRAIL, payload) }.any { it }
+        val kept = handed && withTimeoutOrNull(RECEIPT_TIMEOUT_MILLIS) { receipts.first { receipt in it } } != null
+        receipts.update { it - receipt }
+        return if (kept) WatchTrailSendOutcome.SENT else WatchTrailSendOutcome.UNREACHABLE
+    }
+
+    private suspend fun handle(message: WearableMessage) {
+        when (message.path) {
+            WatchLinkPaths.TRAIL_RECEIVED -> WatchLinkCodec.decodeTrailReceipt(message.payload)?.let { receipt ->
+                if (isNearby(message.sourceNodeId)) receipts.update { it + receipt }
+            }
+            WatchLinkPaths.TRAIL_CHECK -> WatchLinkCodec.decodeTrailCheck(message.payload)?.let { held ->
+                if (isNearby(message.sourceNodeId)) answerCheck(message.sourceNodeId, held)
+            }
+        }
+    }
+
+    private suspend fun answerCheck(nodeId: String, held: List<WatchTrailReceipt>) {
+        val gone = mutableListOf<String>()
+        for (copy in held) {
+            when (val packing = pack(HikeId(copy.hikeId))) {
+                null, WatchTrailPacking.NoLine -> gone += copy.hikeId
+                WatchTrailPacking.TooLong -> Unit
+                is WatchTrailPacking.Packed -> if (packing.trail.revision != copy.revision) {
+                    WatchLinkCodec.encodeTrail(packing.trail, isRefresh = true)?.let { payload ->
+                        link.send(nodeId, WatchLinkPaths.TRAIL, payload)
+                    }
+                }
+            }
+        }
+        if (gone.isNotEmpty()) link.send(nodeId, WatchLinkPaths.TRAIL_GONE, WatchLinkCodec.encodeTrailsGone(gone))
+    }
+
+    /** The hike's trail packed for the watch, or `null` when the hike is gone. */
+    private suspend fun pack(hikeId: HikeId): WatchTrailPacking? {
+        val hike = hikeRepository.observeHike(hikeId).first() ?: return null
+        val unit = runCatching { userSettingsRepository.userSettings.first().distanceUnit }
+            .getOrDefault(DistanceUnit.METRIC)
+        val sentAt = clock.now().toEpochMilli()
+        return withContext(defaultDispatcher) {
+            val profile = RouteProfile.from(hike.route)
+            WatchTrailPackaging.pack(
+                hikeId = hike.id.value,
+                title = hike.displayTitle,
+                route = hike.route,
+                junctions = junctionsAlong(profile),
+                lengthMeters = hike.distanceMeters,
+                sentAtEpochMillis = sentAt,
+                distanceUnit = unit
+            )
+        }
+    }
+
+    /**
+     * The junctions the phone would warn of on this trail. A graph square that cannot be read
+     * in time leaves the trail without them rather than holding the send.
+     */
+    private suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = if (profile.coordinates.size < 2) {
+        emptyList()
+    } else {
+        withTimeoutOrNull(JUNCTION_READ_TIMEOUT_MILLIS) { junctionProvider.junctionsAlong(profile).junctions }
+            .orEmpty()
+    }
+
+    private suspend fun isNearby(nodeId: String): Boolean = nodeId in link.nearbyPeers(WatchLinkPaths.WATCH_CAPABILITY)
+
+    companion object {
+        const val NEARBY_RECHECK_MILLIS = 30_000L
+        const val RECEIPT_TIMEOUT_MILLIS = 10_000L
+        const val JUNCTION_READ_TIMEOUT_MILLIS = 20_000L
+    }
+}

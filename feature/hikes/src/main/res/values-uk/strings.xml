@@ -276,4 +276,10 @@
     </plurals>
     <string name="hike_detail_commons_searching">Пошук фото вздовж маршруту…</string>
     <string name="hike_detail_commons_attribution">Фото з Вікісховища, кожне з власною ліцензією. Відкрийте знімок, щоб дізнатися автора.</string>
+    <string name="hike_detail_send_to_watch">Надіслати на годинник</string>
+    <string name="hike_detail_send_to_watch_sending">Надсилання на годинник…</string>
+    <string name="hike_detail_send_to_watch_sent">Надіслано на годинник. Ідіть маршрутом із годинником, навіть без телефона.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Не вдалося зв’язатися з годинником. Відкрийте на ньому OpenHikes і спробуйте ще раз.</string>
+    <string name="hike_detail_send_to_watch_too_long">Цей маршрут задовгий для годинника.</string>
+    <string name="hike_detail_send_to_watch_no_trail">У цьому поході немає маршруту, яким можна йти.</string>
 </resources>

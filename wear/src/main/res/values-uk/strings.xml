@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s мі</string>
     <string name="elapsed_minutes">%1$d хв</string>
     <string name="elapsed_hours_minutes">%1$d год %2$02d хв</string>
+
+    <string name="trails_header">Маршрути з телефона</string>
+    <string name="trails_empty">Надішліть маршрут з екрана походу в OpenHikes на телефоні, щоб іти ним тут.</string>
+    <string name="follow_action">Іти</string>
+    <string name="following_label">Ви йдете</string>
+    <string name="remove_action">Вилучити з годинника</string>
+    <string name="remove_confirm_title">Вилучити цей маршрут із годинника?</string>
+    <string name="remove_confirm_body">Його можна знову надіслати з телефона.</string>
+    <string name="follow_stop">Завершити</string>
+    <string name="follow_left">Залишилося %1$s</string>
+    <string name="follow_walked">Пройдено %1$s маршруту</string>
+    <string name="follow_finding">Пошук місцеперебування…</string>
+    <string name="follow_on_trail">На маршруті</string>
+    <string name="follow_off_trail">Поза маршрутом</string>
+    <string name="follow_reached_end">Ви дійшли до кінця маршруту.</string>
+    <string name="follow_notification_title">Маршрут: %1$s</string>
+    <string name="follow_channel_name">Рух маршрутом</string>
+    <string name="follow_channel_description">Показує маршрут, яким ви йдете, поки ви не в застосунку.</string>
+    <string name="follow_permission_needed">Дозвольте точне місцеперебування, щоб іти маршрутом із годинником.</string>
+    <string name="follow_permission_allow">Дозволити</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">На розвилці тримайтеся лівіше</string>
+    <string name="junction_cue_keep_left_at_fork_in">До розвилки %1$s: тримайтеся лівіше</string>
+    <string name="junction_cue_keep_right_at_fork">На розвилці тримайтеся правіше</string>
+    <string name="junction_cue_keep_right_at_fork_in">До розвилки %1$s: тримайтеся правіше</string>
+    <string name="junction_cue_turn_left_at_junction">На перехресті поверніть ліворуч</string>
+    <string name="junction_cue_turn_left_at_junction_in">До перехрестя %1$s: поверніть ліворуч</string>
+    <string name="junction_cue_turn_right_at_junction">На перехресті поверніть праворуч</string>
+    <string name="junction_cue_turn_right_at_junction_in">До перехрестя %1$s: поверніть праворуч</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">На перехресті різко поверніть ліворуч</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">До перехрестя %1$s: різко поверніть ліворуч</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">На перехресті різко поверніть праворуч</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">До перехрестя %1$s: різко поверніть праворуч</string>
+    <string name="junction_cue_go_straight_at_junction">На перехресті йдіть прямо</string>
+    <string name="junction_cue_go_straight_at_junction_in">До перехрестя %1$s: ідіть прямо</string>
 </resources>

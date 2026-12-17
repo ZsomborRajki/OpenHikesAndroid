@@ -3,8 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-feature android:name="android.hardware.type.watch" />
+    <!-- Following a trail uses the watch's location; a watch without GPS uses its phone's. -->
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="false" />
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Asked for only when the hiker first follows a trail on the watch. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <application
         android:name=".OpenHikesWatchApplication"
@@ -34,7 +44,7 @@
 
         <!-- Bound only by Play services: WearableListenerService rejects any other caller. It
              receives the phone's pushes and answers even while this app is not running, and hands
-             them to PhoneLinkReceiver. -->
+             them to PhoneLinkReceiver and TrailLinkReceiver. -->
         <service
             android:name="app.openhikes.core.wearable.DataLayerListenerService"
             android:exported="true"
@@ -54,6 +64,13 @@
                     android:scheme="wear" />
             </intent-filter>
         </service>
+
+        <!-- Started only by the app while a trail is followed; nothing outside it can bind or
+             start it. -->
+        <service
+            android:name=".follow.TrailFollowService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
 
         <service
             android:name=".tile.PhoneRecordingTileService"

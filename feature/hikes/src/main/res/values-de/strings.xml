@@ -246,4 +246,10 @@
     </plurals>
     <string name="hike_detail_commons_searching">Fotos entlang der Route werden gesucht…</string>
     <string name="hike_detail_commons_attribution">Fotos aus Wikimedia Commons, jedes unter seiner eigenen Lizenz. Öffne eines, um zu sehen, wer es aufgenommen hat.</string>
+    <string name="hike_detail_send_to_watch">An die Uhr senden</string>
+    <string name="hike_detail_send_to_watch_sending">Wird an die Uhr gesendet …</string>
+    <string name="hike_detail_send_to_watch_sent">An deine Uhr gesendet. Folge der Route dort, auch ohne dein Smartphone.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Deine Uhr ist nicht erreichbar. Öffne OpenHikes darauf und versuche es erneut.</string>
+    <string name="hike_detail_send_to_watch_too_long">Diese Route ist zu lang für deine Uhr.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Diese Wanderung hat keine Route zum Folgen.</string>
 </resources>

@@ -261,4 +261,10 @@
     <string name="walk_reason_ended">Ended</string>
     <string name="walk_error_location_denied">Allow location access to follow a trail.</string>
     <string name="walk_error_precise_location_required">Allow precise location access to follow a trail accurately.</string>
+    <string name="hike_detail_send_to_watch">Send to Watch</string>
+    <string name="hike_detail_send_to_watch_sending">Sending to Watch…</string>
+    <string name="hike_detail_send_to_watch_sent">Sent to your watch. Follow it there, even without your phone.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Couldn’t reach your watch. Open OpenHikes on it and try again.</string>
+    <string name="hike_detail_send_to_watch_too_long">This trail is too long to send to your watch.</string>
+    <string name="hike_detail_send_to_watch_no_trail">This hike has no trail to follow.</string>
 </resources>

@@ -108,6 +108,8 @@ fun HikeDetailRoute(
             viewModel.onZoomToRoute()
         },
         onShareAction = viewModel::onShareAction,
+        watchSendFlow = viewModel.watchSendState,
+        onSendToWatch = viewModel::onSendToWatch,
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
         onStartRename = viewModel::onStartRename,
@@ -260,7 +262,9 @@ fun HikeDetailScreen(
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
     onPhotoAction: (HikePhotoAction) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
+    watchSendFlow: StateFlow<HikeWatchSendState> = NoWatchSendFlow,
+    onSendToWatch: () -> Unit = {}
 ) {
     val hike = uiState.hike
     val listState = rememberLazyListState()
@@ -294,6 +298,8 @@ fun HikeDetailScreen(
                     onScrubDistance = onScrubDistance,
                     onZoomToRoute = onZoomToRoute,
                     onShareAction = onShareAction,
+                    watchSendFlow = watchSendFlow,
+                    onSendToWatch = onSendToWatch,
                     onOpenOfflineDialog = { onOfflineAction(HikeOfflineAction.OpenDialog) },
                     onOpenRouteStyle = onOpenRouteStyle,
                     onOpenRouteEdit = onOpenRouteEdit,
@@ -374,6 +380,8 @@ private data class DetailListCallbacks(
     val onScrubDistance: (Double) -> Unit,
     val onZoomToRoute: () -> Unit,
     val onShareAction: (HikeShareAction) -> Unit,
+    val watchSendFlow: StateFlow<HikeWatchSendState>,
+    val onSendToWatch: () -> Unit,
     val onOpenOfflineDialog: () -> Unit,
     val onOpenRouteStyle: () -> Unit,
     val onOpenRouteEdit: () -> Unit,
@@ -479,7 +487,9 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             offlineCoverage = uiState.offlineCoverage,
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog,
             canSharePicture = uiState.latestWalkId != null,
-            onSharePicture = { uiState.latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } }
+            onSharePicture = { uiState.latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } },
+            watchSendFlow = callbacks.watchSendFlow,
+            onSendToWatch = callbacks.onSendToWatch
         )
     }
     item(key = "follow_trail") {

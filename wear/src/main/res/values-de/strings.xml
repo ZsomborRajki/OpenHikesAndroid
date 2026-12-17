@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d Min.</string>
     <string name="elapsed_hours_minutes">%1$d Std. %2$02d Min.</string>
+
+    <string name="trails_header">Routen von deinem Smartphone</string>
+    <string name="trails_empty">Sende eine Route vom Bildschirm einer Wanderung in OpenHikes auf deinem Smartphone, um ihr hier zu folgen.</string>
+    <string name="follow_action">Folgen</string>
+    <string name="following_label">Du folgst</string>
+    <string name="remove_action">Von der Uhr entfernen</string>
+    <string name="remove_confirm_title">Diese Route von deiner Uhr entfernen?</string>
+    <string name="remove_confirm_body">Du kannst sie vom Smartphone erneut senden.</string>
+    <string name="follow_stop">Nicht mehr folgen</string>
+    <string name="follow_left">Noch %1$s</string>
+    <string name="follow_walked">%1$s der Route gegangen</string>
+    <string name="follow_finding">Standort wird gesucht …</string>
+    <string name="follow_on_trail">Auf der Route</string>
+    <string name="follow_off_trail">Abseits der Route</string>
+    <string name="follow_reached_end">Du hast das Ende der Route erreicht.</string>
+    <string name="follow_notification_title">Du folgst %1$s</string>
+    <string name="follow_channel_name">Route folgen</string>
+    <string name="follow_channel_description">Zeigt die Route, der du folgst, während du nicht in der App bist.</string>
+    <string name="follow_permission_needed">Erlaube den genauen Standort, um einer Route mit deiner Uhr zu folgen.</string>
+    <string name="follow_permission_allow">Erlauben</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Halte dich an der Gabelung links</string>
+    <string name="junction_cue_keep_left_at_fork_in">%1$s bis zur Gabelung: Halte dich links</string>
+    <string name="junction_cue_keep_right_at_fork">Halte dich an der Gabelung rechts</string>
+    <string name="junction_cue_keep_right_at_fork_in">%1$s bis zur Gabelung: Halte dich rechts</string>
+    <string name="junction_cue_turn_left_at_junction">Biege an der Abzweigung links ab</string>
+    <string name="junction_cue_turn_left_at_junction_in">%1$s bis zur Abzweigung: Biege links ab</string>
+    <string name="junction_cue_turn_right_at_junction">Biege an der Abzweigung rechts ab</string>
+    <string name="junction_cue_turn_right_at_junction_in">%1$s bis zur Abzweigung: Biege rechts ab</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Biege an der Abzweigung scharf links ab</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">%1$s bis zur Abzweigung: Biege scharf links ab</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Biege an der Abzweigung scharf rechts ab</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s bis zur Abzweigung: Biege scharf rechts ab</string>
+    <string name="junction_cue_go_straight_at_junction">Geh an der Abzweigung geradeaus weiter</string>
+    <string name="junction_cue_go_straight_at_junction_in">%1$s bis zur Abzweigung: Geh geradeaus weiter</string>
 </resources>
