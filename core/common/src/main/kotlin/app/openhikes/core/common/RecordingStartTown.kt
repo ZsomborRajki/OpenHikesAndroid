@@ -4,7 +4,10 @@ import app.openhikes.core.common.vectortile.MapboxVectorTile
 import app.openhikes.core.common.vectortile.MvtFeature
 import app.openhikes.core.common.vectortile.MvtGeometryCodec
 import app.openhikes.core.common.vectortile.MvtGeometryType
+import app.openhikes.core.common.vectortile.OpenHikesLabelCategory
+import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapNameLanguage
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TileAddress
 import kotlin.math.PI
@@ -26,8 +29,10 @@ import kotlin.math.tan
  * villages is named for the nearer one, and a start at a border can be named for the town across
  * it: the name says where the walk began, not which municipality owns the car park. Hamlets, farms,
  * named spots nobody lives at and a city's quarters are left out, so a walk from the edge of a city
- * is named for the city. A start with no settlement within reach, deep in the hills or at sea, has
- * no town, and the walk keeps the name it would have had without one.
+ * is named for the city. Which label is which, and which of its names is written, is decided as
+ * the map decides it ([OpenHikesLabelCategory.place], [OpenHikesLabelTileComposer.name]), so the
+ * walk is named the way the map labels its town. A start with no settlement within reach, deep in
+ * the hills or at sea, has no town, and the walk keeps the name it would have had without one.
  *
  * ## Which tiles
  *
@@ -46,7 +51,6 @@ object RecordingStartTown {
     const val MAX_TILE_BYTES = 4 * 1024 * 1024
 
     private const val PLACES_LAYER = "places"
-    private const val LOCALITY_KIND = "locality"
     private const val KIND = "kind"
     private const val KIND_DETAIL = "kind_detail"
     private const val NAME = "name"
@@ -54,7 +58,11 @@ object RecordingStartTown {
     private const val MAX_MERCATOR_LATITUDE = 85.05112878
     private const val DEGREES_CIRCLE = 360.0
     private const val HALF_CIRCLE_DEGREES = 180.0
-    private val SETTLEMENT_DETAILS = setOf("city", "town", "village")
+    private val SETTLEMENTS = setOf(
+        OpenHikesLabelCategory.CITY,
+        OpenHikesLabelCategory.TOWN,
+        OpenHikesLabelCategory.VILLAGE
+    )
 
     /** The tile [coordinate] is in at [TILE_ZOOM], then the three toward its nearest corner. */
     fun tilesAround(coordinate: GeoCoordinate): List<TileAddress> {
@@ -81,23 +89,24 @@ object RecordingStartTown {
 
     /**
      * The name of the settlement nearest [coordinate] in [tiles] (raw, unpacked MVT bytes keyed by
-     * their address), in [language] where the map has that name, or `null` when none is within
+     * their address), in [language] ([MapNameLanguage]) where the map has that name, or `null` when
+     * none is within
      * [REACH_METERS]. A tile that cannot be read, or is over [MAX_TILE_BYTES], counts as one with
      * nothing in it.
      */
-    fun townName(tiles: Map<TileAddress, ByteArray>, coordinate: GeoCoordinate, language: String?): String? {
-        val localizedKey = language?.takeIf { it.isNotBlank() }?.let { "$NAME:$it" }
-        val keys = setOfNotNull(KIND, KIND_DETAIL, NAME, localizedKey)
+    fun townName(tiles: Map<TileAddress, ByteArray>, coordinate: GeoCoordinate, language: String): String? {
+        val keys = setOf(KIND, KIND_DETAIL, NAME, MapNameLanguage.nameKey(language))
         var bestName: String? = null
         var bestMeters = Double.POSITIVE_INFINITY
         for ((address, bytes) in tiles) {
-            if (bytes.size > MAX_TILE_BYTES) continue
-            val tile = runCatching {
-                MapboxVectorTile.decode(bytes, layerNames = setOf(PLACES_LAYER), propertyKeys = keys)
-            }.getOrNull()
+            val tile = bytes.takeIf { it.size <= MAX_TILE_BYTES }?.let { readable ->
+                runCatching {
+                    MapboxVectorTile.decode(readable, layerNames = setOf(PLACES_LAYER), propertyKeys = keys)
+                }.getOrNull()
+            }
             val layer = tile?.layers?.get(PLACES_LAYER) ?: continue
             for (feature in layer.features) {
-                val (name, point) = settlementName(feature, localizedKey)
+                val (name, point) = settlementName(feature, language)
                     ?.let { name -> firstPoint(feature.geometry)?.let { point -> name to point } }
                     ?: continue
                 val meters = RouteGeometry.distanceMeters(
@@ -114,19 +123,11 @@ object RecordingStartTown {
         return bestName
     }
 
-    private fun settlementName(feature: MvtFeature, localizedKey: String?): String? {
+    private fun settlementName(feature: MvtFeature, language: String): String? {
         val isSettlement = feature.type == MvtGeometryType.POINT &&
-            feature.string(KIND) == LOCALITY_KIND &&
-            feature.string(KIND_DETAIL) in SETTLEMENT_DETAILS
-        return if (isSettlement) {
-            nameOf(localized = localizedKey?.let(feature::string), local = feature.string(NAME))
-        } else {
-            null
-        }
+            OpenHikesLabelCategory.place(feature.string(KIND), feature.string(KIND_DETAIL)) in SETTLEMENTS
+        return if (isSettlement) HikeTitle.bounded(OpenHikesLabelTileComposer.name(feature, language)) else null
     }
-
-    private fun nameOf(localized: String?, local: String?): String? =
-        HikeTitle.bounded(localized?.trim()?.takeIf { it.isNotEmpty() } ?: local?.trim()?.takeIf { it.isNotEmpty() })
 
     private fun firstPoint(geometry: IntArray): Pair<Int, Int>? {
         var first: Pair<Int, Int>? = null

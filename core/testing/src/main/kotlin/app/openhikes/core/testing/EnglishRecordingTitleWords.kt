@@ -5,7 +5,7 @@ import app.openhikes.core.common.RecordingTitleWords
 
 /**
  * The English sentences of `values/strings.xml` (`recording_title_*` in `:core:location`), for
- * tests that run without Android resources. `RecordingTitleWordsTest` keeps the two in step.
+ * tests that run without Android resources. `AndroidRecordingTitleWordsTest` keeps the two in step.
  */
 object EnglishRecordingTitleWords : RecordingTitleWords {
     override fun timeOfDay(timeOfDay: RecordingTimeOfDay, day: String): String = when (timeOfDay) {

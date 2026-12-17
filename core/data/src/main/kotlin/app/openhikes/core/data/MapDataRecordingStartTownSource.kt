@@ -1,14 +1,15 @@
 package app.openhikes.core.data
 
+import android.os.LocaleList
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.RecordingStartTown
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.MapNameLanguage
 import app.openhikes.core.model.RecordingStartTownSource
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.network.VectorTileFetchResult
 import app.openhikes.core.network.VectorTileNetworkClient
-import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -50,7 +51,8 @@ internal class MapDataRecordingStartTownSource internal constructor(
         fetchOnline = { address -> (networkClient.fetchBasemapTile(address) as? VectorTileFetchResult.Tile)?.bytes },
         launchConfigHolder = launchConfigHolder,
         ioDispatcher = ioDispatcher,
-        language = { Locale.getDefault().language }
+        // The map's own names are in this language (`rememberOpenHikesLabelSpec`), so the town is too.
+        language = { MapNameLanguage.resolve(LocaleList.getDefault().toLanguageTags().split(',')) }
     )
 
     override suspend fun townName(start: GeoCoordinate): String? {
