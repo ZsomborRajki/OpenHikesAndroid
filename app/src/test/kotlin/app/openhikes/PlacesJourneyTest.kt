@@ -149,7 +149,7 @@ class PlacesJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
             composeRule.onNodeWithText("Thumsee Spring").performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
+            awaitTag(OpenHikesTestTags.TRAIL_PLACE_OSM_LINK)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_OSM_LINK).performScrollTo().assertIsDisplayed()
 
@@ -274,8 +274,8 @@ class PlacesJourneyTest {
 
             // Long-pressing the map on Hike Detail drops a new place directly in Add Place.
             composeRule.runOnIdle { renderer.simulatePlaceLongPress(GeoCoordinate(47.72111, 12.83222)) }
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_ADDER))
-            composeRule.waitUntilAtLeastOneExists(hasText("47.72111", substring = true))
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_ADDER), JOURNEY_WAIT_MILLIS)
+            composeRule.waitUntilAtLeastOneExists(hasText("47.72111", substring = true), JOURNEY_WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_ADDER_CANCEL).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
 
@@ -314,6 +314,12 @@ class PlacesJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_PLACES_NEARBY).assertIsDisplayed().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PLACES_NEARBY_SCREEN))
         }
+    }
+
+    // A place screen shows its buttons only once its own row has loaded, so wait for that row's
+    // content rather than the screen itself, which can still be leaving or loading.
+    private fun awaitTag(tag: String) {
+        composeRule.waitUntilExactlyOneExists(hasTestTag(tag), JOURNEY_WAIT_MILLIS)
     }
 
     private fun openSeededHike() {

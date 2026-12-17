@@ -41,7 +41,8 @@ internal class TrailDraftBackgroundQueues(
 
     fun resolveLegs(retryingRefusals: Boolean) {
         val mode = engine.travelMode
-        val shouldRoute = trailLegRouter.supportsMode(mode) || mode != TrailTravelMode.HIKING
+        // A mode the trail graph cannot carry is still asked, so its legs say why they are straight.
+        val shouldRoute = trailLegRouter.supportsMode(mode) || mode.trailGraphNetwork == null
         val pending = if (shouldRoute) engine.legsAwaitingRoutes(retryingRefusals) else emptyList()
         if (pending.isEmpty()) return
         engine.beginRouting(pending)
@@ -100,7 +101,7 @@ internal class TrailDraftBackgroundQueues(
         routingJob = scope.launch {
             for (ends in channel) {
                 val stillWaiting = engine.legs.any { it.ends == ends && it.snap.isRouting }
-                if (!stillWaiting) {
+                if (!stillWaiting || engine.travelMode != mode) {
                     legsInFlight.remove(ends)
                 } else {
                     val routed = try {
@@ -108,12 +109,15 @@ internal class TrailDraftBackgroundQueues(
                     } finally {
                         legsInFlight.remove(ends)
                     }
-                    if (routed != null) {
-                        engine.applyRoute(ends, routed)
-                    } else {
-                        engine.abandonRouting(ends)
+                    // An answer for a mode the hiker has since left never lands on the new mode's legs.
+                    if (engine.travelMode == mode) {
+                        if (routed != null) {
+                            engine.applyRoute(ends, routed)
+                        } else {
+                            engine.abandonRouting(ends)
+                        }
+                        onRoutingUpdate()
                     }
-                    onRoutingUpdate()
                 }
                 // Counted only once the leg's answer is on the drawing.
                 inFlightCount.value = legsInFlight.size

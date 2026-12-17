@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Partajați poza</string>
     <string name="photos_share_failed">Această poză nu a putut fi pregătită pentru trimitere.</string>
     <string name="photos_delete_failed">Această poză nu a putut fi ștearsă acum.</string>
+    <string name="photos_downloading">Se descarcă…</string>
+    <string name="photos_download_offline">Sunteți offline. Conectați-vă la internet pentru a descărca această poză de pe Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">Economizorul de date este activat, așa că această poză nu a fost descărcată. Dezactivați Economizorul de date pentru a o descărca de pe Wikimedia Commons.</string>
+    <string name="photos_download_failed">Wikimedia Commons nu a putut fi accesat acum. Reîncercați în câteva momente.</string>
     <string name="photo_discovery_title">Pozele acestei drumeții</string>
     <string name="photo_discovery_add">Adăugați</string>
     <string name="photo_discovery_add_count">Adăugați %1$d</string>

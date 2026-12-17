@@ -10,13 +10,17 @@ import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.EditedLine
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.RouteCheck
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
+import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteIndexRange
 import app.openhikes.core.model.RouteTrimLine
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailGraph
@@ -26,6 +30,7 @@ import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailLegOutage
+import app.openhikes.core.model.toTrailRuns
 import app.openhikes.core.network.RoutingGraphSquareDataSource
 import app.openhikes.core.network.RoutingSquareReadResult
 import app.openhikes.core.testing.FakeCommonsPhotoSource
@@ -194,6 +199,94 @@ class RecordingTrailMatchingPersistenceTest {
     }
 
     @Test
+    fun pausedMatchTogglesGpsAfterPausePersistsReopensAndRevertsWithoutPauseBridge() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = HikeId("paused-match-edit-revert")
+        val baseMillis = 1_780_000_000_000L
+        val prepared = preparePausedMatchedFixture(baseMillis)
+
+        repo.createOrClaimRecordingDraft(hikeId, baseMillis, "Draft").getOrThrow()
+        repo.finalizeRecordingDraft(
+            hikeId = hikeId,
+            title = "Thumsee Ridge Path",
+            customName = null,
+            startedAtEpochMillis = baseMillis,
+            endedAtEpochMillis = baseMillis + 130_000L,
+            prepared = prepared
+        ).getOrThrow()
+
+        val initialSources = repo.loadRouteEditSources(hikeId)!!
+        val afterGpsAssembly = initialSources.edit!!.assembly!!.let { assembly ->
+            assembly.copy(
+                checks = assembly.checks.map { check ->
+                    if (check.id == 1) check.copy(choice = RouteCheck.Choice.Gps) else check
+                }
+            )
+        }
+        val measured = RouteTrimLine.measure(initialSources, assembly = afterGpsAssembly)
+        assertThat(measured.checkRanges).containsExactly(0, RouteIndexRange(0, 1), 1, RouteIndexRange(2, 3))
+        val edited = EditedLine.build(
+            whole = measured.route,
+            distances = measured.distances,
+            cuts = EditedLine.Cuts(),
+            replacing = initialSources.current,
+            assembly = afterGpsAssembly.looked
+        )!!
+        assertThat(repo.applyRouteEdit(hikeId, initialSources.current, edited)).isEqualTo(
+            RouteEditOutcome.Saved(edited.route)
+        )
+
+        verifyPersistedAndReopenedAfterPauseEdit(repo, hikeId, prepared, edited)
+        verifyRevertedPausedMatch(repo, hikeId, prepared, edited.route)
+    }
+
+    private suspend fun verifyPersistedAndReopenedAfterPauseEdit(
+        repo: OfflineFirstHikeRepository,
+        hikeId: HikeId,
+        prepared: PreparedRecording,
+        edited: EditedLine
+    ) {
+        val saved = repo.observeHike(hikeId).first()!!
+        assertThat(saved.route.map { it.longitude }).containsExactly(12.8317, 12.8317, 12.8318, 12.8318).inOrder()
+        assertThat(saved.route.map { it.timestampEpochMillis }).isEqualTo(
+            prepared.rawRoute.map { it.timestampEpochMillis }
+        )
+        assertThat(saved.route.count { it.isPauseBoundary }).isEqualTo(1)
+        assertThat(saved.route[2].isPauseBoundary).isTrue()
+        assertThat(saved.route.toTrailRuns().walkedRuns).containsExactly(0..1, 2..3).inOrder()
+        assertThat(saved.distanceMeters).isWithin(0.05).of(22.24)
+        assertThat(RouteGeometry.routeLengthMeters(saved.route)).isWithin(0.05).of(22.24)
+
+        val reopened = repo.loadRouteEditSources(hikeId)!!
+        assertThat(reopened.current).isEqualTo(edited.route)
+        assertThat(reopened.saved).isEqualTo(prepared.route)
+        assertThat(reopened.raw).isEqualTo(prepared.rawRoute)
+        val rebuilt = reopened.edit!!.assembly!!.line(saved = reopened.saved, raw = reopened.raw)
+        assertThat(rebuilt.route).isEqualTo(edited.route)
+        assertThat(rebuilt.checkRanges).containsExactly(0, RouteIndexRange(0, 1), 1, RouteIndexRange(2, 3))
+    }
+
+    private suspend fun verifyRevertedPausedMatch(
+        repo: OfflineFirstHikeRepository,
+        hikeId: HikeId,
+        prepared: PreparedRecording,
+        currentRoute: List<RouteCoordinate>
+    ) {
+        assertThat(repo.revertRouteEdit(hikeId, currentRoute)).isEqualTo(RouteEditOutcome.Saved(prepared.route))
+        val reverted = repo.observeHike(hikeId).first()!!
+        assertThat(reverted.route).isEqualTo(prepared.route)
+        assertThat(reverted.distanceMeters).isWithin(1e-6).of(prepared.distanceMeters)
+        val reopened = repo.loadRouteEditSources(hikeId)!!
+        assertThat(reopened.current).isEqualTo(prepared.route)
+        assertThat(reopened.saved).isEqualTo(prepared.route)
+        assertThat(reopened.raw).isEqualTo(prepared.rawRoute)
+        assertThat(reopened.edit?.original).isNull()
+        assertThat(reopened.edit?.assembly?.isAsSaved).isTrue()
+        assertThat(reopened.edit?.isOwedALook).isFalse()
+    }
+
+    @Test
     fun archiveTrailGraphProviderPrefetchForwardsSpeculativePolicyAndReportsCacheOutcome() = runTest {
         val observedPurposes = mutableListOf<TileNetworkPurpose>()
         var cachedGraph: TrailGraph? = null
@@ -292,6 +385,29 @@ class RecordingTrailMatchingPersistenceTest {
         assertThat(networkConsulted).isEmpty()
         assertThat(graph?.edges?.map { it.name }).containsExactly("West Path", "East Path")
     }
+
+    private fun preparePausedMatchedFixture(baseMillis: Long) = (
+        RecordingPreparation.prepareForSave(
+            points = listOf(
+                RecordingPoint(47.71840, 12.83180, baseMillis, 5.0, 540.0),
+                RecordingPoint(47.71850, 12.83180, baseMillis + 10_000L, 5.0, 542.0),
+                RecordingPoint(
+                    latitude = 47.71875,
+                    longitude = 12.83180,
+                    timestampEpochMillis = baseMillis + 120_000L,
+                    horizontalAccuracyMeters = 5.0,
+                    elevationMeters = 546.0,
+                    flags = RecordingPointFlags.RESUMED
+                ),
+                RecordingPoint(47.71885, 12.83180, baseMillis + 130_000L, 5.0, 548.0)
+            ),
+            startedAtEpochMillis = baseMillis,
+            graph = fixtureJson.decodeFromString(
+                TrailGraph.serializer(),
+                TestFixtures.thumseeRidgePathGraphJson()
+            )
+        ) as RecordingPreparationResult.Success
+        ).prepared
 
     private fun prepareStationaryDriftMatchedFixture(baseMillis: Long) = (
         RecordingPreparation.prepareForSave(

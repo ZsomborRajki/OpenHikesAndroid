@@ -23,6 +23,12 @@ object TestFixtures {
     const val THUMSEE_RIDGE_PATH_GRAPH_NAME = "ThumseeRidgePath"
     const val THUMSEE_TWIN_PATHS_GRAPH_NAME = "ThumseeTwinPaths"
     const val THUMSEE_LOOP_TRAILS_GRAPH_NAME = "ThumseeLoopTrails"
+
+    /**
+     * Two ways between the same two points: a 400 m residential lane and a 518 m shore path. A hike
+     * takes the path (roads cost it more), a walk takes the shorter lane.
+     */
+    const val THUMSEE_SHORE_OR_LANE_GRAPH_NAME = "ThumseeShoreOrLane"
     const val SEED_WALK_HALF_LOOP = "HalfLoop"
 
     val TRAILHEAD = GeoCoordinate(latitude = 47.718420, longitude = 12.831774)

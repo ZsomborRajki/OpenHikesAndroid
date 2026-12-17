@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.JOURNEY_WAIT_MILLIS
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.model.GpxImportResult
@@ -129,6 +130,6 @@ class TrailWidgetConfigActivityTest {
         const val WIDGET_ID = 42
         const val SELECTED_BADGE = "Selected"
         const val CLOSE_DESCRIPTION = "Close"
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }

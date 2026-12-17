@@ -141,7 +141,7 @@ class GpxTrackChoiceJourneyTest {
     }
 
     private companion object {
-        const val WAIT_MILLIS = 10_000L
+        const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         const val THREE_DAYS_URI =
             "content://com.android.externalstorage.documents/document/primary%3ADownload%2Fthumsee-three-days.gpx"
     }

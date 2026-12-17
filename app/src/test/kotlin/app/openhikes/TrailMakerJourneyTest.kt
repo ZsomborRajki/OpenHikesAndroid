@@ -182,7 +182,7 @@ class TrailMakerJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("travel_mode")
             composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("cycling")).performClick()
             composeRule.waitUntilAtLeastOneExists(
-                hasText("No route found for this travel mode"),
+                hasText("Routes aren’t available for this travel mode, so stops are joined by straight lines"),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
@@ -384,9 +384,9 @@ class TrailMakerJourneyTest {
         composeRule.runOnIdle {
             renderer.simulateTrailDraftLongPress(coordinate, legEnds = legEnds)
         }
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP), JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
-        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET), JOURNEY_WAIT_MILLIS)
     }
 
     private fun baseIntent(importGpx: String? = null, trailGraph: String? = null): Intent {

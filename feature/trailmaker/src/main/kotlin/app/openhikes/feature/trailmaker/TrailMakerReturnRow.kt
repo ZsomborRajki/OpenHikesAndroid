@@ -113,7 +113,7 @@ private fun ClosedReturnRow(
     )
     // A way back that could not follow a mapped path is drawn straight; say so, not only on the map.
     val wayBack = state.wayBackSnap?.takeIf { it.isDegraded }
-    val notice = wayBack?.let { legNoticeText(it) }
+    val notice = wayBack?.let { legRowNoticeText(it) }
     val isWarning = wayBack?.isWarning == true
     Row(
         modifier = Modifier

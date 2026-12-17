@@ -102,6 +102,6 @@ class MapLaunchJourneyTest {
 
     private companion object {
         val KOENIGSSEE = GeoCoordinate(latitude = 47.5547, longitude = 12.9772)
-        const val WAIT_MILLIS = 5_000L
+        const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }
