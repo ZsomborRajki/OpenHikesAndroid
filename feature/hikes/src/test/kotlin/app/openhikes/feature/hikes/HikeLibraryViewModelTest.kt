@@ -551,7 +551,11 @@ class HikeLibraryViewModelTest {
     private fun batchRepo() = FakeHikeRepository().apply {
         registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "thumsee.gpx")
         registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "broken.gpx")
-        registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 0), "crowded.gpx")
+        registerUriPayload(
+            CROWDED_URI,
+            CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 0),
+            "crowded.gpx"
+        )
     }
 
     private fun batchViewModel(repo: FakeHikeRepository, gate: MapFocusGate, landings: GpxImportLandings) =

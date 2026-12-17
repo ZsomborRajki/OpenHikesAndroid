@@ -135,8 +135,8 @@ internal fun batchSummaryLines(summary: GpxImportBatchSummary): List<String> = b
 }
 
 @Composable
-private fun fileLine(note: GpxImportFileNote, text: String): String = stringResource(
-    R.string.hikes_import_batch_file_line,
-    note.fileName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.hikes_import_batch_unnamed_file, note.position),
-    text
-)
+private fun fileLine(note: GpxImportFileNote, text: String): String {
+    val name = note.fileName?.takeIf { it.isNotBlank() }
+        ?: stringResource(R.string.hikes_import_batch_unnamed_file, note.position)
+    return stringResource(R.string.hikes_import_batch_file_line, name, text)
+}

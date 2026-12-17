@@ -218,6 +218,11 @@ class MainActivity : ComponentActivity() {
             }
             null -> Unit
         }
+        importIncomingGpx(targetIntent)
+    }
+
+    /** Hands the GPX files [targetIntent] carries to the import: one file, or several shared at once. */
+    private fun importIncomingGpx(targetIntent: Intent) {
         val files = IncomingGpxIntent.contentUris(targetIntent) { authority ->
             IncomingGpxIntent.isOwnAuthority(this, authority)
         }

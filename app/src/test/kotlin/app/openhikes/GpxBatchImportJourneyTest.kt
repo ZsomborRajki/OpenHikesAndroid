@@ -91,7 +91,8 @@ class GpxBatchImportJourneyTest {
             assertThat(libraryTitles()).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE, CrowdedTrailFixture.TITLE)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
 
-            val summary = hasText(EXPECTED_SUMMARY) and hasAnyAncestor(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_SUMMARY))
+            val summary = hasText(EXPECTED_SUMMARY) and
+                hasAnyAncestor(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_SUMMARY))
             composeRule.waitUntilExactlyOneExists(summary, WAIT_MILLIS)
             // One polite live region, so TalkBack reads the whole summary once.
             composeRule.onNode(
@@ -217,7 +218,8 @@ class GpxBatchImportJourneyTest {
         val EXPECTED_SUMMARY = listOf(
             "Imported 2 hikes.",
             "1 file couldn’t be imported.",
-            "primary:Day 2.gpx: This file couldn’t be read. Check that it’s a .gpx file or a hike shared with its photos.",
+            "primary:Day 2.gpx: This file couldn’t be read. " +
+                "Check that it’s a .gpx file or a hike shared with its photos.",
             "primary:Day 3.gpx: 1 more place wasn’t imported, because one file can bring only so many."
         ).joinToString(separator = "\n")
     }

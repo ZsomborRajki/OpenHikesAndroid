@@ -130,13 +130,12 @@ class GpxImportBatchTest {
         scope: CoroutineScope,
         onFileStarted: (GpxImportProgress) -> Unit = {},
         chooser: GpxTrackChooser = GpxTrackChooser.EveryTrack
-    ): GpxImportBatchOutcome =
-        run(
-            scope = scope,
-            nameOf = repo::documentDisplayName,
-            import = { uri -> repo.importGpxUri(uri, chooser) },
-            onFileStarted = onFileStarted
-        )
+    ): GpxImportBatchOutcome = run(
+        scope = scope,
+        nameOf = repo::documentDisplayName,
+        import = { uri -> repo.importGpxUri(uri, chooser) },
+        onFileStarted = onFileStarted
+    )
 
     private companion object {
         const val LOOP_URI = "content://com.android.externalstorage.documents/document/primary%3AThumsee.gpx"

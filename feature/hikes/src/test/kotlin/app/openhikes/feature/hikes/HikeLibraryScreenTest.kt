@@ -33,6 +33,62 @@ class HikeLibraryScreenTest {
     val composeRule = createComposeRule()
 
     @Test
+    fun aBatchShowsWhichFileIsReadOffersStopAndEndsInOneSummary() {
+        var uiState by mutableStateOf(
+            HikeLibraryUiState(isImporting = true, importProgress = GpxImportProgress(position = 2, total = 3))
+        )
+        var stopped = false
+        var summaryDismissed = false
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = uiState,
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSearchFocusChanged = {},
+                    onOpenSettings = {},
+                    onImportGpxClick = {},
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onStopImport = { stopped = true },
+                    onDismissImportSummary = { summaryDismissed = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Importing file 2 of 3…").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON).assertIsDisplayed().performClick()
+        assertThat(stopped).isTrue()
+
+        uiState = HikeLibraryUiState(
+            importSummary = GpxImportBatchSummary(
+                importedHikeCount = 1,
+                notes = listOf(GpxImportFileNote(position = 2, fileName = null, failure = GpxImportFailure.TOO_LARGE)),
+                stoppedCount = 1,
+                pastLimitCount = 4,
+                maxFiles = 100
+            )
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            listOf(
+                "Imported 1 hike.",
+                "1 file couldn’t be imported.",
+                "File 2: This file is too large to import.",
+                "1 more file wasn’t imported, because the import was stopped.",
+                "4 more files weren’t imported, because only 100 can be imported at once."
+            ).joinToString(separator = "\n")
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.onNodeWithText("Dismiss").performClick()
+        assertThat(summaryDismissed).isTrue()
+    }
+
+    @Test
     fun rendersEmptyPopulatedSearchErrorAndDeleteDialogStates() {
         val sample = HikeSummary(
             id = HikeId("h1"),

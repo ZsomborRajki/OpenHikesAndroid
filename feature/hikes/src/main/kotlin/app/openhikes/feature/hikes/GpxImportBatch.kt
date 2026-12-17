@@ -131,17 +131,20 @@ internal class GpxImportBatch(requested: List<String>, maxFiles: Int = MAX_FILES
         onFileStarted: (GpxImportProgress) -> Unit = {}
     ): GpxImportBatchOutcome {
         val results = mutableListOf<GpxImportFileResult>()
-        for ((index, uri) in files.withIndex()) {
-            if (stopped) break
-            onFileStarted(GpxImportProgress(position = index + 1, total = files.size))
+        while (!stopped && results.size < files.size) {
+            val position = results.size + 1
+            val uri = files[results.size]
+            onFileStarted(GpxImportProgress(position = position, total = files.size))
             val answer = CompletableDeferred<Pair<String?, GpxImportResult>?>()
             waiting = answer
             reading = scope.launch {
                 val name = nameOf(uri)
                 answer.complete(name to import(uri))
             }
-            val (name, result) = answer.await() ?: break
-            results += GpxImportFileResult(position = index + 1, fileName = name, result = result)
+            // Null once stopped: the file being read stays out, and the loop ends.
+            answer.await()?.let { (name, result) ->
+                results += GpxImportFileResult(position = position, fileName = name, result = result)
+            }
         }
         waiting = null
         reading = null
