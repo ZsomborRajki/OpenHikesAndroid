@@ -74,7 +74,7 @@ import kotlinx.coroutines.flow.combine
  * Records camera state, overlay configuration, route highlights, route-edit handles, viewport padding,
  * and applied commands without initializing MapLibre native libraries or OpenGL surfaces.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 @Singleton
 class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val cameraStateFlow = MutableStateFlow(MapCameraState())
