@@ -567,7 +567,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint>
     ): Result<Hike> = withContext(ioDispatcher) {
         if (route.size < 2) {
             return@withContext Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
@@ -581,7 +582,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
                 title = title,
                 distanceMeters = distanceMeters,
                 route = route,
-                madeOnEpochMillis = madeOnEpochMillis
+                madeOnEpochMillis = madeOnEpochMillis,
+                places = places
             )
         }
     }

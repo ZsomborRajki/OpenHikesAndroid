@@ -438,6 +438,9 @@ sealed interface TrailDraftSelection {
     data object DroppedPin : TrailDraftSelection
 
     data class Stop(val waypointId: String) : TrailDraftSelection
+
+    /** A place *Search This Area* found near the drawing; see [TrailDraftEngine.places]. */
+    data class Place(val placeId: String) : TrailDraftSelection
 }
 
 /**
@@ -524,10 +527,15 @@ data class StoredTrailDraft(
     val travelMode: TrailTravelMode = TrailTravelMode.HIKING,
     val startIsOpen: Boolean = false,
     val chosenLegs: List<TrailLegChoice> = emptyList(),
-    val returnsToStart: Boolean = false
+    val returnsToStart: Boolean = false,
+    val places: List<TrailDraftPlace> = emptyList()
 ) {
+    /**
+     * Nothing worth keeping: no stops and no found places. Places found before the first stop are
+     * kept, since marking the hut before drawing the walk to it is a useful order to work in.
+     */
     val isEmpty: Boolean
-        get() = waypoints.isEmpty()
+        get() = waypoints.isEmpty() && places.isEmpty()
 
     companion object {
         val Empty = StoredTrailDraft()
@@ -549,4 +557,44 @@ sealed interface TrailDraftSaveOutcome {
     data class Saved(val hike: Hike) : TrailDraftSaveOutcome
 
     data class Refused(val refusal: TrailDraftRefusal) : TrailDraftSaveOutcome
+}
+
+/**
+ * A place *Search This Area* found near a drawing, stored with the draft so the pins come back
+ * after the process is killed. Only what the maker shows and a save keeps is stored.
+ */
+@Serializable
+data class TrailDraftPlace(
+    val id: String,
+    val latitude: Double,
+    val longitude: Double,
+    val name: String = "",
+    val symbol: String? = null,
+    val elevationMeters: Double? = null,
+    val osm: TrailPlaceOsm? = null
+) {
+    fun toTrailPoint(): TrailPoint = TrailPoint(
+        id = id,
+        hikeId = UNASSIGNED_HIKE_ID,
+        coordinate = GeoCoordinate(latitude = latitude, longitude = longitude),
+        elevationMeters = elevationMeters,
+        name = name,
+        symbol = symbol,
+        osm = osm
+    )
+
+    companion object {
+        /** The hike id a found place carries until a save gives it one. */
+        val UNASSIGNED_HIKE_ID = HikeId("unassigned")
+
+        fun of(place: TrailPoint): TrailDraftPlace = TrailDraftPlace(
+            id = place.id,
+            latitude = place.coordinate.latitude,
+            longitude = place.coordinate.longitude,
+            name = place.name,
+            symbol = place.symbol,
+            elevationMeters = place.elevationMeters,
+            osm = place.osm
+        )
+    }
 }

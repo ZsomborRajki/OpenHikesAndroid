@@ -14,6 +14,7 @@ import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.model.stopPromise
 import app.openhikes.core.ui.format.CoordinateFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.util.Locale

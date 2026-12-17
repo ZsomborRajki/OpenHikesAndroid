@@ -186,11 +186,16 @@ interface HikeRepository {
 
     suspend fun deleteOwnedOrphanedRecordingDrafts(exceptHikeId: HikeId? = null): Result<Int>
 
+    /**
+     * Keeps a drawn trail as a hike, with [places] (the found places its line passes) written in the
+     * same transaction, each once.
+     */
     suspend fun saveDrawnTrail(
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint> = emptyList()
     ): Result<Hike>
 
     /**

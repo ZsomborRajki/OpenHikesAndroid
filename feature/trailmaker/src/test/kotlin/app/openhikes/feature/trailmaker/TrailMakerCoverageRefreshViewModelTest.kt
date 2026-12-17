@@ -113,6 +113,7 @@ class TrailMakerCoverageRefreshViewModelTest {
             mapClaimCoordinator = claimCoordinator,
             trailDraftOverlayState = overlayState,
             draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+            placeSources = dormantPlaceSources(),
             defaultDispatcher = testDispatcher
         )
         advanceUntilIdle()
@@ -214,6 +215,7 @@ class TrailMakerCoverageRefreshViewModelTest {
             mapClaimCoordinator = claimCoordinator,
             trailDraftOverlayState = overlayState,
             draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
+            placeSources = dormantPlaceSources(),
             defaultDispatcher = testDispatcher
         )
         advanceUntilIdle()
