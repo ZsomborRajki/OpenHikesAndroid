@@ -67,6 +67,7 @@ data class GpxFileContents(val tracks: List<GpxFileTrack>, val waypointsOffTrack
 /**
  * One track of a multi-track GPX file, as the track choice lists it. [index] is its place among
  * the file's tracks, which is what the choice is answered in; [title] is the hike title it gets.
+ * [placeCount] and [photoCount] are the places and photo markers along it, before any cap.
  */
 data class GpxTrackOption(
     val index: Int,
@@ -74,7 +75,8 @@ data class GpxTrackOption(
     val distanceMeters: Double,
     val pointCount: Int,
     val startTimeEpochMillis: Long? = null,
-    val placeCount: Int = 0
+    val placeCount: Int = 0,
+    val photoCount: Int = 0
 )
 
 /**
@@ -85,7 +87,8 @@ data class GpxTrackChoiceQuestion(
     val fileName: String?,
     val tracks: List<GpxTrackOption>,
     val waypointsOffTrack: Int = 0,
-    val maxPlaces: Int = GpxImportLimits.STANDARD_MAX_PLACES
+    val maxPlaces: Int = GpxImportLimits.STANDARD_MAX_PLACES,
+    val maxPhotos: Int = GpxImportLimits.STANDARD_MAX_PLACES
 ) {
     val allTrackIndices: Set<Int>
         get() = tracks.mapTo(LinkedHashSet()) { it.index }
@@ -96,6 +99,10 @@ data class GpxTrackChoiceQuestion(
      */
     fun placesPastLimit(chosen: Set<Int>): Int =
         max(0, tracks.filter { it.index in chosen }.sumOf { it.placeCount } - maxPlaces)
+
+    /** Like [placesPastLimit], for photo markers against their own cap, [maxPhotos]. */
+    fun photoMarkersPastLimit(chosen: Set<Int>): Int =
+        max(0, tracks.filter { it.index in chosen }.sumOf { it.photoCount } - maxPhotos)
 }
 
 /**

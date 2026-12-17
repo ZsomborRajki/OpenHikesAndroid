@@ -14,13 +14,15 @@ import kotlinx.coroutines.launch
 /**
  * Owns Trail Maker's sequential leg-routing queue and its [TrailStopNamer], so only one leg route
  * and one stop lookup run at a time without racing main-thread [TrailDraftEngine] mutations, and a
- * leg that lands lets the namer look again for the path its stops are on.
+ * leg that lands lets the namer look again for the path its stops are on. Each answer is stamped
+ * with the coverage it was found over for [TrailDraftCoverageRefresher].
  */
 internal class TrailDraftBackgroundQueues(
     private val scope: CoroutineScope,
     private val engine: TrailDraftEngine,
     private val trailLegRouter: TrailLegRouter,
     private val stopNamer: TrailStopNamer,
+    private val coverageRefresher: TrailDraftCoverageRefresher,
     private val onRoutingUpdate: () -> Unit
 ) {
     private var routingChannel: Channel<TrailLegEnds>? = null
@@ -35,6 +37,8 @@ internal class TrailDraftBackgroundQueues(
         // A mode the trail graph cannot carry is still asked, so its legs say why they are straight.
         val shouldRoute = trailLegRouter.supportsMode(mode) || mode.trailGraphNetwork == null
         val pending = if (shouldRoute) engine.legsAwaitingRoutes(retryingRefusals) else emptyList()
+        // A leg kept from before an area finished downloading, while the drawing could not change.
+        coverageRefresher.refresh(coverageChanged = false)
         if (pending.isEmpty()) return
         engine.beginRouting(pending)
         onRoutingUpdate()
@@ -47,6 +51,7 @@ internal class TrailDraftBackgroundQueues(
     }
 
     fun cancelRouting() {
+        coverageRefresher.cancel()
         routingChannel?.close()
         routingChannel = null
         routingJob?.cancel()
@@ -81,6 +86,7 @@ internal class TrailDraftBackgroundQueues(
                 if (!stillWaiting || engine.travelMode != mode) {
                     legsInFlight.remove(ends)
                 } else {
+                    val askedAt = coverageRefresher.revision
                     val routed = try {
                         trailLegRouter.route(ends, mode)
                     } finally {
@@ -90,11 +96,14 @@ internal class TrailDraftBackgroundQueues(
                     if (engine.travelMode == mode) {
                         if (routed != null) {
                             engine.applyRoute(ends, routed)
+                            coverageRefresher.answered(ends, askedAt)
                             stopNamer.lookAgainForTrails(engine.waypoints, ends)
                         } else {
                             engine.abandonRouting(ends)
                         }
                         onRoutingUpdate()
+                        // Found over the graph as it was before an area finished downloading.
+                        if (askedAt != coverageRefresher.revision) coverageRefresher.refresh(coverageChanged = false)
                     }
                 }
                 // Counted only once the leg's answer is on the drawing.

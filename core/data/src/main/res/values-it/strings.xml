@@ -4,4 +4,7 @@
     <string name="weather_alert_channel_description">Allerte per maltempo durante la registrazione o mentre segui un sentiero</string>
     <string name="weather_alert_title">Allerta maltempo</string>
     <string name="weather_alert_title_at_place">Allerta maltempo — %1$s</string>
+    <string name="photo_share_credit_by">Foto: %1$s</string>
+    <string name="photo_share_credit_by_license">Foto: %1$s · %2$s</string>
+    <string name="photo_share_credit_license_only">Foto · %1$s</string>
 </resources>

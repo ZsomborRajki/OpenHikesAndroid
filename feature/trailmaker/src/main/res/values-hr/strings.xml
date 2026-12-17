@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">Na karti</string>
     <string name="trail_notice_routing">Traženje puta…</string>
     <string name="trail_notice_no_path">Ovdje nema ucrtanog puta</string>
+    <string name="trail_notice_offline_paths">Sada prati putove iz izvanmrežnih karata</string>
     <string name="trail_notice_too_far">Predaleko za praćenje puta</string>
     <string name="trail_notice_mode_unsupported">Rute nisu dostupne za ovaj način putovanja pa su zaustavljanja spojena ravnim linijama</string>
     <string name="trail_notice_off_network">Provjerite pristup između zaustavljanja i rute</string>

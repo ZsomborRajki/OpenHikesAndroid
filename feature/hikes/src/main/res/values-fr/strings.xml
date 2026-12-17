@@ -212,6 +212,12 @@
         <item quantity="many">%1$d de lieux de plus se trouvent sur ces traces mais ne seront pas importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
         <item quantity="other">%1$d lieux de plus se trouvent sur ces traces mais ne seront pas importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">%1$d emplacement photo de plus se trouve sur ces traces mais ne sera pas importé, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="many">%1$d d’emplacements photo de plus se trouvent sur ces traces mais ne seront pas importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="other">%1$d emplacements photo de plus se trouvent sur ces traces mais ne seront pas importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Tout n’a pas été importé</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">%1$d randonnée importée.</item>
         <item quantity="many">%1$d de randonnées importées.</item>
@@ -222,15 +228,15 @@
         <item quantity="many">%1$d traces sur %2$d importées.</item>
         <item quantity="other">%1$d traces sur %2$d importées.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d point de passage ne se trouvait sur aucune trace et n’a pas été importé.</item>
-        <item quantity="many">%1$d de points de passage ne se trouvaient sur aucune trace et n’ont pas été importés.</item>
-        <item quantity="other">%1$d points de passage ne se trouvaient sur aucune trace et n’ont pas été importés.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d lieu de plus n’a pas été importé, car un fichier ne peut en apporter qu’un nombre limité.</item>
         <item quantity="many">%1$d de lieux de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
         <item quantity="other">%1$d lieux de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">%1$d emplacement photo de plus n’a pas été importé, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="many">%1$d d’emplacements photo de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
+        <item quantity="other">%1$d emplacements photo de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d photo d’une autre personne n’a pas été importée, car son auteur et sa licence étaient illisibles.</item>
