@@ -20,6 +20,13 @@
     <string name="library_totals_title">Totali</string>
     <string name="library_totals_all_time">Da sempre</string>
     <string name="library_totals_records">Record</string>
+    <string name="library_totals_highlights">Dati in evidenza</string>
+    <string name="library_totals_highlight_ahead">Finora quest’anno hai percorso più distanza rispetto allo stesso periodo dell’anno scorso.</string>
+    <string name="library_totals_highlight_behind">Finora quest’anno hai percorso meno distanza rispetto allo stesso periodo dell’anno scorso.</string>
+    <string name="library_totals_highlight_level">Finora quest’anno hai percorso più o meno la stessa distanza dello stesso periodo dell’anno scorso.</string>
+    <string name="library_totals_highlight_ahead_description">Finora quest’anno hai percorso %1$s, più che nello stesso periodo dell’anno scorso (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Finora quest’anno hai percorso %1$s, meno che nello stesso periodo dell’anno scorso (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Finora quest’anno hai percorso %1$s, più o meno quanto nello stesso periodo dell’anno scorso (%2$s).</string>
     <string name="library_totals_stat_distance">Distanza</string>
     <string name="library_totals_stat_climb">Dislivello positivo</string>
     <string name="library_totals_stat_moving_time">Tempo in movimento</string>
@@ -63,6 +70,8 @@
     <string name="hikes_delete_cancel">Annulla</string>
     <string name="hikes_delete_failed_error">Impossibile eliminare questa escursione. Riprova.</string>
     <string name="hikes_save_failed_error">Impossibile salvare le modifiche. Riprova.</string>
+    <string name="hikes_control_save_failed_error">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
+    <string name="hikes_control_save_try_again">Riprova</string>
     <string name="hikes_export_failed_error">Impossibile esportare questo file GPX. Riprova.</string>
     <string name="hikes_export_success_message">File GPX salvato.</string>
     <string name="hike_detail_not_found">Questa escursione non è più nella tua libreria.</string>

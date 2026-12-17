@@ -35,6 +35,10 @@
     <string name="weather_section_warnings">Weather Warnings</string>
     <string name="weather_warning_issued_by">Issued by %1$s</string>
     <string name="weather_warning_open_hint">Opens full warning from %1$s</string>
+    <string name="weather_warning_severity_extreme">Extreme threat</string>
+    <string name="weather_warning_severity_severe">Severe threat</string>
+    <string name="weather_warning_severity_moderate">Moderate threat</string>
+    <string name="weather_warning_severity_minor">Minor threat</string>
 
     <string name="weather_section_hourly">Next hours</string>
     <string name="weather_hour_now">Now</string>
@@ -70,7 +74,8 @@
     <string name="weather_warnings_row_label">Warnings</string>
     <string name="weather_warnings_none">None</string>
     <string name="weather_warnings_not_reported">Not reported here</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo doesn’t include meteorological agency warnings for this area.</string>
+    <string name="weather_warnings_not_checked">Couldn’t check</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes has no source of weather service warnings for this area.</string>
     <string name="weather_updated_label">Updated</string>
     <string name="weather_age_label">Age</string>
     <string name="weather_stale_note">OpenHikes hasn’t been able to refresh this reading, so it’s shown dimmed on the map.</string>

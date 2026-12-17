@@ -313,6 +313,54 @@ class LibraryTotalsViewModelTest {
         }
     }
 
+    @Test
+    fun reachesLastYearsOutingByThisDayWhileTheScreenStaysShown() = runTest {
+        val lastYearStart = Instant.parse("2025-03-11T09:00:00Z").toEpochMilli()
+        val hike = Hike(
+            id = HikeId("h-last-march"),
+            title = "Last March",
+            distanceMeters = 9_000.0,
+            dateEpochMillis = lastYearStart,
+            route = listOf(
+                RouteCoordinate(47.70, 12.80, elevationMeters = 600.0, timestampEpochMillis = lastYearStart),
+                RouteCoordinate(
+                    47.72,
+                    12.82,
+                    elevationMeters = 950.0,
+                    timestampEpochMillis = lastYearStart + 3_600_000L
+                )
+            )
+        )
+        val clock = TestClock(Instant.parse("2026-03-10T12:00:00Z"))
+        val viewModel = LibraryTotalsViewModel(
+            hikeRepository = FakeHikeRepository(listOf(hike)),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            clock = clock,
+            zoneIdProvider = { ZoneOffset.UTC }
+        )
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val before = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(before.lastYearByNow.outings).isEqualTo(0)
+            assertThat(before.refreshAtEpochMillis).isEqualTo(Instant.parse("2026-03-11T09:00:00Z").toEpochMilli())
+
+            // A minute's tick before that moment sums nothing again.
+            clock.set(Instant.parse("2026-03-11T08:59:00Z"))
+            viewModel.onTimeChanged()
+            advanceUntilIdle()
+            expectNoEvents()
+
+            clock.set(Instant.parse("2026-03-11T09:00:00Z"))
+            viewModel.onTimeChanged()
+            advanceUntilIdle()
+            val after = (expectMostRecentItem().loadState as LibraryTotalsLoadState.Loaded).totals
+            assertThat(after.lastYearByNow.distanceMeters).isWithin(0.1).of(9_000.0)
+            assertThat(after.lastYear.outings).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
     }

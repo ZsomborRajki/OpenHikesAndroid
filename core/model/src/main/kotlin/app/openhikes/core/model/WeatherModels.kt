@@ -290,14 +290,25 @@ enum class WeatherAlertSeverity(val storageKey: String) {
 
 /**
  * Single meteorological warning carrying a mandatory authority link.
+ *
+ * [endsAtEpochMillis] is when the issuing authority says the hazard ends, when it says so: a cached
+ * reading stops drawing or announcing the warning after that instant (see [WeatherAlerts.standingAt]).
+ * [replacesIds] names the earlier issues of the same warning that this one updates, so an update at
+ * the same grade is not news but an upgrade is (see [WeatherAlertWatch]). [languageTag] is the BCP 47
+ * language the authority wrote [summary] in, when known, so a screen reader can voice it correctly.
  */
 data class WeatherAlertSummary(
     val id: String,
     val summary: String,
     val severity: WeatherAlertSeverity,
     val detailsUrl: String,
-    val source: String
+    val source: String,
+    val endsAtEpochMillis: Long? = null,
+    val replacesIds: List<String> = emptyList(),
+    val languageTag: String? = null
 ) {
+    fun hasEndedAt(asOfEpochMillis: Long): Boolean = endsAtEpochMillis?.let { it <= asOfEpochMillis } ?: false
+
     companion object {
         fun worstFirst(summaries: List<WeatherAlertSummary>): List<WeatherAlertSummary> =
             summaries.sortedByDescending { it.severity.rank }
@@ -327,6 +338,32 @@ sealed interface WeatherAlerts {
 
     val mostSevere: WeatherAlertSummary?
         get() = summaries.maxByOrNull { it.severity.rank }
+
+    /**
+     * The alerts still standing at [asOfEpochMillis], for a reading captured at
+     * [capturedAtEpochMillis]. A cached reading keeps the warnings it was fetched with, so ones the
+     * authority said have ended since are dropped.
+     *
+     * A warning whose end had already passed by this device's clock when the reading was captured
+     * was still listed as standing by the authority then, so the clock is wrong rather than the
+     * warning over: it is kept until the next check replaces it.
+     *
+     * When every warning has ended since, nobody has checked for new ones, so the answer is `null`
+     * ("not checked") rather than [Clear].
+     */
+    fun standingAt(asOfEpochMillis: Long, capturedAtEpochMillis: Long): WeatherAlerts? = when (this) {
+        Clear, Unavailable -> this
+        is Active -> {
+            val standing = alerts.filterNot { alert ->
+                alert.hasEndedAt(asOfEpochMillis) && !alert.hasEndedAt(capturedAtEpochMillis)
+            }
+            when {
+                standing.size == alerts.size -> this
+                standing.isEmpty() -> null
+                else -> Active(standing)
+            }
+        }
+    }
 }
 
 /**
@@ -352,6 +389,23 @@ data class WeatherSnapshot(
 
     fun isStale(asOfEpochMillis: Long, policy: WeatherPollingPolicy = WeatherPollingPolicy.Standard): Boolean =
         max(0L, asOfEpochMillis - capturedAtEpochMillis) >= policy.stalenessMillis
+
+    /**
+     * The warnings this reading holds that still stand at [asOfEpochMillis]: `null` when it was not
+     * checked or every warning it held has ended since (see [WeatherAlerts.standingAt]).
+     */
+    fun standingAlertsAt(asOfEpochMillis: Long): WeatherAlerts? =
+        alerts?.standingAt(asOfEpochMillis = asOfEpochMillis, capturedAtEpochMillis = capturedAtEpochMillis)
+
+    /**
+     * This reading, keeping the warnings [previous] knew about when the warning check behind this one
+     * failed ([alerts] `null`). Only warnings still standing at [asOfEpochMillis] are kept: an
+     * earlier all-clear or "not watched" is not repeated as if it had been checked again.
+     */
+    fun keepingStandingAlertsOf(previous: WeatherSnapshot?, asOfEpochMillis: Long): WeatherSnapshot {
+        val known = previous?.standingAlertsAt(asOfEpochMillis) as? WeatherAlerts.Active
+        return if (alerts == null && known != null) copy(alerts = known) else this
+    }
 
     companion object {
         private const val MILLIS_PER_SECOND = 1_000L

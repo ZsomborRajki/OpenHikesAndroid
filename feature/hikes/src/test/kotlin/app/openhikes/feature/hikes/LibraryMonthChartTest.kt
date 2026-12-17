@@ -363,6 +363,11 @@ class LibraryMonthChartTest {
                 outings = lastYearOutings,
                 trails = 3
             ),
+            lastYearByNow = LibraryTotals.Figures(
+                distanceMeters = lastYear.filter { it.monthNumber <= asOfMonth }.sumOf { it.distanceMeters },
+                outings = lastYearOutings,
+                trails = 3
+            ),
             allTime = LibraryTotals.Figures(),
             monthsThisYear = thisYear,
             monthsLastYear = lastYear,

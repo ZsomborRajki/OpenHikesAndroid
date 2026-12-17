@@ -34,7 +34,9 @@ import kotlinx.coroutines.launch
  * ahead beginning, or a new month or year), after the hiker's zone has changed (which moves
  * every year and month edge), or after the clock has been set back before the moment they were
  * summed at (which would leave outings and months counted that have not begun by the new now),
- * they are summed again without a loading state.
+ * they are summed again without a loading state. While the screen stays shown, the route asks
+ * again each minute and whenever the clock, date, or zone changes ([onTimeChanged]), so a new
+ * month, or a day that reaches another of last year's outings, shows without leaving the screen.
  */
 @HiltViewModel
 class LibraryTotalsViewModel internal constructor(
@@ -88,6 +90,14 @@ class LibraryTotalsViewModel internal constructor(
     fun onRetry() {
         loadState.value = LibraryTotalsLoadState.Loading
         retryTrigger.value += 1
+    }
+
+    /**
+     * The minute, the date, the clock, or the zone may have changed while the screen is shown:
+     * sums again, without a loading state, only once the figures have stopped being true.
+     */
+    fun onTimeChanged() {
+        refreshIfTimeHasMovedOn()
     }
 
     fun onOpenRecordHike(hikeId: HikeId, onOpenHike: (HikeId) -> Unit) {
