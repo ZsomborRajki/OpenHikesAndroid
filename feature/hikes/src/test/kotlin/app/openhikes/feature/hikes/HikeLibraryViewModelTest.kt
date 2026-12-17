@@ -14,6 +14,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -86,12 +87,12 @@ class HikeLibraryViewModelTest {
         val repo = FakeHikeRepository()
         repo.registerUriPayload(
             uriString = "content://docs/crowded.gpx",
-            bytes = TestFixtures.crowdedTrailGpxBytes(placeCount = 201, photoMarkerCount = 201),
+            bytes = CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 201),
             fileName = "crowded.gpx"
         )
         repo.registerUriPayload(
             uriString = "content://docs/at-the-caps.gpx",
-            bytes = TestFixtures.crowdedTrailGpxBytes(placeCount = 200, photoMarkerCount = 200),
+            bytes = CrowdedTrailFixture.gpxBytes(placeCount = 200, photoMarkerCount = 200),
             fileName = "at-the-caps.gpx"
         )
         val viewModel = HikeLibraryViewModel(

@@ -7,6 +7,7 @@ import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChoiceQuestion
 import app.openhikes.core.model.GpxTrackChooser
+import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -131,12 +132,12 @@ class GpxImportStoreTest {
         val store = createStore()
 
         val atTheCaps = store.importFile(
-            TestFixtures.crowdedTrailGpxBytes(placeCount = 200, photoMarkerCount = 200),
+            CrowdedTrailFixture.gpxBytes(placeCount = 200, photoMarkerCount = 200),
             CROWDED_FILE,
             GpxTrackChooser.EveryTrack
         ) as GpxImportResult.Success
         val overBoth = store.importFile(
-            TestFixtures.crowdedTrailGpxBytes(placeCount = 201, photoMarkerCount = 201),
+            CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 201),
             CROWDED_FILE,
             GpxTrackChooser.EveryTrack
         ) as GpxImportResult.Success

@@ -30,7 +30,6 @@ object TestFixtures {
      */
     const val THUMSEE_SHORE_OR_LANE_GRAPH_NAME = "ThumseeShoreOrLane"
     const val SEED_WALK_HALF_LOOP = "HalfLoop"
-    const val CROWDED_TRAIL_TITLE = "Thumsee Crowded Trail"
 
     val TRAILHEAD = GeoCoordinate(latitude = 47.718420, longitude = 12.831774)
     val OFF_TRAIL_COORDINATE = GeoCoordinate(latitude = 47.709420, longitude = 12.831774)
@@ -133,38 +132,6 @@ object TestFixtures {
     }
 
     /**
-     * A one-track GPX file along the Thumsee shore marking [placeCount] places (`Place 1`, …) and
-     * [photoMarkerCount] photo markers, the way both apps write them: `<sym>Photo</sym>` beside a
-     * `<time>`. [unreadablePlaceCount] more waypoints sit at coordinates no map has, which the parse
-     * drops before any cap is spent. For the per-file waypoint caps, which a file of 201 crosses.
-     */
-    fun crowdedTrailGpxBytes(placeCount: Int, photoMarkerCount: Int, unreadablePlaceCount: Int = 0): ByteArray {
-        val places = (1..placeCount).joinToString("") { index ->
-            """<wpt lat="47.7186" lon="12.8314"><name>Place $index</name></wpt>"""
-        }
-        val unreadable = (1..unreadablePlaceCount).joinToString("") { index ->
-            """<wpt lat="123.0" lon="12.8314"><name>Nowhere $index</name></wpt>"""
-        }
-        val photos = (1..photoMarkerCount).joinToString("") { index ->
-            val second = (index % SECONDS_PER_MINUTE).toString().padStart(2, '0')
-            val minute = (index / SECONDS_PER_MINUTE).toString().padStart(2, '0')
-            """<wpt lat="47.7190" lon="12.8310"><time>2026-07-01T08:$minute:${second}Z</time>""" +
-                """<name>Photo</name><sym>Photo</sym></wpt>"""
-        }
-        return """
-            <?xml version="1.0" encoding="UTF-8"?>
-            <gpx version="1.1" creator="OpenHikesTests" xmlns="http://www.topografix.com/GPX/1/1">
-              $places$unreadable$photos
-              <trk><name>$CROWDED_TRAIL_TITLE</name><trkseg>
-                <trkpt lat="47.7184" lon="12.8318"/>
-                <trkpt lat="47.7192" lon="12.8336"/>
-                <trkpt lat="47.7201" lon="12.8352"/>
-              </trkseg></trk>
-            </gpx>
-        """.trimIndent().encodeToByteArray()
-    }
-
-    /**
      * Two-segment GPX track with an explicit pause gap between `<trkseg>` blocks,
      * used to verify pause-boundary preservation across import, profile building, and export.
      */
@@ -197,6 +164,4 @@ object TestFixtures {
           </trk>
         </gpx>
     """.trimIndent()
-
-    private const val SECONDS_PER_MINUTE = 60
 }

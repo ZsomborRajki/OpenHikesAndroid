@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.hikes.R as HikesR
@@ -83,7 +84,7 @@ class GpxOpenIntentJourneyTest {
     fun coldLaunchForACrowdedFileKeepsItsHikeAndSaysWhatItLeftOutOnceAcrossRotation() {
         val fileUri = registerFile(
             CROWDED_DOCUMENT_URI,
-            TestFixtures.crowdedTrailGpxBytes(placeCount = 201, photoMarkerCount = 201)
+            CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 201)
         )
         val openFromFiles = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(fileUri, "application/octet-stream")
@@ -92,8 +93,8 @@ class GpxOpenIntentJourneyTest {
 
         ActivityScenario.launch<MainActivity>(resolvedToMainActivity(openFromFiles)).use { scenario ->
             // The hike is kept with the first places and photo markers, and opened all the same.
-            waitForOpenedHike(TestFixtures.CROWDED_TRAIL_TITLE)
-            assertThat(keptPlacesAndPhotos(TestFixtures.CROWDED_TRAIL_TITLE)).isEqualTo(200 to 200)
+            waitForOpenedHike(CrowdedTrailFixture.TITLE)
+            assertThat(keptPlacesAndPhotos(CrowdedTrailFixture.TITLE)).isEqualTo(200 to 200)
             waitForReport(
                 context.resources.getQuantityString(HikesR.plurals.hikes_import_report_past_limit, 1, 1) + " " +
                     context.resources.getQuantityString(
@@ -116,9 +117,9 @@ class GpxOpenIntentJourneyTest {
             // Once dismissed it stays dismissed, and the file is never imported twice.
             RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
             scenario.recreate()
-            waitForOpenedHike(TestFixtures.CROWDED_TRAIL_TITLE)
+            waitForOpenedHike(CrowdedTrailFixture.TITLE)
             composeRule.onNodeWithTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DIALOG).assertDoesNotExist()
-            assertThat(libraryTitles()).containsExactly(TestFixtures.CROWDED_TRAIL_TITLE)
+            assertThat(libraryTitles()).containsExactly(CrowdedTrailFixture.TITLE)
         }
     }
 
@@ -129,7 +130,7 @@ class GpxOpenIntentJourneyTest {
 
             val attachmentUri = registerFile(
                 MAIL_ATTACHMENT_URI,
-                TestFixtures.crowdedTrailGpxBytes(placeCount = 200, photoMarkerCount = 202)
+                CrowdedTrailFixture.gpxBytes(placeCount = 200, photoMarkerCount = 202)
             )
             val share = Intent(Intent.ACTION_SEND).apply {
                 type = "application/gpx+xml"
@@ -138,7 +139,7 @@ class GpxOpenIntentJourneyTest {
             }
             scenario.deliverToOpenApp(share)
 
-            waitForOpenedHike(TestFixtures.CROWDED_TRAIL_TITLE)
+            waitForOpenedHike(CrowdedTrailFixture.TITLE)
             // Only the photo markers went past their cap: the places, at theirs, are never mentioned.
             waitForReport(
                 context.resources.getQuantityString(
@@ -147,7 +148,7 @@ class GpxOpenIntentJourneyTest {
                     2
                 )
             )
-            assertThat(keptPlacesAndPhotos(TestFixtures.CROWDED_TRAIL_TITLE)).isEqualTo(200 to 200)
+            assertThat(keptPlacesAndPhotos(CrowdedTrailFixture.TITLE)).isEqualTo(200 to 200)
         }
     }
 

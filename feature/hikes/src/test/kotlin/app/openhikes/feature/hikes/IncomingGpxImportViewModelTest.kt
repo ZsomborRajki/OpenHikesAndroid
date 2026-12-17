@@ -2,6 +2,7 @@ package app.openhikes.feature.hikes
 
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeHikeRepository
@@ -139,7 +140,7 @@ class IncomingGpxImportViewModelTest {
     @Test
     fun aOneTrackFileOpensItsHikeAndSaysWhatItsCapsLeftOutUntilDismissed() = runTest {
         val repo = FakeHikeRepository()
-        repo.registerUriPayload(CROWDED_URI, TestFixtures.crowdedTrailGpxBytes(201, 201), "Crowded.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(201, 201), "Crowded.gpx")
         val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
@@ -148,7 +149,7 @@ class IncomingGpxImportViewModelTest {
 
         // The hike is kept and opened: the route and the first places are fine, the cap is policy.
         val request = checkNotNull(viewModel.uiState.value.hikeToOpen)
-        assertThat(request.hikeId).isEqualTo(hikeIdTitled(repo, TestFixtures.CROWDED_TRAIL_TITLE))
+        assertThat(request.hikeId).isEqualTo(hikeIdTitled(repo, CrowdedTrailFixture.TITLE))
         val shown = checkNotNull(viewModel.uiState.value.importReport)
         assertThat(shown.report).isEqualTo(
             GpxImportReport(importedCount = 1, offeredTrackCount = 1, placesPastLimit = 1, photoMarkersPastLimit = 1)
@@ -166,7 +167,7 @@ class IncomingGpxImportViewModelTest {
     @Test
     fun aFileThatLeftNothingOutOpensItsHikeWithNothingMoreToSay() = runTest {
         val repo = FakeHikeRepository()
-        repo.registerUriPayload(CROWDED_URI, TestFixtures.crowdedTrailGpxBytes(200, 200), "Crowded.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(200, 200), "Crowded.gpx")
         val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
@@ -197,8 +198,8 @@ class IncomingGpxImportViewModelTest {
     @Test
     fun eachFileHandedOverSaysWhatItLeftOutInTurnAndADismissalClearsOnlyItsOwn() = runTest {
         val repo = FakeHikeRepository()
-        repo.registerUriPayload(CROWDED_URI, TestFixtures.crowdedTrailGpxBytes(201, 0), "Crowded.gpx")
-        repo.registerUriPayload(PHOTOS_URI, TestFixtures.crowdedTrailGpxBytes(0, 203), "Photos.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(201, 0), "Crowded.gpx")
+        repo.registerUriPayload(PHOTOS_URI, CrowdedTrailFixture.gpxBytes(0, 203), "Photos.gpx")
         val viewModel = IncomingGpxImportViewModel(repo, FakeUserSettingsRepository())
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
 
