@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d min</string>
     <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+
+    <string name="trails_header">Routes van je telefoon</string>
+    <string name="trails_empty">Stuur een route vanaf het scherm van een wandeling in OpenHikes op je telefoon om die hier te volgen.</string>
+    <string name="follow_action">Volg</string>
+    <string name="following_label">Je volgt</string>
+    <string name="remove_action">Verwijder van horloge</string>
+    <string name="remove_confirm_title">Deze route van je horloge verwijderen?</string>
+    <string name="remove_confirm_body">Je kunt hem opnieuw sturen vanaf je telefoon.</string>
+    <string name="follow_stop">Stop met volgen</string>
+    <string name="follow_left">Nog %1$s</string>
+    <string name="follow_walked">%1$s van de route gelopen</string>
+    <string name="follow_finding">Je locatie zoeken…</string>
+    <string name="follow_on_trail">Op de route</string>
+    <string name="follow_off_trail">Van de route af</string>
+    <string name="follow_reached_end">Je hebt het einde van de route bereikt.</string>
+    <string name="follow_notification_title">Je volgt %1$s</string>
+    <string name="follow_channel_name">Route volgen</string>
+    <string name="follow_channel_description">Toont de route die je volgt terwijl je niet in de app bent.</string>
+    <string name="follow_permission_needed">Sta precieze locatie toe om een route te volgen met je horloge.</string>
+    <string name="follow_permission_allow">Sta toe</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Houd bij de splitsing links aan</string>
+    <string name="junction_cue_keep_left_at_fork_in">Houd over %1$s bij de splitsing links aan</string>
+    <string name="junction_cue_keep_right_at_fork">Houd bij de splitsing rechts aan</string>
+    <string name="junction_cue_keep_right_at_fork_in">Houd over %1$s bij de splitsing rechts aan</string>
+    <string name="junction_cue_turn_left_at_junction">Sla bij de kruising linksaf</string>
+    <string name="junction_cue_turn_left_at_junction_in">Sla over %1$s bij de kruising linksaf</string>
+    <string name="junction_cue_turn_right_at_junction">Sla bij de kruising rechtsaf</string>
+    <string name="junction_cue_turn_right_at_junction_in">Sla over %1$s bij de kruising rechtsaf</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Sla bij de kruising scherp linksaf</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Sla over %1$s bij de kruising scherp linksaf</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Sla bij de kruising scherp rechtsaf</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Sla over %1$s bij de kruising scherp rechtsaf</string>
+    <string name="junction_cue_go_straight_at_junction">Ga bij de kruising rechtdoor</string>
+    <string name="junction_cue_go_straight_at_junction_in">Ga over %1$s bij de kruising rechtdoor</string>
 </resources>

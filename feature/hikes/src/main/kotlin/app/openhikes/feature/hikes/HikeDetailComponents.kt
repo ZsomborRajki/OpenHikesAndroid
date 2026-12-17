@@ -27,6 +27,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +45,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
@@ -217,7 +219,8 @@ internal fun HikeDetailActionsRow(
     offlineCoverage: HikeOfflineCoverageState = HikeOfflineCoverageState(),
     onOpenOfflineDialog: () -> Unit = {},
     canSharePicture: Boolean = false,
-    onSharePicture: () -> Unit = {}
+    onSharePicture: () -> Unit = {},
+    watchSend: HikeWatchSendControl = HikeWatchSendControl.None
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -259,6 +262,9 @@ internal fun HikeDetailActionsRow(
                 modifier = Modifier.fillMaxWidth()
             )
         }
+        // Read here, in its own leaf, so a watch coming into reach redraws only this button.
+        val watchSendState by watchSend.state.collectAsStateWithLifecycle()
+        HikeSendToWatchButton(state = watchSendState, onSend = watchSend.onSend)
     }
 }
 

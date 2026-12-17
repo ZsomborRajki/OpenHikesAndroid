@@ -102,6 +102,8 @@ object OpenHikesTestTags {
     const val HIKE_DELETE_CONFIRM_BUTTON = "hike-delete-confirm-button"
     const val HIKE_DELETE_CANCEL_BUTTON = "hike-delete-cancel-button"
     const val HIKE_ZOOM_BUTTON = "hike-zoom-button"
+    const val HIKE_SEND_TO_WATCH_BUTTON = "hike-send-to-watch-button"
+    const val HIKE_SEND_TO_WATCH_STATUS = "hike-send-to-watch-status"
     const val HIKE_EXPORT_GPX_BUTTON = "hike-export-gpx-button"
     const val HIKE_IMPORT_ERROR = "hike-import-error"
     const val GPX_IMPORT_FAILURE_DIALOG = "gpx-import-failure-dialog"

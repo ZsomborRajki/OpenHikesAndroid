@@ -7,6 +7,11 @@ import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.core.model.WatchRecordingAction
 import app.openhikes.core.model.WatchRecordingCommand
+import app.openhikes.core.model.WatchTrail
+import app.openhikes.core.model.WatchTrailMessage
+import app.openhikes.core.model.WatchTrailPackaging
+import app.openhikes.core.model.WatchTrailReceipt
+import app.openhikes.core.model.WatchTrailShelf
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -20,6 +25,10 @@ import kotlinx.serialization.json.Json
  * - [COMMAND] and [COMMAND_OUTCOME] are a press and its answer, matched on the command id. A press
  *   has no fallback: a button delivered late is worse than none.
  * - [RECORDING_REQUEST] is the watch asking for the current reading and opening its watching lease.
+ * - [TRAIL] is a trail sent from the phone's hike screen, whole in one message, answered by
+ *   [TRAIL_RECEIVED] so the phone says it arrived only when it did.
+ * - [TRAIL_CHECK] is the watch naming the trails it keeps and the revision of each; the phone
+ *   answers with a newer [TRAIL] for one that changed and [TRAIL_GONE] for those it no longer has.
  */
 object WatchLinkPaths {
     private const val ROOT = "/openhikes/watch/v1"
@@ -27,6 +36,10 @@ object WatchLinkPaths {
     const val RECORDING_REQUEST = "$ROOT/recording/request"
     const val COMMAND = "$ROOT/command"
     const val COMMAND_OUTCOME = "$ROOT/command/outcome"
+    const val TRAIL = "$ROOT/trail"
+    const val TRAIL_RECEIVED = "$ROOT/trail/received"
+    const val TRAIL_CHECK = "$ROOT/trail/check"
+    const val TRAIL_GONE = "$ROOT/trail/gone"
 
     /** Declared by the phone app. */
     const val PHONE_CAPABILITY = "openhikes_phone_recording"
@@ -43,8 +56,16 @@ object WatchLinkPaths {
  * blank command ids, and oversized payloads, so a message from a mismatched app version is
  * ignored instead of drawn.
  */
+@Suppress("TooManyFunctions")
 object WatchLinkCodec {
     private const val MAX_PAYLOAD_BYTES = 4 * 1024
+
+    /**
+     * A trail's message, under the Data Layer's 100 KB message cap with room to spare. A packed
+     * trail of [WatchTrailPackaging.POINT_BUDGET] points and [WatchTrail.JUNCTION_BUDGET]
+     * junctions encodes in well under this (see `WatchLinkCodecTest`).
+     */
+    const val MAX_TRAIL_PAYLOAD_BYTES = 96 * 1024
     private const val SCHEMA_VERSION = 1
 
     private val json = Json {
@@ -97,6 +118,51 @@ object WatchLinkCodec {
         } else {
             null
         }
+    }
+
+    /** The trail, or `null` when it would not fit in one message ([MAX_TRAIL_PAYLOAD_BYTES]). */
+    fun encodeTrail(trail: WatchTrail, isRefresh: Boolean = false): ByteArray? =
+        encode(trail.toWire(isRefresh)).takeIf { it.size <= MAX_TRAIL_PAYLOAD_BYTES }
+
+    fun decodeTrail(payload: ByteArray): WatchTrailMessage? = if (payload.size > MAX_TRAIL_PAYLOAD_BYTES) {
+        null
+    } else {
+        runCatching { json.decodeFromString<TrailWire>(payload.decodeToString()) }.getOrNull()?.let { wire ->
+            wire.toModel()?.let { WatchTrailMessage(trail = it, isRefresh = wire.isRefresh) }
+        }
+    }
+
+    fun encodeTrailReceipt(receipt: WatchTrailReceipt): ByteArray = encode(
+        TrailReceiptWire(schemaVersion = SCHEMA_VERSION, hikeId = receipt.hikeId, revision = receipt.revision)
+    )
+
+    fun decodeTrailReceipt(payload: ByteArray): WatchTrailReceipt? = decode<TrailReceiptWire>(payload)?.let { wire ->
+        val valid = wire.schemaVersion == SCHEMA_VERSION && isValidId(wire.hikeId) && isValidId(wire.revision)
+        if (valid) WatchTrailReceipt(hikeId = wire.hikeId, revision = wire.revision) else null
+    }
+
+    fun encodeTrailCheck(held: List<WatchTrailReceipt>): ByteArray = encode(
+        TrailCheckWire(
+            schemaVersion = SCHEMA_VERSION,
+            held = held.take(WatchTrailShelf.CAPACITY).map { TrailReceiptWire(SCHEMA_VERSION, it.hikeId, it.revision) }
+        )
+    )
+
+    fun decodeTrailCheck(payload: ByteArray): List<WatchTrailReceipt>? = decode<TrailCheckWire>(payload)?.let { wire ->
+        val valid = wire.schemaVersion == SCHEMA_VERSION &&
+            wire.held.size <= WatchTrailShelf.CAPACITY &&
+            wire.held.all { isValidId(it.hikeId) && isValidId(it.revision) }
+        if (valid) wire.held.map { WatchTrailReceipt(it.hikeId, it.revision) } else null
+    }
+
+    fun encodeTrailsGone(hikeIds: List<String>): ByteArray =
+        encode(TrailsGoneWire(schemaVersion = SCHEMA_VERSION, hikeIds = hikeIds.take(WatchTrailShelf.CAPACITY)))
+
+    fun decodeTrailsGone(payload: ByteArray): List<String>? = decode<TrailsGoneWire>(payload)?.let { wire ->
+        val valid = wire.schemaVersion == SCHEMA_VERSION &&
+            wire.hikeIds.size <= WatchTrailShelf.CAPACITY &&
+            wire.hikeIds.all(::isValidId)
+        if (valid) wire.hikeIds else null
     }
 
     fun encodeRecordingRequest(): ByteArray = encode(RequestWire(schemaVersion = SCHEMA_VERSION))
@@ -159,6 +225,8 @@ private fun RecordingWire.toModel(): WatchPhoneRecording? {
 }
 
 /** A recording token is optional, but never blank or longer than an id needs. */
+private fun isValidId(id: String): Boolean = id.isNotBlank() && id.length <= MAX_TOKEN_CHARACTERS
+
 private fun isValidToken(token: String?): Boolean =
     token == null || (token.isNotBlank() && token.length <= MAX_TOKEN_CHARACTERS)
 
@@ -198,3 +266,12 @@ private data class OutcomeWire(
 
 @Serializable
 private data class RequestWire(val schemaVersion: Int)
+
+@Serializable
+private data class TrailReceiptWire(val schemaVersion: Int, val hikeId: String, val revision: String)
+
+@Serializable
+private data class TrailCheckWire(val schemaVersion: Int, val held: List<TrailReceiptWire>)
+
+@Serializable
+private data class TrailsGoneWire(val schemaVersion: Int, val hikeIds: List<String>)

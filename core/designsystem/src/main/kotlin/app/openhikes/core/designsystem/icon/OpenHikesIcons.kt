@@ -40,6 +40,8 @@ object OpenHikesIcons {
 
     @DrawableRes val FitScreen: Int = R.drawable.ic_fit_screen_24
 
+    @DrawableRes val Watch: Int = R.drawable.ic_watch_24
+
     @DrawableRes val Palette: Int = R.drawable.ic_palette_24
 
     @DrawableRes val ChevronRight: Int = R.drawable.ic_chevron_right_24

@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d min</string>
     <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+
+    <string name="trails_header">Rutas de tu teléfono</string>
+    <string name="trails_empty">Envía una ruta desde la pantalla de una excursión en OpenHikes en tu teléfono para seguirla aquí.</string>
+    <string name="follow_action">Seguir</string>
+    <string name="following_label">Siguiendo</string>
+    <string name="remove_action">Quitar del reloj</string>
+    <string name="remove_confirm_title">¿Quitar esta ruta del reloj?</string>
+    <string name="remove_confirm_body">Puedes volver a enviarla desde tu teléfono.</string>
+    <string name="follow_stop">Dejar de seguir</string>
+    <string name="follow_left">Quedan %1$s</string>
+    <string name="follow_walked">%1$s de la ruta recorrido</string>
+    <string name="follow_finding">Buscando tu ubicación…</string>
+    <string name="follow_on_trail">En la ruta</string>
+    <string name="follow_off_trail">Fuera de la ruta</string>
+    <string name="follow_reached_end">Has llegado al final de la ruta.</string>
+    <string name="follow_notification_title">Siguiendo %1$s</string>
+    <string name="follow_channel_name">Seguimiento de ruta</string>
+    <string name="follow_channel_description">Muestra la ruta que sigues mientras no estás en la app.</string>
+    <string name="follow_permission_needed">Permite la ubicación precisa para seguir una ruta con tu reloj.</string>
+    <string name="follow_permission_allow">Permitir</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">En la bifurcación, mantente a la izquierda</string>
+    <string name="junction_cue_keep_left_at_fork_in">En %1$s, mantente a la izquierda en la bifurcación</string>
+    <string name="junction_cue_keep_right_at_fork">En la bifurcación, mantente a la derecha</string>
+    <string name="junction_cue_keep_right_at_fork_in">En %1$s, mantente a la derecha en la bifurcación</string>
+    <string name="junction_cue_turn_left_at_junction">En el cruce, gira a la izquierda</string>
+    <string name="junction_cue_turn_left_at_junction_in">En %1$s, gira a la izquierda en el cruce</string>
+    <string name="junction_cue_turn_right_at_junction">En el cruce, gira a la derecha</string>
+    <string name="junction_cue_turn_right_at_junction_in">En %1$s, gira a la derecha en el cruce</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">En el cruce, gira bruscamente a la izquierda</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">En %1$s, gira bruscamente a la izquierda en el cruce</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">En el cruce, gira bruscamente a la derecha</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">En %1$s, gira bruscamente a la derecha en el cruce</string>
+    <string name="junction_cue_go_straight_at_junction">En el cruce, sigue recto</string>
+    <string name="junction_cue_go_straight_at_junction_in">En %1$s, sigue recto en el cruce</string>
 </resources>

@@ -63,6 +63,7 @@ private val EmptyWalkProgressFlow: StateFlow<TrailWalkProgressState> = MutableSt
  * Stateful hike detail destination scoping [HikeDetailViewModel] to [hikeId].
  */
 @Composable
+@Suppress("LongMethod") // One argument per screen callback; splitting would only scatter the wiring.
 fun HikeDetailRoute(
     hikeId: HikeId,
     onBack: () -> Unit,
@@ -108,6 +109,7 @@ fun HikeDetailRoute(
             viewModel.onZoomToRoute()
         },
         onShareAction = viewModel::onShareAction,
+        watchSend = viewModel.watchSendControl,
         onOpenRouteStyle = { onOpenRouteStyle(hikeId) },
         onOpenRouteEdit = { onOpenRouteEdit(hikeId) },
         onStartRename = viewModel::onStartRename,
@@ -235,6 +237,7 @@ private fun HikeDetailRouteEffects(hikeId: HikeId, uiState: HikeDetailUiState, c
  * Stateless hike detail screen used by runtime, previews, screenshot tests, and unit UI tests.
  */
 @Composable
+@Suppress("LongMethod") // One argument per list callback; splitting would only scatter the wiring.
 fun HikeDetailScreen(
     uiState: HikeDetailUiState,
     scrubDistanceProvider: () -> Double,
@@ -260,7 +263,8 @@ fun HikeDetailScreen(
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
     onPhotoAction: (HikePhotoAction) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
+    watchSend: HikeWatchSendControl = HikeWatchSendControl.None
 ) {
     val hike = uiState.hike
     val listState = rememberLazyListState()
@@ -294,6 +298,7 @@ fun HikeDetailScreen(
                     onScrubDistance = onScrubDistance,
                     onZoomToRoute = onZoomToRoute,
                     onShareAction = onShareAction,
+                    watchSend = watchSend,
                     onOpenOfflineDialog = { onOfflineAction(HikeOfflineAction.OpenDialog) },
                     onOpenRouteStyle = onOpenRouteStyle,
                     onOpenRouteEdit = onOpenRouteEdit,
@@ -374,6 +379,7 @@ private data class DetailListCallbacks(
     val onScrubDistance: (Double) -> Unit,
     val onZoomToRoute: () -> Unit,
     val onShareAction: (HikeShareAction) -> Unit,
+    val watchSend: HikeWatchSendControl,
     val onOpenOfflineDialog: () -> Unit,
     val onOpenRouteStyle: () -> Unit,
     val onOpenRouteEdit: () -> Unit,
@@ -479,7 +485,8 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             offlineCoverage = uiState.offlineCoverage,
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog,
             canSharePicture = uiState.latestWalkId != null,
-            onSharePicture = { uiState.latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } }
+            onSharePicture = { uiState.latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } },
+            watchSend = callbacks.watchSend
         )
     }
     item(key = "follow_trail") {

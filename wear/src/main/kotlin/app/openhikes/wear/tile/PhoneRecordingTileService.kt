@@ -63,6 +63,10 @@ class PhoneRecordingTileService : Material3TileService() {
                 ActionBuilders.AndroidActivity.Builder()
                     .setPackageName(packageName)
                     .setClassName(MainActivity::class.java.name)
+                    .addKeyToExtraMapping(
+                        MainActivity.EXTRA_OPEN_PHONE,
+                        ActionBuilders.AndroidBooleanExtra.Builder().setValue(true).build()
+                    )
                     .build()
             )
             .build(),

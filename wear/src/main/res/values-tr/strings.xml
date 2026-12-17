@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d dk</string>
     <string name="elapsed_hours_minutes">%1$d sa %2$02d dk</string>
+
+    <string name="trails_header">Telefonunuzdan rotalar</string>
+    <string name="trails_empty">Burada takip etmek için telefonunuzdaki OpenHikes’ta bir yürüyüşün ekranından rota gönderin.</string>
+    <string name="follow_action">Takip et</string>
+    <string name="following_label">Takip ediliyor</string>
+    <string name="remove_action">Saatten kaldır</string>
+    <string name="remove_confirm_title">Bu rota saatinizden kaldırılsın mı?</string>
+    <string name="remove_confirm_body">Telefonunuzdan tekrar gönderebilirsiniz.</string>
+    <string name="follow_stop">Takibi durdur</string>
+    <string name="follow_left">%1$s kaldı</string>
+    <string name="follow_walked">Rotanın %1$s kadarı yüründü</string>
+    <string name="follow_finding">Konumunuz bulunuyor…</string>
+    <string name="follow_on_trail">Rotada</string>
+    <string name="follow_off_trail">Rota dışında</string>
+    <string name="follow_reached_end">Rotanın sonuna ulaştınız.</string>
+    <string name="follow_notification_title">%1$s takip ediliyor</string>
+    <string name="follow_channel_name">Rota takibi</string>
+    <string name="follow_channel_description">Uygulamada değilken takip ettiğiniz rotayı gösterir.</string>
+    <string name="follow_permission_needed">Saatinizle rota takip etmek için tam konuma izin verin.</string>
+    <string name="follow_permission_allow">İzin ver</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Çatalda soldan gidin</string>
+    <string name="junction_cue_keep_left_at_fork_in">%1$s sonra çatalda soldan gidin</string>
+    <string name="junction_cue_keep_right_at_fork">Çatalda sağdan gidin</string>
+    <string name="junction_cue_keep_right_at_fork_in">%1$s sonra çatalda sağdan gidin</string>
+    <string name="junction_cue_turn_left_at_junction">Kavşakta sola dönün</string>
+    <string name="junction_cue_turn_left_at_junction_in">%1$s sonra kavşakta sola dönün</string>
+    <string name="junction_cue_turn_right_at_junction">Kavşakta sağa dönün</string>
+    <string name="junction_cue_turn_right_at_junction_in">%1$s sonra kavşakta sağa dönün</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Kavşakta keskin sola dönün</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">%1$s sonra kavşakta keskin sola dönün</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Kavşakta keskin sağa dönün</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s sonra kavşakta keskin sağa dönün</string>
+    <string name="junction_cue_go_straight_at_junction">Kavşakta düz devam edin</string>
+    <string name="junction_cue_go_straight_at_junction_in">%1$s sonra kavşakta düz devam edin</string>
 </resources>
