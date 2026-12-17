@@ -1,6 +1,9 @@
 package app.openhikes.feature.places
 
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -187,5 +190,37 @@ class HikePlaceDetailScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.WIKIDATA_PLACE_TEXT_LICENSE).performScrollTo().performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_OSM_LINK).performScrollTo().performClick()
         assertThat(openedUrls).contains("https://www.openstreetmap.org/node/9100004")
+    }
+
+    @Test
+    fun placeNotFoundWaitsUntilTheHikeIsRead() {
+        var uiState by mutableStateOf(HikePlaceDetailUiState())
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikePlaceDetailScreen(
+                    uiState = uiState,
+                    onBack = {},
+                    onShowOnMap = {},
+                    onShare = {},
+                    onStartEdit = {},
+                    onEditNameChange = {},
+                    onEditSymbolChange = {},
+                    onEditNoteChange = {},
+                    onSaveEdit = {},
+                    onCancelEdit = {},
+                    onRequestRemove = {},
+                    onConfirmRemove = {},
+                    onCancelRemove = {},
+                    onDismissSaveRefusal = {},
+                    onOpenUrl = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SCREEN).assertExists()
+        composeRule.onNodeWithText("Place not found.").assertDoesNotExist()
+
+        uiState = HikePlaceDetailUiState(isLoaded = true)
+        composeRule.onNodeWithText("Place not found.").assertIsDisplayed()
     }
 }

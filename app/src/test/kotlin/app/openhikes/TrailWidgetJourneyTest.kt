@@ -136,7 +136,7 @@ class TrailWidgetJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 runBlocking { widgetSnapshotStore.loadSelectedTrail()?.hikeId == seededId }
             }
         }
@@ -218,7 +218,7 @@ class TrailWidgetJourneyTest {
                 hasTestTag(OpenHikesTestTags.RECORDING_SCREEN),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 val state = recordingController.state.value
                 state.isCapturingFixes && state.isActive && state.sessionId != null
             }
@@ -235,7 +235,9 @@ class TrailWidgetJourneyTest {
             composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
             val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
             runBlocking { trailWalkController.startByHand(seededId) }
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { trailWalkController.sessionState.value.isWalkActive }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                trailWalkController.sessionState.value.isWalkActive
+            }
 
             launchQuickSettingsTrampoline(QuickSettingsCommand.WALK_END_CONFLICT)
 
@@ -264,7 +266,7 @@ class TrailWidgetJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(hikeOptionTag), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(hikeOptionTag).performClick()
 
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 runBlocking { widgetSnapshotStore.loadPinnedTrail(seededId) != null }
             }
             val pinned = runBlocking { widgetSnapshotStore.loadPinnedTrail(seededId) }
@@ -298,7 +300,7 @@ class TrailWidgetJourneyTest {
                 putExtra(EXTRA_WIDGET_DEEP_LINK, TrailWidgetDeepLink.hikeUri(hikeB.id))
             }
             scenario.onActivity { activity -> activity.deliverNewIntent(deepLinkB) }
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 runBlocking { widgetSnapshotStore.loadSelectedTrail()?.hikeId == hikeB.id }
             }
 
@@ -316,7 +318,7 @@ class TrailWidgetJourneyTest {
                 hike = hikeA.copy(route = editedRouteA, distanceMeters = editedLine.lengthMeters),
                 updatedAtEpochMillis = clock.nowEpochMillis()
             )
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 runBlocking {
                     widgetSnapshotStore.loadPinnedTrail(hikeA.id)?.polyline == expectedSnapshot.polyline
                 }
@@ -355,7 +357,7 @@ class TrailWidgetJourneyTest {
             clock.advanceBy(Duration.ofSeconds(10))
             emitFix(latitude = 47.71900, elevationMeters = 545.0)
         }
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
     }
 
     private suspend fun emitFix(latitude: Double, elevationMeters: Double) {
