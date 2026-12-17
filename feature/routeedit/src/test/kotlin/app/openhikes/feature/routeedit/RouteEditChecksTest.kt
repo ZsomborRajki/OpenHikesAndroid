@@ -11,12 +11,16 @@ import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingPreparationResult
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteEdit
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.model.toTrailRuns
 import app.openhikes.core.testing.FakeRouteStretchRouter
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
@@ -28,6 +32,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -182,6 +187,160 @@ class RouteEditChecksTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_CHECKS_CONFIRM).performClick()
         assertThat(confirmedRevision).isEqualTo(3)
         assertThat(rawRoute).hasSize(3)
+    }
+
+    @Test
+    fun pauseChecksToggleGpsBeforeAfterBothSidesSaveReopenAndRevert() = runTest(testDispatcher) {
+        val prepared = pausedMatchedFixture()
+        val hike = Hike(
+            id = HikeId("paused-matched-hike"),
+            title = "Thumsee Ridge Path",
+            distanceMeters = prepared.distanceMeters,
+            durationSeconds = prepared.recordedSeconds,
+            dateEpochMillis = prepared.startedAtEpochMillis,
+            route = prepared.route,
+            routeEdit = RouteEdit(assembly = prepared.assembly)
+        )
+        val hikeRepository = FakeHikeRepository(listOf(hike))
+        hikeRepository.seedRawRouteForTest(hike.id, prepared.rawRoute)
+        hikeRepository.seedRouteEditForTest(hike.id, RouteEdit(assembly = prepared.assembly))
+        val overlayState = RouteEditOverlayState()
+        val firstVisit = createEditViewModel(hike.id, hikeRepository, overlayState)
+        advanceUntilIdle()
+
+        verifyAllPauseGpsToggles(firstVisit, overlayState)
+        firstVisit.onAction(RouteEditAction.ChooseCheck(checkId = 0, choice = RouteCheck.Choice.Matched))
+        advanceUntilIdle()
+        var savedDone = false
+        firstVisit.onSave { savedDone = true }
+        advanceUntilIdle()
+        assertThat(savedDone).isTrue()
+
+        verifyReopenedSavedPauseHike(hike.id, hikeRepository, overlayState, prepared)
+        verifyRevertedAndReopenedPauseHike(hike.id, hikeRepository, overlayState, prepared)
+    }
+
+    private fun TestScope.verifyAllPauseGpsToggles(viewModel: RouteEditViewModel, overlayState: RouteEditOverlayState) {
+        assertThat(viewModel.uiState.value.checks).hasSize(2)
+        viewModel.onAction(RouteEditAction.ChooseCheck(checkId = 0, choice = RouteCheck.Choice.Gps))
+        advanceAndAssertPauseOverlay(viewModel, overlayState, listOf(12.8318, 12.8318, 12.8317, 12.8317))
+
+        viewModel.onAction(RouteEditAction.ChooseCheck(checkId = 1, choice = RouteCheck.Choice.Gps))
+        advanceAndAssertPauseOverlay(viewModel, overlayState, listOf(12.8318, 12.8318, 12.8318, 12.8318))
+
+        viewModel.onAction(RouteEditAction.ChooseCheck(checkId = 0, choice = RouteCheck.Choice.Matched))
+        viewModel.onAction(RouteEditAction.FocusCheck(checkId = 1))
+        advanceAndAssertPauseOverlay(viewModel, overlayState, listOf(12.8317, 12.8317, 12.8318, 12.8318))
+    }
+
+    private fun TestScope.advanceAndAssertPauseOverlay(
+        viewModel: RouteEditViewModel,
+        overlayState: RouteEditOverlayState,
+        expectedWalkedLongitudes: List<Double>
+    ) {
+        testScheduler.advanceUntilIdle()
+        val overlay = requireNotNull(overlayState.overlay.value)
+        assertThat(overlay.keptWalkedSegments).hasSize(2)
+        assertThat(overlay.keptPausedSegments).hasSize(1)
+        assertThat(overlay.keptWalkedSegments.flatten().map { it.longitude }).isEqualTo(expectedWalkedLongitudes)
+        assertThat(viewModel.rangeState.value.displayedDistanceMeters).isWithin(0.05).of(22.24)
+    }
+
+    private suspend fun TestScope.verifyReopenedSavedPauseHike(
+        hikeId: HikeId,
+        hikeRepository: FakeHikeRepository,
+        overlayState: RouteEditOverlayState,
+        prepared: PreparedRecording
+    ) {
+        val saved = hikeRepository.observeHike(hikeId).first()!!
+        assertThat(saved.route.map { it.longitude }).containsExactly(12.8317, 12.8317, 12.8318, 12.8318).inOrder()
+        assertThat(saved.route.map { it.timestampEpochMillis }).isEqualTo(
+            prepared.rawRoute.map { it.timestampEpochMillis }
+        )
+        assertThat(saved.route.count { it.isPauseBoundary }).isEqualTo(1)
+        assertThat(saved.route[2].isPauseBoundary).isTrue()
+        assertThat(saved.route.toTrailRuns().walkedRuns).containsExactly(0..1, 2..3).inOrder()
+        assertThat(saved.distanceMeters).isWithin(0.05).of(22.24)
+        assertThat(RouteGeometry.routeLengthMeters(saved.route)).isWithin(0.05).of(22.24)
+
+        val secondVisit = createEditViewModel(hikeId, hikeRepository, overlayState)
+        testScheduler.advanceUntilIdle()
+        assertThat(secondVisit.uiState.value.hasOriginal).isTrue()
+        assertThat(secondVisit.uiState.value.isOwedALook).isFalse()
+        assertThat(secondVisit.uiState.value.hasChanges).isFalse()
+        assertThat(secondVisit.uiState.value.checks.map { it.check.choice })
+            .containsExactly(RouteCheck.Choice.Matched, RouteCheck.Choice.Gps)
+            .inOrder()
+        assertThat(overlayState.overlay.value?.keptWalkedSegments?.flatten()?.map { it.longitude })
+            .containsExactly(12.8317, 12.8317, 12.8318, 12.8318)
+            .inOrder()
+
+        var revertedDone = false
+        secondVisit.onConfirmRevert { revertedDone = true }
+        testScheduler.advanceUntilIdle()
+        assertThat(revertedDone).isTrue()
+    }
+
+    private suspend fun TestScope.verifyRevertedAndReopenedPauseHike(
+        hikeId: HikeId,
+        hikeRepository: FakeHikeRepository,
+        overlayState: RouteEditOverlayState,
+        prepared: PreparedRecording
+    ) {
+        val reverted = hikeRepository.observeHike(hikeId).first()!!
+        assertThat(reverted.route).isEqualTo(prepared.route)
+        assertThat(reverted.distanceMeters).isWithin(1e-6).of(prepared.distanceMeters)
+        assertThat(reverted.routeEdit?.assembly?.isAsSaved).isTrue()
+        assertThat(reverted.routeEdit?.isOwedALook).isFalse()
+
+        val thirdVisit = createEditViewModel(hikeId, hikeRepository, overlayState)
+        testScheduler.advanceUntilIdle()
+        assertThat(thirdVisit.uiState.value.hasOriginal).isFalse()
+        thirdVisit.onAction(RouteEditAction.ChooseCheck(checkId = 1, choice = RouteCheck.Choice.Gps))
+        testScheduler.advanceUntilIdle()
+        assertThat(overlayState.overlay.value?.keptWalkedSegments?.flatten()?.map { it.longitude })
+            .containsExactly(12.8317, 12.8317, 12.8318, 12.8318)
+            .inOrder()
+    }
+
+    private fun createEditViewModel(
+        hikeId: HikeId,
+        hikeRepository: FakeHikeRepository,
+        overlayState: RouteEditOverlayState
+    ): RouteEditViewModel = RouteEditViewModel(
+        rawHikeId = hikeId.value,
+        hikeRepository = hikeRepository,
+        userSettingsRepository = FakeUserSettingsRepository(),
+        trailWalkController = FakeTrailWalkController(),
+        routeStretchRouter = FakeRouteStretchRouter(),
+        mapClaimCoordinator = MapClaimCoordinator(),
+        routeEditOverlayState = overlayState,
+        defaultDispatcher = testDispatcher
+    )
+
+    private fun pausedMatchedFixture(): PreparedRecording {
+        val graph = fixtureJson.decodeFromString(TrailGraph.serializer(), TestFixtures.thumseeRidgePathGraphJson())
+        val baseMillis = 1_780_000_000_000L
+        val points = listOf(
+            RecordingPoint(47.71840, 12.83180, baseMillis, 5.0, 540.0),
+            RecordingPoint(47.71850, 12.83180, baseMillis + 10_000L, 5.0, 542.0),
+            RecordingPoint(
+                latitude = 47.71875,
+                longitude = 12.83180,
+                timestampEpochMillis = baseMillis + 120_000L,
+                horizontalAccuracyMeters = 5.0,
+                elevationMeters = 546.0,
+                flags = RecordingPointFlags.RESUMED
+            ),
+            RecordingPoint(47.71885, 12.83180, baseMillis + 130_000L, 5.0, 548.0)
+        )
+        return (
+            RecordingPreparation.prepareForSave(
+                points = points,
+                startedAtEpochMillis = baseMillis,
+                graph = graph
+            ) as RecordingPreparationResult.Success
+            ).prepared
     }
 
     private fun matchedHikeFixture(): Triple<Hike, List<app.openhikes.core.model.RouteCoordinate>, RouteEdit> {

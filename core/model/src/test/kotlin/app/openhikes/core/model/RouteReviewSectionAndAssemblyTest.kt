@@ -213,13 +213,143 @@ class RouteReviewSectionAndAssemblyTest {
             }
         )
         val toggled = firstGps.line(saved = prepared.route, raw = prepared.rawRoute)
-        assertThat(toggled.route).hasSize(4)
-        assertThat(toggled.route[2].isPauseBoundary).isTrue()
-        assertThat(toggled.route.map { it.timestampEpochMillis }).containsExactly(
-            baseMillis,
-            baseMillis + 10_000L,
-            baseMillis + 120_000L,
-            baseMillis + 130_000L
+        assertPauseLineInvariants(
+            prepared = prepared,
+            line = toggled,
+            expectedCoords = prepared.rawRoute.subList(0, 2).map { it.coordinate } +
+                prepared.route.subList(2, 4).map { it.coordinate },
+            choicesByLeg = mapOf(0 to TrailRouteChoice.Gps, 2 to TrailRouteChoice.Matched)
+        )
+    }
+
+    @Test
+    fun gpsAfterPauseRestoresResumedFixAndWalkedLengthWithoutBridging() {
+        val prepared = pausedPreparedFixture()
+        val assembly = requireNotNull(prepared.assembly)
+        val afterGps = assembly.copy(
+            checks = assembly.checks.map { check ->
+                if (check.id == 1) check.copy(choice = RouteCheck.Choice.Gps) else check
+            }
+        )
+
+        val line = afterGps.line(saved = prepared.route, raw = prepared.rawRoute)
+
+        assertThat(line.route.map { it.longitude }).containsExactly(12.8317, 12.8317, 12.8318, 12.8318).inOrder()
+        assertPauseLineInvariants(
+            prepared = prepared,
+            line = line,
+            expectedCoords = prepared.route.subList(0, 2).map { it.coordinate } +
+                prepared.rawRoute.subList(2, 4).map { it.coordinate },
+            choicesByLeg = mapOf(0 to TrailRouteChoice.Matched, 2 to TrailRouteChoice.Gps)
+        )
+        assertThat(afterGps.asSaved.line(saved = prepared.route, raw = prepared.rawRoute).route)
+            .isEqualTo(prepared.route)
+    }
+
+    @Test
+    fun gpsOnBothSidesOfPauseRestoresAllRawFixesWithOneBoundary() {
+        val prepared = pausedPreparedFixture()
+        val assembly = requireNotNull(prepared.assembly)
+        val bothGps = assembly.copy(checks = assembly.checks.map { it.copy(choice = RouteCheck.Choice.Gps) })
+
+        val line = bothGps.line(saved = prepared.route, raw = prepared.rawRoute)
+
+        assertThat(line.route).isEqualTo(prepared.rawRoute)
+        assertPauseLineInvariants(
+            prepared = prepared,
+            line = line,
+            expectedCoords = prepared.rawRoute.map { it.coordinate },
+            choicesByLeg = mapOf(0 to TrailRouteChoice.Gps, 2 to TrailRouteChoice.Gps)
+        )
+    }
+
+    @Test
+    fun joinRulesReplaceResumedFixKeepOrdinaryArrivalAndPreserveUntimedBreaks() {
+        val baseMillis = 1_780_000_000_000L
+        val trail = RouteCoordinate(47.71875, 12.83170, timestampEpochMillis = baseMillis)
+        val gps = RouteCoordinate(47.71875, 12.83180, timestampEpochMillis = baseMillis)
+        val next = RouteCoordinate(47.71885, 12.83180, timestampEpochMillis = baseMillis + 10_000L)
+
+        val ordinary = mutableListOf(trail)
+        ordinary.appendJoiningRoute(listOf(gps, next))
+        assertThat(ordinary).containsExactly(trail, next).inOrder()
+
+        val trailResumed = trail.copy(boundary = RouteBoundary.PAUSED)
+        val gpsResumed = gps.copy(boundary = RouteBoundary.PAUSED)
+        assertThat(RouteAssembly.isResumedAt(trailResumed, gpsResumed)).isTrue()
+        assertThat(RouteAssembly.isResumedAt(trailResumed, gps)).isFalse()
+
+        val resumed = mutableListOf(trailResumed)
+        resumed.appendJoiningRoute(listOf(gpsResumed, next))
+        assertThat(resumed).containsExactly(gpsResumed, next).inOrder()
+
+        val untimedSpot = RouteCoordinate(47.71875, 12.83170)
+        val untimedResumed = untimedSpot.copy(boundary = RouteBoundary.PAUSED)
+        assertThat(sharesBoundaryFix(untimedSpot, untimedResumed)).isFalse()
+        assertThat(sharesBoundaryFix(untimedResumed, untimedResumed)).isTrue()
+        val untimedJoined = mutableListOf(untimedSpot)
+        untimedJoined.appendJoiningRoute(listOf(untimedResumed))
+        assertThat(untimedJoined).containsExactly(untimedSpot, untimedResumed).inOrder()
+    }
+
+    private fun pausedPreparedFixture(baseMillis: Long = 1_780_000_000_000L): PreparedRecording {
+        val recordedPoints = listOf(
+            RecordingPoint(47.71840, 12.83180, baseMillis, 5.0, 540.0),
+            RecordingPoint(47.71850, 12.83180, baseMillis + 10_000L, 5.0, 542.0),
+            RecordingPoint(
+                latitude = 47.71875,
+                longitude = 12.83180,
+                timestampEpochMillis = baseMillis + 120_000L,
+                horizontalAccuracyMeters = 5.0,
+                elevationMeters = 546.0,
+                flags = RecordingPointFlags.RESUMED
+            ),
+            RecordingPoint(47.71885, 12.83180, baseMillis + 130_000L, 5.0, 548.0)
+        )
+        return (
+            RecordingPreparation.prepareForSave(
+                points = recordedPoints,
+                startedAtEpochMillis = baseMillis,
+                graph = ridgeGraph
+            ) as RecordingPreparationResult.Success
+            ).prepared
+    }
+
+    private fun assertPauseLineInvariants(
+        prepared: PreparedRecording,
+        line: RouteAssembly.Line,
+        expectedCoords: List<GeoCoordinate>,
+        choicesByLeg: Map<Int, TrailRouteChoice>
+    ) {
+        val match = requireNotNull(prepared.matchResult)
+        val resolvedStop = match.points(resolving = choicesByLeg).map { it.toRouteCoordinate() }
+        assertThat(line.route).isEqualTo(resolvedStop)
+        assertThat(line.route.map { it.coordinate }).isEqualTo(expectedCoords)
+        assertThat(line.route.map { it.timestampEpochMillis }).isEqualTo(
+            prepared.rawRoute.map { it.timestampEpochMillis }
+        )
+        assertThat(line.route.count { it.isPauseBoundary }).isEqualTo(1)
+        assertThat(line.route[2].isPauseBoundary).isTrue()
+        assertThat(line.checkRanges).containsExactly(
+            0,
+            RouteIndexRange(0, 1),
+            1,
+            RouteIndexRange(2, 3)
+        )
+        assertThat(line.pieceRanges).containsExactly(
+            RouteIndexRange(0, 1),
+            RouteIndexRange(1, 2),
+            RouteIndexRange(2, 3)
         ).inOrder()
+        val expectedLength = RouteGeometry.lengthMeters(expectedCoords.subList(0, 2)) +
+            RouteGeometry.lengthMeters(expectedCoords.subList(2, 4))
+        assertThat(RouteGeometry.routeLengthMeters(line.route)).isWithin(1e-6).of(expectedLength)
+        assertThat(RouteGeometry.routeLengthMeters(line.route)).isWithin(0.05).of(22.24)
+        val runs = line.route.toTrailRuns()
+        assertThat(runs.walkedRuns).containsExactly(0..1, 2..3).inOrder()
+        assertThat(runs.pausedLegs).containsExactly(1)
+        val profile = RouteProfile.from(line.route)
+        assertThat(profile.totalDistanceMeters).isWithin(1e-6).of(expectedLength)
+        assertThat(profile.pauseDistances).hasSize(1)
     }
 }
