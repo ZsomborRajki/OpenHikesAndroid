@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">A carregar países</string>
     <string name="offline_maps_unavailable_title">Os mapas offline não estão disponíveis</string>
     <string name="offline_maps_unavailable_body">Esta versão não consegue descarregar países neste momento.</string>
+    <string name="offline_maps_holdings_error_title">Não foi possível abrir a lista local de descargas</string>
+    <string name="offline_maps_holdings_error_body">Não foi possível ler a lista local de descargas neste dispositivo neste momento. Os seus mapas descarregados ficaram intactos. Volte a tentar.</string>
     <string name="offline_maps_error_title">Não foi possível carregar os países</string>
     <string name="offline_maps_error_body">Verifique a sua ligação e volte a tentar.</string>
     <string name="offline_maps_try_again">Voltar a tentar</string>

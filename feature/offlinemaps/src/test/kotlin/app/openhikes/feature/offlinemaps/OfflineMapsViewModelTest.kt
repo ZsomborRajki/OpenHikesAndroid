@@ -17,6 +17,7 @@ import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountryExtra
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
+import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
@@ -362,6 +363,97 @@ class OfflineMapsViewModelTest {
             assertThat(finished.listPhase).isEqualTo(OfflineListPhase.LOADED)
             assertThat(finished.isRetryingCatalogRefresh).isFalse()
             assertThat(finished.showCatalogRefreshFailure).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun unreadableHoldingsRetriesWithoutNetworkAndRestoresInstalledMapOutlinesWhenFixed() = runTest {
+        val slovenia = seededCountries.first { it.id == "SI" }
+        val repo = FakeOfflineCountryRepository(
+            OfflineCountriesState(
+                isAvailable = false,
+                isPrepared = false,
+                holdings = OfflineHoldingsState.UNREADABLE
+            )
+        ).apply {
+            failNextRefresh = true
+        }
+        val coordinator = MapClaimCoordinator()
+        val viewModel = createViewModel(overMap = true, repo = repo, coordinator = coordinator)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val unreadable = expectMostRecentItem()
+            assertThat(unreadable.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+            assertThat(unreadable.isAvailable).isFalse()
+            assertThat(repo.startCount).isEqualTo(1)
+            assertThat(repo.refreshCount).isEqualTo(0)
+            assertThat(coordinator.activeClaim.value?.countryOutlines).isEmpty()
+
+            // Retrying while still unreadable does not hit the catalog server.
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+            assertThat(repo.startCount).isEqualTo(2)
+            assertThat(repo.refreshCount).isEqualTo(0)
+
+            // Restoring local holdings offline restores SI and its installed outline on the map.
+            repo.failHoldingsRead = false
+            repo.recoveredHoldingsOverride = OfflineCountriesState(
+                installed = mapOf("SI" to InstalledCountryRecord(slovenia, installedAtEpochMillis = 1_000L))
+            )
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            val recovered = expectMostRecentItem()
+            assertThat(recovered.holdings).isEqualTo(OfflineHoldingsState.READY)
+            assertThat(recovered.isAvailable).isTrue()
+            assertThat(recovered.isPrepared).isTrue()
+            assertThat(recovered.downloaded.map { it.country.id }).containsExactly("SI")
+            assertThat(recovered.showCatalogRefreshFailure).isTrue()
+            val outline = coordinator.activeClaim.value?.countryOutlines?.single()
+            assertThat(outline?.countryId).isEqualTo("SI")
+            assertThat(outline?.isInstalled).isTrue()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun unreadableHoldingsRetryPreventsDuplicateTapsWhileStartInFlightAndLoadsCatalogWhenOnline() = runTest {
+        val repo = FakeOfflineCountryRepository(
+            OfflineCountriesState(
+                isAvailable = false,
+                isPrepared = false,
+                holdings = OfflineHoldingsState.UNREADABLE
+            )
+        ).apply {
+            nextCatalogRefreshOverride = seededCountries
+        }
+        val viewModel = createViewModel(overMap = false, repo = repo)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+
+            val startGate = CompletableDeferred<Unit>()
+            repo.startGate = startGate
+            repo.failHoldingsRead = false
+            viewModel.onRefresh()
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            val inFlight = expectMostRecentItem()
+            assertThat(inFlight.isRetryingHoldingsRead).isTrue()
+            assertThat(repo.startCount).isEqualTo(2)
+
+            startGate.complete(Unit)
+            advanceUntilIdle()
+            val recovered = expectMostRecentItem()
+            assertThat(recovered.holdings).isEqualTo(OfflineHoldingsState.READY)
+            assertThat(recovered.isRetryingHoldingsRead).isFalse()
+            assertThat(recovered.listPhase).isEqualTo(OfflineListPhase.LOADED)
+            assertThat(recovered.sections).isNotEmpty()
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -146,6 +146,7 @@ internal class OfflineCountryReconciler @Inject constructor(
             )
         }
         return withContext(ioDispatcher) {
+            if (store.readPending() is OfflineStoreList.Unreadable) return@withContext false
             runCatching { store.writePending(pending) }.isSuccess
         }
     }
