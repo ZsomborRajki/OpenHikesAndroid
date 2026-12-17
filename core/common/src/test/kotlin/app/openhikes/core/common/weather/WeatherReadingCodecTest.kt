@@ -78,7 +78,8 @@ class WeatherReadingCodecTest {
 
     @Test
     fun decodesWarningsCachedBeforeTheyCarriedAnEndOrEarlierIssues() {
-        val encoded = WeatherReadingCodec.encode(StoredWeatherReading(sampleSnapshot, WeatherSubject.Me(GeoCoordinate(47.674, 13.019))))
+        val subject = WeatherSubject.Me(GeoCoordinate(47.674, 13.019))
+        val encoded = WeatherReadingCodec.encode(StoredWeatherReading(sampleSnapshot, subject))
         val older = encoded.replace(""","endsAtEpochMillis":1750020000000,"replacesIds":["w-0"]""", "")
         assertThat(older).isNotEqualTo(encoded)
 

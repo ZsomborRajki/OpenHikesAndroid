@@ -1,7 +1,6 @@
 package app.openhikes.feature.weather
 
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -359,35 +358,18 @@ internal fun WeatherAlertsCard(
                     .testTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)
             ) {
                 Icon(
-                    painter = painterResource(alertSeverityIconRes(alert.severity)),
+                    painter = painterResource(
+                        if (alert.severity.rank >= WeatherAlertSeverity.SEVERE.rank) {
+                            OpenHikesIcons.Warning
+                        } else {
+                            OpenHikesIcons.Info
+                        }
+                    ),
                     contentDescription = null,
                     tint = Color(ALERT_WARNING_COLOR),
                     modifier = Modifier.size(AlertIconSize)
                 )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(HeroSpacing),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = alert.summary,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primaryText
-                    )
-                    alertSeverityLabelRes(alert.severity)?.let { labelRes ->
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = palette.primaryText
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.weather_warning_issued_by, alert.source),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.quietText
-                    )
-                }
+                WeatherAlertText(alert = alert, palette = palette, modifier = Modifier.weight(1f))
                 Icon(
                     painter = painterResource(OpenHikesIcons.OpenInNew),
                     contentDescription = null,
@@ -399,20 +381,38 @@ internal fun WeatherAlertsCard(
     }
 }
 
-@StringRes
-private fun alertSeverityLabelRes(severity: WeatherAlertSeverity): Int? = when (severity) {
-    WeatherAlertSeverity.EXTREME -> R.string.weather_warning_severity_extreme
-    WeatherAlertSeverity.SEVERE -> R.string.weather_warning_severity_severe
-    WeatherAlertSeverity.MODERATE -> R.string.weather_warning_severity_moderate
-    WeatherAlertSeverity.MINOR -> R.string.weather_warning_severity_minor
-    WeatherAlertSeverity.UNKNOWN -> null
+@Composable
+private fun WeatherAlertText(alert: WeatherAlertSummary, palette: WeatherSkyPalette, modifier: Modifier = Modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(HeroSpacing), modifier = modifier) {
+        Text(
+            text = alert.summary,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.primaryText
+        )
+        // The authority's grade in words, so it is read out and not carried by the icon alone.
+        AlertSeverityLabels[alert.severity]?.let { labelRes ->
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = palette.primaryText
+            )
+        }
+        Text(
+            text = stringResource(R.string.weather_warning_issued_by, alert.source),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.quietText
+        )
+    }
 }
 
-@DrawableRes
-private fun alertSeverityIconRes(severity: WeatherAlertSeverity): Int = when (severity) {
-    WeatherAlertSeverity.EXTREME, WeatherAlertSeverity.SEVERE -> OpenHikesIcons.Warning
-    WeatherAlertSeverity.MODERATE, WeatherAlertSeverity.MINOR, WeatherAlertSeverity.UNKNOWN -> OpenHikesIcons.Info
-}
+private val AlertSeverityLabels: Map<WeatherAlertSeverity, Int> = mapOf(
+    WeatherAlertSeverity.EXTREME to R.string.weather_warning_severity_extreme,
+    WeatherAlertSeverity.SEVERE to R.string.weather_warning_severity_severe,
+    WeatherAlertSeverity.MODERATE to R.string.weather_warning_severity_moderate,
+    WeatherAlertSeverity.MINOR to R.string.weather_warning_severity_minor
+)
 
 @Composable
 internal fun WeatherExposureTiles(

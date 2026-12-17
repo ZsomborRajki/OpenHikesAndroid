@@ -75,7 +75,10 @@ class HttpNwsWeatherAlertSourceTest {
         server.enqueue(
             MockResponse(
                 code = 400,
-                body = """{"title":"Invalid Parameter","status":400,"detail":"Parameter \"point\" is invalid: out of bounds"}"""
+                body = """
+                    {"title":"Invalid Parameter","status":400,
+                     "detail":"Parameter \"point\" is invalid: out of bounds"}
+                """.trimIndent()
             )
         )
 

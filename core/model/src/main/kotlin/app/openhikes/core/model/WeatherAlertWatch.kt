@@ -62,10 +62,9 @@ class WeatherAlertWatch {
      * stays quiet on later polls and its own updates chain on from it.
      */
     private fun carryOver(alerts: WeatherAlerts) {
-        for (alert in alerts.summaries) {
-            if (announced.any { it.alertId == alert.id }) continue
-            val parent = announced.lastOrNull { it.alertId in alert.replacesIds } ?: continue
-            if (alert.severity.rank <= parent.severity.rank) {
+        for (alert in alerts.summaries.filter { alert -> announced.none { it.alertId == alert.id } }) {
+            val parent = announced.lastOrNull { it.alertId in alert.replacesIds }
+            if (parent != null && alert.severity.rank <= parent.severity.rank) {
                 announced.add(parent.copy(alertId = alert.id))
             }
         }

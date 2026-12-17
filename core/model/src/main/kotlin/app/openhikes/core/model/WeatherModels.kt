@@ -385,9 +385,8 @@ data class WeatherSnapshot(
      * earlier all-clear or "not watched" is not repeated as if it had been checked again.
      */
     fun keepingStandingAlertsOf(previous: WeatherSnapshot?, asOfEpochMillis: Long): WeatherSnapshot {
-        if (alerts != null) return this
-        val known = previous?.alerts?.standingAt(asOfEpochMillis) as? WeatherAlerts.Active ?: return this
-        return copy(alerts = known)
+        val known = previous?.alerts?.standingAt(asOfEpochMillis) as? WeatherAlerts.Active
+        return if (alerts == null && known != null) copy(alerts = known) else this
     }
 
     companion object {

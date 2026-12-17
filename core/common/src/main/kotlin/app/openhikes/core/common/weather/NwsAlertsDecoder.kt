@@ -50,12 +50,12 @@ object NwsAlertsDecoder {
     fun formatCoordinate(value: Double): String = String.format(Locale.US, "%.4f", value)
 
     private fun NwsAlertProperties.toSummary(detailsUrl: String): WeatherAlertSummary? {
-        val alertId = id?.takeIf { it.isNotBlank() } ?: return null
-        if (status?.lowercase(Locale.ROOT) != STATUS_ACTUAL) return null
-        if (messageType?.lowercase(Locale.ROOT) == MESSAGE_CANCEL) return null
+        val alertId = id?.takeIf { it.isNotBlank() }
         val title = event?.trim()?.takeIf { it.isNotEmpty() }
             ?: headline?.trim()?.takeIf { it.isNotEmpty() }
-            ?: return null
+        val isStandingWarning = status?.lowercase(Locale.ROOT) == STATUS_ACTUAL &&
+            messageType?.lowercase(Locale.ROOT) != MESSAGE_CANCEL
+        if (alertId == null || title == null || !isStandingWarning) return null
         return WeatherAlertSummary(
             id = alertId,
             summary = title,
