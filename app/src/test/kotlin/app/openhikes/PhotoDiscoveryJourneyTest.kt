@@ -179,7 +179,7 @@ class PhotoDiscoveryJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PHOTO_DISCOVERY_GRID),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).performClick()
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsNotSelected()
@@ -192,7 +192,7 @@ class PhotoDiscoveryJourneyTest {
 
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.discoveredPhoto(2)),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(0)).assertIsNotSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.discoveredPhoto(1)).assertIsSelected()
