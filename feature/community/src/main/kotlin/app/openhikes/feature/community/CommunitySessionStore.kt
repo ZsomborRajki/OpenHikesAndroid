@@ -29,6 +29,8 @@ import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.CuratedTrailSource
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
+import app.openhikes.core.model.HikeLineSketchCache
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.RouteCoordinate
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -39,13 +41,24 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -128,6 +141,35 @@ class CommunitySessionStore @Inject constructor(
     val isSearchingTitles: StateFlow<Boolean> = titleSearchController.isSearching
     val previewPhotosByOwner: StateFlow<Map<String, List<CommonsTrailPhoto>>> = previewPhotosByOwnerFlow.asStateFlow()
     val activePreviewListingId: StateFlow<String?> = activePreviewListingIdFlow.asStateFlow()
+
+    private val rowLineSketches = HikeLineSketchCache.forRoutes<String>()
+
+    /**
+     * The line each listed trail's row leads with, keyed by listing id: the nearby listings' and
+     * the title search's, fitted from the route each listing carries.
+     *
+     * Fitted here, where the listings are held, once per listing and off the main thread, never by
+     * a row. A listing a new answer still holds keeps its line without being fitted again, and
+     * results a newer search replaces stop being fitted between one line and the next. A listing
+     * with no line (found by name only, or its route refused) has no entry, so its row keeps its
+     * stand-in symbol.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val rowLines: StateFlow<Map<String, HikeLineSketch>> = combine(
+        // Compared by instance: a snapshot copied for its phase or photos keeps the same list.
+        snapshotFlow.map { it.listings }.distinctUntilChanged { old, new -> old === new },
+        titleSearchController.matchingListings
+    ) { nearby, matches -> routesByListing(nearby + matches) }
+        .mapLatest { routes ->
+            val job = currentCoroutineContext().job
+            rowLineSketches.sketches(routes) { job.ensureActive() }
+        }
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = applicationScope,
+            started = SharingStarted.WhileSubscribed(ROW_LINES_STOP_TIMEOUT_MILLIS),
+            initialValue = emptyMap()
+        )
 
     private val mapInteractionHandler = object : CommunityMapInteractionHandler {
         override fun onTapCommunityPin(listingId: String) {
@@ -579,5 +621,18 @@ class CommunitySessionStore @Inject constructor(
 
     companion object {
         const val AREA_OWNER_KEY = "area"
+        private const val ROW_LINES_STOP_TIMEOUT_MILLIS = 5_000L
+
+        /**
+         * Each listing's route by id, in list order. A listing found both nearby and by name is
+         * drawn from whichever copy carries a route.
+         */
+        internal fun routesByListing(listings: List<CommunityListing>): Map<String, List<RouteCoordinate>> {
+            val routes = LinkedHashMap<String, List<RouteCoordinate>>(listings.size)
+            for (listing in listings) {
+                if (routes[listing.id].isNullOrEmpty()) routes[listing.id] = listing.route
+            }
+            return routes
+        }
     }
 }

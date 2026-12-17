@@ -82,7 +82,7 @@ fun HikeRow(
     onMoveDown: () -> Unit = {},
     onRequestReorder: (() -> Unit)? = null,
     showDeleteButton: Boolean = true,
-    lines: HikeLineLookup = HikeLineLookup.None
+    lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
     val routeTint = parseHexColorOrDefault(hike.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     val containerColor = if (isSelected) {
@@ -159,7 +159,7 @@ private fun HikeRowContent(
     onMoveDown: () -> Unit,
     onDeleteClick: () -> Unit,
     showDeleteButton: Boolean,
-    lines: HikeLineLookup
+    lines: HikeLineLookup<HikeId>
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = RowMinHeight),
@@ -233,7 +233,7 @@ private fun HikeRowSummaryButton(
     onLongClick: (() -> Unit)?,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    lines: HikeLineLookup,
+    lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
     val moveUpLabel = stringResource(R.string.hike_row_move_up_description, hike.displayTitle)
@@ -301,7 +301,7 @@ private fun HikeRowSummaryButton(
  * line. A recording has no line until it stops, so its tile shows that it is recording.
  */
 @Composable
-private fun HikeRowMark(hikeId: HikeId, routeTint: Color, isRecording: Boolean, lines: HikeLineLookup) {
+private fun HikeRowMark(hikeId: HikeId, routeTint: Color, isRecording: Boolean, lines: HikeLineLookup<HikeId>) {
     val sketch by remember(hikeId, lines) { derivedStateOf { lines.lineOf(hikeId) } }
     HikeLineTile(
         sketch = sketch,

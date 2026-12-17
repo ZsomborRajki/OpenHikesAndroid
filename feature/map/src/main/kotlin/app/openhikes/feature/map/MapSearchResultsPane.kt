@@ -1,9 +1,7 @@
 package app.openhikes.feature.map
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,20 +14,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -41,6 +34,7 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.ui.components.CommunityRowMark
 import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.components.HikeRow
 import app.openhikes.core.ui.components.PlaceSearchRow
@@ -54,8 +48,6 @@ private val ListBottomPadding = 20.dp
 private val ItemSpacing = 10.dp
 private val CommunityRowCornerRadius = 20.dp
 private val CommunityRowMinHeight = 64.dp
-private val CommunityBadgeSize = 40.dp
-private val CommunityIconSize = 20.dp
 private val SavedChipCornerRadius = 12.dp
 private val FallbackSpinnerSize = 18.dp
 private val FallbackSpinnerStroke = 2.dp
@@ -76,7 +68,8 @@ fun MapSearchResultsPane(
     onSelectPlace: (MapPlaceSuggestion) -> Unit,
     onSubmitQuery: () -> Unit,
     modifier: Modifier = Modifier,
-    lines: HikeLineLookup = HikeLineLookup.None
+    lines: HikeLineLookup<HikeId> = HikeLineLookup.None,
+    communityLines: HikeLineLookup<String> = HikeLineLookup.None
 ) {
     val trimmedQuery = uiState.query.trim()
     LazyColumn(
@@ -92,7 +85,11 @@ fun MapSearchResultsPane(
             .testTag(OpenHikesTestTags.MAP_SEARCH_RESULTS)
     ) {
         hikeMatchesSection(uiState = uiState, lines = lines, onSelectHike = onSelectHike)
-        communityMatchesSection(uiState = uiState, onSelectCommunityListing = onSelectCommunityListing)
+        communityMatchesSection(
+            uiState = uiState,
+            lines = communityLines,
+            onSelectCommunityListing = onSelectCommunityListing
+        )
         placeSuggestionsSection(uiState = uiState, onSelectPlace = onSelectPlace)
         fallbackSearchSection(
             trimmedQuery = trimmedQuery,
@@ -100,13 +97,17 @@ fun MapSearchResultsPane(
             isSubmittingPlace = uiState.isSubmittingPlace,
             onSubmitQuery = onSubmitQuery
         )
-        nearbyCommunitySection(uiState = uiState, onSelectCommunityListing = onSelectCommunityListing)
+        nearbyCommunitySection(
+            uiState = uiState,
+            lines = communityLines,
+            onSelectCommunityListing = onSelectCommunityListing
+        )
     }
 }
 
 private fun LazyListScope.hikeMatchesSection(
     uiState: MapSearchUiState,
-    lines: HikeLineLookup,
+    lines: HikeLineLookup<HikeId>,
     onSelectHike: (HikeId) -> Unit
 ) {
     if (uiState.matchingHikes.isEmpty()) return
@@ -133,6 +134,7 @@ private fun LazyListScope.hikeMatchesSection(
 
 private fun LazyListScope.communityMatchesSection(
     uiState: MapSearchUiState,
+    lines: HikeLineLookup<String>,
     onSelectCommunityListing: (CommunityListing) -> Unit
 ) {
     if (uiState.matchingCommunityListings.isEmpty()) return
@@ -147,6 +149,7 @@ private fun LazyListScope.communityMatchesSection(
             listing = listing,
             distanceUnit = uiState.distanceUnit,
             isImported = listing.id in uiState.importedHikesByListingId,
+            lines = lines,
             onClick = { onSelectCommunityListing(listing) }
         )
     }
@@ -217,6 +220,7 @@ private fun LazyListScope.fallbackSearchSection(
 
 private fun LazyListScope.nearbyCommunitySection(
     uiState: MapSearchUiState,
+    lines: HikeLineLookup<String>,
     onSelectCommunityListing: (CommunityListing) -> Unit
 ) {
     if (!uiState.isBrowsingCommunity || uiState.nearbyCommunityListings.isEmpty()) return
@@ -231,6 +235,7 @@ private fun LazyListScope.nearbyCommunitySection(
             listing = listing,
             distanceUnit = uiState.distanceUnit,
             isImported = listing.id in uiState.importedHikesByListingId,
+            lines = lines,
             onClick = { onSelectCommunityListing(listing) }
         )
     }
@@ -271,6 +276,7 @@ private fun MapSearchCommunityRow(
     listing: CommunityListing,
     distanceUnit: DistanceUnit,
     isImported: Boolean,
+    lines: HikeLineLookup<String>,
     onClick: () -> Unit
 ) {
     val tint = parseHexColorOrDefault(listing.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
@@ -295,7 +301,7 @@ private fun MapSearchCommunityRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            CommunityGlyphBadge(tint = tint)
+            CommunityRowMark(listingId = listing.id, tint = tint, lines = lines)
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = listing.title,
@@ -314,24 +320,6 @@ private fun MapSearchCommunityRow(
             }
             if (isImported) SavedBadgeChip()
         }
-    }
-}
-
-@Composable
-private fun CommunityGlyphBadge(tint: Color) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .size(CommunityBadgeSize)
-            .clip(CircleShape)
-            .background(tint)
-    ) {
-        Icon(
-            painter = painterResource(OpenHikesIcons.Hiking),
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(CommunityIconSize)
-        )
     }
 }
 

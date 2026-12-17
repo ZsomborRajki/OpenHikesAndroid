@@ -158,7 +158,10 @@ object LibraryLineOutline {
     private fun runLengthMeters(route: List<RouteCoordinate>, range: IntRange): Double {
         var total = 0.0
         for (index in range.first until range.last) {
-            val leg = RouteGeometry.distanceMeters(route[index].coordinate, route[index + 1].coordinate)
+            val from = route[index]
+            val to = route[index + 1]
+            if (!from.isValid() || !to.isValid()) continue
+            val leg = RouteGeometry.distanceMeters(from.coordinate, to.coordinate)
             if (leg.isFinite()) total += leg
         }
         return total
@@ -169,8 +172,9 @@ object LibraryLineOutline {
         val kept = ArrayList<GeoCoordinate>()
         var dropped: GeoCoordinate? = null
         for (point in points) {
-            val coord = point.coordinate
-            if (isValidCoordinate(coord)) {
+            // Checked before a [GeoCoordinate] is made of it, which refuses a point off the globe.
+            if (point.isValid()) {
+                val coord = point.coordinate
                 val last = kept.lastOrNull()
                 val tooClose = last != null &&
                     run {
@@ -221,10 +225,10 @@ object LibraryLineOutline {
         }
     }
 
-    private fun isValidCoordinate(coord: GeoCoordinate): Boolean = coord.latitude.isFinite() &&
-        coord.longitude.isFinite() &&
-        abs(coord.latitude) <= MAX_LATITUDE &&
-        abs(coord.longitude) <= MAX_LONGITUDE
+    private fun RouteCoordinate.isValid(): Boolean = latitude.isFinite() &&
+        longitude.isFinite() &&
+        abs(latitude) <= MAX_LATITUDE &&
+        abs(longitude) <= MAX_LONGITUDE
 
     private data class PlanePoint(val east: Double, val north: Double)
 
