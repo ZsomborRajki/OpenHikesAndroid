@@ -373,7 +373,7 @@ class WalkShareViewModelTest {
                 started.complete(Unit)
                 withContext(NonCancellable) { release.await() }
                 bitmapWasRecycledMidExport = request.photo.isRecycled
-                return Result.success(PreparedSharePhoto(File("/tmp/tapped.jpeg"), "Tapped.jpeg"))
+                return Result.success(PreparedSharePhoto(File("/tmp/tapped.jpeg"), "Tapped.jpeg", "image/jpeg"))
             }
         }
         val viewModel = createViewModel(hikeId, "w5", repo, FakeUserSettingsRepository(), gatedExporter)
@@ -576,7 +576,8 @@ class WalkShareViewModelTest {
             return Result.success(
                 PreparedSharePhoto(
                     file = File("/tmp/walk-share.jpeg"),
-                    displayName = "${request.figures.title}-2027-01-15.jpeg"
+                    displayName = "${request.figures.title}-2027-01-15.jpeg",
+                    mimeType = "image/jpeg"
                 )
             )
         }

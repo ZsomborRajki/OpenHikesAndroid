@@ -121,6 +121,7 @@ fun HikeDetailRoute(
         walkProgressFlow = viewModel.walkProgress,
         activeSecondsProvider = viewModel::walkActiveSeconds,
         onDismissMessages = viewModel::onDismissMessages,
+        onControlSaveAction = viewModel::onControlSaveAction,
         onOfflineAction = viewModel::onOfflineAction,
         onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkSummary) },
         onPlaceAction = { action ->
@@ -255,6 +256,7 @@ fun HikeDetailScreen(
     walkProgressFlow: StateFlow<TrailWalkProgressState> = EmptyWalkProgressFlow,
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},
+    onControlSaveAction: (HikeControlSaveAction) -> Unit = {},
     onOfflineAction: (HikeOfflineAction) -> Unit = {},
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
@@ -274,6 +276,13 @@ fun HikeDetailScreen(
             onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) }
         )
         DetailStatusBanners(uiState = uiState, onDismiss = onDismissMessages)
+        if (uiState.failedControlSaves.isNotEmpty()) {
+            HikeControlSaveBanner(
+                failedControls = uiState.failedControlSaves,
+                onRetry = { onControlSaveAction(HikeControlSaveAction.RETRY) },
+                onDismiss = { onControlSaveAction(HikeControlSaveAction.DISMISS) }
+            )
+        }
         if (hike == null && uiState.isLoaded) {
             MissingHikeState(modifier = Modifier.weight(1f))
         } else if (hike != null) {
@@ -479,7 +488,7 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
     }
     item(key = "follow_trail") {
         HikeFollowTrailCard(
-            enabled = hike.autoFollowEnabled,
+            enabled = uiState.requestedControlValues[HikeControl.FOLLOW_TRAIL] ?: hike.autoFollowEnabled,
             onToggle = { enabled -> callbacks.onWalkAction(HikeWalkAction.SetAutoFollow(enabled)) }
         )
     }

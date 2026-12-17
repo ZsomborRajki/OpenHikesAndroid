@@ -76,6 +76,7 @@ private fun previewChartTotals(): LibraryTotals {
         previousYear = 2025,
         thisYear = LibraryTotals.Figures(distanceMeters = 216_000.0, outings = 19, trails = 11),
         lastYear = LibraryTotals.Figures(distanceMeters = 216_000.0, outings = 21, trails = 14),
+        lastYearByNow = LibraryTotals.Figures(distanceMeters = 176_000.0, outings = 17, trails = 12),
         allTime = LibraryTotals.Figures(distanceMeters = 432_000.0, outings = 40, trails = 19),
         monthsThisYear = thisYearKm.mapIndexed { idx, km ->
             LibraryTotals.MonthDistance(idx + 1, idx.toLong(), (idx + 1).toLong(), km * 1_000.0)

@@ -43,13 +43,17 @@ enum class TrailTravelMode(val id: String, val paceKmPerHour: Double) {
 
 /**
  * One stop placed by the hiker in Trail Maker.
+ *
+ * [name] and [heightMeters] describe where the stop stands, so moving it forgets both. A draft
+ * saved before stops carried a height decodes with none, and the height is asked for again.
  */
 @Serializable
 data class TrailWaypoint(
     val id: String = UUID.randomUUID().toString(),
     val latitude: Double,
     val longitude: Double,
-    val name: String = ""
+    val name: String = "",
+    val heightMeters: Double? = null
 ) {
     val coordinate: GeoCoordinate
         get() = GeoCoordinate(latitude = latitude, longitude = longitude)

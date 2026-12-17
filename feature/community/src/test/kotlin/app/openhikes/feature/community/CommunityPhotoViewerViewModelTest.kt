@@ -26,9 +26,11 @@ import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeCuratedTrailSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakePhotoShareRepository
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -36,6 +38,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -46,6 +49,9 @@ import org.robolectric.annotation.Config
 class CommunityPhotoViewerViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
 
     private val sample = CommunityTestFixtures.sampleCommonsPhotos()
     private val first = sample[0]
@@ -225,7 +231,68 @@ class CommunityPhotoViewerViewModelTest {
         assertThat(harness.overlayState.claimFor(harness.viewerKey)).isNull()
     }
 
-    private fun createHarness(startPhotoId: String, ownerKey: String = LISTING_ID): ViewerHarness {
+    @Test
+    fun shareHandsOverACopyThatOutlivesTheDownloadAndADoubleTapOpensOneSheet() = runTest {
+        val download = temporaryFolder.newFile("commons_9001.jpg").apply { writeBytes(PICTURE_BYTES) }
+        val staged = first.copy(localFilePath = download.absolutePath)
+        val harness = createHarness(startPhotoId = first.id, previewPhotos = listOf(staged, second))
+
+        harness.viewModel.onShare(staged)
+        harness.viewModel.onShare(staged)
+        assertThat(harness.viewModel.shareState.value.isPreparing).isTrue()
+        advanceUntilIdle()
+
+        val pending = harness.viewModel.shareState.value.pending as CommunityPhotoShare.Picture
+        assertThat(harness.shareRepository.requestedCommonsPhotos).containsExactly(staged)
+        assertThat(pending.sourceUrl).isEqualTo(first.credit.license.sourceUrl)
+        // Leaving the preview deletes the download; the app the hiker picked reads the copy later.
+        download.delete()
+        assertThat(pending.prepared.file.readBytes()).isEqualTo(PICTURE_BYTES)
+
+        harness.viewModel.onShareSheetResult(opened = true)
+        assertThat(harness.viewModel.shareState.value).isEqualTo(CommunityPhotoShareState())
+    }
+
+    @Test
+    fun aPictureThatCannotBeFetchedSharesItsSourcePageInstead() = runTest {
+        val harness = createHarness(startPhotoId = first.id)
+
+        harness.viewModel.onShare(first)
+        advanceUntilIdle()
+
+        assertThat(harness.viewModel.shareState.value.pending)
+            .isEqualTo(CommunityPhotoShare.Link(first.credit.license.sourceUrl))
+        assertThat(harness.viewModel.shareState.value.hasFailed).isFalse()
+    }
+
+    @Test
+    fun aFailedCopyOrShareSheetShowsTheFailureUntilDismissed() = runTest {
+        val download = temporaryFolder.newFile("commons_9001.jpg").apply { writeBytes(PICTURE_BYTES) }
+        val staged = first.copy(localFilePath = download.absolutePath)
+        val harness = createHarness(startPhotoId = first.id, previewPhotos = listOf(staged, second))
+        harness.shareRepository.failure = IOException("No space left on device")
+
+        harness.viewModel.onShare(staged)
+        advanceUntilIdle()
+        assertThat(harness.viewModel.shareState.value)
+            .isEqualTo(CommunityPhotoShareState(hasFailed = true))
+        harness.viewModel.onDismissShareFailure()
+        assertThat(harness.viewModel.shareState.value.hasFailed).isFalse()
+
+        harness.shareRepository.failure = null
+        harness.viewModel.onShare(staged)
+        advanceUntilIdle()
+        assertThat(harness.viewModel.shareState.value.pending).isInstanceOf(CommunityPhotoShare.Picture::class.java)
+        harness.viewModel.onShareSheetResult(opened = false)
+        assertThat(harness.viewModel.shareState.value)
+            .isEqualTo(CommunityPhotoShareState(hasFailed = true))
+    }
+
+    private fun createHarness(
+        startPhotoId: String,
+        ownerKey: String = LISTING_ID,
+        previewPhotos: List<CommonsTrailPhoto> = photos
+    ): ViewerHarness {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
         val sessionStore = CommunitySessionStore(
@@ -247,7 +314,8 @@ class CommunityPhotoViewerViewModelTest {
             applicationScope = sessionScope.backgroundScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
-        sessionStore.setPreviewPhotos(LISTING_ID, photos)
+        sessionStore.setPreviewPhotos(LISTING_ID, previewPhotos)
+        val shareRepository = FakePhotoShareRepository(temporaryFolder.newFolder())
         val overlayState = TrailPhotosOverlayState()
         val coordinator = MapClaimCoordinator()
         val viewModel = CommunityPhotoViewerViewModel(
@@ -255,10 +323,12 @@ class CommunityPhotoViewerViewModelTest {
             startPhotoId = startPhotoId,
             sessionStore = sessionStore,
             mapClaimCoordinator = coordinator,
-            trailPhotosOverlayState = overlayState
+            trailPhotosOverlayState = overlayState,
+            photoShareRepository = shareRepository
         )
         return ViewerHarness(
             sessionStore = sessionStore,
+            shareRepository = shareRepository,
             overlayState = overlayState,
             coordinator = coordinator,
             viewModel = viewModel,
@@ -268,6 +338,7 @@ class CommunityPhotoViewerViewModelTest {
 
     private class ViewerHarness(
         val sessionStore: CommunitySessionStore,
+        val shareRepository: FakePhotoShareRepository,
         val overlayState: TrailPhotosOverlayState,
         val coordinator: MapClaimCoordinator,
         val viewModel: CommunityPhotoViewerViewModel,
@@ -316,5 +387,6 @@ class CommunityPhotoViewerViewModelTest {
         const val LISTING_ID = "curated:4811001"
         const val SAME_SPOT_PAGE_ID = 9_101
         val THUMBNAIL_BYTES = byteArrayOf(1, 2, 3)
+        val PICTURE_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 4, 5, 6)
     }
 }

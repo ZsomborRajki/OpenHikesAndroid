@@ -126,7 +126,8 @@ internal object TrailMakerUiStateMapper {
                         arrivingSnap = engine.legArrivingAtWaypointAt(slot.waypointIndex)?.snap,
                         pointNumber = slot.waypointIndex + 1,
                         canMoveUp = slot.waypointIndex > 0,
-                        canMoveDown = slot.waypointIndex < engine.waypoints.lastIndex
+                        canMoveDown = slot.waypointIndex < engine.waypoints.lastIndex,
+                        heightMeters = wp.heightMeters
                     )
                 }
             }
@@ -178,7 +179,8 @@ internal object TrailMakerUiStateMapper {
                         isDroppedPin = false,
                         waypointId = wp.id,
                         role = role,
-                        title = wp.name.ifBlank { TrailMakerOverlayBuilder.roleFallbackLabel(role) },
+                        // The card words its heading as the stop's row does; see [TrailStopLine].
+                        title = wp.name,
                         offersClosingLoop = promise.offersClosingLoop,
                         placementHint = null,
                         nameForStop = wp.name,
@@ -186,7 +188,8 @@ internal object TrailMakerUiStateMapper {
                         coordinate = wp.coordinate,
                         coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(wp.coordinate),
                         address = placeCardAddress,
-                        preferredLegEnds = null
+                        preferredLegEnds = null,
+                        heightMeters = wp.heightMeters
                     )
                 }
             }

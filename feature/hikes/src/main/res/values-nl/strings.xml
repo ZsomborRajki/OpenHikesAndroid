@@ -20,6 +20,13 @@
     <string name="library_totals_title">Totalen</string>
     <string name="library_totals_all_time">Altijd</string>
     <string name="library_totals_records">Records</string>
+    <string name="library_totals_highlights">Hoogtepunten</string>
+    <string name="library_totals_highlight_ahead">Tot nu toe heb je dit jaar verder gewandeld dan tot deze dag vorig jaar.</string>
+    <string name="library_totals_highlight_behind">Tot nu toe heb je dit jaar minder ver gewandeld dan tot deze dag vorig jaar.</string>
+    <string name="library_totals_highlight_level">Tot nu toe heb je dit jaar ongeveer even ver gewandeld als tot deze dag vorig jaar.</string>
+    <string name="library_totals_highlight_ahead_description">Tot nu toe heb je dit jaar %1$s gewandeld, verder dan tot deze dag vorig jaar (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Tot nu toe heb je dit jaar %1$s gewandeld, minder ver dan tot deze dag vorig jaar (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Tot nu toe heb je dit jaar %1$s gewandeld, ongeveer even ver als tot deze dag vorig jaar (%2$s).</string>
     <string name="library_totals_stat_distance">Afstand</string>
     <string name="library_totals_stat_climb">Stijging</string>
     <string name="library_totals_stat_moving_time">Beweegtijd</string>
@@ -62,6 +69,8 @@
     <string name="hikes_delete_cancel">Annuleer</string>
     <string name="hikes_delete_failed_error">Kon deze wandeling niet verwijderen. Probeer het opnieuw.</string>
     <string name="hikes_save_failed_error">Kon je wijzigingen niet bewaren. Probeer het opnieuw.</string>
+    <string name="hikes_control_save_failed_error">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
+    <string name="hikes_control_save_try_again">Probeer opnieuw</string>
     <string name="hikes_export_failed_error">Kon dit GPX-bestand niet exporteren. Probeer het opnieuw.</string>
     <string name="hikes_export_success_message">GPX-bestand bewaard.</string>
     <string name="hike_detail_not_found">Deze wandeling staat niet meer in je bibliotheek.</string>

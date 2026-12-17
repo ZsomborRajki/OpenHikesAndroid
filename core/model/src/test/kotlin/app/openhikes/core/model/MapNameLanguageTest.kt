@@ -1,0 +1,26 @@
+package app.openhikes.core.model
+
+import com.google.common.truth.Truth.assertThat
+import org.junit.Test
+
+class MapNameLanguageTest {
+    @Test
+    fun namesTheMapInTheAppLanguageWithoutItsRegion() {
+        assertThat(MapNameLanguage.resolve(listOf("de-CH"))).isEqualTo("de")
+        assertThat(MapNameLanguage.resolve(listOf("pt-BR"))).isEqualTo("pt")
+        assertThat(MapNameLanguage.resolve(listOf("pt-PT"))).isEqualTo("pt")
+        assertThat(MapNameLanguage.resolve(listOf("el"))).isEqualTo("el")
+    }
+
+    @Test
+    fun fallsThroughToTheNextAppLanguageThenEnglish() {
+        assertThat(MapNameLanguage.resolve(listOf("ja-JP", "ru-RU"))).isEqualTo("ru")
+        assertThat(MapNameLanguage.resolve(listOf("ja-JP"))).isEqualTo("en")
+        assertThat(MapNameLanguage.resolve(emptyList())).isEqualTo("en")
+    }
+
+    @Test
+    fun nameKeyCarriesTheLanguage() {
+        assertThat(MapNameLanguage.nameKey("uk")).isEqualTo("name:uk")
+    }
+}

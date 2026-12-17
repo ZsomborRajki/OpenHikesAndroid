@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Попередження про погоду</string>
     <string name="weather_warning_issued_by">Джерело: %1$s</string>
     <string name="weather_warning_open_hint">Відкриває повне попередження від %1$s</string>
+    <string name="weather_warning_severity_extreme">Надзвичайна небезпека</string>
+    <string name="weather_warning_severity_severe">Серйозна небезпека</string>
+    <string name="weather_warning_severity_moderate">Помірна небезпека</string>
+    <string name="weather_warning_severity_minor">Незначна небезпека</string>
     <string name="weather_section_hourly">Найближчі години</string>
     <string name="weather_hour_now">Зараз</string>
     <string name="weather_precip_chance_spoken">%1$s, імовірність опадів %2$s</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Попередження</string>
     <string name="weather_warnings_none">Немає</string>
     <string name="weather_warnings_not_reported">Для цього місця немає даних</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo не містить попереджень метеослужб для цієї області.</string>
+    <string name="weather_warnings_not_checked">Не вдалося перевірити</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes не має джерела попереджень метеослужб для цієї області.</string>
     <string name="weather_updated_label">Оновлено</string>
     <string name="weather_age_label">Давність даних</string>
     <string name="weather_stale_note">Не вдалося оновити це показання, тому на карті воно приглушене.</string>

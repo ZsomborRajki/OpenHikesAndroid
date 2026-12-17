@@ -3,8 +3,8 @@ package app.openhikes.feature.walks
 import android.content.Context
 import android.graphics.Bitmap
 import app.openhikes.core.common.DefaultDispatcher
-import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.gpx.GpxExporter
+import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkShareElevationShape
@@ -14,9 +14,7 @@ import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkShareRouteShape
 import dagger.hilt.android.qualifiers.ApplicationContext
-import java.io.File
 import java.io.IOException
-import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -51,7 +49,7 @@ data class WalkShareExportRequest(
 internal class DefaultWalkShareCardExporter @Inject constructor(
     @ApplicationContext private val context: Context,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher
+    private val photoShareRepository: PhotoShareRepository
 ) : WalkShareCardExporter {
     override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> = try {
         val captions = WalkShareFormatting.captionMap(context)
@@ -78,17 +76,11 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
         } ?: throw IOException("Unable to render walk share card")
 
         currentCoroutineContext().ensureActive()
-        val prepared = withContext(ioDispatcher) {
-            val shareDir = File(context.cacheDir, SHARE_CACHE_DIR).apply { mkdirs() }
-            val displayName = GpxExporter.shareCardFileName(
-                hikeTitle = request.figures.title,
-                walkedAtEpochMillis = request.figures.startedAtEpochMillis
-            )
-            val target = File(shareDir, "walk-share-${UUID.randomUUID()}.jpeg")
-            target.writeBytes(jpegBytes)
-            PreparedSharePhoto(file = target, displayName = displayName)
-        }
-        Result.success(prepared)
+        val fileName = GpxExporter.shareCardFileName(
+            hikeTitle = request.figures.title,
+            walkedAtEpochMillis = request.figures.startedAtEpochMillis
+        )
+        photoShareRepository.prepareImage(fileName = fileName, mimeType = JPEG_MIME, bytes = jpegBytes)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: IOException) {
@@ -100,6 +92,6 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
     }
 
     private companion object {
-        const val SHARE_CACHE_DIR = "shared_photos"
+        const val JPEG_MIME = "image/jpeg"
     }
 }

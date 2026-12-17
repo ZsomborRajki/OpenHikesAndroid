@@ -100,6 +100,8 @@ private fun samplePreviewTotals(): LibraryTotals {
             outings = 21,
             trails = 14
         ),
+        // By this day in September 2025: January to August and part of September.
+        lastYearByNow = LibraryTotals.Figures(distanceMeters = 176_000.0, outings = 17, trails = 12),
         allTime = LibraryTotals.Figures(
             distanceMeters = 432_000.0,
             climbMeters = 14_760.0,

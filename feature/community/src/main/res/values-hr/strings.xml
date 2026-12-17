@@ -103,6 +103,8 @@
     <string name="community_photo_view_on_commons">Prikaži na Wikimedia Commonsu</string>
     <string name="community_photo_view_license">Prikaži licencu (%1$s)</string>
     <string name="community_photo_close">Zatvori</string>
+    <string name="community_photo_share_failed">Ovu fotografiju nije moguće pripremiti za dijeljenje.</string>
+    <string name="community_photo_share_link_title">Poveznica na ovu fotografiju na Wikimedia Commonsu</string>
     <string name="commons_photo_title">Fotografija</string>
     <string name="commons_photo_group_title">Fotografije</string>
     <string name="commons_photo_source_name">Wikimedia Commons</string>
