@@ -68,11 +68,25 @@ data class HikeArchiveLimits(
 /**
  * What [HikeArchiveReader] found: the archive's one `.gpx`, and every file in the `Photos/` folder
  * beside it, staged on disk and keyed by its path relative to that `.gpx` (`Photos/photo-1.jpeg`),
- * which is the form a photo waypoint's `<link href>` names it by.
+ * which is the form a photo waypoint's `<link href>` names it by, and the bytes of the credits files
+ * beside it, if any ([HikeArchiveCredits]).
  */
-class HikeArchiveContents(val gpxFileName: String, val gpxBytes: ByteArray, val photoFiles: Map<String, File>) {
+class HikeArchiveContents(
+    val gpxFileName: String,
+    val gpxBytes: ByteArray,
+    val photoFiles: Map<String, File>,
+    val creditsText: ByteArray? = null,
+    val creditsData: ByteArray? = null
+) {
     /** The staged file a waypoint's relative `<link href>` points at, or `null` if it is not in the archive. */
-    fun photoFileFor(href: String): File? = HikeArchiveReader.relativePath(href)?.let(photoFiles::get)
+    fun photoFileFor(href: String): File? = photoPathFor(href)?.let(photoFiles::get)
+
+    /** The [photoFiles] key a waypoint's relative `<link href>` names, or `null` if it is not in the archive. */
+    fun photoPathFor(href: String): String? = HikeArchiveReader.relativePath(href)?.takeIf(photoFiles::containsKey)
+
+    /** What the archive's credits say about each photo file, by its [photoFiles] key. */
+    fun photoCredits(maxEntries: Int): Map<String, ArchivedPhotoCredit> =
+        HikeArchiveCredits.read(data = creditsData, text = creditsText, maxEntries = maxEntries)
 }
 
 /**
@@ -82,6 +96,7 @@ class HikeArchiveContents(val gpxFileName: String, val gpxBytes: ByteArray, val 
  *     <stem>/<stem>.gpx
  *     <stem>/Photos/photo-1.<ext>, ...
  *     <stem>/Credits.txt
+ *     <stem>/Credits.json
  *
  * The `.gpx` may sit at the root or under any folder, so an archive the hiker re-zipped still reads;
  * there must be exactly one. Photos are recognized only in the `Photos/` folder beside it, because
@@ -93,6 +108,9 @@ object HikeArchiveReader {
     const val PHOTO_DIRECTORY_NAME = "Photos"
     private const val GPX_EXTENSION = ".gpx"
     private const val MAC_RESOURCE_FORK_DIRECTORY = "__MACOSX"
+
+    /** Credits files an archive may hold anywhere; one this app or iOS wrote holds at most two. */
+    private const val MAX_CREDITS_FILES = 8
     private const val STREAM_BUFFER_BYTES = 8 * 1024
     private val ZIP_LOCAL_FILE_HEADER = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
     private val URI_SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*:")
@@ -134,6 +152,7 @@ object HikeArchiveReader {
     private class ArchiveScan(private val stagingDir: File, private val limits: HikeArchiveLimits) {
         private val buffer = ByteArray(STREAM_BUFFER_BYTES)
         private val stagedPhotos = LinkedHashMap<String, File>()
+        private val creditsFiles = LinkedHashMap<String, ByteArray>()
         private var gpxPath: String? = null
         private var gpxBytes: ByteArray? = null
         private var entryCount = 0
@@ -149,6 +168,7 @@ object HikeArchiveReader {
                     entryCount > limits.maxEntries -> GpxImportFailure.TOO_LARGE
                     path != null && path.endsWith(GPX_EXTENSION, ignoreCase = true) -> readGpx(zip, path)
                     path != null && isInPhotoDirectory(path) -> stagePhoto(zip, path)
+                    path != null && isCreditsFile(path) -> readCredits(zip, path)
                     else -> drain(zip)
                 }
             }
@@ -183,6 +203,23 @@ object HikeArchiveReader {
             }
         }
 
+        /**
+         * Keeps a credits file in memory until the `.gpx` says which folder is the hike's. Refuses
+         * the archive rather than skip one, since a skipped credit would restore somebody else's
+         * picture as the hiker's own, and refuses two entries at one path rather than pick one.
+         */
+        private fun readCredits(zip: ZipInputStream, path: String): GpxImportFailure? {
+            if (path in creditsFiles) return GpxImportFailure.UNREADABLE
+            val cap = minOf(HikeArchiveCredits.MAX_FILE_BYTES.toLong(), limits.maxTotalBytes - totalBytes)
+            val out = ByteArrayOutputStream()
+            val copied = if (creditsFiles.size < MAX_CREDITS_FILES) copyBounded(zip, out, cap) else null
+            if (copied != null) {
+                totalBytes += copied
+                creditsFiles[path] = out.toByteArray()
+            }
+            return if (copied == null) GpxImportFailure.TOO_LARGE else null
+        }
+
         /** Reads through an entry the restore has no use for, so what it decompresses still counts. */
         private fun drain(zip: ZipInputStream): GpxImportFailure? {
             val drained = copyBounded(zip, OutputStream.nullOutputStream(), limits.maxTotalBytes - totalBytes)
@@ -215,7 +252,13 @@ object HikeArchiveReader {
                     besideGpx[relative] = file
                 }
             }
-            val contents = HikeArchiveContents(path.substringAfterLast('/'), bytes, besideGpx)
+            val contents = HikeArchiveContents(
+                gpxFileName = path.substringAfterLast('/'),
+                gpxBytes = bytes,
+                photoFiles = besideGpx,
+                creditsText = creditsFiles[photoDirectory + HikeArchiveCredits.TEXT_FILE_NAME],
+                creditsData = creditsFiles[photoDirectory + HikeArchiveCredits.DATA_FILE_NAME]
+            )
             return GpxParseResult.Success(contents)
         }
 
@@ -224,6 +267,10 @@ object HikeArchiveReader {
             val segments = path.split('/')
             val isSkipped = segments.first() == MAC_RESOURCE_FORK_DIRECTORY || segments.last().startsWith(".")
             return if (isSkipped) null else path
+        }
+
+        private fun isCreditsFile(path: String): Boolean = path.substringAfterLast('/').let { name ->
+            name == HikeArchiveCredits.TEXT_FILE_NAME || name == HikeArchiveCredits.DATA_FILE_NAME
         }
 
         private fun isInPhotoDirectory(path: String): Boolean {

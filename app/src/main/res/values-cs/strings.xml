@@ -51,8 +51,8 @@
     <string name="walk_recording_refused_body">Její záznam se nepodařilo uložit, takže túra stále probíhá. Zkuste ji ukončit znovu.</string>
     <string name="walk_recording_retry">Zkusit znovu</string>
     <string name="walk_off_trail_title">Mimo trasu?</string>
-    <string name="walk_off_trail_body">Vzdálili jste se od trasy %1$s. Pokračovat po této trase, nebo místo toho zaznamenávat vlastní stopu?</string>
-    <string name="walk_off_trail_failed_body">OpenHikes nemohl ukončit trasu %1$s pro spuštění záznamu, takže ji dál sledujete. Zkuste to znovu, nebo ji dál sledujte.</string>
+    <string name="walk_off_trail_body">Opustili jste trasu „%1$s“. Chcete ji dál sledovat, nebo místo toho zaznamenávat vlastní túru? Záznam začne tím, co jste dosud ušli.</string>
+    <string name="walk_off_trail_failed_body">Z toho, co jste dosud ušli, se nepodařilo spustit záznam, takže dál sledujete trasu „%1$s“. Zkuste to znovu, nebo ji dál sledujte.</string>
     <string name="walk_off_trail_keep">Dál sledovat trasu</string>
     <string name="walk_off_trail_record">Raději zaznamenávat</string>
     <string name="home_search_placeholder">Hledat na mapě</string>

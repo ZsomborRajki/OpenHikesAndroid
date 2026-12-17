@@ -51,8 +51,8 @@
     <string name="walk_recording_refused_body">Zapis se nije mogao spremiti, pa je tura još u tijeku. Pokušajte je ponovno završiti.</string>
     <string name="walk_recording_retry">Pokušaj ponovno</string>
     <string name="walk_off_trail_title">Izvan staze?</string>
-    <string name="walk_off_trail_body">Udaljili ste se od staze %1$s. Nastaviti pratiti ovu stazu ili umjesto toga snimati vlastiti trag?</string>
-    <string name="walk_off_trail_failed_body">OpenHikes nije mogao završiti %1$s kako bi pokrenuo snimanje, pa ga i dalje pratite. Pokušajte ponovno ili nastavite pratiti.</string>
+    <string name="walk_off_trail_body">Napustili ste %1$s. Želite li je nastaviti pratiti ili umjesto toga snimiti vlastitu turu? Snimanje počinje s onim što ste dosad prešli.</string>
+    <string name="walk_off_trail_failed_body">OpenHikes nije mogao pokrenuti snimanje s onim što ste dosad prešli, pa i dalje pratite %1$s. Pokušajte ponovno ili nastavite pratiti.</string>
     <string name="walk_off_trail_keep">Nastavi pratiti</string>
     <string name="walk_off_trail_record">Umjesto toga snimaj</string>
     <string name="home_search_placeholder">Traži na karti</string>

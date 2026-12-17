@@ -45,6 +45,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -172,7 +173,7 @@ fun OpenHikesApp(
     openWalkHikeRequest: Pair<Int, HikeId>? = null,
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
-    onRequestAutoStartRecording: () -> Unit = {},
+    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
     homeContent: (@Composable (ShellHomeScope) -> Unit)? = null
@@ -270,7 +271,7 @@ private data class CollectedShellAppState(
     val activityCapsuleDialogs: ShellActivityCapsuleDialogsState,
     val endWalkForRecordingPrompt: EndWalkForRecordingPromptState,
     val offTrailQuestion: OffTrailQuestion?,
-    val proceedToRecordingRequest: Long?,
+    val proceedToRecordingRequest: ProceedToRecordingRequest?,
     val addPlaceRequest: Long?,
     val pendingPhotoRequest: app.openhikes.core.map.PhotoCaptureRequest?,
     val photoAlert: app.openhikes.core.map.PhotoCaptureAlert?,
@@ -343,7 +344,7 @@ internal fun OpenHikesShellContent(
     walkDialogs: ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(),
     onDismissWalkStartNotice: () -> Unit = {},
     externalRequests: ShellExternalNavRequests = ShellExternalNavRequests(),
-    onRequestAutoStartRecording: () -> Unit = {},
+    onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     homeContent: @Composable (ShellHomeScope) -> Unit
 ) {
     val shellLayout = resolveShellLayout(windowSizeClass)
@@ -412,9 +413,9 @@ private fun HandleProceedToRecordingRequest(
     val latestRequests by rememberUpdatedState(requests)
     val latestNavHostState by rememberUpdatedState(navHostState)
     LaunchedEffect(requests.proceedToRecordingRequest) {
-        val token = requests.proceedToRecordingRequest ?: return@LaunchedEffect
-        latestRequests.onConsumeProceedToRecordingRequest(token)
-        latestNavHostState.onProceedToRecording()
+        val request = requests.proceedToRecordingRequest ?: return@LaunchedEffect
+        latestRequests.onConsumeProceedToRecordingRequest(request.token)
+        latestNavHostState.onProceedToRecording(request.seed)
     }
 }
 

@@ -51,8 +51,8 @@
     <string name="walk_recording_refused_body">Kaydı kaydedilemedi, bu yüzden yürüyüş hâlâ sürüyor. Yeniden bitirmeyi deneyin.</string>
     <string name="walk_recording_retry">Yeniden Dene</string>
     <string name="walk_off_trail_title">Parkurun dışında mısınız?</string>
-    <string name="walk_off_trail_body">%1$s parkurundan uzaklaştınız. Bu parkuru takip etmeye devam mı edeceksiniz, yoksa kendi izinizi mi kaydedeceksiniz?</string>
-    <string name="walk_off_trail_failed_body">OpenHikes kayıt başlatmak için %1$s yürüyüşünü bitiremedi, bu yüzden hâlâ takip ediyorsunuz. Yeniden deneyin ya da takibe devam edin.</string>
+    <string name="walk_off_trail_body">Şu parkurdan ayrıldınız: %1$s. Takibe devam mı edeceksiniz, yoksa bunun yerine kendi yürüyüşünüzü mü kaydedeceksiniz? Kayıt, şimdiye kadar yürüdüklerinizle başlar.</string>
+    <string name="walk_off_trail_failed_body">OpenHikes şimdiye kadar yürüdüklerinizle bir kayıt başlatamadı, bu yüzden hâlâ şu parkuru takip ediyorsunuz: %1$s. Yeniden deneyin ya da takibe devam edin.</string>
     <string name="walk_off_trail_keep">Takibe Devam Et</string>
     <string name="walk_off_trail_record">Bunun Yerine Kayıt Yap</string>
     <string name="home_search_placeholder">Haritada ara</string>

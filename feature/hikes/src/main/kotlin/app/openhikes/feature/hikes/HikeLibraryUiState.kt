@@ -43,17 +43,22 @@ data class GpxImportReport(
     val importedCount: Int,
     val offeredTrackCount: Int,
     val waypointsOffTrack: Int = 0,
-    val placesPastLimit: Int = 0
+    val placesPastLimit: Int = 0,
+    val photosLeftOut: Int = 0
 ) {
     companion object {
         fun of(result: GpxImportResult.Success): GpxImportReport? {
-            val hasNews = result.offeredTrackCount > 1 || result.waypointsOffTrack > 0 || result.placesPastLimit > 0
+            val hasNews = result.offeredTrackCount > 1 ||
+                result.waypointsOffTrack > 0 ||
+                result.placesPastLimit > 0 ||
+                result.photosLeftOut > 0
             return if (result.importedHikes.isNotEmpty() && hasNews) {
                 GpxImportReport(
                     importedCount = result.importedHikes.size,
                     offeredTrackCount = result.offeredTrackCount,
                     waypointsOffTrack = result.waypointsOffTrack,
-                    placesPastLimit = result.placesPastLimit
+                    placesPastLimit = result.placesPastLimit,
+                    photosLeftOut = result.photosLeftOut
                 )
             } else {
                 null
