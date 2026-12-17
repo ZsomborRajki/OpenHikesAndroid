@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Länder konnten nicht geladen werden</string>
     <string name="offline_maps_error_body">Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="offline_maps_try_again">Erneut versuchen</string>
+    <string name="offline_maps_dismiss">Schließen</string>
+    <string name="offline_maps_option_save_failed">„%1$s“ konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
+    <string name="offline_maps_options_save_failed">Deine Änderungen konnten nicht gespeichert werden. Bitte versuche es erneut.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Zur OpenHikes-Karte konnte nicht gewechselt werden. Prüfe den freien Speicher und versuche es erneut.</string>
     <string name="offline_maps_search_empty_title">Keine Ergebnisse für „%1$s“</string>
     <string name="offline_maps_search_empty_body">Suche nach dem Namen eines Landes oder einer Region.</string>
     <string name="offline_maps_status_waiting_wifi">Warten auf WLAN</string>

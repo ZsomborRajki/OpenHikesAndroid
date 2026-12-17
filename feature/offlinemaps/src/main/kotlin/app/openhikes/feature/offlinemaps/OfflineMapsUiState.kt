@@ -11,6 +11,15 @@ import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 
+/** A choice on the Offline Maps screen that is saved before it takes effect. */
+enum class OfflineMapsOption {
+    EXTRA_DETAIL,
+    ELEVATION_DATA,
+
+    /** *Use the OpenHikes Map*, which switches the active map style. */
+    OPENHIKES_MAP
+}
+
 /**
  * Immutable UI state rendered by [OfflineMapsScreen].
  */
@@ -25,7 +34,12 @@ data class OfflineMapsUiState(
     val sort: OfflineCountrySort = OfflineCountrySort.NAME,
     val availableSorts: List<OfflineCountrySort> = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
     val searchQuery: String = "",
+    /**
+     * What the *Extra Detail* switch shows: the value asked for while a change is being written,
+     * the stored value otherwise. The sizes and offers follow the stored value only.
+     */
     val includesDetail: Boolean = true,
+    /** What the *Elevation Data* switch shows, the way [includesDetail] does. */
     val includesElevation: Boolean = true,
     val showUseOpenHikesBanner: Boolean = false,
     val activeMapStyleId: String = "",
@@ -42,7 +56,9 @@ data class OfflineMapsUiState(
     val unopenable: Map<String, Set<OfflineFileRole>> = emptyMap(),
     val installedByteCount: Long = 0L,
     val scrollRevealCountryId: String? = null,
-    val scrollRevealTick: Long = 0L
+    val scrollRevealTick: Long = 0L,
+    /** The options whose latest change did not save; they show the stored value again. */
+    val failedOptions: Set<OfflineMapsOption> = emptySet()
 ) {
     val isSearching: Boolean
         get() = searchQuery.trim().isNotEmpty()

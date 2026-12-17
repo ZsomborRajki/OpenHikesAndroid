@@ -106,6 +106,9 @@ object OpenHikesTestTags {
     const val HIKE_IMPORT_ERROR = "hike-import-error"
     const val GPX_IMPORT_FAILURE_DIALOG = "gpx-import-failure-dialog"
     const val GPX_IMPORT_FAILURE_DISMISS = "gpx-import-failure-dismiss"
+    const val GPX_IMPORT_REPORT_DIALOG = "gpx-import-report-dialog"
+    const val GPX_IMPORT_REPORT_MESSAGE = "gpx-import-report-message"
+    const val GPX_IMPORT_REPORT_DISMISS = "gpx-import-report-dismiss"
     const val HIKE_IMPORT_REPORT = "hike-import-report"
     const val GPX_TRACK_CHOICE_SHEET = "gpx-track-choice-sheet"
     const val GPX_TRACK_CHOICE_IMPORT = "gpx-track-choice-import"
@@ -210,6 +213,9 @@ object OpenHikesTestTags {
     const val OFFLINE_MAPS_LOAD_ERROR = "offline-maps-load-error"
     const val OFFLINE_MAPS_REFRESH_FAILURE = "offline-maps-refresh-failure"
     const val OFFLINE_MAPS_TRY_AGAIN = "offline-maps-try-again"
+    const val OFFLINE_MAPS_ACTION_FAILURE = "offline-maps-action-failure"
+    const val OFFLINE_MAPS_ACTION_FAILURE_RETRY = "offline-maps-action-failure-retry"
+    const val OFFLINE_MAPS_ACTION_FAILURE_DISMISS = "offline-maps-action-failure-dismiss"
     const val OFFLINE_MAPS_HOLDINGS_ERROR = "offline-maps-holdings-error"
     const val OFFLINE_MAPS_UNAVAILABLE = "offline-maps-unavailable"
     const val OFFLINE_COUNTRY_BUTTON = "offline-country-button"
@@ -278,6 +284,7 @@ object OpenHikesTestTags {
     const val TRAIL_DRAFT_OPEN_START = "trail-draft-open-start"
     const val TRAIL_DRAFT_OPEN_DESTINATION = "trail-draft-open-destination"
     const val TRAIL_DRAFT_EMPTY = "trail-draft-empty"
+    const val TRAIL_DRAFT_OFFLINE_PATHS = "trail-draft-offline-paths"
     const val TRAIL_DRAFT_LENGTH = "trail-draft-length"
     const val TRAIL_DRAFT_CLIMB = "trail-draft-climb"
     const val TRAIL_DRAFT_DESCENT = "trail-draft-descent"
@@ -515,6 +522,8 @@ object OpenHikesTestTags {
     fun commonsPhotoGroupTile(index: Int): String = "commons-photo-group-$index"
 
     fun communityHikeRow(listingId: String): String = "community-hike-row-$listingId"
+
+    fun communityRowLine(listingId: String): String = "community-row-line-$listingId"
 
     fun hikePhotoTile(photoId: String): String = "hike-photo-$photoId"
 

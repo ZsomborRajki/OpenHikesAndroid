@@ -66,7 +66,12 @@ fun HikeLibraryReorderingLightPreview() {
 fun HikeLibraryImportReportLightPreview() {
     HikeLibraryPreviewSurface(
         uiState = samplePopulatedLibraryState().copy(
-            importReport = GpxImportReport(importedCount = 2, offeredTrackCount = 3, waypointsOffTrack = 1)
+            importReport = GpxImportReport(
+                importedCount = 1,
+                offeredTrackCount = 1,
+                placesPastLimit = 1,
+                photoMarkersPastLimit = 3
+            )
         ),
         darkTheme = false
     )
@@ -145,7 +150,7 @@ private val pausedOutline = listOf(
     )
 )
 
-private val sampleLines: HikeLineLookup = run {
+private val sampleLines: HikeLineLookup<HikeId> = run {
     val sketches = mapOf(
         loopId to HikeLineSketch.fit(loopOutline),
         outAndBackId to HikeLineSketch.fit(outAndBackOutline),

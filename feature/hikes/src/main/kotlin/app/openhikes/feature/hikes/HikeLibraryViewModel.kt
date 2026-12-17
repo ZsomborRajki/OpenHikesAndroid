@@ -19,6 +19,7 @@ import app.openhikes.core.model.HikeListSort
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.outlinesByHike
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
@@ -151,7 +152,7 @@ class HikeLibraryViewModel @Inject constructor(
         initialValue = HikeLibraryUiState()
     )
 
-    private val lineSketches = HikeLineSketchCache()
+    private val lineSketches = HikeLineSketchCache.forLibrary()
 
     /**
      * Each hike's row line, fitted off the main thread from the outlines the library already
@@ -159,7 +160,7 @@ class HikeLibraryViewModel @Inject constructor(
      * tile, never the list.
      */
     val rowLines: StateFlow<Map<HikeId, HikeLineSketch>> = hikeRepository.libraryLines
-        .map(lineSketches::sketches)
+        .map { lines -> lineSketches.sketches(lines.outlinesByHike()) }
         .flowOn(defaultDispatcher)
         .stateIn(
             scope = viewModelScope,

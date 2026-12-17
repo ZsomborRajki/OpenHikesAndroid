@@ -38,7 +38,8 @@ internal data class TrailMakerUiProjectionInput(
     val droppedPin: TrailDraftDroppedPin?,
     val selection: TrailDraftSelection?,
     val placeCardAddress: String?,
-    val currentMakerTip: FirstRunTip?
+    val currentMakerTip: FirstRunTip?,
+    val followsPathsFromOfflineMaps: Boolean = false
 )
 
 /**
@@ -80,7 +81,8 @@ internal object TrailMakerUiStateMapper {
             refusal = input.refusal,
             stopSearch = input.stopSearch,
             placeCard = buildPlaceCard(engine, input.droppedPin, input.selection, input.placeCardAddress),
-            activeTip = resolveActiveTip(engine, input.currentMakerTip)
+            activeTip = resolveActiveTip(engine, input.currentMakerTip),
+            followsPathsFromOfflineMaps = input.followsPathsFromOfflineMaps
         )
     }
 

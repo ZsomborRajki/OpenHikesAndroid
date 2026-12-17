@@ -2,16 +2,19 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
+import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.model.TrailStopTrail
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -119,5 +122,41 @@ class FakeTrailStopGround(
     override suspend fun height(at: GeoCoordinate): Double? {
         heightsAsked += at
         return heightProvider(at)
+    }
+}
+
+/**
+ * [TrailGraphCoverage] fake: a test installs, updates, or removes an area with [install] and
+ * [remove], naming the legs whose ground it holds, and the revision moves on as it does when the
+ * real archives are reopened. [gate], when set, holds every coverage read until it completes.
+ */
+class FakeTrailGraphCoverage(initialRevision: Long = 0L) : TrailGraphCoverage {
+    private val revisionFlow = MutableStateFlow(initialRevision)
+    private val holdsSince = LinkedHashMap<TrailLegEnds, Long>()
+
+    override val revisions: StateFlow<Long> = revisionFlow.asStateFlow()
+
+    /** Every leg asked about, in order, with the revision it was asked about since. */
+    val asked: MutableList<Pair<TrailLegEnds, Long>> = mutableListOf()
+
+    var gate: CompletableDeferred<Unit>? = null
+
+    /** An area finishes downloading, or is replaced by an update, holding the ground of [legs]. */
+    fun install(vararg legs: TrailLegEnds) {
+        val next = revisionFlow.value + 1L
+        for (leg in legs) holdsSince[leg] = next
+        revisionFlow.value = next
+    }
+
+    /** An area is removed: nothing is gained, and the revision moves on. */
+    fun remove(vararg legs: TrailLegEnds) {
+        for (leg in legs) holdsSince.remove(leg)
+        revisionFlow.update { it + 1L }
+    }
+
+    override suspend fun gainedAlong(ends: TrailLegEnds, sinceRevision: Long): Boolean {
+        asked += ends to sinceRevision
+        gate?.await()
+        return (holdsSince[ends] ?: Long.MIN_VALUE) > sinceRevision
     }
 }

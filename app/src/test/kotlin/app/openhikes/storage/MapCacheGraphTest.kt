@@ -14,10 +14,10 @@ import app.openhikes.core.network.OverpassPlacesDir
 import app.openhikes.core.network.PlaceSquaresDir
 import app.openhikes.core.network.RoutingSquaresDir
 import app.openhikes.core.network.TrailCellsDir
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.test.runTest
@@ -38,7 +38,7 @@ import org.robolectric.annotation.Config
  */
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class)
+@Config(sdk = [36], application = JourneyApplication_Application::class)
 class MapCacheGraphTest {
     @get:Rule
     val hiltRule = HiltAndroidRule(this)

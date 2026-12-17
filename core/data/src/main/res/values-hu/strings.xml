@@ -4,4 +4,7 @@
     <string name="weather_alert_channel_description">Viharriasztások rögzítés vagy útvonalkövetés közben</string>
     <string name="weather_alert_title">Viharriasztás</string>
     <string name="weather_alert_title_at_place">Viharriasztás — %1$s</string>
+    <string name="photo_share_credit_by">Fotó: %1$s</string>
+    <string name="photo_share_credit_by_license">Fotó: %1$s · %2$s</string>
+    <string name="photo_share_credit_license_only">Fotó · %1$s</string>
 </resources>
