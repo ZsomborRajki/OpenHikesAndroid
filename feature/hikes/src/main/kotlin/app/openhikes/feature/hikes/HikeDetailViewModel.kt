@@ -3,6 +3,8 @@ package app.openhikes.feature.hikes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.ControlSaveOutcome
+import app.openhikes.core.common.ControlSaves
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
@@ -188,7 +190,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val commonsPhotoQuestion = HikeCommonsPhotoQuestion(hikeId, hikeCommonsPhotoSearch, viewModelScope)
 
-    private val controlSaves = HikeControlSaves(
+    private val controlSaves = ControlSaves<HikeControl>(
         scope = applicationScope,
         writers = mapOf(
             HikeControl.FOLLOW_TRAIL to ::saveAutoFollow,
@@ -1032,7 +1034,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     /** The walk engine hears about Follow only once the hike has stored it. */
-    private suspend fun saveAutoFollow(enabled: Boolean): HikeControlSaveOutcome {
+    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome {
         val saved = try {
             hikeRepository.setAutoFollowEnabled(hikeId, enabled).isSuccess
         } catch (cancelled: CancellationException) {
@@ -1043,10 +1045,10 @@ class HikeDetailViewModel @AssistedInject constructor(
         return when {
             saved -> {
                 trailWalkController.onAutoFollowChanged(hikeId, enabled)
-                HikeControlSaveOutcome.SAVED
+                ControlSaveOutcome.SAVED
             }
-            isHikeGone() -> HikeControlSaveOutcome.HIKE_GONE
-            else -> HikeControlSaveOutcome.FAILED
+            isHikeGone() -> ControlSaveOutcome.ABANDONED
+            else -> ControlSaveOutcome.FAILED
         }
     }
 
@@ -1082,20 +1084,20 @@ class HikeDetailViewModel @AssistedInject constructor(
         false
     }
 
-    private suspend fun saveJunctionWarnings(enabled: Boolean): HikeControlSaveOutcome =
+    private suspend fun saveJunctionWarnings(enabled: Boolean): ControlSaveOutcome =
         if (trailWalkController.setJunctionWarningsEnabled(enabled)) {
-            HikeControlSaveOutcome.SAVED
+            ControlSaveOutcome.SAVED
         } else {
-            HikeControlSaveOutcome.FAILED
+            ControlSaveOutcome.FAILED
         }
 
-    private suspend fun savePlacePins(enabled: Boolean): HikeControlSaveOutcome = try {
+    private suspend fun savePlacePins(enabled: Boolean): ControlSaveOutcome = try {
         userSettingsRepository.setShowsPlacePins(enabled)
-        HikeControlSaveOutcome.SAVED
+        ControlSaveOutcome.SAVED
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        HikeControlSaveOutcome.FAILED
+        ControlSaveOutcome.FAILED
     }
 
     fun onScrubDistance(distanceMeters: Double) {
