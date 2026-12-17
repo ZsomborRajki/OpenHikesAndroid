@@ -46,9 +46,13 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.ui.components.CommunityRowMark
+import app.openhikes.core.ui.components.HikeLineLookup
+import app.openhikes.core.ui.components.rememberHikeLineLookup
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
+import app.openhikes.core.ui.theme.toOpaque
 
 private val HorizontalPadding = 16.dp
 private val ContentSpacing = 12.dp
@@ -75,6 +79,8 @@ fun CommunityBrowseRoute(
     viewModel: CommunityBrowseViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    // Collected here and handed down unread: only each row's tile reads it.
+    val lines = rememberHikeLineLookup(viewModel.rowLines.collectAsStateWithLifecycle())
 
     LaunchedEffect(Unit) {
         viewModel.onStartBrowsing()
@@ -102,7 +108,8 @@ fun CommunityBrowseRoute(
             }
         },
         onRetry = viewModel::onRetry,
-        modifier = modifier
+        modifier = modifier,
+        lines = lines
     )
 }
 
@@ -117,7 +124,8 @@ fun CommunityBrowseScreen(
     onSelectListing: (CommunityListing) -> Unit,
     onOpenActiveHike: (ActiveCommunityHikeBanner) -> Unit,
     onRetry: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lines: HikeLineLookup<String> = HikeLineLookup.None
 ) {
     val isFiltering = searchQuery.isNotBlank()
     val displayedListings = if (isFiltering) uiState.matchingListings else uiState.listings
@@ -161,6 +169,7 @@ fun CommunityBrowseScreen(
             uiState = uiState,
             displayedListings = displayedListings,
             isFiltering = isFiltering,
+            lines = lines,
             onSelectListing = onSelectListing,
             onRetry = onRetry
         )
@@ -175,6 +184,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
     uiState: CommunityBrowseUiState,
     displayedListings: List<CommunityListing>,
     isFiltering: Boolean,
+    lines: HikeLineLookup<String>,
     onSelectListing: (CommunityListing) -> Unit,
     onRetry: () -> Unit
 ) {
@@ -194,7 +204,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
                 listing = listing,
                 distanceUnit = uiState.distanceUnit,
                 isImported = listing.id in uiState.importedHikesByListingId,
-                onClick = { onSelectListing(listing) }
+                onClick = { onSelectListing(listing) },
+                lines = lines
             )
         }
     }
@@ -337,10 +348,11 @@ fun CommunityHikeRow(
     distanceUnit: DistanceUnit,
     isImported: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lines: HikeLineLookup<String> = HikeLineLookup.None
 ) {
     val context = LocalContext.current
-    val tint = parseHexColorOrDefault(listing.tintHex, MaterialTheme.colorScheme.primary)
+    val tint = parseHexColorOrDefault(listing.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     val subtitle = CommunityFormatters.formatListingSubtitle(context, listing, distanceUnit)
 
     Surface(
@@ -357,11 +369,7 @@ fun CommunityHikeRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
-            CommunityRowIconBadge(
-                iconRes = if (listing.isCurated) OpenHikesIcons.Explore else OpenHikesIcons.Hiking,
-                tint = tint,
-                backgroundAlpha = 0.16f
-            )
+            CommunityRowMark(listingId = listing.id, tint = tint, lines = lines)
             Spacer(modifier = Modifier.width(12.dp))
             Column(
                 verticalArrangement = Arrangement.spacedBy(2.dp),

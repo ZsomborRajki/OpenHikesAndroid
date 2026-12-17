@@ -12,6 +12,7 @@ import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.CuratedTrailOutcome
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.testing.CommunityTestFixtures
 import app.openhikes.core.testing.FakeCommonsPhotoSource
@@ -64,7 +65,7 @@ class CommunityBrowseViewModelTest {
             stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
-            applicationScope = sessionScope.backgroundScope,
+            applicationScope = sessionScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         val viewModel = CommunityBrowseViewModel(
@@ -119,7 +120,7 @@ class CommunityBrowseViewModelTest {
             stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
-            applicationScope = sessionScope.backgroundScope,
+            applicationScope = sessionScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         val viewModel = CommunityBrowseViewModel(
@@ -313,6 +314,64 @@ class CommunityBrowseViewModelTest {
         collector.cancel()
     }
 
+    @Test
+    fun eachListedTrailsRowGetsItsOwnLineAndKeepsItWhileANewAnswerStillListsIt() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val almbach = CommunityTestFixtures.almbachklammTrail()
+        // Its relation answered without a route: its row keeps the route symbol.
+        val refused = CommunityTestFixtures.gruensteinTrail().copy(route = emptyList())
+        val curatedSource = FakeCuratedTrailSource(trailsOutcome = CuratedTrailOutcome.Trails(listOf(almbach, refused)))
+        val cameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = GeoCoordinate(47.674, 13.019), zoom = 12.5))
+        }
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val sessionStore =
+            createSessionStore(context, curatedSource, FakeCommonsPhotoSource(), cameraTracker, sessionScope)
+        val viewModel = createViewModel(sessionStore, cameraTracker)
+        val collector = backgroundScope.launch {
+            launch { viewModel.uiState.collect {} }
+            viewModel.rowLines.collect {}
+        }
+
+        viewModel.onStartBrowsing()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+
+        val first = viewModel.rowLines.value
+        assertThat(first.keys).containsExactly(almbach.listingId)
+        assertThat(first.getValue(almbach.listingId)).isEqualTo(HikeLineSketch.fitRoute(almbach.route))
+
+        // A new answer that still lists the gorge, now with the ridge's route.
+        curatedSource.trailsOutcome = CuratedTrailOutcome.Trails(
+            listOf(CommunityTestFixtures.almbachklammTrail(), CommunityTestFixtures.gruensteinTrail())
+        )
+        viewModel.onRetry()
+        advanceUntilIdle()
+        sessionScope.advanceUntilIdle()
+
+        val second = viewModel.rowLines.value
+        assertThat(second.keys).containsExactly(almbach.listingId, refused.listingId).inOrder()
+        assertThat(second.getValue(almbach.listingId)).isSameInstanceAs(first.getValue(almbach.listingId))
+        assertThat(second.getValue(refused.listingId))
+            .isEqualTo(HikeLineSketch.fitRoute(CommunityTestFixtures.gruensteinTrail().route))
+        collector.cancel()
+    }
+
+    @Test
+    fun aListingFoundBothNearbyAndByNameIsDrawnFromTheCopyThatCarriesARoute() {
+        val withRoute = CommunityTestFixtures.almbachklammTrail().toListing()
+        val nameOnly = withRoute.copy(route = emptyList())
+
+        val routes = CommunitySessionStore.routesByListing(listOf(nameOnly, withRoute))
+
+        assertThat(routes).containsExactly(withRoute.id, withRoute.route)
+    }
+
+    /**
+     * The store works in [sessionScope] itself, never its `backgroundScope`: advancing until idle
+     * leaves background work queued, so a test reading the store after it would read whatever its
+     * searches, photos and lines had reached by then, not where they settle.
+     */
     private fun createSessionStore(
         context: Context,
         curatedSource: FakeCuratedTrailSource,
@@ -328,7 +387,7 @@ class CommunityBrowseViewModelTest {
         stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
         mapCameraTracker = cameraTracker,
         communityOverlayState = overlayState,
-        applicationScope = sessionScope.backgroundScope,
+        applicationScope = sessionScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 
