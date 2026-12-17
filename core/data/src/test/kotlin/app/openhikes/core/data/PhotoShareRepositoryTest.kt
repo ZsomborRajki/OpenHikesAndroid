@@ -156,6 +156,26 @@ class PhotoShareRepositoryTest {
     }
 
     @Test
+    fun aWalkCardOutlivesTheNextShareAndTheStartupSweepForItsDay() = runTest {
+        val repository = repository()
+        val cache = shareCache()
+        val staged = stage(pageId = 808, bytes = JPEG_BYTES)
+
+        val card = repository.prepareImage("Thumsee Loop-2026-06-12.jpeg", "image/jpeg", JPEG_BYTES).getOrThrow()
+        // A card goes into a folder of its own, never loose in the share folder the sweep clears.
+        assertThat(card.file.parentFile?.parentFile).isEqualTo(sharedPhotos)
+        clock.advanceBy(Duration.ofMillis(ShareFileStore.RETENTION_MILLIS).minusMinutes(1))
+        repository.prepareCommonsPhoto(photo(808, staged, "File:Next.jpg")).getOrThrow()
+        cache.sweepExpired()
+
+        assertThat(card.file.readBytes()).isEqualTo(JPEG_BYTES)
+
+        clock.advanceBy(Duration.ofMinutes(1))
+        cache.sweepExpired()
+        assertThat(card.file.exists()).isFalse()
+    }
+
+    @Test
     fun copiesLiveForTheirRetentionThenTheSweepRetiresThemWithoutTouchingTheirSources() = runTest {
         val repository = repository()
         val cache = shareCache()
