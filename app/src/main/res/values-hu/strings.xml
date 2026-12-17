@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Mentés újra</string>
     <string name="qs_tile_subtitle_save_failed">Sikertelen mentés</string>
     <string name="qs_tile_retry_save_description">A túra nincs mentve. Nyisd meg a rögzítést a mentés újrapróbálásához.</string>
+    <string name="map_basemap_offer_title">%1$s: internetkapcsolat szükséges</string>
+    <string name="map_basemap_offer_action">A letöltött térkép használata</string>
+    <string name="map_basemap_unreadable_title">A letöltött térképek nem nyithatók meg</string>
+    <string name="map_basemap_unreadable_action">Offline térképek megnyitása</string>
+    <string name="map_basemap_notice_dismiss_description">A térképértesítés bezárása</string>
 </resources>

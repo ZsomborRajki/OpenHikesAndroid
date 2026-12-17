@@ -69,6 +69,7 @@ internal data class ShellNavigationHostState(
     val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
+    val onOpenOfflineMaps: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
     val navigationContent: @Composable () -> Unit
 )
@@ -102,6 +103,7 @@ private data class ShellNavActions(
     val onProceedToRecording: () -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
+    val onOpenOfflineMaps: () -> Unit,
     val onHikeDeleted: (HikeId) -> Unit
 )
 
@@ -399,6 +401,7 @@ private fun buildShellNavigationHostState(
         onProceedToRecording = actions.onProceedToRecording,
         onOpenMapModes = actions.onOpenMapModes,
         onOpenWeather = actions.onOpenWeather,
+        onOpenOfflineMaps = actions.onOpenOfflineMaps,
         onDropPin = actions.onDropPin,
         navigationContent = navigationContent
     )
@@ -473,6 +476,7 @@ private fun rememberShellNavActions(
         onProceedToRecording = proceedToRecording,
         onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
         onOpenWeather = { controllers.toggleWeatherDetailRoute(exitSearch, clearFocus) },
+        onOpenOfflineMaps = { controllers.openOfflineMaps(exitSearch, clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
     )
 }

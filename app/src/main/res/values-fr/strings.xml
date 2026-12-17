@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Réenregistrer</string>
     <string name="qs_tile_subtitle_save_failed">Échec de l’enregistrement</string>
     <string name="qs_tile_retry_save_description">Randonnée non enregistrée. Ouvrez l’enregistrement pour réessayer.</string>
+    <string name="map_basemap_offer_title">%1$s nécessite une connexion</string>
+    <string name="map_basemap_offer_action">Utiliser la carte téléchargée</string>
+    <string name="map_basemap_unreadable_title">Impossible d’ouvrir vos cartes téléchargées</string>
+    <string name="map_basemap_unreadable_action">Ouvrir Cartes hors ligne</string>
+    <string name="map_basemap_notice_dismiss_description">Fermer l’avis de la carte</string>
 </resources>

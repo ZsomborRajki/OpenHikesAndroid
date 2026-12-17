@@ -60,9 +60,12 @@ import org.maplibre.spatialk.geojson.Position
  * What the map draws for the chosen style: its base, and whether the hiking-routes layer goes over
  * it. The hiking routes are drawn from OpenHikes's own route squares, kept on the phone once seen,
  * so they are drawn offline too, over whichever map is chosen.
+ *
+ * [remoteStyleId] names the online style the base comes from, when it comes from one.
  */
 internal data class MapStylePlan(
     val baseStyle: BaseStyle,
+    val remoteStyleId: String? = null,
     val baseRasterTileUrl: String? = null,
     val baseRasterMaxZoom: Int = DEFAULT_RASTER_MAX_ZOOM,
     val showsHikingRoutes: Boolean = false,
@@ -71,14 +74,19 @@ internal data class MapStylePlan(
     val reliefStyle: MapReliefStyle? = null
 )
 
+/**
+ * An online style draws while a connection is allowed, and also without one once it has drawn this
+ * session ([loadedRemoteStyleIds]): MapLibre keeps what it showed. One never drawn shows nothing
+ * offline; [MapBasemapCoordinator] then offers the downloaded map in its place.
+ */
 internal fun resolveMapStylePlan(
     overlayState: MapOverlayState,
     allowRemoteRequests: Boolean,
-    hasLoadedRemoteStyle: Boolean,
+    loadedRemoteStyleIds: Set<String>,
     mapProviderKeys: MapProviderKeys = MapProviderKeys.Empty
 ): MapStylePlan {
     val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys)
-    val remoteAllowed = allowRemoteRequests || hasLoadedRemoteStyle
+    val remoteAllowed = allowRemoteRequests || style.id in loadedRemoteStyleIds
     val showsHikingRoutes = overlayState.showsHikingRoutes
     return when (style.kind) {
         MapStyleKind.OPENHIKES_VECTOR -> MapStylePlan(
@@ -91,14 +99,19 @@ internal fun resolveMapStylePlan(
 
         MapStyleKind.REMOTE_VECTOR_STYLE -> {
             val remoteStyleUrl = style.resolvedUrl(mapProviderKeys)
-            val base = if (!remoteAllowed || remoteStyleUrl == null) BaseStyle.Empty else BaseStyle.Uri(remoteStyleUrl)
-            MapStylePlan(baseStyle = base, showsHikingRoutes = showsHikingRoutes)
+            val usableUrl = remoteStyleUrl?.takeIf { remoteAllowed }
+            MapStylePlan(
+                baseStyle = usableUrl?.let(BaseStyle::Uri) ?: BaseStyle.Empty,
+                remoteStyleId = style.id.takeIf { usableUrl != null },
+                showsHikingRoutes = showsHikingRoutes
+            )
         }
 
         MapStyleKind.RASTER_TILES -> {
             val rasterUrl = if (remoteAllowed) style.resolvedUrl(mapProviderKeys) else null
             MapStylePlan(
                 baseStyle = BaseStyle.Empty,
+                remoteStyleId = style.id.takeIf { rasterUrl != null },
                 baseRasterTileUrl = rasterUrl,
                 baseRasterMaxZoom = style.maximumZoom,
                 showsHikingRoutes = showsHikingRoutes
@@ -122,6 +135,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val mapProviderKeys: MapProviderKeys,
     private val hikingRoutesTileProvider: HikingRoutesTileProvider,
+    private val basemapCoordinator: MapBasemapCoordinator,
     mapRuntimeConfigurator: MapRuntimeConfigurator
 ) : TrailMapRenderer {
     init {
@@ -160,7 +174,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
-        var hasLoadedRemoteStyle by remember { mutableStateOf(false) }
+        val basemapSession by basemapCoordinator.session.collectAsStateWithLifecycle()
         var isPanLocked by remember { mutableStateOf(false) }
 
         val sourceSpec = rememberOpenHikesVectorSourceSpec(
@@ -168,7 +182,12 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             offlineTileArchives = offlineTileArchives,
             vectorTileArchivesManager = vectorTileArchivesManager
         )
-        val stylePlan = resolveMapStylePlan(overlayState, allowRemoteRequests, hasLoadedRemoteStyle, mapProviderKeys)
+        val stylePlan = resolveMapStylePlan(
+            overlayState = overlayState,
+            allowRemoteRequests = allowRemoteRequests,
+            loadedRemoteStyleIds = basemapSession.loadedRemoteStyleIds,
+            mapProviderKeys = mapProviderKeys
+        )
         val mapState = rememberTrailMapState(
             stylePlan = stylePlan,
             overlayState = overlayState,
@@ -188,6 +207,15 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             initialCameraState = cameraState
         )
         HikingRouteSignImagesEffect(mapState = mapState, provider = hikingRoutesTileProvider)
+        val stylePlanState = rememberUpdatedState(stylePlan)
+        // Raster tiles join the empty base style without reloading it, so no style-loaded event
+        // follows: a raster source asked for with a connection allowed counts as drawn.
+        LaunchedEffect(stylePlan.baseRasterTileUrl, allowRemoteRequests) {
+            val rasterStyleId = stylePlan.remoteStyleId
+            if (allowRemoteRequests && stylePlan.baseRasterTileUrl != null && rasterStyleId != null) {
+                basemapCoordinator.onRemoteStyleDrawn(rasterStyleId)
+            }
+        }
 
         BindTrailMapEffects(
             mapState = mapState,
@@ -196,7 +224,10 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             hikerPositionState = hikerPositionState,
             hikerTrackingModeState = hikerTrackingModeState,
             cameraFocusPadding = cameraFocusPadding,
-            onRemoteStyleLoaded = { hasLoadedRemoteStyle = true },
+            onStyleLoaded = {
+                // A remote style counts as drawn once it loaded with a connection allowed.
+                stylePlanState.value.remoteStyleId?.let(basemapCoordinator::onRemoteStyleDrawn)
+            },
             interactions = { currentInteractions },
             onCameraCommandHandled = onCameraCommandHandled
         )
@@ -409,12 +440,12 @@ private fun BindTrailMapEffects(
     hikerPositionState: StateFlow<HikerPosition?>,
     hikerTrackingModeState: StateFlow<HikerTrackingMode>,
     cameraFocusPadding: PaddingValues,
-    onRemoteStyleLoaded: () -> Unit,
+    onStyleLoaded: () -> Unit,
     interactions: () -> MapInteractionEvents,
     onCameraCommandHandled: (Long) -> Unit
 ) {
     val currentAllowRemote by rememberUpdatedState(allowRemoteRequests)
-    val currentOnRemoteStyleLoaded by rememberUpdatedState(onRemoteStyleLoaded)
+    val currentOnStyleLoaded by rememberUpdatedState(onStyleLoaded)
     val currentInteractions by rememberUpdatedState(interactions)
     // Read when a move starts rather than captured with the command, because the sheet usually
     // settles at its new height in the same frame a route asks to be framed.
@@ -433,7 +464,7 @@ private fun BindTrailMapEffects(
             .filterIsInstance<MapEvent.StyleLoaded>()
             .collect {
                 if (currentAllowRemote) {
-                    currentOnRemoteStyleLoaded()
+                    currentOnStyleLoaded()
                 }
                 currentInteractions().onStyleReady()
             }

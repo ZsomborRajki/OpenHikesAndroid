@@ -114,4 +114,9 @@
     <string name="qs_tile_retry_save">Retry Save</string>
     <string name="qs_tile_subtitle_save_failed">Save failed</string>
     <string name="qs_tile_retry_save_description">Hike not saved. Open the recording to retry saving.</string>
+    <string name="map_basemap_offer_title">%1$s needs a connection</string>
+    <string name="map_basemap_offer_action">Use Downloaded Map</string>
+    <string name="map_basemap_unreadable_title">Your downloaded maps can’t be opened</string>
+    <string name="map_basemap_unreadable_action">Open Offline Maps</string>
+    <string name="map_basemap_notice_dismiss_description">Dismiss map notice</string>
 </resources>

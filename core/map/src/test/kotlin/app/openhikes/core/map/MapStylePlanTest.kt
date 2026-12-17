@@ -15,7 +15,7 @@ class MapStylePlanTest {
         val offlinePlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES, showsHikingRoutes = true),
             allowRemoteRequests = false,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(offlinePlan.usesOpenHikesVector).isTrue()
         assertThat(offlinePlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.CARTO_LIGHT)
@@ -27,7 +27,7 @@ class MapStylePlanTest {
         val onlinePlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES, showsHikingRoutes = true),
             allowRemoteRequests = true,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(onlinePlan.usesOpenHikesVector).isTrue()
         assertThat(onlinePlan.showsHikingRoutes).isTrue()
@@ -38,7 +38,7 @@ class MapStylePlanTest {
         val darkPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_DARK, showsHikingRoutes = false),
             allowRemoteRequests = false,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(darkPlan.usesOpenHikesVector).isTrue()
         assertThat(darkPlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.DARK)
@@ -48,7 +48,7 @@ class MapStylePlanTest {
         val terrainPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN, showsHikingRoutes = true),
             allowRemoteRequests = false,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(terrainPlan.usesOpenHikesVector).isTrue()
         assertThat(terrainPlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.TERRAIN_LIGHT)
@@ -57,7 +57,7 @@ class MapStylePlanTest {
         val terrainDarkPlan = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENHIKES_TERRAIN_DARK, showsHikingRoutes = false),
             allowRemoteRequests = true,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(terrainDarkPlan.usesOpenHikesVector).isTrue()
         assertThat(terrainDarkPlan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.DARK)
@@ -69,7 +69,7 @@ class MapStylePlanTest {
         val online = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENFREEMAP, showsHikingRoutes = false),
             allowRemoteRequests = true,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(online.usesOpenHikesVector).isFalse()
         assertThat(online.baseStyle).isEqualTo(BaseStyle.Uri(OPENFREEMAP_LIBERTY_STYLE_URL))
@@ -79,7 +79,7 @@ class MapStylePlanTest {
         val offline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OPENFREEMAP, showsHikingRoutes = true),
             allowRemoteRequests = false,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(offline.baseStyle).isEqualTo(BaseStyle.Empty)
         assertThat(offline.showsHikingRoutes).isTrue()
@@ -90,7 +90,7 @@ class MapStylePlanTest {
         val osmOnline = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.OSM_RASTER, showsHikingRoutes = true),
             allowRemoteRequests = true,
-            hasLoadedRemoteStyle = false
+            loadedRemoteStyleIds = emptySet()
         )
         assertThat(osmOnline.usesOpenHikesVector).isFalse()
         assertThat(osmOnline.baseStyle).isEqualTo(BaseStyle.Empty)
@@ -101,7 +101,7 @@ class MapStylePlanTest {
         val stadiaWithoutKey = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_OUTDOORS, showsHikingRoutes = false),
             allowRemoteRequests = true,
-            hasLoadedRemoteStyle = false,
+            loadedRemoteStyleIds = emptySet(),
             mapProviderKeys = MapProviderKeys.Empty
         )
         assertThat(stadiaWithoutKey.usesOpenHikesVector).isTrue()
@@ -110,7 +110,7 @@ class MapStylePlanTest {
         val stadiaWithKey = resolveMapStylePlan(
             overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_OUTDOORS, showsHikingRoutes = false),
             allowRemoteRequests = true,
-            hasLoadedRemoteStyle = false,
+            loadedRemoteStyleIds = emptySet(),
             mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key")
         )
         assertThat(stadiaWithKey.usesOpenHikesVector).isFalse()

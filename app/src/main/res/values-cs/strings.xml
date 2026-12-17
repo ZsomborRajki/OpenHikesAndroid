@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Znovu uložit</string>
     <string name="qs_tile_subtitle_save_failed">Uložení selhalo</string>
     <string name="qs_tile_retry_save_description">Túra nebyla uložena. Otevřete záznam a zkuste ji uložit znovu.</string>
+    <string name="map_basemap_offer_title">Mapa %1$s potřebuje připojení</string>
+    <string name="map_basemap_offer_action">Použít staženou mapu</string>
+    <string name="map_basemap_unreadable_title">Stažené mapy se nepodařilo otevřít</string>
+    <string name="map_basemap_unreadable_action">Otevřít Offline mapy</string>
+    <string name="map_basemap_notice_dismiss_description">Zavřít upozornění mapy</string>
 </resources>

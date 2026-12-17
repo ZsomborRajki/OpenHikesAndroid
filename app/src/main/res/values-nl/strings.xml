@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Opnieuw bewaren</string>
     <string name="qs_tile_subtitle_save_failed">Bewaren mislukt</string>
     <string name="qs_tile_retry_save_description">Wandeling niet bewaard. Open de opname om opnieuw te bewaren.</string>
+    <string name="map_basemap_offer_title">%1$s heeft een verbinding nodig</string>
+    <string name="map_basemap_offer_action">Gebruik de gedownloade kaart</string>
+    <string name="map_basemap_unreadable_title">Je gedownloade kaarten kunnen niet worden geopend</string>
+    <string name="map_basemap_unreadable_action">Open Offline kaarten</string>
+    <string name="map_basemap_notice_dismiss_description">Kaartmelding sluiten</string>
 </resources>

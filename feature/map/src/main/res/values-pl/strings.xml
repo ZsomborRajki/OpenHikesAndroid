@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Pogoda</string>
     <string name="searched_place_trails_nearby">Szlaki w pobliżu</string>
     <string name="searched_place_coordinates_label">Współrzędne</string>
+    <string name="map_modes_downloaded_map_note">Nie można teraz wczytać mapy %1$s, więc do tego czasu widać pobraną mapę OpenHikes.</string>
 </resources>

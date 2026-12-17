@@ -24,6 +24,7 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.map.AddPlaceRequestRelay
+import app.openhikes.core.map.MapBasemapCoordinator
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.CommunityMapNavigationEvent
 import app.openhikes.core.map.CommunityOverlayState
@@ -72,6 +73,8 @@ import app.openhikes.core.model.HikeTrailAnalysis
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineHitTest
 import app.openhikes.core.model.MapAttribution
+import app.openhikes.core.model.MapBasemapDecision
+import app.openhikes.core.model.MapBasemapNotice
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapScaleBarPolicy
 import app.openhikes.core.model.MapScaleReading
@@ -176,7 +179,8 @@ class MapShellViewModel internal constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
     private val trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator? = null,
     mapViewpointRepository: MapViewpointRepository? = null,
-    private val communitySessionStore: CommunitySessionStore? = null
+    private val communitySessionStore: CommunitySessionStore? = null,
+    private val basemapCoordinator: MapBasemapCoordinator? = null
 ) : ViewModel() {
     @Inject
     constructor(
@@ -207,6 +211,7 @@ class MapShellViewModel internal constructor(
         trailWidgetSnapshotCoordinator: TrailWidgetSnapshotCoordinator,
         mapViewpointRepository: MapViewpointRepository,
         communitySessionStore: CommunitySessionStore,
+        basemapCoordinator: MapBasemapCoordinator,
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ) : this(
         userSettingsRepository = userSettingsRepository,
@@ -236,7 +241,8 @@ class MapShellViewModel internal constructor(
         defaultDispatcher = defaultDispatcher,
         trailWidgetSnapshotCoordinator = trailWidgetSnapshotCoordinator as TrailWidgetSnapshotCoordinator?,
         mapViewpointRepository = mapViewpointRepository as MapViewpointRepository?,
-        communitySessionStore = communitySessionStore as CommunitySessionStore?
+        communitySessionStore = communitySessionStore as CommunitySessionStore?,
+        basemapCoordinator = basemapCoordinator as MapBasemapCoordinator?
     )
     private val showAttributionDialog = MutableStateFlow(false)
     private var cameraReadBusyToken: Long? = null
@@ -449,6 +455,18 @@ class MapShellViewModel internal constructor(
             initialValue = recordingController.state.value.isActive
         )
     val weatherBadgeState: StateFlow<WeatherBadgeState> = weatherRepository.badgeState
+    private val basemapDecision: StateFlow<MapBasemapDecision?> =
+        basemapCoordinator?.decision ?: MutableStateFlow(null)
+
+    /** The notice the map shows about its basemap: an offer of the downloaded map, or a problem. */
+    val basemapNotice: StateFlow<MapBasemapNotice?> = basemapDecision
+        .map { it?.notice }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = basemapDecision.value?.notice
+        )
     val myLocationPermissionRequest: StateFlow<Long?> = myLocationCoordinator.permissionRequest
     val showMyLocationDeniedNotice: StateFlow<Boolean> = myLocationCoordinator.showDeniedNotice
     val firstRunTipsState: StateFlow<FirstRunTipsState> = firstRunTipsRepository.state
@@ -810,14 +828,19 @@ class MapShellViewModel internal constructor(
         },
         mapClaimCoordinator.activeClaim,
         routeOverlaysFlow,
-        showAttributionDialog
-    ) { settings, activeClaim, routeLayers, attributionDialogOpen ->
+        showAttributionDialog,
+        basemapDecision
+    ) { settings, activeClaim, routeLayers, attributionDialogOpen, basemap ->
         val resolvedStyleId = MapStyleCatalog.renderable(settings.mapStyleId, mapProviderKeys).id
+        // The downloaded map may stand in for a chosen style that cannot draw; the credits follow
+        // the map actually drawn. A decision made for an earlier choice is ignored.
+        val displayedStyleId = basemap?.takeIf { it.chosenStyleId == resolvedStyleId }?.displayedStyleId
+            ?: resolvedStyleId
         val defaultOverlay = MapOverlayState(
-            mapStyleId = resolvedStyleId,
+            mapStyleId = displayedStyleId,
             showsHikingRoutes = settings.showsHikingRoutes,
             distanceUnit = settings.distanceUnit,
-            attribution = MapAttribution.forStyle(resolvedStyleId, settings.showsHikingRoutes),
+            attribution = MapAttribution.forStyle(displayedStyleId, settings.showsHikingRoutes),
             routes = routeLayers.selectedRoutes,
             libraryLines = routeLayers.libraryLines,
             countryOutlines = activeClaim?.countryOutlines.orEmpty()
@@ -885,6 +908,12 @@ class MapShellViewModel internal constructor(
     internal fun createWeatherChrome(): MapWeatherChromeState = MapWeatherChromeState(
         badgeStateFlow = weatherBadgeState,
         nowEpochMillisProvider = ::weatherNowEpochMillis
+    )
+
+    internal fun createBasemapChrome(): MapBasemapChromeState = MapBasemapChromeState(
+        noticeFlow = basemapNotice,
+        onUseDownloadedMap = ::onUseDownloadedMap,
+        onDismiss = ::onDismissBasemapNotice
     )
 
     internal fun createTipChrome(): MapTipChromeState = MapTipChromeState(
@@ -1316,6 +1345,16 @@ class MapShellViewModel internal constructor(
 
     fun onDismissAttributionDialog() {
         showAttributionDialog.value = false
+    }
+
+    /** Shows the downloaded map while the chosen style cannot draw, leaving the choice saved. */
+    fun onUseDownloadedMap() {
+        val offer = basemapNotice.value as? MapBasemapNotice.OfferDownloadedMap ?: return
+        basemapCoordinator?.useDownloadedMap(offer.chosenStyleId)
+    }
+
+    fun onDismissBasemapNotice(notice: MapBasemapNotice) {
+        basemapCoordinator?.dismissNotice(notice)
     }
 
     internal fun createPhotoCaptureCallbacks(): PhotoCaptureHostCallbacks = PhotoCaptureHostCallbacks(

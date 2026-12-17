@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Νέα αποθήκευση</string>
     <string name="qs_tile_subtitle_save_failed">Η αποθήκευση απέτυχε</string>
     <string name="qs_tile_retry_save_description">Η πεζοπορία δεν αποθηκεύτηκε. Ανοίξτε την καταγραφή για να δοκιμάσετε ξανά.</string>
+    <string name="map_basemap_offer_title">%1$s: απαιτείται σύνδεση</string>
+    <string name="map_basemap_offer_action">Χρήση ληφθέντος χάρτη</string>
+    <string name="map_basemap_unreadable_title">Δεν είναι δυνατό το άνοιγμα των ληφθέντων χαρτών</string>
+    <string name="map_basemap_unreadable_action">Άνοιγμα Χαρτών εκτός σύνδεσης</string>
+    <string name="map_basemap_notice_dismiss_description">Κλείσιμο ειδοποίησης χάρτη</string>
 </resources>

@@ -2,6 +2,10 @@ package app.openhikes.feature.map
 
 import app.cash.turbine.test
 import app.openhikes.core.common.offline.OfflineCountryManifestParser
+import app.openhikes.core.map.MapBasemapCoordinator
+import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapCameraTracker
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.MapProviderKeys
@@ -13,13 +17,16 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeMapNetworkPolicy
 import app.openhikes.core.testing.android.FakeMapStylePreviewProvider
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -43,6 +50,7 @@ class MapModesViewModelTest {
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = previewProvider,
+            basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -110,6 +118,7 @@ class MapModesViewModelTest {
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
+            basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -142,6 +151,7 @@ class MapModesViewModelTest {
             firstRunTipsRepository = FakeFirstRunTipsRepository(),
             mapProviderKeys = keys,
             previewProvider = previewProvider,
+            basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -183,6 +193,7 @@ class MapModesViewModelTest {
             firstRunTipsRepository = tipsRepo,
             mapProviderKeys = MapProviderKeys.Empty,
             previewProvider = FakeMapStylePreviewProvider(),
+            basemapCoordinator = idleBasemapCoordinator(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
 
@@ -198,4 +209,74 @@ class MapModesViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun explainsWhenTheDownloadedMapStandsInForTheSelectedStyleUntilItCanLoad() = runTest {
+        val germany = seededCountries.first { it.id == "DE" }
+        val settingsRepo = FakeUserSettingsRepository(UserSettings(mapStyleId = MapStyleId.OPENFREEMAP))
+        val offlineRepo = FakeOfflineCountryRepository(
+            OfflineCountriesState(
+                isPrepared = true,
+                installed = mapOf("DE" to InstalledCountryRecord(germany, installedAtEpochMillis = 1L))
+            )
+        )
+        val network = FakeMapNetworkPolicy(allowsRequests = false)
+        val camera = MapCameraTracker().apply {
+            update(MapCameraState(center = GeoCoordinate(latitude = 50.11, longitude = 8.68), zoom = 10.0))
+        }
+        val basemap = MapBasemapCoordinator(
+            userSettingsRepository = settingsRepo,
+            offlineCountryRepository = offlineRepo,
+            mapNetworkPolicy = network,
+            mapCameraTracker = camera,
+            mapProviderKeys = MapProviderKeys.Empty,
+            scope = backgroundScope,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+        val viewModel = MapModesViewModel(
+            userSettingsRepository = settingsRepo,
+            offlineCountryRepository = offlineRepo,
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapProviderKeys = MapProviderKeys.Empty,
+            previewProvider = FakeMapStylePreviewProvider(),
+            basemapCoordinator = basemap,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
+        viewModel.uiState.test {
+            settle()
+            // Offered on the map, not yet taken: Map Modes says nothing.
+            assertThat(expectMostRecentItem().showsDownloadedMapInstead).isFalse()
+
+            basemap.useDownloadedMap(MapStyleId.OPENFREEMAP)
+            settle()
+            val standingIn = expectMostRecentItem()
+            assertThat(standingIn.showsDownloadedMapInstead).isTrue()
+            // The hiker's choice stays selected and saved.
+            assertThat(standingIn.selectedStyle).isEqualTo(MapStyleCatalog.openFreeMap)
+            assertThat(settingsRepo.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
+
+            network.allowsInteractiveMapRequests.value = true
+            settle()
+            assertThat(expectMostRecentItem().showsDownloadedMapInstead).isFalse()
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    // The coordinator shares its decision from the background scope, which advanceUntilIdle leaves alone.
+    private fun TestScope.settle() {
+        advanceUntilIdle()
+        runCurrent()
+    }
+
+    private fun TestScope.idleBasemapCoordinator(): MapBasemapCoordinator = MapBasemapCoordinator(
+        userSettingsRepository = FakeUserSettingsRepository(),
+        offlineCountryRepository = FakeOfflineCountryRepository(),
+        mapNetworkPolicy = FakeMapNetworkPolicy(),
+        mapCameraTracker = MapCameraTracker(),
+        mapProviderKeys = MapProviderKeys.Empty,
+        scope = backgroundScope,
+        defaultDispatcher = mainDispatcherRule.testDispatcher
+    )
 }

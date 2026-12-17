@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Ponovno spremi</string>
     <string name="qs_tile_subtitle_save_failed">Spremanje nije uspjelo</string>
     <string name="qs_tile_retry_save_description">Tura nije spremljena. Otvorite snimanje i pokušajte je ponovno spremiti.</string>
+    <string name="map_basemap_offer_title">%1$s treba internetsku vezu</string>
+    <string name="map_basemap_offer_action">Koristite preuzetu kartu</string>
+    <string name="map_basemap_unreadable_title">Preuzete karte nije moguće otvoriti</string>
+    <string name="map_basemap_unreadable_action">Otvorite Izvanmrežne karte</string>
+    <string name="map_basemap_notice_dismiss_description">Zatvori obavijest karte</string>
 </resources>

@@ -17,6 +17,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.ui.components.FirstRunTipCard
+import app.openhikes.core.ui.format.mapStyleDisplayName
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SectionSpacing = 14.dp
@@ -94,6 +95,11 @@ fun MapModesScreen(
                     previews = previews,
                     onSelectStyle = onSelectStyle
                 )
+            }
+            if (uiState.showsDownloadedMapInstead) {
+                item(key = "downloaded-map-instead") {
+                    MapModesDownloadedMapNote(styleName = mapStyleDisplayName(uiState.selectedStyle.id))
+                }
             }
             item(key = "hiking-routes") {
                 HikingRoutesSection(
