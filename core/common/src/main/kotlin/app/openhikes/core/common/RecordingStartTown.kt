@@ -39,6 +39,12 @@ object RecordingStartTown {
     const val TILE_ZOOM = 11
     const val REACH_METERS = 10_000.0
 
+    /**
+     * The largest tile read, unpacked. A zoom 11 basemap tile is a few hundred kilobytes even over
+     * a capital; one past this is not a tile the map would draw either, and is skipped unread.
+     */
+    const val MAX_TILE_BYTES = 4 * 1024 * 1024
+
     private const val PLACES_LAYER = "places"
     private const val LOCALITY_KIND = "locality"
     private const val KIND = "kind"
@@ -76,7 +82,8 @@ object RecordingStartTown {
     /**
      * The name of the settlement nearest [coordinate] in [tiles] (raw, unpacked MVT bytes keyed by
      * their address), in [language] where the map has that name, or `null` when none is within
-     * [REACH_METERS]. A tile that cannot be read counts as one with nothing in it.
+     * [REACH_METERS]. A tile that cannot be read, or is over [MAX_TILE_BYTES], counts as one with
+     * nothing in it.
      */
     fun townName(tiles: Map<TileAddress, ByteArray>, coordinate: GeoCoordinate, language: String?): String? {
         val localizedKey = language?.takeIf { it.isNotBlank() }?.let { "$NAME:$it" }
@@ -84,6 +91,7 @@ object RecordingStartTown {
         var bestName: String? = null
         var bestMeters = Double.POSITIVE_INFINITY
         for ((address, bytes) in tiles) {
+            if (bytes.size > MAX_TILE_BYTES) continue
             val tile = runCatching {
                 MapboxVectorTile.decode(bytes, layerNames = setOf(PLACES_LAYER), propertyKeys = keys)
             }.getOrNull()

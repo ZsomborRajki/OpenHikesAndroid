@@ -90,6 +90,25 @@ class RecordingStartTownTest {
     }
 
     @Test
+    fun aTileTooLargeToBeTheMapsIsSkippedUnread() {
+        val (own, neighbour) = RecordingStartTown.tilesAround(trailhead)
+        // A readable tile that a name the size of a book pushes past the limit.
+        val bloated = place(
+            "Far",
+            "village",
+            47.75,
+            12.90,
+            names = mapOf("name:de" to "x".repeat(RecordingStartTown.MAX_TILE_BYTES))
+        )
+        val tiles = mapOf(
+            own to tile(own, place("Bad Reichenhall", "town", 47.7223, 12.8761), bloated),
+            neighbour to tile(neighbour, place("Großgmain", "village", 47.7252, 12.9076))
+        )
+        assertThat(tiles.getValue(own).size).isGreaterThan(RecordingStartTown.MAX_TILE_BYTES)
+        assertThat(RecordingStartTown.townName(tiles, trailhead, language = "en")).isEqualTo("Großgmain")
+    }
+
+    @Test
     fun rightToLeftNamesComeBackAsTheMapWritesThem() {
         val jerusalem = GeoCoordinate(latitude = 31.7780, longitude = 35.2350)
         val own = RecordingStartTown.tilesAround(jerusalem).first()

@@ -10,6 +10,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
@@ -53,6 +54,19 @@ class MapDataRecordingStartTownSourceTest {
 
         val failing = RecordingOnlineTiles(failure = IOException("timeout"))
         assertThat(source(FakeOfflineTiles(), failing).townName(start)).isNull()
+    }
+
+    @Test
+    fun aLookupThatRunsOutOfTimeHasNoTownAndAsksNoMore() = runTest {
+        val offline = FakeOfflineTiles(mapOf(tiles.first() to tileWith(tiles.first(), reichenhall)))
+        val stalled = RecordingOnlineTiles(stalls = true)
+
+        val town = source(offline, stalled).townName(start)
+
+        assertThat(town).isNull()
+        assertThat(currentTime).isEqualTo(MapDataRecordingStartTownSource.LOOKUP_TIMEOUT_MILLIS)
+        // The first tile the server was asked for never came back, and no other was asked.
+        assertThat(stalled.asked).containsExactly(tiles[1])
     }
 
     @Test
@@ -120,14 +134,15 @@ class MapDataRecordingStartTownSourceTest {
 
     private class RecordingOnlineTiles(
         private val tiles: Map<TileAddress, ByteArray> = emptyMap(),
-        private val failure: IOException? = null
+        private val failure: IOException? = null,
+        private val stalls: Boolean = false
     ) {
         val asked = CopyOnWriteArrayList<TileAddress>()
 
-        @Suppress("RedundantSuspendModifier")
         suspend fun fetch(address: TileAddress): ByteArray? {
             asked.add(address)
             failure?.let { throw it }
+            if (stalls) awaitCancellation()
             return tiles[address]
         }
     }
