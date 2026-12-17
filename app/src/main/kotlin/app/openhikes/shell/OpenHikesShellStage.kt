@@ -427,7 +427,8 @@ private fun ShellTrailMap(
         hikerTrackingModeState = mapOverlays.hikerTrackingModeState,
         cameraFocusPadding = cameraFocusPadding,
         placeMarkerState = mapOverlays.placeMarkerState,
-        sheetTopProvider = sheetTopProvider
+        sheetTopProvider = sheetTopProvider,
+        walkTimeLeftState = mapOverlays.walkTimeLeftState
     )
 }
 

@@ -44,6 +44,7 @@ import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.MapWalkCoverageOverlay
+import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.PhotoCaptureAlert
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.PhotoCaptureRequest
@@ -91,6 +92,7 @@ import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkEndPromptState
+import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
@@ -127,6 +129,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
@@ -427,14 +430,6 @@ class MapShellViewModel internal constructor(
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion
     internal val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> =
         walkSwitchCoordinator.proceedToRecordingRequest
-    val walkTimeLeftMark: StateFlow<WalkTimeLeftMark?> = trailWalkController.progressState
-        .map { it.timeLeftMark }
-        .distinctUntilChanged()
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = null
-        )
     val recordingSession: StateFlow<RecordingSessionState> = recordingController.state
     val recordingStats: StateFlow<RecordingStatsSnapshot> = recordingController.stats
     val capsuleRecordingPrompt: StateFlow<RecordingStopPromptState> = activityCapsuleCoordinator.recordingPrompt
@@ -834,6 +829,30 @@ class MapShellViewModel internal constructor(
         initialValue = MapChromeUiState()
     )
 
+    /**
+     * The walk's time left as the map draws it: on the walked hike's line, so only while the map
+     * draws that hike's route (not another selected hike, not while the trail maker or a route edit
+     * has the map), and never while a recording is under way, which outranks the walk. The figure
+     * is steadied to whole minutes ([WalkTimeLeft.steadyMinutes]) so it never flicks between two
+     * values, and starts afresh whenever it was gone or the walked hike changed.
+     *
+     * Per fix this flow alone changes; the map collects it in a leaf of its own.
+     */
+    val mapWalkTimeLeft: StateFlow<MapWalkTimeLeft?> = combine(
+        trailWalkController.progressState.map { it.timeLeftMark }.distinctUntilChanged(),
+        chromeUiState.map { chrome -> chrome.overlayState.routes.map { it.hikeId }.toSet() }.distinctUntilChanged(),
+        isRecordingActive
+    ) { mark, drawnHikeIds, recording ->
+        mark?.takeIf { !recording && it.hikeId in drawnHikeIds }
+    }
+        .scan(null as MapWalkTimeLeft?) { shown, mark -> mark?.toMapWalkTimeLeft(shown) }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = null
+        )
+
     fun routeEditHandler(): RouteEditMapInteractionHandler? {
         val activeHiddenId = mapClaimCoordinator.activeClaim.value?.hiddenRouteHikeId
         val overlayHikeId = routeEditOverlayState.overlay.value?.hikeId
@@ -969,7 +988,8 @@ class MapShellViewModel internal constructor(
             communityHandlerProvider = ::communityHandler,
             hikerPositionState = myLocationCoordinator.hikerPosition,
             hikerTrackingModeState = myLocationCoordinator.trackingMode,
-            placeMarkerState = placeMarker
+            placeMarkerState = placeMarker,
+            walkTimeLeftState = mapWalkTimeLeft
         )
     }
 
@@ -1370,3 +1390,12 @@ class MapShellViewModel internal constructor(
         const val MINIMUM_OVERLAY_POINTS = 2
     }
 }
+
+private fun WalkTimeLeftMark.toMapWalkTimeLeft(shown: MapWalkTimeLeft?): MapWalkTimeLeft = MapWalkTimeLeft(
+    hikeId = hikeId,
+    coordinate = coordinate,
+    minutesLeft = WalkTimeLeft.steadyMinutes(
+        shownMinutes = shown?.takeIf { it.hikeId == hikeId }?.minutesLeft,
+        estimateSeconds = remainingSeconds
+    )
+)

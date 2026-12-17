@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
  * pins count both paddings and the sheet as covered map: a pin offers itself to accessibility
  * services only while its whole target shows clear of them. The camera insets alone are not enough
  * for that, since an expanded sheet covers more of the map than the half height it frames for.
+ * [walkTimeLeftState] is the walk's time left, drawn on the walked line itself; see [MapWalkTimeLeft].
  */
 @Composable
 fun TrailMapHost(
@@ -49,7 +50,8 @@ fun TrailMapHost(
     hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) },
     cameraFocusPadding: PaddingValues = NoCameraFocusPadding,
     placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) },
-    sheetTopProvider: () -> Float = NoSheetTop
+    sheetTopProvider: () -> Float = NoSheetTop,
+    walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = remember { MutableStateFlow(null) }
 ) {
     renderer.Render(
         cameraState = cameraState,
@@ -76,6 +78,7 @@ fun TrailMapHost(
         hikerTrackingModeState = hikerTrackingModeState,
         cameraFocusPadding = cameraFocusPadding,
         placeMarkerState = placeMarkerState,
-        sheetTopProvider = sheetTopProvider
+        sheetTopProvider = sheetTopProvider,
+        walkTimeLeftState = walkTimeLeftState
     )
 }

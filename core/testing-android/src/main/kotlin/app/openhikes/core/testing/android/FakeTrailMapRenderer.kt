@@ -3,6 +3,7 @@ package app.openhikes.core.testing.android
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,11 +47,13 @@ import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.MapWalkCoverageOverlay
+import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.RouteEditMapInteractionHandler
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.map.TrailPhotosMapInteractionHandler
 import app.openhikes.core.map.TrailPlacesMapInteractionHandler
+import app.openhikes.core.map.WalkTimeLeftBubble
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
@@ -92,6 +95,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     private val hikerPositionFlow = MutableStateFlow<HikerPosition?>(null)
     private val hikerTrackingModeFlow = MutableStateFlow(HikerTrackingMode.FREE)
     private val placeMarkerFlow = MutableStateFlow<MapPlaceMarker?>(null)
+    private val walkTimeLeftFlow = MutableStateFlow<MapWalkTimeLeft?>(null)
 
     val lastCameraState: StateFlow<MapCameraState> = cameraStateFlow.asStateFlow()
     val lastOverlayState: StateFlow<MapOverlayState?> = overlayStateFlow.asStateFlow()
@@ -128,6 +132,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
     val lastHikerPosition: StateFlow<HikerPosition?> = hikerPositionFlow.asStateFlow()
     val lastHikerTrackingMode: StateFlow<HikerTrackingMode> = hikerTrackingModeFlow.asStateFlow()
     val lastPlaceMarker: StateFlow<MapPlaceMarker?> = placeMarkerFlow.asStateFlow()
+
+    /** The walk's time left the shell last asked the map to draw on the walked line, or `null`. */
+    val lastWalkTimeLeft: StateFlow<MapWalkTimeLeft?> = walkTimeLeftFlow.asStateFlow()
 
     @Volatile
     private var latestOnMapTap: ((GeoCoordinate) -> Unit)? = null
@@ -273,7 +280,8 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         hikerTrackingModeState: StateFlow<HikerTrackingMode>,
         cameraFocusPadding: PaddingValues,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
-        sheetTopProvider: () -> Float
+        sheetTopProvider: () -> Float,
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
     ) {
         latestOnMapTap = interactions.onMapTap
         latestOnMapLongPress = interactions.onMapLongPress
@@ -324,6 +332,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             communityHandlerProvider = communityHandlerProvider,
             hikerPositionState = hikerPositionState,
             placeMarkerState = placeMarkerState,
+            walkTimeLeftState = walkTimeLeftState,
             viewportPadding = viewportPadding,
             modifier = modifier.onSizeChanged { size ->
                 if (size != IntSize.Zero) appliedCameraPaddingFlow.value = focusPadding.value
@@ -388,6 +397,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         communityHandlerProvider: () -> CommunityMapInteractionHandler?,
         hikerPositionState: StateFlow<HikerPosition?>,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>,
         viewportPadding: PaddingValues,
         modifier: Modifier = Modifier
     ) {
@@ -410,6 +420,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
             ) {
                 FakeHikerPositionDot(hikerPositionState = hikerPositionState)
                 FakePlaceMarker(placeMarkerState = placeMarkerState)
+                FakeWalkTimeLeft(walkTimeLeftState = walkTimeLeftState)
                 if (editOverlay != null) {
                     FakeRouteEditHandles(
                         isSelectingStretch = editOverlay?.isSelectingStretch == true,
@@ -512,6 +523,18 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                 .semantics { contentDescription = current.title }
                 .testTag(OpenHikesTestTags.MAP_PLACE_MARKER)
         )
+    }
+
+    /**
+     * Records the walk's time left and draws the production capsule for it, in the middle of the
+     * fake map since nothing here projects coordinates.
+     */
+    @Composable
+    private fun BoxScope.FakeWalkTimeLeft(walkTimeLeftState: StateFlow<MapWalkTimeLeft?>) {
+        val timeLeft by walkTimeLeftState.collectAsStateWithLifecycle()
+        LaunchedEffect(timeLeft) { walkTimeLeftFlow.value = timeLeft }
+        val current = timeLeft ?: return
+        WalkTimeLeftBubble(minutesLeft = current.minutesLeft, modifier = Modifier.align(Alignment.Center))
     }
 
     @Composable

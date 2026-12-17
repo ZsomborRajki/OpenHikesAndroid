@@ -31,6 +31,7 @@ import app.openhikes.core.map.MapTrailDraftOverlay
 import app.openhikes.core.map.MapTrailPhotosOverlay
 import app.openhikes.core.map.MapTrailPlacesOverlay
 import app.openhikes.core.map.MapWalkCoverageOverlay
+import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.RouteEditMapInteractionHandler
 import app.openhikes.core.map.TrailDraftMapInteractionHandler
 import app.openhikes.core.map.TrailMapRenderer
@@ -46,7 +47,6 @@ import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
-import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -61,6 +61,7 @@ private val EmptyCommunityOverlayFlow: StateFlow<MapCommunityOverlay?> = Mutable
 private val EmptyHikerPositionFlow: StateFlow<HikerPosition?> = MutableStateFlow(null)
 private val EmptyHikerTrackingModeFlow: StateFlow<HikerTrackingMode> = MutableStateFlow(HikerTrackingMode.FREE)
 private val EmptyPlaceMarkerFlow: StateFlow<MapPlaceMarker?> = MutableStateFlow(null)
+private val EmptyWalkTimeLeftFlow: StateFlow<MapWalkTimeLeft?> = MutableStateFlow(null)
 
 @Immutable
 internal data class ShellFloatingChromeBundle(
@@ -100,7 +101,8 @@ internal data class ShellMapOverlays(
     val communityHandlerProvider: () -> CommunityMapInteractionHandler? = { null },
     val hikerPositionState: StateFlow<HikerPosition?> = EmptyHikerPositionFlow,
     val hikerTrackingModeState: StateFlow<HikerTrackingMode> = EmptyHikerTrackingModeFlow,
-    val placeMarkerState: StateFlow<MapPlaceMarker?> = EmptyPlaceMarkerFlow
+    val placeMarkerState: StateFlow<MapPlaceMarker?> = EmptyPlaceMarkerFlow,
+    val walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = EmptyWalkTimeLeftFlow
 )
 
 @Immutable
@@ -213,7 +215,6 @@ fun OpenHikesApp(
         activityCapsuleDialogs = state.activityCapsuleDialogs,
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
         walkSession = state.walkSession,
-        walkTimeLeftMarkFlow = shellViewModel.walkTimeLeftMark,
         walkDialogs = shellViewModel.createWalkDialogs(
             endWalkForRecordingPrompt = state.endWalkForRecordingPrompt,
             offTrailQuestion = state.offTrailQuestion
@@ -337,7 +338,6 @@ internal fun OpenHikesShellContent(
     activityCapsuleDialogs: ShellActivityCapsuleDialogsState = ShellActivityCapsuleDialogsState(),
     activityCapsuleDialogCallbacks: ShellActivityCapsuleDialogCallbacks = ShellActivityCapsuleDialogCallbacks(),
     walkSession: TrailWalkSessionState = TrailWalkSessionState(),
-    walkTimeLeftMarkFlow: StateFlow<WalkTimeLeftMark?> = EmptyWalkTimeLeftFlow,
     walkDialogs: ShellWalkDialogCallbacks = ShellWalkDialogCallbacks(),
     onDismissWalkStartNotice: () -> Unit = {},
     externalRequests: ShellExternalNavRequests = ShellExternalNavRequests(),
@@ -378,7 +378,6 @@ internal fun OpenHikesShellContent(
         isRecordingActive = isRecordingActive,
         chromeBundle = buildFloatingChromeBundle(
             walkSession = walkSession,
-            walkTimeLeftMarkFlow = walkTimeLeftMarkFlow,
             onDismissWalkStartNotice = onDismissWalkStartNotice,
             navHostState = navHostState,
             searchAreaPill = placesRuntime.searchAreaPill,
@@ -441,7 +440,6 @@ private fun HandleAddPlaceRequest(
 @Suppress("LongParameterList")
 private fun buildFloatingChromeBundle(
     walkSession: TrailWalkSessionState,
-    walkTimeLeftMarkFlow: StateFlow<WalkTimeLeftMark?>,
     onDismissWalkStartNotice: () -> Unit,
     navHostState: ShellNavigationHostState,
     searchAreaPill: MapSearchAreaPillState?,
@@ -454,7 +452,6 @@ private fun buildFloatingChromeBundle(
 ): ShellFloatingChromeBundle = ShellFloatingChromeBundle(
     walkChrome = MapWalkChromeState(
         session = walkSession,
-        timeLeftMarkFlow = walkTimeLeftMarkFlow,
         onOpenWalkedHike = navHostState.onOpenHike,
         onDismissStartNotice = onDismissWalkStartNotice
     ),

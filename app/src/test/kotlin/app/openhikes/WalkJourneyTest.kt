@@ -413,20 +413,6 @@ class WalkJourneyTest {
     }
 
     @Test
-    fun timeLeftBubbleAppearsOnMapDuringActiveWalk() {
-        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
-            val profile = openSeededHikeDetailAndWaitForFollowFeed()
-            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TIME_LEFT).assertDoesNotExist()
-
-            walkAlong(profile, distancesMeters = listOf(0.0, 70.0, 160.0))
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_TIME_LEFT), WAIT_TIMEOUT_MILLIS)
-            composeRule.onNode(
-                hasTestTag(OpenHikesTestTags.WALK_TIME_LEFT) and hasText("left", substring = true)
-            ).assertIsDisplayed()
-        }
-    }
-
-    @Test
     fun rotationPreservesEndWalkForRecordingPromptAndCompletesTransition() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
             openSeededHikeDetailAndWaitForFollowFeed()

@@ -691,7 +691,6 @@ private fun WalkChromeStack(
                 onDismiss = walkChrome.onDismissStartNotice
             )
         }
-        WalkTimeLeftBubble(timeLeftFlow = walkChrome.timeLeftMarkFlow)
     }
 }
 
