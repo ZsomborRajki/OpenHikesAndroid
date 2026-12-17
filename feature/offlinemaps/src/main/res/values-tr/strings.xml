@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Ülkeler Yüklenemedi</string>
     <string name="offline_maps_error_body">Bağlantınızı denetleyip yeniden deneyin.</string>
     <string name="offline_maps_try_again">Yeniden Dene</string>
+    <string name="offline_maps_dismiss">Kapat</string>
+    <string name="offline_maps_option_save_failed">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
+    <string name="offline_maps_options_save_failed">Değişiklikleriniz kaydedilemedi. Lütfen yeniden deneyin.</string>
+    <string name="offline_maps_use_openhikes_map_failed">OpenHikes haritasına geçilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
     <string name="offline_maps_search_empty_title">“%1$s” için Sonuç Yok</string>
     <string name="offline_maps_search_empty_body">Ülke veya bölge adıyla aramayı deneyin.</string>
     <string name="offline_maps_status_waiting_wifi">Wi-Fi bekleniyor</string>

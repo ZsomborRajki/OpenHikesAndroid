@@ -23,6 +23,7 @@ import app.openhikes.core.location.RecordingSessionState
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.location.activityHaptics
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.CommunityMapNavigationEvent
@@ -61,6 +62,7 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.map.toMapLibraryLineOverlay
 import app.openhikes.core.map.toMapRouteOverlay
 import app.openhikes.core.model.ActivityEndingEvent
+import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.CreationTipsAudience
 import app.openhikes.core.model.EndWalkForRecordingPromptState
@@ -116,6 +118,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -428,6 +431,10 @@ class MapShellViewModel internal constructor(
                 ?.let(::HikeId)
         )
     val walkSession: StateFlow<TrailWalkSessionState> = trailWalkController.sessionState
+
+    /** Confirmed recording and walk changes for the shell to play as haptics; see [activityHaptics]. */
+    val confirmedActivityHaptics: Flow<ActivityHaptic> =
+        activityHaptics(recordingController.state, trailWalkController.sessionState)
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> =
         walkSwitchCoordinator.endWalkForRecordingPrompt
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = walkSwitchCoordinator.offTrailQuestion

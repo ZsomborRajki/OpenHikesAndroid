@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Nem sikerült betölteni az országokat</string>
     <string name="offline_maps_error_body">Ellenőrizze a kapcsolatot, és próbálja újra.</string>
     <string name="offline_maps_try_again">Újrapróbálkozás</string>
+    <string name="offline_maps_dismiss">Bezárás</string>
+    <string name="offline_maps_option_save_failed">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
+    <string name="offline_maps_options_save_failed">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Nem sikerült átváltani az OpenHikes térképre. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="offline_maps_search_empty_title">Nincs találat erre: „%1$s”</string>
     <string name="offline_maps_search_empty_body">Próbáljon meg ország vagy régió neve szerint keresni.</string>
     <string name="offline_maps_status_waiting_wifi">Várakozás Wi-Fi-re</string>

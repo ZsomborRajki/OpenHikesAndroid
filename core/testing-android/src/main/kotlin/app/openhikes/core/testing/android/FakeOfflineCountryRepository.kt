@@ -41,6 +41,13 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
     var recoveredHoldingsOverride: OfflineCountriesState? = null
     var startGate: CompletableDeferred<Unit>? = null
 
+    /** Values asked of `setIncludesDetail` / `setIncludesElevation`, in order. */
+    val optionWrites = mutableListOf<Boolean>()
+    var refuseOptionWrites: Boolean = false
+
+    /** Each option write takes the first gate, if any, and waits for it before answering. */
+    val optionWriteGates = ArrayDeque<CompletableDeferred<Unit>>()
+
     fun setState(newState: OfflineCountriesState) {
         failHoldingsRead = newState.holdings == OfflineHoldingsState.UNREADABLE
         stateFlow.value = newState
@@ -154,12 +161,25 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
         }
     }
 
-    override suspend fun setIncludesDetail(enabled: Boolean) {
-        stateFlow.update { it.copy(includesDetail = enabled) }
+    override suspend fun setIncludesDetail(enabled: Boolean): Boolean = saveOption(enabled) {
+        it.copy(includesDetail = enabled)
     }
 
-    override suspend fun setIncludesElevation(enabled: Boolean) {
-        stateFlow.update { it.copy(includesElevation = enabled) }
+    override suspend fun setIncludesElevation(enabled: Boolean): Boolean = saveOption(enabled) {
+        it.copy(includesElevation = enabled)
+    }
+
+    /**
+     * Like the real repository, an *Extra Detail* or *Elevation Data* change shows only once it is
+     * stored: each write first waits for its gate in [optionWriteGates], then refuses itself while
+     * [refuseOptionWrites] is set, leaving the state as it was.
+     */
+    private suspend fun saveOption(enabled: Boolean, apply: (OfflineCountriesState) -> OfflineCountriesState): Boolean {
+        optionWrites.add(enabled)
+        optionWriteGates.removeFirstOrNull()?.await()
+        if (refuseOptionWrites) return false
+        stateFlow.update(apply)
+        return true
     }
 
     override suspend fun extendCountry(countryId: String) {

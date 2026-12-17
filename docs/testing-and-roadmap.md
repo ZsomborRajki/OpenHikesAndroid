@@ -26,6 +26,15 @@ OpenHikes’s `OpenHikesUITests`:
      Room DB, and deterministic fake map/location/offline-catalog seams via
      Compose semantics — without booting an emulator. Requires **JDK 21+** for
      Robolectric’s API 36/37 runtimes.
+   - **Application under test:** every `@HiltAndroidTest` in `:app` names
+     `@Config(application = JourneyApplication_Application::class)` (from
+     `app.openhikes.testing`), never `HiltTestApplication`. Its application
+     coroutine scope is cancelled, and its children awaited, when Robolectric
+     terminates the application at the end of each test, so a collector left
+     running cannot touch the next test’s torn-down Android environment; a Hilt
+     test on any other application fails with that line. Tests that name no
+     application run on a plain `Application` (`robolectric.properties`), and
+     only `OpenHikesApplicationTest` starts the real `OpenHikesApplication`.
    - Paired with **AGP 9.5+ native Compose screenshot test suites**
      (`src/screenshotTest/kotlin`, suite `screenshotTest`, default target,
      `debug` variant) executed via `./gradlew testDebugScreenshotTestDefaultTestSuite`
