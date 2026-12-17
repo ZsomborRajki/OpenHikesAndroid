@@ -335,6 +335,8 @@ class CommunityBrowseViewModelTest {
         viewModel.onStartBrowsing()
         advanceUntilIdle()
         sessionScope.advanceUntilIdle()
+        // The store works in the session's background scope, which advancing until idle leaves be.
+        sessionScope.runCurrent()
 
         val first = viewModel.rowLines.value
         assertThat(first.keys).containsExactly(almbach.listingId)
@@ -347,6 +349,8 @@ class CommunityBrowseViewModelTest {
         viewModel.onRetry()
         advanceUntilIdle()
         sessionScope.advanceUntilIdle()
+        // The store works in the session's background scope, which advancing until idle leaves be.
+        sessionScope.runCurrent()
 
         val second = viewModel.rowLines.value
         assertThat(second.keys).containsExactly(almbach.listingId, refused.listingId).inOrder()
