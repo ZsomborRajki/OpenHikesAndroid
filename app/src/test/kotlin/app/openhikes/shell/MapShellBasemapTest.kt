@@ -43,6 +43,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -91,9 +92,22 @@ class MapShellBasemapTest {
         assertThat(shell.basemapNotice.value).isNull()
         assertThat(settings.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
 
-        // The connection comes back: the chosen map returns with its own credits, unasked.
+        // A signal that flickers back for a few seconds keeps the downloaded map on screen.
         network.allowsInteractiveMapRequests.value = true
         settle()
+        advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS / 2)
+        runCurrent()
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
+        network.allowsInteractiveMapRequests.value = false
+        settle()
+        assertThat(shell.chromeUiState.value.overlayState.mapStyleId).isEqualTo(MapStyleId.OPENHIKES)
+        assertThat(shell.basemapNotice.value).isNull()
+
+        // The connection comes back and holds: the chosen map returns with its own credits, unasked.
+        network.allowsInteractiveMapRequests.value = true
+        settle()
+        advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS + 1)
+        runCurrent()
         val restored = shell.chromeUiState.value.overlayState
         assertThat(restored.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
         assertThat(restored.attribution)
@@ -153,8 +167,10 @@ class MapShellBasemapTest {
     }
 
     // The coordinator shares its decision from the background scope, which advanceUntilIdle leaves alone.
+    // Coverage waits for the camera to rest, on the same virtual clock.
     private fun TestScope.settle() {
         advanceUntilIdle()
+        advanceTimeBy(MapBasemapCoordinator.COVERAGE_SETTLE_MILLIS + 1)
         runCurrent()
     }
 

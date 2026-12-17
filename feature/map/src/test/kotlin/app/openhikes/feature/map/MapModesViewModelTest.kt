@@ -25,6 +25,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -256,8 +257,11 @@ class MapModesViewModelTest {
             assertThat(standingIn.selectedStyle).isEqualTo(MapStyleCatalog.openFreeMap)
             assertThat(settingsRepo.currentSettings.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
 
+            // The note stays until the connection has held, then goes with the stand-in.
             network.allowsInteractiveMapRequests.value = true
             settle()
+            advanceTimeBy(MapBasemapCoordinator.RETURN_HOLD_MILLIS + 1)
+            runCurrent()
             assertThat(expectMostRecentItem().showsDownloadedMapInstead).isFalse()
 
             cancelAndIgnoreRemainingEvents()
@@ -265,8 +269,10 @@ class MapModesViewModelTest {
     }
 
     // The coordinator shares its decision from the background scope, which advanceUntilIdle leaves alone.
+    // Coverage also waits for the camera to rest, on the same virtual clock.
     private fun TestScope.settle() {
         advanceUntilIdle()
+        advanceTimeBy(MapBasemapCoordinator.COVERAGE_SETTLE_MILLIS + 1)
         runCurrent()
     }
 

@@ -18,6 +18,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,13 +27,16 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
 
 /**
  * Decides, for the whole app, which style the map draws when the hiker's chosen style needs a
@@ -40,11 +45,16 @@ import kotlinx.coroutines.flow.update
  * What the hiker says here (show the downloaded map, dismiss a notice) and which online styles were
  * drawn this session live only in memory: a new launch starts over and the chosen style stays as
  * saved. Coverage is worked out only while the map could need the downloads (offline, with a style
- * that cannot draw or OpenHikes's own), off the main thread, and passed on only when it changes, so
- * camera frames reach nothing but this check.
+ * that cannot draw or OpenHikes's own), off the main thread, once the camera has come to rest for
+ * [COVERAGE_SETTLE_MILLIS], and passed on only when it changes: a pan or a fling costs nothing here.
+ *
+ * A connection that is lost counts at once, but one that comes back counts only once it has held for
+ * [RETURN_HOLD_MILLIS]. At the edge of coverage a signal comes and goes every few seconds, and each
+ * swap between the downloaded map and the chosen style reloads the whole basemap; holding the return
+ * keeps the downloaded map on screen until the chosen style has a real chance to load.
  */
 @Singleton
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class MapBasemapCoordinator @Inject constructor(
     userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
@@ -61,7 +71,7 @@ class MapBasemapCoordinator @Inject constructor(
 
     private val coverage: Flow<DownloadedBasemapCoverage> = combine(
         offlineCountryRepository.state,
-        mapCameraTracker.cameraState.map { it.center }.distinctUntilChanged()
+        mapCameraTracker.cameraState.map { it.center }.distinctUntilChanged().debounce(COVERAGE_SETTLE_MILLIS)
     ) { offlineState, center -> OfflineBasemapPolicy.coverage(offlineState, center) }
         .distinctUntilChanged()
         .flowOn(defaultDispatcher)
@@ -71,7 +81,7 @@ class MapBasemapCoordinator @Inject constructor(
             .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception }
             .map { MapStyleCatalog.renderable(it.mapStyleId, mapProviderKeys) }
             .distinctUntilChanged(),
-        mapNetworkPolicy.allowsInteractiveMapRequests,
+        mapNetworkPolicy.allowsInteractiveMapRequests.holdingReturn(RETURN_HOLD_MILLIS),
         sessionState
     ) { chosenStyle, allowsRemoteRequests, session -> Triple(chosenStyle, allowsRemoteRequests, session) }
         .flatMapLatest { (chosenStyle, allowsRemoteRequests, session) ->
@@ -108,7 +118,25 @@ class MapBasemapCoordinator @Inject constructor(
         sessionState.update { it.copy(dismissedNotices = it.dismissedNotices + notice) }
     }
 
-    private companion object {
-        const val STOP_TIMEOUT_MILLIS = 5_000L
+    companion object {
+        /** How long the camera rests before the downloads under its center are looked up again. */
+        const val COVERAGE_SETTLE_MILLIS = 250L
+
+        /** How long a connection that came back must hold before the chosen style is drawn again. */
+        const val RETURN_HOLD_MILLIS = 10_000L
+
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
+
+/**
+ * Passes `false` on at once, and `true` only after it has held for [holdMillis] (the first value
+ * as it is, so a launch with a connection is not delayed).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<Boolean>.holdingReturn(holdMillis: Long): Flow<Boolean> = withIndex()
+    .transformLatest { (index, allowed) ->
+        if (allowed && index > 0) delay(holdMillis)
+        emit(allowed)
+    }
+    .distinctUntilChanged()

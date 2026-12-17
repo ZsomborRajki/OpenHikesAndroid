@@ -214,10 +214,12 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         HikingRouteSignImagesEffect(mapState = mapState, provider = hikingRoutesTileProvider)
         val stylePlanState = rememberUpdatedState(stylePlan)
         // Raster tiles join the empty base style without reloading it, so no style-loaded event
-        // follows: a raster source asked for with a connection allowed counts as drawn.
-        LaunchedEffect(stylePlan.baseRasterTileUrl, allowRemoteRequests) {
+        // follows. Asking for them proves nothing: a raster style counts as drawn only once the map
+        // has settled with every tile it asked for, with a connection allowed.
+        LaunchedEffect(mapState, stylePlan.baseRasterTileUrl, allowRemoteRequests) {
             val rasterStyleId = stylePlan.remoteStyleId
             if (allowRemoteRequests && stylePlan.baseRasterTileUrl != null && rasterStyleId != null) {
+                mapState.events.awaitCleanMapRender()
                 basemapCoordinator.onRemoteStyleDrawn(rasterStyleId)
             }
         }
@@ -230,8 +232,13 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             hikerTrackingModeState = hikerTrackingModeState,
             cameraFocusPadding = cameraFocusPadding,
             onStyleLoaded = {
-                // A remote style counts as drawn once it loaded with a connection allowed.
-                stylePlanState.value.remoteStyleId?.let(basemapCoordinator::onRemoteStyleDrawn)
+                // A remote vector style counts as drawn once it loaded with a connection allowed.
+                // A raster style's base is not the remote style, so its load proves nothing: the
+                // raster watch above decides for it.
+                val plan = stylePlanState.value
+                if (plan.baseRasterTileUrl == null) {
+                    plan.remoteStyleId?.let(basemapCoordinator::onRemoteStyleDrawn)
+                }
             },
             interactions = { currentInteractions },
             onCameraCommandHandled = onCameraCommandHandled
