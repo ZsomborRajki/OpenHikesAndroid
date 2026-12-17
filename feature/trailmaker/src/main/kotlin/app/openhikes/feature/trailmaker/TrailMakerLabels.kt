@@ -59,13 +59,6 @@ internal fun legRowNoticeText(snap: TrailLegSnap): String? =
     if (snap == TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE)) null else legNoticeText(snap)
 
 @Composable
-internal fun buildStopSubtitle(isNamed: Boolean, roleLabel: String, distanceText: String?): String? {
-    val along = distanceText?.let { stringResource(R.string.trail_stop_along_route, it) }
-    val parts = listOfNotNull(if (isNamed) roleLabel else null, along)
-    return if (parts.isEmpty()) null else parts.joinToString(" · ")
-}
-
-@Composable
 internal fun placeCardPlacementHintText(hint: TrailStopPlacementHint): String = when (hint) {
     is TrailStopPlacementHint.End -> stringResource(
         if (hint.beforeReturnLeg) R.string.trail_place_before_return else R.string.trail_place_new_end

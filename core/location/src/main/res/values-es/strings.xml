@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">En %1$s, gira bruscamente a la derecha en el cruce</string>
     <string name="junction_cue_go_straight_at_junction">En el cruce, sigue recto</string>
     <string name="junction_cue_go_straight_at_junction_in">En %1$s, sigue recto en el cruce</string>
+
+    <string name="recording_title_morning">Excursión matutina – %1$s</string>
+    <string name="recording_title_afternoon">Excursión por la tarde – %1$s</string>
+    <string name="recording_title_evening">Excursión vespertina – %1$s</string>
+    <string name="recording_title_other">Excursión – %1$s</string>
+    <string name="recording_title_loop">%1$s (circular)</string>
 </resources>

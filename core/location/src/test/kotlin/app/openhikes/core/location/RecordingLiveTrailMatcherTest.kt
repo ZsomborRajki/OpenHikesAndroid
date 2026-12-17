@@ -6,6 +6,7 @@ import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphProvider
+import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +59,8 @@ class RecordingLiveTrailMatcherTest {
             trailGraphProvider = provider,
             distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
             scope = scope,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            titleWords = EnglishRecordingTitleWords
         )
         val points = listOf(
             RecordingPoint(47.7000, 10.0000, 1_000L, 5.0),
@@ -111,7 +113,8 @@ class RecordingLiveTrailMatcherTest {
             trailGraphProvider = provider,
             distanceEvidenceSource = LocalFakeDistanceEvidenceSource(),
             scope = scope,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            titleWords = EnglishRecordingTitleWords
         )
         val points = listOf(
             RecordingPoint(47.7000, 10.0000, 1_000L, 5.0),

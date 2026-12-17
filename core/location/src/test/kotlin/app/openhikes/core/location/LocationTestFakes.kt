@@ -37,6 +37,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.TestClock
 import java.io.IOException
 import java.util.Collections
@@ -247,13 +248,11 @@ internal class LocalFakeHikeReminderNotifier(var isAuthorized: Boolean = true) :
 
 internal class LocalFakeWeatherRepository : WeatherRepository {
     val badgeFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
-    val cityFlow = MutableStateFlow<String?>(null)
-    val timeZoneFlow = MutableStateFlow<String?>(null)
     var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WalkDaylight? = { _, _ -> null }
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeFlow.asStateFlow()
-    override val resolvedCityName: StateFlow<String?> = cityFlow.asStateFlow()
-    override val forecastTimeZoneId: StateFlow<String?> = timeZoneFlow.asStateFlow()
+    val placedFlow = MutableStateFlow(app.openhikes.core.model.PlacedWeatherBadge())
+    override val placedBadge: StateFlow<app.openhikes.core.model.PlacedWeatherBadge> = placedFlow.asStateFlow()
 
     override fun start() = Unit
     override fun pinToHiker(coordinate: GeoCoordinate?) = Unit
@@ -402,6 +401,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         reason: app.openhikes.core.model.TrailWalkEndReason
     ): Result<app.openhikes.core.model.HikeWalk?> = Result.success(null)
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = error("Unused")
+    override suspend fun saveSharedHike(
+        hike: app.openhikes.core.model.SharedHike,
+        hikeId: HikeId,
+        dateEpochMillis: Long
+    ): Result<Hike?> = error("Unused")
     override suspend fun saveDrawnTrail(
         title: String,
         distanceMeters: Double,
@@ -613,7 +617,7 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
             phase = RecordingPhase.WAITING_FOR_FIX,
             sessionId = "service-test-1",
             sessionStartedAtEpochMillis = 1_781_510_400_000L,
-            draftTitle = RecordingTitle.defaultTitle(1_781_510_400_000L)
+            draftTitle = RecordingTitle.defaultTitle(1_781_510_400_000L, EnglishRecordingTitleWords)
         )
     }
 

@@ -1,5 +1,6 @@
 package app.openhikes.core.common
 
+import app.openhikes.core.testing.EnglishRecordingTitleWords
 import com.google.common.truth.Truth.assertThat
 import java.time.Instant
 import java.time.ZoneOffset
@@ -14,13 +15,13 @@ class RecordingTitleTest {
         val eveningMillis = Instant.parse("2026-11-20T19:45:00Z").toEpochMilli()
         val nightMillis = Instant.parse("2026-11-20T02:10:00Z").toEpochMilli()
 
-        assertThat(RecordingTitle.defaultTitle(morningMillis, ZoneOffset.UTC, Locale.US))
+        assertThat(RecordingTitle.defaultTitle(morningMillis, EnglishRecordingTitleWords, ZoneOffset.UTC, Locale.US))
             .isEqualTo("Morning Hike – Nov 20, 2026")
-        assertThat(RecordingTitle.defaultTitle(afternoonMillis, ZoneOffset.UTC, Locale.US))
+        assertThat(RecordingTitle.defaultTitle(afternoonMillis, EnglishRecordingTitleWords, ZoneOffset.UTC, Locale.US))
             .isEqualTo("Afternoon Hike – Nov 20, 2026")
-        assertThat(RecordingTitle.defaultTitle(eveningMillis, ZoneOffset.UTC, Locale.US))
+        assertThat(RecordingTitle.defaultTitle(eveningMillis, EnglishRecordingTitleWords, ZoneOffset.UTC, Locale.US))
             .isEqualTo("Evening Hike – Nov 20, 2026")
-        assertThat(RecordingTitle.defaultTitle(nightMillis, ZoneOffset.UTC, Locale.US))
+        assertThat(RecordingTitle.defaultTitle(nightMillis, EnglishRecordingTitleWords, ZoneOffset.UTC, Locale.US))
             .isEqualTo("Hike – Nov 20, 2026")
     }
 

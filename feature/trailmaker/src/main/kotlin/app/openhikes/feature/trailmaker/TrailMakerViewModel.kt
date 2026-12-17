@@ -10,6 +10,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.LocationFeed
 import app.openhikes.core.location.LocationPermissionStatus
@@ -67,6 +68,8 @@ class TrailMakerViewModel @Inject constructor(
     trailGraphProvider: TrailGraphProvider,
     private val routeElevationSource: RouteElevationSource,
     private val stopPlaceSearchSource: StopPlaceSearchSource,
+    trailStopGround: TrailStopGround,
+    private val stopWords: TrailStopWords,
     private val locationFeed: LocationFeed,
     private val clock: OpenHikesClock,
     private val mapClaimCoordinator: MapClaimCoordinator,
@@ -86,6 +89,12 @@ class TrailMakerViewModel @Inject constructor(
     private var currentMakerTip: FirstRunTip? = firstRunTipsRepository.state.value.currentMakerTip
     private var recentStops: List<TrailStopRecent> = emptyList()
     private var droppedPin: TrailDraftDroppedPin? = null
+
+    /**
+     * A pin dropped on the map while the stored drawing is still being read. The map takes the
+     * press as soon as Trail Maker opens; the pin's card opens once the drawing is back.
+     */
+    private var pinDroppedWhileRestoring: TrailDraftDroppedPin? = null
     private var selection: TrailDraftSelection? = null
     private var placeCardAddress: String? = null
     private var placeCardAddressJob: Job? = null
@@ -111,18 +120,24 @@ class TrailMakerViewModel @Inject constructor(
     private var myLocationCoordinate: GeoCoordinate? = null
     private var myLocationJob: Job? = null
     private var hasFramedDrawing: Boolean = false
+    private var shownLanguageTags: String? = null
+    private val stopNamer = TrailStopNamer(
+        scope = viewModelScope,
+        geocoder = stopPlaceSearchSource,
+        ground = trailStopGround,
+        onNamed = { question, name ->
+            describeStop { engine.describe(question.waypointId, question.coordinate, name) }
+        },
+        onMeasured = { question, height ->
+            describeStop { engine.measure(question.waypointId, question.coordinate, height) }
+        }
+    )
     private val backgroundQueues = TrailDraftBackgroundQueues(
         scope = viewModelScope,
         engine = engine,
         trailLegRouter = trailLegRouter,
-        stopPlaceSearchSource = stopPlaceSearchSource,
-        onRoutingUpdate = ::publishAll,
-        onStopNamed = {
-            if (canMutateDraft) {
-                persistDraft()
-                publishAll()
-            }
-        }
+        stopNamer = stopNamer,
+        onRoutingUpdate = ::publishAll
     )
 
     private val canMutateDraft: Boolean
@@ -157,6 +172,10 @@ class TrailMakerViewModel @Inject constructor(
 
     private val mapInteractionHandler = object : TrailDraftMapInteractionHandler {
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) {
+            if (isRestoring && !isSaving && !isClosing) {
+                pinDroppedWhileRestoring = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
+                return
+            }
             if (!canMutateDraft) return
             droppedPin = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
             selectPlace(TrailDraftSelection.DroppedPin)
@@ -225,6 +244,9 @@ class TrailMakerViewModel @Inject constructor(
             )
         )
         trailDraftOverlayState.bindHandler(mapInteractionHandler)
+        // The map lays its long-press surface over a drawing it has, so an empty one is shown while
+        // the stored drawing is read: a pin dropped meanwhile is held and opens once it is back.
+        publishOverlay()
         publishUiState()
         observeSettingsAndRecents()
         restoreInitialDraft()
@@ -302,6 +324,17 @@ class TrailMakerViewModel @Inject constructor(
             else -> return
         }
         publishUiState()
+    }
+
+    /**
+     * The app's language the screen is shown in. The map pins are worded here rather than by the
+     * screen, so a language that changed while the drawing was open has them worded again: the
+     * rows and the card follow it by themselves, and a pin left in the old one would not.
+     */
+    fun onLanguageShown(languageTags: String) {
+        val previous = shownLanguageTags
+        shownLanguageTags = languageTags
+        if (previous != null && previous != languageTags && canMutateDraft) publishOverlay()
     }
 
     fun onCloseRequested(onClose: () -> Unit) {
@@ -424,11 +457,13 @@ class TrailMakerViewModel @Inject constructor(
             userSettingsRepository.userSettings
                 .catch { error -> if (error !is IOException) throw error }
                 .collect { settings ->
+                    // A stop pin's height is spoken in the chosen units, so the overlay follows them.
+                    val unitChanged = distanceUnit != settings.distanceUnit
                     distanceUnit = settings.distanceUnit
-                    val coloringChanged = routeColoring != settings.routeColoring
+                    val redrawsMap = unitChanged || routeColoring != settings.routeColoring
                     savedRouteColoring = settings.routeColoring
                     routeColoring = settings.routeColoring
-                    if (coloringChanged) {
+                    if (redrawsMap) {
                         publishAll()
                     } else {
                         publishUiState()
@@ -484,7 +519,14 @@ class TrailMakerViewModel @Inject constructor(
                 frameCoordinates(engine.coordinates)
             }
             isRestoring = false
-            publishAll()
+            val heldPin = pinDroppedWhileRestoring
+            pinDroppedWhileRestoring = null
+            if (heldPin != null && canMutateDraft) {
+                droppedPin = heldPin
+                selectPlace(TrailDraftSelection.DroppedPin)
+            } else {
+                publishAll()
+            }
             resolveLegs(retryingRefusals = false)
             enqueueUnnamedStops()
         }
@@ -889,6 +931,18 @@ class TrailMakerViewModel @Inject constructor(
         backgroundQueues.cancelNaming()
     }
 
+    /**
+     * Lands a name or a height the namer found. Nothing a hiker did is undone: the draft refuses an
+     * answer for a stop that was named, moved, or deleted since it was asked about, and nothing
+     * lands while the drawing is being restored, saved, or closed.
+     */
+    private fun describeStop(write: () -> Boolean) {
+        if (canMutateDraft && write()) {
+            persistDraft()
+            publishAll()
+        }
+    }
+
     private fun frameCoordinates(coordinates: List<GeoCoordinate>) {
         val bounds = GeoBoundingBox.from(coordinates) ?: return
         mapClaimCoordinator.requestCameraCommand(
@@ -911,6 +965,7 @@ class TrailMakerViewModel @Inject constructor(
         trailDraftOverlayState.show(
             TrailMakerOverlayBuilder.build(
                 engine = engine,
+                stopLine = TrailStopLine(stopWords, distanceUnit),
                 droppedPin = droppedPin,
                 selection = selection,
                 shadedStretches = shadingController.activeStretches(

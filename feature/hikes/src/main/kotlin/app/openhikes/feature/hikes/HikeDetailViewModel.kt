@@ -437,6 +437,17 @@ class HikeDetailViewModel @AssistedInject constructor(
         initialValue = HikeDetailUiState(hikeId = hikeId)
     )
 
+    // Declared ahead of init, which hands it to the map before the hike's places have been read.
+    private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
+        override fun onTapPlacePin(placeId: String) {
+            pendingOpenPlaceIdState.value = placeId
+        }
+
+        override fun onLongPressMap(coordinate: GeoCoordinate) {
+            pendingAddPlaceCoordinateState.value = coordinate
+        }
+    }
+
     init {
         mapClaimCoordinator.registerClaim(
             MapClaim(
@@ -445,6 +456,9 @@ class HikeDetailViewModel @AssistedInject constructor(
                 selectedHikeId = hikeId
             )
         )
+        // The map takes a long press as soon as the screen is there; the pins follow once the
+        // hike's places and the place-pin setting have been read.
+        publishPlacesClaim(pins = emptyList())
         photoCaptureController.registerSubject(
             PhotoCaptureSubject(
                 routeKey = routeKey,
@@ -514,19 +528,21 @@ class HikeDetailViewModel @AssistedInject constructor(
                     emptyList()
                 }
                 pins
-            }.collect { pins ->
-                trailPlacesOverlayState.setClaim(
-                    TrailPlacesClaim(
-                        routeKey = routeKey,
-                        overlay = MapTrailPlacesOverlay(
-                            pins = pins,
-                            allowLongPressDrop = true
-                        ),
-                        handler = placesInteractionHandler
-                    )
-                )
-            }
+            }.collect(::publishPlacesClaim)
         }
+    }
+
+    private fun publishPlacesClaim(pins: List<MapPlacePin>) {
+        trailPlacesOverlayState.setClaim(
+            TrailPlacesClaim(
+                routeKey = routeKey,
+                overlay = MapTrailPlacesOverlay(
+                    pins = pins,
+                    allowLongPressDrop = true
+                ),
+                handler = placesInteractionHandler
+            )
+        )
     }
 
     override fun onCleared() {
@@ -874,16 +890,6 @@ class HikeDetailViewModel @AssistedInject constructor(
         )
     }
 
-    private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
-        override fun onTapPlacePin(placeId: String) {
-            pendingOpenPlaceIdState.value = placeId
-        }
-
-        override fun onLongPressMap(coordinate: GeoCoordinate) {
-            pendingAddPlaceCoordinateState.value = coordinate
-        }
-    }
-
     fun onSetShowPlacePins(enabled: Boolean) {
         controlSaves.save(HikeControl.PLACE_PINS, enabled)
     }
@@ -913,7 +919,11 @@ class HikeDetailViewModel @AssistedInject constructor(
         trailWalkController.consumeLastEndedWalk()
     }
 
-    fun onWalkAction(action: HikeWalkAction, onOpenWalkSummary: (HikeId, String) -> Unit) {
+    fun onWalkAction(
+        action: HikeWalkAction,
+        onOpenWalkShare: (HikeId, String) -> Unit = { _, _ -> },
+        onOpenWalkSummary: (HikeId, String) -> Unit
+    ) {
         when (action) {
             HikeWalkAction.ToggleWalk -> handleToggleWalk()
             is HikeWalkAction.PermissionResult -> handlePermissionResult(action.grantedFine, action.grantedCoarse)
@@ -940,6 +950,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             )
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
+            is HikeWalkAction.OpenWalkShare -> onOpenWalkShare(hikeId, action.walkId)
         }
     }
 

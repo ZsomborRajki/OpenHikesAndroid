@@ -42,6 +42,27 @@ fun MapModesDarkCleanMapPreview() {
 }
 
 @PreviewTest
+@Preview(name = "Map Modes Downloaded Map Instead", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun MapModesDownloadedMapInsteadPreview() {
+    MapModesPreviewHost(
+        darkTheme = false,
+        uiState = MapModesUiState(
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap),
+            selectedStyle = MapStyleCatalog.openFreeMap,
+            installedCountryNames = listOf("Germany"),
+            installedByteCount = 1_830_000_000L,
+            attribution = MapAttribution.forMapModes(
+                selected = MapStyleCatalog.openFreeMap,
+                showsHikingRoutes = true,
+                picturedStyles = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
+            ),
+            showsDownloadedMapInstead = true
+        )
+    )
+}
+
+@PreviewTest
 @Preview(name = "Map Modes Side Panel", showBackground = true, widthDp = 340, heightDp = 640)
 @Composable
 fun MapModesSidePanelPreview() {

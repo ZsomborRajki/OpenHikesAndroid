@@ -37,6 +37,7 @@ object OpenHikesTestTags {
     const val TILE_ATTRIBUTION = "tile-attribution"
     const val MAP_MODES_API_KEY_NOTE = "map-modes-api-key-note"
     const val MAP_MODES_SAVE_ERROR = "map-modes-save-error"
+    const val MAP_MODES_DOWNLOADED_MAP_NOTE = "map-modes-downloaded-map-note"
     const val MAP_ZOOM_IN_BUTTON = "map-zoom-in-button"
     const val MAP_ZOOM_OUT_BUTTON = "map-zoom-out-button"
     const val MAP_RESET_NORTH_BUTTON = "map-reset-north-button"
@@ -232,6 +233,8 @@ object OpenHikesTestTags {
     const val WALK_ROW = "walk-row"
     const val WALK_STARTED_PILL = "walk-started-pill"
     const val WALK_STARTED_PILL_DISMISS = "walk-started-pill-dismiss"
+    const val MAP_BASEMAP_NOTICE_ACTION = "map-basemap-notice-action"
+    const val MAP_BASEMAP_NOTICE_DISMISS = "map-basemap-notice-dismiss"
     const val WALK_TIME_LEFT = "walk-time-left"
     const val MAP_JUNCTION_WARNINGS_BUTTON = "map-junction-warnings-button"
     const val MAP_JUNCTION_SPEECH_UNAVAILABLE = "map-junction-speech-unavailable"
@@ -254,6 +257,10 @@ object OpenHikesTestTags {
     const val WALK_SHARE_STYLE = "walk-share-style"
     const val WALK_SHARE_LINE_COLOR = "walk-share-line-color"
     const val WALK_SHARE_FIGURES = "walk-share-figures"
+    const val WALK_SHARE_SHOW_DATE = "walk-share-show-date"
+    const val WALK_SHARE_HIDE = "walk-share-hide"
+    const val WALK_SHARE_LAYOUT = "walk-share-layout"
+    const val WALK_SHARE_RESET = "walk-share-reset"
     const val WALK_SHARE_PHOTO_LAYER = "walk-share-photo-layer"
     const val WALK_SHARE_LOAD_ERROR_DIALOG = "walk-share-load-error-dialog"
     const val WALK_END_DIALOG = "walk-end-dialog"
@@ -378,6 +385,7 @@ object OpenHikesTestTags {
     const val HIKE_RETRY_COMMUNITY_PHOTOS_BUTTON = "hike-retry-community-photos-button"
     const val HIKE_SHARE_ARCHIVE_BUTTON = "hike-share-archive-button"
     const val HIKE_SAVE_ARCHIVE_BUTTON = "hike-save-archive-button"
+    const val HIKE_SHARE_PICTURE_BUTTON = "hike-share-picture"
     const val HIKE_SHARE_MENU_BUTTON = "hike-share-menu"
     const val HIKE_SHARE_GPX_BUTTON = "hike-share-gpx-button"
     const val PHOTO_VIEWER = "photo-viewer"
@@ -479,6 +487,7 @@ object OpenHikesTestTags {
     const val WEATHER_MARK = "weather-mark"
     const val WEATHER_LEGAL_LINK_TOP = "weather-legal-link-top"
     const val WEATHER_DETAIL_CONDITIONS = "weather-detail-conditions"
+    const val WEATHER_DETAIL_TOWN_ANNOUNCEMENT = "weather-detail-town-announcement"
     const val WEATHER_DETAIL_UNAVAILABLE = "weather-detail-unavailable"
     const val WEATHER_DETAIL_RETRY = "weather-detail-retry"
     const val WEATHER_DETAIL_REFRESH_STATUS = "weather-detail-refresh-status"
@@ -543,6 +552,8 @@ object OpenHikesTestTags {
     fun walkShareLineColorOption(colorRawValue: String): String = "walk-share-line-color-$colorRawValue"
 
     fun walkShareFigureOption(statRawValue: String): String = "walk-share-figure-$statRawValue"
+
+    fun walkShareLayoutBox(widgetRawValue: String): String = "walk-share-layout-$widgetRawValue"
 
     fun mapStyleCard(styleId: String): String = "provider-row-$styleId"
 

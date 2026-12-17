@@ -264,6 +264,7 @@
     <string name="hike_detail_share_gpx">Отправить файл GPX</string>
     <string name="hike_detail_save_gpx">Сохранить GPX в файлы</string>
     <string name="hike_detail_save_with_photos">Сохранить поход с фото в файлы</string>
+    <string name="hike_detail_share_picture">Поделиться изображением</string>
     <string name="hike_detail_share_sheet_title">Поделиться походом</string>
     <string name="hike_detail_offline_paused_conserving">Загрузка приостановлена, пока не отключится энергосбережение и устройство не остынет, затем продолжится сама.</string>
     <string name="hike_detail_community_photos_try_again">Повторить</string>

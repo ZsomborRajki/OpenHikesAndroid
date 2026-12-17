@@ -250,6 +250,7 @@
     <string name="hike_detail_share_gpx">Podijeli GPX datoteku</string>
     <string name="hike_detail_save_gpx">Spremi GPX u datoteke</string>
     <string name="hike_detail_save_with_photos">Spremi turu s fotografijama u datoteke</string>
+    <string name="hike_detail_share_picture">Dijeli sliku</string>
     <string name="hike_detail_share_sheet_title">Podijeli turu</string>
     <string name="hike_detail_offline_paused_conserving">Preuzimanje je pauzirano dok se ne isključi štednja baterije i uređaj ne ohladi, a zatim se samo nastavlja.</string>
     <string name="hike_detail_community_photos_try_again">Pokušaj ponovno</string>

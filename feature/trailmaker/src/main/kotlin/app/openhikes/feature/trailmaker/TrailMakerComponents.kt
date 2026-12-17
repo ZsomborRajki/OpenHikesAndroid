@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +51,6 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailTravelMode
-import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val CardCornerRadius = 20.dp
@@ -209,12 +209,11 @@ private fun TrailStopListRow(
     onMoveDown: (() -> Unit)?,
     onDelete: (() -> Unit)?
 ) {
-    val roleLabel = stopRoleLabel(row.role)
+    val stopLine = rememberTrailStopLine(distanceUnit)
     val headingText = when {
         row.isOpen && row.position == 0 -> stringResource(R.string.trail_stop_choose_start)
         row.isOpen -> stringResource(R.string.trail_stop_choose_destination)
-        row.name.isNotBlank() -> row.name
-        else -> roleLabel
+        else -> stopLine.heading(row.name, row.heightMeters, row.role)
     }
     Row(
         modifier = Modifier
@@ -231,9 +230,8 @@ private fun TrailStopListRow(
         Spacer(modifier = Modifier.width(RailSpacing))
         TrailStopRowBody(
             row = row,
-            roleLabel = roleLabel,
             headingText = headingText,
-            distanceUnit = distanceUnit,
+            stopLine = stopLine,
             enabled = enabled,
             onClick = onClick,
             onMoveUp = onMoveUp,
@@ -260,24 +258,22 @@ private fun TrailStopListRow(
 @Suppress("LongParameterList")
 private fun TrailStopRowBody(
     row: TrailStopRowItem,
-    roleLabel: String,
     headingText: String,
-    distanceUnit: DistanceUnit,
+    stopLine: TrailStopLine,
     enabled: Boolean,
     onClick: () -> Unit,
     onMoveUp: (() -> Unit)?,
     onMoveDown: (() -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    val distanceText = row.distanceMeters.takeIf { !row.isOpen && it > 0.0 }
-        ?.let { HikeMetricsFormatter.formatDistance(it, distanceUnit) }
-    val isNamed = !row.isOpen && row.name.isNotBlank()
-    val subtitle = buildStopSubtitle(isNamed, roleLabel, distanceText)
-    val spokenState = listOfNotNull(
-        if (isNamed) roleLabel else null,
-        distanceText,
-        row.arrivingSnap?.let { legRowNoticeText(it) }
-    ).joinToString(", ")
+    val subtitle = if (row.isOpen) null else stopLine.detail(row.name, row.heightMeters, row.role, row.distanceMeters)
+    val spokenDetail = if (row.isOpen) {
+        emptyList()
+    } else {
+        stopLine.spokenDetail(row.name, row.heightMeters, row.role, row.distanceMeters)
+    }
+    val spokenState = (spokenDetail + listOfNotNull(row.arrivingSnap?.let { legRowNoticeText(it) }))
+        .joinToString(", ")
     val a11yActions = if (enabled) {
         stopRowReorderActions(
             row = row,
@@ -334,12 +330,15 @@ private fun TrailStopRowText(headingText: String, subtitle: String?, isOpen: Boo
             overflow = TextOverflow.Ellipsis
         )
         if (subtitle != null) {
+            // Two lines, so a stop's height and how far along it is still fit at large text. TalkBack
+            // hears the same facts once, in the row's state, with the height's unit said in full.
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
     }

@@ -18,8 +18,10 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
+import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareOfferedPhotos
 import app.openhikes.core.model.WalkSharePhotoFrame
@@ -36,6 +38,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.Collections
 import java.util.IdentityHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -118,12 +121,13 @@ class WalkShareViewModel @AssistedInject constructor(
         settingsFlow
     ) { hike: Hike?, walk: HikeWalk?, prepared: PreparedShareRoute?, settings: UserSettings ->
         val trailMatches = walk != null && prepared != null && walk.isAlong(prepared.revision)
-        val shape = if (walk != null && prepared != null) {
+        val (shape, elevation) = if (walk != null && prepared != null) {
             withContext(defaultDispatcher) {
-                WalkShareRouteShape.fromProfile(prepared.profile, walk, trailMatchesWalk = trailMatches)
+                WalkShareRouteShape.fromProfile(prepared.profile, walk, trailMatchesWalk = trailMatches) to
+                    WalkShareElevationShape.fromProfile(prepared.profile, walk, trailMatchesWalk = trailMatches)
             }
         } else {
-            WalkShareRouteShape.Empty
+            WalkShareRouteShape.Empty to WalkShareElevationShape.Empty
         }
         val title = hike?.displayTitle?.takeIf { it.isNotBlank() } ?: FALLBACK_HIKE_TITLE
         val figures = walk?.let {
@@ -149,6 +153,7 @@ class WalkShareViewModel @AssistedInject constructor(
             offeredPhotos = offered,
             figures = figures,
             shape = shape,
+            elevation = elevation,
             settings = settings
         )
     }
@@ -170,6 +175,8 @@ class WalkShareViewModel @AssistedInject constructor(
             mapFormat = session.mapFormat,
             figures = domain.figures,
             shape = domain.shape,
+            elevation = domain.elevation,
+            ground = session.ground,
             layout = session.layoutOverride ?: domain.settings.walkShareLayout,
             photoFrame = session.photoFrame,
             selectedWidget = session.selectedWidget,
@@ -321,6 +328,7 @@ class WalkShareViewModel @AssistedInject constructor(
         }
         val job = viewModelScope.launch {
             val bitmap = load()
+            val ground = bitmap?.let { readGround(it) }
             if (generation != loadGeneration) {
                 bitmap?.recycle()
                 return@launch
@@ -333,10 +341,18 @@ class WalkShareViewModel @AssistedInject constructor(
                 if (mapFormat == null) redrawMapIfShown(currentLayout.format)
                 return@launch
             }
-            install(bitmap, source, mapFormat)
+            install(bitmap, ground, source, mapFormat)
         }
         loadJob = job
         return job
+    }
+
+    /** How bright [bitmap] is, read off the main thread; a picture dropped meanwhile is recycled. */
+    private suspend fun readGround(bitmap: Bitmap): WalkShareGround? = try {
+        withContext(defaultDispatcher) { WalkShareGroundReader.read(bitmap) }
+    } catch (cancelled: CancellationException) {
+        bitmap.recycle()
+        throw cancelled
     }
 
     private suspend fun decode(bytes: ByteArray?): Bitmap? {
@@ -346,7 +362,12 @@ class WalkShareViewModel @AssistedInject constructor(
         }
     }
 
-    private fun install(bitmap: Bitmap, source: WalkSharePictureSource, mapFormat: WalkShareFormat?) {
+    private fun install(
+        bitmap: Bitmap,
+        ground: WalkShareGround?,
+        source: WalkSharePictureSource,
+        mapFormat: WalkShareFormat?
+    ) {
         // A share already tapped goes out as the card the hiker saw: its export holds that
         // picture until it is done, so the new one only changes the card from here on.
         val previous = pictureBitmap
@@ -357,6 +378,7 @@ class WalkShareViewModel @AssistedInject constructor(
                 picture = bitmap.asImageBitmap(),
                 pictureSize = size,
                 pictureSource = source,
+                ground = ground,
                 loadingSource = null,
                 mapFormat = mapFormat,
                 pendingMapFormat = null,
@@ -385,7 +407,9 @@ class WalkShareViewModel @AssistedInject constructor(
             layout = snapshot.layout,
             photoFrame = snapshot.photoFrame,
             distanceUnit = snapshot.distanceUnit,
-            showsRoute = snapshot.isRouteShown
+            showsRoute = snapshot.isRouteShown,
+            elevation = snapshot.elevation,
+            ground = snapshot.ground
         )
         val generation = ++exportGeneration
         exportJob?.cancel()
@@ -447,6 +471,7 @@ class WalkShareViewModel @AssistedInject constructor(
         val offeredPhotos: List<HikePhoto>,
         val figures: WalkShareFigures?,
         val shape: WalkShareRouteShape,
+        val elevation: WalkShareElevationShape,
         val settings: UserSettings
     )
 

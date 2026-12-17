@@ -77,6 +77,7 @@ fun HikeDetailRoute(
     onAddPlaceAt: (HikeId, GeoCoordinate) -> Unit = { _, _ -> },
     onOpenPhoto: (HikeId, String) -> Unit = { _, _ -> },
     onOpenPhotoDiscovery: (HikeId) -> Unit = {},
+    onOpenWalkShare: (HikeId, String) -> Unit = { _, _ -> },
     viewModel: HikeDetailViewModel = hiltViewModel<HikeDetailViewModel, HikeDetailViewModel.Factory>(
         key = hikeId.value
     ) { factory ->
@@ -122,7 +123,7 @@ fun HikeDetailRoute(
         onDismissMessages = viewModel::onDismissMessages,
         onControlSaveAction = viewModel::onControlSaveAction,
         onOfflineAction = viewModel::onOfflineAction,
-        onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkSummary) },
+        onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkShare, onOpenWalkSummary) },
         onPlaceAction = { action ->
             when (action) {
                 is HikePlaceAction.OpenPlace -> onOpenPlace(hikeId, action.placeId)
@@ -155,7 +156,7 @@ private fun buildDetailEffectCallbacks(
     onArchiveExportDestinationPicked = viewModel::onArchiveExportDestinationPicked,
     onShareSheetOpened = viewModel::onShareSheetOpened,
     onPermissionResult = { fine, coarse ->
-        viewModel.onWalkAction(HikeWalkAction.PermissionResult(fine, coarse), onOpenWalkSummary)
+        viewModel.onWalkAction(HikeWalkAction.PermissionResult(fine, coarse), onOpenWalkSummary = onOpenWalkSummary)
     },
     onConsumeEndedWalk = viewModel::onConsumeEndedWalk,
     onConsumePendingOpenPlace = viewModel::consumePendingOpenPlace,
@@ -476,7 +477,9 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             hasPhotos = uiState.orderedPhotos.any { !it.recordsPlaceOnly },
             isPreparingShare = uiState.share.preparing != null || uiState.isPreparingArchive,
             offlineCoverage = uiState.offlineCoverage,
-            onOpenOfflineDialog = callbacks.onOpenOfflineDialog
+            onOpenOfflineDialog = callbacks.onOpenOfflineDialog,
+            canSharePicture = uiState.latestWalkId != null,
+            onSharePicture = { uiState.latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } }
         )
     }
     item(key = "follow_trail") {

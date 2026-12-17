@@ -1,7 +1,5 @@
 package app.openhikes.feature.trailmaker
 
-import app.openhikes.core.data.StopPlaceSearchSource
-import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegRouter
@@ -14,16 +12,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Owns Trail Maker's sequential leg-routing and reverse-stop-naming queues so only one leg route
- * and one reverse lookup run at a time without racing main-actor [TrailDraftEngine] mutations.
+ * Owns Trail Maker's sequential leg-routing queue and its [TrailStopNamer], so only one leg route
+ * and one stop lookup run at a time without racing main-thread [TrailDraftEngine] mutations, and a
+ * leg that lands lets the namer look again for the path its stops are on.
  */
 internal class TrailDraftBackgroundQueues(
     private val scope: CoroutineScope,
     private val engine: TrailDraftEngine,
     private val trailLegRouter: TrailLegRouter,
-    private val stopPlaceSearchSource: StopPlaceSearchSource,
-    private val onRoutingUpdate: () -> Unit,
-    private val onStopNamed: () -> Unit
+    private val stopNamer: TrailStopNamer,
+    private val onRoutingUpdate: () -> Unit
 ) {
     private var routingChannel: Channel<TrailLegEnds>? = null
     private var routingJob: Job? = null
@@ -31,13 +29,6 @@ internal class TrailDraftBackgroundQueues(
 
     /** How many legs are asked of the router or still queued for it; see [awaitRoutingSettled]. */
     private val inFlightCount = MutableStateFlow(0)
-
-    private data class NamingQuestion(val waypointId: String, val coordinate: GeoCoordinate)
-
-    private var namingChannel: Channel<NamingQuestion>? = null
-    private var namingJob: Job? = null
-    private val settledNames = HashSet<NamingQuestion>()
-    private val waitingNames = HashSet<NamingQuestion>()
 
     fun resolveLegs(retryingRefusals: Boolean) {
         val mode = engine.travelMode
@@ -74,25 +65,11 @@ internal class TrailDraftBackgroundQueues(
     }
 
     fun enqueueUnnamedStops() {
-        val wanted = engine.waypoints
-            .filter { it.name.isEmpty() }
-            .map { NamingQuestion(it.id, it.coordinate) }
-            .filter { !settledNames.contains(it) && !waitingNames.contains(it) }
-        if (wanted.isEmpty()) return
-        val channel = namingChannel ?: startNamingConsumer()
-        for (question in wanted) {
-            waitingNames.add(question)
-            channel.trySend(question)
-        }
+        stopNamer.nameUnnamed(engine.waypoints)
     }
 
     fun cancelNaming() {
-        namingChannel?.close()
-        namingChannel = null
-        namingJob?.cancel()
-        namingJob = null
-        waitingNames.clear()
-        settledNames.clear()
+        stopNamer.clear()
     }
 
     private fun startRoutingConsumer(mode: TrailTravelMode): Channel<TrailLegEnds> {
@@ -113,6 +90,7 @@ internal class TrailDraftBackgroundQueues(
                     if (engine.travelMode == mode) {
                         if (routed != null) {
                             engine.applyRoute(ends, routed)
+                            stopNamer.lookAgainForTrails(engine.waypoints, ends)
                         } else {
                             engine.abandonRouting(ends)
                         }
@@ -121,22 +99,6 @@ internal class TrailDraftBackgroundQueues(
                 }
                 // Counted only once the leg's answer is on the drawing.
                 inFlightCount.value = legsInFlight.size
-            }
-        }
-        return channel
-    }
-
-    private fun startNamingConsumer(): Channel<NamingQuestion> {
-        val channel = Channel<NamingQuestion>(Channel.UNLIMITED)
-        namingChannel = channel
-        namingJob = scope.launch {
-            for (question in channel) {
-                waitingNames.remove(question)
-                settledNames.add(question)
-                val resolved = stopPlaceSearchSource.reverseName(question.coordinate)
-                if (resolved != null && engine.describe(question.waypointId, question.coordinate, resolved)) {
-                    onStopNamed()
-                }
             }
         }
         return channel

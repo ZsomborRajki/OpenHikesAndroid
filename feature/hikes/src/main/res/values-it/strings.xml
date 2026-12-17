@@ -250,6 +250,7 @@
     <string name="hike_detail_share_gpx">Condividi file GPX</string>
     <string name="hike_detail_save_gpx">Salva GPX in File</string>
     <string name="hike_detail_save_with_photos">Salva escursione con foto in File</string>
+    <string name="hike_detail_share_picture">Condividi immagine</string>
     <string name="hike_detail_share_sheet_title">Condividi escursione</string>
     <string name="hike_detail_offline_paused_conserving">Il download è in pausa finché il risparmio energetico non è disattivato e il dispositivo non si raffredda, poi riprende da solo.</string>
     <string name="hike_detail_community_photos_try_again">Riprova</string>
