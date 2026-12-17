@@ -131,7 +131,9 @@ class AssistantRecordingLinksJourneyTest {
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_START_BUTTON).performClick()
 
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.state.value.isCapturingFixes }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.state.value.isCapturingFixes
+            }
         }
     }
 
@@ -145,7 +147,9 @@ class AssistantRecordingLinksJourneyTest {
             composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
             val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
             runBlocking { trailWalkController.startByHand(seededId) }
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { trailWalkController.sessionState.value.isWalkActive }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                trailWalkController.sessionState.value.isWalkActive
+            }
 
             scenario.deliverNewIntentKeepingLaunchIntent(linkIntent(TrailWidgetDeepLink.askToStartRecordingUri()))
 
@@ -183,7 +187,9 @@ class AssistantRecordingLinksJourneyTest {
             scenario.deliverNewIntentKeepingLaunchIntent(linkIntent(TrailWidgetDeepLink.askToStopRecordingUri()))
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { !recordingEntryCoordinator.pendingStopQuestion.value }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                !recordingEntryCoordinator.pendingStopQuestion.value
+            }
             composeRule.waitForIdle()
             assertThat(
                 composeRule.onAllNodes(hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG)).fetchSemanticsNodes()
@@ -201,7 +207,7 @@ class AssistantRecordingLinksJourneyTest {
             clock.advanceBy(Duration.ofSeconds(10))
             emitFix(latitude = 47.71900)
         }
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 2 }
     }
 
     private suspend fun emitFix(latitude: Double) {
