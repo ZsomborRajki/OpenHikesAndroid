@@ -10,6 +10,7 @@ dependencies {
     api(libs.javax.inject)
     implementation(libs.kotlinx.serialization.json)
 
+    testImplementation(projects.core.testing)
     testImplementation(libs.junit4)
     testImplementation(libs.truth)
     testImplementation(libs.turbine)

@@ -215,7 +215,9 @@ internal fun HikeDetailActionsRow(
     hasPhotos: Boolean = false,
     isPreparingShare: Boolean = false,
     offlineCoverage: HikeOfflineCoverageState = HikeOfflineCoverageState(),
-    onOpenOfflineDialog: () -> Unit = {}
+    onOpenOfflineDialog: () -> Unit = {},
+    canSharePicture: Boolean = false,
+    onSharePicture: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -245,7 +247,9 @@ internal fun HikeDetailActionsRow(
                 hasPhotos = hasPhotos,
                 isPreparing = isPreparingShare,
                 onShareAction = onShareAction,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                canSharePicture = canSharePicture,
+                onSharePicture = onSharePicture
             )
         }
         if (offlineCoverage.isOpenHikesMap && offlineCoverage.crossed.isNotEmpty()) {

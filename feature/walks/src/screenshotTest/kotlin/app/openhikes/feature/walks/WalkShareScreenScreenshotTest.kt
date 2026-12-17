@@ -16,6 +16,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
@@ -87,6 +88,40 @@ fun WalkShareLargeFontPreview() {
     WalkSharePreviewHost(selectedWidget = WalkShareWidget.ROUTE)
 }
 
+@PreviewTest
+@Preview(name = "Walk Share Profile Long Title", showBackground = true, widthDp = 411, heightDp = 891, fontScale = 2f)
+@Composable
+fun WalkShareProfileLongTitlePreview() {
+    WalkSharePreviewHost(
+        layout = WalkShareLayout.Standard.copy(
+            format = WalkShareFormat.PORTRAIT,
+            statsStyle = WalkShareBoxStyle.CARD,
+            elevationStyle = WalkShareBoxStyle.CARD,
+            hidden = emptySet()
+        ),
+        selectedWidget = WalkShareWidget.ELEVATION,
+        title = "Rundwanderung über den Hohen Göll und das Purtschellerhaus zum Kehlsteinhaus"
+    )
+}
+
+private val PreviewElevation = WalkShareElevationShape(
+    profile = listOf(
+        listOf(
+            WalkSharePoint(0.0, 0.9),
+            WalkSharePoint(0.2, 0.55),
+            WalkSharePoint(0.38, 0.2),
+            WalkSharePoint(0.45, 0.3)
+        ),
+        listOf(
+            WalkSharePoint(0.52, 0.25),
+            WalkSharePoint(0.6, 0.0),
+            WalkSharePoint(0.8, 0.5),
+            WalkSharePoint(1.0, 1.0)
+        )
+    ),
+    walked = listOf(0.0..0.68)
+)
+
 private val PreviewShape = WalkShareRouteShape(
     trail = listOf(
         listOf(
@@ -115,7 +150,8 @@ private fun WalkSharePreviewHost(
     darkTheme: Boolean = false,
     layout: WalkShareLayout = WalkShareLayout.Standard,
     selectedWidget: WalkShareWidget? = null,
-    onMap: Boolean = false
+    onMap: Boolean = false,
+    title: String = "Thumsee Loop"
 ) {
     val picture = remember(onMap, layout.format) {
         if (onMap) {
@@ -144,7 +180,7 @@ private fun WalkSharePreviewHost(
                 pictureSource = if (onMap) WalkSharePictureSource.Map else WalkSharePictureSource.Photo("p1"),
                 mapFormat = if (onMap) layout.format else null,
                 figures = WalkShareFigures(
-                    title = "Thumsee Loop",
+                    title = title,
                     walkedMeters = 5_420.0,
                     activeSeconds = 5_400.0,
                     ascentMeters = 240.0,
@@ -153,6 +189,7 @@ private fun WalkSharePreviewHost(
                     startedAtEpochMillis = 1_767_268_800_000L
                 ),
                 shape = PreviewShape,
+                elevation = PreviewElevation,
                 layout = layout,
                 selectedWidget = selectedWidget
             ),

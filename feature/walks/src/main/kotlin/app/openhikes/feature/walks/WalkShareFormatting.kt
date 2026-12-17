@@ -13,6 +13,7 @@ import app.openhikes.core.model.WalkShareSize
 import app.openhikes.core.model.WalkShareStat
 import app.openhikes.core.model.region
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.uppercaseForLabel
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -32,7 +33,6 @@ object WalkShareFormatting {
         WalkShareStat.SPEED -> R.string.walk_share_stat_speed_short
         WalkShareStat.DESCENT -> R.string.walk_share_stat_descent
         WalkShareStat.COMPLETION -> R.string.walk_share_stat_completion
-        WalkShareStat.DATE -> R.string.walk_share_stat_date
     }
 
     @StringRes
@@ -49,7 +49,6 @@ object WalkShareFormatting {
         WalkShareStat.SPEED -> OpenHikesIcons.Speed
         WalkShareStat.DESCENT -> OpenHikesIcons.TrendingDown
         WalkShareStat.COMPLETION -> OpenHikesIcons.Flag
-        WalkShareStat.DATE -> OpenHikesIcons.CalendarToday
     }
 
     @StringRes
@@ -73,8 +72,7 @@ object WalkShareFormatting {
         figures: WalkShareFigures,
         stat: WalkShareStat,
         unit: DistanceUnit,
-        locale: Locale = Locale.getDefault(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        locale: Locale = Locale.getDefault()
     ): String? = when (stat) {
         WalkShareStat.DISTANCE -> HikeMetricsFormatter.formatDistance(figures.walkedMeters, unit, locale)
         WalkShareStat.ASCENT -> figures.ascentMeters?.let { HikeMetricsFormatter.formatElevation(it, unit, locale) }
@@ -87,32 +85,59 @@ object WalkShareFormatting {
             HikeMetricsFormatter.formatSpeed(it, unit, locale)
         }
         WalkShareStat.COMPLETION -> HikeMetricsFormatter.formatPercent(figures.completion, locale)
-        WalkShareStat.DATE -> HikeMetricsFormatter.formatDate(figures.startedAtEpochMillis, locale, zoneId)
     }
+
+    /** The day the walk began, as the card prints it under the trail's name. */
+    fun dateText(
+        figures: WalkShareFigures,
+        locale: Locale = Locale.getDefault(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ) = HikeMetricsFormatter.formatDate(figures.startedAtEpochMillis, locale, zoneId)
 
     fun printedRows(
         figures: WalkShareFigures,
         shown: List<WalkShareStat>,
         unit: DistanceUnit,
-        locale: Locale = Locale.getDefault(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        locale: Locale = Locale.getDefault()
     ): List<Pair<WalkShareStat, String>> = shown.mapNotNull { stat ->
-        formatValue(figures, stat, unit, locale, zoneId)?.let { stat to it }
+        formatValue(figures, stat, unit, locale)?.let { stat to it }
     }
 
     /**
-     * TalkBack summary of the stats box reading each printed figure in order by its full name
-     * (e.g. "Average Speed") and omitting any unavailable figures.
+     * TalkBack summary of the stats box: the date when the box prints it, then each printed figure
+     * in order by its full name (e.g. "Average Speed"), omitting any unavailable figures.
      */
     fun spokenSummary(
         figures: WalkShareFigures,
         shown: List<WalkShareStat>,
+        showsDate: Boolean,
         unit: DistanceUnit,
         fullNameFor: (WalkShareStat) -> String,
         locale: Locale = Locale.getDefault(),
         zoneId: ZoneId = ZoneId.systemDefault()
-    ): String = printedRows(figures, shown, unit, locale, zoneId)
-        .joinToString(separator = ", ") { (stat, value) -> "${fullNameFor(stat)} $value" }
+    ): String {
+        val lead = if (showsDate) listOf(dateText(figures, locale, zoneId)) else emptyList()
+        val rows = printedRows(figures, shown, unit, locale).map { (stat, value) -> "${fullNameFor(stat)} $value" }
+        return (lead + rows).joinToString(separator = ", ")
+    }
+
+    /** What the figures box of [layout] says about [figures], in [locale] and [unit]. */
+    internal fun statsContent(
+        figures: WalkShareFigures,
+        layout: WalkShareLayout,
+        unit: DistanceUnit,
+        captionFor: (WalkShareStat) -> String,
+        fullNameFor: (WalkShareStat) -> String,
+        locale: Locale = Locale.getDefault(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): WalkShareStatsContent = WalkShareStatsContent(
+        title = figures.title,
+        date = if (layout.showsDate) dateText(figures, locale, zoneId) else null,
+        figures = printedRows(figures, layout.shownStats, unit, locale).map { (stat, value) ->
+            WalkShareFigureCell(caption = captionFor(stat).uppercaseForLabel(locale), value = value)
+        },
+        spoken = spokenSummary(figures, layout.shownStats, layout.showsDate, unit, fullNameFor, locale, zoneId)
+    )
 
     fun captionMap(context: Context): Map<WalkShareStat, String> =
         WalkShareStat.menuOrder.associateWith { stat -> context.getString(captionRes(stat)) }

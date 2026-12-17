@@ -1,5 +1,6 @@
 package app.openhikes.core.designsystem.icon
 
+import androidx.annotation.ColorRes
 import androidx.annotation.DrawableRes
 import app.openhikes.core.designsystem.R
 
@@ -210,4 +211,17 @@ object OpenHikesIcons {
     @DrawableRes val TouchApp: Int = R.drawable.ic_touch_app_24
 
     @DrawableRes val AltRoute: Int = R.drawable.ic_alt_route_24
+
+    @DrawableRes val VisibilityOff: Int = R.drawable.ic_visibility_off_24
+
+    @DrawableRes val Dashboard: Int = R.drawable.ic_dashboard_24
+
+    /**
+     * The launcher icon's foreground, an adaptive icon's 108 units with the middle 72 shown, for a
+     * signature on a picture that leaves the app. It stands on [LauncherBackground].
+     */
+    @DrawableRes val LauncherForeground: Int = R.drawable.ic_launcher_foreground
+
+    /** The launcher icon's ground, behind [LauncherForeground]. */
+    @ColorRes val LauncherBackground: Int = R.color.launcher_background
 }

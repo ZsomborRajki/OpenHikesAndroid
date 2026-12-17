@@ -148,6 +148,7 @@ fun MapFloatingControls(
     placesChrome: MapPlacesChromeState = MapPlacesChromeState(),
     communityChrome: MapCommunityChromeState = MapCommunityChromeState(),
     weatherChrome: MapWeatherChromeState = MapWeatherChromeState(),
+    basemapChrome: MapBasemapChromeState = MapBasemapChromeState(),
     activityChrome: MapActivityChromeState = MapActivityChromeState(),
     tipChrome: MapTipChromeState = MapTipChromeState(),
     myLocationChrome: MapMyLocationChromeState = MapMyLocationChromeState(),
@@ -172,6 +173,7 @@ fun MapFloatingControls(
             placesChrome = placesChrome,
             communityChrome = communityChrome,
             weatherChrome = weatherChrome,
+            basemapChrome = basemapChrome,
             activityChrome = activityChrome,
             tipSlot = MapTipSlotState(
                 tipChrome = tipChrome,
@@ -216,6 +218,7 @@ private fun MapChromeLayers(
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
     weatherChrome: MapWeatherChromeState,
+    basemapChrome: MapBasemapChromeState,
     activityChrome: MapActivityChromeState,
     tipSlot: MapTipSlotState,
     myLocationChrome: MapMyLocationChromeState,
@@ -238,6 +241,7 @@ private fun MapChromeLayers(
             isVisible = !isChromeHidden,
             walkChrome = walkChrome,
             weatherChrome = weatherChrome,
+            basemapChrome = basemapChrome,
             placesChrome = placesChrome,
             communityChrome = communityChrome,
             distanceUnit = overlayState.distanceUnit,
@@ -291,6 +295,7 @@ private fun BoxScope.MapTopChromeLayer(
     isVisible: Boolean,
     walkChrome: MapWalkChromeState,
     weatherChrome: MapWeatherChromeState,
+    basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
     distanceUnit: DistanceUnit,
@@ -309,6 +314,7 @@ private fun BoxScope.MapTopChromeLayer(
             MapTopLeadingOverlays(
                 walkChrome = walkChrome,
                 weatherChrome = weatherChrome,
+                basemapChrome = basemapChrome,
                 placesChrome = placesChrome,
                 communityChrome = communityChrome,
                 distanceUnit = distanceUnit,
@@ -378,6 +384,7 @@ private fun leadingChromePadding(
 private fun BoxScope.MapTopLeadingOverlays(
     walkChrome: MapWalkChromeState,
     weatherChrome: MapWeatherChromeState,
+    basemapChrome: MapBasemapChromeState,
     placesChrome: MapPlacesChromeState,
     communityChrome: MapCommunityChromeState,
     distanceUnit: DistanceUnit,
@@ -391,6 +398,7 @@ private fun BoxScope.MapTopLeadingOverlays(
     WalkChromeStack(
         walkChrome = walkChrome,
         weatherChrome = weatherChrome,
+        basemapChrome = basemapChrome,
         distanceUnit = distanceUnit,
         topStartPadding = topStartPadding,
         topPadding = topStartStackPadding,
@@ -662,6 +670,7 @@ private fun Modifier.dockAboveSheet(sheetTopOffsetProvider: () -> Float): Modifi
 private fun WalkChromeStack(
     walkChrome: MapWalkChromeState,
     weatherChrome: MapWeatherChromeState,
+    basemapChrome: MapBasemapChromeState,
     distanceUnit: DistanceUnit,
     topStartPadding: Dp,
     topPadding: Dp,
@@ -692,6 +701,8 @@ private fun WalkChromeStack(
             )
         }
         WalkTimeLeftBubble(timeLeftFlow = walkChrome.timeLeftMarkFlow)
+        // Below the walk: an activity under way always reads first.
+        MapBasemapNoticeSlot(chrome = basemapChrome)
     }
 }
 

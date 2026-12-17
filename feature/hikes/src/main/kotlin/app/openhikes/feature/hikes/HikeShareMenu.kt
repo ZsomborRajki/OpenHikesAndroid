@@ -44,13 +44,19 @@ private val PreparingIndicatorStroke = 2.dp
  * Two files rather than one, because the share sheet offers an app a file only when the app opens
  * that kind: a `.gpx` reaches every mapping app on the phone, and a `.zip` reaches none of them.
  * While a file is being written the button turns into a spinner, and a second tap waits for it.
+ *
+ * A hike that has been walked offers *Share Picture* too: its latest walk's figures and line over a
+ * photograph or the map, arranged before it is sent. It is on the walk's own summary as well, three
+ * screens down; a hiker looking to share what they just walked looks under *Share*.
  */
 @Composable
 internal fun HikeShareMenuButton(
     hasPhotos: Boolean,
     isPreparing: Boolean,
     onShareAction: (HikeShareAction) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    canSharePicture: Boolean = false,
+    onSharePicture: () -> Unit = {}
 ) {
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val select: (HikeShareAction) -> Unit = { action ->
@@ -88,6 +94,18 @@ internal fun HikeShareMenuButton(
                     icon = OpenHikesIcons.Download,
                     testTag = OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON,
                     onClick = { select(HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE)) }
+                )
+            }
+            if (canSharePicture) {
+                HorizontalDivider()
+                ShareMenuItem(
+                    label = R.string.hike_detail_share_picture,
+                    icon = OpenHikesIcons.Photo,
+                    testTag = OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON,
+                    onClick = {
+                        menuExpanded = false
+                        onSharePicture()
+                    }
                 )
             }
         }

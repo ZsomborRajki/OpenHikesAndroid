@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Погода</string>
     <string name="searched_place_trails_nearby">Тропы поблизости</string>
     <string name="searched_place_coordinates_label">Координаты</string>
+    <string name="map_modes_downloaded_map_note">Карту %1$s сейчас не загрузить, поэтому до тех пор показывается загруженная карта OpenHikes.</string>
 </resources>

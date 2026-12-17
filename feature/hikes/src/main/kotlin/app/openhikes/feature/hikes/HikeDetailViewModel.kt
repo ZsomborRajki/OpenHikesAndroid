@@ -913,7 +913,11 @@ class HikeDetailViewModel @AssistedInject constructor(
         trailWalkController.consumeLastEndedWalk()
     }
 
-    fun onWalkAction(action: HikeWalkAction, onOpenWalkSummary: (HikeId, String) -> Unit) {
+    fun onWalkAction(
+        action: HikeWalkAction,
+        onOpenWalkShare: (HikeId, String) -> Unit = { _, _ -> },
+        onOpenWalkSummary: (HikeId, String) -> Unit
+    ) {
         when (action) {
             HikeWalkAction.ToggleWalk -> handleToggleWalk()
             is HikeWalkAction.PermissionResult -> handlePermissionResult(action.grantedFine, action.grantedCoarse)
@@ -940,6 +944,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             )
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
+            is HikeWalkAction.OpenWalkShare -> onOpenWalkShare(hikeId, action.walkId)
         }
     }
 

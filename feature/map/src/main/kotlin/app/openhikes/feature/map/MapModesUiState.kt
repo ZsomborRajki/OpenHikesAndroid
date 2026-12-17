@@ -33,7 +33,9 @@ data class MapModesUiState(
         picturedStyles = MapStyleCatalog.usableStyles(MapProviderKeys.Empty)
     ),
     val saveError: Boolean = false,
-    val showOfflineMapsTip: Boolean = false
+    val showOfflineMapsTip: Boolean = false,
+    /** The selected style cannot draw now, and the downloaded map is drawn in its place. */
+    val showsDownloadedMapInstead: Boolean = false
 ) {
     val selectedStyleIndex: Int
         get() = styles.indexOfFirst { it.isSelected }.coerceAtLeast(0)
