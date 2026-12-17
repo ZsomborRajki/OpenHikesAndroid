@@ -9,8 +9,16 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class WeatherReadingFormatterTest {
+    private val words = ResourceFormatterWords(RuntimeEnvironment.getApplication())
+
     @Test
     fun temperatureNarrowAndSpokenAlwaysAgreeOnSameRoundedIntegerInMetricAndImperial() {
         // 12.4 °C -> 12° / "12 degrees Celsius"; 12.4 °C = 54.32 °F -> 54° / "54 degrees Fahrenheit"
@@ -28,30 +36,31 @@ class WeatherReadingFormatterTest {
 
     @Test
     fun windDirectionBearingAndSpokenSentenceHandleGustPresenceAndAbsence() {
-        assertThat(WeatherReadingFormatter.windDirection(0.0)).isEqualTo("N")
-        assertThat(WeatherReadingFormatter.windDirection(315.0)).isEqualTo("NW")
-        assertThat(WeatherReadingFormatter.windDirection(359.0)).isEqualTo("N")
-        assertThat(WeatherReadingFormatter.windDirection(Double.NaN)).isNull()
-        assertThat(WeatherReadingFormatter.windBearing(315.0, Locale.US)).isEqualTo("315° NW")
+        assertThat(WeatherReadingFormatter.windDirection(0.0, words)).isEqualTo("N")
+        assertThat(WeatherReadingFormatter.windDirection(315.0, words)).isEqualTo("NW")
+        assertThat(WeatherReadingFormatter.windDirection(359.0, words)).isEqualTo("N")
+        assertThat(WeatherReadingFormatter.windDirection(Double.NaN, words)).isNull()
+        assertThat(WeatherReadingFormatter.windBearing(315.0, words, Locale.US)).isEqualTo("315° NW")
 
         val gusting = WeatherWind(speedMetersPerSecond = 3.89, directionDegrees = 315.0, gustMetersPerSecond = 6.11)
-        assertThat(WeatherReadingFormatter.formatWindSpoken(gusting, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatWindSpoken(gusting, DistanceUnit.METRIC, words, Locale.US))
             .isEqualTo("14 km/h NW, gusting 22 km/h")
 
         val calm = WeatherWind(speedMetersPerSecond = 2.0, directionDegrees = 90.0, gustMetersPerSecond = null)
-        assertThat(WeatherReadingFormatter.formatWindSpoken(calm, DistanceUnit.IMPERIAL, Locale.US))
+        assertThat(WeatherReadingFormatter.formatWindSpoken(calm, DistanceUnit.IMPERIAL, words, Locale.US))
             .isEqualTo("4 mph E")
 
         val speedOnly = WeatherWind(speedMetersPerSecond = 0.0, directionDegrees = null, gustMetersPerSecond = null)
-        assertThat(WeatherReadingFormatter.formatWindSpoken(speedOnly, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatWindSpoken(speedOnly, DistanceUnit.METRIC, words, Locale.US))
             .isEqualTo("0 km/h")
 
         val gustOnly = WeatherWind(speedMetersPerSecond = null, directionDegrees = null, gustMetersPerSecond = 6.11)
-        assertThat(WeatherReadingFormatter.formatWindSpoken(gustOnly, DistanceUnit.METRIC, Locale.US))
+        assertThat(WeatherReadingFormatter.formatWindSpoken(gustOnly, DistanceUnit.METRIC, words, Locale.US))
             .isEqualTo("Gusts 22 km/h")
 
-        assertThat(WeatherReadingFormatter.formatWindSpoken(WeatherWind(), DistanceUnit.METRIC, Locale.US)).isNull()
-        assertThat(WeatherReadingFormatter.formatWindSpoken(null, DistanceUnit.METRIC, Locale.US)).isNull()
+        assertThat(WeatherReadingFormatter.formatWindSpoken(WeatherWind(), DistanceUnit.METRIC, words, Locale.US))
+            .isNull()
+        assertThat(WeatherReadingFormatter.formatWindSpoken(null, DistanceUnit.METRIC, words, Locale.US)).isNull()
     }
 
     @Test
@@ -68,7 +77,8 @@ class WeatherReadingFormatterTest {
             .isEqualTo("2.5 mm/h")
         assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, DistanceUnit.IMPERIAL, Locale.US))
             .isEqualTo("1 in/h")
-        assertThat(WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(3, WeatherUvCategory.MODERATE), Locale.US))
+        val moderate = WeatherUvIndex(3, WeatherUvCategory.MODERATE)
+        assertThat(WeatherReadingFormatter.formatUvIndex(moderate, words, Locale.US))
             .isEqualTo("3 Moderate")
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.04, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(null, Locale.US)).isNull()
@@ -104,5 +114,29 @@ class WeatherReadingFormatterTest {
         assertThat(clock.formatWeekday(tokyoFridayStart, isToday = false)).isEqualTo("Fri")
         assertThat(clock.formatSpokenWeekday(tokyoFridayStart, isToday = false)).isEqualTo("Friday")
         assertThat(clock.formatWeekday(tokyoFridayStart, isToday = true)).isEqualTo("Today")
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun wordsCompassPointsAndUnitsFollowTheAppLanguage() {
+        val german = Locale.GERMANY
+        val germanWords = ResourceFormatterWords(RuntimeEnvironment.getApplication())
+        assertThat(WeatherReadingFormatter.windDirection(90.0, germanWords)).isEqualTo("O")
+        val gusting = WeatherWind(speedMetersPerSecond = 3.89, directionDegrees = 67.5, gustMetersPerSecond = 6.11)
+        assertThat(WeatherReadingFormatter.formatWindSpoken(gusting, DistanceUnit.METRIC, germanWords, german))
+            .isEqualTo("14 km/h ONO, Böen bis 22 km/h")
+        assertThat(
+            WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(8, WeatherUvCategory.VERY_HIGH), germanWords, german)
+        ).isEqualTo("8 Sehr hoch")
+        assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, DistanceUnit.METRIC, german))
+            .isEqualTo("12 Grad Celsius")
+        assertThat(WeatherReadingFormatter.formatAge(2L * 3_600L + 10L * 60L, german))
+            .isEqualTo("2 Stunden, 10 Minuten")
+
+        val russian = Locale.forLanguageTag("ru")
+        assertThat(WeatherReadingFormatter.formatRemainingLight(2L * 3_600L + 40L * 60L, russian))
+            .isEqualTo("2 ч 40 мин")
+        assertThat(WeatherReadingFormatter.windSpeedParts(3.89, DistanceUnit.METRIC, russian))
+            .isEqualTo(WindSpeedParts(figure = "14", unit = "км/ч"))
     }
 }

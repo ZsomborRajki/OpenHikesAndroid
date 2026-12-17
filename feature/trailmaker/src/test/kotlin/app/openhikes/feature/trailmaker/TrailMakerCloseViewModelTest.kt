@@ -31,12 +31,18 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Leaving Trail Maker through Keep for Later, Discard, or a finished save only once the stored
  * draft says the same thing, and staying open with Try Again when storage refuses.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrailMakerCloseViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 

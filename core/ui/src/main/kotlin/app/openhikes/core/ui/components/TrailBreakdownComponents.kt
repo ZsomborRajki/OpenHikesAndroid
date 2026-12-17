@@ -43,6 +43,7 @@ import app.openhikes.core.model.TrailSurface
 import app.openhikes.core.model.TrailSurfaceBreakdown
 import app.openhikes.core.ui.R
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.spokenList
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import kotlin.math.min
@@ -126,7 +127,7 @@ private fun <C : TrailCategory> TrailBreakdownSection(
             presentation.displayName
         )
     }
-    val spokenSummary = formatSpokenList(spokenShares)
+    val spokenSummary = spokenList(spokenShares)
     val footnote = breakdownFootnote(source = source, surveyedFraction = breakdown.surveyedFraction)
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -367,11 +368,4 @@ fun trailDifficultyPresentation(difficulty: TrailDifficulty): TrailCategoryPrese
             color = color
         )
     }
-}
-
-private fun formatSpokenList(items: List<String>): String = when (items.size) {
-    0 -> ""
-    1 -> items[0]
-    2 -> "${items[0]} and ${items[1]}"
-    else -> "${items.dropLast(1).joinToString(", ")}, and ${items.last()}"
 }

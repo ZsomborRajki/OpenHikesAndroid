@@ -154,4 +154,46 @@
     <string name="sheet_action_junction_warnings_retry">Повторить</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Для этой тропы пока нет данных о тропах, поэтому развилки не будут объявляться.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Для части этой тропы пока нет данных о тропах, поэтому развилки там не будут объявляться.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">С</string>
+    <string name="compass_nne">ССВ</string>
+    <string name="compass_ne">СВ</string>
+    <string name="compass_ene">ВСВ</string>
+    <string name="compass_e">В</string>
+    <string name="compass_ese">ВЮВ</string>
+    <string name="compass_se">ЮВ</string>
+    <string name="compass_sse">ЮЮВ</string>
+    <string name="compass_s">Ю</string>
+    <string name="compass_ssw">ЮЮЗ</string>
+    <string name="compass_sw">ЮЗ</string>
+    <string name="compass_wsw">ЗЮЗ</string>
+    <string name="compass_w">З</string>
+    <string name="compass_wnw">ЗСЗ</string>
+    <string name="compass_nw">СЗ</string>
+    <string name="compass_nnw">ССЗ</string>
+    <string name="weather_uv_low">Низкий</string>
+    <string name="weather_uv_moderate">Умеренный</string>
+    <string name="weather_uv_high">Высокий</string>
+    <string name="weather_uv_very_high">Очень высокий</string>
+    <string name="weather_uv_extreme">Крайне высокий</string>
+    <string name="weather_wind_gusting">%1$s, порывы до %2$s</string>
+    <string name="weather_wind_gusts_only">Порывы до %1$s</string>
+    <string name="trail_widget_metric_ascent">Подъем</string>
+    <string name="trail_widget_metric_average_speed">Средняя скорость</string>
+    <string name="trail_widget_metric_elevation">Высота</string>
+    <string name="trail_widget_metric_hiked">Пройдено</string>
+    <string name="trail_widget_metric_length">Длина</string>
+    <string name="trail_widget_walk">Пройдено %1$s</string>
+    <string name="trail_widget_walk_paused">На паузе · Пройдено %1$s</string>
+    <string name="trail_widget_walk_left">Пройдено %1$s · осталось %2$s</string>
+    <string name="trail_widget_walk_paused_left">На паузе · Пройдено %1$s · осталось %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · осталось %2$s</string>
+    <string name="trail_widget_recording">Идет запись похода</string>
+    <string name="trail_widget_recording_paused">Запись на паузе</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s точка</item>
+        <item quantity="few">%1$s точки</item>
+        <item quantity="many">%1$s точек</item>
+        <item quantity="other">%1$s точки</item>
+    </plurals>
 </resources>

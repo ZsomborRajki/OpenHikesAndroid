@@ -154,4 +154,45 @@
     <string name="sheet_action_junction_warnings_retry">Réessayer</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Aucune donnée de sentier pour ce sentier pour l’instant : les intersections ne seront pas annoncées.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Une partie de ce sentier n’a pas encore de données de sentier : les intersections n’y seront pas annoncées.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">N</string>
+    <string name="compass_nne">NNE</string>
+    <string name="compass_ne">NE</string>
+    <string name="compass_ene">ENE</string>
+    <string name="compass_e">E</string>
+    <string name="compass_ese">ESE</string>
+    <string name="compass_se">SE</string>
+    <string name="compass_sse">SSE</string>
+    <string name="compass_s">S</string>
+    <string name="compass_ssw">SSO</string>
+    <string name="compass_sw">SO</string>
+    <string name="compass_wsw">OSO</string>
+    <string name="compass_w">O</string>
+    <string name="compass_wnw">ONO</string>
+    <string name="compass_nw">NO</string>
+    <string name="compass_nnw">NNO</string>
+    <string name="weather_uv_low">Faible</string>
+    <string name="weather_uv_moderate">Modéré</string>
+    <string name="weather_uv_high">Élevé</string>
+    <string name="weather_uv_very_high">Très élevé</string>
+    <string name="weather_uv_extreme">Extrême</string>
+    <string name="weather_wind_gusting">%1$s, rafales à %2$s</string>
+    <string name="weather_wind_gusts_only">Rafales à %1$s</string>
+    <string name="trail_widget_metric_ascent">Dénivelé +</string>
+    <string name="trail_widget_metric_average_speed">Vitesse moyenne</string>
+    <string name="trail_widget_metric_elevation">Altitude</string>
+    <string name="trail_widget_metric_hiked">Parcouru</string>
+    <string name="trail_widget_metric_length">Longueur</string>
+    <string name="trail_widget_walk">%1$s parcourus</string>
+    <string name="trail_widget_walk_paused">En pause · %1$s parcourus</string>
+    <string name="trail_widget_walk_left">%1$s parcourus · encore %2$s</string>
+    <string name="trail_widget_walk_paused_left">En pause · %1$s parcourus · encore %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · encore %2$s</string>
+    <string name="trail_widget_recording">Enregistrement en cours</string>
+    <string name="trail_widget_recording_paused">Enregistrement en pause</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s pt</item>
+        <item quantity="many">%1$s pts</item>
+        <item quantity="other">%1$s pts</item>
+    </plurals>
 </resources>

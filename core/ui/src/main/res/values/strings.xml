@@ -163,4 +163,47 @@
     <string name="sheet_action_junction_warnings_retry">Try Again</string>
     <string name="sheet_action_junction_warnings_no_trail_data">No trail data for this trail yet, so junctions won’t be announced.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Part of this trail has no trail data yet, so junctions there won’t be announced.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">N</string>
+    <string name="compass_nne">NNE</string>
+    <string name="compass_ne">NE</string>
+    <string name="compass_ene">ENE</string>
+    <string name="compass_e">E</string>
+    <string name="compass_ese">ESE</string>
+    <string name="compass_se">SE</string>
+    <string name="compass_sse">SSE</string>
+    <string name="compass_s">S</string>
+    <string name="compass_ssw">SSW</string>
+    <string name="compass_sw">SW</string>
+    <string name="compass_wsw">WSW</string>
+    <string name="compass_w">W</string>
+    <string name="compass_wnw">WNW</string>
+    <string name="compass_nw">NW</string>
+    <string name="compass_nnw">NNW</string>
+    <string name="weather_uv_low">Low</string>
+    <string name="weather_uv_moderate">Moderate</string>
+    <string name="weather_uv_high">High</string>
+    <string name="weather_uv_very_high">Very High</string>
+    <string name="weather_uv_extreme">Extreme</string>
+    <string name="weather_uv_index_value" translatable="false">%1$s %2$s</string>
+    <string name="weather_wind_speed_direction" translatable="false">%1$s %2$s</string>
+    <string name="weather_wind_gusting">%1$s, gusting %2$s</string>
+    <string name="weather_wind_gusts_only">Gusts %1$s</string>
+    <string name="trail_widget_metric_ascent">Ascent</string>
+    <string name="trail_widget_metric_average_speed">Average speed</string>
+    <string name="trail_widget_metric_elevation">Elevation</string>
+    <string name="trail_widget_metric_hiked">Hiked</string>
+    <string name="trail_widget_metric_length">Length</string>
+    <string name="trail_widget_metric_spoken" translatable="false">%1$s %2$s</string>
+    <string name="trail_widget_walk">%1$s hiked</string>
+    <string name="trail_widget_walk_paused">Paused · %1$s hiked</string>
+    <string name="trail_widget_walk_left">%1$s hiked · %2$s left</string>
+    <string name="trail_widget_walk_paused_left">Paused · %1$s hiked · %2$s left</string>
+    <string name="trail_widget_trail_left">%1$s · %2$s left</string>
+    <string name="trail_widget_recording">Recording Hike</string>
+    <string name="trail_widget_recording_paused">Recording Paused</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s pt</item>
+        <item quantity="other">%1$s pts</item>
+    </plurals>
 </resources>
