@@ -16,7 +16,7 @@ class FakeTrailLegRouter(
         if (mode == TrailTravelMode.HIKING) {
             TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
         } else {
-            TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.NO_DIRECTIONS))
+            TrailLegRoute.straight(ends, TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
         }
     }
 ) : TrailLegRouter {
