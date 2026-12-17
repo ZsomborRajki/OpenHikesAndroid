@@ -1,0 +1,231 @@
+package app.openhikes.feature.trailmaker
+
+import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.TrailLegRoute
+import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopTrail
+import app.openhikes.core.testing.FakeRouteElevationSource
+import app.openhikes.core.testing.FakeTrailGraphProvider
+import app.openhikes.core.testing.FakeTrailLegRouter
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
+import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeLocationFeed
+import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
+import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeTrailStopGround
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import com.google.common.truth.Truth.assertThat
+import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Trail Maker names the stops nobody named from the app's own map data and measures every stop, and
+ * the row, the numbered pin, and the card say the same thing about it.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class TrailMakerStopNamingViewModelTest {
+    private val testDispatcher = StandardTestDispatcher()
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule(testDispatcher)
+
+    private val hut = GeoCoordinate(47.7225, 12.8301)
+    private val shore = GeoCoordinate(47.7184, 12.8318)
+    private val pass = GeoCoordinate(47.7260, 12.8270)
+
+    private val draftRepository = FakeTrailDraftRepository()
+    private val settings = FakeUserSettingsRepository()
+    private val geocoder = FakeStopPlaceSearchSource()
+    private val overlayState = TrailDraftOverlayState()
+    private lateinit var savedLocale: Locale
+
+    @Before
+    fun pinLocale() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.US)
+    }
+
+    @After
+    fun restoreLocale() {
+        Locale.setDefault(savedLocale)
+    }
+
+    @Test
+    fun aHutNamesItsStopAndEveryStopCarriesItsHeightOnRowPinAndCard() = runTest(testDispatcher) {
+        val ground = FakeTrailStopGround(
+            isAvailable = true,
+            placeNameProvider = { if (it == hut) "Lakeshore Hut" else null },
+            heightProvider = { heightOf(it) }
+        )
+        val vm = createViewModel(ground)
+        advanceUntilIdle()
+        dropStop(hut)
+        dropStop(pass)
+        dropStop(shore)
+        advanceUntilIdle()
+
+        val rows = vm.uiState.value.rows
+        assertThat(rows.map { it.name }).containsExactly("Lakeshore Hut", "", "").inOrder()
+        assertThat(rows.map { it.heightMeters }).containsExactly(880.0, 912.0, 700.0).inOrder()
+        assertThat(overlayState.overlay.value?.pins?.map { it.label }).containsExactly(
+            "Lakeshore Hut, Start, 880 meters",
+            "Point at 912 m, Stop 1",
+            "Destination, 700 meters"
+        ).inOrder()
+        assertThat(geocoder.reverseNamesAsked).containsExactly(pass, shore).inOrder()
+        assertThat(draftRepository.currentStoredDraft.waypoints.map { it.heightMeters })
+            .containsExactly(880.0, 912.0, 700.0)
+            .inOrder()
+
+        overlayState.interactionHandler?.onTapStopPin(requireNotNull(rows[1].waypointId))
+        val card = requireNotNull(vm.uiState.value.placeCard)
+        assertThat(card.nameForStop).isEmpty()
+        assertThat(card.heightMeters).isEqualTo(912.0)
+
+        settings.setDistanceUnit(DistanceUnit.IMPERIAL)
+        advanceUntilIdle()
+        assertThat(overlayState.overlay.value?.pins?.get(1)?.label).isEqualTo("Point at 2,992 ft, Stop 1")
+    }
+
+    @Test
+    fun anAnswerLandingAfterTheStopWasDraggedIsRefusedAndTheNewSpotIsAsked() = runTest(testDispatcher) {
+        val hutAnswer = CompletableDeferred<Unit>()
+        val ground = FakeTrailStopGround(
+            isAvailable = true,
+            placeNameProvider = {
+                if (it == hut) {
+                    hutAnswer.await()
+                    "Lakeshore Hut"
+                } else {
+                    null
+                }
+            },
+            heightProvider = { heightOf(it) }
+        )
+        val vm = createViewModel(ground)
+        advanceUntilIdle()
+        dropStop(shore)
+        dropStop(hut)
+        advanceUntilIdle()
+
+        val handler = requireNotNull(overlayState.interactionHandler)
+        assertThat(handler.onBeginPinDrag(1)).isTrue()
+        handler.onMovePinDrag(pass)
+        handler.onEndPinDrag()
+        hutAnswer.complete(Unit)
+        advanceUntilIdle()
+
+        val moved = vm.uiState.value.rows[1]
+        assertThat(moved.name).isEmpty()
+        assertThat(moved.heightMeters).isEqualTo(912.0)
+        assertThat(ground.placeNamesAsked).containsExactly(shore, hut, pass).inOrder()
+        assertThat(draftRepository.currentStoredDraft.waypoints.map { it.name }).doesNotContain("Lakeshore Hut")
+    }
+
+    @Test
+    fun anAnswerLandingAfterTheStopWasDeletedIsDropped() = runTest(testDispatcher) {
+        val hutAnswer = CompletableDeferred<Unit>()
+        val ground = FakeTrailStopGround(
+            isAvailable = true,
+            placeNameProvider = {
+                hutAnswer.await()
+                "Lakeshore Hut"
+            },
+            heightProvider = { heightOf(it) }
+        )
+        val vm = createViewModel(ground)
+        advanceUntilIdle()
+        dropStop(hut)
+        advanceUntilIdle()
+
+        vm.onAction(TrailMakerAction.DeleteStop(requireNotNull(vm.uiState.value.rows.first { !it.isOpen }.waypointId)))
+        hutAnswer.complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.rows.all { it.isOpen }).isTrue()
+        assertThat(draftRepository.currentStoredDraft.waypoints).isEmpty()
+        assertThat(overlayState.overlay.value?.pins).isEmpty()
+    }
+
+    @Test
+    fun aNewlyRoutedLegBringsTheGraphThatNamesTheStartByItsPath() = runTest(testDispatcher) {
+        var graphArrived = false
+        val router = FakeTrailLegRouter(
+            handler = { ends, _ ->
+                graphArrived = true
+                TrailLegRoute.straight(ends, TrailLegSnap.Snapped)
+            }
+        )
+        val ground = FakeTrailStopGround(
+            isAvailable = true,
+            trailProvider = {
+                if (graphArrived) TrailStopTrail.Named("Thumsee Shore Path") else TrailStopTrail.Unread
+            }
+        )
+        val vm = createViewModel(ground, router)
+        advanceUntilIdle()
+        dropStop(shore)
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.rows.first { !it.isOpen }.name).isEmpty()
+
+        dropStop(hut)
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.rows.map { it.name }).containsExactly("Thumsee Shore Path", "Thumsee Shore Path")
+        assertThat(overlayState.overlay.value?.pins?.first()?.label).isEqualTo("Thumsee Shore Path, Start")
+    }
+
+    private fun dropStop(coordinate: GeoCoordinate) {
+        requireNotNull(overlayState.interactionHandler).onDropPin(coordinate, legEnds = null)
+        currentVm?.onAction(TrailMakerAction.AddStopFromPlaceCard)
+    }
+
+    private fun heightOf(coordinate: GeoCoordinate): Double = when (coordinate) {
+        hut -> 880.0
+        pass -> 912.0
+        else -> 700.0
+    }
+
+    private var currentVm: TrailMakerViewModel? = null
+
+    private fun createViewModel(
+        ground: FakeTrailStopGround,
+        router: FakeTrailLegRouter = FakeTrailLegRouter()
+    ): TrailMakerViewModel {
+        val appScope = CoroutineScope(SupervisorJob() + testDispatcher)
+        return TrailMakerViewModel(
+            trailDraftRepository = draftRepository,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = settings,
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            trailLegRouter = router,
+            trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
+            routeElevationSource = FakeRouteElevationSource(isAvailable = false),
+            stopPlaceSearchSource = geocoder,
+            trailStopGround = ground,
+            stopWords = EnglishTrailStopWords,
+            locationFeed = FakeLocationFeed(),
+            clock = TestClock(1_780_000_000_000L),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailDraftOverlayState = overlayState,
+            draftWriteCoordinator = TrailDraftWriteCoordinator(appScope),
+            defaultDispatcher = testDispatcher
+        ).also { currentVm = it }
+    }
+}
