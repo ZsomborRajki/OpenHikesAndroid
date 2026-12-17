@@ -48,6 +48,9 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * *Search This Area* in Trail Maker: asked only on a tap, once at a time, about the area on the map;
@@ -55,6 +58,9 @@ import org.junit.Test
  * places the line passes, once.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrailMakerPlacesViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
