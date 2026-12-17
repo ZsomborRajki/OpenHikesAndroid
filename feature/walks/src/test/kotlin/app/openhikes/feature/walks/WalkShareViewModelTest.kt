@@ -1,21 +1,13 @@
 package app.openhikes.feature.walks
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.core.graphics.createBitmap
 import app.cash.turbine.test
 import app.openhikes.core.data.PreparedSharePhoto
-import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
-import app.openhikes.core.model.HikeWalk
-import app.openhikes.core.model.RouteCoordinate
-import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailWalkEndReason
-import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.WalkShareBoxStyle
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
@@ -29,10 +21,8 @@ import app.openhikes.core.model.WalkShareStep
 import app.openhikes.core.model.WalkShareVector
 import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.testing.MainDispatcherRule
-import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -77,14 +67,20 @@ class WalkShareViewModelTest {
             capturedAtEpochMillis = walkStart + 800_000L,
             license = HikePhotoLicense(name = "CC BY-SA 4.0", sourceUrl = "https://commons.wikimedia.org/File:A.jpg")
         )
-        val repo = seedRepository(
+        val repo = seedWalkShareRepository(
             hikeId = hikeId,
             walkId = "w1",
             photos = listOf(earlierPhoto, walkPhoto, placeOnly, commonsPhoto),
             walkStart = walkStart
         ).apply { putPhotoBytesForTest(walkPhoto.id, sampleJpegBytes()) }
         val exporter = FakeWalkShareExporter()
-        val viewModel = createViewModel(hikeId, "w1", repo, FakeUserSettingsRepository(), exporter)
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w1",
+            repo,
+            FakeUserSettingsRepository(),
+            exporter
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -117,8 +113,14 @@ class WalkShareViewModelTest {
     fun aTrailWithoutHeightsOffersNoProfile() = runTest {
         val hikeId = HikeId("h-flat")
         val route = sampleRoute().map { it.copy(elevationMeters = null) }
-        val repo = seedRepository(hikeId = hikeId, walkId = "w-flat", route = route)
-        val viewModel = createViewModel(hikeId, "w-flat", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w-flat", route = route)
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w-flat",
+            repo,
+            FakeUserSettingsRepository(),
+            FakeWalkShareExporter()
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -134,9 +136,15 @@ class WalkShareViewModelTest {
     @Test
     fun hidingABoxShowingTheDateAndResettingAreRemembered() = runTest {
         val hikeId = HikeId("h-hide")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w-hide")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w-hide")
         val settings = FakeUserSettingsRepository()
-        val viewModel = createViewModel(hikeId, "w-hide", repo, settings, FakeWalkShareExporter())
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w-hide",
+            repo,
+            settings,
+            FakeWalkShareExporter()
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -164,8 +172,14 @@ class WalkShareViewModelTest {
     @Test
     fun aHikeWithNoPhotosOpensOnTheTrailsMapInTheCardsShape() = runTest {
         val hikeId = HikeId("h-map")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w-map")
-        val viewModel = createViewModel(hikeId, "w-map", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w-map")
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w-map",
+            repo,
+            FakeUserSettingsRepository(),
+            FakeWalkShareExporter()
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -186,9 +200,15 @@ class WalkShareViewModelTest {
     fun aFirstPhotoThatCannotBeOpenedFallsBackToTheMapWithoutAnError() = runTest {
         val hikeId = HikeId("h-missing")
         val photo = HikePhoto(id = "gone", hikeId = hikeId, capturedAtEpochMillis = 1_800_000_600_000L)
-        val repo = seedRepository(hikeId = hikeId, walkId = "w-missing", photos = listOf(photo))
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w-missing", photos = listOf(photo))
         val viewModel =
-            createViewModel(hikeId, "w-missing", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+            mainDispatcherRule.createWalkShareViewModel(
+                hikeId,
+                "w-missing",
+                repo,
+                FakeUserSettingsRepository(),
+                FakeWalkShareExporter()
+            )
 
         viewModel.uiState.test {
             awaitItem()
@@ -210,9 +230,15 @@ class WalkShareViewModelTest {
     @Test
     fun changingTheShapeRedrawsTheMapToItAndIsRemembered() = runTest {
         val hikeId = HikeId("h-shape")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w-shape")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w-shape")
         val settingsRepo = FakeUserSettingsRepository()
-        val viewModel = createViewModel(hikeId, "w-shape", repo, settingsRepo, FakeWalkShareExporter())
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w-shape",
+            repo,
+            settingsRepo,
+            FakeWalkShareExporter()
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -258,13 +284,19 @@ class WalkShareViewModelTest {
     @Test
     fun routeChangedWalkWithholdsClimbAndWalkedStretches() = runTest {
         val hikeId = HikeId("h2")
-        val repo = seedRepository(
+        val repo = seedWalkShareRepository(
             hikeId = hikeId,
             walkId = "w-old",
             routeRevisionOverride = "stale-revision",
             endReason = TrailWalkEndReason.ROUTE_CHANGED
         )
-        val viewModel = createViewModel(hikeId, "w-old", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w-old",
+            repo,
+            FakeUserSettingsRepository(),
+            FakeWalkShareExporter()
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -282,9 +314,15 @@ class WalkShareViewModelTest {
     @Test
     fun layoutEditsPersistAcrossCardsAndAccessibilityStepsStayOnTheCard() = runTest {
         val hikeId = HikeId("h3")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w3")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w3")
         val settingsRepo = FakeUserSettingsRepository()
-        val first = createViewModel(hikeId, "w3", repo, settingsRepo, FakeWalkShareExporter())
+        val first = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w3",
+            repo,
+            settingsRepo,
+            FakeWalkShareExporter()
+        )
 
         first.uiState.test {
             awaitItem()
@@ -309,7 +347,13 @@ class WalkShareViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        val second = createViewModel(hikeId, "w3", repo, settingsRepo, FakeWalkShareExporter())
+        val second = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w3",
+            repo,
+            settingsRepo,
+            FakeWalkShareExporter()
+        )
         second.uiState.test {
             awaitItem()
             advanceUntilIdle()
@@ -326,9 +370,15 @@ class WalkShareViewModelTest {
     @Test
     fun aCardOnTheMapExportsWithoutTheRouteBoxAndSurfacesErrorsCleanly() = runTest {
         val hikeId = HikeId("h4")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w4")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w4")
         val exporter = FakeWalkShareExporter()
-        val viewModel = createViewModel(hikeId, "w4", repo, FakeUserSettingsRepository(), exporter)
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w4",
+            repo,
+            FakeUserSettingsRepository(),
+            exporter
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -362,7 +412,7 @@ class WalkShareViewModelTest {
     @Test
     fun aPictureLandingMidExportStillDeliversTheShareTheHikerTapped() = runTest {
         val hikeId = HikeId("h5")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w5")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w5")
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
         var bitmapWasRecycledMidExport: Boolean? = null
@@ -376,7 +426,13 @@ class WalkShareViewModelTest {
                 return Result.success(PreparedSharePhoto(File("/tmp/tapped.jpeg"), "Tapped.jpeg", "image/jpeg"))
             }
         }
-        val viewModel = createViewModel(hikeId, "w5", repo, FakeUserSettingsRepository(), gatedExporter)
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w5",
+            repo,
+            FakeUserSettingsRepository(),
+            gatedExporter
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -408,11 +464,18 @@ class WalkShareViewModelTest {
     @Test
     fun aSlowLibraryPhotoKeepsTheCardOnItsPictureAndLandsAfterARotation() = runTest {
         val hikeId = HikeId("h6")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w6")
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w6")
         val deferredBytes = CompletableDeferred<ByteArray?>()
         val reader = WalkSharePhotoReader { deferredBytes.await() }
         val viewModel =
-            createViewModel(hikeId, "w6", repo, FakeUserSettingsRepository(), FakeWalkShareExporter(), reader)
+            mainDispatcherRule.createWalkShareViewModel(
+                hikeId,
+                "w6",
+                repo,
+                FakeUserSettingsRepository(),
+                FakeWalkShareExporter(),
+                reader
+            )
 
         viewModel.uiState.test {
             awaitItem()
@@ -443,8 +506,14 @@ class WalkShareViewModelTest {
     @Test
     fun resizingTheCardAndBackPreservesTheHorizontalPhotoCrop() = runTest {
         val hikeId = HikeId("h7")
-        val repo = seedRepository(hikeId = hikeId, walkId = "w7")
-        val viewModel = createViewModel(hikeId, "w7", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+        val repo = seedWalkShareRepository(hikeId = hikeId, walkId = "w7")
+        val viewModel = mainDispatcherRule.createWalkShareViewModel(
+            hikeId,
+            "w7",
+            repo,
+            FakeUserSettingsRepository(),
+            FakeWalkShareExporter()
+        )
 
         viewModel.uiState.test {
             awaitItem()
@@ -484,57 +553,6 @@ class WalkShareViewModelTest {
         )
     }
 
-    private fun seedRepository(
-        hikeId: HikeId,
-        walkId: String,
-        photos: List<HikePhoto> = emptyList(),
-        walkStart: Long = 1_800_000_000_000L,
-        routeRevisionOverride: String? = null,
-        endReason: TrailWalkEndReason = TrailWalkEndReason.REACHED_END,
-        route: List<RouteCoordinate> = sampleRoute()
-    ): FakeHikeRepository {
-        val distance = RouteGeometry.routeLengthMeters(route)
-        val hike = Hike(
-            id = hikeId,
-            title = "Ridge Loop",
-            distanceMeters = distance,
-            dateEpochMillis = walkStart,
-            route = route,
-            photos = photos
-        )
-        val walk = HikeWalk(
-            id = walkId,
-            hikeId = hikeId,
-            startedAtEpochMillis = walkStart,
-            endedAtEpochMillis = walkStart + 3_600_000L,
-            distanceMeters = distance / 2.0,
-            durationSeconds = 1_800.0,
-            coveredIntervals = listOf(0.0, distance / 2.0),
-            furthestDistanceMeters = distance / 2.0,
-            routeDistanceMeters = distance,
-            endReason = endReason,
-            routeRevision = routeRevisionOverride ?: TrailWalkRecord.routeRevision(route)
-        )
-        return FakeHikeRepository(listOf(hike)).apply { seedWalkForTest(walk) }
-    }
-
-    private fun createViewModel(
-        hikeId: HikeId,
-        walkId: String,
-        repo: FakeHikeRepository,
-        settingsRepo: FakeUserSettingsRepository,
-        exporter: WalkShareCardExporter,
-        photoReader: WalkSharePhotoReader = WalkSharePhotoReader { null }
-    ): WalkShareViewModel = WalkShareViewModel(
-        rawHikeId = hikeId.value,
-        walkId = walkId,
-        hikeRepository = repo,
-        userSettingsRepository = settingsRepo,
-        cardExporter = exporter,
-        photoReader = photoReader,
-        defaultDispatcher = mainDispatcherRule.testDispatcher
-    )
-
     private fun sampleFigures() = WalkShareFigures(
         title = "Ridge Loop",
         walkedMeters = 5_000.0,
@@ -544,42 +562,4 @@ class WalkShareViewModelTest {
         completion = 1.0,
         startedAtEpochMillis = 1_750_000_000_000L
     )
-
-    private fun sampleRoute(): List<RouteCoordinate> = (0..6).map { index ->
-        RouteCoordinate(
-            latitude = 47.7180 + index * 0.001,
-            longitude = 12.8300 + index * 0.001,
-            elevationMeters = 520.0 + index * 20.0,
-            timestampEpochMillis = index * 300_000L
-        )
-    }
-
-    private fun sampleJpegBytes(): ByteArray {
-        val bitmap = createBitmap(400, 300, Bitmap.Config.ARGB_8888)
-        Canvas(bitmap).drawColor(Color.rgb(40, 120, 90))
-        val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        bitmap.recycle()
-        return out.toByteArray()
-    }
-
-    private class FakeWalkShareExporter : WalkShareCardExporter {
-        var nextFailure: Throwable? = null
-        var lastRequest: WalkShareExportRequest? = null
-
-        override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> {
-            lastRequest = request
-            nextFailure?.let {
-                nextFailure = null
-                return Result.failure(it)
-            }
-            return Result.success(
-                PreparedSharePhoto(
-                    file = File("/tmp/walk-share.jpeg"),
-                    displayName = "${request.figures.title}-2027-01-15.jpeg",
-                    mimeType = "image/jpeg"
-                )
-            )
-        }
-    }
 }

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -13,6 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.graphics.createBitmap
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareBoxStyle
@@ -21,6 +23,10 @@ import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
+import app.openhikes.core.model.MapAttribution
+import app.openhikes.core.model.WalkShareMapCredit
+import app.openhikes.core.model.WalkShareMapTrack
+import app.openhikes.core.model.WalkShareMapView
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRouteShape
 import app.openhikes.core.model.WalkShareSize
@@ -72,6 +78,24 @@ fun WalkShareSquareRouteControlsPreview() {
 @Composable
 fun WalkShareMapPreview() {
     WalkSharePreviewHost(onMap = true)
+}
+
+@PreviewTest
+@Preview(name = "Walk Share Real Light Map Dark Theme", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WalkShareRealLightMapPreview() {
+    WalkSharePreviewHost(darkTheme = true, onMap = true, realMap = PreviewMapLook.LIGHT)
+}
+
+@PreviewTest
+@Preview(name = "Walk Share Real Dark Map Light Theme", showBackground = true, widthDp = 411, heightDp = 891)
+@Composable
+fun WalkShareRealDarkMapPreview() {
+    WalkSharePreviewHost(
+        layout = WalkShareLayout.Standard.copy(format = WalkShareFormat.SQUARE, statsStyle = WalkShareBoxStyle.CARD),
+        onMap = true,
+        realMap = PreviewMapLook.DARK
+    )
 }
 
 @PreviewTest
@@ -151,10 +175,19 @@ private fun WalkSharePreviewHost(
     layout: WalkShareLayout = WalkShareLayout.Standard,
     selectedWidget: WalkShareWidget? = null,
     onMap: Boolean = false,
+    realMap: PreviewMapLook? = null,
     title: String = "Thumsee Loop"
 ) {
-    val picture = remember(onMap, layout.format) {
-        if (onMap) {
+    val picture = remember(onMap, realMap, layout.format) {
+        if (onMap && realMap != null) {
+            val view = requireNotNull(WalkShareMapView.around(PreviewTrack, layout.format))
+            WalkShareMapPictureComposer.compose(
+                createPreviewMap(layout.format, realMap),
+                view,
+                PreviewTrack,
+                PREVIEW_TINT_ARGB
+            )
+        } else if (onMap) {
             WalkShareMapPosterRenderer.render(PreviewShape, PREVIEW_TINT_ARGB, layout.format)
         } else {
             createPreviewMountainPhoto()
@@ -179,6 +212,9 @@ private fun WalkSharePreviewHost(
                 pictureSize = WalkShareSize(width = picture.width.toDouble(), height = picture.height.toDouble()),
                 pictureSource = if (onMap) WalkSharePictureSource.Map else WalkSharePictureSource.Photo("p1"),
                 mapFormat = if (onMap) layout.format else null,
+                mapCredit = realMap?.let {
+                    WalkShareMapCredit.text(MapAttribution.forOpenHikes(showsHikingRoutes = false))
+                },
                 figures = WalkShareFigures(
                     title = title,
                     walkedMeters = 5_420.0,
@@ -200,6 +236,56 @@ private fun WalkSharePreviewHost(
             zoneId = ZoneId.of("UTC")
         )
     }
+}
+
+private const val PREVIEW_ROAD_WIDTH = 14
+
+/** The look of a stand-in map: no map is drawn in a screenshot test. */
+private enum class PreviewMapLook(val ground: Int, val water: Int, val road: Int) {
+    LIGHT(ground = 0xFFEEEBE3.toInt(), water = 0xFFAAD3DF.toInt(), road = 0xFFFFFFFF.toInt()),
+    DARK(ground = 0xFF22262B.toInt(), water = 0xFF1B3A4B.toInt(), road = 0xFF4A4F57.toInt())
+}
+
+/** A loop by a lake, a few kilometers across. */
+private val PreviewTrack = WalkShareMapTrack(
+    lines = listOf(
+        listOf(
+            GeoCoordinate(47.580, 10.700),
+            GeoCoordinate(47.595, 10.712),
+            GeoCoordinate(47.610, 10.735),
+            GeoCoordinate(47.602, 10.760)
+        ),
+        listOf(
+            GeoCoordinate(47.596, 10.758),
+            GeoCoordinate(47.585, 10.740),
+            GeoCoordinate(47.578, 10.705)
+        )
+    ),
+    walked = listOf(
+        listOf(
+            GeoCoordinate(47.580, 10.700),
+            GeoCoordinate(47.595, 10.712),
+            GeoCoordinate(47.610, 10.735)
+        )
+    )
+)
+
+/**
+ * A flat stand-in map the export's size: ground, a lake and two roads. Every edge is upright or
+ * level, since macOS and Linux smooth a slanted one differently, enough to fail the comparison.
+ */
+private fun createPreviewMap(format: WalkShareFormat, look: PreviewMapLook): Bitmap {
+    val width = WalkShareFormat.PIXEL_WIDTH
+    val height = format.pixelHeight
+    val bitmap = createBitmap(width, height, Bitmap.Config.RGB_565)
+    val canvas = Canvas(bitmap)
+    canvas.drawColor(look.ground)
+    val water = Paint().apply { color = look.water }
+    canvas.drawRect(Rect(width * 7 / 20, height * 19 / 50, width * 7 / 10, height / 2), water)
+    val road = Paint().apply { color = look.road }
+    canvas.drawRect(Rect(0, height / 4, width, height / 4 + PREVIEW_ROAD_WIDTH), road)
+    canvas.drawRect(Rect(width / 5, 0, width / 5 + PREVIEW_ROAD_WIDTH, height), road)
+    return bitmap
 }
 
 private fun createPreviewMountainPhoto(): Bitmap {

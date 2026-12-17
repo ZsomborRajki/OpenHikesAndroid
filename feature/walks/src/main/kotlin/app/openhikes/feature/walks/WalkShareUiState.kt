@@ -14,6 +14,8 @@ import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
+import app.openhikes.core.model.WalkShareMapLook
+import app.openhikes.core.model.WalkShareMapTrack
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkSharePoint
 import app.openhikes.core.model.WalkShareRouteShape
@@ -55,9 +57,15 @@ data class WalkShareUiState(
     val pictureSource: WalkSharePictureSource? = null,
     val loadingSource: WalkSharePictureSource? = null,
     val mapFormat: WalkShareFormat? = null,
+    /** The credit the picture carries when it is a real map, printed on the card; `null` otherwise. */
+    val mapCredit: String? = null,
     val figures: WalkShareFigures? = null,
     val shape: WalkShareRouteShape = WalkShareRouteShape.Empty,
     val elevation: WalkShareElevationShape = WalkShareElevationShape.Empty,
+    /** The trail as coordinates, which a real map is drawn under. */
+    val mapTrack: WalkShareMapTrack = WalkShareMapTrack.Empty,
+    /** Which OpenHikes map a real map picture is drawn in, after the hiker's own map. */
+    val mapLook: WalkShareMapLook = WalkShareMapLook.LIGHT,
     /** How bright the picture is, which the figures' card backing is darkened for. */
     val ground: WalkShareGround? = null,
     val layout: WalkShareLayout = WalkShareLayout.Standard,
