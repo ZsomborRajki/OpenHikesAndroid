@@ -1,0 +1,296 @@
+package app.openhikes.core.data
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.core.graphics.createBitmap
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.common.LaunchConfig
+import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.photos.PhotoAssetIdentity
+import app.openhikes.core.database.OpenHikesDatabase
+import app.openhikes.core.database.OpenHikesLocalDatabase
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.GpxImportResult
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.HikePhotoSearchPlan
+import app.openhikes.core.model.LibraryPhotoMatch
+import app.openhikes.core.model.PhotoLibraryAsset
+import app.openhikes.core.model.PhotoMatchEvidence
+import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.testing.FakeCommonsPhotoSource
+import app.openhikes.core.testing.TestClock
+import app.openhikes.core.testing.TestFixtures
+import com.google.common.truth.Truth.assertThat
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Picks read through the real [AndroidPhotoFileIo] from fake content providers into Room, checking
+ * that a picture is reused only when its source proves it is the same asset.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class PickedPhotoIdentityTest {
+    private lateinit var portableDb: OpenHikesDatabase
+    private lateinit var localDb: OpenHikesLocalDatabase
+    private lateinit var photosDir: File
+    private lateinit var providerDir: File
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        portableDb = Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        localDb = Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        providerDir = File(context.cacheDir, "picked_identity_${UUID.randomUUID()}").apply { mkdirs() }
+    }
+
+    @After
+    fun tearDown() {
+        portableDb.close()
+        localDb.close()
+        providerDir.deleteRecursively()
+        if (::photosDir.isInitialized) photosDir.deleteRecursively()
+    }
+
+    @Test
+    fun collidingIdsFromTwoProvidersKeepBothPhotosAndTheirPlaces() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (alps, lakes) = registerCollidingProviders(rowIdQueryFails = false)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+
+        val alpsPhoto = repo.addPickedPhotoUri(hikeId, ALPS_URI, placeId = ALPS_PLACE).getOrThrow()
+        val lakesPhoto = repo.addPickedPhotoUri(hikeId, LAKES_URI, placeId = LAKES_PLACE).getOrThrow()
+
+        assertThat(lakesPhoto.id).isNotEqualTo(alpsPhoto.id)
+        assertThat(alpsPhoto.assetLocalIdentifier).isNotEqualTo(lakesPhoto.assetLocalIdentifier)
+        assertThat(alpsPhoto.assetLocalIdentifier).isNotEqualTo("7")
+        assertDistinctOriginalsAndPlaces(repo, hikeId, alpsPhoto to alps, lakesPhoto to lakes)
+
+        // Picking the same Alps picture again is the same asset: it resolves to the first row and
+        // keeps the gallery at two photos.
+        val repeat = repo.addPickedPhotoUri(hikeId, ALPS_URI, placeId = ALPS_PLACE).getOrThrow()
+        assertThat(repeat.id).isEqualTo(alpsPhoto.id)
+        assertThat(repo.observeHike(hikeId).first()!!.photos).hasSize(2)
+    }
+
+    @Test
+    fun collidingUriIdsWithFailedRowQueriesStillKeepBothPhotosAndTheirPlaces() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val (alps, lakes) = registerCollidingProviders(rowIdQueryFails = true)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+
+        val alpsPhoto = repo.addPickedPhotoUri(hikeId, ALPS_URI, placeId = ALPS_PLACE).getOrThrow()
+        val lakesPhoto = repo.addPickedPhotoUri(hikeId, LAKES_URI, placeId = LAKES_PLACE).getOrThrow()
+
+        assertThat(alpsPhoto.assetLocalIdentifier).isNull()
+        assertThat(lakesPhoto.assetLocalIdentifier).isNull()
+        assertThat(lakesPhoto.id).isNotEqualTo(alpsPhoto.id)
+        assertDistinctOriginalsAndPlaces(repo, hikeId, alpsPhoto to alps, lakesPhoto to lakes)
+    }
+
+    @Test
+    fun mirroredCameraPhotoIsRecognizedWhenPickedOrFoundAgain() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val mediaStoreId = PhotoAssetIdentity.mediaStoreImage(42L)!!
+        val mirror = TestPhotoLibraryMirror().apply { nextAssetId = mediaStoreId }
+        val repo = createRepository(dispatcher, mirror)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        val jpeg = SeededPhotoGenerator.generateJpeg(4)
+        val captured = repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = jpeg,
+            capturedAtEpochMillis = CAPTURED_AT,
+            coordinate = ALPS_SPOT,
+            placeId = ALPS_PLACE,
+            saveToSystemLibrary = true
+        ).getOrThrow()
+        val pickerPath = "/picker/0/${PhotoAssetIdentity.PHOTO_PICKER_LOCAL_AUTHORITY}/media/42"
+        Robolectric.setupContentProvider(TestPictureProvider::class.java, PhotoAssetIdentity.MEDIA_STORE_AUTHORITY)
+            .filesByPath[pickerPath] = File(providerDir, "picker.jpeg").apply { writeBytes(jpeg) }
+
+        val picked = repo.addPickedPhotoUri(hikeId, "content://media$pickerPath", placeId = LAKES_PLACE).getOrThrow()
+        val hike = repo.observeHike(hikeId).first()!!
+        val found = repo.addDiscoveredPhoto(
+            hikeId = hikeId,
+            bytes = jpeg,
+            match = LibraryPhotoMatch(
+                asset = PhotoLibraryAsset(mediaStoreId, CAPTURED_AT, null),
+                coordinate = ALPS_SPOT,
+                evidence = PhotoMatchEvidence.TIME_AND_PLACE,
+                secondsFromFix = 0.0
+            ),
+            expectedPlanFingerprint = HikePhotoSearchPlan.fingerprint(hike.route, emptyList())
+        ).getOrThrow()
+
+        assertThat(picked.id).isEqualTo(captured.id)
+        assertThat(found?.id).isEqualTo(captured.id)
+        assertThat(repo.observeHike(hikeId).first()!!.photos.map { it.id to it.placeId })
+            .containsExactly(captured.id to LAKES_PLACE)
+    }
+
+    @Test
+    fun photoSavedUnderABareLegacyNumberIsNeverTakenForAMediaStorePicture() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val mediaStoreId = PhotoAssetIdentity.mediaStoreImage(7L)!!
+        val mirror = TestPhotoLibraryMirror().apply { nextAssetId = mediaStoreId }
+        val repo = createRepository(dispatcher, mirror)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        // Before the scoped rule a gallery app's picture `7` was saved under the bare key "7".
+        val legacyBytes = createSizedJpeg(64, 64)
+        val legacy = repo.addPickedPhoto(hikeId, legacyBytes, "7", ALPS_SPOT, ALPS_PLACE).getOrThrow()
+
+        // A capture mirrored to MediaStore row 7 must neither merge into nor delete the legacy row.
+        val cameraBytes = SeededPhotoGenerator.generateJpeg(9)
+        val captured = repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = cameraBytes,
+            capturedAtEpochMillis = CAPTURED_AT,
+            coordinate = LAKES_SPOT,
+            placeId = null,
+            saveToSystemLibrary = true
+        ).getOrThrow()
+        assertThat(repo.observeHike(hikeId).first()!!.importedPhotoAssetIdentifiers)
+            .containsExactly("7", mediaStoreId)
+
+        // Picking MediaStore row 7 finds the mirrored capture, never the legacy photo.
+        Robolectric.setupContentProvider(TestPictureProvider::class.java, PhotoAssetIdentity.MEDIA_STORE_AUTHORITY)
+            .filesByPath["/external/images/media/7"] =
+            File(providerDir, "media7.jpeg").apply { writeBytes(cameraBytes) }
+        val picked = repo.addPickedPhotoUri(hikeId, "content://media/external/images/media/7", placeId = LAKES_PLACE)
+            .getOrThrow()
+
+        assertThat(picked.id).isEqualTo(captured.id)
+        val photos = repo.observeHike(hikeId).first()!!.photos.associateBy { it.id }
+        assertThat(photos.mapValues { it.value.placeId })
+            .containsExactly(legacy.id, ALPS_PLACE, captured.id, LAKES_PLACE)
+        assertThat(repo.readPhotoBytes(photos.getValue(legacy.id))).isEqualTo(legacyBytes)
+    }
+
+    private suspend fun assertDistinctOriginalsAndPlaces(
+        repo: OfflineFirstHikeRepository,
+        hikeId: HikeId,
+        alps: Pair<HikePhoto, ByteArray>,
+        lakes: Pair<HikePhoto, ByteArray>
+    ) {
+        val photos = repo.observeHike(hikeId).first()!!.photos.associateBy { it.id }
+        assertThat(photos.keys).containsExactly(alps.first.id, lakes.first.id)
+        assertThat(photos.getValue(alps.first.id).placeId).isEqualTo(ALPS_PLACE)
+        assertThat(photos.getValue(lakes.first.id).placeId).isEqualTo(LAKES_PLACE)
+        assertThat(repo.readPhotoBytes(photos.getValue(alps.first.id))).isEqualTo(alps.second)
+        assertThat(repo.readPhotoBytes(photos.getValue(lakes.first.id))).isEqualTo(lakes.second)
+    }
+
+    private suspend fun addTwoPlaces(repo: OfflineFirstHikeRepository, hikeId: HikeId) {
+        repo.addPlace(hikeId, TrailPoint(id = ALPS_PLACE, hikeId = hikeId, coordinate = ALPS_SPOT, name = "Alps"))
+            .getOrThrow()
+        repo.addPlace(hikeId, TrailPoint(id = LAKES_PLACE, hikeId = hikeId, coordinate = LAKES_SPOT, name = "Lakes"))
+            .getOrThrow()
+    }
+
+    /** Two providers whose different pictures share the ID `7`; returns the Alps and Lakes bytes. */
+    private fun registerCollidingProviders(rowIdQueryFails: Boolean): Pair<ByteArray, ByteArray> {
+        val alpsBytes = createSizedJpeg(64, 64)
+        val lakesBytes = createSizedJpeg(128, 64)
+        assertThat(alpsBytes).isNotEqualTo(lakesBytes)
+        listOf("alps.example" to alpsBytes, "lakes.example" to lakesBytes).forEach { (authority, bytes) ->
+            val file = File(providerDir, "$authority.jpeg").apply { writeBytes(bytes) }
+            Robolectric.setupContentProvider(TestPictureProvider::class.java, authority).apply {
+                filesByPath["/pictures/7"] = file
+                this.rowIdQueryFails = rowIdQueryFails
+            }
+        }
+        return alpsBytes to lakesBytes
+    }
+
+    private fun createSizedJpeg(width: Int, height: Int): ByteArray {
+        val bitmap = createBitmap(width, height)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        bitmap.recycle()
+        return out.toByteArray()
+    }
+
+    private suspend fun importFixtureHike(repo: OfflineFirstHikeRepository): HikeId {
+        val result = repo.importGpxBytes(
+            bytes = TestFixtures.thumseeLoopFastGpxBytes(),
+            fileName = "${TestFixtures.THUMSEE_LOOP_FAST_NAME}.gpx"
+        ) as GpxImportResult.Success
+        return result.importedHikes.first().id
+    }
+
+    private fun createRepository(
+        dispatcher: CoroutineDispatcher,
+        mirror: TestPhotoLibraryMirror = TestPhotoLibraryMirror()
+    ): OfflineFirstHikeRepository {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clock = TestClock(CAPTURED_AT)
+        val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
+        photosDir = dir
+        return OfflineFirstHikeRepository(
+            context = context,
+            database = portableDb,
+            hikeDao = portableDb.hikeDao(),
+            trailPointDao = portableDb.trailPointDao(),
+            hikePhotoDao = portableDb.hikePhotoDao(),
+            hikeWalkDao = portableDb.hikeWalkDao(),
+            hikeLocalStateDao = localDb.hikeLocalStateDao(),
+            photoStore = photoStore,
+            photoLibraryMirror = mirror,
+            photoFileIo = AndroidPhotoFileIo(context = context, ioDispatcher = dispatcher),
+            commonsPhotoSource = FakeCommonsPhotoSource(),
+            communityStagingManager = createTestStagingManager(dispatcher),
+            gpxFileSource = object : GpxFileSource {
+                override suspend fun read(uriString: String): GpxFilePayload? = null
+            },
+            gpxFileSink = object : GpxFileSink {
+                override suspend fun write(uriString: String, xml: String): Result<Unit> = Result.success(Unit)
+            },
+            bundledGpxFixtureSource = object : BundledGpxFixtureSource {
+                override suspend fun loadFixture(fixtureName: String): Pair<String, ByteArray>? = null
+            },
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            clock = clock,
+            ioDispatcher = dispatcher,
+            defaultDispatcher = dispatcher,
+            cameraCaptureTempStore = CameraCaptureTempStore(
+                rootDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME),
+                clock = clock,
+                ioDispatcher = dispatcher
+            )
+        )
+    }
+
+    private companion object {
+        const val ALPS_URI = "content://alps.example/pictures/7"
+        const val LAKES_URI = "content://lakes.example/pictures/7"
+        const val ALPS_PLACE = "place-alps"
+        const val LAKES_PLACE = "place-lakes"
+        const val CAPTURED_AT = 1_780_000_000_000L
+        val ALPS_SPOT = GeoCoordinate(47.7185, 12.8318)
+        val LAKES_SPOT = GeoCoordinate(47.7190, 12.8325)
+    }
+}

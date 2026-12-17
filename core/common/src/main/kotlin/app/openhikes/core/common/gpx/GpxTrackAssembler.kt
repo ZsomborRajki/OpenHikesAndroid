@@ -13,8 +13,8 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailPlaceOsm
 
 internal object GpxTrackAssembler {
-    private const val PHOTOGRAPH_MARKER = "Photo"
     private const val CREDIT_AUTHOR_PREFIX = "Photo by "
+    private const val CREDIT_LICENSE_PREFIX = "Photo · "
     private const val CREDIT_SEPARATOR = " · "
 
     fun buildSingleTrack(
@@ -103,7 +103,7 @@ internal object GpxTrackAssembler {
     }
 
     fun parsePlace(raw: RawGpxPoint): GpxWaypoint? {
-        val point = if (!isPhotographMarker(raw)) GpxPlaceholderFilter.toValidatedPoint(raw) else null
+        val point = if (!GpxWaypointKind.isPhotograph(raw)) GpxPlaceholderFilter.toValidatedPoint(raw) else null
         return point?.let { validated ->
             GpxWaypoint(
                 coordinate = validated.coordinate,
@@ -118,7 +118,7 @@ internal object GpxTrackAssembler {
 
     fun parsePhoto(raw: RawGpxPoint): GpxPhotoWaypoint? {
         val timestamp = raw.timestampEpochMillis
-        if (!isPhotographMarker(raw) || timestamp == null) return null
+        if (!GpxWaypointKind.isPhotograph(raw) || timestamp == null) return null
         return GpxPlaceholderFilter.toValidatedPoint(raw)?.let { point ->
             GpxPhotoWaypoint(
                 coordinate = point.coordinate,
@@ -145,7 +145,7 @@ internal object GpxTrackAssembler {
     private fun extractPhotoLicense(note: String?): String? {
         val trimmed = note?.trim()?.takeIf { credit ->
             val isCredit = credit.startsWith(CREDIT_AUTHOR_PREFIX) ||
-                credit.startsWith(PHOTOGRAPH_MARKER + CREDIT_SEPARATOR)
+                credit.startsWith(CREDIT_LICENSE_PREFIX)
             isCredit && credit.contains(CREDIT_SEPARATOR)
         }
         return trimmed?.let { BoundedText.bounded(it.substringAfterLast(CREDIT_SEPARATOR).trim(), TextBound.CREDIT) }
@@ -169,10 +169,6 @@ internal object GpxTrackAssembler {
         }
         return result
     }
-
-    private fun isPhotographMarker(raw: RawGpxPoint): Boolean =
-        raw.symbol.equals(PHOTOGRAPH_MARKER, ignoreCase = true) ||
-            raw.name.equals(PHOTOGRAPH_MARKER, ignoreCase = true)
 
     private fun nonEmpty(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
 }

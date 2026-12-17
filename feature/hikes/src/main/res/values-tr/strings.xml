@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Arşiviniz şu anda okunamadı.</string>
     <string name="library_totals_retry">Yeniden Dene</string>
     <string name="library_totals_chart_description">%1$s ile %2$s karşılaştırmalı aylık yürüyüş mesafesi</string>
+    <string name="library_totals_month_not_yet">Henüz yok</string>
+    <string name="library_totals_show_year">Tüm Yılı Göster</string>
+    <string name="library_totals_next_month">Sonraki Ay</string>
+    <string name="library_totals_previous_month">Önceki Ay</string>
     <string name="hikes_library_title">Yürüyüşlerim</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d kayıtlı yürüyüş</item>
@@ -206,6 +210,10 @@
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d yer daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
         <item quantity="other">%1$d yer daha, bir dosya yalnızca sınırlı sayıda getirebildiği için içe aktarılmadı.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">Başka birine ait %1$d fotoğraf, sahibi ve lisansı okunamadığı için içe aktarılmadı.</item>
+        <item quantity="other">Başkalarına ait %1$d fotoğraf, sahipleri ve lisansları okunamadığı için içe aktarılmadı.</item>
     </plurals>
     <string name="hikes_share_failed_error">Bu yürüyüş paylaşım için hazırlanamadı. Lütfen yeniden deneyin.</string>
     <string name="hikes_archive_too_large_error">Bu yürüyüş fotoğraflarla birlikte tek bir arşiv olarak dışa aktarılamayacak kadar büyük. Bunun yerine GPX dosyasını dışa aktarın veya fotoğrafları ayrı olarak paylaşın.</string>
