@@ -10,10 +10,12 @@ package app.openhikes.core.model
  * fire on the tap; the hiker with the phone in a pocket is waiting for the answer.
  *
  * A recording's moments are read off its [RecordingPhase] by [forRecording], the way the iOS app
- * reads them off its recorder's phase. A walk's are published by the walk engine itself as an
- * [ActivityHapticCue], because a walk's phase moves before its foreground service is known to
- * start, goes absent without saying whether the walk was kept or dropped, and comes back when a
- * walk is restored at launch, none of which a hiker should feel.
+ * reads them off its recorder's phase, but by the engine as it writes each phase, and published as
+ * an [ActivityHapticCue]: a collector of the published state can miss a phase passed through. A
+ * walk's cues are chosen by the walk engine where each change is confirmed, because a walk's phase
+ * moves before its foreground service is known to start, goes absent without saying whether the
+ * walk was kept or dropped, and comes back when a walk is restored at launch, none of which a hiker
+ * should feel.
  */
 enum class ActivityHaptic {
     /** A recording or a walk started. */
@@ -77,8 +79,8 @@ enum class ActivityHaptic {
 }
 
 /**
- * A confirmed walk change for the phone to feel, numbered by the walk engine so the same cue read
- * again (a later publish, a rotation, a return to the app) is never felt twice. [serial] only grows
- * within a process; a new process starts with no cue.
+ * A confirmed recording or walk change for the phone to feel, numbered by its engine so the same
+ * cue read again (a later publish, a rotation, a return to the app) is never felt twice. [serial]
+ * only grows within a process; a new process starts with no cue.
  */
 data class ActivityHapticCue(val serial: Long, val haptic: ActivityHaptic)

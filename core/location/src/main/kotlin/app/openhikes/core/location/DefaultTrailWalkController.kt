@@ -246,7 +246,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 routeRevision = TrailWalkRecord.routeRevision(hike.route),
                 walkId = TrailWalkRecord.newWalkId()
             )
-            activateFollowingWalkLocked(started, hike, profile, startNotice = null, now = now)
+            activateFollowingWalkLocked(started, hike, profile, startNotice = null, byHand = true, now = now)
         }
     }
 
@@ -583,6 +583,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 hike = hike,
                 profile = profile,
                 startNotice = TrailWalkStartNotice(hikeId = hike.id, title = hike.displayTitle),
+                byHand = false,
                 now = now
             )
         }
@@ -592,19 +593,20 @@ internal class DefaultTrailWalkController @Inject constructor(
      * Starts [record] only once its first checkpoint is on disk, the way pause and resume treat
      * their milestones, so a walk the hiker sees is always one a relaunch can restore. A refused
      * write leaves nothing shown, posted, or running; a foreground service that then cannot start
-     * takes the checkpoint back off disk. The start is felt only once the service runs; a start by
-     * hand ([startNotice] is `null`) that could not happen is felt as refused, while an automatic
-     * one the hiker never asked for stays silent.
+     * takes the checkpoint back off disk. The start is felt only once the service runs; a start
+     * [byHand] that could not happen is felt as refused, while an automatic one the hiker never
+     * asked for stays silent.
      */
     private suspend fun activateFollowingWalkLocked(
         record: TrailWalkRecord,
         hike: Hike,
         profile: RouteProfile,
         startNotice: TrailWalkStartNotice?,
+        byHand: Boolean,
         now: Long
     ): Boolean {
         if (!runtime.persistMilestone(record, now)) {
-            if (startNotice == null) runtime.signal(ActivityHaptic.FAILED)
+            if (byHand) runtime.signal(ActivityHaptic.FAILED)
             publishFlowsLocked(now)
             return false
         }
@@ -634,7 +636,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             // never began.
             else -> recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
-        if (!serviceStarted && startNotice == null) feelLocked(ActivityHaptic.FAILED, now)
+        if (!serviceStarted && byHand) feelLocked(ActivityHaptic.FAILED, now)
         return serviceStarted || runtime.activeRecord?.hikeId == hike.id.value
     }
 

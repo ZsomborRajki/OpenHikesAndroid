@@ -116,8 +116,16 @@ class ActivityHapticsEffectTest {
         composeRule.waitForIdle()
     }
 
+    /** Moves the recording to [phase] with the cue its engine would number for that change. */
     private fun setPhase(phase: RecordingPhase) {
-        composeRule.runOnIdle { recording.update { it.copy(phase = phase) } }
+        composeRule.runOnIdle {
+            recording.update { current ->
+                val cue = ActivityHaptic.forRecording(current.phase, phase)?.let { haptic ->
+                    ActivityHapticCue(serial = (current.hapticCue?.serial ?: 0L) + 1L, haptic = haptic)
+                }
+                current.copy(phase = phase, hapticCue = cue ?: current.hapticCue)
+            }
+        }
         composeRule.waitForIdle()
     }
 

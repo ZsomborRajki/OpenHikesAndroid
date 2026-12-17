@@ -15,7 +15,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class ActivityHapticsTest {
-    private val recording = MutableStateFlow(RecordingSessionState())
+    private val recording = RecordingStateFlow()
     private val walk = MutableStateFlow(TrailWalkSessionState())
 
     @Test
@@ -25,12 +25,15 @@ class ActivityHapticsTest {
             assertThat(awaitItem()).isEqualTo(ActivityHaptic.BEGAN)
             setPhase(RecordingPhase.RECORDING)
             assertThat(awaitItem()).isEqualTo(ActivityHaptic.TRACKING_BEGAN)
-            recording.update { it.copy(phase = RecordingPhase.PAUSED, isAutoPaused = true) }
+            recording.value = recording.value.copy(phase = RecordingPhase.PAUSED, isAutoPaused = true)
             assertThat(awaitItem()).isEqualTo(ActivityHaptic.PAUSED)
-            recording.update { it.copy(phase = RecordingPhase.RECORDING, isAutoPaused = false) }
+            recording.value = recording.value.copy(phase = RecordingPhase.RECORDING, isAutoPaused = false)
             assertThat(awaitItem()).isEqualTo(ActivityHaptic.RESUMED)
             setPhase(RecordingPhase.SAVING)
-            recording.update { it.copy(phase = RecordingPhase.FAILED, failure = RecordingFailure.Save("full")) }
+            recording.value = recording.value.copy(
+                phase = RecordingPhase.FAILED,
+                failure = RecordingFailure.Save("full")
+            )
             assertThat(awaitItem()).isEqualTo(ActivityHaptic.FAILED)
             // Try Again saves it.
             setPhase(RecordingPhase.SAVING)
@@ -44,8 +47,8 @@ class ActivityHapticsTest {
     fun stateThatIsNotAPhaseChangeIsNeverFelt() = runTest {
         recording.value = RecordingSessionState(phase = RecordingPhase.RECORDING, sessionId = "s")
         activityHaptics(recording, walk).test {
-            recording.update { it.copy(energyProfile = RecordingEnergyProfile.PausedWatch) }
-            recording.update { it.copy(draftTitle = "Thumsee") }
+            recording.value = recording.value.copy(energyProfile = RecordingEnergyProfile.PausedWatch)
+            recording.value = recording.value.copy(draftTitle = "Thumsee")
             walk.update { it.copy(walkedHikeTitle = "Thumsee", isJunctionWarningsEnabled = true) }
             expectNoEvents()
         }
@@ -90,7 +93,7 @@ class ActivityHapticsTest {
     }
 
     private fun setPhase(phase: RecordingPhase) {
-        recording.update { it.copy(phase = phase, sessionId = "s") }
+        recording.value = recording.value.copy(phase = phase, sessionId = "s")
     }
 
     private fun walkState(phase: TrailWalkPhase, cue: ActivityHapticCue?) = TrailWalkSessionState(
