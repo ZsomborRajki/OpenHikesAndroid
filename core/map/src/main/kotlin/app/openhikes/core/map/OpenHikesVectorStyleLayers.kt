@@ -59,7 +59,6 @@ private const val CONTOUR_BUFFER = 64
 private const val CONTOUR_TOLERANCE = 0.25f
 private const val BUILDINGS_MIN_ZOOM = 13f
 private const val BRIDGE_AREAS_MIN_ZOOM = 12f
-private const val NATURAL_LINES_MIN_ZOOM = 12f
 private const val PRIMARY_POIS_MIN_ZOOM = 14f
 private const val MICRO_POIS_MIN_ZOOM = 15f
 private const val PARKS_OPACITY = 0.28f
@@ -69,7 +68,6 @@ private const val BUILDINGS_OPACITY = 0.78f
 private const val ROAD_CASING_WIDTH_DP = 2.4f
 private const val ROAD_WIDTH_DP = 1.5f
 private const val BOUNDARY_WIDTH_DP = 1.1f
-private const val NATURAL_LINE_WIDTH_DP = 1.0f
 private const val POI_ICON_SIZE_DP = 16
 private const val MICRO_POI_ICON_SIZE_DP = 14
 private const val SUMMIT_ICON_SIZE_DP = 11
@@ -194,13 +192,19 @@ internal enum class OpenHikesVectorLayerSlot {
     /** Lakes, seasonal water, rivers and streams ([OpenHikesWaterLayers]). */
     WATER,
 
+    /**
+     * Cliffs, embankments and ridges ([OpenHikesTerrainLineLayers]): over the ground, the relief
+     * and the water, and under everything built or walked on, so a road or a path crossing a cliff
+     * stays whole, as Carto and iOS draw them.
+     */
+    TERRAIN_LINES,
+
     /** Bridge decks, buildings, roads off bridges, and boundaries. */
     BUILT,
 
     /**
      * Paths, tracks and steps ([OpenHikesPathLayers]), from the extras or, where they are missing,
-     * the basemap; then the roads on bridges, which pass over the paths under them; then the
-     * extras' ridges and cliffs.
+     * the basemap; then the roads on bridges, which pass over the paths under them.
      */
     PATHS,
 
@@ -268,6 +272,12 @@ internal fun OpenHikesVectorBaseLayers(
             labelSpec = labelSpec,
             labelTileProviderFactory = labelTileProviderFactory
         )
+        val pathSource = rememberOpenHikesPathSource(
+            basemapProvider = basemapProvider,
+            extrasProvider = extrasProvider,
+            sourceSpec = sourceSpec,
+            pathTileProviderFactory = pathTileProviderFactory
+        )
         val waterBinding = rememberOpenHikesWaterSource(
             basemapProvider = basemapProvider,
             extrasProvider = extrasProvider,
@@ -300,17 +310,15 @@ internal fun OpenHikesVectorBaseLayers(
                     maxZoom = sourceSpec.basemapMaxZoom,
                     palette = palette
                 )
+                OpenHikesVectorLayerSlot.TERRAIN_LINES -> OpenHikesTerrainLineLayers(
+                    cliffSource = pathSource,
+                    extrasSource = extrasSource,
+                    palette = palette
+                )
                 OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource = basemapSource, palette = palette)
                 OpenHikesVectorLayerSlot.PATHS -> {
-                    OpenHikesPathLayers(
-                        basemapProvider = basemapProvider,
-                        extrasProvider = extrasProvider,
-                        sourceSpec = sourceSpec,
-                        pathTileProviderFactory = pathTileProviderFactory,
-                        palette = palette
-                    )
+                    OpenHikesPathLayers(source = pathSource, palette = palette)
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
-                    OpenHikesTerrainLineLayers(source = extrasSource, palette = palette)
                 }
                 OpenHikesVectorLayerSlot.LINE_LABELS -> OpenHikesLineLabelLayers(
                     labelSource = labelSource,
@@ -693,28 +701,6 @@ private fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikesV
         width = const(ROAD_WIDTH_DP.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round)
-    )
-}
-
-/** The extras' ridges and cliffs, drawn over the paths. */
-@Composable
-@MaplibreComposable
-private fun OpenHikesTerrainLineLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
-    LineLayer(
-        id = "openhikes-extras-ridges",
-        source = source,
-        sourceLayer = "ridges",
-        minZoom = NATURAL_LINES_MIN_ZOOM,
-        color = const(palette.terrainLines),
-        width = const(NATURAL_LINE_WIDTH_DP.dp)
-    )
-    LineLayer(
-        id = "openhikes-extras-cliffs",
-        source = source,
-        sourceLayer = "cliffs",
-        minZoom = NATURAL_LINES_MIN_ZOOM,
-        color = const(palette.terrainLines),
-        width = const(NATURAL_LINE_WIDTH_DP.dp)
     )
 }
 
