@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">No se han podido cargar los países</string>
     <string name="offline_maps_error_body">Comprueba tu conexión y vuelve a intentarlo.</string>
     <string name="offline_maps_try_again">Reintentar</string>
+    <string name="offline_maps_dismiss">Cerrar</string>
+    <string name="offline_maps_option_save_failed">No se pudo guardar «%1$s». Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
+    <string name="offline_maps_options_save_failed">No se han podido guardar los cambios. Vuelve a intentarlo.</string>
+    <string name="offline_maps_use_openhikes_map_failed">No se pudo cambiar al mapa de OpenHikes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="offline_maps_search_empty_title">No hay resultados para «%1$s»</string>
     <string name="offline_maps_search_empty_body">Prueba a buscar por el nombre del país o de la región.</string>
     <string name="offline_maps_status_waiting_wifi">Esperando una red Wi-Fi</string>

@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Nie udało się wczytać listy krajów</string>
     <string name="offline_maps_error_body">Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="offline_maps_try_again">Spróbuj ponownie</string>
+    <string name="offline_maps_dismiss">Zamknij</string>
+    <string name="offline_maps_option_save_failed">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
+    <string name="offline_maps_options_save_failed">Nie udało się zapisać zmian. Spróbuj ponownie.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Nie udało się przełączyć na mapę OpenHikes. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
     <string name="offline_maps_search_empty_title">Brak wyników dla „%1$s”</string>
     <string name="offline_maps_search_empty_body">Spróbuj wyszukać nazwę kraju lub regionu.</string>
     <string name="offline_maps_status_waiting_wifi">Oczekiwanie na Wi-Fi</string>

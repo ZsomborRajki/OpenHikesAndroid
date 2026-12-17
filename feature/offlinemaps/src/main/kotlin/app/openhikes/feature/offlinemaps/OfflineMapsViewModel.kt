@@ -2,6 +2,9 @@ package app.openhikes.feature.offlinemaps
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.ControlSaveOutcome
+import app.openhikes.core.common.ControlSaves
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.data.FirstRunTipsRepository
@@ -30,13 +33,18 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,6 +52,17 @@ import kotlinx.coroutines.launch
 /**
  * Coordinates Offline Maps catalog listing, search, sorting, *Extra Detail* / *Elevation Data*
  * toggles, per-country offers, map country outlines, map tap selection, and download actions.
+ *
+ * *Extra Detail*, *Elevation Data* and *Use the OpenHikes Map* are saved through [ControlSaves],
+ * the way the hike sheet saves its switches: the newest tap wins, and a change that did not save is
+ * kept in [OfflineMapsUiState.failedOptions] until the hiker tries again or dismisses it.
+ *
+ * Like the hike sheet's switches, *Extra Detail* and *Elevation Data* move under the hiker's finger
+ * at once: while a change is being written they show the value asked for, so a second quick tap
+ * undoes the first, and a slow write never leaves a switch that looks dead. Everything else waits
+ * for the store: the download sizes and the add or remove offers follow the stored value, and a
+ * download started meanwhile waits for the write (see [OfflineCountryRepository.setIncludesDetail]).
+ * A refused write puts the switch back on the stored value.
  */
 @Suppress("TooManyFunctions", "LongParameterList")
 @HiltViewModel(assistedFactory = OfflineMapsViewModel.Factory::class)
@@ -56,7 +75,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
     mapProviderKeys: MapProviderKeys,
     locationFeed: LocationFeed,
     launchConfigHolder: LaunchConfigHolder,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+    @ApplicationScope applicationScope: CoroutineScope
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -84,6 +104,16 @@ class OfflineMapsViewModel @AssistedInject constructor(
     private val retryingHoldingsState = MutableStateFlow(false)
     private val retryingCatalogState = MutableStateFlow(false)
 
+    private val optionSaves = ControlSaves(
+        scope = applicationScope,
+        writers = mapOf<OfflineMapsOption, suspend (Boolean) -> ControlSaveOutcome>(
+            OfflineMapsOption.EXTRA_DETAIL to ::saveIncludesDetail,
+            OfflineMapsOption.ELEVATION_DATA to ::saveIncludesElevation,
+            // Use the OpenHikes Map only ever asks for one value.
+            OfflineMapsOption.OPENHIKES_MAP to { _ -> saveOpenHikesMap() }
+        )
+    )
+
     private val retryState = combine(retryingHoldingsState, retryingCatalogState) { holdings, catalog ->
         holdings to catalog
     }
@@ -110,20 +140,29 @@ class OfflineMapsViewModel @AssistedInject constructor(
         )
     }
 
+    private val settingsState = userSettingsRepository.userSettings.catch { exception ->
+        if (exception is IOException) emit(UserSettings()) else throw exception
+    }
+
     val uiState: StateFlow<OfflineMapsUiState> = combine(
         offlineCountryRepository.state,
-        userSettingsRepository.userSettings.catch { exception ->
-            if (exception is IOException) emit(UserSettings()) else throw exception
-        },
-        controlsState
-    ) { repoState, settings, controls ->
-        buildOfflineMapsUiState(
+        settingsState,
+        controlsState,
+        optionSaves.failedControls,
+        optionSaves.requestedValues
+    ) { repoState, settings, controls, failedOptions, requestedOptions ->
+        val stored = buildOfflineMapsUiState(
             repoState = repoState,
             settings = settings,
             mapProviderKeys = mapProviderKeys,
             controls = controls,
             initialUserLocation = initialUserLocation,
             availableSorts = availableSorts
+        )
+        stored.copy(
+            includesDetail = requestedOptions[OfflineMapsOption.EXTRA_DETAIL] ?: stored.includesDetail,
+            includesElevation = requestedOptions[OfflineMapsOption.ELEVATION_DATA] ?: stored.includesElevation,
+            failedOptions = failedOptions
         )
     }
         .flowOn(defaultDispatcher)
@@ -149,6 +188,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
         if (overMap) {
             startMapCoordination()
         }
+        observeStoredOptions(mapProviderKeys)
     }
 
     override fun onCleared() {
@@ -189,16 +229,29 @@ class OfflineMapsViewModel @AssistedInject constructor(
         )
     }
 
+    /**
+     * Asks for [enabled], the opposite of what the switch shows, which during a write is the value
+     * asked for: the newest tap wins.
+     */
     fun onSetIncludesDetail(enabled: Boolean) {
-        viewModelScope.launch {
-            offlineCountryRepository.setIncludesDetail(enabled)
-        }
+        optionSaves.save(OfflineMapsOption.EXTRA_DETAIL, enabled)
     }
 
     fun onSetIncludesElevation(enabled: Boolean) {
-        viewModelScope.launch {
-            offlineCountryRepository.setIncludesElevation(enabled)
-        }
+        optionSaves.save(OfflineMapsOption.ELEVATION_DATA, enabled)
+    }
+
+    fun onUseOpenHikesMap() {
+        optionSaves.save(OfflineMapsOption.OPENHIKES_MAP, true)
+    }
+
+    /** Saves again each option that failed, with the value the hiker last asked for. */
+    fun onRetryFailedOptions() {
+        optionSaves.retryFailed()
+    }
+
+    fun onDismissFailedOptions() {
+        optionSaves.dismissFailures()
     }
 
     fun onExtend(countryId: String) {
@@ -210,12 +263,6 @@ class OfflineMapsViewModel @AssistedInject constructor(
     fun onTrim(countryId: String) {
         viewModelScope.launch {
             offlineCountryRepository.trimCountry(countryId)
-        }
-    }
-
-    fun onUseOpenHikesMap() {
-        viewModelScope.launch {
-            runCatching { userSettingsRepository.setMapStyleId(MapStyleId.OPENHIKES) }
         }
     }
 
@@ -279,6 +326,44 @@ class OfflineMapsViewModel @AssistedInject constructor(
         }
     }
 
+    private suspend fun saveIncludesDetail(enabled: Boolean): ControlSaveOutcome =
+        offlineCountryRepository.setIncludesDetail(enabled).toSaveOutcome()
+
+    private suspend fun saveIncludesElevation(enabled: Boolean): ControlSaveOutcome =
+        offlineCountryRepository.setIncludesElevation(enabled).toSaveOutcome()
+
+    private suspend fun saveOpenHikesMap(): ControlSaveOutcome = try {
+        userSettingsRepository.setMapStyleId(MapStyleId.OPENHIKES)
+        ControlSaveOutcome.SAVED
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        ControlSaveOutcome.FAILED
+    }
+
+    /**
+     * Tells [optionSaves] what is stored, and drops a failed *Use the OpenHikes Map* once the map
+     * style changes some other way (Map Modes): trying again would undo the hiker's newer choice.
+     */
+    private fun observeStoredOptions(mapProviderKeys: MapProviderKeys) {
+        viewModelScope.launch {
+            offlineCountryRepository.state
+                .map { it.includesDetail to it.includesElevation }
+                .distinctUntilChanged()
+                .collect { (detail, elevation) ->
+                    optionSaves.onStored(OfflineMapsOption.EXTRA_DETAIL, detail)
+                    optionSaves.onStored(OfflineMapsOption.ELEVATION_DATA, elevation)
+                }
+        }
+        viewModelScope.launch {
+            settingsState
+                .map { MapStyleCatalog.renderable(it.mapStyleId, mapProviderKeys).id }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { optionSaves.dismissFailure(OfflineMapsOption.OPENHIKES_MAP) }
+        }
+    }
+
     private fun startMapCoordination() {
         viewModelScope.launch {
             combine(offlineCountryRepository.state, selectedCountryIdState) { repoState, selectedId ->
@@ -329,6 +414,9 @@ class OfflineMapsViewModel @AssistedInject constructor(
         const val INITIAL_CLAIM_DEPTH = 1
     }
 }
+
+private fun Boolean.toSaveOutcome(): ControlSaveOutcome =
+    if (this) ControlSaveOutcome.SAVED else ControlSaveOutcome.FAILED
 
 private data class OfflineControlsSnapshot(
     val sort: OfflineCountrySort,

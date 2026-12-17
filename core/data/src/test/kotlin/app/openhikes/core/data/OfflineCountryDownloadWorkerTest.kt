@@ -94,8 +94,8 @@ class OfflineCountryDownloadWorkerTest {
         override suspend fun repairCountry(countryId: String) = Unit
         override suspend fun cancelDownload(countryId: String) = Unit
         override suspend fun deleteCountry(countryId: String) = Unit
-        override suspend fun setIncludesDetail(enabled: Boolean) = Unit
-        override suspend fun setIncludesElevation(enabled: Boolean) = Unit
+        override suspend fun setIncludesDetail(enabled: Boolean) = true
+        override suspend fun setIncludesElevation(enabled: Boolean) = true
         override suspend fun extendCountry(countryId: String) = Unit
         override suspend fun trimCountry(countryId: String) = Unit
         override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult {

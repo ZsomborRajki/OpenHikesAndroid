@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Αδυναμία φόρτωσης χωρών</string>
     <string name="offline_maps_error_body">Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.</string>
     <string name="offline_maps_try_again">Νέα δοκιμή</string>
+    <string name="offline_maps_dismiss">Παράβλεψη</string>
+    <string name="offline_maps_option_save_failed">Δεν ήταν δυνατή η αποθήκευση του «%1$s». Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
+    <string name="offline_maps_options_save_failed">Αδυναμία αποθήκευσης των αλλαγών σας. Δοκιμάστε ξανά.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Δεν ήταν δυνατή η αλλαγή στον χάρτη OpenHikes. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</string>
     <string name="offline_maps_search_empty_title">Κανένα αποτέλεσμα για «%1$s»</string>
     <string name="offline_maps_search_empty_body">Δοκιμάστε αναζήτηση με όνομα χώρας ή περιοχής.</string>
     <string name="offline_maps_status_waiting_wifi">Αναμονή για Wi-Fi</string>
