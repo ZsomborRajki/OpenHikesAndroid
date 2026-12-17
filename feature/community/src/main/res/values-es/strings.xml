@@ -118,4 +118,6 @@
     <string name="commons_photo_pin_label_plain">Foto · %1$s</string>
     <string name="commons_photo_group_tile_cd">%1$s, tomada el %2$s</string>
     <string name="commons_photo_group_attribution">Fotos de Wikimedia Commons, cada una con su propia licencia. Abre una para ver quién la tomó.</string>
+    <string name="community_reorder_action">Reordenar lista</string>
+    <string name="community_reorder_done">OK</string>
 </resources>

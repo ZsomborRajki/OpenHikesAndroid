@@ -116,4 +116,6 @@
     <string name="commons_photo_pin_label_plain">Fotoğraf · %1$s</string>
     <string name="commons_photo_group_tile_cd">%1$s, çekim: %2$s</string>
     <string name="commons_photo_group_attribution">Wikimedia Commons’tan, her biri kendi lisansıyla sunulan fotoğraflar. Kimin çektiğini görmek için birini açın.</string>
+    <string name="community_reorder_action">Listeyi Yeniden Sırala</string>
+    <string name="community_reorder_done">Bitti</string>
 </resources>

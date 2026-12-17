@@ -120,4 +120,6 @@
     <string name="commons_photo_pin_label_plain">Фото · %1$s</string>
     <string name="commons_photo_group_tile_cd">%1$s, знято %2$s</string>
     <string name="commons_photo_group_attribution">Фото з Wikimedia Commons, кожне під власною ліцензією. Відкрийте будь-яке, щоб побачити, хто його зняв.</string>
+    <string name="community_reorder_action">Змінити порядок списку</string>
+    <string name="community_reorder_done">Готово</string>
 </resources>

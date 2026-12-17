@@ -443,6 +443,8 @@ object OpenHikesTestTags {
     const val COMMUNITY_CURATED_NOTICE = "community-curated-notice"
     const val COMMUNITY_CURATED_NOTICE_DISMISS = "community-curated-notice-dismiss"
     const val COMMUNITY_HIKE_ROW = "community-hike-row"
+    const val COMMUNITY_REORDER_BUTTON = "community-reorder-button"
+    const val COMMUNITY_REORDER_DONE_BUTTON = "community-reorder-done-button"
     const val COMMUNITY_OSM_CREDIT = "community-osm-credit"
     const val COMMUNITY_NEARBY_EMPTY = "community-nearby-empty"
     const val COMMUNITY_REFRESH_FAILURE = "community-refresh-failure"
@@ -515,6 +517,10 @@ object OpenHikesTestTags {
     fun commonsPhotoGroupTile(index: Int): String = "commons-photo-group-$index"
 
     fun communityHikeRow(listingId: String): String = "community-hike-row-$listingId"
+
+    fun communityRowMoveUp(listingId: String): String = "community-row-move-up-$listingId"
+
+    fun communityRowMoveDown(listingId: String): String = "community-row-move-down-$listingId"
 
     fun communityRowLine(listingId: String): String = "community-row-line-$listingId"
 

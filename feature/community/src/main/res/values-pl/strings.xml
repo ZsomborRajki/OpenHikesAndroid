@@ -120,4 +120,6 @@
     <string name="commons_photo_pin_label_plain">Zdjęcie · %1$s</string>
     <string name="commons_photo_group_tile_cd">%1$s, zrobiono %2$s</string>
     <string name="commons_photo_group_attribution">Zdjęcia z Wikimedia Commons, każde na własnej licencji. Otwórz dowolne, aby zobaczyć jego autora.</string>
+    <string name="community_reorder_action">Zmień kolejność na liście</string>
+    <string name="community_reorder_done">Gotowe</string>
 </resources>

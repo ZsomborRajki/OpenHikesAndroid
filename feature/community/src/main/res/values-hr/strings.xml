@@ -118,4 +118,6 @@
     <string name="commons_photo_pin_label_plain">Fotografija · %1$s</string>
     <string name="commons_photo_group_tile_cd">%1$s, snimljeno %2$s</string>
     <string name="commons_photo_group_attribution">Fotografije s Wikimedia Commonsa, svaka pod vlastitom licencom. Otvorite jednu kako biste vidjeli tko ju je snimio.</string>
+    <string name="community_reorder_action">Promijeni redoslijed popisa</string>
+    <string name="community_reorder_done">Gotovo</string>
 </resources>
