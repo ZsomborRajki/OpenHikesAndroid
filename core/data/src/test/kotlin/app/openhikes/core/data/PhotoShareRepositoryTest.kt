@@ -104,7 +104,9 @@ class PhotoShareRepositoryTest {
             assertThat(prepared.displayName).doesNotContain("/")
             assertThat(prepared.displayName).doesNotContain("\\")
         }
-        assertThat(lettered.displayName).isEqualTo("Gipfelkreuz \uD83C\uDFD4\uFE0F \u0396\u03AE\u03C1\u03B5\u03B9\u03B1.jpeg")
+        // A summit cross, a mountain emoji and a Greek mountain’s name.
+        val expectedStem = "Gipfelkreuz \uD83C\uDFD4\uFE0F \u0396\u03AE\u03C1\u03B5\u03B9\u03B1"
+        assertThat(lettered.displayName).isEqualTo("$expectedStem.jpeg")
     }
 
     @Test
