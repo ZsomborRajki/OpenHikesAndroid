@@ -147,9 +147,17 @@ private object OpenHikesGroundKinds {
     val ROCK_KINDS: List<String> = listOf("barren", "bare_rock", "scree", "rock", "sand")
     val GLACIER_KINDS: List<String> = listOf("glacier", "ice", "snow")
     val FARMLAND_KINDS: List<String> = listOf("farmland", "crop", "orchard", "vineyard")
-    val PARK_KINDS: List<String> = listOf("park", "nature_reserve", "national_park", "garden", "recreation_ground")
+    val PARK_KINDS: List<String> = listOf("park", "garden", "recreation_ground")
     val RESIDENTIAL_KINDS: List<String> = listOf("residential", "urban_area", "commercial", "industrial", "retail")
-    val NON_GROUND_LANDUSE_KINDS: List<String> = listOf("bridge", "pier", "dam")
+
+    /**
+     * Landuse the ground is not filled with: decks, drawn with what is built, and the boundaries of
+     * national parks and nature reserves, which are no ground. Filled, they took the forest, rock
+     * and ice inside them under one park green; their edges are the extras' to draw
+     * ([OpenHikesProtectedAreaEdgeLayers]).
+     */
+    val NON_GROUND_LANDUSE_KINDS: List<String> =
+        listOf("bridge", "pier", "dam", "national_park", "nature_reserve", "protected_area")
 }
 
 private object OpenHikesWayKinds {
@@ -182,7 +190,7 @@ internal enum class OpenHikesVectorLayerSlot {
     /** The sea, under everything. */
     BACKGROUND,
 
-    /** Earth, landcover, landuse, parks and protected areas. */
+    /** Earth, landcover, landuse and parks. */
     GROUND,
 
     /** Shaded relief, contour lines and their heights, on the terrain styles only. */
@@ -198,6 +206,13 @@ internal enum class OpenHikesVectorLayerSlot {
      */
     TERRAIN_LINES,
 
+    /**
+     * The edges of national parks, nature reserves and other protected areas, over the ground, its
+     * relief, the water and the cliffs, under everything built and walked
+     * ([OpenHikesProtectedAreaEdgeLayers]).
+     */
+    PROTECTED_AREAS,
+
     /** Bridge decks, buildings, roads off bridges, and boundaries. */
     BUILT,
 
@@ -206,6 +221,12 @@ internal enum class OpenHikesVectorLayerSlot {
      * the basemap; then the roads on bridges, which pass over the paths under them.
      */
     PATHS,
+
+    /**
+     * Protected areas' names along the inside of their edges ([OpenHikesProtectedAreaNameLayer]):
+     * placed after every other name, so they give way to all of them.
+     */
+    AREA_NAMES,
 
     /**
      * Names and numbers along roads and paths, main roads' plates, and one-way arrows
@@ -230,7 +251,7 @@ internal enum class OpenHikesVectorLayerSlot {
  * offline-capable POI symbols and place names directly from local `.pmtiles` or
  * `tiles.openhikes.app`, in [OpenHikesVectorLayerSlot]'s order.
  */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 @MaplibreComposable
 internal fun OpenHikesVectorBaseLayers(
@@ -314,11 +335,19 @@ internal fun OpenHikesVectorBaseLayers(
                     extrasSource = extrasSource,
                     palette = palette
                 )
+                OpenHikesVectorLayerSlot.PROTECTED_AREAS -> OpenHikesProtectedAreaEdgeLayers(
+                    source = extrasSource,
+                    palette = palette
+                )
                 OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource = basemapSource, palette = palette)
                 OpenHikesVectorLayerSlot.PATHS -> {
                     OpenHikesPathLayers(source = pathSource, palette = palette)
                     OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette, onBridges = true)
                 }
+                OpenHikesVectorLayerSlot.AREA_NAMES -> OpenHikesProtectedAreaNameLayer(
+                    source = labelSource,
+                    palette = palette
+                )
                 OpenHikesVectorLayerSlot.LINE_LABELS -> OpenHikesLineLabelLayers(
                     labelSource = labelSource,
                     extrasSource = extrasSource,
@@ -434,13 +463,6 @@ private fun OpenHikesGroundLayers(
         id = "openhikes-extras-parks",
         source = extrasSource,
         sourceLayer = "parks",
-        color = const(palette.parks),
-        opacity = const(PARKS_OPACITY)
-    )
-    FillLayer(
-        id = "openhikes-extras-protected",
-        source = extrasSource,
-        sourceLayer = "protected_areas",
         color = const(palette.parks),
         opacity = const(PARKS_OPACITY)
     )

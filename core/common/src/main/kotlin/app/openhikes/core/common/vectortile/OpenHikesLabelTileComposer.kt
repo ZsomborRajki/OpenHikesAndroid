@@ -107,7 +107,9 @@ enum class OpenHikesLabelCategory(
  *   before a lower or smaller one.
  *
  * The same tile carries the names and numbers written along the basemap's roads and paths
- * ([OpenHikesLineLabelComposer]), so the basemap tile is read and decoded once for both.
+ * ([OpenHikesLineLabelComposer]), so the basemap tile is read and decoded once for both, and the
+ * names along the edges of the extras' protected areas ([OpenHikesAreaEdgeComposer]) where the
+ * extras tile is [tile]'s own.
  */
 object OpenHikesLabelTileComposer {
     const val OUTPUT_LAYER = "labels"
@@ -148,7 +150,8 @@ object OpenHikesLabelTileComposer {
         language: String,
         heightText: (meters: Double) -> String,
         extrasTile: TileAddress? = null,
-        targetTile: TileAddress? = null
+        targetTile: TileAddress? = null,
+        tile: TileAddress? = null
     ): ByteArray {
         val keys = setOf(
             KEY_NAME,
@@ -159,11 +162,19 @@ object OpenHikesLabelTileComposer {
             KEY_SORT_KEY,
             KEY_POPULATION_RANK,
             KEY_ELEVATION,
-            OpenHikesLineLabelComposer.KEY_REF
+            OpenHikesLineLabelComposer.KEY_REF,
+            OpenHikesAreaEdgeComposer.KEY_AREA
         )
         val basemapLayers = setOf(LAYER_PLACES, LAYER_POIS, LAYER_WATER, OpenHikesLineLabelComposer.LAYER_ROADS)
         val basemap = decode(basemapBytes, basemapLayers, keys)
-        val extras = extrasBytes?.let { decode(it, setOf(LAYER_POIS), keys) }
+        // Projected from a shallower extras tile, an area's cut lies inside this tile: no edges then,
+        // and none below the zoom they are named from, so the areas, large far out, are not read.
+        val edgeTile = tile?.takeIf { extrasTile == targetTile && it.z >= OpenHikesAreaEdgeComposer.FIRST_ZOOM }
+        val extrasLayers = setOfNotNull(
+            LAYER_POIS,
+            OpenHikesAreaEdgeComposer.LAYER_PROTECTED_AREAS.takeIf { edgeTile != null }
+        )
+        val extras = extrasBytes?.let { decode(it, extrasLayers, keys) }
         val extent = basemap?.layers?.values?.firstOrNull()?.extent ?: MapboxVectorTile.DEFAULT_EXTENT
         val projection = ExtrasProjection(extrasTile = extrasTile, targetTile = targetTile, targetExtent = extent)
 
@@ -182,7 +193,15 @@ object OpenHikesLabelTileComposer {
         val roads = basemap?.layers?.get(OpenHikesLineLabelComposer.LAYER_ROADS)
         val lineLayers = OpenHikesLineLabelComposer.layers(roads, language)
         val pointLayer = labels.takeIf { it.isNotEmpty() }?.let { pointLayer(it, extent) }
-        val layers = listOfNotNull(pointLayer) + lineLayers
+        val areaEdges = edgeTile?.let { composed ->
+            OpenHikesAreaEdgeComposer.layer(
+                protectedAreas = extras?.layers?.get(OpenHikesAreaEdgeComposer.LAYER_PROTECTED_AREAS),
+                tile = composed,
+                extent = extent,
+                language = language
+            )
+        }
+        val layers = listOfNotNull(pointLayer) + lineLayers + listOfNotNull(areaEdges)
         return if (layers.isEmpty()) {
             ByteArray(0)
         } else {
