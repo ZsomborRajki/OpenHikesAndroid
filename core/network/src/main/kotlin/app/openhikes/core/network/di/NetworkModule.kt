@@ -2,6 +2,7 @@ package app.openhikes.core.network.di
 
 import android.content.Context
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.SharedHikeLinkSource
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.model.WikidataPlaceSource
@@ -21,6 +22,7 @@ import app.openhikes.core.network.HttpOverpassCuratedTrailDataSource
 import app.openhikes.core.network.HttpOverpassPlaceDataSource
 import app.openhikes.core.network.HttpPlaceSquareDataSource
 import app.openhikes.core.network.HttpRoutingGraphSquareDataSource
+import app.openhikes.core.network.HttpSharedHikeLinkSource
 import app.openhikes.core.network.HttpTrailCellDataSource
 import app.openhikes.core.network.HttpVectorTileManifestDataSource
 import app.openhikes.core.network.LaunchAwareOfflineCountryServer
@@ -39,6 +41,7 @@ import app.openhikes.core.network.PlaceSquaresDir
 import app.openhikes.core.network.PreviewTileOkHttpClient
 import app.openhikes.core.network.RoutingGraphSquareDataSource
 import app.openhikes.core.network.RoutingSquaresDir
+import app.openhikes.core.network.SharedHikeLinkBaseUrl
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.TileOkHttpClient
 import app.openhikes.core.network.TileServerBaseUrl
@@ -122,6 +125,10 @@ abstract class NetworkBindingsModule {
 
     @Binds
     @Singleton
+    internal abstract fun bindSharedHikeLinkSource(impl: HttpSharedHikeLinkSource): SharedHikeLinkSource
+
+    @Binds
+    @Singleton
     internal abstract fun bindWikidataPlaceSource(impl: LaunchAwareWikidataPlaceSource): WikidataPlaceSource
 }
 
@@ -201,6 +208,11 @@ object NetworkProvidesModule {
     @Singleton
     @OverpassEndpointUrl
     fun provideOverpassEndpointUrl(): String = HttpOverpassPlaceDataSource.DEFAULT_ENDPOINT
+
+    @Provides
+    @Singleton
+    @SharedHikeLinkBaseUrl
+    fun provideSharedHikeLinkBaseUrl(): String = HttpSharedHikeLinkSource.DEFAULT_BASE_URL
 
     @Provides
     @Singleton
