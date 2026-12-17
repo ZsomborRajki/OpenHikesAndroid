@@ -120,4 +120,5 @@
     <string name="commons_photo_group_attribution">Foto da Wikimedia Commons, ciascuna con la propria licenza. Aprine una per vedere chi l’ha scattata.</string>
     <string name="community_reorder_action">Riordina elenco</string>
     <string name="community_reorder_done">Fine</string>
+    <string name="community_row_position">%1$d di %2$d</string>
 </resources>

@@ -118,4 +118,5 @@
     <string name="commons_photo_group_attribution">Foto’s van Wikimedia Commons, elk onder een eigen licentie. Open er een om te zien wie hem heeft gemaakt.</string>
     <string name="community_reorder_action">Wijzig volgorde van lijst</string>
     <string name="community_reorder_done">Gereed</string>
+    <string name="community_row_position">%1$d van %2$d</string>
 </resources>

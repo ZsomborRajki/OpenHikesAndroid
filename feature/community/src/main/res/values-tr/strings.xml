@@ -118,4 +118,5 @@
     <string name="commons_photo_group_attribution">Wikimedia Commons’tan, her biri kendi lisansıyla sunulan fotoğraflar. Kimin çektiğini görmek için birini açın.</string>
     <string name="community_reorder_action">Listeyi Yeniden Sırala</string>
     <string name="community_reorder_done">Bitti</string>
+    <string name="community_row_position">%1$d / %2$d</string>
 </resources>

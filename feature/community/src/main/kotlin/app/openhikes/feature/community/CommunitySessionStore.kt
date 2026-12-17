@@ -348,15 +348,16 @@ class CommunitySessionStore @Inject constructor(
     }
 
     /**
-     * Moves [listingId] [offset] rows within the nearby list as it is shown now. Arranged off the
-     * main thread, against the listings held when the move lands, so a refresh that arrived since
-     * the tap is what the move applies to.
+     * Moves [listingId] [offset] rows within the nearby list as it is shown now, against the
+     * listings held at the tap, so a refresh that arrived first is what the move applies to.
+     *
+     * Applied at once on the caller's thread rather than launched: a nearby answer is a page of
+     * rows, cheap to sort, and a launched move could land after the next tap's, so two quick moves
+     * would come out in either order and the buttons would read an order a tap had already left.
      */
     fun moveListing(listingId: String, offset: Int) {
-        applicationScope.launch(defaultDispatcher) {
-            handOrderFlow.update { order ->
-                order.moving(order.arranged(snapshotFlow.value.listings), listingId, offset)
-            }
+        handOrderFlow.update { order ->
+            order.moving(order.arranged(snapshotFlow.value.listings), listingId, offset)
         }
     }
 

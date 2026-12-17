@@ -118,4 +118,5 @@
     <string name="commons_photo_group_attribution">Φωτογραφίες από τα Wikimedia Commons, η καθεμία με τη δική της άδεια. Ανοίξτε μία για να δείτε ποιος την τράβηξε.</string>
     <string name="community_reorder_action">Αναδιάταξη λίστας</string>
     <string name="community_reorder_done">Τέλος</string>
+    <string name="community_row_position">%1$d από %2$d</string>
 </resources>

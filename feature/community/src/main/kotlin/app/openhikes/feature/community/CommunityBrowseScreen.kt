@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -152,12 +153,12 @@ fun CommunityBrowseScreen(
 ) {
     val isFiltering = searchQuery.isNotBlank()
     val displayedListings = if (isFiltering) uiState.matchingListings else uiState.listings
-    val showOsmCredit = if (isFiltering) uiState.hasCuratedMatches else uiState.hasCuratedListings
     val isReordering = uiState.isReordering && !isFiltering
     val canReorder = !isFiltering && uiState.listings.size > 1
     ReorderModeExits(isReordering = uiState.isReordering, isFiltering = isFiltering, onExit = onExitReorderMode)
-
+    val reorderList = rememberReorderListState(listings = displayedListings, isReordering = isReordering)
     LazyColumn(
+        state = reorderList.listState,
         contentPadding = PaddingValues(
             start = HorizontalPadding,
             end = HorizontalPadding,
@@ -198,14 +199,14 @@ fun CommunityBrowseScreen(
             uiState = uiState,
             displayedListings = displayedListings,
             isFiltering = isFiltering,
-            reorder = RowReorder(isReordering, canReorder, onEnterReorderMode, onMoveListing),
+            reorder = RowReorder(isReordering, canReorder, onEnterReorderMode, reorderList.tracking(onMoveListing)),
             lines = lines,
             onSelectListing = onSelectListing,
             onRetry = onRetry
         )
         communityFooterItems(
             showZoomFooter = !isFiltering && uiState.isZoomTooWide && displayedListings.isNotEmpty(),
-            showOsmCredit = showOsmCredit
+            showOsmCredit = if (isFiltering) uiState.hasCuratedMatches else uiState.hasCuratedListings
         )
     }
 }
@@ -243,7 +244,12 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
                 canMoveDown = reorder.isReordering && index < displayedListings.lastIndex,
                 onMoveUp = { reorder.onMoveListing(listing.id, -1) },
                 onMoveDown = { reorder.onMoveListing(listing.id, 1) },
-                onRequestReorder = if (reorder.canReorder) reorder.onEnterReorderMode else null
+                onRequestReorder = if (reorder.canReorder) reorder.onEnterReorderMode else null,
+                reorderPosition = if (reorder.isReordering) {
+                    stringResource(R.string.community_row_position, index + 1, displayedListings.size)
+                } else {
+                    null
+                }
             )
         }
     }
@@ -402,7 +408,8 @@ private fun CommunitySectionHeader(
 /**
  * One nearby or matching listing. While [isReordering], a tap no longer opens the listing: the row
  * carries Move up and Move down buttons at its trailing edge and the same moves as accessibility
- * actions, as a My Hikes row does. [onRequestReorder], when given, is offered on a long press.
+ * actions, as a My Hikes row does, and states [reorderPosition] (where it stands in the list) to
+ * TalkBack. [onRequestReorder], when given, is offered on a long press.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Suppress("LongParameterList", "LongMethod")
@@ -419,7 +426,8 @@ fun CommunityHikeRow(
     canMoveDown: Boolean = false,
     onMoveUp: () -> Unit = {},
     onMoveDown: () -> Unit = {},
-    onRequestReorder: (() -> Unit)? = null
+    onRequestReorder: (() -> Unit)? = null,
+    reorderPosition: String? = null
 ) {
     val context = LocalContext.current
     val tint = parseHexColorOrDefault(listing.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
@@ -446,6 +454,9 @@ fun CommunityHikeRow(
             .then(interaction)
             .semantics(mergeDescendants = true) {
                 if (isReordering) {
+                    // Read after the title, and again by TalkBack whenever a move changes it, so
+                    // the hiker hears where the row landed without leaving it.
+                    reorderPosition?.let { stateDescription = it }
                     val actions = rowMoveAccessibilityActions(
                         moveUpLabel = moveUpLabel,
                         moveDownLabel = moveDownLabel,

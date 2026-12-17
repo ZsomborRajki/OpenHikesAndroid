@@ -122,4 +122,5 @@
     <string name="commons_photo_group_attribution">Фото з Wikimedia Commons, кожне під власною ліцензією. Відкрийте будь-яке, щоб побачити, хто його зняв.</string>
     <string name="community_reorder_action">Змінити порядок списку</string>
     <string name="community_reorder_done">Готово</string>
+    <string name="community_row_position">%1$d з %2$d</string>
 </resources>

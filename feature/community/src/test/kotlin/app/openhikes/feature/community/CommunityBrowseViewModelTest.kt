@@ -425,6 +425,35 @@ class CommunityBrowseViewModelTest {
     }
 
     @Test
+    fun twoQuickMovesApplyAtOnceInTheOrderTheyWereTapped() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val trails = listOf("A", "B", "C").mapIndexed { index, title ->
+            CommunityTestFixtures.almbachklammTrail().copy(relationId = 9_200L + index, title = "$title Trail")
+        }
+        val (aId, bId, cId) = trails.map { it.toListing().id }
+        val cameraTracker = MapCameraTracker().apply {
+            update(MapCameraState(center = GeoCoordinate(47.674, 13.019), zoom = 12.5))
+        }
+        val sessionScope = TestScope(mainDispatcherRule.testDispatcher)
+        val sessionStore = createSessionStore(
+            context,
+            FakeCuratedTrailSource(trailsOutcome = CuratedTrailOutcome.Trails(trails)),
+            FakeCommonsPhotoSource(),
+            cameraTracker,
+            sessionScope
+        )
+        sessionStore.startBrowsing()
+        sessionScope.advanceUntilIdle()
+
+        // Nothing runs between the taps: each move reads the order the one before it left.
+        sessionStore.moveListing(aId, 1)
+        sessionStore.moveListing(cId, -1)
+
+        assertThat(sessionStore.handOrder.value.arranged(sessionStore.snapshot.value.listings).map { it.id })
+            .containsExactly(bId, cId, aId).inOrder()
+    }
+
+    @Test
     fun anOrderLivesInItsSessionStoreAloneSoTheNextLaunchStartsFromTheSearchOrder() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val trails = listOf(CommunityTestFixtures.almbachklammTrail(), CommunityTestFixtures.gruensteinTrail())

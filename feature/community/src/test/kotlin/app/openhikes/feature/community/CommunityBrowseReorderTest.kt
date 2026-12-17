@@ -1,22 +1,30 @@
 package app.openhikes.feature.community
 
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommunityHandOrder
 import app.openhikes.core.model.CommunityListing
@@ -42,21 +50,17 @@ class CommunityBrowseReorderTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
-    private val found: List<CommunityListing> = listOf("Gorge", "Ridge", "Lake").mapIndexed { index, title ->
-        CommunityTestFixtures.almbachklammTrail()
-            .copy(relationId = 7_700L + index, title = "$title Trail")
-            .toListing()
-    }
+    private var found: List<CommunityListing> = trails("Gorge", "Ridge", "Lake")
 
     private var order by mutableStateOf(CommunityHandOrder.None)
     private var isReordering by mutableStateOf(false)
     private var query by mutableStateOf("")
     private val opened = mutableListOf<String>()
 
-    private fun showList(activeHike: ActiveCommunityHikeBanner? = null) {
+    private fun showList(activeHike: ActiveCommunityHikeBanner? = null, height: Dp? = null) {
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {
-                Surface {
+                Surface(modifier = if (height == null) Modifier else Modifier.height(height)) {
                     CommunityBrowseScreen(
                         uiState = CommunityBrowseUiState(
                             phase = CommunityBrowsePhase.LOADED,
@@ -177,6 +181,72 @@ class CommunityBrowseReorderTest {
         val activeActions = composeRule.onNodeWithText("Morning Loop")
             .fetchSemanticsNode().config.getOrNull(SemanticsActions.CustomActions)
         assertThat(activeActions).isNull()
+    }
+
+    @Test
+    fun eachRowTellsTalkBackWhereItStandsAndAMoveUpdatesIt() {
+        showList()
+        assertThat(stateOf(found[2].id)).isNull()
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_REORDER_BUTTON).performClick()
+        assertThat(found.map { stateOf(it.id) }).containsExactly("1 of 3", "2 of 3", "3 of 3").inOrder()
+
+        composeRule.runOnIdle { performAction(found[2].id, "Move Lake Trail up") }
+        composeRule.waitForIdle()
+
+        assertThat(stateOf(found[2].id)).isEqualTo("2 of 3")
+        assertThat(stateOf(found[1].id)).isEqualTo("3 of 3")
+    }
+
+    @Test
+    fun aRowMovedPastTheTopOfTheViewportIsScrolledBackIntoSight() {
+        found = trails(*Array(12) { "Path $it" })
+        isReordering = true
+        showList(height = 360.dp)
+        composeRule.onNode(hasScrollToKeyAction()).performScrollToKey(found[5].id)
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(found[5].id)).assertIsDisplayed()
+
+        // Moving the second row shown above the first: the list would keep the first where it was.
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityRowMoveUp(found[6].id)).performClick()
+        composeRule.waitForIdle()
+
+        assertThat(isFullyShown(found[6].id)).isTrue()
+        assertThat(rowTop(found[6].id)).isLessThan(rowTop(found[5].id))
+    }
+
+    @Test
+    fun aRowMovedPastTheBottomOfTheViewportIsScrolledIntoSight() {
+        found = trails(*Array(12) { "Path $it" })
+        isReordering = true
+        showList(height = 360.dp)
+        val lastShown = found.last { isFullyShown(it.id) }
+
+        repeat(2) {
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityRowMoveDown(lastShown.id)).performClick()
+            composeRule.waitForIdle()
+            assertThat(isFullyShown(lastShown.id)).isTrue()
+        }
+    }
+
+    /** Whether the row is laid out wholly inside the list's viewport. */
+    private fun isFullyShown(listingId: String): Boolean {
+        val row = composeRule.onAllNodesWithTag(OpenHikesTestTags.communityHikeRow(listingId))
+            .fetchSemanticsNodes().singleOrNull() ?: return false
+        val viewport = composeRule.onNode(hasScrollToKeyAction()).fetchSemanticsNode().boundsInRoot
+        return row.boundsInRoot.top >= viewport.top && row.boundsInRoot.bottom <= viewport.bottom
+    }
+
+    private fun rowTop(listingId: String): Float =
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(listingId)).fetchSemanticsNode().boundsInRoot.top
+
+    private fun stateOf(listingId: String): String? =
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(listingId))
+            .fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
+
+    private fun trails(vararg titles: String): List<CommunityListing> = titles.mapIndexed { index, title ->
+        CommunityTestFixtures.almbachklammTrail()
+            .copy(relationId = 7_700L + index, title = "$title Trail")
+            .toListing()
     }
 
     private fun rowsTopToBottom(): List<String> = found.map { it.id }
