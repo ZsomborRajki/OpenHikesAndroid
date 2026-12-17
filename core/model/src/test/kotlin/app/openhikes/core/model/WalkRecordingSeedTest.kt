@@ -155,8 +155,10 @@ class WalkRecordingSeedTest {
         ) as RecordingPreparationResult.Success
         assertThat(prepared.prepared.route.count { it.boundary == RouteBoundary.PAUSED }).isEqualTo(1)
         assertThat(prepared.prepared.routeLengthMeters).isWithin(1.0).of(coveredMeters)
-        // Undoing trail matching goes back to the raw line, which keeps the seed's break and clock.
-        val raw = prepared.prepared.rawRoute
+        // With no trail graph nothing moves, so no raw line is kept. When matching moves points, the
+        // raw line that undoing it goes back to is these same points, keeping the seed's break and clock.
+        assertThat(prepared.prepared.rawRoute).isEmpty()
+        val raw = gappedSeed.points.map { it.toRouteCoordinate() }
         assertThat(raw.count { it.boundary == RouteBoundary.PAUSED }).isEqualTo(1)
         assertThat(raw.first().timestampEpochMillis).isEqualTo(gappedSeed.startedAtEpochMillis)
         assertThat(raw.last().timestampEpochMillis).isEqualTo(gappedSeed.points.last().timestampEpochMillis)
