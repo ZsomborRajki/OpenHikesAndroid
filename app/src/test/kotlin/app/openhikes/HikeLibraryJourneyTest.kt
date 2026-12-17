@@ -39,7 +39,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -96,7 +95,7 @@ class HikeLibraryJourneyTest {
         ).performClick()
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
-        waitUntilMapShows {
+        composeRule.waitUntilMainLooperShows {
             renderer.lastOverlayState.value?.routes?.any { it.isSelected } == true &&
                 renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
         }
@@ -104,7 +103,7 @@ class HikeLibraryJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_CHART).performTouchInput {
             click(Offset(width * 0.65f, centerY))
         }
-        waitUntilMapShows { renderer.lastHighlight.value != null }
+        composeRule.waitUntilMainLooperShows { renderer.lastHighlight.value != null }
     }
 
     private fun editStyleZoomRenameAndDelete(renderer: FakeTrailMapRenderer) {
@@ -121,7 +120,7 @@ class HikeLibraryJourneyTest {
             .performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_PATTERN_CAPTION)
             .assertTextEquals("Dashed")
-        waitUntilMapShows {
+        composeRule.waitUntilMainLooperShows {
             val overlay = renderer.lastOverlayState.value?.routes?.firstOrNull()
             overlay?.tintHex == updatedColor && overlay.linePattern == RouteLinePattern.DASHED
         }
@@ -132,7 +131,7 @@ class HikeLibraryJourneyTest {
         val fitCountBefore = renderer.handledCommands.value.count { it is MapCameraCommand.FitBounds }
         detailList.performScrollToKey("actions")
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ZOOM_BUTTON).performScrollTo().performClick()
-        waitUntilMapShows {
+        composeRule.waitUntilMainLooperShows {
             renderer.handledCommands.value.count { it is MapCameraCommand.FitBounds } > fitCountBefore
         }
 
@@ -157,23 +156,10 @@ class HikeLibraryJourneyTest {
 
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE))
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).assertDoesNotExist()
-        waitUntilMapShows {
+        composeRule.waitUntilMainLooperShows {
             renderer.lastOverlayState.value?.routes?.isEmpty() == true &&
                 renderer.lastHighlight.value == null
         }
         assertThat(renderer.lastHighlight.value).isNull()
-    }
-
-    /**
-     * Waits for the fake map to show what [condition] reads. The map's state reaches the fake from
-     * background flows through `Dispatchers.Main`, which Robolectric only runs while the main looper
-     * is idled. A plain `waitUntil` advances the Compose clock but never idles the looper, so without
-     * this a value that lands after the last synced action waits in the queue for the whole timeout.
-     */
-    private fun waitUntilMapShows(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
-        }
     }
 }

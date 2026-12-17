@@ -96,7 +96,7 @@ class MyLocationJourneyTest {
 
             // First tap: centers on the hiker, zooms in to trail level, keeps north up.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW &&
                     renderer.lastCameraState.value.center == THUMSEE
             }
@@ -107,21 +107,21 @@ class MyLocationJourneyTest {
 
             // The camera keeps up as the hiker walks.
             positionFeed.emit(hikerAt(SEEBICHL, headingDegrees = 120.0))
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastCameraState.value.center ==
                     SEEBICHL
             }
 
             // Second tap: the map turns to the way the hiker is facing.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW_HEADING &&
                     renderer.lastCameraState.value.bearing == 120.0
             }
 
             // Third tap: back to north-up following.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW &&
                     renderer.lastCameraState.value.bearing == 0.0
             }
@@ -129,11 +129,11 @@ class MyLocationJourneyTest {
             // Panning by hand releases the camera; later fixes only move the dot.
             val panned = MapCameraState(center = KOENIGSSEE, zoom = 12.0)
             composeRule.runOnIdle { renderer.simulateCameraMove(panned) }
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FREE
             }
             positionFeed.emit(hikerAt(THUMSEE, headingDegrees = 120.0))
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastHikerPosition.value?.coordinate ==
                     THUMSEE
             }
@@ -149,22 +149,22 @@ class MyLocationJourneyTest {
             positionFeed.emit(hikerAt(THUMSEE, headingDegrees = 120.0))
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_HIKER_POSITION), 5_000L)
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastCameraState.value.bearing == 120.0
             }
 
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_RESET_NORTH_BUTTON).performClick()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW &&
                     renderer.lastCameraState.value.bearing == 0.0
             }
 
             positionFeed.emit(hikerAt(SEEBICHL, headingDegrees = 125.0))
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastCameraState.value.center ==
                     SEEBICHL
             }
@@ -188,7 +188,7 @@ class MyLocationJourneyTest {
             assertThat(positionFeed.activeCollectorCount).isEqualTo(0)
 
             scenario.moveToState(Lifecycle.State.RESUMED)
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { positionFeed.activeCollectorCount == 1 }
+            composeRule.waitUntilMainLooperShows { positionFeed.activeCollectorCount == 1 }
         }
     }
 

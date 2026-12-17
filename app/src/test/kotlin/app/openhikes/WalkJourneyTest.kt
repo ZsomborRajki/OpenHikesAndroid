@@ -57,7 +57,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -198,7 +197,7 @@ class WalkJourneyTest {
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .performClick()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastWalkCoverageOverlay.value?.segments?.isNotEmpty() == true
             }
 
@@ -286,7 +285,7 @@ class WalkJourneyTest {
                 .fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
 
             walkAlong(profile, distancesMeters = listOf(260.0, 380.0))
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 trailWalkController.progressState.value.coveredFraction > beforeFraction
             }
             val afterReadout = composeRule.onNodeWithTag(OpenHikesTestTags.ELEVATION_READOUT)
@@ -342,7 +341,7 @@ class WalkJourneyTest {
                 hasTestTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH) and hasToggleState("Off"),
                 WAIT_TIMEOUT_MILLIS
             )
-            waitUntilCondition { locationFeed.stopCount > stopsBeforeToggle }
+            composeRule.waitUntilMainLooperShows { locationFeed.stopCount > stopsBeforeToggle }
             composeRule.onNodeWithTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH).assertIsOff()
 
             val startsBeforeRearm = locationFeed.startCount
@@ -351,7 +350,7 @@ class WalkJourneyTest {
                 hasTestTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH) and hasToggleState("On"),
                 WAIT_TIMEOUT_MILLIS
             )
-            waitUntilCondition { locationFeed.startCount > startsBeforeRearm }
+            composeRule.waitUntilMainLooperShows { locationFeed.startCount > startsBeforeRearm }
             composeRule.onNodeWithTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH).assertIsOn()
 
             walkAlong(profile, distancesMeters = listOf(160.0, 230.0, 310.0))
@@ -373,13 +372,13 @@ class WalkJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertIsNotSelected()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).performClick()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 trailWalkController.sessionState.value.isJunctionWarningsEnabled
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertIsSelected()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).performClick()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 !trailWalkController.sessionState.value.isJunctionWarningsEnabled
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).assertIsNotSelected()
@@ -405,7 +404,7 @@ class WalkJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY).performClick()
 
-            waitUntilCondition { junctionVoice.retryCount == 1 }
+            composeRule.waitUntilMainLooperShows { junctionVoice.retryCount == 1 }
             composeRule.waitUntilDoesNotExist(
                 hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
                 WAIT_TIMEOUT_MILLIS
@@ -463,11 +462,14 @@ class WalkJourneyTest {
 
             clock.advanceBy(Duration.ofSeconds(15))
             emitCoordinate(checkNotNull(profile.coordinateAt(0.0)))
-            waitUntilCondition { trailWalkController.progressState.value.lastMatchedDistanceMeters != null }
+            composeRule.waitUntilMainLooperShows {
+                trailWalkController.progressState.value.lastMatchedDistanceMeters !=
+                    null
+            }
 
             clock.advanceBy(Duration.ofSeconds(10))
             emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE)
-            waitUntilCondition { !trailWalkController.progressState.value.isOnRoute }
+            composeRule.waitUntilMainLooperShows { !trailWalkController.progressState.value.isOnRoute }
 
             clock.advanceBy(Duration.ofSeconds(125))
             emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE)
@@ -494,7 +496,7 @@ class WalkJourneyTest {
         composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
         composeRule.onNode(hasText("Thumsee Loop", substring = true)).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.ELEVATION_CHART), WAIT_TIMEOUT_MILLIS)
-        waitUntilCondition { locationFeed.startCount > 0 }
+        composeRule.waitUntilMainLooperShows { locationFeed.startCount > 0 }
         val hike = runBlocking {
             val summary = hikeRepository.hikes.first { it.isNotEmpty() }.first()
             checkNotNull(hikeRepository.observeHike(summary.id).first())
@@ -537,13 +539,6 @@ class WalkJourneyTest {
             if (seedWalkPreset != null) {
                 putExtra(LaunchConfigReader.EXTRA_SEED_WALKS, seedWalkPreset)
             }
-        }
-    }
-
-    private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
         }
     }
 
