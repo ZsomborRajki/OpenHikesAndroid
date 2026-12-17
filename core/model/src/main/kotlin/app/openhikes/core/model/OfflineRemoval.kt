@@ -23,7 +23,7 @@ data class OfflineFileSet(val build: String, val roles: Set<OfflineFileRole>)
  * [OfflineRemovalKind.DELETE_COUNTRY], the extras offered for removal for
  * [OfflineRemovalKind.REMOVE_EXTRAS], and `null` for [OfflineRemovalKind.CANCEL_DOWNLOAD].
  * [download] is the download it stops: the one canceled, or the one a delete stops first; `null`
- * when none was under way.
+ * when none was under way, or once a refused delete had already stopped it.
  */
 data class OfflineRemoval(
     val kind: OfflineRemovalKind,

@@ -425,32 +425,33 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         return mutationMutex.withLock {
             withContext(NonCancellable) {
                 val removal = pick(stateFlow.value) ?: return@withContext OfflineRemovalOutcome.NothingToRemove
-                val removed = when (removal.kind) {
-                    OfflineRemovalKind.CANCEL_DOWNLOAD -> cancelDownloadLocked(removal.countryId)
-                    OfflineRemovalKind.DELETE_COUNTRY -> deleteCountryLocked(removal.countryId)
-                    OfflineRemovalKind.REMOVE_EXTRAS -> trimCountryLocked(removal)
+                val left = when (removal.kind) {
+                    OfflineRemovalKind.CANCEL_DOWNLOAD -> removal.takeUnless { cancelDownloadLocked(removal.countryId) }
+                    OfflineRemovalKind.DELETE_COUNTRY -> deleteCountryLocked(removal)
+                    OfflineRemovalKind.REMOVE_EXTRAS -> removal.takeUnless { trimCountryLocked(removal) }
                 }
-                if (removed) OfflineRemovalOutcome.Removed else OfflineRemovalOutcome.Failed(removal)
+                if (left == null) OfflineRemovalOutcome.Removed else OfflineRemovalOutcome.Failed(left)
             }
         }
     }
 
-    /** Stops any download for [countryId] first: landing later, it would put back an area with no files. */
-    private suspend fun deleteCountryLocked(countryId: String): Boolean {
-        val existing = stateFlow.value.installed[countryId]
-        val outcome = if (existing != null && cancelDownloadLocked(countryId)) {
-            reconciler.deleteInstalledCountry(
-                countryId = countryId,
-                currentInstalled = stateFlow.value.installed,
-                removedFiles = existing.files
-            )
-        } else {
-            null
-        }
-        outcome?.let { (installed, unopenable) ->
-            stateFlow.update { latest -> latest.copy(installed = installed, unopenable = unopenable) }
-        }
-        return existing == null || outcome != null
+    /**
+     * Stops any download for the area first: landing later, it would put back an area with no files.
+     * Returns what is left to do, or `null` once the area is deleted. When the download was stopped
+     * but the index was refused, only the area is left: a Try Again must not stop a download the
+     * hiker starts again after that.
+     */
+    private suspend fun deleteCountryLocked(removal: OfflineRemoval): OfflineRemoval? {
+        val countryId = removal.countryId
+        val existing = stateFlow.value.installed[countryId] ?: return null
+        if (!cancelDownloadLocked(countryId)) return removal
+        val outcome = reconciler.deleteInstalledCountry(
+            countryId = countryId,
+            currentInstalled = stateFlow.value.installed,
+            removedFiles = existing.files
+        ) ?: return removal.copy(download = null)
+        stateFlow.update { latest -> latest.copy(installed = outcome.first, unopenable = outcome.second) }
+        return null
     }
 
     private suspend fun trimCountryLocked(removal: OfflineRemoval): Boolean {

@@ -19,6 +19,7 @@ import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
+import app.openhikes.core.model.retryOf
 import app.openhikes.core.network.OfflineCountryServer
 import app.openhikes.core.network.OfflineFileTransferStatus
 import app.openhikes.core.network.TileNetworkPolicy
@@ -202,6 +203,45 @@ class OfflineCountryRemovalFailureTest {
         assertThat(repo.retryRemoval(outcome.removal)).isEqualTo(OfflineRemovalOutcome.NothingToRemove)
         assertThat(repo.state.value.installed.getValue("AT").country.build).isEqualTo(NEWER_BUILD)
         assertThat(newer.files.all { harness.store.fileFor(it).isFile }).isTrue()
+    }
+
+    @Test
+    fun refusedDeleteThatStoppedAnUpdateKeepsTheAreaAndOffersTheUpdateAgain() = runTest {
+        val harness = harness(listOf(austria))
+        val repo = harness.repository
+        repo.refreshCatalog()
+        install(repo, "AT")
+        val atFiles = repo.state.value.installed.getValue("AT").files
+        val newer = country("AT", NEWER_BUILD, atBasemap, atDetail, atElevation)
+        harness.server.manifest = OfflineCountryManifest(version = 1, countries = listOf(newer))
+        repo.refreshCatalog()
+        repo.downloadCountry("AT")
+        assertThat(repo.state.value.downloads.getValue("AT").country.build).isEqualTo(NEWER_BUILD)
+
+        // The list of downloads under way can be written, the index cannot: the update stops first.
+        harness.refuse(INDEX)
+        val outcome = repo.deleteCountry("AT") as OfflineRemovalOutcome.Failed
+
+        // What is left to do is the area alone: the update is already stopped.
+        assertThat(outcome.removal.installed?.build).isEqualTo(BUILD)
+        assertThat(outcome.removal.download).isNull()
+        assertThat(repo.state.value.downloads).isEmpty()
+        assertThat(harness.scheduler.cancelledIds).containsExactly("AT")
+        assertThat(repo.state.value.installed.getValue("AT").country.build).isEqualTo(BUILD)
+        assertThat(atFiles.all { harness.store.fileFor(it).isFile }).isTrue()
+        assertThat(harness.archives.readBasemapTile(AT_TILE)).isEqualTo(atBasemapTile)
+        // The row offers the update again, and it can be started again.
+        assertThat(repo.state.value.hasUpdate(newer)).isTrue()
+        assertThat(repo.state.value.retryOf(outcome.removal)).isNotNull()
+
+        harness.allow(INDEX)
+        repo.downloadCountry("AT")
+        assertThat(repo.state.value.downloads.getValue("AT").country.build).isEqualTo(NEWER_BUILD)
+        // Starting the update again drops the failed delete: an old Try Again stops nothing and deletes nothing.
+        assertThat(repo.state.value.retryOf(outcome.removal)).isNull()
+        assertThat(repo.retryRemoval(outcome.removal)).isEqualTo(OfflineRemovalOutcome.NothingToRemove)
+        assertThat(repo.state.value.downloads.keys).containsExactly("AT")
+        assertThat(repo.state.value.installed.keys).containsExactly("AT")
     }
 
     @Test
