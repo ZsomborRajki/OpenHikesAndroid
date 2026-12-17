@@ -212,6 +212,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher,
         shareCache = shareCache,
+        creditWording = ResourcePhotoCreditWording(context),
         archiveLimits = { singleHikeArchiveLimits }
     )
     private val libraryMetricsStore = LibraryMetricsStore(

@@ -4,4 +4,7 @@
     <string name="weather_alert_channel_description">Výstrahy před nebezpečným počasím během záznamu nebo sledování trasy</string>
     <string name="weather_alert_title">Výstraha před nebezpečným počasím</string>
     <string name="weather_alert_title_at_place">Výstraha před nebezpečným počasím — %1$s</string>
+    <string name="photo_share_credit_by">Autor fotky: %1$s</string>
+    <string name="photo_share_credit_by_license">Autor fotky: %1$s · %2$s</string>
+    <string name="photo_share_credit_license_only">Fotka · %1$s</string>
 </resources>

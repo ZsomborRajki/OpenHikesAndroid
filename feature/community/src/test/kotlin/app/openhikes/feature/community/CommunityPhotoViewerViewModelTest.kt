@@ -244,7 +244,7 @@ class CommunityPhotoViewerViewModelTest {
 
         val pending = harness.viewModel.shareState.value.pending as CommunityPhotoShare.Picture
         assertThat(harness.shareRepository.requestedCommonsPhotos).containsExactly(staged)
-        assertThat(pending.sourceUrl).isEqualTo(first.credit.license.sourceUrl)
+        assertThat(pending.text).isEqualTo(FIRST_CREDIT)
         // Leaving the preview deletes the download; the app the hiker picked reads the copy later.
         download.delete()
         assertThat(pending.prepared.file.readBytes()).isEqualTo(PICTURE_BYTES)
@@ -254,14 +254,13 @@ class CommunityPhotoViewerViewModelTest {
     }
 
     @Test
-    fun aPictureThatCannotBeFetchedSharesItsSourcePageInstead() = runTest {
+    fun aPictureThatCannotBeFetchedSharesItsCreditAndLinksInstead() = runTest {
         val harness = createHarness(startPhotoId = first.id)
 
         harness.viewModel.onShare(first)
         advanceUntilIdle()
 
-        assertThat(harness.viewModel.shareState.value.pending)
-            .isEqualTo(CommunityPhotoShare.Link(first.credit.license.sourceUrl))
+        assertThat(harness.viewModel.shareState.value.pending).isEqualTo(CommunityPhotoShare.Link(FIRST_CREDIT))
         assertThat(harness.viewModel.shareState.value.hasFailed).isFalse()
     }
 
@@ -386,6 +385,11 @@ class CommunityPhotoViewerViewModelTest {
     private companion object {
         const val LISTING_ID = "curated:4811001"
         const val SAME_SPOT_PAGE_ID = 9_101
+
+        /** The first sample photo's credit, its page, then its license's link. */
+        const val FIRST_CREDIT = "Photo by Clara Berg · CC BY-SA 4.0\n" +
+            "https://commons.wikimedia.org/wiki/File:Gorge.jpg\n" +
+            "https://creativecommons.org/licenses/by-sa/4.0/"
         val THUMBNAIL_BYTES = byteArrayOf(1, 2, 3)
         val PICTURE_BYTES = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 4, 5, 6)
     }

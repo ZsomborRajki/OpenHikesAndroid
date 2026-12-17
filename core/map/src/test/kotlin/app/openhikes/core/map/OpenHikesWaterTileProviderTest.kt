@@ -178,7 +178,7 @@ class OpenHikesWaterTileProviderTest {
         assertThat(invalidatedBeforeCooldown).isEmpty()
 
         extrasHttpCode.set(200)
-        clock.advanceBy(Duration.ofMillis(WaterTileRetryTracker.RETRY_INTERVAL_MS + 1_000L))
+        clock.advanceBy(Duration.ofMillis(ExtrasTileRetryTracker.RETRY_INTERVAL_MS + 1_000L))
 
         val invalidatedAfterCooldown = ArrayList<TileCoordinate>()
         waterProvider.invalidateDueRetries(isTileVisible = { true }, onInvalidate = invalidatedAfterCooldown::add)

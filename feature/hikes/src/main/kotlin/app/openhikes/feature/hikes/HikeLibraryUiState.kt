@@ -34,35 +34,41 @@ data class HikeLibraryUiState(
 )
 
 /**
- * What a finished import has to say: how many hikes it made of how many tracks, and which of the
- * file's waypoints it left out. Only for an import that asked which tracks to keep, or left
+ * What a finished import has to say: how many hikes it made of how many tracks, and what it left
+ * out that nothing had said before. Only for an import that asked which tracks to keep, or left
  * something out; a plain one-track import's new row says it all.
+ *
+ * A file of several tracks said what the caps would cut, and which waypoints lie on no track, in
+ * its choice's note before the hiker confirmed it ([GpxTrackChoiceSheet]), so its outcome repeats
+ * none of that. A file of one track imports without asking, so its outcome is the only place left
+ * to say what [placesPastLimit] and [photoMarkersPastLimit] cut; [photosLeftOut] is a hike
+ * archive's, which never asks either. Each count is one file's, so several files each keep theirs.
  */
 @Immutable
 data class GpxImportReport(
     val importedCount: Int,
     val offeredTrackCount: Int,
-    val waypointsOffTrack: Int = 0,
     val placesPastLimit: Int = 0,
+    val photoMarkersPastLimit: Int = 0,
     val photosLeftOut: Int = 0
 ) {
+    /** Whether the import left out something the hiker has not been told about yet. */
+    val leavesSomethingOut: Boolean
+        get() = placesPastLimit > 0 || photoMarkersPastLimit > 0 || photosLeftOut > 0
+
     companion object {
         fun of(result: GpxImportResult.Success): GpxImportReport? {
-            val hasNews = result.offeredTrackCount > 1 ||
-                result.waypointsOffTrack > 0 ||
-                result.placesPastLimit > 0 ||
-                result.photosLeftOut > 0
-            return if (result.importedHikes.isNotEmpty() && hasNews) {
-                GpxImportReport(
-                    importedCount = result.importedHikes.size,
-                    offeredTrackCount = result.offeredTrackCount,
-                    waypointsOffTrack = result.waypointsOffTrack,
-                    placesPastLimit = result.placesPastLimit,
-                    photosLeftOut = result.photosLeftOut
-                )
-            } else {
-                null
-            }
+            // Only a file of several tracks is asked about (GpxTrackPicker), and its choice said it all.
+            val askedWhichTracks = result.offeredTrackCount > 1
+            val report = GpxImportReport(
+                importedCount = result.importedHikes.size,
+                offeredTrackCount = result.offeredTrackCount,
+                placesPastLimit = if (askedWhichTracks) 0 else result.placesPastLimit,
+                photoMarkersPastLimit = if (askedWhichTracks) 0 else result.photoMarkersPastLimit,
+                photosLeftOut = result.photosLeftOut
+            )
+            val hasNews = askedWhichTracks || report.leavesSomethingOut
+            return report.takeIf { result.importedHikes.isNotEmpty() && hasNews }
         }
     }
 }
