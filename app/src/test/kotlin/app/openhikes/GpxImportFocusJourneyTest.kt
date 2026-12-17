@@ -161,7 +161,7 @@ class GpxImportFocusJourneyTest {
             scenario.moveToState(Lifecycle.State.CREATED)
             scenario.deliverNewIntentKeepingLaunchIntent(openSharedHikeLink(linkId))
             release.countDown()
-            composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) { CrowdedTrailFixture.TITLE in libraryTitles() }
+            composeRule.waitUntilMainLooperShows { CrowdedTrailFixture.TITLE in libraryTitles() }
             scenario.moveToState(Lifecycle.State.RESUMED)
 
             waitForLandedNotice(CrowdedTrailFixture.TITLE)

@@ -282,10 +282,9 @@ internal fun rememberShellNavigationHost(
     homeContent: @Composable (ShellHomeScope) -> Unit
 ): ShellNavigationHostState {
     val controllers = rememberShellNavControllers(launchConfig.startsWithExpandedSheet)
-    LaunchedEffect(externalRequests.openWalkConflictRequestCount) {
-        if (externalRequests.openWalkConflictRequestCount > 0 && isWalkActive && !isRecordingActive) {
-            onRequestEndWalkForRecording()
-        }
+    val endWalkRequestCount = externalRequests.openWalkConflictRequestCount
+    LaunchedEffect(endWalkRequestCount) {
+        if (endWalkRequestCount > 0 && isWalkActive && !isRecordingActive) onRequestEndWalkForRecording()
     }
     val actions = rememberShellNavActions(
         controllers = controllers,

@@ -212,17 +212,7 @@ class MainActivity : ComponentActivity() {
         if (walkHikeId != null) {
             requestOpenHike(HikeId(walkHikeId))
         }
-        // Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap.
-        when (destination) {
-            is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
-            TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
-            TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
-            TrailWidgetDeepLink.Destination.AskToStopRecording -> {
-                recordingEntryCoordinator.requestStopQuestion()
-                openRecordingRequestCount += 1
-            }
-            null -> Unit
-        }
+        destination?.let(::openDestination)
         // A shared hike's link only opens the screen showing it; adding it waits for the hiker's tap.
         sharedHikeLinkId?.let { linkId ->
             val nextSeq = (openSharedHikeRequest?.first ?: 0) + 1
@@ -235,6 +225,19 @@ class MainActivity : ComponentActivity() {
                     requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, fileUri)
                 )
             }
+    }
+
+    /** Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap. */
+    private fun openDestination(destination: TrailWidgetDeepLink.Destination) {
+        when (destination) {
+            is TrailWidgetDeepLink.Destination.Hike -> requestOpenHike(destination.hikeId)
+            TrailWidgetDeepLink.Destination.Recording -> openRecordingRequestCount += 1
+            TrailWidgetDeepLink.Destination.AskToStartRecording -> handOffStart(startsRecording = false)
+            TrailWidgetDeepLink.Destination.AskToStopRecording -> {
+                recordingEntryCoordinator.requestStopQuestion()
+                openRecordingRequestCount += 1
+            }
+        }
     }
 
     /**
