@@ -34,7 +34,8 @@ import kotlinx.coroutines.withContext
  *   else by the hike's date.
  * - A Wikimedia Commons copy keeps the credit the archive gives its file ([HikeArchiveCredits]),
  *   else the one its waypoint gives. A file the archive credits to somebody else but whose credit
- *   cannot be kept is left out rather than restored as the hiker's own picture.
+ *   cannot be kept is left out rather than restored as the hiker's own picture, and counted in
+ *   [GpxImportResult.Success.photosLeftOut] so the hiker is told.
  * - Originals are written to [HikePhotoStore] before the hike's rows commit and deleted again if the
  *   restore does not finish, so no row points at a missing file and no file outlives a failed restore.
  */
@@ -92,23 +93,32 @@ internal class HikeArchiveImportStore(
         try {
             val markers = ArrayList<GpxPhotoWaypoint>()
             val claimed = HashSet<String>()
+            var leftOut = 0
             for (waypoint in track.photos) {
                 val path = waypoint.archiveHref?.let(contents::photoPathFor)?.takeIf(claimed::add)
-                val restored = path?.let {
-                    restorePhoto(contents.photoFiles.getValue(it), waypoint, credits[it] ?: waypoint.credit())
+                val credit = path?.let { credits[it] ?: waypoint.credit() }
+                if (credit == ArchivedPhotoCredit.Unusable) leftOut += 1
+                val restored = path?.takeUnless { credit == ArchivedPhotoCredit.Unusable }?.let {
+                    restorePhoto(contents.photoFiles.getValue(it), waypoint, credit as? ArchivedPhotoCredit.Credited)
                 }
                 if (restored != null) written.add(restored) else markers.add(waypoint)
             }
             for ((path, file) in contents.photoFiles) {
-                if (path !in claimed) restorePhoto(file, waypoint = null, credit = credits[path])?.let(written::add)
+                val credit = credits[path]
+                when {
+                    path in claimed -> Unit
+                    credit == ArchivedPhotoCredit.Unusable -> leftOut += 1
+                    else -> restorePhoto(file, null, credit as? ArchivedPhotoCredit.Credited)?.let(written::add)
+                }
             }
             // The rows own the files from the moment they commit, even if this call is cancelled after.
-            return gpxImportStore.persistRestoredTrack(
+            val result = gpxImportStore.persistRestoredTrack(
                 track = track.copy(photos = markers),
                 fileName = contents.gpxFileName,
                 photos = written,
                 onCommitted = { committed = true }
             )
+            return if (result is GpxImportResult.Success) result.copy(photosLeftOut = leftOut) else result
         } finally {
             if (!committed) {
                 withContext(NonCancellable) { photoStore.deleteFiles(written.map { it.asStoredFile() }) }
@@ -117,19 +127,17 @@ internal class HikeArchiveImportStore(
     }
 
     /**
-     * Copies one staged image into the photo store, or returns `null` when it is not an image this
-     * app can show or is somebody else's picture whose [credit] cannot be kept. A failed write
-     * throws, failing the whole restore rather than dropping a photo.
+     * Copies one staged image into the photo store, as a Wikimedia Commons copy under [credited] or
+     * else as the hiker's own, or returns `null` when it is not an image this app can show. A failed
+     * write throws, failing the whole restore rather than dropping a photo.
      */
     private suspend fun restorePhoto(
         file: File,
         waypoint: GpxPhotoWaypoint?,
-        credit: ArchivedPhotoCredit?
+        credited: ArchivedPhotoCredit.Credited?
     ): GpxImportStore.RestoredPhoto? {
-        val credited = credit as? ArchivedPhotoCredit.Credited
-        val bytes = file.takeUnless { credit == ArchivedPhotoCredit.Unusable }?.readBytes()
-        val extension = bytes?.let(ImageDataFormat::detectExtension)
-        if (bytes == null || extension == null) return null
+        val bytes = file.readBytes()
+        val extension = ImageDataFormat.detectExtension(bytes) ?: return null
         val id = UUID.randomUUID().toString()
         photoStore.writeOriginal(id, bytes, extension).getOrElse { throw IOException("Unable to store photo", it) }
         file.delete()

@@ -219,6 +219,11 @@
         <item quantity="many">Mais %1$d de lugares não foram importados, porque um arquivo só pode trazer um número limitado.</item>
         <item quantity="other">Mais %1$d lugares não foram importados, porque um arquivo só pode trazer um número limitado.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d foto de outra pessoa não foi importada, porque não foi possível ler o autor e a licença.</item>
+        <item quantity="many">%1$d de fotos de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
+        <item quantity="other">%1$d fotos de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Não foi possível preparar esta trilha para compartilhar. Tente de novo.</string>
     <string name="hikes_archive_too_large_error">Esta trilha com fotos é grande demais para exportar em um único arquivo. Exporte o arquivo GPX ou compartilhe as fotos separadamente.</string>
     <string name="hike_detail_share">Compartilhar</string>

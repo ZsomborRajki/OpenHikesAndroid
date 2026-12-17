@@ -426,16 +426,19 @@ class HikeArchiveImportStoreTest {
             )
         )
 
-        val fromIos = restoredDevice.singleRestoredHike(restoredDevice.repo.importGpxUri("content://downloads/ios.zip"))
+        val iosResult = restoredDevice.repo.importGpxUri("content://downloads/ios.zip")
+        val fromIos = restoredDevice.singleRestoredHike(iosResult)
+        assertThat((iosResult as GpxImportResult.Success).photosLeftOut).isEqualTo(0)
         val photo = fromIos.photos.single()
         assertThat(photo.importedAuthorName).isEqualTo("Wanderin")
         assertThat(photo.license).isEqualTo(commons.license)
         assertThat(restoredDevice.repo.readPhotoBytes(photo)).isEqualTo(source.repo.readPhotoBytes(commons))
 
-        val tampered = restoredDevice.singleRestoredHike(
-            restoredDevice.repo.importGpxUri("content://downloads/tampered.zip")
-        )
+        val tamperedResult = restoredDevice.repo.importGpxUri("content://downloads/tampered.zip")
+        val tampered = restoredDevice.singleRestoredHike(tamperedResult)
         assertThat(tampered.photos).isEmpty()
+        // Left out, and counted, so the hiker is told rather than finding one photo fewer.
+        assertThat((tamperedResult as GpxImportResult.Success).photosLeftOut).isEqualTo(1)
     }
 
     @Test

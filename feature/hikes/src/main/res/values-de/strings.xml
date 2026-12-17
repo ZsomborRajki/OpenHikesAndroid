@@ -207,6 +207,10 @@
         <item quantity="one">%1$d weiterer Ort wurde nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
         <item quantity="other">%1$d weitere Orte wurden nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d Foto einer anderen Person wurde nicht importiert, weil Urheber und Lizenz nicht lesbar waren.</item>
+        <item quantity="other">%1$d Fotos anderer Personen wurden nicht importiert, weil Urheber und Lizenz nicht lesbar waren.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Diese Wanderung konnte nicht zum Teilen vorbereitet werden. Bitte versuche es erneut.</string>
     <string name="hikes_archive_too_large_error">Diese Wanderung ist zu groß, um sie mit Fotos als einzelnes Archiv zu exportieren. Exportiere stattdessen die GPX-Datei oder teile Fotos einzeln.</string>
     <string name="hike_detail_share">Teilen</string>

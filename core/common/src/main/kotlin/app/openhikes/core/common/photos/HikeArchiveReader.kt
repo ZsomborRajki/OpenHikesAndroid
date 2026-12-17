@@ -206,9 +206,10 @@ object HikeArchiveReader {
         /**
          * Keeps a credits file in memory until the `.gpx` says which folder is the hike's. Refuses
          * the archive rather than skip one, since a skipped credit would restore somebody else's
-         * picture as the hiker's own.
+         * picture as the hiker's own, and refuses two entries at one path rather than pick one.
          */
         private fun readCredits(zip: ZipInputStream, path: String): GpxImportFailure? {
+            if (path in creditsFiles) return GpxImportFailure.UNREADABLE
             val cap = minOf(HikeArchiveCredits.MAX_FILE_BYTES.toLong(), limits.maxTotalBytes - totalBytes)
             val out = ByteArrayOutputStream()
             val copied = if (creditsFiles.size < MAX_CREDITS_FILES) copyBounded(zip, out, cap) else null

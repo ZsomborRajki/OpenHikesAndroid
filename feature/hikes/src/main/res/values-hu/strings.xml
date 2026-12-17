@@ -207,6 +207,10 @@
         <item quantity="one">További %1$d hely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
         <item quantity="other">További %1$d hely nem lett importálva, mert egy fájl csak korlátozott számút hozhat.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d mástól származó fotó nem lett importálva, mert a szerzője és a licence nem olvasható.</item>
+        <item quantity="other">%1$d mástól származó fotó nem lett importálva, mert a szerzőjük és a licencük nem olvasható.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbáld újra.</string>
     <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumként exportáld. Exportáld inkább a GPX-fájlt, vagy oszd meg külön a fotókat.</string>
     <string name="hike_detail_share">Megosztás</string>

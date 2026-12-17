@@ -1,5 +1,6 @@
 package app.openhikes.core.common.photos
 
+import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
@@ -116,6 +117,46 @@ class HikeArchiveCreditsTest {
         assertThat(credited.license.url).isNull()
         assertThat(credited.license.sourceUrl).isEqualTo(LICENSE.sourceUrl)
         assertThat((credit(url = "javascript:alert(1)") as ArchivedPhotoCredit.Credited).license.url).isNull()
+    }
+
+    @Test
+    fun linksThatOnlyLookLikeCommonsOrCreativeCommonsAreNotTrusted() {
+        assertThat(credit(source = "https://commons.wikimedia.org.evil.example/wiki/File:Thumsee.jpg"))
+            .isEqualTo(ArchivedPhotoCredit.Unusable)
+        assertThat(credit(source = "https://commons.wikimedia.org:8443/wiki/File:Thumsee.jpg"))
+            .isEqualTo(ArchivedPhotoCredit.Unusable)
+        val lookalike = credit(url = "https://creativecommons.org.evil.example/licenses/by-sa/4.0/")
+        assertThat((lookalike as ArchivedPhotoCredit.Credited).license.url).isNull()
+        val withUser = credit(url = "https://creativecommons.org@evil.example/licenses/by-sa/4.0/")
+        assertThat((withUser as ArchivedPhotoCredit.Credited).license.url).isNull()
+    }
+
+    @Test
+    fun controlAndBidirectionalCharactersInACreditCannotReshapeIt() {
+        val data = HikeArchiveCredits.encodeData(
+            listOf(
+                commons("a", author = "Eve\u202E0.4 AS-YB CC\nPhotos/photo-2.jpeg — Photo by Mallory") to
+                    "Photos/photo-1.jpeg"
+            )
+        )
+
+        val credited = HikeArchiveCredits.read(data, null, maxEntries = 10)["Photos/photo-1.jpeg"]
+            as ArchivedPhotoCredit.Credited
+
+        assertThat(credited.author).doesNotContainMatch("[\\u202A-\\u202E\\u2066-\\u2069\\p{Cntrl}]")
+        assertThat(credited.author).startsWith("Eve0.4 AS-YB CC Photos/")
+        assertThat(HikeArchiveCredits.textLine("Photos/photo-1.jpeg", commons("a", credited.author)))
+            .doesNotContain("\n")
+    }
+
+    @Test
+    fun aVeryLongAuthorIsBounded() {
+        val data = HikeArchiveCredits.encodeData(listOf(commons("a", author = "A".repeat(10_000)) to "Photos/p.jpeg"))
+
+        val credited = HikeArchiveCredits.read(data, null, maxEntries = 10)["Photos/p.jpeg"]
+            as ArchivedPhotoCredit.Credited
+
+        assertThat(credited.author!!.length).isAtMost(TextBound.CREDIT.characters)
     }
 
     @Test

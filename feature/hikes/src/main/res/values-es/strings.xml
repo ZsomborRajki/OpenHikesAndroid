@@ -219,6 +219,11 @@
         <item quantity="many">%1$d de lugares más no se importaron porque un archivo solo puede traer un número limitado.</item>
         <item quantity="other">%1$d lugares más no se importaron porque un archivo solo puede traer un número limitado.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d foto de otra persona no se importó porque no se pudieron leer su autor ni su licencia.</item>
+        <item quantity="many">%1$d de fotos de otras personas no se importaron porque no se pudieron leer sus autores ni sus licencias.</item>
+        <item quantity="other">%1$d fotos de otras personas no se importaron porque no se pudieron leer sus autores ni sus licencias.</item>
+    </plurals>
     <string name="hikes_share_failed_error">No se pudo preparar esta excursión para compartirla. Vuelve a intentarlo.</string>
     <string name="hikes_archive_too_large_error">Esta excursión es demasiado grande para exportarla con fotos en un solo archivo. Exporta el archivo GPX o comparte las fotos por separado.</string>
     <string name="hike_detail_share">Compartir</string>

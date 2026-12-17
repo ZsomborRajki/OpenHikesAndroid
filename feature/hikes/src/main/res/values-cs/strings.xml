@@ -231,6 +231,12 @@
         <item quantity="many">%1$d dalšího místa nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
         <item quantity="other">%1$d dalších míst nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d fotka jiného autora nebyla importována, protože se nepodařilo přečíst autora a licenci.</item>
+        <item quantity="few">%1$d fotky jiných autorů nebyly importovány, protože se nepodařilo přečíst autory a licence.</item>
+        <item quantity="many">%1$d fotky jiných autorů nebylo importováno, protože se nepodařilo přečíst autory a licence.</item>
+        <item quantity="other">%1$d fotek jiných autorů nebylo importováno, protože se nepodařilo přečíst autory a licence.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Túru se nepodařilo připravit ke sdílení. Zkuste to prosím znovu.</string>
     <string name="hikes_archive_too_large_error">Tato túra s fotkami je příliš velká pro export do jednoho archivu. Exportujte místo toho soubor GPX nebo sdílejte fotky jednotlivě.</string>
     <string name="hike_detail_share">Sdílet</string>
