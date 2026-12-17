@@ -91,6 +91,12 @@ class TrailMakerViewModel @Inject constructor(
     private var currentMakerTip: FirstRunTip? = firstRunTipsRepository.state.value.currentMakerTip
     private var recentStops: List<TrailStopRecent> = emptyList()
     private var droppedPin: TrailDraftDroppedPin? = null
+
+    /**
+     * A pin dropped on the map while the stored drawing is still being read. The map takes the
+     * press as soon as Trail Maker opens; the pin's card opens once the drawing is back.
+     */
+    private var pinDroppedWhileRestoring: TrailDraftDroppedPin? = null
     private var selection: TrailDraftSelection? = null
     private var placeCardAddress: String? = null
     private var placeCardAddressJob: Job? = null
@@ -183,6 +189,10 @@ class TrailMakerViewModel @Inject constructor(
 
     private val mapInteractionHandler = object : TrailDraftMapInteractionHandler {
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) {
+            if (isRestoring && !isSaving && !isClosing) {
+                pinDroppedWhileRestoring = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
+                return
+            }
             if (!canMutateDraft) return
             droppedPin = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
             selectPlace(TrailDraftSelection.DroppedPin)
@@ -251,6 +261,9 @@ class TrailMakerViewModel @Inject constructor(
             )
         )
         trailDraftOverlayState.bindHandler(mapInteractionHandler)
+        // The map lays its long-press surface over a drawing it has, so an empty one is shown while
+        // the stored drawing is read: a pin dropped meanwhile is held and opens once it is back.
+        publishOverlay()
         publishUiState()
         observeSettingsAndRecents()
         restoreInitialDraft()
@@ -530,7 +543,14 @@ class TrailMakerViewModel @Inject constructor(
                 frameCoordinates(engine.coordinates)
             }
             isRestoring = false
-            publishAll()
+            val heldPin = pinDroppedWhileRestoring
+            pinDroppedWhileRestoring = null
+            if (heldPin != null && canMutateDraft) {
+                droppedPin = heldPin
+                selectPlace(TrailDraftSelection.DroppedPin)
+            } else {
+                publishAll()
+            }
             resolveLegs(retryingRefusals = false)
             enqueueUnnamedStops()
         }
