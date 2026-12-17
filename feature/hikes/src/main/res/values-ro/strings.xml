@@ -243,6 +243,8 @@
         <item quantity="few">%1$d poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
         <item quantity="other">%1$d de poze ale altor persoane nu au fost importate, pentru că autorii și licențele nu au putut fi citite.</item>
     </plurals>
+    <string name="hikes_import_landed">S-a importat „%1$s”.</string>
+    <string name="hikes_import_landed_open">Deschideți</string>
     <string name="hikes_share_failed_error">Drumeția nu a putut fi pregătită pentru distribuire. Încearcă din nou.</string>
     <string name="hikes_archive_too_large_error">Această drumeție cu fotografii este prea mare pentru a fi exportată ca o singură arhivă. Exportă fișierul GPX sau distribuie fotografiile separat.</string>
     <string name="hike_detail_share">Distribuie</string>

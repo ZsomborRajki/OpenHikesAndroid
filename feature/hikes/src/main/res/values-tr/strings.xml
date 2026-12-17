@@ -229,6 +229,8 @@
         <item quantity="one">Başka birine ait %1$d fotoğraf, sahibi ve lisansı okunamadığı için içe aktarılmadı.</item>
         <item quantity="other">Başkalarına ait %1$d fotoğraf, sahipleri ve lisansları okunamadığı için içe aktarılmadı.</item>
     </plurals>
+    <string name="hikes_import_landed">“%1$s” içe aktarıldı.</string>
+    <string name="hikes_import_landed_open">Aç</string>
     <string name="hikes_share_failed_error">Bu yürüyüş paylaşım için hazırlanamadı. Lütfen yeniden deneyin.</string>
     <string name="hikes_archive_too_large_error">Bu yürüyüş fotoğraflarla birlikte tek bir arşiv olarak dışa aktarılamayacak kadar büyük. Bunun yerine GPX dosyasını dışa aktarın veya fotoğrafları ayrı olarak paylaşın.</string>
     <string name="hike_detail_share">Paylaş</string>
