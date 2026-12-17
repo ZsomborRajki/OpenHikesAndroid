@@ -49,6 +49,10 @@
     <string name="walk_share_line_color_white">Λευκό</string>
     <string name="walk_share_line_color_trail">Μονοπάτι</string>
     <string name="walk_share_figures_label">Στοιχεία</string>
+    <string name="walk_share_box_elevation_label">Υψόμετρο</string>
+    <string name="walk_share_hide">Απόκρυψη</string>
+    <string name="walk_share_layout">Διάταξη</string>
+    <string name="walk_share_reset_layout">Επαναφορά διάταξης</string>
     <string name="walk_share_stat_distance">Απόσταση</string>
     <string name="walk_share_stat_ascent">Ανάβαση</string>
     <string name="walk_share_stat_time">Χρόνος</string>

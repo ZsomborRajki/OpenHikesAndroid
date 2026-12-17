@@ -3,6 +3,7 @@ package app.openhikes.feature.walks
 import androidx.compose.ui.graphics.ImageBitmap
 import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.model.WalkShareFormat
+import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkSharePoint
@@ -18,6 +19,8 @@ internal data class WalkShareSessionData(
     val picture: ImageBitmap? = null,
     val pictureSize: WalkShareSize = WalkShareSize.Zero,
     val pictureSource: WalkSharePictureSource? = null,
+    /** How bright [picture] is, read when it was opened. */
+    val ground: WalkShareGround? = null,
     val loadingSource: WalkSharePictureSource? = null,
     /** The shape the map on the card was drawn for, or `null` for a picture that is not a map. */
     val mapFormat: WalkShareFormat? = null,
@@ -61,6 +64,18 @@ internal object WalkShareEditorReducer {
             scale = action.scale,
             boxSize = action.boxSize
         )
+        is WalkShareAction.StepWidget -> stepWidget(session, currentLayout, action, nextToken)
+        is WalkShareAction.CenterWidget -> centerWidget(session, currentLayout, action, nextToken)
+        is WalkShareAction.RescaleWidget -> rescaleWidget(session, currentLayout, action, nextToken)
+        else -> reduceContent(session, currentLayout, action)
+    }
+
+    /** What the boxes show and which are on the card: their styles, the figures, the date. */
+    private fun reduceContent(
+        session: WalkShareSessionData,
+        currentLayout: WalkShareLayout,
+        action: WalkShareAction
+    ): WalkShareMutation = when (action) {
         is WalkShareAction.SetBoxStyle -> mutateLayout(session, currentLayout) {
             it.withStyle(action.widget, action.style)
         }
@@ -70,9 +85,21 @@ internal object WalkShareEditorReducer {
         is WalkShareAction.ToggleStat -> mutateLayout(session, currentLayout) {
             it.toggling(action.stat)
         }
-        is WalkShareAction.StepWidget -> stepWidget(session, currentLayout, action, nextToken)
-        is WalkShareAction.CenterWidget -> centerWidget(session, currentLayout, action, nextToken)
-        is WalkShareAction.RescaleWidget -> rescaleWidget(session, currentLayout, action, nextToken)
+        is WalkShareAction.SetShowsDate -> mutateLayout(session, currentLayout) {
+            it.copy(showsDate = action.showsDate)
+        }
+        is WalkShareAction.SetBoxHidden -> {
+            // A box taken off the card takes its options with it.
+            val deselected = if (action.hidden && session.selectedWidget == action.widget) {
+                session.copy(selectedWidget = null)
+            } else {
+                session
+            }
+            mutateLayout(deselected, currentLayout) { it.withHidden(action.widget, action.hidden) }
+        }
+        WalkShareAction.ResetLayout -> mutateLayout(session.copy(selectedWidget = null), currentLayout) {
+            it.reset()
+        }
         else -> reducePicture(session, action)
     }
 

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -32,6 +35,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -54,6 +60,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareFormat
+import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
 
@@ -152,11 +159,8 @@ fun WalkShareScreen(
             val isWide = maxWidth > maxHeight
             Column(modifier = Modifier.fillMaxSize()) {
                 WalkShareTopBar(
-                    format = uiState.layout.format,
-                    canShare = uiState.canShare,
-                    isExporting = uiState.isExporting,
-                    onSelectFormat = { onAction(WalkShareAction.SetFormat(it)) },
-                    onShare = { onAction(WalkShareAction.ShareCard) },
+                    uiState = uiState,
+                    onAction = onAction,
                     onClose = onClose
                 )
                 if (isWide) {
@@ -199,14 +203,7 @@ fun WalkShareScreen(
 }
 
 @Composable
-private fun WalkShareTopBar(
-    format: WalkShareFormat,
-    canShare: Boolean,
-    isExporting: Boolean,
-    onSelectFormat: (WalkShareFormat) -> Unit,
-    onShare: () -> Unit,
-    onClose: () -> Unit
-) {
+private fun WalkShareTopBar(uiState: WalkShareUiState, onAction: (WalkShareAction) -> Unit, onClose: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -226,16 +223,20 @@ private fun WalkShareTopBar(
             )
         }
         Box(contentAlignment = Alignment.Center, modifier = Modifier.weight(1f)) {
-            WalkShareFormatPicker(format = format, onSelectFormat = onSelectFormat)
+            WalkShareFormatPicker(
+                format = uiState.layout.format,
+                onSelectFormat = { onAction(WalkShareAction.SetFormat(it)) }
+            )
         }
-        if (isExporting) {
+        WalkShareLayoutMenu(uiState = uiState, onAction = onAction)
+        if (uiState.isExporting) {
             Box(contentAlignment = Alignment.Center, modifier = Modifier.size(ShareTouchTargetMin)) {
                 CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
             }
         } else {
             IconButton(
-                onClick = onShare,
-                enabled = canShare,
+                onClick = { onAction(WalkShareAction.ShareCard) },
+                enabled = uiState.canShare,
                 colors = IconButtonDefaults.iconButtonColors(
                     contentColor = Color.White,
                     disabledContentColor = Color.White.copy(alpha = FORMAT_TRACK_OPACITY)
@@ -249,6 +250,52 @@ private fun WalkShareTopBar(
                     contentDescription = stringResource(R.string.walk_share_send_description)
                 )
             }
+        }
+    }
+}
+
+/**
+ * Which boxes are on the card, and the way back to where they began. A box with nothing to draw on
+ * this card (a trail with no heights has no profile, and a map draws the route) is offered but off.
+ */
+@Composable
+private fun WalkShareLayoutMenu(uiState: WalkShareUiState, onAction: (WalkShareAction) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
+            modifier = Modifier
+                .defaultMinSize(minWidth = ShareTouchTargetMin, minHeight = ShareTouchTargetMin)
+                .testTag(OpenHikesTestTags.WALK_SHARE_LAYOUT)
+        ) {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Dashboard),
+                contentDescription = stringResource(R.string.walk_share_layout)
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            for (widget in WalkShareWidget.menuOrder) {
+                val isOn = uiState.isShown(widget)
+                WalkShareCheckMenuItem(
+                    label = stringResource(WalkShareBoxes.boxNameRes(widget)),
+                    icon = WalkShareBoxes.boxIconRes(widget),
+                    isOn = isOn,
+                    enabled = uiState.isAvailable(widget),
+                    onClick = { onAction(WalkShareAction.SetBoxHidden(widget, hidden = isOn)) },
+                    modifier = Modifier.testTag(OpenHikesTestTags.walkShareLayoutBox(widget.rawValue))
+                )
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(text = stringResource(R.string.walk_share_reset_layout)) },
+                leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.Refresh), contentDescription = null) },
+                onClick = {
+                    expanded = false
+                    onAction(WalkShareAction.ResetLayout)
+                },
+                modifier = Modifier.testTag(OpenHikesTestTags.WALK_SHARE_RESET)
+            )
         }
     }
 }

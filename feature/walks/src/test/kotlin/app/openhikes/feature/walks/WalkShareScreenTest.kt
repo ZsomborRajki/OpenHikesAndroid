@@ -1,5 +1,6 @@
 package app.openhikes.feature.walks
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -22,6 +23,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -37,10 +40,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.createBitmap
+import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.WalkShareBoxStyle
+import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
@@ -192,16 +197,22 @@ class WalkShareScreenTest {
         assertThat(state.layout.statsStyle).isEqualTo(WalkShareBoxStyle.CARD)
 
         composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_FIGURES).performClick()
-        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareFigureOption(WalkShareStat.DATE.rawValue))
+        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareFigureOption(WalkShareStat.DESCENT.rawValue))
             .assertIsNotEnabled()
+            .assertIsOff()
         composeRule.onNodeWithTag(OpenHikesTestTags.walkShareFigureOption(WalkShareStat.SPEED.rawValue))
             .assertIsEnabled()
+            .assertIsOn()
             .performClick()
         assertThat(state.layout.shownStats).doesNotContain(WalkShareStat.SPEED)
-        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareFigureOption(WalkShareStat.DATE.rawValue))
+        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareFigureOption(WalkShareStat.DESCENT.rawValue))
             .assertIsEnabled()
             .performClick()
-        assertThat(state.layout.shownStats).contains(WalkShareStat.DATE)
+        assertThat(state.layout.shownStats).contains(WalkShareStat.DESCENT)
+        // The date is a switch of its own, apart from the four figures.
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SHOW_DATE).assertIsOn().performClick()
+        assertThat(state.layout.showsDate).isFalse()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_SHOW_DATE).assertIsOff()
 
         routeBox.performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.walkShareLineColorOption(WalkShareLineColor.BLACK.rawValue))
@@ -252,7 +263,12 @@ class WalkShareScreenTest {
         val enlarged = WalkShareLayout.Standard
             .copy(
                 format = WalkShareFormat.SQUARE,
-                shownStats = listOf(WalkShareStat.DISTANCE, WalkShareStat.TIME, WalkShareStat.SPEED, WalkShareStat.DATE)
+                shownStats = listOf(
+                    WalkShareStat.DISTANCE,
+                    WalkShareStat.TIME,
+                    WalkShareStat.SPEED,
+                    WalkShareStat.DESCENT
+                )
             )
             .withPlacement(WalkShareWidget.STATS, WalkShareWidgetPlacement(WalkSharePoint(0.5, 0.5), 2.2))
         val state = sampleEditorState(bitmap).copy(layout = enlarged)
@@ -289,7 +305,13 @@ class WalkShareScreenTest {
         val options = WalkShareLineColor.pickerOrder.map {
             OpenHikesTestTags.walkShareLineColorOption(it.rawValue)
         } + WalkShareBoxStyle.entries.map { OpenHikesTestTags.walkShareStyleOption(it.rawValue) } +
-            WalkShareFormat.entries.map { OpenHikesTestTags.walkShareFormat(it.rawValue) }
+            WalkShareFormat.entries.map { OpenHikesTestTags.walkShareFormat(it.rawValue) } +
+            listOf(
+                OpenHikesTestTags.WALK_SHARE_HIDE,
+                OpenHikesTestTags.WALK_SHARE_LAYOUT,
+                OpenHikesTestTags.WALK_SHARE_SEND,
+                OpenHikesTestTags.WALK_SHARE_CLOSE
+            )
         for (tag in options) {
             val node = composeRule.onNodeWithTag(tag).assertIsDisplayed()
             val bounds = node.getUnclippedBoundsInRoot()
@@ -303,6 +325,130 @@ class WalkShareScreenTest {
         assertThat(state.layout.lineColor).isEqualTo(WalkShareLineColor.TRAIL)
         bitmap.recycle()
     }
+
+    @Test
+    fun theLayoutMenuTakesBoxesOffTheCardAndPutsThemBackAndResetsTheLayout() {
+        val bitmap = samplePhotoBitmap()
+        var state by mutableStateOf(sampleEditorState(bitmap).copy(elevation = sampleElevation))
+        setEditor { WalkShareTestScreen(state) { state = applyEditorAction(state, it) } }
+        val route = OpenHikesTestTags.walkShareBox(WalkShareWidget.ROUTE.rawValue)
+        val elevation = OpenHikesTestTags.walkShareBox(WalkShareWidget.ELEVATION.rawValue)
+
+        composeRule.onNodeWithTag(elevation).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LAYOUT).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareLayoutBox(WalkShareWidget.ROUTE.rawValue))
+            .assertIsOn()
+            .performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareLayoutBox(WalkShareWidget.ELEVATION.rawValue))
+            .assertIsOff()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertThat(state.layout.hidden).containsExactly(WalkShareWidget.ROUTE)
+        composeRule.onNodeWithTag(route).assertDoesNotExist()
+        composeRule.onNodeWithTag(elevation).assertExists()
+        assertThat(customActions(elevation)).contains("Hide")
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_RESET).performClick()
+        composeRule.waitForIdle()
+        assertThat(state.layout).isEqualTo(WalkShareLayout.Standard)
+        composeRule.onNodeWithTag(route).assertExists()
+        composeRule.onNodeWithTag(elevation).assertDoesNotExist()
+        bitmap.recycle()
+    }
+
+    @Test
+    fun aBoxIsHiddenFromItsOptionsOrByTalkBackAndAProfileIsOfferedOnlyWithHeights() {
+        val bitmap = samplePhotoBitmap()
+        var state by mutableStateOf(sampleEditorState(bitmap).copy(selectedWidget = WalkShareWidget.ROUTE))
+        setEditor { WalkShareTestScreen(state) { state = applyEditorAction(state, it) } }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_HIDE).performClick()
+        composeRule.waitForIdle()
+        assertThat(state.layout.hidden).contains(WalkShareWidget.ROUTE)
+        assertThat(state.selectedWidget).isNull()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_CONTROLS).assertDoesNotExist()
+
+        val stats = OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)
+        val hide = composeRule.onNodeWithTag(stats).fetchSemanticsNode().config[SemanticsActions.CustomActions]
+            .first { it.label == "Hide" }
+        composeRule.runOnIdle { hide.action() }
+        composeRule.onNodeWithTag(stats).assertDoesNotExist()
+
+        // A trail with no heights has no profile to show.
+        composeRule.onNodeWithTag(OpenHikesTestTags.WALK_SHARE_LAYOUT).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareLayoutBox(WalkShareWidget.ELEVATION.rawValue))
+            .assertIsNotEnabled()
+        composeRule.onNodeWithTag(OpenHikesTestTags.walkShareLayoutBox(WalkShareWidget.STATS.rawValue))
+            .assertIsOff()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(stats).assertExists()
+        bitmap.recycle()
+    }
+
+    @Test
+    fun theFiguresBoxReadsTheDateWhenItPrintsIt() {
+        val bitmap = samplePhotoBitmap()
+        var state by mutableStateOf(sampleEditorState(bitmap))
+        setEditor { WalkShareTestScreen(state) { state = applyEditorAction(state, it) } }
+        val stats = OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue)
+        fun spoken() = composeRule.onNodeWithTag(stats).fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.StateDescription)
+
+        assertThat(spoken()).startsWith("Jun 15, 2025, Distance 2.7 km")
+        state = state.copy(layout = state.layout.copy(showsDate = false))
+        composeRule.waitForIdle()
+        assertThat(spoken()).startsWith("Distance 2.7 km")
+        bitmap.recycle()
+    }
+
+    /**
+     * The box on the editor's card is the box the export draws, scaled: measured once on the
+     * reference card, so a long name wraps and shrinks the same way in both.
+     */
+    @Test
+    fun theFiguresBoxIsTheExportsBoxScaledToTheCard() {
+        val bitmap = samplePhotoBitmap()
+        val longTitle = "Rundwanderung über den Hohen Göll und das Purtschellerhaus zum Kehlsteinhaus"
+        val base = sampleEditorState(bitmap)
+        val state = base.copy(figures = base.figures!!.copy(title = longTitle))
+        setEditor(state, rootSize = 320.dp to 640.dp)
+
+        val card = cardBounds()
+        val bounds = composeRule
+            .onNodeWithTag(OpenHikesTestTags.walkShareBox(WalkShareWidget.STATS.rawValue))
+            .getUnclippedBoundsInRoot()
+        val content = WalkShareFormatting.statsContent(
+            figures = state.figures!!,
+            layout = state.layout,
+            unit = state.distanceUnit,
+            captionFor = { stat -> context.getString(WalkShareFormatting.captionRes(stat)) },
+            fullNameFor = { stat -> context.getString(WalkShareFormatting.fullNameRes(stat)) },
+            locale = java.util.Locale.US,
+            zoneId = ZoneId.of("UTC")
+        )
+        val exported = WalkShareStatsLayout.fitted(
+            content = content,
+            style = state.layout.statsStyle,
+            scale = 1f,
+            canvas = WalkShareCardGeometry.referenceCanvas(state.layout.format)
+        )
+        val unit = card.width.value / WalkShareLayout.REFERENCE_WIDTH.toFloat()
+
+        assertThat(exported.titleLineCount).isEqualTo(2)
+        assertThat(bounds.height.value).isWithin(1.5f).of(exported.size.height.toFloat() * unit)
+        assertThat(bounds.right.value).isAtMost(card.right.value - card.width.value * 0.045f + 0.5f)
+        bitmap.recycle()
+    }
+
+    private val context: Context
+        get() = ApplicationProvider.getApplicationContext()
+
+    private val sampleElevation = WalkShareElevationShape(
+        profile = listOf(listOf(WalkSharePoint(0.0, 1.0), WalkSharePoint(0.5, 0.0), WalkSharePoint(1.0, 0.6))),
+        walked = listOf(0.0..0.5)
+    )
 
     private fun setEditor(
         state: WalkShareUiState,
@@ -392,6 +538,12 @@ class WalkShareScreenTest {
         is WalkShareAction.SetBoxStyle -> state.copy(layout = state.layout.withStyle(action.widget, action.style))
         is WalkShareAction.SetLineColor -> state.copy(layout = state.layout.copy(lineColor = action.color))
         is WalkShareAction.ToggleStat -> state.copy(layout = state.layout.toggling(action.stat))
+        is WalkShareAction.SetShowsDate -> state.copy(layout = state.layout.copy(showsDate = action.showsDate))
+        is WalkShareAction.SetBoxHidden -> state.copy(
+            layout = state.layout.withHidden(action.widget, action.hidden),
+            selectedWidget = state.selectedWidget.takeUnless { action.hidden && it == action.widget }
+        )
+        WalkShareAction.ResetLayout -> state.copy(layout = state.layout.reset(), selectedWidget = null)
         else -> state
     }
 }

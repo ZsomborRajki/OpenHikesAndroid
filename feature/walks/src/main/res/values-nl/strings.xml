@@ -49,6 +49,10 @@
     <string name="walk_share_line_color_white">Wit</string>
     <string name="walk_share_line_color_trail">Pad</string>
     <string name="walk_share_figures_label">Cijfers</string>
+    <string name="walk_share_box_elevation_label">Hoogte</string>
+    <string name="walk_share_hide">Verberg</string>
+    <string name="walk_share_layout">Lay-out</string>
+    <string name="walk_share_reset_layout">Stel lay-out opnieuw in</string>
     <string name="walk_share_stat_distance">Afstand</string>
     <string name="walk_share_stat_ascent">Stijging</string>
     <string name="walk_share_stat_time">Tijd</string>

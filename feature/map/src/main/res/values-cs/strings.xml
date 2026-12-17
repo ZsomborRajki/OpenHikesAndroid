@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Počasí</string>
     <string name="searched_place_trails_nearby">Trasy v okolí</string>
     <string name="searched_place_coordinates_label">Souřadnice</string>
+    <string name="map_modes_downloaded_map_note">Mapu %1$s teď nelze načíst, proto se do té doby zobrazuje stažená mapa OpenHikes.</string>
 </resources>

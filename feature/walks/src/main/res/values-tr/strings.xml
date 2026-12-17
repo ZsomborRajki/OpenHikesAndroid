@@ -49,6 +49,10 @@
     <string name="walk_share_line_color_white">Beyaz</string>
     <string name="walk_share_line_color_trail">Parkur</string>
     <string name="walk_share_figures_label">Değerler</string>
+    <string name="walk_share_box_elevation_label">Yükseklik</string>
+    <string name="walk_share_hide">Gizle</string>
+    <string name="walk_share_layout">Yerleşim</string>
+    <string name="walk_share_reset_layout">Yerleşimi Sıfırla</string>
     <string name="walk_share_stat_distance">Mesafe</string>
     <string name="walk_share_stat_ascent">Çıkış</string>
     <string name="walk_share_stat_time">Zaman</string>

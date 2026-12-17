@@ -164,7 +164,6 @@ data class WalkShareRouteShape(val trail: List<List<WalkSharePoint>>, val walked
 enum class WalkShareStat(val rawValue: String) {
     ASCENT("ascent"),
     COMPLETION("completion"),
-    DATE("date"),
     DESCENT("descent"),
     DISTANCE("distance"),
     SPEED("speed"),
@@ -173,8 +172,11 @@ enum class WalkShareStat(val rawValue: String) {
     companion object {
         /**
          * Canonical order used in the Figures picker and printed in the stats box.
+         *
+         * The walk's date is not one of them: it is printed under the trail's name, where a date
+         * belongs, and costs none of the four places — see [WalkShareLayout.showsDate].
          */
-        val menuOrder: List<WalkShareStat> = listOf(DISTANCE, ASCENT, TIME, SPEED, DESCENT, COMPLETION, DATE)
+        val menuOrder: List<WalkShareStat> = listOf(DISTANCE, ASCENT, TIME, SPEED, DESCENT, COMPLETION)
 
         /**
          * Maximum figures printed simultaneously on the stats box.
