@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.common.hikingroutes.DrawnRouteSquare
 import app.openhikes.core.common.hikingroutes.RouteSquareFile
@@ -28,13 +27,14 @@ import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.RouteNetwork
 import com.android.tools.screenshot.PreviewTest
-import kotlin.math.hypot
+import kotlin.math.floor
 import kotlin.math.pow
 
 /*
  * The hiking-routes layer's look, as its render plan asks MapLibre for it: every stroke layer of a
- * camera zoom, in stacking order, with its color, width and dash, and each line's row of signs from
- * the renderer MapLibre's missing images are drawn by, over the OpenHikes light and dark grounds.
+ * camera zoom, in stacking order, with its color, width and dash, and each sign where its square
+ * placed it, from the renderer MapLibre's missing images are drawn by, over the OpenHikes light and
+ * dark grounds.
  * MapLibre itself does not draw in a screenshot test, so the strokes are laid down on a canvas the
  * way MapLibre lays down a line layer; a change to the plan or to a sign shows here.
  */
@@ -70,13 +70,9 @@ private fun HikingRoutesPanel(square: DrawnRouteSquare, ground: Color, cameraZoo
     val density = LocalDensity.current.density
     val renderer = remember(density) { HikingRouteSignRenderer(density) }
     val strokes = HikingRoutesRenderPlan.strokeLayers.filter { cameraZoom >= it.minZoom && cameraZoom < it.maxZoom }
-    val signLayer = HikingRoutesRenderPlan.signLayers.single { cameraZoom >= it.minZoom && cameraZoom < it.maxZoom }
-    val signs = remember(square, signLayer, renderer) {
-        square.lines.map { line ->
-            HikingRoutesTileFeatures.signRow(square, line, signLayer.minimumNetwork)
-                ?.let { renderer.render(it).asImageBitmap() }
-        }
-    }
+    val slippyZoom = floor(cameraZoom).toInt() + HikingRoutesRenderPlan.SLIPPY_ZOOM_OFFSET
+    val placed = remember(square, slippyZoom, renderer) { square.waymarks(slippyZoom, renderer) }
+    val images = remember(square, renderer) { square.signs.map { renderer.render(it).asImageBitmap() } }
     Canvas(modifier = Modifier.fillMaxWidth().height(306.dp).clipToBounds()) {
         drawRect(ground)
         val project = projection(cameraZoom, center)
@@ -85,10 +81,10 @@ private fun HikingRoutesPanel(square: DrawnRouteSquare, ground: Color, cameraZoo
                 drawLine(line, stroke, project)
             }
         }
-        square.lines.forEachIndexed { index, line ->
-            val image = signs[index] ?: return@forEachIndexed
-            val middle = middleOf(line, project)
-            drawImage(image, topLeft = Offset(middle.x - image.width / 2f, middle.y - image.height / 2f))
+        for (index in 0 until placed.size) {
+            val image = images[placed.sign(index)]
+            val at = project(Mercator.latitude(placed.y(index)), Mercator.longitude(placed.x(index)))
+            drawImage(image, topLeft = Offset(at.x - image.width / 2f, at.y - image.height / 2f))
         }
     }
 }
@@ -128,23 +124,6 @@ private fun DrawScope.drawLine(
     )
 }
 
-/** Where a sign stands on a line in this picture: halfway along it. */
-private fun middleOf(line: DrawnRouteSquare.Line, project: (Double, Double) -> Offset): IntOffset {
-    val points = (0 until line.size).map { project(line.latitudes[it], line.longitudes[it]) }
-    val steps = points.zipWithNext { from, to -> hypot(to.x - from.x, to.y - from.y) }
-    var remaining = steps.sum() / 2
-    for ((index, step) in steps.withIndex()) {
-        if (remaining <= step) {
-            val share = if (step > 0f) remaining / step else 0f
-            val from = points[index]
-            val to = points[index + 1]
-            return IntOffset((from.x + (to.x - from.x) * share).toInt(), (from.y + (to.y - from.y) * share).toInt())
-        }
-        remaining -= step
-    }
-    return IntOffset(points.last().x.toInt(), points.last().y.toInt())
-}
-
 private const val TILE_SIZE_DP = 512.0
 
 private fun point(latitude: Double, longitude: Double) =
@@ -160,7 +139,10 @@ private val thumsee = RouteSquareFile(
         RouteSquareFile.Route(9_001, mapOf("name" to "E4 Alpine", "network" to "iwn", "ref" to "E4")),
         RouteSquareFile.Route(9_002, mapOf("name" to "Maximiliansweg", "network" to "nwn", "ref" to "M")),
         RouteSquareFile.Route(9_003, mapOf("name" to "Saalachtal", "network" to "rwn", "ref" to "412")),
-        RouteSquareFile.Route(9_004, mapOf("name" to "Thumsee Rundweg", "network" to "lwn", "ref" to "T1")),
+        RouteSquareFile.Route(
+            9_004,
+            mapOf("name" to "Thumsee Rundweg", "network" to "lwn", "ref" to "T1", "osmc:symbol" to "red:white:red_bar")
+        ),
         RouteSquareFile.Route(9_005, mapOf("name" to "Seeweg"))
     ),
     lines = listOf(

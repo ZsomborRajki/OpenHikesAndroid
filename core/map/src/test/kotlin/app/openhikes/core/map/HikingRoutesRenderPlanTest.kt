@@ -77,13 +77,20 @@ class HikingRoutesRenderPlanTest {
         assertThat(signs.map { it.minZoom }).containsExactly(6f, 8f, 9f, 12f).inOrder()
         assertThat(signs.zipWithNext().all { (shallower, deeper) -> shallower.maxZoom == deeper.minZoom }).isTrue()
         assertThat(signs.last().maxZoom).isEqualTo(HikingRoutesRenderPlan.MAX_LAYER_ZOOM)
-        assertThat(signs.map { it.signsProperty }.toSet()).hasSize(signs.size)
     }
 
+    /**
+     * MapLibre hides two icons whose padded boxes meet, so each sign is padded by half the margin
+     * the squares keep between any two, less its rim: none the squares placed is hidden.
+     */
     @Test
-    fun signsStandAsFarApartAsWaymarkedTrailsSpacesThem() {
+    fun aSignIsPaddedByHalfTheMarginTheSquaresKeepLessItsRim() {
+        for (layer in HikingRoutesRenderPlan.signLayers) {
+            val margin = HikingRoutesStyle.waymarkRule(layer.minZoom.toInt() + HikingRoutesRenderPlan.SLIPPY_ZOOM_OFFSET).margin
+            val rim = HikingRouteSignRenderer.EDGE_DP
+            assertThat(2 * (layer.paddingDp + rim)).isWithin(1e-6f).of(margin.toFloat())
+        }
         val regional = HikingRoutesRenderPlan.signLayers.single { it.minimumNetwork == RouteNetwork.REGIONAL }
-        assertThat(regional.spacingDp).isEqualTo(150f)
-        assertThat(regional.paddingDp).isEqualTo(10f)
+        assertThat(regional.paddingDp).isEqualTo(4f)
     }
 }

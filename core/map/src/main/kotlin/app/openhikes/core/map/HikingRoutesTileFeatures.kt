@@ -1,8 +1,8 @@
 package app.openhikes.core.map
 
 import app.openhikes.core.common.hikingroutes.DrawnRouteSquare
+import app.openhikes.core.common.hikingroutes.WaymarkSignMeasure
 import app.openhikes.core.model.Mercator
-import app.openhikes.core.model.RouteNetwork
 import app.openhikes.core.model.RouteSquare
 import app.openhikes.core.model.RouteSquareGrid
 import app.openhikes.core.model.RouteSquareLevel
@@ -13,7 +13,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
+import org.maplibre.spatialk.geojson.Geometry
 import org.maplibre.spatialk.geojson.LineString
+import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Position
 
 /**
@@ -27,6 +29,10 @@ import org.maplibre.spatialk.geojson.Position
  * **Only what the tile can show.** A line is cut to the stretches whose steps reach the tile, and
  * a vertex closer than half a pixel to the one kept before it is left out: zoomed out, most of a
  * line's vertices are inside one pixel, and every one of them would be written out and parsed again.
+ *
+ * **Signs stand where their square placed them** ([DrawnRouteSquare.waymarks]), one point feature a
+ * sign: placed once for a square and a zoom, so every tile shows the same signs, and MapLibre draws
+ * a point only in the tile it stands in.
  */
 internal object HikingRoutesTileFeatures {
     /** How far beside a tile its features reach, in dp: the source's buffer, past the widest line and sign. */
@@ -36,7 +42,7 @@ internal object HikingRoutesTileFeatures {
     private const val FULL_TURN_DEGREES = 360.0
     private val WORLD_SHIFTS = doubleArrayOf(0.0, -FULL_TURN_DEGREES, FULL_TURN_DEGREES)
 
-    val EMPTY = FeatureCollection<LineString, JsonObject>(emptyList())
+    val EMPTY = FeatureCollection<Geometry, JsonObject>(emptyList())
 
     /** The level the tile draws, or `null` shallower than the layer draws at all. */
     fun level(tile: TileAddress): RouteSquareLevel? =
@@ -49,16 +55,20 @@ internal object HikingRoutesTileFeatures {
         return RouteSquareGrid.squaresCovering(level, reach.south, reach.west, reach.north, reach.east)
     }
 
-    fun build(tile: TileAddress, squares: List<DrawnRouteSquare>): FeatureCollection<LineString, JsonObject> {
+    fun build(
+        tile: TileAddress,
+        squares: List<DrawnRouteSquare>,
+        measure: WaymarkSignMeasure
+    ): FeatureCollection<Geometry, JsonObject> {
         val reach = Reach(tile)
-        val features = ArrayList<Feature<LineString, JsonObject>>()
+        val features = ArrayList<Feature<Geometry, JsonObject>>()
         for (square in squares) {
-            val properties = HashMap<PropertiesKey, JsonObject>()
+            val properties = HashMap<Int, JsonObject>()
             for (line in square.lines) {
                 for (shift in WORLD_SHIFTS) {
                     if (!reach.overlaps(line, shift)) continue
-                    val props = properties.getOrPut(PropertiesKey(line.networks.bits, line.signs)) {
-                        properties(square, line)
+                    val props = properties.getOrPut(line.networks.bits) {
+                        buildJsonObject { put(HikingRoutesRenderPlan.NETWORKS_PROPERTY, JsonPrimitive(line.networks.bits)) }
                     }
                     for (piece in reach.pieces(line, shift)) {
                         features.add(Feature(geometry = LineString(piece), properties = props))
@@ -66,33 +76,43 @@ internal object HikingRoutesTileFeatures {
                 }
             }
         }
+        for (square in squares) addSigns(features, square, reach, HikingRoutesRenderPlan.slippyZoom(tile.z), measure)
         return FeatureCollection(features)
     }
 
-    /** The signs [line] shows where routes of [threshold] and up are signed, or `null` for none. */
-    fun signRow(square: DrawnRouteSquare, line: DrawnRouteSquare.Line, threshold: RouteNetwork): HikingRouteSignRow? =
-        line.signs.map { square.signs[it] }
-            .filter { it.network >= threshold }
-            .takeIf { it.isNotEmpty() }
-            ?.let(::HikingRouteSignRow)
-
-    private fun properties(square: DrawnRouteSquare, line: DrawnRouteSquare.Line): JsonObject = buildJsonObject {
-        put(HikingRoutesRenderPlan.NETWORKS_PROPERTY, JsonPrimitive(line.networks.bits))
-        for (threshold in HikingRoutesRenderPlan.signThresholds) {
-            signRow(square, line, threshold)?.let { row ->
-                put(HikingRoutesRenderPlan.signsProperty(threshold), JsonPrimitive(row.imageId))
+    /** Every sign [square] placed at slippy [zoom] that stands in the tile, as a point. */
+    private fun addSigns(
+        features: MutableList<Feature<Geometry, JsonObject>>,
+        square: DrawnRouteSquare,
+        reach: Reach,
+        zoom: Int,
+        measure: WaymarkSignMeasure
+    ) {
+        val placed = square.waymarks(zoom, measure)
+        val properties = arrayOfNulls<JsonObject>(square.signs.size)
+        for (index in 0 until placed.size) {
+            for (shift in WORLD_SHIFTS) {
+                val x = placed.x(index) + shift / FULL_TURN_DEGREES
+                if (!reach.holds(x, placed.y(index))) continue
+                val sign = placed.sign(index)
+                val props = properties[sign] ?: buildJsonObject {
+                    put(HikingRoutesRenderPlan.SIGN_PROPERTY, JsonPrimitive(HikingRouteSignImage.id(square.signs[sign])))
+                }.also { properties[sign] = it }
+                val position = Position(longitude = Mercator.longitude(x), latitude = Mercator.latitude(placed.y(index)))
+                features.add(Feature(geometry = Point(position), properties = props))
             }
         }
     }
-
-    /** Lines of one group share their networks and signs, and so one set of properties. */
-    private data class PropertiesKey(val networks: Int, val signs: List<Int>)
 
     /** The tile and the [REACH_DP] around it, in degrees and in Web Mercator units. */
     private class Reach(tile: TileAddress) {
         private val tilesAcross = (1L shl tile.z).toDouble()
         private val margin = REACH_DP / (TILE_SIZE_DP * tilesAcross)
         private val step = MINIMUM_STEP_DP / (TILE_SIZE_DP * tilesAcross)
+        private val tileLeft = tile.x / tilesAcross
+        private val tileRight = (tile.x + 1) / tilesAcross
+        private val tileTop = tile.y / tilesAcross
+        private val tileBottom = (tile.y + 1) / tilesAcross
         private val left = tile.x / tilesAcross - margin
         private val right = (tile.x + 1) / tilesAcross + margin
         private val top = (tile.y / tilesAcross - margin).coerceAtLeast(0.0)
@@ -102,6 +122,9 @@ internal object HikingRoutesTileFeatures {
         val east = Mercator.longitude(right)
         val north = Mercator.latitude(top)
         val south = Mercator.latitude(bottom)
+
+        /** Whether the point at Web Mercator ([x], [y]) stands in the tile itself, not only in its reach. */
+        fun holds(x: Double, y: Double): Boolean = x >= tileLeft && x < tileRight && y >= tileTop && y < tileBottom
 
         fun overlaps(line: DrawnRouteSquare.Line, shift: Double): Boolean = line.east + shift >= west &&
             line.west + shift <= east &&

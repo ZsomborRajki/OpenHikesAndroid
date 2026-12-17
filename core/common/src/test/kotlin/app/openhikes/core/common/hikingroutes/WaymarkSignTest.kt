@@ -8,8 +8,8 @@ import org.junit.Test
 class WaymarkSignTest {
     @Test
     fun aRoutesNumberIsItsSignAndARouteWithNoNumberOrNameHasNone() {
-        assertThat(WaymarkSign.from(mapOf("network" to "rwn", "ref" to "Arn"))?.reference).isEqualTo("Arn")
-        assertThat(WaymarkSign.from(mapOf("network" to "lwn", "ref" to "13"))?.reference).isEqualTo("13")
+        assertThat(WaymarkSign.from(mapOf("network" to "rwn", "ref" to "Arn"))?.text).isEqualTo("Arn")
+        assertThat(WaymarkSign.from(mapOf("network" to "lwn", "ref" to "13"))?.text).isEqualTo("13")
         assertThat(WaymarkSign.from(mapOf("network" to "nwn"))).isNull()
         assertThat(WaymarkSign.from(mapOf("network" to "iwn", "ref" to "  "))).isNull()
     }
@@ -34,7 +34,7 @@ class WaymarkSignTest {
     @Test
     fun aNumberIsNeverCutOneTooLongToDrawWholeLeavesTheRouteWithoutASign() {
         val twelve = WaymarkSign.from(mapOf("ref" to "PR-LP 12"))
-        assertThat(twelve?.reference).isEqualTo("PR-LP12")
+        assertThat(twelve?.text).isEqualTo("PR-LP12")
         assertThat(twelve).isNotEqualTo(WaymarkSign.from(mapOf("ref" to "PR-LP 13")))
         assertThat(WaymarkSign.from(mapOf("ref" to "Zuweg Rheinsteig 12"))).isNull()
     }
@@ -59,5 +59,31 @@ class WaymarkSignTest {
     @Test
     fun aNameIsCutOnlyBetweenWholeCharacters() {
         assertThat(WaymarkSign.reference(mapOf("name" to "🇫🇷 tour du lac"))).isEqualTo("🇫🇷tour")
+    }
+
+    @Test
+    fun aRoutesWaymarkIsItsSignAndItsNumberStandsInWhereItHasNone() {
+        val symbol = OsmcSymbol.parse("red:white:red_bar")!!
+        assertThat(WaymarkSign.from(mapOf("osmc:symbol" to "red:white:red_bar", "ref" to "443"))?.content)
+            .isEqualTo(WaymarkSign.Content.Symbol(symbol))
+        assertThat(WaymarkSign.from(mapOf("osmc:symbol" to "red:pink_star", "ref" to "443"))?.content)
+            .isEqualTo(WaymarkSign.Content.Reference("443"))
+        assertThat(WaymarkSign.from(mapOf("osmc:symbol" to "red:" + "x".repeat(500), "ref" to "443"))?.content)
+            .isEqualTo(WaymarkSign.Content.Reference("443"))
+    }
+
+    @Test
+    fun aWaymarksTextIsTheSignsAndARouteWithAWaymarkNeedsNoNumber() {
+        val sign = WaymarkSign.from(mapOf("network" to "nwn", "osmc:symbol" to "blue:white:blue_bar:E4:black"))
+        assertThat(sign?.text).isEqualTo("E4")
+        assertThat(sign?.network).isEqualTo(RouteNetwork.NATIONAL)
+        assertThat(WaymarkSign.from(mapOf("osmc:symbol" to "red:white:red_bar"))?.text).isNull()
+    }
+
+    @Test
+    fun twoRoutesWhoseWaymarksDrawTheSameShareOneSign() {
+        val plain = WaymarkSign.from(mapOf("osmc:symbol" to "red:white:red_bar"))
+        val withAHiker = WaymarkSign.from(mapOf("osmc:symbol" to "blue:white:red_bar:red_hiker"))
+        assertThat(withAHiker).isEqualTo(plain)
     }
 }

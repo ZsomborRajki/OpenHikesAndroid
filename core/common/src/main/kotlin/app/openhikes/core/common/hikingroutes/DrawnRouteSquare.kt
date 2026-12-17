@@ -1,9 +1,11 @@
 package app.openhikes.core.common.hikingroutes
 
 import app.openhikes.core.model.HikingRoutesStyle
+import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.RouteNetwork
 import app.openhikes.core.model.RouteNetworkSet
 import app.openhikes.core.model.RouteSquare
+import kotlin.math.min
 import kotlin.math.roundToLong
 
 /**
@@ -29,8 +31,32 @@ class DrawnRouteSquare private constructor(
     /** Every different sign among the square's routes. */
     val signs: List<WaymarkSign>,
     /** Every line's points, counted: what the square costs to hold. */
-    val pointCount: Int
+    val pointCount: Int,
+    /**
+     * The ground whose signs are this square's to place, in Web Mercator units, or `null` for a
+     * square read on its own, which places every sign along its lines.
+     */
+    private val ground: Ground? = null
 ) {
+    private val placements = WaymarkPlacements()
+
+    /**
+     * Where the square's signs stand at slippy [zoom] ([WaymarkPlacer]), each [measure]d as the
+     * layer draws it: placed once a zoom, and no deeper than [WaymarkPlacer.DEEPEST_PLACEMENT_ZOOM].
+     */
+    fun waymarks(zoom: Int, measure: WaymarkSignMeasure): PlacedWaymarks {
+        if (signs.isEmpty()) return PlacedWaymarks.EMPTY
+        val placedAt = min(zoom, WaymarkPlacer.DEEPEST_PLACEMENT_ZOOM)
+        return placements.at(placedAt) { WaymarkPlacer(this, placedAt, measure).place() }
+    }
+
+    /** Whether the point ([x] on the world's own copy, [y]) is this square's to sign. */
+    internal fun ownsGround(x: Double, y: Double): Boolean =
+        ground == null || (x >= ground.west && x < ground.east && y >= ground.north && y < ground.south)
+
+    /** A square's ground in Web Mercator units, `y` counting south. */
+    private class Ground(val west: Double, val east: Double, val north: Double, val south: Double)
+
     /**
      * A joined line. Coordinates are in degrees; [longitudes] may run past ±180° where the line
      * crosses the antimeridian, and the bounds with them.
@@ -81,7 +107,15 @@ class DrawnRouteSquare private constructor(
                     drawn.add(line)
                 }
             }
-            return DrawnRouteSquare(lines = drawn, signs = routes.signs, pointCount = count)
+            val ground = square?.bounds?.let { bounds ->
+                Ground(
+                    west = Mercator.unitX(bounds.westLon),
+                    east = Mercator.unitX(bounds.eastLon),
+                    north = Mercator.unitY(bounds.northLat),
+                    south = Mercator.unitY(bounds.southLat)
+                )
+            }
+            return DrawnRouteSquare(lines = drawn, signs = routes.signs, pointCount = count, ground = ground)
         }
 
         /**

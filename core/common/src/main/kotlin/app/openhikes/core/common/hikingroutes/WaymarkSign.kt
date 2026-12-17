@@ -7,15 +7,35 @@ import java.text.BreakIterator
 import java.util.Locale
 
 /**
- * The small sign the hiking-routes layer draws along a route: the route's number, or what stands
- * in for one (see [reference]), in a white box framed in the color of the route's [network], as
- * Waymarked Trails frames one.
+ * The small sign the hiking-routes layer draws along a route: the route's waymark, drawn from its
+ * `osmc:symbol` ([OsmcSymbol]), or, for a route with no waymark the layer draws, its number or what
+ * stands in for one (see [reference]) in a white box. Either is framed in the color of the route's
+ * [network], as Waymarked Trails frames one (`WaymarkSign.swift` on iOS).
  *
  * [network] is never [RouteNetwork.OTHER]: a route outside OpenStreetMap's scheme is a local one
- * here, so two routes with the same number share one sign whichever of the two they are.
+ * here, so two routes with the same waymark share one sign whichever of the two they are.
  */
-data class WaymarkSign(val network: RouteNetwork, val reference: String) {
+data class WaymarkSign(val network: RouteNetwork, val content: Content) {
+    /** What a sign shows. */
+    sealed interface Content {
+        /** The route's number, or what stands in for one: see [WaymarkSign.reference]. */
+        data class Reference(val text: String) : Content
+
+        /** The waymark itself. */
+        data class Symbol(val symbol: OsmcSymbol) : Content
+    }
+
+    /** The words the sign carries, or `null` for a waymark with none. */
+    val text: String?
+        get() = when (content) {
+            is Content.Reference -> content.text
+            is Content.Symbol -> content.symbol.text
+        }
+
     companion object {
+        /** A sign's height in tile pixels, and its width with no text. */
+        const val SIDE = 16.0
+
         /** How much of a name stands in for a number. */
         const val MAXIMUM_REFERENCE_LENGTH = 5
 
@@ -27,13 +47,15 @@ data class WaymarkSign(val network: RouteNetwork, val reference: String) {
         const val MAXIMUM_SIGN_CHARACTERS = 8
 
         /**
-         * The sign a route's tags make, or `null` for a route with no number and no name, or a
+         * The sign a route's tags make: its waymark when its `osmc:symbol` names one the layer
+         * draws, and otherwise its number; or `null` for a route with neither, no name, or a
          * number too long to draw whole.
          */
         fun from(tags: Map<String, String>): WaymarkSign? {
-            val text = reference(tags)?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS } ?: return null
             val network = maxOf(RouteNetwork.fromTag(tags[NETWORK_TAG]), RouteNetwork.LOCAL)
-            return WaymarkSign(network = network, reference = text)
+            OsmcSymbol.parse(tags[OSMC_SYMBOL_TAG])?.let { return WaymarkSign(network, Content.Symbol(it)) }
+            val text = reference(tags)?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS } ?: return null
+            return WaymarkSign(network = network, content = Content.Reference(text))
         }
 
         /**
@@ -68,5 +90,6 @@ data class WaymarkSign(val network: RouteNetwork, val reference: String) {
         private const val REF_TAG = "ref"
         private const val NAME_TAG = "name"
         private const val NETWORK_TAG = "network"
+        private const val OSMC_SYMBOL_TAG = "osmc:symbol"
     }
 }
