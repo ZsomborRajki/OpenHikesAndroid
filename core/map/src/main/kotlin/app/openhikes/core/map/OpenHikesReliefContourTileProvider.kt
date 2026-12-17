@@ -291,11 +291,13 @@ internal class ContourTileRetryTracker(private val nowMs: () -> Long) {
 
     private fun popDueRetries(currentMs: Long): List<TileCoordinate> = synchronized(lock) {
         val due = ArrayList<TileCoordinate>()
-        for ((tile, state) in pending) {
-            val retryAt = state.nextRetryAtMs
+        // Through the entry, not `pending[tile] = ...`: in an access-ordered map a put moves the
+        // entry to the end, and the next step of this loop would throw.
+        for (entry in pending.entries) {
+            val retryAt = entry.value.nextRetryAtMs
             if (retryAt != null && retryAt <= currentMs) {
-                due.add(tile)
-                pending[tile] = state.copy(nextRetryAtMs = null)
+                due.add(entry.key)
+                entry.setValue(entry.value.copy(nextRetryAtMs = null))
             }
         }
         due
