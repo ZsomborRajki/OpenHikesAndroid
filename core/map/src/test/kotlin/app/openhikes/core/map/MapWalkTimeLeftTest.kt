@@ -1,17 +1,30 @@
 package app.openhikes.core.map
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
@@ -40,6 +53,31 @@ class MapWalkTimeLeftTest {
         composeRule.waitForIdle()
         bubble().assertContentDescriptionEquals("26 hours 30 minutes left")
         bubble().assert(hasText("26h 30m left"))
+    }
+
+    @Test
+    fun touchesOnTheCapsuleReachTheMapBeneath() {
+        val mapTouches = mutableListOf<Offset>()
+        composeRule.setContent {
+            OpenHikesTheme {
+                Box(modifier = Modifier.size(300.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {
+                                awaitEachGesture { mapTouches += awaitFirstDown(requireUnconsumed = false).position }
+                            }
+                    )
+                    WalkTimeLeftBubble(minutesLeft = 85, modifier = Modifier.align(Alignment.Center))
+                }
+            }
+        }
+
+        bubble().performTouchInput { click(center) }
+        bubble().performTouchInput { swipeLeft() }
+
+        assertThat(mapTouches).hasSize(2)
+        bubble().assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
     }
 
     @Test

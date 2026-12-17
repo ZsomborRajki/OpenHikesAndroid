@@ -1,16 +1,17 @@
 package app.openhikes.core.map
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.platform.testTag
@@ -32,8 +33,8 @@ import app.openhikes.core.ui.testing.OpenHikesTestTags
  *
  * The shell sends one only while the map draws [hikeId]'s route and no recording is under way, so
  * the figure is never left standing on another hike's line or in a field. [coordinate] is a point
- * of the walked line itself, never of the gap a pause leaves, and [minutesLeft] is the steadied
- * figure (see [app.openhikes.core.model.WalkTimeLeft.steadyMinutes]).
+ * of the walked line itself, never of the gap a pause leaves, and [minutesLeft] is the whole-minute
+ * figure the hike's screen shows too (see [app.openhikes.core.model.WalkTimeLeft.minutesLeft]).
  */
 @Immutable
 data class MapWalkTimeLeft(val hikeId: HikeId, val coordinate: GeoCoordinate, val minutesLeft: Int)
@@ -51,6 +52,10 @@ private const val SECONDS_PER_MINUTE = 60.0
  * primary color, reading “1h 25m left”. TalkBack reads the figure in words, once, when it lands on
  * it; the capsule is not a live region, so the figure counting down is never announced.
  *
+ * It is not a button and takes no touch: it shows only while the walked hike's own screen, or one
+ * about that hike, holds the map, so there is nothing for it to open, and opening the hike from a
+ * screen above would take the map from that screen. A finger on it reaches the map beneath.
+ *
  * With [isSpoken] false the capsule says nothing itself and leaves that to [modifier]: the map
  * offers it to accessibility services only while it shows in full.
  */
@@ -59,13 +64,14 @@ fun WalkTimeLeftBubble(minutesLeft: Int, modifier: Modifier = Modifier, isSpoken
     val seconds = minutesLeft * SECONDS_PER_MINUTE
     val label = stringResource(R.string.map_walk_time_left, HikeMetricsFormatter.formatDuration(seconds))
     val spoken = walkTimeLeftSpokenLabel(minutesLeft)
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
-        shadowElevation = BubbleShadowElevation,
+    // Not a Surface: a Surface takes every touch on it, and the capsule is a label on the line, so
+    // a finger on it pans the map and a tap on it is a tap on the line under it, as on iOS.
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
             .defaultMinSize(minHeight = BubbleMinHeight)
+            .shadow(elevation = BubbleShadowElevation, shape = CircleShape)
+            .background(color = MaterialTheme.colorScheme.primary, shape = CircleShape)
             .testTag(OpenHikesTestTags.WALK_TIME_LEFT)
             .clearAndSetSemantics {
                 if (isSpoken) {
@@ -73,18 +79,15 @@ fun WalkTimeLeftBubble(minutesLeft: Int, modifier: Modifier = Modifier, isSpoken
                     this.text = AnnotatedString(label)
                 }
             }
+            .padding(horizontal = BubblePaddingHorizontal, vertical = BubblePaddingVertical)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = BubblePaddingHorizontal, vertical = BubblePaddingVertical)
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1
-            )
-        }
+        Text(
+            text = label,
+            color = MaterialTheme.colorScheme.onPrimary,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }
 
