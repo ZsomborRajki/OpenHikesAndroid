@@ -5,6 +5,9 @@ import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
+import app.openhikes.core.common.photos.PhotoCreditNotice
+import app.openhikes.core.common.photos.PhotoCreditWording
+import app.openhikes.core.data.R as CoreDataR
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailStopRole
@@ -35,6 +38,12 @@ interface TrailStopWords {
 
     /** A kind of place a search finds, *Viewpoint*, or *Place* for one of no known kind. */
     fun placeKind(symbol: TrailPlaceSymbol?): String
+
+    /** The words a Wikimedia Commons photo's credit is said in; see [PhotoCreditNotice]. */
+    val photoCredit: PhotoCreditWording
+
+    /** A map pin for [count] photos taken at one spot: *3 photos*. */
+    fun photoCount(count: Int): String
 }
 
 internal class ResourceTrailStopWords(private val resources: Resources) : TrailStopWords {
@@ -50,6 +59,21 @@ internal class ResourceTrailStopWords(private val resources: Resources) : TrailS
 
     override fun placeKind(symbol: TrailPlaceSymbol?): String =
         resources.getString(symbol?.labelRes() ?: CoreUiR.string.place_unnamed_fallback)
+
+    override val photoCredit: PhotoCreditWording = ResourcePhotoCreditWording(resources)
+
+    override fun photoCount(count: Int): String = resources.getQuantityString(R.plurals.trail_photo_count, count, count)
+}
+
+/** A Commons photo's credit in the words the app's photo viewers and shares use. */
+internal class ResourcePhotoCreditWording(private val resources: Resources) : PhotoCreditWording {
+    override fun byAuthorUnderLicense(author: String, license: String): String =
+        resources.getString(CoreDataR.string.photo_share_credit_by_license, author, license)
+
+    override fun byAuthor(author: String): String = resources.getString(CoreDataR.string.photo_share_credit_by, author)
+
+    override fun underLicense(license: String): String =
+        resources.getString(CoreDataR.string.photo_share_credit_license_only, license)
 }
 
 /** The application's words, read at each call so a change of the app's language is followed. */
@@ -63,6 +87,11 @@ internal class ApplicationTrailStopWords @Inject constructor(@ApplicationContext
 
     override fun placeKind(symbol: TrailPlaceSymbol?): String =
         ResourceTrailStopWords(context.resources).placeKind(symbol)
+
+    override val photoCredit: PhotoCreditWording
+        get() = ResourcePhotoCreditWording(context.resources)
+
+    override fun photoCount(count: Int): String = ResourceTrailStopWords(context.resources).photoCount(count)
 }
 
 @Module

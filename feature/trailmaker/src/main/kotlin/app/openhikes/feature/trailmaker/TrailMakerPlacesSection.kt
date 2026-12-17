@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -27,6 +29,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.TrailPlaceKindChips
@@ -85,11 +90,7 @@ internal fun TrailMakerPlacesCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TrailPlaceKindChips(
-                shownSymbols = places.shownSymbols,
-                onToggleSymbol = { symbol, visible -> onAction(TrailMakerAction.TogglePlaceKind(symbol, visible)) },
-                enabled = enabled
-            )
+            TrailMakerSearchChips(places = places, enabled = enabled, onAction = onAction)
             placesStatusText(places)?.let { status ->
                 Text(
                     text = status,
@@ -107,8 +108,59 @@ internal fun TrailMakerPlacesCard(
                     onOpen = { onAction(TrailMakerAction.OpenFoundPlace(row.id)) }
                 )
             }
+            places.photoRows.forEach { row ->
+                FoundPhotoRow(
+                    row = row,
+                    enabled = enabled,
+                    onOpen = { onAction(TrailMakerAction.OpenFoundPhoto(row.coverPhotoId)) }
+                )
+            }
         }
     }
+}
+
+/** The kinds of place *Search This Area* asks for, then *Photos* when this launch can ask Commons. */
+@Composable
+private fun TrailMakerSearchChips(
+    places: TrailMakerPlacesState,
+    enabled: Boolean,
+    onAction: (TrailMakerAction) -> Unit
+) {
+    TrailPlaceKindChips(
+        shownSymbols = places.shownSymbols,
+        onToggleSymbol = { symbol, visible -> onAction(TrailMakerAction.TogglePlaceKind(symbol, visible)) },
+        enabled = enabled,
+        trailingChips = {
+            if (places.photosAvailable) {
+                PhotosChip(
+                    selected = places.photosShown,
+                    enabled = enabled,
+                    onToggle = { shown -> onAction(TrailMakerAction.SetPhotosShown(shown)) }
+                )
+            }
+        }
+    )
+}
+
+/** *Photos*, beside the kinds of place: whether the search on the map asks Wikimedia Commons too. */
+@Composable
+private fun PhotosChip(selected: Boolean, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = { onToggle(!selected) },
+        enabled = enabled,
+        label = { Text(text = stringResource(R.string.trail_photos_chip)) },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(OpenHikesIcons.Photo),
+                contentDescription = null,
+                modifier = Modifier.size(FilterChipDefaults.IconSize)
+            )
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = PlaceRowMinHeight)
+            .testTag(OpenHikesTestTags.TRAIL_MAKER_PHOTOS_CHIP)
+    )
 }
 
 /**
@@ -119,7 +171,9 @@ internal fun TrailMakerPlacesCard(
 private fun placesStatusText(places: TrailMakerPlacesState): String? = when {
     places.isSearching -> stringResource(R.string.trail_places_searching)
     places.notice != null -> placeSearchNoticeText(places.notice)
-    !places.canSearchArea && places.shownSymbols.isNotEmpty() -> stringResource(R.string.trail_places_zoom_in)
+    !places.canSearchArea && (places.shownSymbols.isNotEmpty() || places.photosShown) -> stringResource(
+        R.string.trail_places_zoom_in
+    )
     else -> null
 }
 
@@ -181,4 +235,38 @@ internal fun foundPlaceSubtitle(name: String, symbol: TrailPlaceSymbol?, isOnThe
     val kind = if (name.isNotBlank() && symbol != null) stringResource(symbol.labelRes()) else null
     val onTrail = if (isOnTheLine) stringResource(R.string.trail_places_on_trail) else null
     return listOfNotNull(kind, onTrail).joinToString(SUBTITLE_SEPARATOR).ifEmpty { null }
+}
+
+/** A place card over the maker, closed by Back or a tap outside it as well as its Close button. */
+@Composable
+internal fun TrailPlaceCardDialog(
+    card: TrailPlaceCardState,
+    distanceUnit: DistanceUnit,
+    onShare: (String, String) -> Unit,
+    onAction: (TrailMakerAction) -> Unit
+) {
+    Dialog(onDismissRequest = { onAction(TrailMakerAction.ClosePlaceCard) }) {
+        TrailPlaceCardContent(card = card, distanceUnit = distanceUnit, onShare = onShare, onAction = onAction)
+    }
+}
+
+/** The symbol at the head of a place card: a photo, a found place's kind, a dropped pin, or a stop. */
+@Composable
+internal fun TrailPlaceCardIcon(card: TrailPlaceCardState) {
+    Icon(
+        painter = painterResource(
+            when {
+                card.isPhoto -> OpenHikesIcons.Photo
+                card.isFoundPlace -> card.placeSymbol.iconRes()
+                else -> OpenHikesIcons.Place
+            }
+        ),
+        contentDescription = null,
+        tint = when {
+            card.isPhoto -> MaterialTheme.colorScheme.tertiary
+            card.isFoundPlace -> card.placeSymbol.tintColor()
+            card.isDroppedPin -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.primary
+        }
+    )
 }

@@ -2,6 +2,7 @@ package app.openhikes.feature.trailmaker
 
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.TrailPlacesOverlayState
+import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -20,12 +21,16 @@ import kotlinx.coroutines.withContext
 /**
  * Where Trail Maker's *Search This Area* asks, and where its pins and pill go: the place source
  * *Places Around Trail* already asks (place squares first, then Overpass under the app's network
- * policy), the map's place pins keyed by the deepest screen, and the camera the area is read from.
+ * policy), the map's place pins keyed by the deepest screen, the camera the area is read from, and,
+ * with the *Photos* chip on, the Wikimedia Commons source the Community tab's map asks, with where
+ * its downloads are kept.
  */
 class TrailMakerPlaceSources @Inject constructor(
     val trailPointSource: TrailPointSource,
     val overlayState: TrailPlacesOverlayState,
-    val cameraTracker: MapCameraTracker
+    val cameraTracker: MapCameraTracker,
+    val commonsPhotoSource: CommonsPhotoSource,
+    val photoStaging: TrailDraftPhotoStaging
 )
 
 /**
@@ -114,6 +119,11 @@ internal class TrailDraftPlaceFinder(
             }
         }
         return asks
+    }
+
+    /** Forgets what the last search said, for a tap that does not ask for places. */
+    fun forgetNotice() {
+        notice = null
     }
 
     /** Withdraws a search still out: on save, on leaving, and when the screen goes. */

@@ -1,6 +1,7 @@
 package app.openhikes.feature.trailmaker
 
 import androidx.compose.runtime.Immutable
+import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
@@ -104,11 +105,48 @@ data class TrailPlaceCardState(
     val heightMeters: Double? = null,
     /** The found place this card is about, or `null` for a dropped pin or a stop. */
     val placeId: String? = null,
-    val placeSymbol: TrailPlaceSymbol? = null
+    val placeSymbol: TrailPlaceSymbol? = null,
+    /** The Commons photo this card is about, or `null`. */
+    val photo: TrailPlaceCardPhoto? = null
 ) {
     val isFoundPlace: Boolean
         get() = placeId != null
+
+    val isPhoto: Boolean
+        get() = photo != null
 }
+
+/**
+ * The Wikimedia Commons photo at the head of a photo's card: the picture, who took it and under
+ * which license, and where it stands among the photos taken at the same spot, which the card pages
+ * through.
+ */
+@Immutable
+data class TrailPlaceCardPhoto(
+    val photoId: String,
+    val filePath: String?,
+    val capturedAtEpochMillis: Long,
+    val credit: CommonsPhotoCredit,
+    val position: Int = 1,
+    val count: Int = 1,
+    val previousPhotoId: String? = null,
+    val nextPhotoId: String? = null
+)
+
+/**
+ * One spot *Search This Area* found photos at, as the Trail Maker sheet lists it, so TalkBack and
+ * Switch Access reach every photo pin.
+ */
+@Immutable
+data class TrailFoundPhotoRow(
+    val groupId: String,
+    val coverPhotoId: String,
+    val coverFilePath: String?,
+    val count: Int,
+    val capturedAtEpochMillis: Long,
+    /** Whether the line passes the spot now, and so whether Save keeps its photos with the trail. */
+    val isOnTheLine: Boolean
+)
 
 /**
  * One place *Search This Area* found, as the Trail Maker sheet lists it: every pin on the map has a
@@ -134,7 +172,11 @@ data class TrailMakerPlacesState(
     val isSearching: Boolean = false,
     val canSearchArea: Boolean = false,
     val notice: TrailPlaceSearchNotice? = null,
-    val rows: List<TrailFoundPlaceRow> = emptyList()
+    val rows: List<TrailFoundPlaceRow> = emptyList(),
+    /** Whether this launch can ask Commons, and so offers the *Photos* chip. */
+    val photosAvailable: Boolean = false,
+    val photosShown: Boolean = true,
+    val photoRows: List<TrailFoundPhotoRow> = emptyList()
 )
 
 /**
@@ -236,6 +278,12 @@ sealed interface TrailMakerAction {
     data class TogglePlaceKind(val symbol: TrailPlaceSymbol, val visible: Boolean) : Places
 
     data class OpenFoundPlace(val placeId: String) : Places
+
+    /** The *Photos* chip: whether *Search This Area* asks Wikimedia Commons too. */
+    data class SetPhotosShown(val shown: Boolean) : Places
+
+    /** Opens a found photo's card, or pages to another photo taken at the same spot. */
+    data class OpenFoundPhoto(val photoId: String) : Places
 
     data object RemoveDroppedPin : TrailMakerAction
 

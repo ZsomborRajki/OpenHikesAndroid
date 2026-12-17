@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -299,6 +300,35 @@ internal fun MapOverlayScope.TrailDraftInteractiveOverlay(
     }
     current.droppedPin?.let { spot ->
         DraftDroppedPinMarker(spot.coordinate) { currentHandlerProvider()?.onTapDroppedPin() }
+    }
+}
+
+/**
+ * The Wikimedia Commons photos *Search This Area* found near the drawing, laid before the found
+ * places and the stops so either is drawn over a photo beside it and takes a tap where they
+ * overlap. A photo hidden that way is one zoom away; a hidden stop could not be dragged.
+ */
+@Composable
+internal fun MapOverlayScope.TrailDraftPhotoPinsOverlay(
+    trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
+    interactionHandlerProvider: () -> TrailDraftMapInteractionHandler?
+) {
+    val overlay by trailDraftOverlayState.collectAsStateWithLifecycle()
+    val pins = overlay?.photoPins.orEmpty()
+    if (pins.isEmpty()) return
+    val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
+    pins.forEach { pin ->
+        key(pin.groupId) {
+            CommonsPhotoPinMarker(
+                item = pin,
+                testTag = if (pin.isGroup) {
+                    OpenHikesTestTags.TRAIL_DRAFT_PHOTO_GROUP
+                } else {
+                    OpenHikesTestTags.TRAIL_DRAFT_PHOTO_PIN
+                },
+                onClick = { currentHandlerProvider()?.onTapPhotoPin(pin.groupId) }
+            )
+        }
     }
 }
 

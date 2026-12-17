@@ -330,6 +330,15 @@ object OpenHikesTestTags {
     const val TRAIL_PLACE_SUBTITLE = "trail-place-subtitle"
 
     fun trailMakerFoundPlace(placeId: String): String = "trail-maker-found-place-$placeId"
+    const val TRAIL_DRAFT_PHOTO_PIN = "trail-draft-photo-pin"
+    const val TRAIL_DRAFT_PHOTO_GROUP = "trail-draft-photo-group"
+    const val TRAIL_MAKER_PHOTOS_CHIP = "trail-maker-photos-chip"
+    const val TRAIL_PLACE_PHOTO = "trail-place-photo"
+    const val TRAIL_PLACE_PHOTO_CREDIT = "trail-place-photo-credit"
+    const val TRAIL_PLACE_PHOTO_PREVIOUS = "trail-place-photo-previous"
+    const val TRAIL_PLACE_PHOTO_NEXT = "trail-place-photo-next"
+
+    fun trailMakerFoundPhoto(groupId: String): String = "trail-maker-found-photo-$groupId"
     const val HIKE_PLACES = "hike-places"
     const val HIKE_PLACE_PINS_TOGGLE = "hike-place-pins-toggle"
     const val HIKE_PLACE_SEARCH = "hike-place-search"

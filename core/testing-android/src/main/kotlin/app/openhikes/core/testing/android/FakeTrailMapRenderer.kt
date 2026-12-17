@@ -36,6 +36,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import app.openhikes.core.map.CommunityMapInteractionHandler
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
+import app.openhikes.core.map.MapCommonsPhotoPinItem
 import app.openhikes.core.map.MapCommunityOverlay
 import app.openhikes.core.map.MapInteractionEvents
 import app.openhikes.core.map.MapOverlayState
@@ -180,6 +181,11 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
 
     fun simulateAreaPhotoPinTap(groupId: String) {
         latestCommunityHandlerProvider()?.onTapAreaPhotoPin(groupId)
+    }
+
+    /** A tap on one of Trail Maker's Commons photo pins, by its group id. */
+    fun simulateTrailDraftPhotoPinTap(groupId: String) {
+        latestTrailDraftHandlerProvider()?.onTapPhotoPin(groupId)
     }
 
     fun simulatePhotoPinTap(pinId: String) {
@@ -680,6 +686,7 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                     )
                 }
             }
+            overlay.photoPins.forEach { photo -> FakeTrailDraftPhotoPin(photo, handlerProvider) }
             overlay.pins.forEach { pin ->
                 Box(
                     modifier = Modifier
@@ -795,4 +802,20 @@ private fun BoxScope.FakeWalkTimeLeft(
     LaunchedEffect(timeLeft) { onShown(timeLeft) }
     val current = timeLeft ?: return
     WalkTimeLeftBubble(minutesLeft = current.minutesLeft, modifier = Modifier.align(Alignment.Center))
+}
+
+/** A found photo's pin, as the real map draws it: one tap target per spot, named by its credit or count. */
+@Composable
+private fun FakeTrailDraftPhotoPin(
+    photo: MapCommonsPhotoPinItem,
+    handlerProvider: () -> TrailDraftMapInteractionHandler?
+) {
+    val tag = if (photo.isGroup) OpenHikesTestTags.TRAIL_DRAFT_PHOTO_GROUP else OpenHikesTestTags.TRAIL_DRAFT_PHOTO_PIN
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clickable { handlerProvider()?.onTapPhotoPin(photo.groupId) }
+            .semantics { contentDescription = photo.spokenLabel }
+            .testTag(tag)
+    )
 }

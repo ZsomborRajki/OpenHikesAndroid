@@ -29,4 +29,5 @@ message UserPreferences {
     string walk_share_layout_json = 17;
     bool saves_hikes_to_health_connect = 18;
     optional bool commons_photos_enabled = 19;
+    bool trail_photos_hidden = 20;
 }

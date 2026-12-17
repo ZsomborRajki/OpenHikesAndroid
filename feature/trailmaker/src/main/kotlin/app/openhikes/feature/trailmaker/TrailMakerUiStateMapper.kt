@@ -1,12 +1,17 @@
 package app.openhikes.feature.trailmaker
 
 import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.model.CommonsAreaPhotoGroup
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
+import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteColoring
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
+import app.openhikes.core.model.TrailDraftFoundPhotos
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailDraftStopPromise
@@ -47,8 +52,12 @@ internal data class TrailMakerUiProjectionInput(
     val placeCardAddress: String?,
     val currentMakerTip: FirstRunTip?,
     val followsPathsFromOfflineMaps: Boolean = false,
-    val places: TrailMakerPlacesState = TrailMakerPlacesState()
+    val places: TrailMakerPlacesState = TrailMakerPlacesState(),
+    val photoCard: TrailPhotoCardInput? = null
 )
+
+/** The photo selected on the map, and the spot it was taken at with the others taken there. */
+internal data class TrailPhotoCardInput(val photo: CommonsTrailPhoto, val spot: CommonsAreaPhotoGroup?)
 
 /**
  * Pure mapper converting [TrailDraftEngine] and session chrome into [TrailMakerUiState].
@@ -88,7 +97,13 @@ internal object TrailMakerUiStateMapper {
             nameDraft = input.nameDraft,
             refusal = input.refusal,
             stopSearch = input.stopSearch,
-            placeCard = buildPlaceCard(engine, input.droppedPin, input.selection, input.placeCardAddress),
+            placeCard = buildPlaceCard(
+                engine,
+                input.droppedPin,
+                input.selection,
+                input.placeCardAddress,
+                input.photoCard
+            ),
             activeTip = resolveActiveTip(engine, input.currentMakerTip),
             followsPathsFromOfflineMaps = input.followsPathsFromOfflineMaps,
             places = input.places
@@ -177,13 +192,52 @@ internal object TrailMakerUiStateMapper {
         placeSymbol = place.symbolKind
     )
 
+    /**
+     * A Commons photo's card: titled *Photo*, at the spot the camera stood, offered as a stop there.
+     * A photo has nothing to remove: the *Photos* chip takes photos off the map.
+     */
+    private fun photoCard(
+        input: TrailPhotoCardInput,
+        promise: TrailDraftStopPromise,
+        placeCardAddress: String?
+    ): TrailPlaceCardState {
+        val photo = input.photo
+        val members = input.spot?.photos.orEmpty()
+        val index = members.indexOfFirst { it.id == photo.id }
+        return TrailPlaceCardState(
+            isDroppedPin = false,
+            waypointId = null,
+            role = null,
+            title = "",
+            offersClosingLoop = promise.offersClosingLoop,
+            placementHint = promise.hint,
+            nameForStop = "",
+            distanceAlongRouteMeters = null,
+            coordinate = photo.coordinate,
+            coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(photo.coordinate),
+            address = placeCardAddress,
+            preferredLegEnds = null,
+            photo = TrailPlaceCardPhoto(
+                photoId = photo.id,
+                filePath = photo.localFilePath,
+                capturedAtEpochMillis = photo.capturedAtEpochMillis,
+                credit = photo.credit,
+                position = if (index >= 0) index + 1 else 1,
+                count = members.size.coerceAtLeast(1),
+                previousPhotoId = members.getOrNull(index - 1)?.id?.takeIf { index > 0 },
+                nextPhotoId = members.getOrNull(index + 1)?.id?.takeIf { index >= 0 }
+            )
+        )
+    }
+
     private fun buildPlaceCard(
         engine: TrailDraftEngine,
         droppedPin: TrailDraftDroppedPin?,
         selection: TrailDraftSelection?,
-        placeCardAddress: String?
+        placeCardAddress: String?,
+        photoCard: TrailPhotoCardInput?
     ): TrailPlaceCardState? {
-        val promise = engine.stopPromise(selection, droppedPin) ?: return null
+        val promise = engine.stopPromise(selection, droppedPin, photoSpot = photoCard?.photo?.coordinate) ?: return null
         return when (selection) {
             null -> null
             TrailDraftSelection.DroppedPin -> droppedPin?.let { spot ->
@@ -205,6 +259,7 @@ internal object TrailMakerUiStateMapper {
             is TrailDraftSelection.Place -> engine.foundPlace(selection.placeId)?.let { place ->
                 foundPlaceCard(place, promise, placeCardAddress)
             }
+            is TrailDraftSelection.Photo -> photoCard?.let { photoCard(it, promise, placeCardAddress) }
             is TrailDraftSelection.Stop -> {
                 val index = engine.waypoints.indexOfFirst { it.id == selection.waypointId }
                 if (index < 0) {
@@ -249,5 +304,60 @@ internal fun foundPlaceRows(engine: TrailDraftEngine, shownSymbols: Set<TrailPla
             symbol = row.place.symbolKind,
             isOnTheLine = row.id in passed
         )
+    }
+}
+
+/**
+ * The spots *Search This Area* found photos at, as the sheet lists them, nearest the middle of the
+ * searched area first, each saying whether the line passes it now.
+ */
+internal fun foundPhotoRows(
+    spots: List<CommonsAreaPhotoGroup>,
+    route: List<RouteCoordinate>
+): List<TrailFoundPhotoRow> {
+    if (spots.isEmpty()) return emptyList()
+    val passed = TrailDraftFoundPhotos.onTheLine(spots.flatMap { it.photos }, route).mapTo(HashSet()) { it.id }
+    return spots.map { spot ->
+        TrailFoundPhotoRow(
+            groupId = spot.id,
+            coverPhotoId = spot.cover.id,
+            coverFilePath = spot.cover.localFilePath,
+            count = spot.count,
+            capturedAtEpochMillis = spot.cover.capturedAtEpochMillis,
+            isOnTheLine = spot.photos.any { it.id in passed }
+        )
+    }
+}
+
+/** One line for a tap that asked for places, photos, or both. */
+internal object TrailPlaceSearchNotices {
+    /**
+     * What the sheet says after a tap: a search that could not be asked says why, first the places'
+     * reason, then the photos'. *Nothing mapped here* only when every search that was asked came back
+     * empty; photos found beside no places are not nothing.
+     */
+    fun combined(
+        places: TrailPlaceSearchNotice?,
+        photos: TrailPhotoSearchAnswer?,
+        placesAsked: Boolean
+    ): TrailPlaceSearchNotice? {
+        val photoOutage = (photos as? TrailPhotoSearchAnswer.Unanswered)?.outage?.let(::noticeOf)
+        val placesAnswered = places == TrailPlaceSearchNotice.NOTHING_HERE ||
+            places == TrailPlaceSearchNotice.EVERYTHING_HELD
+        return when {
+            places != null && !placesAnswered -> places
+            photoOutage != null -> photoOutage
+            places == TrailPlaceSearchNotice.EVERYTHING_HELD -> places
+            photos == TrailPhotoSearchAnswer.Found -> null
+            places == TrailPlaceSearchNotice.NOTHING_HERE -> places
+            photos == TrailPhotoSearchAnswer.NoneFound && !placesAsked -> TrailPlaceSearchNotice.NOTHING_HERE
+            else -> null
+        }
+    }
+
+    private fun noticeOf(outage: PlaceSearchOutage): TrailPlaceSearchNotice = when (outage) {
+        PlaceSearchOutage.OFFLINE -> TrailPlaceSearchNotice.OFFLINE
+        PlaceSearchOutage.RATE_LIMITED -> TrailPlaceSearchNotice.RATE_LIMITED
+        PlaceSearchOutage.UNAVAILABLE -> TrailPlaceSearchNotice.UNAVAILABLE
     }
 }

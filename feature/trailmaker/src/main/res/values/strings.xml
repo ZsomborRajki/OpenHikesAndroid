@@ -96,10 +96,23 @@
     <string name="trail_alternative_spoken">Alternative route, %1$s</string>
 
     <string name="trail_places_title">Search This Area</string>
-    <string name="trail_places_footer">Choose which places the search on the map finds near your trail. Turning one off also hides its pins.</string>
+    <string name="trail_places_footer">Choose which places and photos the search on the map finds near your trail. Turning one off also hides its pins.</string>
     <string name="trail_places_searching">Looking around here…</string>
     <string name="trail_places_nothing_here">Nothing mapped here — try another area</string>
     <string name="trail_places_everything_held">Every place mapped here is already on the trail</string>
     <string name="trail_places_on_trail">On Trail</string>
     <string name="trail_places_zoom_in">The map shows too wide an area to search. Zoom in, then tap Search This Area.</string>
+
+    <string name="trail_photos_chip">Photos</string>
+    <string name="trail_photo_title">Photo</string>
+    <string name="trail_photo_taken_on">Taken %1$s · Wikimedia Commons</string>
+    <string name="trail_photo_source">Wikimedia Commons</string>
+    <string name="trail_photo_position">Photo %1$d of %2$d</string>
+    <string name="trail_photo_previous">Previous photo</string>
+    <string name="trail_photo_next">Next photo</string>
+    <string name="trail_photo_view_on_commons">View on Wikimedia Commons</string>
+    <plurals name="trail_photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
 </resources>

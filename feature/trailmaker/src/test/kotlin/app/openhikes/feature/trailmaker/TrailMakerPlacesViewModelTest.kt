@@ -21,6 +21,7 @@ import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailWaypoint
+import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailLegRouter
@@ -111,7 +112,13 @@ class TrailMakerPlacesViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             trailDraftOverlayState = draftOverlay,
             draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
-            placeSources = TrailMakerPlaceSources(source, placesOverlay, camera),
+            placeSources = TrailMakerPlaceSources(
+                source,
+                placesOverlay,
+                camera,
+                FakeCommonsPhotoSource().apply { searchesAreas = false },
+                TemporaryPhotoStaging()
+            ),
             defaultDispatcher = testDispatcher
         )
         advanceUntilIdle()
@@ -377,7 +384,9 @@ class TrailMakerPlacesViewModelTest {
             placeSources = TrailMakerPlaceSources(
                 FakeTrailPointSource(placesList = listOf(hut, spring, summit)),
                 placesOverlay,
-                camera
+                camera,
+                FakeCommonsPhotoSource().apply { searchesAreas = false },
+                TemporaryPhotoStaging()
             ),
             defaultDispatcher = testDispatcher
         )

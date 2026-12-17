@@ -205,6 +205,7 @@ class WidgetWeatherPublisherTest {
         override suspend fun setJunctionWarningsEnabled(enabled: Boolean) = Unit
         override suspend fun setShowsPlacePins(enabled: Boolean) = Unit
         override suspend fun setPlaceSymbolVisible(symbol: TrailPlaceSymbol, visible: Boolean) = Unit
+        override suspend fun setTrailPhotosShown(shown: Boolean) = Unit
         override suspend fun setHikeListSort(sort: HikeListSort) = Unit
         override suspend fun setRouteColoring(coloring: RouteColoring) = Unit
         override suspend fun setWalkShareLayout(layout: WalkShareLayout) = Unit

@@ -284,6 +284,10 @@ class TrailMakerStopNamingViewModelTest {
         override fun alongRoute(distance: String): String = EnglishTrailStopWords.alongRoute(distance)
 
         override fun placeKind(symbol: TrailPlaceSymbol?): String = EnglishTrailStopWords.placeKind(symbol)
+
+        override val photoCredit = EnglishTrailStopWords.photoCredit
+
+        override fun photoCount(count: Int): String = EnglishTrailStopWords.photoCount(count)
     }
 
     private fun dropStop(coordinate: GeoCoordinate) {

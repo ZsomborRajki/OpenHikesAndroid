@@ -96,6 +96,12 @@ class OpenHikesPreferencesDataSource @Inject constructor(private val userPrefere
         }
     }
 
+    suspend fun setTrailPhotosShown(shown: Boolean) {
+        userPreferences.updateData { prefs ->
+            prefs.copy { trailPhotosHidden = !shown }
+        }
+    }
+
     suspend fun setMapStyleId(styleId: String) {
         userPreferences.updateData { prefs ->
             prefs.copy { mapStyleId = styleId }
@@ -214,13 +220,12 @@ private fun UserPreferences.toUserSettings(): UserSettings {
         } else {
             UserSettings.DEFAULT_SHOWS_PLACE_PINS
         },
-        hiddenPlaceSymbols = hiddenPlaceSymbolsList
-            .mapNotNull(TrailPlaceSymbol::fromStoredId)
-            .toSet(),
+        hiddenPlaceSymbols = hiddenPlaceSymbolsList.mapNotNull(TrailPlaceSymbol::fromStoredId).toSet(),
         hikeListSort = HikeListSort.fromStoredId(hikeListSort),
         routeColoring = RouteColoring.fromStoredId(routeColoring),
         walkShareLayout = WalkShareLayout.decodeJsonOrStandard(walkShareLayoutJson),
         commonsPhotosEnabled = commonsPhotosEnabled.takeIf { hasCommonsPhotosEnabled() }
-            ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED
+            ?: UserSettings.DEFAULT_COMMONS_PHOTOS_ENABLED,
+        trailPhotosShown = !trailPhotosHidden
     )
 }

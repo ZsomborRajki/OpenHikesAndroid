@@ -1,6 +1,5 @@
 package app.openhikes.core.map
 
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -26,8 +25,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.RouteBorder
+import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import java.io.File
@@ -156,8 +156,13 @@ internal fun MapOverlayScope.CommunityInteractiveOverlay(
     val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
 
     current.areaPhotoGroups.forEach { group ->
-        AreaCommonsPhotoPinMarker(
+        CommonsPhotoPinMarker(
             item = group,
+            testTag = if (group.isGroup) {
+                OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_GROUP
+            } else {
+                OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_PIN
+            },
             onClick = { currentHandlerProvider()?.onTapAreaPhotoPin(group.groupId) }
         )
     }
@@ -210,14 +215,17 @@ private fun MapOverlayScope.CommunityTrailPinMarker(item: MapCommunityPinItem, o
     }
 }
 
+/**
+ * A Wikimedia Commons photo's map pin: its thumbnail, with a count when several photos stand at
+ * one spot. The thumbnail is decoded at the pin's own size, so a map with dozens of photo pins
+ * holds dozens of small bitmaps rather than full thumbnails, and only while the pin is shown.
+ */
 @Composable
-private fun MapOverlayScope.AreaCommonsPhotoPinMarker(item: MapCommonsPhotoPinItem, onClick: () -> Unit) {
-    val thumbnail = rememberDecodedLocalFileBitmap(item.coverFilePath)
-    val tag = if (item.isGroup) {
-        OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_GROUP
-    } else {
-        OpenHikesTestTags.COMMUNITY_COMMONS_PHOTO_PIN
-    }
+internal fun MapOverlayScope.CommonsPhotoPinMarker(item: MapCommonsPhotoPinItem, testTag: String, onClick: () -> Unit) {
+    val thumbnail = rememberDecodedLocalFileBitmap(
+        path = item.coverFilePath,
+        maxEdgePx = with(LocalDensity.current) { AreaPhotoPinSize.roundToPx() }
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -234,7 +242,7 @@ private fun MapOverlayScope.AreaCommonsPhotoPinMarker(item: MapCommonsPhotoPinIt
                 contentDescription = item.spokenLabel
                 role = Role.Button
             }
-            .testTag(tag)
+            .testTag(testTag)
     ) {
         AreaCommonsPhotoThumbnail(thumbnail = thumbnail)
         if (item.isGroup) {
@@ -302,20 +310,14 @@ private fun AreaCommonsPhotoGroupBadge(count: Int, modifier: Modifier = Modifier
 
 @Suppress("InjectDispatcher")
 @Composable
-private fun rememberDecodedLocalFileBitmap(path: String?): ImageBitmap? {
-    val state by produceState<ImageBitmap?>(initialValue = null, key1 = path) {
+private fun rememberDecodedLocalFileBitmap(path: String?, maxEdgePx: Int): ImageBitmap? {
+    val state by produceState<ImageBitmap?>(initialValue = null, key1 = path, key2 = maxEdgePx) {
         value = if (path.isNullOrBlank()) {
             null
         } else {
-            withContext(Dispatchers.Default) {
-                val file = File(path)
-                if (!file.isFile) {
-                    null
-                } else {
-                    runCatching {
-                        BitmapFactory.decodeFile(file.absolutePath)?.asImageBitmap()
-                    }.getOrNull()
-                }
+            withContext(Dispatchers.IO) {
+                val bytes = runCatching { File(path).takeIf(File::isFile)?.readBytes() }.getOrNull()
+                bytes?.let { PhotoBitmapDecoder.decodeUpright(it, maxEdgePx) }
             }
         }
     }

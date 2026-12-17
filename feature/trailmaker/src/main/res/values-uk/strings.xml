@@ -86,10 +86,25 @@
     <string name="trail_place_add_stop_hint">Додати зупинку: %1$s</string>
 
     <string name="trail_places_title">Шукати тут</string>
-    <string name="trail_places_footer">Виберіть, які місця пошук на карті знаходить поблизу вашої стежки. Якщо вимкнути тип, його маркери також буде приховано.</string>
+    <string name="trail_places_footer">Виберіть, які місця й фото пошук на карті знаходить поблизу вашої стежки. Якщо вимкнути тип, його маркери також буде приховано.</string>
     <string name="trail_places_searching">Пошук поблизу…</string>
     <string name="trail_places_nothing_here">Тут на карті нічого немає — спробуйте іншу область</string>
     <string name="trail_places_everything_held">Усі позначені тут на карті місця вже є на стежці</string>
     <string name="trail_places_on_trail">На стежці</string>
     <string name="trail_places_zoom_in">На карті надто велика область для пошуку. Наблизьте карту, а потім торкніть «Шукати тут».</string>
+
+    <string name="trail_photos_chip">Фото</string>
+    <string name="trail_photo_title">Фото</string>
+    <string name="trail_photo_taken_on">Знято %1$s · Wikimedia Commons</string>
+    <string name="trail_photo_source">Wikimedia Commons</string>
+    <string name="trail_photo_position">Фото %1$d з %2$d</string>
+    <string name="trail_photo_previous">Попереднє фото</string>
+    <string name="trail_photo_next">Наступне фото</string>
+    <string name="trail_photo_view_on_commons">Переглянути у Wikimedia Commons</string>
+    <plurals name="trail_photo_count">
+        <item quantity="one">%1$d фото</item>
+        <item quantity="few">%1$d фото</item>
+        <item quantity="many">%1$d фото</item>
+        <item quantity="other">%1$d фото</item>
+    </plurals>
 </resources>

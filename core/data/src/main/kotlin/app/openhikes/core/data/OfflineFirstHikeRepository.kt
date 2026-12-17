@@ -29,6 +29,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeCommonsPhotos
 import app.openhikes.core.model.HikeElevationFill
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
@@ -121,6 +122,14 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         hikeLocalStateDao = hikeLocalStateDao,
         ioDispatcher = ioDispatcher,
         defaultDispatcher = defaultDispatcher
+    )
+    private val drawnTrailPhotoStore = HikeCommonsPhotoStore(
+        database = database,
+        hikeDao = hikeDao,
+        hikePhotoDao = hikePhotoDao,
+        photoStore = photoStore,
+        clock = clock,
+        ioDispatcher = ioDispatcher
     )
     private val gpxImportStore = GpxImportStore(
         database = database,
@@ -565,7 +574,8 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         distanceMeters: Double,
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long,
-        places: List<TrailPoint>
+        places: List<TrailPoint>,
+        commonsPhotos: List<CommonsTrailPhoto>
     ): Result<Hike> = withContext(ioDispatcher) {
         if (route.size < 2) {
             return@withContext Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
@@ -582,6 +592,21 @@ internal class OfflineFirstHikeRepository @Inject constructor(
                 madeOnEpochMillis = madeOnEpochMillis,
                 places = places
             )
+        }.onSuccess { hike -> keepDrawnTrailPhotos(hike, commonsPhotos) }
+    }
+
+    /**
+     * Copies the Commons photos a drawn trail's line passes onto the hike just saved, through the
+     * store a hike's first open copies Commons photos with, against the line as stored. Each copy
+     * also records that Commons answered for the hike, so its first open does not ask again. One
+     * that cannot be copied is left out: the hike is not owed it, and a hike left with none is
+     * asked about on its first open like any other.
+     */
+    private suspend fun keepDrawnTrailPhotos(hike: Hike, photos: List<CommonsTrailPhoto>) {
+        if (photos.isEmpty()) return
+        val lineRevision = withContext(defaultDispatcher) { HikeCommonsPhotos.lineRevision(hike.route) }
+        for (photo in photos.distinctBy(CommonsTrailPhoto::id)) {
+            drawnTrailPhotoStore.addPhoto(hike.id, lineRevision, photo, permits = { true })
         }
     }
 

@@ -50,13 +50,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
-import app.openhikes.core.ui.components.iconRes
-import app.openhikes.core.ui.components.tintColor
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SheetCornerRadius = 24.dp
@@ -388,8 +385,9 @@ private fun SearchResultRow(result: TrailStopSearchResult, onClick: () -> Unit) 
     }
 }
 
+/** The card [TrailPlaceCardDialog] shows: what a dropped pin, a stop, a found place or a photo is. */
 @Composable
-internal fun TrailPlaceCardDialog(
+internal fun TrailPlaceCardContent(
     card: TrailPlaceCardState,
     distanceUnit: DistanceUnit,
     onShare: (String, String) -> Unit,
@@ -399,12 +397,15 @@ internal fun TrailPlaceCardDialog(
     val role = card.role
     // A placed stop's card says it as its row and its pin do; a dropped pin is no stop yet, and a
     // found place is named as its row in the sheet names it.
+    val photo = card.photo
     val title = when {
+        photo != null -> trailPhotoTitle()
         card.isFoundPlace -> foundPlaceTitle(card.title, card.placeSymbol)
         card.isDroppedPin || role == null -> card.title
         else -> stopLine.heading(card.nameForStop, card.heightMeters, role)
     }
     val subtitle = when {
+        photo != null -> trailPhotoSubtitle(photo.capturedAtEpochMillis)
         card.isFoundPlace -> foundPlaceSubtitle(card.title, card.placeSymbol, isOnTheLine = false)
         card.isDroppedPin || role == null -> null
         else -> stopLine.detail(card.nameForStop, card.heightMeters, role, card.distanceAlongRouteMeters ?: 0.0)
@@ -416,36 +417,40 @@ internal fun TrailPlaceCardDialog(
     val osmLink = "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=15/$lat/$lon"
     val shareText = listOfNotNull(title, card.address, card.coordinatesText, osmLink).joinToString("\n")
 
-    Dialog(onDismissRequest = { onAction(TrailMakerAction.ClosePlaceCard) }) {
-        Surface(
-            shape = RoundedCornerShape(SheetCornerRadius),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    Surface(
+        shape = RoundedCornerShape(SheetCornerRadius),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(OpenHikesTestTags.TRAIL_PLACE_SHEET)
+    ) {
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .testTag(OpenHikesTestTags.TRAIL_PLACE_SHEET)
+                .verticalScroll(rememberScrollState())
+                .padding(SheetPadding),
+            verticalArrangement = Arrangement.spacedBy(SheetSpacing)
         ) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(SheetPadding),
-                verticalArrangement = Arrangement.spacedBy(SheetSpacing)
-            ) {
-                TrailPlaceCardHeader(
-                    card = card,
-                    title = title,
-                    subtitle = subtitle,
-                    placementHint = headerPlacementHint,
-                    onClose = { onAction(TrailMakerAction.ClosePlaceCard) }
+            if (photo != null) {
+                TrailPhotoCardImage(
+                    photo = photo,
+                    onOpenPhoto = { id -> onAction(TrailMakerAction.OpenFoundPhoto(id)) }
                 )
-                TrailPlaceCardActions(
-                    card = card,
-                    addStopStateDescription = barePlacementHint,
-                    onShare = { onShare(title, shareText) },
-                    onAction = onAction
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                TrailPlaceCardDetails(card = card)
             }
+            TrailPlaceCardHeader(
+                card = card,
+                title = title,
+                subtitle = subtitle,
+                placementHint = headerPlacementHint,
+                onClose = { onAction(TrailMakerAction.ClosePlaceCard) }
+            )
+            TrailPlaceCardActions(
+                card = card,
+                addStopStateDescription = barePlacementHint,
+                onShare = { onShare(title, shareText) },
+                onAction = onAction
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            TrailPlaceCardDetails(card = card)
         }
     }
 }
@@ -462,15 +467,7 @@ private fun TrailPlaceCardHeader(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painter = painterResource(if (card.isFoundPlace) card.placeSymbol.iconRes() else OpenHikesIcons.Place),
-            contentDescription = null,
-            tint = when {
-                card.isFoundPlace -> card.placeSymbol.tintColor()
-                card.isDroppedPin -> MaterialTheme.colorScheme.error
-                else -> MaterialTheme.colorScheme.primary
-            }
-        )
+        TrailPlaceCardIcon(card)
         Spacer(modifier = Modifier.width(SheetSpacing))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -526,7 +523,7 @@ private fun TrailPlaceCardActions(
         horizontalArrangement = Arrangement.spacedBy(ActionSpacing),
         verticalArrangement = Arrangement.spacedBy(ActionSpacing)
     ) {
-        if (card.isDroppedPin || card.isFoundPlace) {
+        if (card.isDroppedPin || card.isFoundPlace || card.isPhoto) {
             if (card.offersClosingLoop) CloseLoopButton(isProminent = true, onAction = onAction)
             PlaceCardPrimaryActionButton(
                 label = stringResource(R.string.trail_place_add_stop),

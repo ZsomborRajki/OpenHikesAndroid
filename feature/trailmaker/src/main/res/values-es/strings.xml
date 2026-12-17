@@ -86,10 +86,24 @@
     <string name="trail_place_add_stop_hint">Añadir parada: %1$s</string>
 
     <string name="trail_places_title">Buscar en esta zona</string>
-    <string name="trail_places_footer">Elige qué lugares encuentra la búsqueda del mapa cerca de tu sendero. Al desactivar uno, también se ocultan sus chinchetas.</string>
+    <string name="trail_places_footer">Elige qué lugares y fotos encuentra la búsqueda del mapa cerca de tu sendero. Al desactivar uno, también se ocultan sus chinchetas.</string>
     <string name="trail_places_searching">Buscando por aquí…</string>
     <string name="trail_places_nothing_here">Aquí no hay nada cartografiado: prueba en otra zona</string>
     <string name="trail_places_everything_held">Todos los lugares cartografiados aquí ya están en el sendero</string>
     <string name="trail_places_on_trail">En el sendero</string>
     <string name="trail_places_zoom_in">El mapa muestra una zona demasiado amplia para buscar. Acerca la vista y toca «Buscar en esta zona».</string>
+
+    <string name="trail_photos_chip">Fotos</string>
+    <string name="trail_photo_title">Foto</string>
+    <string name="trail_photo_taken_on">Tomada el %1$s · Wikimedia Commons</string>
+    <string name="trail_photo_source">Wikimedia Commons</string>
+    <string name="trail_photo_position">Foto %1$d de %2$d</string>
+    <string name="trail_photo_previous">Foto anterior</string>
+    <string name="trail_photo_next">Foto siguiente</string>
+    <string name="trail_photo_view_on_commons">Ver en Wikimedia Commons</string>
+    <plurals name="trail_photo_count">
+        <item quantity="one">%1$d foto</item>
+        <item quantity="many">%1$d fotos</item>
+        <item quantity="other">%1$d fotos</item>
+    </plurals>
 </resources>

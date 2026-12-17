@@ -4,6 +4,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
+import app.openhikes.core.model.CommonsPhotoCredit
+import app.openhikes.core.model.CommonsPhotoLicense
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailLegGap
@@ -337,6 +342,26 @@ private fun foundPlacesState(notice: TrailPlaceSearchNotice?): TrailMakerPlacesS
         TrailFoundPlaceRow(id = "hut", name = "Lakeshore Hut", symbol = TrailPlaceSymbol.SHELTER, isOnTheLine = true),
         TrailFoundPlaceRow(id = "spring", name = "", symbol = TrailPlaceSymbol.WATER, isOnTheLine = false),
         TrailFoundPlaceRow(id = "summit", name = "Thumsee Kopf", symbol = TrailPlaceSymbol.SUMMIT, isOnTheLine = false)
+    ),
+    photosAvailable = true,
+    photosShown = true,
+    photoRows = listOf(
+        TrailFoundPhotoRow(
+            groupId = "commons-91001",
+            coverPhotoId = "commons-91001",
+            coverFilePath = null,
+            count = 1,
+            capturedAtEpochMillis = PREVIEW_CAPTURED_AT,
+            isOnTheLine = true
+        ),
+        TrailFoundPhotoRow(
+            groupId = "commons-91100",
+            coverPhotoId = "commons-91100",
+            coverFilePath = null,
+            count = 3,
+            capturedAtEpochMillis = PREVIEW_CAPTURED_AT,
+            isOnTheLine = false
+        )
     )
 )
 
@@ -366,4 +391,67 @@ fun TrailMakerLightFoundPlacesPreview() {
 @Composable
 fun TrailMakerDarkFoundPlacesOfflineLargeFontPreview() {
     TrailMakerPlacesPreviewHost(darkTheme = true, places = foundPlacesState(notice = TrailPlaceSearchNotice.OFFLINE))
+}
+
+/** Noon UTC, so the date reads the same in every time zone a golden is recorded in. */
+private const val PREVIEW_CAPTURED_AT = 1_717_243_200_000L
+
+private fun photoCardState(): TrailPlaceCardState = TrailPlaceCardState(
+    isDroppedPin = false,
+    waypointId = null,
+    role = null,
+    title = "",
+    offersClosingLoop = false,
+    placementHint = TrailStopPlacementHint.Between(fromRole = TrailStopRole.Start, toRole = TrailStopRole.End),
+    nameForStop = "",
+    distanceAlongRouteMeters = null,
+    coordinate = GeoCoordinate(47.7175, 12.828),
+    coordinatesText = "47.71750, 12.82800",
+    address = "Thumseestraße, Bad Reichenhall",
+    preferredLegEnds = null,
+    photo = TrailPlaceCardPhoto(
+        photoId = "commons-91101",
+        filePath = null,
+        capturedAtEpochMillis = PREVIEW_CAPTURED_AT,
+        credit = CommonsPhotoCredit(
+            author = "Clara Berg",
+            license = CommonsPhotoLicense(
+                name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Thumsee_shore.jpg"
+            )
+        ),
+        position = 2,
+        count = 3,
+        previousPhotoId = "commons-91100",
+        nextPhotoId = "commons-91102"
+    )
+)
+
+@Composable
+private fun TrailPhotoCardPreviewHost(darkTheme: Boolean) {
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
+        Surface {
+            TrailPlaceCardContent(
+                card = photoCardState(),
+                distanceUnit = DistanceUnit.METRIC,
+                onShare = { _, _ -> },
+                onAction = {}
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Trail Maker Light Photo Card", showBackground = true, widthDp = 360)
+@Composable
+fun TrailMakerLightPhotoCardPreview() {
+    TrailPhotoCardPreviewHost(darkTheme = false)
+}
+
+@PreviewTest
+@Preview(name = "Trail Maker Dark Photo Card Large Font", showBackground = true, widthDp = 360, fontScale = 2.0f)
+@Composable
+fun TrailMakerDarkPhotoCardLargeFontPreview() {
+    TrailPhotoCardPreviewHost(darkTheme = true)
 }

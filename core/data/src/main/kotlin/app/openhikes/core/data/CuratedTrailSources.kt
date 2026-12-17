@@ -4,6 +4,7 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.community.TrailCellFile
+import app.openhikes.core.model.CommonsAreaPhotoAnswer
 import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsPhotoLicense
 import app.openhikes.core.model.CommonsPhotoSource
@@ -526,6 +527,22 @@ internal class LaunchAwareCommonsPhotoSource @Inject constructor(
                 seedAreaPhotos(area, File(stagingDirectoryPath))
             config.isUiTesting || config.communityScenarioName != null -> emptyList()
             else -> httpSource.photosInArea(area, stagingDirectoryPath)
+        }
+    }
+
+    override val searchesAreas: Boolean
+        get() = launchConfigHolder.current.value.let {
+            it.communityScenarioName == CommunityScenarios.COMMONS ||
+                (!it.isUiTesting && it.communityScenarioName == null)
+        }
+
+    override suspend fun areaPhotos(area: CommunitySearchArea, stagingDirectoryPath: String): CommonsAreaPhotoAnswer {
+        val config = launchConfigHolder.current.value
+        return when {
+            config.communityScenarioName == CommunityScenarios.COMMONS ->
+                CommonsAreaPhotoAnswer.Photos(seedAreaPhotos(area, File(stagingDirectoryPath)))
+            config.isUiTesting || config.communityScenarioName != null -> CommonsAreaPhotoAnswer.Photos(emptyList())
+            else -> httpSource.areaPhotos(area, stagingDirectoryPath)
         }
     }
 

@@ -3,13 +3,15 @@ package app.openhikes.core.model
 /**
  * What a stop made from the card selected now would be: where it goes, how the card says so, whether
  * it closes the loop instead, and the line it would draw ([TrailDraftStopPromise]). A dropped pin or
- * a found place goes where [TrailDraftEngine.placement] puts it; a placed stop only offers to close
- * the loop from the start.
+ * a found place or photo goes where [TrailDraftEngine.placement] puts it; a placed stop only offers to
+ * close the loop from the start. A photo is held beside the drawing, so its spot comes as
+ * [photoSpot]: where the camera stood, the spot a hiker walks to for the view.
  */
 fun TrailDraftEngine.stopPromise(
     selection: TrailDraftSelection?,
     droppedPin: TrailDraftDroppedPin?,
-    onLineWithinMeters: Double? = null
+    onLineWithinMeters: Double? = null,
+    photoSpot: GeoCoordinate? = null
 ): TrailDraftStopPromise? = when (selection) {
     null -> null
     TrailDraftSelection.DroppedPin -> droppedPin?.let { spot ->
@@ -19,6 +21,9 @@ fun TrailDraftEngine.stopPromise(
     // is a stop on the way rather than a new end.
     is TrailDraftSelection.Place -> foundPlace(selection.placeId)?.let { place ->
         spotPromise(place.coordinate, legEnds = null, onLineWithinMeters = TrailDraftEngine.PLACE_ON_LINE_METERS)
+    }
+    is TrailDraftSelection.Photo -> photoSpot?.let { spot ->
+        spotPromise(spot, legEnds = null, onLineWithinMeters = TrailDraftEngine.PLACE_ON_LINE_METERS)
     }
     is TrailDraftSelection.Stop -> waypoints.indexOfFirst { it.id == selection.waypointId }
         .takeIf { it >= 0 }

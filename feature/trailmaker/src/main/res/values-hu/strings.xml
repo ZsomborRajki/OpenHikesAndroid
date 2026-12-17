@@ -86,10 +86,23 @@
     <string name="trail_place_add_stop_hint">Megálló hozzáadása: %1$s</string>
 
     <string name="trail_places_title">Keresés ezen a területen</string>
-    <string name="trail_places_footer">Válassza ki, mely helyeket találja meg a térképes keresés az útvonala közelében. Ha egyet kikapcsol, annak gombostűi is eltűnnek.</string>
+    <string name="trail_places_footer">Válassza ki, mely helyeket és fotókat találja meg a térképes keresés az útvonala közelében. Ha egyet kikapcsol, annak gombostűi is eltűnnek.</string>
     <string name="trail_places_searching">Keresés a környéken…</string>
     <string name="trail_places_nothing_here">Itt semmi sincs feltérképezve – próbáljon másik területet</string>
     <string name="trail_places_everything_held">Minden itt feltérképezett hely már rajta van az útvonalon</string>
     <string name="trail_places_on_trail">Útvonalon</string>
     <string name="trail_places_zoom_in">A térkép túl nagy területet mutat a kereséshez. Nagyítson rá, majd koppintson a Keresés ezen a területen gombra.</string>
+
+    <string name="trail_photos_chip">Fotók</string>
+    <string name="trail_photo_title">Fotó</string>
+    <string name="trail_photo_taken_on">Készült: %1$s · Wikimedia Commons</string>
+    <string name="trail_photo_source">Wikimedia Commons</string>
+    <string name="trail_photo_position">%1$d. fotó / %2$d</string>
+    <string name="trail_photo_previous">Előző fotó</string>
+    <string name="trail_photo_next">Következő fotó</string>
+    <string name="trail_photo_view_on_commons">Megtekintés a Wikimedia Commonson</string>
+    <plurals name="trail_photo_count">
+        <item quantity="one">%1$d fotó</item>
+        <item quantity="other">%1$d fotó</item>
+    </plurals>
 </resources>

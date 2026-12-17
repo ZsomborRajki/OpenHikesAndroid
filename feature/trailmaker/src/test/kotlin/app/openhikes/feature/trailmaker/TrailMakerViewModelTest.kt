@@ -6,6 +6,7 @@ import app.openhikes.core.data.TrailDraftWriteCoordinator
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.TrailDraftOverlayState
+import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -261,11 +262,19 @@ class TrailMakerViewModelTest {
                 distanceMeters: Double,
                 route: List<RouteCoordinate>,
                 madeOnEpochMillis: Long,
-                places: List<TrailPoint>
+                places: List<TrailPoint>,
+                commonsPhotos: List<CommonsTrailPhoto>
             ): Result<Hike> {
                 saveStarted.complete(Unit)
                 saveGate.await()
-                return backingHikes.saveDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places)
+                return backingHikes.saveDrawnTrail(
+                    title,
+                    distanceMeters,
+                    route,
+                    madeOnEpochMillis,
+                    places,
+                    commonsPhotos
+                )
             }
         }
         val overlayState = TrailDraftOverlayState()

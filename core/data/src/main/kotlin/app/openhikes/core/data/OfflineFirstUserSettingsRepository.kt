@@ -87,6 +87,10 @@ internal class OfflineFirstUserSettingsRepository @Inject constructor(
         preferencesDataSource.setPlaceSymbolVisible(symbol, visible)
     }
 
+    override suspend fun setTrailPhotosShown(shown: Boolean) = withContext(ioDispatcher) {
+        preferencesDataSource.setTrailPhotosShown(shown)
+    }
+
     override suspend fun setHikeListSort(sort: HikeListSort) = withContext(ioDispatcher) {
         preferencesDataSource.setHikeListSort(sort)
     }

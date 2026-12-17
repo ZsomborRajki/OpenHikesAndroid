@@ -1,7 +1,11 @@
 package app.openhikes.core.network
 
+import app.openhikes.core.model.CommonsAreaPhotoAnswer
 import app.openhikes.core.model.CommonsRouteProgress
 import app.openhikes.core.model.CommonsRouteUnansweredException
+import app.openhikes.core.model.CommunitySearchArea
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
@@ -153,6 +157,59 @@ class HttpCommonsPhotoSourceTest {
         thumbnailCode = 500
         val missing = runCatching { source.photosAlongRoute(route, stagingDir.absolutePath) }
         assertThat(missing.exceptionOrNull()).isInstanceOf(CommonsRouteUnansweredException::class.java)
+    }
+
+    @Test
+    fun anAreaThatCouldNotBeAskedSaysWhyRatherThanAnsweringNone() = runTest {
+        var geosearchCode = 200
+        var geosearchBody = EMPTY_GEOSEARCH_JSON
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when {
+                request.target.contains("list=geosearch") ->
+                    MockResponse.Builder().code(geosearchCode).body(geosearchBody).build()
+                request.target.contains("prop=imageinfo") ->
+                    MockResponse.Builder().code(200).body(IMAGEINFO_BOTH_VALID_JSON).build()
+                request.target.contains("/thumb/") ->
+                    MockResponse.Builder()
+                        .code(200)
+                        .addHeader("Content-Type", "image/jpeg")
+                        .body(Buffer().write(CommunityTestFixtures.TINY_JPEG_BYTES))
+                        .build()
+                else -> MockResponse.Builder().code(404).build()
+            }
+        }
+        val stagingDir = File(tempDir, "staging_area").apply { mkdirs() }
+        val area = CommunitySearchArea(center = GeoCoordinate(47.6740, 13.0190), radiusMeters = 2_000.0)
+        val offline = createSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+
+        assertThat(offline.areaPhotos(area, stagingDir.absolutePath))
+            .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.OFFLINE))
+        assertThat(server.requestCount).isEqualTo(0)
+
+        val online = createSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        assertThat(
+            online.areaPhotos(area, stagingDir.absolutePath)
+        ).isEqualTo(CommonsAreaPhotoAnswer.Photos(emptyList()))
+
+        geosearchCode = 503
+        assertThat(online.areaPhotos(area, stagingDir.absolutePath))
+            .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.UNAVAILABLE))
+
+        geosearchCode = 200
+        geosearchBody = GEOSEARCH_JSON
+        val found = online.areaPhotos(area, stagingDir.absolutePath) as CommonsAreaPhotoAnswer.Photos
+        // Commons describes only 9002 here, so only 9002 is offered, staged as a file.
+        assertThat(found.photos.map { it.pageId }).containsExactly(9002)
+        assertThat(found.photos.all { File(it.localFilePath!!).isFile }).isTrue()
+
+        // Asked to wait, Commons is not asked again until the wait is over.
+        geosearchCode = 429
+        assertThat(online.areaPhotos(area, stagingDir.absolutePath))
+            .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.RATE_LIMITED))
+        val asked = server.requestCount
+        assertThat(online.areaPhotos(area, stagingDir.absolutePath))
+            .isEqualTo(CommonsAreaPhotoAnswer.Unanswered(PlaceSearchOutage.RATE_LIMITED))
+        assertThat(server.requestCount).isEqualTo(asked)
     }
 
     private fun createSource(
