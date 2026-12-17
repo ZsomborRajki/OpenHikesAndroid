@@ -58,7 +58,7 @@ internal class OpenHikesWaterTileProvider(
     private val defaultDispatcher: CoroutineDispatcher,
     nowMs: () -> Long = System::currentTimeMillis
 ) : VectorTileProvider {
-    private val retryTracker = WaterTileRetryTracker(nowMs = nowMs)
+    private val retryTracker = ExtrasTileRetryTracker(nowMs = nowMs)
 
     override suspend fun loadTile(tile: TileCoordinate): ByteArray = coroutineScope {
         val basemapDeferred = async { basemapProvider.loadTile(tile) }
@@ -162,7 +162,12 @@ internal class OpenHikesWaterTileProvider(
     }
 }
 
-internal class WaterTileRetryTracker(private val nowMs: () -> Long) {
+/**
+ * The composed tiles drawn without their extras because the extras could not be read, and when
+ * to ask for each again: in [RETRY_INTERVAL_MS] while online, and once the network returns while
+ * offline. Shared by the composed water and path sources.
+ */
+internal class ExtrasTileRetryTracker(private val nowMs: () -> Long) {
     private val lock = Any()
     private val pending: MutableMap<TileCoordinate, Long> =
         object : LinkedHashMap<TileCoordinate, Long>(CAPACITY, LOAD_FACTOR, false) {
