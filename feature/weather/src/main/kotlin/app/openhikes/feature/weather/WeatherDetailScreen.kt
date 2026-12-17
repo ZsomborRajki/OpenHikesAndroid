@@ -61,12 +61,16 @@ import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 private val SheetBottomPadding = 28.dp
 private val TopBarHorizontalPadding = 12.dp
 private val TopBarVerticalPadding = 4.dp
 private val TitleFoldDp = 112.dp
 private val LoadingVerticalPadding = 48.dp
+
+// Long enough for TalkBack to pick a changed town up, even behind speech already under way.
+internal const val TOWN_ANNOUNCEMENT_HOLD_MILLIS = 5_000L
 
 /**
  * Stateful Weather Detail destination collecting [WeatherDetailViewModel] state.
@@ -196,6 +200,10 @@ fun WeatherDetailScreen(
  * the same town found again, and not again after rotation (the last town survives it; the
  * announcement does not). Every other update of the sheet (each reading, each clock tick) leaves it
  * unchanged, so it is never spoken for them.
+ *
+ * The region carries no words except for the few seconds an announcement is held: a leaf with a
+ * content description, even an empty one, is a stop of its own for TalkBack, and this one would
+ * sit silent, or repeat the header, before the Close button.
  */
 @Composable
 private fun WeatherTownChangeAnnouncement(town: String?, modifier: Modifier = Modifier) {
@@ -207,12 +215,18 @@ private fun WeatherTownChangeAnnouncement(town: String?, modifier: Modifier = Mo
             lastTown = town
         }
     }
-    val announcement = announcedTown?.let { stringResource(R.string.weather_conditions_place_label, it) }.orEmpty()
+    LaunchedEffect(announcedTown) {
+        if (announcedTown != null) {
+            delay(TOWN_ANNOUNCEMENT_HOLD_MILLIS)
+            announcedTown = null
+        }
+    }
+    val announcement = announcedTown?.let { stringResource(R.string.weather_conditions_place_label, it) }
     Box(
         modifier = modifier
             .semantics {
                 liveRegion = LiveRegionMode.Polite
-                contentDescription = announcement
+                if (announcement != null) contentDescription = announcement
             }
             .testTag(OpenHikesTestTags.WEATHER_DETAIL_TOWN_ANNOUNCEMENT)
     )

@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSeverity
@@ -24,6 +25,7 @@ import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -183,6 +185,37 @@ class DefaultWeatherRepositoryWarningsTest {
         slowAnswer.complete(WeatherAlerts.Active(listOf(storm())))
         runCurrent()
         assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Clear)
+    }
+
+    @Test
+    fun aPlaceSheetShowsItsForecastBeforeItsWarningsAndHandsACollectorFailureBack() = runTest {
+        val slowAnswer = CompletableDeferred<WeatherAlerts>()
+        warnings.provider = { slowAnswer.await() }
+        val repo = repository(backgroundScope)
+        val place = WeatherSubject.Place(budapest, "Budapest")
+        val states = mutableListOf<PlaceForecastState>()
+        val collecting = backgroundScope.launch { repo.placeForecast(place).collect { states += it } }
+        runCurrent()
+        assertThat(states.map { it.badgeState.snapshot?.alerts to it.refreshStatus }).containsExactly(
+            null to WeatherRefreshStatus.REFRESHING,
+            null to WeatherRefreshStatus.IDLE
+        ).inOrder()
+        slowAnswer.complete(WeatherAlerts.Clear)
+        runCurrent()
+        assertThat(states.last().badgeState.snapshot?.alerts).isEqualTo(WeatherAlerts.Clear)
+        collecting.cancel()
+
+        // A collector that fails on the early forecast gets its own failure back, not a failed
+        // refresh emitted on top of it.
+        warnings.provider = { CompletableDeferred<WeatherAlerts>().await() }
+        val failure = IllegalStateException("collector failed")
+        val thrown = runCatching {
+            repo.placeForecast(place).collect { state ->
+                if (state.refreshStatus == WeatherRefreshStatus.IDLE) throw failure
+            }
+        }.exceptionOrNull()
+        assertThat(thrown).isInstanceOf(IllegalStateException::class.java)
+        assertThat(thrown).hasMessageThat().isEqualTo(failure.message)
     }
 
     @Test

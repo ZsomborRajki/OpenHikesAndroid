@@ -81,46 +81,67 @@ class WeatherDetailScreenTest {
             nowEpochMillis = now
         )
         var uiState by mutableStateOf(sheet(town = "Bad Reichenhall"))
+        // The announcement is held for a while; the test moves the clock itself.
+        composeRule.mainClock.autoAdvance = false
         val restoration = StateRestorationTester(composeRule)
         restoration.setContent {
             OpenHikesTheme(dynamicColor = false) {
                 WeatherDetailScreen(uiState = uiState, onClose = {}, onRetry = {}, onOpenUrl = {})
             }
         }
-        fun announcement(): String? = composeRule
-            .onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_TOWN_ANNOUNCEMENT, useUnmergedTree = true)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-            .fetchSemanticsNode()
-            .config
-            .getOrNull(SemanticsProperties.ContentDescription)
-            ?.joinToString()
-            ?.takeIf { it.isNotEmpty() }
+        fun settle() {
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        fun show(next: WeatherDetailUiState) {
+            uiState = next
+            settle()
+        }
+        fun announcement(): String? {
+            val config = composeRule
+                .onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_TOWN_ANNOUNCEMENT, useUnmergedTree = true)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+                .fetchSemanticsNode()
+                .config
+            // Words only while an announcement is held: an empty description would still make the
+            // region a silent stop of its own for TalkBack.
+            assertThat(config.getOrNull(SemanticsProperties.Text)).isNull()
+            return config.getOrNull(SemanticsProperties.ContentDescription)?.also {
+                assertThat(it.joinToString()).isNotEmpty()
+            }?.joinToString()
+        }
+        settle()
 
         // The town the sheet opened with is not news.
         assertThat(announcement()).isNull()
         // The forecast moved: the trail's title stands in while the next town is looked up, unspoken.
-        uiState = sheet(town = null, temperatureCelsius = 4.0)
-        composeRule.waitForIdle()
+        show(sheet(town = null, temperatureCelsius = 4.0))
         assertThat(announcement()).isNull()
         assertThat(composeRule.onAllNodesWithText("Thumsee Loop").fetchSemanticsNodes()).isNotEmpty()
-        uiState = sheet(town = "Piding", temperatureCelsius = 4.0)
-        composeRule.waitForIdle()
+        show(sheet(town = "Piding", temperatureCelsius = 4.0))
         assertThat(announcement()).isEqualTo("Conditions in Piding")
 
-        // Later readings for the same town leave what was said alone, and rotation repeats nothing.
-        uiState = sheet(town = "Piding", temperatureCelsius = 5.0)
-        composeRule.waitForIdle()
+        // Later readings for the same town leave what is being said alone.
+        show(sheet(town = "Piding", temperatureCelsius = 5.0))
         assertThat(announcement()).isEqualTo("Conditions in Piding")
+        // Once heard, the region falls silent again rather than repeating the header as a stop.
+        composeRule.mainClock.advanceTimeBy(TOWN_ANNOUNCEMENT_HOLD_MILLIS)
+        settle()
+        assertThat(announcement()).isNull()
+
+        // Rotation repeats nothing.
+        show(sheet(town = "Piding", temperatureCelsius = 5.0))
         restoration.emulateSavedInstanceStateRestore()
+        settle()
         assertThat(announcement()).isNull()
-        uiState = sheet(town = null, temperatureCelsius = 5.0)
-        composeRule.waitForIdle()
-        uiState = sheet(town = "Piding", temperatureCelsius = 6.0)
-        composeRule.waitForIdle()
+        show(sheet(town = null, temperatureCelsius = 5.0))
+        show(sheet(town = "Piding", temperatureCelsius = 6.0))
         assertThat(announcement()).isNull()
 
-        uiState = sheet(town = "Bad Reichenhall", temperatureCelsius = 7.0)
-        composeRule.waitForIdle()
+        show(sheet(town = "Bad Reichenhall", temperatureCelsius = 7.0))
         assertThat(announcement()).isEqualTo("Conditions in Bad Reichenhall")
     }
 

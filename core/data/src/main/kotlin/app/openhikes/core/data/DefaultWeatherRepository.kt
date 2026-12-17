@@ -235,6 +235,9 @@ class DefaultWeatherRepository internal constructor(
             ?: WeatherBadgeState.Loading(place)
         emit(PlaceForecastState(badgeState = initialBadgeState, refreshStatus = WeatherRefreshStatus.REFRESHING))
         var forecastFirst = false
+        // A collector that fails while the early forecast is handed to it is not a failed request:
+        // that failure goes back to it, never answered with another emission.
+        var collectorFailed = false
         val result = try {
             Result.success(
                 readingSource.fetchReading(place.coordinate) { forecast ->
@@ -243,17 +246,23 @@ class DefaultWeatherRepository internal constructor(
                     val early = forecast.keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
                     start()
                     commands.trySend(WeatherCommand.Answered(place, Result.success(early)))
-                    emit(
-                        PlaceForecastState(
-                            badgeState = WeatherBadgeState.Reading(early, place),
-                            refreshStatus = WeatherRefreshStatus.IDLE
+                    try {
+                        emit(
+                            PlaceForecastState(
+                                badgeState = WeatherBadgeState.Reading(early, place),
+                                refreshStatus = WeatherRefreshStatus.IDLE
+                            )
                         )
-                    )
+                    } catch (@Suppress("TooGenericExceptionCaught") failure: Throwable) {
+                        collectorFailed = true
+                        throw failure
+                    }
                 }.keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
             )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
+            if (collectorFailed) throw error
             Result.failure(error)
         }
         // The reading joins the shared cache through the command loop, which publishes it only if
