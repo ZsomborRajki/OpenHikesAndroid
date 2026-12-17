@@ -2,11 +2,13 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
+import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.StoredTrailDraft
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.model.TrailStopTrail
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -72,7 +74,43 @@ class FakeStopPlaceSearchSource(
     override suspend fun search(query: String, biasBounds: GeoBoundingBox?): Result<List<TrailStopSearchResult>> =
         searchResults(query)
 
-    override suspend fun reverseName(coordinate: GeoCoordinate): String? = reverseNameProvider(coordinate)
+    /** Every coordinate a stop name was asked for, in order. */
+    val reverseNamesAsked = mutableListOf<GeoCoordinate>()
+
+    override suspend fun reverseName(coordinate: GeoCoordinate): String? {
+        reverseNamesAsked += coordinate
+        return reverseNameProvider(coordinate)
+    }
 
     override suspend fun reverseAddress(coordinate: GeoCoordinate): String? = reverseAddressProvider(coordinate)
+}
+
+/**
+ * Deterministic [TrailStopGround] fake: each answer is a suspending lambda, so a test can hold one
+ * back (a graph still downloading) and count what was asked. Unavailable by default, like a UI test.
+ */
+class FakeTrailStopGround(
+    override val isAvailable: Boolean = false,
+    var placeNameProvider: suspend (GeoCoordinate) -> String? = { null },
+    var trailProvider: suspend (GeoCoordinate) -> TrailStopTrail = { TrailStopTrail.Unnamed },
+    var heightProvider: suspend (GeoCoordinate) -> Double? = { null }
+) : TrailStopGround {
+    val placeNamesAsked = mutableListOf<GeoCoordinate>()
+    val trailsAsked = mutableListOf<GeoCoordinate>()
+    val heightsAsked = mutableListOf<GeoCoordinate>()
+
+    override suspend fun placeName(near: GeoCoordinate): String? {
+        placeNamesAsked += near
+        return placeNameProvider(near)
+    }
+
+    override suspend fun trail(at: GeoCoordinate): TrailStopTrail {
+        trailsAsked += at
+        return trailProvider(at)
+    }
+
+    override suspend fun height(at: GeoCoordinate): Double? {
+        heightsAsked += at
+        return heightProvider(at)
+    }
 }

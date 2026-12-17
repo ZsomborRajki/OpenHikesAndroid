@@ -297,6 +297,43 @@ class TrailDraftEngineTest {
     }
 
     @Test
+    fun measureRecordsAHeightOnlyForAStopStillStandingWhereItWasAsked() {
+        val engine = TrailDraftEngine()
+        engine.append(pointA, name = "Car Park")
+        engine.append(pointB)
+        val named = engine.waypoints[0].id
+        val unnamed = engine.waypoints[1].id
+
+        // A stop the hiker named is measured too: its height is said under its name.
+        assertThat(engine.measure(named, pointA, 612.0)).isTrue()
+        assertThat(engine.measure(unnamed, pointC, 700.0)).isFalse()
+        assertThat(engine.measure(unnamed, pointB, Double.NaN)).isFalse()
+        assertThat(engine.measure(unnamed, pointB, 640.0)).isTrue()
+        assertThat(engine.waypoints.map { it.heightMeters }).containsExactly(612.0, 640.0).inOrder()
+        assertThat(engine.waypoints[0].name).isEqualTo("Car Park")
+
+        engine.removeById(unnamed)
+        assertThat(engine.measure(unnamed, pointB, 640.0)).isFalse()
+    }
+
+    @Test
+    fun movingAStopForgetsItsHeightWhileReorderingKeepsIt() {
+        val engine = TrailDraftEngine()
+        engine.append(pointA)
+        engine.append(pointB)
+        engine.append(pointC)
+        engine.measure(engine.waypoints[0].id, pointA, 600.0)
+        engine.measure(engine.waypoints[2].id, pointC, 700.0)
+
+        assertThat(engine.moveWaypoint(fromIndex = 2, toIndex = 1)).isTrue()
+        assertThat(engine.waypoints.map { it.heightMeters }).containsExactly(600.0, 700.0, null).inOrder()
+
+        assertThat(engine.move(waypointAt = 0, to = pointMid)).isTrue()
+        assertThat(engine.waypoints[0].heightMeters).isNull()
+        assertThat(engine.toStoredDraft().waypoints[1].heightMeters).isEqualTo(700.0)
+    }
+
+    @Test
     fun worstLegSnapPrioritizesRefusedOverDegradedOverRouting() {
         val engine = TrailDraftEngine()
         engine.append(pointA)
