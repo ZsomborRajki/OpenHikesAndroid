@@ -46,11 +46,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -246,10 +244,7 @@ private fun MonthChartReadout(
                 .weight(1f)
                 .padding(top = 4.dp)
                 .testTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_READOUT)
-                .clearAndSetSemantics {
-                    contentDescription = spoken
-                    liveRegion = LiveRegionMode.Polite
-                }
+                .clearAndSetSemantics { contentDescription = spoken }
         ) {
             Text(
                 text = entry?.fullName ?: stringResource(R.string.library_totals_stat_distance),
@@ -360,6 +355,10 @@ private fun MonthAxisLabelsRow(values: List<MonthBarValues>, readouts: MonthChar
  * The bars, and the one place a month is chosen by touch, keys or accessibility actions. The
  * chosen month and focus are read in the draw phase; the leaf itself recomposes only for the
  * spoken state, which changes once per month crossed.
+ *
+ * What the readout says is this node's state, so TalkBack speaks it as an action or a key
+ * changes it, on the node it is already on, and a newer month replaces one not yet spoken. The
+ * readout is no live region: that would queue every month a scrub or a held key crosses.
  */
 @Composable
 private fun MonthBarsPlot(
@@ -374,7 +373,7 @@ private fun MonthBarsPlot(
     var isFocused by remember { mutableStateOf(false) }
     val selectedIndex = selection.index
     val actions = monthActions(selection = selection, hasSelection = selectedIndex != null)
-    val spokenState = selectedIndex?.let { readouts.months.getOrNull(it) }
+    val spokenState = selectedIndex?.let { readouts.months.getOrNull(it) } ?: readouts.year
 
     Canvas(
         modifier = Modifier
@@ -386,7 +385,7 @@ private fun MonthBarsPlot(
             .focusable()
             .semantics {
                 contentDescription = description
-                spokenState?.let { stateDescription = it }
+                stateDescription = spokenState
                 customActions = actions
             }
             .testTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_PLOT)
@@ -527,7 +526,10 @@ private fun buildMonthChartData(
         MonthBarValues(
             monthNumber = column.monthNumber,
             label = month.getDisplayName(TextStyle.NARROW_STANDALONE, locale),
-            fullName = month.getDisplayName(TextStyle.FULL_STANDALONE, locale),
+            // Most locales' stand-alone names are lowercase ("mayo", "май"); this one opens the
+            // readout as its title and the spoken month as its first word.
+            fullName = month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+                .replaceFirstChar { it.titlecase(locale) },
             lastYear = HikeMetricsFormatter.distanceInMajorUnit(lastMeters, distanceUnit),
             thisYear = HikeMetricsFormatter.distanceInMajorUnit(thisMeters, distanceUnit),
             lastYearFormatted = HikeMetricsFormatter.formatDistance(lastMeters, distanceUnit, locale),

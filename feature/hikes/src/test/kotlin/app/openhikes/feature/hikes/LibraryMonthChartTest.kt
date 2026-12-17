@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import android.content.res.Configuration
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -12,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
@@ -30,6 +32,7 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performCustomAccessibilityActionWithLabel
 import androidx.compose.ui.test.performKeyInput
@@ -45,6 +48,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.LibraryTotals
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
+import java.util.Locale
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -206,6 +210,12 @@ class LibraryMonthChartTest {
         readout.assertContentDescriptionEquals("November: 2026 4.0 km, 2025 2.0 km")
         plot.performCustomAccessibilityActionWithLabel("Show Whole Year")
         readout.assertContentDescriptionEquals("Distance: 2026 62.5 km, 2025 34.0 km")
+        // Spoken as the plot's own state, on the node TalkBack is on; no live region queues each month.
+        plot.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Distance: 2026 62.5 km, 2025 34.0 km")
+        )
+        composeRule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion), useUnmergedTree = true)
+            .assertCountEquals(0)
         plot.assert(
             SemanticsMatcher("no Show Whole Year action") { node ->
                 node.config[SemanticsActions.CustomActions].none { it.label == "Show Whole Year" }
@@ -223,6 +233,26 @@ class LibraryMonthChartTest {
         tapColumn(9)
         readout.assertContentDescriptionEquals("October: 2026 Not yet, 2025 2.0 km")
         monthLabel("October: 2026 Not yet, 2025 2.0 km").assertIsSelected()
+    }
+
+    @Test
+    fun aLowercaseStandAloneMonthNameOpensTheReadoutAndItsSentenceCapitalized() {
+        composeRule.setContent {
+            val configuration = Configuration(LocalConfiguration.current).apply {
+                setLocale(Locale.forLanguageTag("es"))
+            }
+            CompositionLocalProvider(LocalConfiguration provides configuration) {
+                OpenHikesTheme(dynamicColor = false) {
+                    LibraryMonthChart(totals = totals(), distanceUnit = DistanceUnit.METRIC)
+                }
+            }
+        }
+
+        tapColumn(4)
+
+        val spoken = readout.fetchSemanticsNode().config[SemanticsProperties.ContentDescription].single()
+        assertThat(spoken.substringBefore(':')).isEqualTo("Mayo")
+        composeRule.onNodeWithText("Mayo", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
