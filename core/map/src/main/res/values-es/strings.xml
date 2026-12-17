@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Chincheta colocada</string>
     <string name="trail_draft_stop_pin_open_action">Mostrar detalles de la parada</string>
     <string name="trail_place_placeholder_description">Ubicación del nuevo lugar</string>
+    <string name="map_walk_time_left">Quedan %1$s</string>
 </resources>
