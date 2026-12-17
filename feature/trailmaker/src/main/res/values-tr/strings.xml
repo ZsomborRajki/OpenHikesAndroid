@@ -84,4 +84,12 @@
     <string name="trail_place_before_return">Dönüş yolundan önceki son durak</string>
     <string name="trail_place_between">%1$s ile %2$s arası</string>
     <string name="trail_place_add_stop_hint">Durak Ekle: %1$s</string>
+
+    <string name="trail_places_title">Bu Bölgede Ara</string>
+    <string name="trail_places_footer">Haritadaki aramanın parkurunuzun yakınında hangi yerleri bulacağını seçin. Birini kapatmak, iğnelerini de gizler.</string>
+    <string name="trail_places_searching">Bu çevreye bakılıyor…</string>
+    <string name="trail_places_nothing_here">Burada haritalanmış bir şey yok – başka bir bölgeyi deneyin</string>
+    <string name="trail_places_everything_held">Burada haritaya işlenmiş her yer zaten parkurda</string>
+    <string name="trail_places_on_trail">Parkurda</string>
+    <string name="trail_places_zoom_in">Harita, aramak için çok geniş bir alan gösteriyor. Yakınlaştırın, sonra Bu Bölgede Ara’ya dokunun.</string>
 </resources>

@@ -84,4 +84,12 @@
     <string name="trail_place_before_return">Остання зупинка перед зворотним шляхом</string>
     <string name="trail_place_between">Між точками %1$s і %2$s</string>
     <string name="trail_place_add_stop_hint">Додати зупинку: %1$s</string>
+
+    <string name="trail_places_title">Шукати тут</string>
+    <string name="trail_places_footer">Виберіть, які місця пошук на карті знаходить поблизу вашої стежки. Якщо вимкнути тип, його маркери також буде приховано.</string>
+    <string name="trail_places_searching">Пошук поблизу…</string>
+    <string name="trail_places_nothing_here">Тут на карті нічого немає — спробуйте іншу область</string>
+    <string name="trail_places_everything_held">Усі позначені тут на карті місця вже є на стежці</string>
+    <string name="trail_places_on_trail">На стежці</string>
+    <string name="trail_places_zoom_in">На карті надто велика область для пошуку. Наблизьте карту, а потім торкніть «Шукати тут».</string>
 </resources>
