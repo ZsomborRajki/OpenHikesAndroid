@@ -971,13 +971,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint>
     ): Result<Hike> {
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
-            else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis))
+            else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places))
         }
     }
 
@@ -1023,10 +1024,17 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint>
     ): Hike {
         val id = HikeId(UUID.randomUUID().toString())
         val stats = HikeRouteStatistics.from(distanceMeters, route)
+        // Each place once, as the store keeps them: by element, or by standing where one kept stands.
+        val kept = buildList<TrailPoint> {
+            for (place in places) {
+                if (!TrailPlaceHolding.holds(place, this)) add(place.copy(hikeId = id))
+            }
+        }
         val hike = Hike(
             id = id,
             title = HikeTitle.drawn(title, madeOnEpochMillis, EnglishHikeTitleWords),
@@ -1037,7 +1045,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
             linePattern = RouteLinePattern.Default,
             routeBorderHex = RouteBorder.NONE_HEX,
-            route = route
+            route = route,
+            places = kept
         )
         hikesState.update { current -> listOf(hike) + current }
         localStateMap.update { map ->

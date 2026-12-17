@@ -3,7 +3,6 @@ package app.openhikes.feature.places
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,10 +10,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -40,9 +35,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceSymbol
-import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.ui.components.TrailPlaceCoordinates
-import app.openhikes.core.ui.components.chipLabelRes
 import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.tintColor
@@ -50,44 +43,6 @@ import app.openhikes.core.ui.format.CoordinateFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-
-@Composable
-internal fun TrailPlaceKindChipsRow(
-    shownSymbols: Set<TrailPlaceSymbol>,
-    onToggleSymbol: (TrailPlaceSymbol, Boolean) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-    ) {
-        TrailPointQuery.searchableSymbols.forEach { symbol ->
-            val selected = symbol in shownSymbols
-            FilterChip(
-                selected = selected,
-                onClick = { onToggleSymbol(symbol, !selected) },
-                label = { Text(text = stringResource(symbol.chipLabelRes())) },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(symbol.iconRes()),
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = symbol.tintColor(),
-                    selectedLabelColor = Color.White,
-                    selectedLeadingIconColor = Color.White
-                ),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = PlaceRowMinHeight)
-                    .testTag(OpenHikesTestTags.trailPlaceKindChip(symbol.rawValue))
-            )
-        }
-    }
-}
 
 @Composable
 internal fun TrailPlaceKindPickerRow(

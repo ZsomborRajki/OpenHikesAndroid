@@ -335,6 +335,11 @@ object OpenHikesTestTags {
     const val TRAIL_PLACE_REMOVE = "trail-place-remove"
     const val TRAIL_PLACE_CLOSE_LOOP = "trail-place-close-loop"
     const val TRAIL_PLACE_SHARE = "trail-place-share"
+    const val TRAIL_MAKER_PLACES = "trail-maker-places"
+    const val TRAIL_MAKER_PLACES_STATUS = "trail-maker-places-status"
+    const val TRAIL_PLACE_SUBTITLE = "trail-place-subtitle"
+
+    fun trailMakerFoundPlace(placeId: String): String = "trail-maker-found-place-$placeId"
     const val HIKE_PLACES = "hike-places"
     const val HIKE_PLACE_PINS_TOGGLE = "hike-place-pins-toggle"
     const val HIKE_PLACE_SEARCH = "hike-place-search"

@@ -257,13 +257,11 @@ private fun DraftLineLayer(
 internal fun MapOverlayScope.TrailDraftInteractiveOverlay(
     mapState: MapState,
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
-    interactionHandlerProvider: () -> TrailDraftMapInteractionHandler?,
-    onPanLockChanged: (Boolean) -> Unit
+    interactionHandlerProvider: () -> TrailDraftMapInteractionHandler?
 ) {
     val overlay by trailDraftOverlayState.collectAsStateWithLifecycle()
     val current = overlay ?: return
     val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
-    val currentOnPanLockChanged by rememberUpdatedState(onPanLockChanged)
     val currentOverlay by rememberUpdatedState(current)
     val density = LocalDensity.current
     val screenToCoord: (Offset) -> GeoCoordinate? = { offset -> draftScreenToCoordinate(mapState, density, offset) }
@@ -302,6 +300,25 @@ internal fun MapOverlayScope.TrailDraftInteractiveOverlay(
     current.droppedPin?.let { spot ->
         DraftDroppedPinMarker(spot.coordinate) { currentHandlerProvider()?.onTapDroppedPin() }
     }
+}
+
+/**
+ * The drawing's numbered stop pins, laid after the place pins a search found so a stop is never
+ * covered by a place beside it, and a tap where the two overlap opens the stop.
+ */
+@Composable
+internal fun MapOverlayScope.TrailDraftStopPinsOverlay(
+    mapState: MapState,
+    trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
+    interactionHandlerProvider: () -> TrailDraftMapInteractionHandler?,
+    onPanLockChanged: (Boolean) -> Unit
+) {
+    val overlay by trailDraftOverlayState.collectAsStateWithLifecycle()
+    val current = overlay ?: return
+    val currentHandlerProvider by rememberUpdatedState(interactionHandlerProvider)
+    val currentOnPanLockChanged by rememberUpdatedState(onPanLockChanged)
+    val density = LocalDensity.current
+    val screenToCoord: (Offset) -> GeoCoordinate? = { offset -> draftScreenToCoordinate(mapState, density, offset) }
     current.pins.forEach { pin ->
         val coord = current.draggedCoordinate?.takeIf { current.draggedPinIndex == pin.index } ?: pin.coordinate
         DraftStopPinSurface(

@@ -40,6 +40,7 @@ import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Composable
@@ -177,7 +178,7 @@ private fun PlacesNearbyListContent(
                 .fillMaxWidth()
         ) {
             item(key = "chips") {
-                TrailPlaceKindChipsRow(
+                TrailPlaceKindChips(
                     shownSymbols = uiState.shownSymbols,
                     onToggleSymbol = onToggleSymbol
                 )

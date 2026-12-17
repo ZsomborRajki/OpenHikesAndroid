@@ -6,7 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import dagger.Binds
 import dagger.Module
@@ -32,6 +35,9 @@ interface TrailStopWords {
 
     /** What TalkBack reads for another way between two stops: *Alternative route, 1 hour 5 minutes*. */
     fun alternativeRoute(spokenTime: String): String
+
+    /** A kind of place a search finds, *Viewpoint*, or *Place* for one of no known kind. */
+    fun placeKind(symbol: TrailPlaceSymbol?): String
 }
 
 internal class ResourceTrailStopWords(private val resources: Resources) : TrailStopWords {
@@ -47,6 +53,9 @@ internal class ResourceTrailStopWords(private val resources: Resources) : TrailS
 
     override fun alternativeRoute(spokenTime: String): String =
         resources.getString(R.string.trail_alternative_spoken, spokenTime)
+
+    override fun placeKind(symbol: TrailPlaceSymbol?): String =
+        resources.getString(symbol?.labelRes() ?: CoreUiR.string.place_unnamed_fallback)
 }
 
 /** The application's words, read at each call so a change of the app's language is followed. */
@@ -60,6 +69,9 @@ internal class ApplicationTrailStopWords @Inject constructor(@ApplicationContext
 
     override fun alternativeRoute(spokenTime: String): String =
         ResourceTrailStopWords(context.resources).alternativeRoute(spokenTime)
+
+    override fun placeKind(symbol: TrailPlaceSymbol?): String =
+        ResourceTrailStopWords(context.resources).placeKind(symbol)
 }
 
 @Module

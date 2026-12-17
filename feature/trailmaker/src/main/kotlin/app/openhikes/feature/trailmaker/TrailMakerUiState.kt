@@ -9,6 +9,8 @@ import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopRole
@@ -99,7 +101,40 @@ data class TrailPlaceCardState(
     val coordinate: GeoCoordinate,
     val address: String?,
     val preferredLegEnds: TrailLegEnds?,
-    val heightMeters: Double? = null
+    val heightMeters: Double? = null,
+    /** The found place this card is about, or `null` for a dropped pin or a stop. */
+    val placeId: String? = null,
+    val placeSymbol: TrailPlaceSymbol? = null
+) {
+    val isFoundPlace: Boolean
+        get() = placeId != null
+}
+
+/**
+ * One place *Search This Area* found, as the Trail Maker sheet lists it: every pin on the map has a
+ * row here too, so TalkBack and Switch Access reach each place and its *Add Stop*.
+ */
+@Immutable
+data class TrailFoundPlaceRow(
+    val id: String,
+    val name: String,
+    val symbol: TrailPlaceSymbol?,
+    /** Whether the line passes it now, and so whether Save keeps it with the trail. */
+    val isOnTheLine: Boolean
+)
+
+/**
+ * The maker's *Search This Area* section: the kinds asked for, what the last search said, and the
+ * places it found that the map shows.
+ */
+@Immutable
+data class TrailMakerPlacesState(
+    val isAvailable: Boolean = false,
+    val shownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet(),
+    val isSearching: Boolean = false,
+    val canSearchArea: Boolean = false,
+    val notice: TrailPlaceSearchNotice? = null,
+    val rows: List<TrailFoundPlaceRow> = emptyList()
 )
 
 /**
@@ -155,7 +190,8 @@ data class TrailMakerUiState(
     val placeCard: TrailPlaceCardState? = null,
     val activeTip: FirstRunTip? = null,
     /** A leg drawn without a path now follows one from an offline area that finished downloading. */
-    val followsPathsFromOfflineMaps: Boolean = false
+    val followsPathsFromOfflineMaps: Boolean = false,
+    val places: TrailMakerPlacesState = TrailMakerPlacesState()
 ) {
     val isEditingEnabled: Boolean
         get() = !isRestoring && !isSaving && !isClosing
@@ -194,6 +230,13 @@ sealed interface TrailMakerAction {
     data object ClosePlaceCard : TrailMakerAction
 
     data object AddStopFromPlaceCard : TrailMakerAction
+
+    /** *Search This Area*: the found places, their kinds, and opening one's card. */
+    sealed interface Places : TrailMakerAction
+
+    data class TogglePlaceKind(val symbol: TrailPlaceSymbol, val visible: Boolean) : Places
+
+    data class OpenFoundPlace(val placeId: String) : Places
 
     data object RemoveDroppedPin : TrailMakerAction
 

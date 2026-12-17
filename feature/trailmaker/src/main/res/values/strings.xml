@@ -94,4 +94,12 @@
     <string name="trail_place_address_label">Address</string>
     <string name="trail_place_share_chooser">Share place</string>
     <string name="trail_alternative_spoken">Alternative route, %1$s</string>
+
+    <string name="trail_places_title">Search This Area</string>
+    <string name="trail_places_footer">Choose which places the search on the map finds near your trail. Turning one off also hides its pins.</string>
+    <string name="trail_places_searching">Looking around here…</string>
+    <string name="trail_places_nothing_here">Nothing mapped here — try another area</string>
+    <string name="trail_places_everything_held">Every place mapped here is already on the trail</string>
+    <string name="trail_places_on_trail">On Trail</string>
+    <string name="trail_places_zoom_in">The map shows too wide an area to search. Zoom in, then tap Search This Area.</string>
 </resources>
