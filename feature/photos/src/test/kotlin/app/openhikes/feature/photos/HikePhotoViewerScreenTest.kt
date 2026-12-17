@@ -1,5 +1,6 @@
 package app.openhikes.feature.photos
 
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -121,6 +122,7 @@ class HikePhotoViewerScreenTest {
     private fun createViewModel(hikeId: HikeId, startPhotoId: String, repo: HikeRepository): HikePhotoViewerViewModel =
         HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = startPhotoId,
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),

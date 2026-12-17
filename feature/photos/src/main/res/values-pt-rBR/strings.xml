@@ -73,4 +73,5 @@
     <string name="photo_discovery_evidence_walk">posicionada pelo quanto sua trilha tinha avançado</string>
     <string name="photo_discovery_cell_description">Foto tirada em %1$s, %2$s</string>
     <string name="photo_discovery_limited_results_body">O OpenHikes só vê as fotos que você compartilhou com ele. Compartilhe mais para procurar outras desta trilha.</string>
+    <string name="photos_viewer_photograph_description">Fotografia</string>
 </resources>

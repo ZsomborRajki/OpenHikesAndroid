@@ -196,4 +196,34 @@
         <item quantity="many">%1$s pkt</item>
         <item quantity="other">%1$s pkt</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s B</string>
+    <string name="storage_size_kilobytes">%1$s KB</string>
+    <string name="storage_size_megabytes">%1$s MB</string>
+    <string name="storage_size_gigabytes">%1$s GB</string>
+    <string name="photo_pin_taken">Zdjęcie zrobione %1$s</string>
+    <string name="photo_pin_open_taken">Otwórz zdjęcie zrobione %1$s</string>
+    <string name="photo_pin_place_only">%1$s, w pliku nie ma zdjęcia</string>
+    <string name="photo_strip_tile_pinned">Zdjęcie %1$d z %2$d, przypięte do szlaku</string>
+    <string name="photo_strip_tile_not_pinned">Zdjęcie %1$d z %2$d, nieprzypięte do szlaku</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">Zrobiono tu %1$d zdjęcie, pierwsze: %2$s</item>
+        <item quantity="few">Zrobiono tu %1$d zdjęcia, pierwsze: %2$s</item>
+        <item quantity="many">Zrobiono tu %1$d zdjęć, pierwsze: %2$s</item>
+        <item quantity="other">Zrobiono tu %1$d zdjęcia, pierwsze: %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Pierwsze z %1$d zdjęć zrobionych tutaj</item>
+        <item quantity="few">Pierwsze z %1$d zdjęć zrobionych tutaj</item>
+        <item quantity="many">Pierwsze z %1$d zdjęć zrobionych tutaj</item>
+        <item quantity="other">Pierwsze z %1$d zdjęć zrobionych tutaj</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Otwórz zdjęcie zrobione %1$s, pierwsze z %2$d zrobionych tutaj</item>
+        <item quantity="few">Otwórz zdjęcie zrobione %1$s, pierwsze z %2$d zrobionych tutaj</item>
+        <item quantity="many">Otwórz zdjęcie zrobione %1$s, pierwsze z %2$d zrobionych tutaj</item>
+        <item quantity="other">Otwórz zdjęcie zrobione %1$s, pierwsze z %2$d zrobionych tutaj</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Pokrycie terenu ©</string>
+    <string name="map_credit_hiking_routes_prefix">Szlaki piesze ©</string>
 </resources>

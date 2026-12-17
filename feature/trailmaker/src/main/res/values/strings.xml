@@ -94,4 +94,5 @@
     <string name="trail_place_address_label">Address</string>
     <string name="trail_place_share_chooser">Share place</string>
     <string name="trail_alternative_spoken">Alternative route, %1$s</string>
+    <string name="trail_alternative_route_description">Alternative route, %1$s</string>
 </resources>

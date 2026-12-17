@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import androidx.room.withTransaction
 import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
@@ -45,6 +46,7 @@ import kotlinx.serialization.json.Json
  * Helper persisting parsed GPX tracks and their initial local elevation cache off the main thread.
  */
 internal class GpxImportStore(
+    private val titleWords: HikeTitleWords,
     private val database: OpenHikesDatabase,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
@@ -61,7 +63,7 @@ internal class GpxImportStore(
     suspend fun importFile(bytes: ByteArray, fileName: String?, chooser: GpxTrackChooser): GpxImportResult {
         val picked = when (val parsed = withContext(defaultDispatcher) { GpxParser.parseContents(bytes) }) {
             is GpxParseResult.Failure -> parsed
-            is GpxParseResult.Success -> GpxTrackPicker.pick(parsed.value, fileName, chooser)
+            is GpxParseResult.Success -> GpxTrackPicker.pick(parsed.value, fileName, chooser, titleWords)
         }
         return when (picked) {
             is GpxParseResult.Failure -> GpxImportResult.Failure(picked.reason)
@@ -190,7 +192,7 @@ internal class GpxImportStore(
         tintIndex: Int
     ): Triple<HikeEntity, List<HikeRouteChunkEntity>, HikeLocalStateEntity> {
         val hikeId = UUID.randomUUID().toString()
-        val boundedTitle = HikeTitle.drawn(trail.title, trail.madeOnEpochMillis)
+        val boundedTitle = HikeTitle.drawn(trail.title, trail.madeOnEpochMillis, titleWords)
         val stats = HikeRouteStatistics.from(trail.distanceMeters, trail.route)
         val entity = HikeEntity(
             id = hikeId,
@@ -292,7 +294,7 @@ internal class GpxImportStore(
         tintHex: String = RouteTint.forIndex(tintIndex),
         sentDurationSeconds: Double? = null
     ): PreparedImportRecord {
-        val title = importedTitle.ifBlank { DEFAULT_IMPORTED_TITLE }
+        val title = importedTitle.ifBlank { titleWords.importedHike() }
         val stats = HikeRouteStatistics.from(track.distanceMeters, track.route)
         val dateMillis = track.startTimeEpochMillis ?: clock.now().toEpochMilli()
         val hikeEntity = HikeEntity(
@@ -382,7 +384,6 @@ internal class GpxImportStore(
     )
 
     private companion object {
-        const val DEFAULT_IMPORTED_TITLE = "Imported Hike"
         const val MINIMUM_ROUTE_POINTS = 2
     }
 }

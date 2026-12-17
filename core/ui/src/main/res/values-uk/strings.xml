@@ -196,4 +196,34 @@
         <item quantity="many">%1$s точок</item>
         <item quantity="other">%1$s точки</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s Б</string>
+    <string name="storage_size_kilobytes">%1$s КБ</string>
+    <string name="storage_size_megabytes">%1$s МБ</string>
+    <string name="storage_size_gigabytes">%1$s ГБ</string>
+    <string name="photo_pin_taken">Фото знято %1$s</string>
+    <string name="photo_pin_open_taken">Відкрити фото, зняте %1$s</string>
+    <string name="photo_pin_place_only">%1$s, у файлі немає фото</string>
+    <string name="photo_strip_tile_pinned">Фото %1$d з %2$d, привʼязано до стежки</string>
+    <string name="photo_strip_tile_not_pinned">Фото %1$d з %2$d, не привʼязано до стежки</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">Тут знято %1$d фото, перше — %2$s</item>
+        <item quantity="few">Тут знято %1$d фото, перше — %2$s</item>
+        <item quantity="many">Тут знято %1$d фото, перше — %2$s</item>
+        <item quantity="other">Тут знято %1$d фото, перше — %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Перше з %1$d фото в цьому місці</item>
+        <item quantity="few">Перше з %1$d фото в цьому місці</item>
+        <item quantity="many">Перше з %1$d фото в цьому місці</item>
+        <item quantity="other">Перше з %1$d фото в цьому місці</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Відкрити фото, зняте %1$s, перше з %2$d у цьому місці</item>
+        <item quantity="few">Відкрити фото, зняте %1$s, перше з %2$d у цьому місці</item>
+        <item quantity="many">Відкрити фото, зняте %1$s, перше з %2$d у цьому місці</item>
+        <item quantity="other">Відкрити фото, зняте %1$s, перше з %2$d у цьому місці</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Земний покрив ©</string>
+    <string name="map_credit_hiking_routes_prefix">Піші маршрути ©</string>
 </resources>

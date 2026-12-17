@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStatsSnapshot
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.HikeSegmentList
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -207,7 +208,7 @@ private fun RecordingDurationMetricCell(
 
 @Composable
 private fun MetricCell(label: String, value: String, spokenValue: String?, modifier: Modifier = Modifier) {
-    val a11yText = "$label: ${spokenValue ?: value}"
+    val a11yText = stringResource(CoreUiR.string.label_value, label, spokenValue ?: value)
     Column(
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = a11yText },
         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -227,7 +228,7 @@ private fun MetricCell(label: String, value: String, spokenValue: String?, modif
 
 @Composable
 private fun DetailStatRow(label: String, value: String, spokenValue: String?, testTag: String) {
-    val a11yText = "$label: ${spokenValue ?: value}"
+    val a11yText = stringResource(CoreUiR.string.label_value, label, spokenValue ?: value)
     Row(
         modifier = Modifier
             .fillMaxWidth()

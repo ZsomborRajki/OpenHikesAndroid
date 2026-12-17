@@ -49,7 +49,6 @@
     <string name="recording_failure_precise_required">Se necesita acceso a la ubicación exacta para trazar senderos precisos.</string>
     <string name="recording_failure_too_short">Graba al menos dos puntos GPS antes de guardar una excursión.</string>
     <string name="recording_failure_storage_unavailable">El almacenamiento no está disponible en este dispositivo ahora mismo.</string>
-    <string name="recording_failure_storage_generic">Error al guardar el diario: %1$s</string>
     <string name="recording_failure_save_generic">Aún no se ha podido guardar esta excursión. Tu sendero está a salvo en el diario local: vuelve a intentarlo cuando quieras.</string>
     <string name="recording_places_section_title">Lugares</string>
     <string name="recording_photos_section_title">Fotos</string>
@@ -57,4 +56,5 @@
     <string name="recording_followed_trail">Sendero seguido: %1$s</string>
     <string name="recording_current_trail_spoken_named">En %1$s</string>
     <string name="recording_failure_discard">No se pudo terminar de descartar esta grabación. Vuelve a intentarlo para quitarla del dispositivo.</string>
+    <string name="recording_failure_storage">La grabación no se ha podido escribir de forma segura.</string>
 </resources>

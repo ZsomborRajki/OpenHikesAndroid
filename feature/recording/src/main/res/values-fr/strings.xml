@@ -49,7 +49,6 @@
     <string name="recording_failure_precise_required">L’accès à la position exacte est nécessaire pour tracer des sentiers précis.</string>
     <string name="recording_failure_too_short">Enregistrez au moins deux points GPS avant d’enregistrer une randonnée.</string>
     <string name="recording_failure_storage_unavailable">Le stockage n’est pas disponible sur cet appareil pour le moment.</string>
-    <string name="recording_failure_storage_generic">Échec du stockage du journal : %1$s</string>
     <string name="recording_failure_save_generic">Impossible d’enregistrer cette randonnée pour l’instant. Votre sentier est en sécurité dans le journal local – réessayez quand vous voulez.</string>
     <string name="recording_places_section_title">Lieux</string>
     <string name="recording_photos_section_title">Photos</string>
@@ -57,4 +56,5 @@
     <string name="recording_followed_trail">Sentier suivi : %1$s</string>
     <string name="recording_current_trail_spoken_named">Sur %1$s</string>
     <string name="recording_failure_discard">Impossible de terminer la suppression de cet enregistrement. Réessayez pour le retirer de cet appareil.</string>
+    <string name="recording_failure_storage">L’enregistrement n’a pas pu être écrit en toute sécurité.</string>
 </resources>

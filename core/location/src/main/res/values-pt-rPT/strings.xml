@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Caminhada ao fim do dia – %1$s</string>
     <string name="recording_title_other">Caminhada – %1$s</string>
     <string name="recording_title_loop">Circuito %1$s</string>
+    <string name="recording_notification_untitled">Caminhada</string>
 </resources>

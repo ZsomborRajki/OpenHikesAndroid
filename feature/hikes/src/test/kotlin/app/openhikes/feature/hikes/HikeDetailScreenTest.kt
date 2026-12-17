@@ -318,7 +318,7 @@ class HikeDetailScreenTest {
             }
         }
 
-        val expectedSize = app.openhikes.core.ui.format.StorageSizeFormatter.formatBytes(15_000_000L)
+        val expectedSize = "15.0 MB"
         composeRule.onNodeWithText("Download ${austria.fullName()} · $expectedSize").assertIsDisplayed()
     }
 

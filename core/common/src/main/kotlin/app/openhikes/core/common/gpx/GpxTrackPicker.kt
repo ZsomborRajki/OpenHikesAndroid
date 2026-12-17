@@ -1,6 +1,7 @@
 package app.openhikes.core.common.gpx
 
 import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.model.GpxFileContents
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportLimits
@@ -58,6 +59,7 @@ object GpxTrackPicker {
         contents: GpxFileContents,
         fileName: String?,
         chooser: GpxTrackChooser,
+        words: HikeTitleWords,
         limits: GpxImportLimits = GpxImportLimits()
     ): GpxParseResult<GpxTrackPick> {
         val offered = GpxFileContents(
@@ -67,7 +69,7 @@ object GpxTrackPicker {
         if (offered.tracks.isEmpty()) return GpxParseResult.Failure(GpxImportFailure.TOO_SHORT)
         val asks = offered.tracks.size > 1
         val chosen = if (asks) {
-            val question = question(offered, fileName, limits)
+            val question = question(offered, fileName, words, limits)
             chooser.choose(question).filterTo(LinkedHashSet()) { it in offered.tracks.indices }
         } else {
             setOf(0)
@@ -75,7 +77,7 @@ object GpxTrackPicker {
         val ordered = chosen.sorted()
         val kept = offered.keeping(ordered, limits)
         val picked = ordered.zip(kept) { index, track ->
-            PickedGpxTrack(title = titleOf(track, fileName, numberOf(offered, index), asks), track = track)
+            PickedGpxTrack(title = titleOf(track, fileName, numberOf(offered, index), asks, words), track = track)
         }
         val chosenTracks = ordered.map { offered.tracks[it].track }
         return GpxParseResult.Success(
@@ -93,6 +95,7 @@ object GpxTrackPicker {
     fun question(
         contents: GpxFileContents,
         fileName: String?,
+        words: HikeTitleWords,
         limits: GpxImportLimits = GpxImportLimits()
     ): GpxTrackChoiceQuestion = GpxTrackChoiceQuestion(
         fileName = fileName,
@@ -100,7 +103,7 @@ object GpxTrackPicker {
             val track = fileTrack.track
             GpxTrackOption(
                 index = index,
-                title = titleOf(track, fileName, numberOf(contents, index), isOneOfSeveral = true),
+                title = titleOf(track, fileName, numberOf(contents, index), isOneOfSeveral = true, words = words),
                 distanceMeters = track.distanceMeters,
                 pointCount = track.route.size,
                 startTimeEpochMillis = track.startTimeEpochMillis,
@@ -120,9 +123,15 @@ object GpxTrackPicker {
     private fun numberOf(contents: GpxFileContents, index: Int): Int =
         contents.tracks[index].numberInFile ?: (index + 1)
 
-    private fun titleOf(track: GpxTrack, fileName: String?, number: Int, isOneOfSeveral: Boolean): String =
+    private fun titleOf(
+        track: GpxTrack,
+        fileName: String?,
+        number: Int,
+        isOneOfSeveral: Boolean,
+        words: HikeTitleWords
+    ): String =
         if (isOneOfSeveral) {
-            HikeTitle.imported(track.name, fileName, trackNumber = number)
+            HikeTitle.imported(track.name, fileName, trackNumber = number, words = words)
         } else {
             HikeTitle.imported(track.name, fileName)
         }

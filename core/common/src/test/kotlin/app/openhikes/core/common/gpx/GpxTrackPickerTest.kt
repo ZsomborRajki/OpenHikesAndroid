@@ -7,6 +7,7 @@ import app.openhikes.core.model.GpxTrackChoiceQuestion
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -83,8 +84,10 @@ class GpxTrackPickerTest {
         val limits = GpxImportLimits(maxPlaces = 1)
         val contents = (GpxParser.parseContents(THREE_DAY_TRIP, limits) as GpxParseResult.Success).value
 
-        val both = (GpxTrackPicker.pick(contents, "alps-week.gpx", { setOf(0, 2) }, limits) as GpxParseResult.Success)
-        val lastOnly = (GpxTrackPicker.pick(contents, "alps-week.gpx", { setOf(2) }, limits) as GpxParseResult.Success)
+        val both = GpxTrackPicker.pick(contents, "alps-week.gpx", { setOf(0, 2) }, EnglishHikeTitleWords, limits)
+            as GpxParseResult.Success
+        val lastOnly = GpxTrackPicker.pick(contents, "alps-week.gpx", { setOf(2) }, EnglishHikeTitleWords, limits)
+            as GpxParseResult.Success
 
         assertThat(both.value.tracks.map { track -> track.track.places.map { it.name } })
             .containsExactly(listOf("Hut"), emptyList<String>())
@@ -141,8 +144,9 @@ class GpxTrackPickerTest {
         val both = GpxTrackPicker.pick(contents, "photos.gpx", { question ->
             asked += question
             question.allTrackIndices
-        }, limits) as GpxParseResult.Success
-        val secondOnly = GpxTrackPicker.pick(contents, "photos.gpx", { setOf(1) }, limits) as GpxParseResult.Success
+        }, EnglishHikeTitleWords, limits) as GpxParseResult.Success
+        val secondOnly = GpxTrackPicker.pick(contents, "photos.gpx", { setOf(1) }, EnglishHikeTitleWords, limits)
+            as GpxParseResult.Success
 
         val question = asked.single()
         assertThat(question.tracks.map { it.photoCount }).containsExactly(1, 1).inOrder()
@@ -162,12 +166,13 @@ class GpxTrackPickerTest {
         listOf(101 to 100, 100 to 100).forEach { (dayOne, dayTwo) ->
             val bytes = twoDays(dayOne = dayOne, dayTwo = dayTwo)
             val contents = (GpxParser.parseContents(bytes) as GpxParseResult.Success).value
-            val question = GpxTrackPicker.question(contents, "two-days.gpx")
+            val question = GpxTrackPicker.question(contents, "two-days.gpx", EnglishHikeTitleWords)
             assertThat(question.tracks.map { it.placeCount }).containsExactly(dayOne, dayTwo).inOrder()
             assertThat(question.tracks.map { it.photoCount }).containsExactly(dayOne, dayTwo).inOrder()
 
             listOf(setOf(0), setOf(1), setOf(0, 1)).forEach { chosen ->
-                val pick = (GpxTrackPicker.pick(contents, "two-days.gpx", { chosen }) as GpxParseResult.Success).value
+                val picked = GpxTrackPicker.pick(contents, "two-days.gpx", { chosen }, EnglishHikeTitleWords)
+                val pick = (picked as GpxParseResult.Success).value
                 val left = pick.result(listOf(sampleSummary()))
 
                 assertThat(left.placesPastLimit).isEqualTo(question.placesPastLimit(chosen))
@@ -192,7 +197,7 @@ class GpxTrackPickerTest {
         """.trimIndent().encodeToByteArray()
         val contents = (GpxParser.parseContents(gpx) as GpxParseResult.Success).value
 
-        val result = GpxTrackPicker.pick(contents, "points.gpx", GpxTrackChooser.EveryTrack)
+        val result = GpxTrackPicker.pick(contents, "points.gpx", GpxTrackChooser.EveryTrack, EnglishHikeTitleWords)
 
         assertThat(result).isEqualTo(GpxParseResult.Failure(GpxImportFailure.TOO_SHORT))
     }
@@ -228,7 +233,7 @@ class GpxTrackPickerTest {
 
     private suspend fun pick(bytes: ByteArray, fileName: String, chooser: GpxTrackChooser): GpxTrackPick {
         val contents: GpxFileContents = (GpxParser.parseContents(bytes) as GpxParseResult.Success).value
-        return (GpxTrackPicker.pick(contents, fileName, chooser) as GpxParseResult.Success).value
+        return (GpxTrackPicker.pick(contents, fileName, chooser, EnglishHikeTitleWords) as GpxParseResult.Success).value
     }
 
     private fun GpxTrackPick.keptCounts(): Pair<Int, Int> =

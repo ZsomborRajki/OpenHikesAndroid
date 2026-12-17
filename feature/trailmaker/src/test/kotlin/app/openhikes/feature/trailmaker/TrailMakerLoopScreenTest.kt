@@ -79,7 +79,6 @@ class TrailMakerLoopScreenTest {
         nameForStop = "",
         distanceAlongRouteMeters = null,
         coordinate = GeoCoordinate(47.7185, 12.8300),
-        coordinatesText = "47.71850° N, 12.83000° E",
         address = null,
         preferredLegEnds = null
     )

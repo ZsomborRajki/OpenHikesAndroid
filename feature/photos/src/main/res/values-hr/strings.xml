@@ -73,4 +73,5 @@
     <string name="photo_discovery_evidence_walk">postavljeno prema tome dokle je tura stigla</string>
     <string name="photo_discovery_cell_description">Fotografija snimljena u %1$s, %2$s</string>
     <string name="photo_discovery_limited_results_body">OpenHikes vidi samo fotografije koje ste mu dopustili. Dopustite još da pronađete druge s ove ture.</string>
+    <string name="photos_viewer_photograph_description">Fotografija</string>
 </resources>

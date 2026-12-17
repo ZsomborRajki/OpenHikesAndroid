@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -110,6 +111,7 @@ class HikeDetailPlacesClaimViewModelTest {
         coordinator: MapClaimCoordinator = MapClaimCoordinator()
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
+        photoPinWords = EnglishPhotoPinWords,
         hikeRepository = FakeHikeRepository(listOf(hike)),
         userSettingsRepository = settings,
         offlineCountryRepository = FakeOfflineCountryRepository(),

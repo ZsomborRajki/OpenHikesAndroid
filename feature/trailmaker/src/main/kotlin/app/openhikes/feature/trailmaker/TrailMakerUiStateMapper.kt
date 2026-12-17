@@ -1,6 +1,5 @@
 package app.openhikes.feature.trailmaker
 
-import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.RouteColoring
@@ -76,7 +75,7 @@ internal object TrailMakerUiStateMapper {
             closeFailure = input.closeFailure,
             showCloseDialog = input.showCloseDialog,
             showNameDialog = input.showNameDialog,
-            namePlaceholder = input.namingStartedAtEpochMillis?.let { HikeTitle.drawn(null, it) }.orEmpty(),
+            namingStartedAtEpochMillis = input.namingStartedAtEpochMillis,
             nameDraft = input.nameDraft,
             refusal = input.refusal,
             stopSearch = input.stopSearch,
@@ -159,13 +158,12 @@ internal object TrailMakerUiStateMapper {
                     isDroppedPin = true,
                     waypointId = null,
                     role = null,
-                    title = spot.name.ifBlank { "Dropped Pin" },
+                    title = spot.name,
                     offersClosingLoop = promise.offersClosingLoop,
                     placementHint = promise.hint,
                     nameForStop = spot.name,
                     distanceAlongRouteMeters = null,
                     coordinate = spot.coordinate,
-                    coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(spot.coordinate),
                     address = placeCardAddress,
                     preferredLegEnds = spot.legEnds
                 )
@@ -188,7 +186,6 @@ internal object TrailMakerUiStateMapper {
                         nameForStop = wp.name,
                         distanceAlongRouteMeters = engine.distanceAlongLineToWaypointAt(index).takeIf { it > 0.0 },
                         coordinate = wp.coordinate,
-                        coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(wp.coordinate),
                         address = placeCardAddress,
                         preferredLegEnds = null,
                         heightMeters = wp.heightMeters

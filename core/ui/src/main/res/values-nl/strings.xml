@@ -194,4 +194,28 @@
         <item quantity="one">%1$s pt</item>
         <item quantity="other">%1$s pt</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s B</string>
+    <string name="storage_size_kilobytes">%1$s KB</string>
+    <string name="storage_size_megabytes">%1$s MB</string>
+    <string name="storage_size_gigabytes">%1$s GB</string>
+    <string name="photo_pin_taken">Foto gemaakt op %1$s</string>
+    <string name="photo_pin_open_taken">Open foto gemaakt op %1$s</string>
+    <string name="photo_pin_place_only">%1$s, geen foto in het bestand</string>
+    <string name="photo_strip_tile_pinned">Foto %1$d van %2$d, vastgezet op het pad</string>
+    <string name="photo_strip_tile_not_pinned">Foto %1$d van %2$d, niet vastgezet op het pad</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">%1$d foto hier gemaakt, op %2$s</item>
+        <item quantity="other">%1$d foto’s hier gemaakt, de eerste op %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Eerste van %1$d foto’s die hier zijn gemaakt</item>
+        <item quantity="other">Eerste van %1$d foto’s die hier zijn gemaakt</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Open foto gemaakt op %1$s, de eerste van %2$d die hier zijn gemaakt</item>
+        <item quantity="other">Open foto gemaakt op %1$s, de eerste van %2$d die hier zijn gemaakt</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Bodembedekking ©</string>
+    <string name="map_credit_hiking_routes_prefix">Wandelroutes ©</string>
 </resources>

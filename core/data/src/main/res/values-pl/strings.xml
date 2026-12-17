@@ -7,4 +7,7 @@
     <string name="photo_share_credit_by">Autor zdjęcia: %1$s</string>
     <string name="photo_share_credit_by_license">Autor zdjęcia: %1$s · %2$s</string>
     <string name="photo_share_credit_license_only">Zdjęcie · %1$s</string>
+    <string name="hike_title_drawn_trail">Szlak, %1$s</string>
+    <string name="hike_title_track">Ślad %1$d</string>
+    <string name="hike_title_imported">Zaimportowana wędrówka</string>
 </resources>

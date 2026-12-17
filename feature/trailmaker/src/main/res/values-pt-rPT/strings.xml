@@ -84,4 +84,5 @@
     <string name="trail_place_before_return">Última paragem antes do regresso</string>
     <string name="trail_place_between">Entre %1$s e %2$s</string>
     <string name="trail_place_add_stop_hint">Adicionar paragem: %1$s</string>
+    <string name="trail_alternative_route_description">Percurso alternativo, %1$s</string>
 </resources>

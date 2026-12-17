@@ -195,4 +195,31 @@
         <item quantity="many">%1$s pts</item>
         <item quantity="other">%1$s pts</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s o</string>
+    <string name="storage_size_kilobytes">%1$s Ko</string>
+    <string name="storage_size_megabytes">%1$s Mo</string>
+    <string name="storage_size_gigabytes">%1$s Go</string>
+    <string name="photo_pin_taken">Photo prise le %1$s</string>
+    <string name="photo_pin_open_taken">Ouvrir la photo prise le %1$s</string>
+    <string name="photo_pin_place_only">%1$s, aucune photo dans le fichier</string>
+    <string name="photo_strip_tile_pinned">Photo %1$d sur %2$d, placée sur le sentier</string>
+    <string name="photo_strip_tile_not_pinned">Photo %1$d sur %2$d, non placée sur le sentier</string>
+    <string name="label_value">%1$s : %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">%1$d photo prise ici, le %2$s</item>
+        <item quantity="many">%1$d photos prises ici, la première le %2$s</item>
+        <item quantity="other">%1$d photos prises ici, la première le %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Première des %1$d photos prises ici</item>
+        <item quantity="many">Première des %1$d photos prises ici</item>
+        <item quantity="other">Première des %1$d photos prises ici</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Ouvrir la photo prise le %1$s, première des %2$d prises ici</item>
+        <item quantity="many">Ouvrir la photo prise le %1$s, première des %2$d prises ici</item>
+        <item quantity="other">Ouvrir la photo prise le %1$s, première des %2$d prises ici</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Occupation du sol ©</string>
+    <string name="map_credit_hiking_routes_prefix">Itinéraires de randonnée ©</string>
 </resources>

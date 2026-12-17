@@ -22,7 +22,6 @@ import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineRouteSaving
-import app.openhikes.core.ui.format.StorageSizeFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -42,7 +41,7 @@ class HikeOfflineCountryDialogTest {
     val composeRule = createComposeRule()
 
     private val countries = listOf("DE", "AT", "IT", "SI").map(::country)
-    private val quotedSize = StorageSizeFormatter.formatBytes(QUOTED_BYTES)
+    private val quotedSize = "15.0 MB"
 
     @Test
     fun landscapePhoneReachesTheLastOfFourCountriesAndDownloadsOnlyIt() {

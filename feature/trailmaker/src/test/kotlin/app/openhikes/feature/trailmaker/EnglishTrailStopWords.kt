@@ -13,4 +13,6 @@ internal object EnglishTrailStopWords : TrailStopWords {
     override fun pointAt(elevation: String): String = "Point at $elevation"
 
     override fun alongRoute(distance: String): String = "$distance along the route"
+
+    override fun alternativeRoute(spokenTime: String): String = "Alternative route, $spokenTime"
 }

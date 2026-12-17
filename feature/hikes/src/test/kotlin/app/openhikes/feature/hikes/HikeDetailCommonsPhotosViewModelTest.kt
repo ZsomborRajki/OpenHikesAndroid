@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
@@ -96,6 +97,7 @@ class HikeDetailCommonsPhotosViewModelTest {
         commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch()
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
+        photoPinWords = EnglishPhotoPinWords,
         hikeRepository = FakeHikeRepository(listOf(hike)),
         userSettingsRepository = userSettingsRepository,
         offlineCountryRepository = FakeOfflineCountryRepository(),

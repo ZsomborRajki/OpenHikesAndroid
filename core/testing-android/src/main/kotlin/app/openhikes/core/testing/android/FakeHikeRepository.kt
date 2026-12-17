@@ -68,6 +68,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestPhotoCreditWording
 import java.io.File
 import java.io.IOException
@@ -244,7 +245,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         } else {
             when (val parse = GpxParser.parseContents(bytes)) {
                 is GpxParseResult.Failure -> parse
-                is GpxParseResult.Success -> GpxTrackPicker.pick(parse.value, fileName, chooser)
+                is GpxParseResult.Success -> GpxTrackPicker.pick(parse.value, fileName, chooser, EnglishHikeTitleWords)
             }
         }
         return when (picked) {
@@ -996,7 +997,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         val stats = HikeRouteStatistics.from(distanceMeters, route)
         val hike = Hike(
             id = id,
-            title = HikeTitle.drawn(title, madeOnEpochMillis),
+            title = HikeTitle.drawn(title, madeOnEpochMillis, EnglishHikeTitleWords),
             distanceMeters = distanceMeters,
             durationSeconds = null,
             dateEpochMillis = madeOnEpochMillis,

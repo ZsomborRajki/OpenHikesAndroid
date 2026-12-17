@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Escursione serale – %1$s</string>
     <string name="recording_title_other">Escursione – %1$s</string>
     <string name="recording_title_loop">%1$s ad anello</string>
+    <string name="recording_notification_untitled">Escursione</string>
 </resources>

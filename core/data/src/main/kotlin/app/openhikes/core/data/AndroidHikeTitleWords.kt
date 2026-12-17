@@ -1,0 +1,17 @@
+package app.openhikes.core.data
+
+import android.content.Context
+import app.openhikes.core.common.HikeTitleWords
+
+/**
+ * [HikeTitleWords] read from this module's string resources, in the app's language at the moment a
+ * hike is named: when a drawn trail is saved, or a GPX file is imported. Also what the trail maker
+ * offers as the name it will save, so the two agree.
+ */
+class AndroidHikeTitleWords(private val context: Context) : HikeTitleWords {
+    override fun drawnTrail(madeOn: String): String = context.getString(R.string.hike_title_drawn_trail, madeOn)
+
+    override fun track(number: Int): String = context.getString(R.string.hike_title_track, number)
+
+    override fun importedHike(): String = context.getString(R.string.hike_title_imported)
+}

@@ -46,7 +46,9 @@ import app.openhikes.core.ui.components.chipLabelRes
 import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.tintColor
+import app.openhikes.core.ui.format.CoordinateFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
+import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 @Composable
@@ -280,7 +282,7 @@ internal fun formatFactValue(fact: TrailPlaceFact, distanceUnit: DistanceUnit): 
 }
 
 internal fun sharePlaceIntent(context: Context, title: String, coordinate: GeoCoordinate, osmUrl: String?) {
-    val coords = TrailPlaceCoordinates.format(coordinate)
+    val coords = CoordinateFormatter.toDisplayText(coordinate, ResourceFormatterWords(context))
     val link = osmUrl ?: TrailPlaceCoordinates.geoUri(coordinate, title)
     val text = "$title\n$coords\n$link"
     val sendIntent = Intent(Intent.ACTION_SEND).apply {

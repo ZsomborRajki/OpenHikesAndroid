@@ -84,4 +84,5 @@
     <string name="trail_place_before_return">Dönüş yolundan önceki son durak</string>
     <string name="trail_place_between">%1$s ile %2$s arası</string>
     <string name="trail_place_add_stop_hint">Durak Ekle: %1$s</string>
+    <string name="trail_alternative_route_description">Alternatif rota, %1$s</string>
 </resources>

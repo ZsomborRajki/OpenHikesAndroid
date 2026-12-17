@@ -163,6 +163,32 @@ class RecordingScreenTest {
     }
 
     @Test
+    fun aStorageFailureSaysWhatHappenedWithoutTheExceptionsEnglish() {
+        val uiState = RecordingUiState(
+            session = RecordingSessionState(
+                phase = RecordingPhase.FAILED,
+                sessionId = "rec-storage",
+                failure = RecordingFailure.Storage("Journal flush failed")
+            )
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingScreen(
+                    uiState = uiState,
+                    statsFlow = MutableStateFlow(RecordingStatsSnapshot()),
+                    elapsedSecondsProvider = { 0.0 },
+                    onBack = {},
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("The recording could not be written safely.").assertIsDisplayed()
+        composeRule.onNodeWithText("Journal flush failed", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun stopDialogTypingAndRetryBannerEmitExpectedActions() {
         val statsFlow = MutableStateFlow(RecordingStatsSnapshot(distanceMeters = 400.0, pointCount = 4))
         val actions = mutableListOf<RecordingAction>()

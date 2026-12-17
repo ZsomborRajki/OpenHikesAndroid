@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Avondwandeling – %1$s</string>
     <string name="recording_title_other">Wandeling – %1$s</string>
     <string name="recording_title_loop">Rondwandeling %1$s</string>
+    <string name="recording_notification_untitled">Wandeling</string>
 </resources>

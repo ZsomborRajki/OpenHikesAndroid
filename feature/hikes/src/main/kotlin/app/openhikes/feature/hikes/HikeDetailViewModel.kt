@@ -75,6 +75,7 @@ import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.samplesOf
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -134,7 +135,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     mapProviderKeys: MapProviderKeys,
     private val launchConfigHolder: LaunchConfigHolder,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
-    @ApplicationScope applicationScope: CoroutineScope
+    @ApplicationScope applicationScope: CoroutineScope,
+    private val photoPinWords: PhotoPinWords
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -853,9 +855,9 @@ class HikeDetailViewModel @AssistedInject constructor(
                             MapPhotoPinItem(
                                 pin = pin,
                                 tintHex = tint,
-                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin),
-                                subtitle = PhotoPresentationFormatter.pinSubtitle(pin),
-                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin)
+                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
+                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, photoPinWords)
                             )
                         }
                         val existingSelection = trailPhotosOverlayState.claimFor(routeKey)?.overlay?.selectedPinId

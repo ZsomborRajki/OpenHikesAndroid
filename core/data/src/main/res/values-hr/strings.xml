@@ -7,4 +7,7 @@
     <string name="photo_share_credit_by">Foto: %1$s</string>
     <string name="photo_share_credit_by_license">Foto: %1$s · %2$s</string>
     <string name="photo_share_credit_license_only">Fotografija · %1$s</string>
+    <string name="hike_title_drawn_trail">Staza, %1$s</string>
+    <string name="hike_title_track">Trag %1$d</string>
+    <string name="hike_title_imported">Uvezena tura</string>
 </resources>

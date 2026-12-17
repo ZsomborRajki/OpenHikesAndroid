@@ -7,4 +7,7 @@
     <string name="photo_share_credit_by">Foto van %1$s</string>
     <string name="photo_share_credit_by_license">Foto van %1$s · %2$s</string>
     <string name="photo_share_credit_license_only">Foto · %1$s</string>
+    <string name="hike_title_drawn_trail">Pad, %1$s</string>
+    <string name="hike_title_track">Track %1$d</string>
+    <string name="hike_title_imported">Geïmporteerde wandeling</string>
 </resources>

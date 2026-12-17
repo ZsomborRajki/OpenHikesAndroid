@@ -84,4 +84,5 @@
     <string name="trail_place_before_return">Laatste stop voor de terugweg</string>
     <string name="trail_place_between">Tussen %1$s en %2$s</string>
     <string name="trail_place_add_stop_hint">Voeg stop toe: %1$s</string>
+    <string name="trail_alternative_route_description">Alternatieve route, %1$s</string>
 </resources>

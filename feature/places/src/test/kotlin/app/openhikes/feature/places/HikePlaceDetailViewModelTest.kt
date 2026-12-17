@@ -1,5 +1,6 @@
 package app.openhikes.feature.places
 
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
@@ -144,6 +145,7 @@ class HikePlaceDetailViewModelTest {
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState()
     ): HikePlaceDetailViewModel = HikePlaceDetailViewModel(
         rawHikeId = hikeId.value,
+        photoPinWords = EnglishPhotoPinWords,
         placeId = placeId,
         hikeRepository = FakeHikeRepository(listOf(sampleHike(hikeId, places))),
         userSettingsRepository = FakeUserSettingsRepository(),

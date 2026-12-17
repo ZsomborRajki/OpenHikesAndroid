@@ -1,5 +1,6 @@
 package app.openhikes.feature.photos
 
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
@@ -142,6 +143,7 @@ class HikePhotoViewerCommonsRetryTest {
 
     private fun createViewModel() = HikePhotoViewerViewModel(
         rawHikeId = hikeId.value,
+        photoPinWords = EnglishPhotoPinWords,
         startPhotoId = copy.id,
         hikeRepository = hikeRepository,
         mapClaimCoordinator = MapClaimCoordinator(),

@@ -46,6 +46,7 @@ import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapAttributionCredit
+import app.openhikes.core.ui.format.creditText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val AttributionTouchTarget = 48.dp
@@ -198,7 +199,7 @@ private fun AttributionCreditRow(credit: MapAttributionCredit, onOpenUrl: (Strin
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = credit.plainText,
+                text = credit.creditText(),
                 style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
                 color = MaterialTheme.colorScheme.onSurface
             )

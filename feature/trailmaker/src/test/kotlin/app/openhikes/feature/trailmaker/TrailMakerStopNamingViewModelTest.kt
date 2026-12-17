@@ -281,6 +281,8 @@ class TrailMakerStopNamingViewModelTest {
         override fun pointAt(elevation: String): String = EnglishTrailStopWords.pointAt(elevation)
 
         override fun alongRoute(distance: String): String = EnglishTrailStopWords.alongRoute(distance)
+
+        override fun alternativeRoute(spokenTime: String): String = EnglishTrailStopWords.alternativeRoute(spokenTime)
     }
 
     private fun dropStop(coordinate: GeoCoordinate) {

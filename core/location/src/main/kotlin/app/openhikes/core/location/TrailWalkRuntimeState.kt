@@ -230,7 +230,7 @@ internal class TrailWalkRuntimeState(
         val payload = LiveUpdatePayload(
             kind = LiveUpdateKind.FOLLOWING,
             sessionId = "walk-${record.hikeId}",
-            title = walkedHike?.displayTitle.orEmpty().ifBlank { DEFAULT_HIKE_TITLE },
+            title = walkedHike?.displayTitle.orEmpty(),
             runState = runState,
             distanceMeters = progress.metersLeft,
             timerStartEpochMillis = if (record.phase == TrailWalkPhase.FOLLOWING) {
@@ -610,7 +610,6 @@ internal class TrailWalkRuntimeState(
     }
 
     companion object {
-        private const val DEFAULT_HIKE_TITLE = "Hike"
         private const val MILLIS_PER_SECOND = 1000.0
         private const val PERCENT_SCALE = 100.0
         private const val MAX_PERCENT = 100

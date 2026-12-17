@@ -14,13 +14,10 @@ import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftSelection
 import app.openhikes.core.model.TrailLeg
 import app.openhikes.core.model.TrailStopRole
-import app.openhikes.core.ui.format.CoordinateFormatter
 import app.openhikes.core.ui.format.HikeMetricsFormatter
-import java.util.Locale
 
 /**
- * Pure helper mapping [TrailDraftEngine] geometry and active drag state into [MapTrailDraftOverlay]
- * and formatted coordinates for the place card.
+ * Pure helper mapping [TrailDraftEngine] geometry and active drag state into [MapTrailDraftOverlay].
  */
 internal object TrailMakerOverlayBuilder {
     private const val HALF = 2.0
@@ -36,7 +33,7 @@ internal object TrailMakerOverlayBuilder {
         val legs = engine.legs
         val climbFactor = engine.climbFactor(climb)
         val tripTimeSeconds = engine.travelTimeSeconds(climb)
-        val mapLegs = buildMapLegs(engine, legs, engine.travelTimeSeconds, climbFactor)
+        val mapLegs = buildMapLegs(engine, stopLine, legs, engine.travelTimeSeconds, climbFactor)
         val pins = buildMapPins(engine, stopLine)
         val previewCoordinates = engine.stopPromise(selection, droppedPin)?.previewCoordinates.orEmpty()
         val routeBubble = if (legs.isNotEmpty() && !engine.isRouting) {
@@ -66,6 +63,7 @@ internal object TrailMakerOverlayBuilder {
 
     private fun buildMapLegs(
         engine: TrailDraftEngine,
+        stopLine: TrailStopLine,
         legs: List<TrailLeg>,
         flatTripTimeSeconds: Double,
         climbFactor: Double
@@ -85,7 +83,7 @@ internal object TrailMakerOverlayBuilder {
                         coordinates = alt.coordinates,
                         midpoint = midpoint(alt.coordinates),
                         formattedTime = HikeMetricsFormatter.formatDuration(altTripSeconds),
-                        spokenDescription = "Alternative route, $spokenTime"
+                        spokenDescription = stopLine.alternativeRoute(spokenTime)
                     )
                 }
             }
@@ -115,9 +113,6 @@ internal object TrailMakerOverlayBuilder {
                 }
             )
         }
-
-    fun formatCoordinates(coordinate: GeoCoordinate, locale: Locale = Locale.getDefault()): String =
-        CoordinateFormatter.toDisplayText(coordinate, locale)
 
     internal fun routeTimeAnchor(legs: List<TrailLeg>): GeoCoordinate? {
         val longest = legs.maxByOrNull { it.distanceMeters } ?: return null

@@ -39,6 +39,7 @@ import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.navigation.RecordingRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -76,7 +77,8 @@ class RecordingViewModel @Inject constructor(
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val photoCaptureController: PhotoCaptureController,
     private val addPlaceRequestRelay: AddPlaceRequestRelay,
-    private val launchConfigHolder: LaunchConfigHolder
+    private val launchConfigHolder: LaunchConfigHolder,
+    private val photoPinWords: PhotoPinWords
 ) : ViewModel() {
     private val dialogState = MutableStateFlow(RecordingDialogState())
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
@@ -373,9 +375,9 @@ class RecordingViewModel @Inject constructor(
                         MapPhotoPinItem(
                             pin = pin,
                             tintHex = tint,
-                            spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin),
-                            subtitle = PhotoPresentationFormatter.pinSubtitle(pin),
-                            previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin)
+                            spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                            subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
+                            previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, photoPinWords)
                         )
                     }
                     trailPhotosOverlayState.setClaim(

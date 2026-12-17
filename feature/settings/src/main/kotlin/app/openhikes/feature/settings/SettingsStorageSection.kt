@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.StorageBreakdown
 import app.openhikes.core.model.StorageBreakdown.Part
-import app.openhikes.core.ui.format.StorageSizeFormatter
+import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val RowHorizontalPadding = 16.dp
@@ -154,7 +154,7 @@ private fun StorageBar(breakdown: StorageBreakdown?) {
 @Composable
 private fun OfflineMapsStorageRow(bytes: Long, onClick: () -> Unit) {
     val value = if (bytes > 0L) {
-        StorageSizeFormatter.formatBytes(bytes)
+        storageSizeText(bytes)
     } else {
         stringResource(R.string.settings_offline_maps_empty)
     }
@@ -243,7 +243,7 @@ private fun StorageAmount(bytes: Long?, style: TextStyle) {
     val measuring = stringResource(R.string.settings_storage_measuring_description)
     val placeholder = stringResource(R.string.settings_photos_storage_measuring)
     Text(
-        text = bytes?.let(StorageSizeFormatter::formatBytes) ?: placeholder,
+        text = if (bytes != null) storageSizeText(bytes) else placeholder,
         style = style,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = if (bytes == null) Modifier.semantics { contentDescription = measuring } else Modifier

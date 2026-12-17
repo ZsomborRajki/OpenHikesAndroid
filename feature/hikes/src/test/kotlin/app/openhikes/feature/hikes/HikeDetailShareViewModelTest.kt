@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -204,6 +205,7 @@ class HikeDetailShareViewModelTest {
 
     private fun createViewModel(hike: Hike, repo: FakeHikeRepository): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
+        photoPinWords = EnglishPhotoPinWords,
         hikeRepository = repo,
         userSettingsRepository = FakeUserSettingsRepository(),
         offlineCountryRepository = FakeOfflineCountryRepository(),

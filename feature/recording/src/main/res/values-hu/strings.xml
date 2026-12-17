@@ -47,7 +47,6 @@
     <string name="recording_failure_precise_required">Pontos útvonalak rögzítéséhez pontos helyhozzáférés szükséges.</string>
     <string name="recording_failure_too_short">Túra mentése előtt rögzítsen legalább két GPS-pontot.</string>
     <string name="recording_failure_storage_unavailable">A tárhely most nem érhető el ezen a készüléken.</string>
-    <string name="recording_failure_storage_generic">A napló tárolása sikertelen: %1$s</string>
     <string name="recording_failure_save_generic">Ezt a túrát még nem sikerült menteni. Az útvonala biztonságban van a helyi naplóban – próbálja újra, amikor készen áll.</string>
     <string name="recording_places_section_title">Helyek</string>
     <string name="recording_photos_section_title">Fotók</string>
@@ -55,4 +54,5 @@
     <string name="recording_followed_trail">Követve: %1$s</string>
     <string name="recording_current_trail_spoken_named">Útvonal: %1$s</string>
     <string name="recording_failure_discard">Nem sikerült elvetni a rögzítést. Próbáld újra, hogy eltávolítsd az eszközről.</string>
+    <string name="recording_failure_storage">A rögzítést nem sikerült biztonságosan kiírni.</string>
 </resources>

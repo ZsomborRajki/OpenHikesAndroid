@@ -1,5 +1,6 @@
 package app.openhikes.feature.photos
 
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.MapCameraCommand
@@ -140,6 +141,7 @@ class HikePhotoViewerViewModelTest {
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -162,6 +164,7 @@ class HikePhotoViewerViewModelTest {
         }
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
@@ -217,6 +220,7 @@ class HikePhotoViewerViewModelTest {
         val repo = FakeHikeRepository(listOf(sampleHike(hikeId, listOf(placeOnly, missingLocal, missingLicensed))))
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "place-only",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
@@ -463,6 +467,7 @@ class HikePhotoViewerViewModelTest {
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -575,6 +580,7 @@ class HikePhotoViewerViewModelTest {
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p2",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -628,6 +634,7 @@ class HikePhotoViewerViewModelTest {
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -671,6 +678,7 @@ class HikePhotoViewerViewModelTest {
         }
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
@@ -694,6 +702,7 @@ class HikePhotoViewerViewModelTest {
     private fun createViewModel(hikeId: HikeId, startPhotoId: String, repo: HikeRepository): HikePhotoViewerViewModel =
         HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = startPhotoId,
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),

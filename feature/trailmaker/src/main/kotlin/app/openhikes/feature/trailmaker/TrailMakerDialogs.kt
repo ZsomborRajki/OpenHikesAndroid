@@ -26,10 +26,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.data.AndroidHikeTitleWords
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -60,7 +64,7 @@ internal fun TrailMakerDialogs(
     if (uiState.showNameDialog) {
         NameTrailOverlay(
             nameDraft = uiState.nameDraft,
-            placeholder = uiState.namePlaceholder,
+            placeholder = drawnTrailPlaceholder(uiState.namingStartedAtEpochMillis),
             onValueChange = { onAction(TrailMakerAction.UpdateNameDraft(it)) },
             onSave = onConfirmSave,
             onDismiss = { onAction(TrailMakerAction.DismissNameDialog) }
@@ -78,6 +82,19 @@ internal fun TrailMakerDialogs(
             onTryAgain = onRetryClose,
             onDismiss = { onAction(TrailMakerAction.DismissCloseFailure) }
         )
+    }
+}
+
+/**
+ * The name an unnamed trail is saved under, offered in the field: the same words and time the
+ * repository writes, in the app's language now.
+ */
+@Composable
+private fun drawnTrailPlaceholder(namingStartedAtEpochMillis: Long?): String {
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    return remember(namingStartedAtEpochMillis, context, configuration) {
+        namingStartedAtEpochMillis?.let { HikeTitle.drawn(null, it, AndroidHikeTitleWords(context)) }.orEmpty()
     }
 }
 

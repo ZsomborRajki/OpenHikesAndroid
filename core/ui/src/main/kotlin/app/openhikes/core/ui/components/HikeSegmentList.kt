@@ -100,13 +100,14 @@ private fun HikeSegmentRow(number: Int, segment: RouteSegment, distanceUnit: Dis
     val summaryParts = listOfNotNull(durationText, speedText)
     val spokenSummary = listOfNotNull(spokenDistance, spokenDuration, spokenSpeed, spokenClimb)
         .joinToString(separator = ", ")
+    val spokenRow = stringResource(R.string.label_value, title, spokenSummary)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = RowMinHeight)
             .semantics(mergeDescendants = true) {
-                contentDescription = "$title: $spokenSummary"
+                contentDescription = spokenRow
             }
             .padding(horizontal = RowHorizontalPadding, vertical = RowVerticalPadding)
             .testTag(OpenHikesTestTags.hikeSegment(number)),
