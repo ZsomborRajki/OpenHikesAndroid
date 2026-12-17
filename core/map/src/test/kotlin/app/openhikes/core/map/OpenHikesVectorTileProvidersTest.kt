@@ -140,6 +140,17 @@ class OpenHikesVectorTileProvidersTest {
         assertThat(OpenHikesPoiStyle.MICRO_KINDS).contains("bench")
     }
 
+    @Test
+    fun poiLayersMatchEachKindOnce() {
+        // The icon and ink `match`es branch on PRIMARY_KINDS' and SUMMIT_KINDS' groups: MapLibre
+        // refuses a layer whose `match` names a kind twice, and the map loses all its POIs.
+        assertThat(OpenHikesPoiStyle.PRIMARY_KINDS).containsNoDuplicates()
+        assertThat(OpenHikesPoiStyle.SUMMIT_KINDS).containsNoDuplicates()
+        // Nor is any kind drawn by two POI layers, with two marks on one point.
+        assertThat(OpenHikesPoiStyle.PRIMARY_KINDS + OpenHikesPoiStyle.SUMMIT_KINDS + OpenHikesPoiStyle.MICRO_KINDS)
+            .containsNoDuplicates()
+    }
+
     private fun createBasemapProvider(
         offlineSource: OfflineTileArchiveSource,
         policy: TileNetworkPolicy,

@@ -39,10 +39,11 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Immutable cached photo copy prepared for Android's share sheet, paired with its user-facing
- * display name for `FileProvider.getUriForFile(context, authority, file, displayName)`.
+ * Read-only photo copy prepared for Android's share sheet in a share-cache folder of its own, so
+ * [file] is already named [displayName] and the URI the app's `FileProvider` gives it ends in that
+ * name. [mimeType] is the type the share intent hands it over with.
  */
-data class PreparedSharePhoto(val file: File, val displayName: String)
+data class PreparedSharePhoto(val file: File, val displayName: String, val mimeType: String)
 
 /**
  * Main-safe repository owning the local hike library, GPX import/export, and route styling.

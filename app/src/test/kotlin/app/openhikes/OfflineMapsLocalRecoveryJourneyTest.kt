@@ -162,6 +162,12 @@ class OfflineMapsLocalRecoveryJourneyTest {
     }
 
     private fun recoverAndVerifyInstalledCountriesAndTiles() {
+        // The retry before this one can still be reading: the button shows enabled until the list
+        // built on the default dispatcher says otherwise. A disabled Try Again cannot be tapped.
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN) and isEnabled(),
+            timeoutMillis = WAIT_MILLIS
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
         composeRule.waitUntilDoesNotExist(
             hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_HOLDINGS_ERROR),
@@ -170,6 +176,21 @@ class OfflineMapsLocalRecoveryJourneyTest {
         composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
             offlineCountryRepository.state.value.installed.keys.containsAll(setOf("DE", "AT"))
         }
+        // With no signal, the catalog refresh that follows the lists fails last, so once its notice
+        // offers Try Again the list is in its final order: Austria has moved from Unfinished to
+        // Downloaded, above Germany. A scroll to a row is turned into a list position when asked and
+        // carried out a frame later; asked earlier, it can land on Austria, and the one row of room
+        // the notice leaves would then hide Germany.
+        // The list error is gone by now, so this Try Again is the notice's: enabled, it is no
+        // longer refreshing.
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_REFRESH_FAILURE),
+            timeoutMillis = WAIT_MILLIS
+        )
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN) and isEnabled(),
+            timeoutMillis = WAIT_MILLIS
+        )
         composeRule.waitUntilAtLeastOneExists(
             hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN),
             timeoutMillis = WAIT_MILLIS

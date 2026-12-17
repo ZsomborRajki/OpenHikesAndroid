@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Ostrzeżenia pogodowe</string>
     <string name="weather_warning_issued_by">Źródło: %1$s</string>
     <string name="weather_warning_open_hint">Otwiera pełne ostrzeżenie od %1$s</string>
+    <string name="weather_warning_severity_extreme">Ekstremalne zagrożenie</string>
+    <string name="weather_warning_severity_severe">Poważne zagrożenie</string>
+    <string name="weather_warning_severity_moderate">Umiarkowane zagrożenie</string>
+    <string name="weather_warning_severity_minor">Niewielkie zagrożenie</string>
     <string name="weather_section_hourly">Najbliższe godziny</string>
     <string name="weather_hour_now">Teraz</string>
     <string name="weather_precip_chance_spoken">%1$s, prawdopodobieństwo opadów: %2$s</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Ostrzeżenia</string>
     <string name="weather_warnings_none">Brak</string>
     <string name="weather_warnings_not_reported">Brak danych dla tego miejsca</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo nie podaje ostrzeżeń służb meteorologicznych dla tego obszaru.</string>
+    <string name="weather_warnings_not_checked">Nie udało się sprawdzić</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes nie ma źródła ostrzeżeń służb meteorologicznych dla tego obszaru.</string>
     <string name="weather_updated_label">Zaktualizowano</string>
     <string name="weather_age_label">Wiek danych</string>
     <string name="weather_stale_note">Nie udało się odświeżyć tego odczytu, więc na mapie jest przygaszony.</string>

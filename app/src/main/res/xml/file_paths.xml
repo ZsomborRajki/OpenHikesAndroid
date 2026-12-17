@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Only the folders a file is handed out from: camera captures written by the camera app, and
+     the share sheet's copies, each in a folder of its own. Community downloads, hike originals
+     and the rest of the cache are never served. -->
 <paths>
     <cache-path
         name="camera_captures"
@@ -6,9 +9,6 @@
     <cache-path
         name="shared_photos"
         path="shared_photos/" />
-    <cache-path
-        name="community_staging"
-        path="community_staging/" />
     <cache-path
         name="shared_hikes"
         path="shared_hikes/" />

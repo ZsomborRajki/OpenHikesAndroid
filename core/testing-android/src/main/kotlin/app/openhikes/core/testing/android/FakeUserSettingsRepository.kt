@@ -8,6 +8,7 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkShareLayout
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -109,7 +110,11 @@ class FakeUserSettingsRepository(
         settingsState.update { it.copy(junctionWarningsEnabled = enabled) }
     }
 
+    /** Holds place pin writes until completed, like a slow disk. */
+    var placePinsGate: CompletableDeferred<Unit>? = null
+
     override suspend fun setShowsPlacePins(enabled: Boolean) {
+        placePinsGate?.await()
         consumeWriteFailureIfPresent()
         settingsState.update { it.copy(showsPlacePins = enabled) }
     }

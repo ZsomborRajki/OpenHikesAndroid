@@ -69,3 +69,7 @@ annotation class HikingRouteSquaresDir
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class SharedHikeLinkBaseUrl
+
+@Qualifier
+@Retention(AnnotationRetention.BINARY)
+annotation class WeatherAlertsEndpointUrl

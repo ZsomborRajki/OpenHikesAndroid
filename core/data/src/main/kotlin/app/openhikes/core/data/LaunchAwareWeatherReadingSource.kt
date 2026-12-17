@@ -19,6 +19,7 @@ import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.model.WeatherUvIndex
 import app.openhikes.core.model.WeatherWind
+import app.openhikes.core.network.HttpNwsWeatherAlertSource
 import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
 import java.io.IOException
 import java.time.Instant
@@ -29,22 +30,28 @@ import kotlin.math.abs
 
 /**
  * Routes weather forecast fetches to deterministic UI-test fixtures when `ui_test_weather` is
- * configured, disables live weather traffic during unrelated UI tests, and delegates to
- * [HttpOpenMeteoWeatherDataSource] in production.
+ * configured, disables live weather traffic during unrelated UI tests, and in production joins
+ * [HttpOpenMeteoWeatherDataSource]'s forecast with [HttpNwsWeatherAlertSource]'s official warnings.
  */
 @Singleton
 internal class LaunchAwareWeatherReadingSource @Inject constructor(
-    private val httpSource: HttpOpenMeteoWeatherDataSource,
+    httpSource: HttpOpenMeteoWeatherDataSource,
+    alertSource: HttpNwsWeatherAlertSource,
     private val launchConfigHolder: LaunchConfigHolder,
     private val clock: OpenHikesClock
 ) : WeatherReadingSource {
+    private val productionSource = AlertingWeatherReadingSource(
+        forecastSource = httpSource,
+        alertSource = alertSource
+    )
+
     override suspend fun fetchReading(coordinate: GeoCoordinate): WeatherSnapshot {
         val config = launchConfigHolder.current.value
         val scenario = config.weatherScenarioName
         return when {
             scenario != null -> buildScenarioSnapshot(scenario, clock.nowEpochMillis())
             config.isUiTesting -> throw IOException("Weather network disabled during UI tests")
-            else -> httpSource.fetchReading(coordinate)
+            else -> productionSource.fetchReading(coordinate)
         }
     }
 
