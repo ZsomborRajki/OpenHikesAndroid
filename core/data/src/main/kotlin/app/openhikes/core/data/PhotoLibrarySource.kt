@@ -17,6 +17,7 @@ import androidx.core.graphics.createBitmap
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.photos.PhotoAssetIdentity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PhotoLibraryAsset
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -218,12 +219,13 @@ internal class AndroidPhotoLibrarySource @Inject constructor(
                     val id = cursor.getLong(idCol)
                     val taken = if (cursor.isNull(takenCol)) 0L else cursor.getLong(takenCol)
                     val createdMillis = if (taken > 0L) taken else cursor.getLong(addedCol) * MILLIS_PER_SECOND
-                    if (createdMillis in window) {
+                    val identity = PhotoAssetIdentity.mediaStoreImage(id)
+                    if (createdMillis in window && identity != null) {
                         val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)
                         val coordinate = readCoordinateFromUri(uri)
                         results.add(
                             PhotoLibraryAsset(
-                                localIdentifier = id.toString(),
+                                localIdentifier = identity,
                                 createdAtEpochMillis = createdMillis,
                                 coordinate = coordinate
                             )

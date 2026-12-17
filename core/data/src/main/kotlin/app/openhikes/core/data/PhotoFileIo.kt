@@ -2,10 +2,13 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.net.Uri
+import android.os.Process
+import android.provider.BaseColumns
 import android.provider.DocumentsContract
-import android.provider.MediaStore
 import androidx.core.net.toUri
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.photos.PhotoAssetIdentity
+import app.openhikes.core.common.photos.PickedImageLocation
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -20,6 +23,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Payload read from a picked image URI (`PickMultipleVisualMedia`) or temporary camera capture URI.
+ * [assetLocalIdentifier] is the image's library identity under [PhotoAssetIdentity], or `null`
+ * when the source cannot prove which asset it is.
  */
 data class PickedImagePayload(val bytes: ByteArray, val assetLocalIdentifier: String?) {
     override fun equals(other: Any?): Boolean {
@@ -67,7 +72,7 @@ internal class AndroidPhotoFileIo @Inject constructor(
         val bytes = readBoundedBytes(uri, MAX_IMAGE_BYTES) ?: return@withContext null
         PickedImagePayload(
             bytes = bytes,
-            assetLocalIdentifier = extractStableAssetId(uri)
+            assetLocalIdentifier = resolveAssetIdentity(uri)
         )
     }
 
@@ -144,34 +149,39 @@ internal class AndroidPhotoFileIo @Inject constructor(
         }
     }.getOrNull()
 
-    private fun extractStableAssetId(uri: Uri): String? {
-        val fromMediaId = runCatching {
-            context.contentResolver.query(
-                uri,
-                arrayOf(MediaStore.Images.Media._ID),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                val col = cursor.getColumnIndex(MediaStore.Images.Media._ID)
-                if (col >= 0 && cursor.moveToFirst() && !cursor.isNull(col)) {
-                    cursor.getLong(col).toString()
-                } else {
-                    null
-                }
-            }
-        }.getOrNull()
-        val fromDoc = if (fromMediaId == null && DocumentsContract.isDocumentUri(context, uri)) {
-            runCatching { DocumentsContract.getDocumentId(uri).substringAfterLast(':') }.getOrNull()
+    /**
+     * Reads the picked image's library identity under [PhotoAssetIdentity]'s rules. The `_id` query
+     * runs only for a provider that is neither `MediaStore` nor a document provider.
+     */
+    private fun resolveAssetIdentity(uri: Uri): String? {
+        val documentId = if (DocumentsContract.isDocumentUri(context, uri)) {
+            runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
         } else {
             null
         }
-        return fromMediaId ?: fromDoc ?: uri.lastPathSegment?.takeIf { it.all(Char::isDigit) }
+        val location = PickedImageLocation(
+            scheme = uri.scheme,
+            authority = uri.authority,
+            pathSegments = uri.pathSegments.orEmpty(),
+            documentId = documentId
+        )
+        return PhotoAssetIdentity.resolve(location, currentUserId()) { queryProviderRowId(uri) }
     }
 
+    private fun queryProviderRowId(uri: Uri): String? = runCatching {
+        context.contentResolver.query(uri, arrayOf(BaseColumns._ID), null, null, null)?.use { cursor ->
+            val col = cursor.getColumnIndex(BaseColumns._ID)
+            if (col >= 0 && cursor.moveToFirst() && !cursor.isNull(col)) cursor.getString(col) else null
+        }
+    }.getOrNull()
+
     internal companion object {
+        private const val UIDS_PER_USER = 100_000
         const val MAX_IMAGE_BYTES = 64 * 1024 * 1024
         const val STREAM_BUFFER_SIZE = 8192
+
+        /** The Android user this process runs as, the profile whose `MediaStore` bare IDs belong to. */
+        fun currentUserId(): Int = Process.myUid() / UIDS_PER_USER
 
         fun readBoundedStream(stream: InputStream, maxBytes: Int): ByteArray? {
             val output = ByteArrayOutputStream()
