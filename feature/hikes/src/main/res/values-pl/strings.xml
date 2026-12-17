@@ -220,6 +220,13 @@
         <item quantity="many">Na tych śladach leży jeszcze %1$d miejsc, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
         <item quantity="other">Na tych śladach leży jeszcze %1$d miejsca, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">Na tych śladach leży jeszcze %1$d miejsce zdjęcia, ale nie zostanie zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="few">Na tych śladach leżą jeszcze %1$d miejsca zdjęć, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="many">Na tych śladach leży jeszcze %1$d miejsc zdjęć, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="other">Na tych śladach leży jeszcze %1$d miejsca zdjęcia, ale nie zostaną zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Nie wszystko zostało zaimportowane</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">Zaimportowano %1$d wędrówkę.</item>
         <item quantity="few">Zaimportowano %1$d wędrówki.</item>
@@ -232,17 +239,17 @@
         <item quantity="many">Zaimportowano %1$d z %2$d śladów.</item>
         <item quantity="other">Zaimportowano %1$d z %2$d śladu.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d punkt trasy nie leżał na żadnym śladzie i nie został zaimportowany.</item>
-        <item quantity="few">%1$d punkty trasy nie leżały na żadnym śladzie i nie zostały zaimportowane.</item>
-        <item quantity="many">%1$d punktów trasy nie leżało na żadnym śladzie i nie zostało zaimportowanych.</item>
-        <item quantity="other">%1$d punktu trasy nie leżało na żadnym śladzie i nie zostało zaimportowane.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d kolejne miejsce nie zostało zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
         <item quantity="few">%1$d kolejne miejsca nie zostały zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
         <item quantity="many">%1$d kolejnych miejsc nie zostało zaimportowanych, bo jeden plik może przenieść ograniczoną liczbę.</item>
         <item quantity="other">%1$d kolejnego miejsca nie zaimportowano, bo jeden plik może przenieść ograniczoną liczbę.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">%1$d kolejne miejsce zdjęcia nie zostało zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="few">%1$d kolejne miejsca zdjęć nie zostały zaimportowane, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="many">%1$d kolejnych miejsc zdjęć nie zostało zaimportowanych, bo jeden plik może przenieść ograniczoną liczbę.</item>
+        <item quantity="other">%1$d kolejnego miejsca zdjęcia nie zaimportowano, bo jeden plik może przenieść ograniczoną liczbę.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d zdjęcie innej osoby nie zostało zaimportowane, bo nie udało się odczytać autora i licencji.</item>

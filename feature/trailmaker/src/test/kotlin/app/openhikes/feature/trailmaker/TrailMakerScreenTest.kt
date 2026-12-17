@@ -164,6 +164,35 @@ class TrailMakerScreenTest {
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
 
+    @Test
+    fun aLineThatNowFollowsOfflinePathsIsSaidPolitelyOnce() {
+        var state by mutableStateOf(sampleFilledUiState().copy(worstLegSnap = null))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = state,
+                    onBack = {},
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onRetryClose = {},
+                    onSharePlace = { _, _ -> },
+                    onAction = {}
+                )
+            }
+        }
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_OFFLINE_PATHS).assertDoesNotExist()
+
+        state = state.copy(followsPathsFromOfflineMaps = true)
+
+        // Below the stops in the route card, off a test screen's height; read where it is.
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_OFFLINE_PATHS)
+            .assertExists()
+            .assertTextEquals("Now follows paths from offline maps")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+    }
+
     private fun sampleFilledUiState(): TrailMakerUiState = TrailMakerUiState(
         travelMode = TrailTravelMode.HIKING,
         rows = listOf(

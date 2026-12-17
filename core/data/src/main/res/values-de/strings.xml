@@ -4,4 +4,7 @@
     <string name="weather_alert_channel_description">Unwetterwarnungen während einer Aufzeichnung oder beim Folgen einer Route</string>
     <string name="weather_alert_title">Unwetterwarnung</string>
     <string name="weather_alert_title_at_place">Unwetterwarnung — %1$s</string>
+    <string name="photo_share_credit_by">Foto von %1$s</string>
+    <string name="photo_share_credit_by_license">Foto von %1$s · %2$s</string>
+    <string name="photo_share_credit_license_only">Foto · %1$s</string>
 </resources>

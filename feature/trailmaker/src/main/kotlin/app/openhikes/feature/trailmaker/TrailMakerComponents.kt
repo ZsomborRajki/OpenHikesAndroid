@@ -37,10 +37,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -160,7 +162,8 @@ internal fun TrailRouteCard(
             }
             TrailRouteFooter(
                 canBeSaved = uiState.canBeSaved,
-                worstLegSnap = uiState.worstLegSnap
+                worstLegSnap = uiState.worstLegSnap,
+                followsPathsFromOfflineMaps = uiState.followsPathsFromOfflineMaps
             )
         }
     }
@@ -517,9 +520,9 @@ private fun TrailAddStopRow(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?) {
+private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?, followsPathsFromOfflineMaps: Boolean) {
     val noticeText = worstLegSnap?.let { legNoticeText(it) }
-    if (canBeSaved && noticeText == null) return
+    if (canBeSaved && noticeText == null && !followsPathsFromOfflineMaps) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -535,6 +538,7 @@ private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?) {
                 modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_DRAFT_EMPTY)
             )
         }
+        if (followsPathsFromOfflineMaps) OfflinePathsNotice()
         if (noticeText != null) {
             val isWarning = worstLegSnap.isWarning
             Row(
@@ -564,6 +568,33 @@ private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Says that the line changed under the hiker because an offline area holds paths it was drawn
+ * without. A polite live region, so TalkBack reads it once as it appears.
+ */
+@Composable
+private fun OfflinePathsNotice() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NoticeSpacing)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.Info),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(SmallIconSize)
+        )
+        Text(
+            text = stringResource(R.string.trail_notice_offline_paths),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag(OpenHikesTestTags.TRAIL_DRAFT_OFFLINE_PATHS)
+        )
     }
 }
 

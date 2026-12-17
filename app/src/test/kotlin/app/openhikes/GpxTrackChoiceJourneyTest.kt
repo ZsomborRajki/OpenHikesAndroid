@@ -79,9 +79,9 @@ class GpxTrackChoiceJourneyTest {
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_REPORT), WAIT_MILLIS)
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.GPX_TRACK_CHOICE_SHEET), WAIT_MILLIS)
+            // The choice's note already said the off-track waypoint stays behind: said once, not twice.
             composeRule.onNode(
-                hasText("Imported 2 of 3 tracks. 1 waypoint lay on none of the tracks and wasn’t imported.") and
-                    hasAnyAncestor(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_REPORT))
+                hasText("Imported 2 of 3 tracks.") and hasAnyAncestor(hasTestTag(OpenHikesTestTags.HIKE_IMPORT_REPORT))
             ).assertExists()
 
             val placesByTitle = runBlocking {

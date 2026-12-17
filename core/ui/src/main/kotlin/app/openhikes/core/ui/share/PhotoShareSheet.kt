@@ -17,7 +17,12 @@ import java.io.File
  * hiker picks. Both the URI and the name the provider reports end in [displayName], and the
  * intent and clip carry [mimeType], so the other app sees a named, typed picture.
  *
- * [text] rides along as the message, such as a Commons photo's source page.
+ * [text] rides along as the message, such as a Commons photo's credit. It goes both as
+ * `EXTRA_TEXT` and as the text of the clip's item, beside the picture's URI, as Android itself
+ * would put it there had the intent no clip of its own. What the receiving app does with it is up
+ * to that app: mail and messaging apps put it in the body or under the picture as its caption,
+ * while some photo apps keep only the picture. That is why a Commons copy carries its credit in
+ * its own metadata as well.
  */
 object PhotoShareSheet {
     /** Opens the share sheet for [file], or returns false when it can't be opened. */
@@ -62,7 +67,7 @@ object PhotoShareSheet {
             type = mimeType
             putExtra(Intent.EXTRA_STREAM, uri)
             text?.let { putExtra(Intent.EXTRA_TEXT, it) }
-            clipData = ClipData(displayName, arrayOf(mimeType), ClipData.Item(uri))
+            clipData = ClipData(displayName, arrayOf(mimeType), ClipData.Item(text, null, null, uri))
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         return Intent.createChooser(send, chooserTitle)
