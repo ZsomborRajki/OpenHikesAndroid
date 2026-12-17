@@ -7,6 +7,25 @@ import kotlin.math.max
 /**
  * Candidate lookup, Yen's k-shortest simple paths, and HMM transition ranking over a
  * [TrailGraphIndex].
+ *
+ * ## No turn without distance evidence
+ *
+ * Every pairing of the start edge's and end edge's nodes is routed, so one pairing can walk on to a
+ * node and straight back: from a candidate a few meters short of a node, on to it and back to a
+ * candidate beside the first. When two fixes scattered either side of the trail put the expected
+ * distance nearer twice those meters than nothing, that turn won and the line had a spur nobody
+ * walked. Without distance evidence the expected distance is the straight line between the fixes,
+ * which favors a turn only through their scatter, so such an option is dropped ([doublesBack]).
+ * A pedometer's count can say the hiker walked to a dead end and back between two fixes; a leg
+ * with one keeps its turns. Beside each turn stands an option shorter by twice the stretch turned
+ * on, so dropping turns never leaves a transition without an answer it had a walk for.
+ *
+ * A turn is told by the two nodes walked between, never by the edge: OpenStreetMap can draw one
+ * stretch twice, as two ways over the same two nodes (whatever their tags) or as one way out to a
+ * node and back over them, and on to the node along one drawing and back along the other is the
+ * same spur. The same pair of nodes is how [TrailForkNetwork] tells one trail from a doubled one.
+ * The turn is looked for over every meter walked, to a tolerance of rounding rather than of GPS,
+ * so a partial stretch of the start's or end's edge counts even within its fix's accuracy.
  */
 object TrailMatcherRouting {
     private const val CANDIDATE_SEARCH_RADIUS_METERS = 50.0
@@ -165,7 +184,7 @@ object TrailMatcherRouting {
             startTolerance = COST_EPSILON_METERS,
             endTolerance = COST_EPSILON_METERS
         )
-        if (hasImmediateReversal(rawTraversals)) return null
+        if (!parameters.hasDistanceEvidence && doublesBack(index, rawTraversals)) return null
 
         val coordinates = ArrayList<GeoCoordinate>(path.nodes.size + 2)
         coordinates.add(start.projectedCoordinate)
@@ -226,10 +245,21 @@ object TrailMatcherRouting {
         return traversals
     }
 
-    private fun hasImmediateReversal(traversals: List<Traversal>): Boolean = (1 until traversals.size).any { i ->
-        traversals[i - 1].edgeIndex == traversals[i].edgeIndex &&
-            traversals[i - 1].isForward != traversals[i].isForward
-    }
+    /**
+     * Whether [traversals] walks between two nodes and then straight back between them, along the
+     * same edge or another drawing over the same two nodes. A loop edge, from a node to itself,
+     * turns nowhere.
+     */
+    private fun doublesBack(index: TrailGraphIndex, traversals: List<Traversal>): Boolean =
+        (1 until traversals.size).any { i ->
+            val walked = index.edges[traversals[i - 1].edgeIndex]
+            val next = index.edges[traversals[i].edgeIndex]
+            val walkedTowards = if (traversals[i - 1].isForward) walked.toNodeId else walked.fromNodeId
+            val walkedFrom = if (traversals[i - 1].isForward) walked.fromNodeId else walked.toNodeId
+            val nextTowards = if (traversals[i].isForward) next.toNodeId else next.fromNodeId
+            val nextFrom = if (traversals[i].isForward) next.fromNodeId else next.toNodeId
+            walkedFrom != walkedTowards && nextFrom == walkedTowards && nextTowards == walkedFrom
+        }
 
     private fun computeLikelihoodMargin(
         ranked: List<PathOption>,
