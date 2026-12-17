@@ -45,6 +45,8 @@ class HikeMetricsFormatterTest {
         assertThat(HikeMetricsFormatter.formatDuration(3600.0)).isEqualTo("1h")
         assertThat(HikeMetricsFormatter.formatDuration(5400.0)).isEqualTo("1h 30m")
         assertThat(HikeMetricsFormatter.formatSpokenDuration(5400.0)).isEqualTo("1 hour 30 minutes")
+        assertThat(HikeMetricsFormatter.formatTimeLeft(13_050.0)).isEqualTo("3h 38m left")
+        assertThat(HikeMetricsFormatter.formatTimeLeft(45.0)).isEqualTo("1m left")
 
         val dateText = HikeMetricsFormatter.formatDate(1_767_225_600_000L, Locale.US, ZoneOffset.UTC)
         assertThat(dateText).contains("2026")
