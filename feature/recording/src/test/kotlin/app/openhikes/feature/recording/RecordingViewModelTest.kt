@@ -96,6 +96,41 @@ class RecordingViewModelTest {
     }
 
     @Test
+    fun leavingTheScreenAfterAFailedHandoffLetsItsWalkGo() = runTest {
+        val controller = FakeRecordingController()
+        val seed = RecordingSeed(
+            startedAtEpochMillis = 1_000L,
+            points = listOf(RecordingPoint(47.0, 12.0, 1_000L, 10.0, flags = RecordingPointFlags.CARRIED))
+        )
+        val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart(carrying = seed) }
+        val viewModel = RecordingViewModel(
+            recordingController = controller,
+            recordingEntryCoordinator = entryCoordinator,
+            hikeRepository = FakeHikeRepository(),
+            userSettingsRepository = FakeUserSettingsRepository(),
+            firstRunTipsRepository = FakeFirstRunTipsRepository(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            trailPlacesOverlayState = TrailPlacesOverlayState(),
+            trailPhotosOverlayState = TrailPhotosOverlayState(),
+            photoCaptureController = PhotoCaptureController(),
+            addPlaceRequestRelay = AddPlaceRequestRelay(),
+            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true))
+        )
+        val store = ViewModelStore().apply { put("rec", viewModel) }
+        val collector = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        viewModel.onAction(RecordingAction.PermissionResult(grantedFine = false))
+        advanceUntilIdle()
+        assertThat(controller.unclaimedSeed).isEqualTo(seed)
+
+        collector.cancel()
+        store.clear()
+
+        // A Start on the screen's next visit, however much later, begins where the hiker stands.
+        assertThat(controller.unclaimedSeed).isNull()
+    }
+
+    @Test
     fun consumesAutoStartClaimsMapTracksLiveCoordinateAndReleasesOnClear() = runTest {
         val controller = FakeRecordingController()
         val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart() }

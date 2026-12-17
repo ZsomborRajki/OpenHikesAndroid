@@ -1,5 +1,7 @@
 package app.openhikes.core.location
 
+import android.app.Notification
+import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -66,6 +68,14 @@ class DefaultRecordingControllerSeedTest {
             assertThat(harness.controller.elapsedSeconds()).isWithin(1.0).of(WALK_AGO_MILLIS / 1_000.0)
             // The points are in the journal from the call that opened it, flags and all.
             assertThat(harness.journal.loadSession()?.points).isEqualTo(seed.points)
+            // The notification says Recording from its first post, its clock running from the walk's start.
+            val recordingLabel = ApplicationProvider.getApplicationContext<Context>()
+                .getString(R.string.recording_notification_state_recording)
+            val posted = harness.notificationPoster.posted.toList()
+            assertThat(posted).isNotEmpty()
+            assertThat(posted.map { it.extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString() })
+                .containsExactlyElementsIn(List(posted.size) { recordingLabel })
+            assertThat(posted.first().`when`).isEqualTo(walkStartMillis)
 
             // Where the hiker stands now is off the trail; the leg there was never seen.
             harness.locationFeed.emitFix(fixAt(harness.clock, metersNorth = COVERED_METERS, metersEast = 150.0))
@@ -233,6 +243,7 @@ class DefaultRecordingControllerSeedTest {
         val locationFeed = LocalFakeLocationFeed()
         val userSettingsRepository = LocalFakeUserSettingsRepository()
         val hikeRepository = LocalFakeHikeRepository()
+        val notificationPoster = LocalFakeNotificationPoster()
         val controller = DefaultRecordingController(
             clock = clock,
             locationFeed = locationFeed,
@@ -246,7 +257,7 @@ class DefaultRecordingControllerSeedTest {
             journal = journal,
             notificationController = LiveUpdateNotificationController(
                 builder = RecordingNotificationBuilder(ApplicationProvider.getApplicationContext()),
-                poster = LocalFakeNotificationPoster(),
+                poster = notificationPoster,
                 clock = clock
             ),
             serviceBridge = LocalFakeServiceBridge(),
@@ -260,7 +271,7 @@ class DefaultRecordingControllerSeedTest {
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )
-        return Harness(clock, journal, locationFeed, hikeRepository, scope, controller)
+        return Harness(clock, journal, locationFeed, hikeRepository, notificationPoster, scope, controller)
     }
 
     private data class Harness(
@@ -268,6 +279,7 @@ class DefaultRecordingControllerSeedTest {
         val journal: TrackJournal,
         val locationFeed: LocalFakeLocationFeed,
         val hikeRepository: LocalFakeHikeRepository,
+        val notificationPoster: LocalFakeNotificationPoster,
         val scope: CoroutineScope,
         val controller: DefaultRecordingController
     )

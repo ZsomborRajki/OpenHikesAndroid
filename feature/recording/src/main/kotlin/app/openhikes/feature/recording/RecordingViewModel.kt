@@ -239,6 +239,9 @@ class RecordingViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        // Leaving the screen where a failed *Record Instead* was explained gives up its retry: a
+        // Start on a later visit is a recording of its own, never one clocked from that walk.
+        recordingController.letGoOfUnclaimedWalk()
         trailPlacesOverlayState.clearClaim(RecordingRoute)
         trailPhotosOverlayState.clearClaim(RecordingRoute)
         photoCaptureController.releaseSubject(RecordingRoute)

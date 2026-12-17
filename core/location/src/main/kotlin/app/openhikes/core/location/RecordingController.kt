@@ -95,14 +95,15 @@ interface RecordingController {
      * What a *Record Instead* whose start failed before any session took it (location refused, a
      * journal or draft that would not open) carried. The walk had already ended, so the recording
      * screen's Start and Try Again start with it again rather than lose the ground walked. Held in
-     * memory only: a relaunch starts nothing with it.
+     * memory only, and only while that screen is open: a relaunch or a later visit starts nothing
+     * with it.
      */
     val unclaimedSeed: RecordingSeed?
         get() = null
 
     /**
      * Lets go of [unclaimedSeed]: a walk has started, so a recording clocked from the old one's
-     * start would overlap it.
+     * start would overlap it, or the recording screen that offered the retry has closed.
      */
     fun letGoOfUnclaimedWalk() = Unit
 

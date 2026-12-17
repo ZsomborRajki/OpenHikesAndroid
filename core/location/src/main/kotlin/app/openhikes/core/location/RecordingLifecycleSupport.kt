@@ -559,6 +559,9 @@ internal class RecordingLifecycleSupport(
     private fun adoptCarriedSeed(seed: RecordingSeed) {
         val points = seed.points
         if (points.isEmpty()) return
+        // Recording before the rebuild publishes, so the first notification, widget and watch
+        // update already say so rather than *Finding GPS* for a session that has its line.
+        runtime.stateFlow.value = runtime.stateFlow.value.copy(phase = RecordingPhase.RECORDING)
         liveTrailMatcher.rebuildFromNormalized(points)
         runtime.rebuildLiveState(points)
         runtime.lastAcceptedPoint = null
@@ -566,7 +569,6 @@ internal class RecordingLifecycleSupport(
         runtime.elevationFilter.restart(
             elevationMeters = points.lastOrNull { it.elevationMeters != null }?.elevationMeters
         )
-        runtime.stateFlow.value = runtime.stateFlow.value.copy(phase = RecordingPhase.RECORDING)
     }
 
     private suspend fun startForegroundServiceOrFail(pauseJournalOnFailure: Boolean): Boolean = try {
