@@ -8,6 +8,7 @@ import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
+import app.openhikes.watch.WatchTrailLink
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -33,6 +34,9 @@ class OpenHikesApplication :
     lateinit var watchRecordingMirror: WatchRecordingMirror
 
     @Inject
+    lateinit var watchTrailLink: WatchTrailLink
+
+    @Inject
     lateinit var notificationChannelLocalizer: NotificationChannelLocalizer
 
     @Inject
@@ -43,6 +47,7 @@ class OpenHikesApplication :
         mapRuntimeConfigurator.ensureConfigured()
         trailWidgetSnapshotCoordinator.start()
         watchRecordingMirror.start()
+        watchTrailLink.start()
     }
 
     /**

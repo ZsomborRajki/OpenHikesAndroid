@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">No se pudo guardar «%1$s». Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="offline_maps_options_save_failed">No se han podido guardar los cambios. Vuelve a intentarlo.</string>
     <string name="offline_maps_use_openhikes_map_failed">No se pudo cambiar al mapa de OpenHikes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: no se pudo cancelar la descarga. Sigue descargándose.</string>
+    <string name="offline_maps_cancel_failed">%1$s: no se pudo cancelar la descarga.</string>
+    <string name="offline_maps_delete_failed">%1$s: no se pudo eliminar el mapa. Sigue en este dispositivo.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: no se pudo quitar «Más detalle». Sigue en este dispositivo.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: no se pudieron quitar los «Datos de altitud». Siguen en este dispositivo.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: no se pudieron quitar «Más detalle» ni «Datos de altitud». Siguen en este dispositivo.</string>
+    <string name="offline_maps_removal_failed_advice">Comprueba el almacenamiento disponible y vuelve a intentarlo.</string>
     <string name="offline_maps_search_empty_title">No hay resultados para «%1$s»</string>
     <string name="offline_maps_search_empty_body">Prueba a buscar por el nombre del país o de la región.</string>
     <string name="offline_maps_status_waiting_wifi">Esperando una red Wi-Fi</string>

@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Segnaposto inserito</string>
     <string name="trail_draft_stop_pin_open_action">Mostra i dettagli della tappa</string>
     <string name="trail_place_placeholder_description">Posizione del nuovo luogo</string>
+    <string name="map_walk_time_left">Mancano %1$s</string>
 </resources>

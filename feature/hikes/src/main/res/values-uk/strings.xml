@@ -300,4 +300,35 @@
     </plurals>
     <string name="hike_detail_commons_searching">Пошук фото вздовж маршруту…</string>
     <string name="hike_detail_commons_attribution">Фото з Вікісховища, кожне з власною ліцензією. Відкрийте знімок, щоб дізнатися автора.</string>
+    <string name="hike_detail_send_to_watch">Надіслати на годинник</string>
+    <string name="hike_detail_send_to_watch_sending">Надсилання на годинник…</string>
+    <string name="hike_detail_send_to_watch_sent">Надіслано на годинник. Ідіть маршрутом із годинником, навіть без телефона.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Не вдалося зв’язатися з годинником. Відкрийте на ньому OpenHikes і спробуйте ще раз.</string>
+    <string name="hike_detail_send_to_watch_too_long">Цей маршрут задовгий для годинника.</string>
+    <string name="hike_detail_send_to_watch_no_trail">У цьому поході немає маршруту, яким можна йти.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Похід за посиланням</string>
+    <string name="shared_hike_loading">Відкриття походу…</string>
+    <string name="shared_hike_offline_title">Немає підключення</string>
+    <string name="shared_hike_offline_body">Щоб відкрити похід за посиланням, потрібне підключення. Перевірте підключення й спробуйте ще раз.</string>
+    <string name="shared_hike_data_saver_title">Увімкнено заощадження трафіку</string>
+    <string name="shared_hike_data_saver_body">Увімкнено заощадження трафіку, тому похід не викачано. Вимкніть заощадження трафіку, щоб відкрити його.</string>
+    <string name="shared_hike_not_found_title">Посилання не знайдено</string>
+    <string name="shared_hike_not_found_body">За цим посиланням немає походу. Можливо, ним перестали ділитися.</string>
+    <string name="shared_hike_newer_title">Оновіть OpenHikes</string>
+    <string name="shared_hike_newer_body">Цим походом поділилися з новішої версії OpenHikes. Оновіть застосунок, щоб відкрити його.</string>
+    <string name="shared_hike_unreadable_title">Не вдалося прочитати похід</string>
+    <string name="shared_hike_unreadable_body">Відповідь за цим посиланням — не похід, який може прочитати OpenHikes.</string>
+    <string name="shared_hike_unavailable_title">Не вдалося відкрити похід</string>
+    <string name="shared_hike_unavailable_body">openhikes.app не відповів. Спробуйте ще раз трохи згодом.</string>
+    <string name="shared_hike_try_again">Ще раз</string>
+    <string name="shared_hike_add">Додати до моїх походів</string>
+    <string name="shared_hike_open_saved">Відкрити в списку «Мої походи»</string>
+    <string name="shared_hike_add_failed">Не вдалося додати похід. Перевірте, чи є на пристрої вільне місце, і спробуйте ще раз.</string>
+    <string name="shared_hike_shared_by">Автор: %1$s</string>
+    <string name="shared_hike_not_saved">На цьому телефоні нічого не зберігається, доки ви не додасте похід.</string>
+    <string name="shared_hike_already_saved">Ви вже додали цей похід.</string>
+    <string name="shared_hike_notes_heading">Нотатки</string>
+    <string name="shared_hike_adding">Додавання до моїх походів…</string>
 </resources>

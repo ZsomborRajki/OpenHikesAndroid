@@ -282,4 +282,35 @@
     </plurals>
     <string name="hike_detail_commons_searching">Buscando fotos a lo largo del sendero…</string>
     <string name="hike_detail_commons_attribution">Fotos de Wikimedia Commons, cada una con su propia licencia. Abre una para ver quién la hizo.</string>
+    <string name="hike_detail_send_to_watch">Enviar al reloj</string>
+    <string name="hike_detail_send_to_watch_sending">Enviando al reloj…</string>
+    <string name="hike_detail_send_to_watch_sent">Enviada a tu reloj. Síguela allí, incluso sin tu teléfono.</string>
+    <string name="hike_detail_send_to_watch_unreachable">No se pudo conectar con tu reloj. Abre OpenHikes en él y vuelve a intentarlo.</string>
+    <string name="hike_detail_send_to_watch_too_long">Esta ruta es demasiado larga para tu reloj.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Esta excursión no tiene una ruta que seguir.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Excursión compartida</string>
+    <string name="shared_hike_loading">Abriendo la excursión compartida…</string>
+    <string name="shared_hike_offline_title">Sin conexión</string>
+    <string name="shared_hike_offline_body">Para abrir una excursión compartida hace falta conexión. Comprueba tu conexión y vuelve a intentarlo.</string>
+    <string name="shared_hike_data_saver_title">El Ahorro de datos está activado</string>
+    <string name="shared_hike_data_saver_body">El Ahorro de datos está activado, así que esta excursión no se ha descargado. Desactiva el Ahorro de datos para abrirla.</string>
+    <string name="shared_hike_not_found_title">Enlace no encontrado</string>
+    <string name="shared_hike_not_found_body">Ninguna excursión tiene este enlace. Quien la compartió puede haber dejado de compartirla.</string>
+    <string name="shared_hike_newer_title">Actualiza OpenHikes</string>
+    <string name="shared_hike_newer_body">Esta excursión se compartió desde una versión más reciente de OpenHikes. Actualiza la app para abrirla.</string>
+    <string name="shared_hike_unreadable_title">No se puede leer esta excursión</string>
+    <string name="shared_hike_unreadable_body">La respuesta de este enlace no es una excursión que OpenHikes pueda leer.</string>
+    <string name="shared_hike_unavailable_title">No se ha podido abrir esta excursión</string>
+    <string name="shared_hike_unavailable_body">openhikes.app no ha respondido. Vuelve a intentarlo dentro de un momento.</string>
+    <string name="shared_hike_try_again">Reintentar</string>
+    <string name="shared_hike_add">Añadir a Mis excursiones</string>
+    <string name="shared_hike_open_saved">Abrir en «Mis excursiones»</string>
+    <string name="shared_hike_add_failed">No se ha podido añadir esta excursión. Comprueba que el dispositivo tiene espacio disponible y vuelve a intentarlo.</string>
+    <string name="shared_hike_shared_by">Compartida por %1$s</string>
+    <string name="shared_hike_not_saved">No se guarda nada en este teléfono hasta que la añadas.</string>
+    <string name="shared_hike_already_saved">Ya añadiste esta excursión.</string>
+    <string name="shared_hike_notes_heading">Notas</string>
+    <string name="shared_hike_adding">Añadiendo a Mis excursiones…</string>
 </resources>

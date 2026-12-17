@@ -64,6 +64,7 @@ import app.openhikes.core.model.WeatherFeel
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.ui.format.WeatherForecastClock
 import app.openhikes.core.ui.format.WeatherReadingFormatter
+import app.openhikes.core.ui.format.rememberFormatterWords
 import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.text.NumberFormat
@@ -437,6 +438,7 @@ internal fun WeatherExposureTiles(
     modifier: Modifier = Modifier
 ) {
     val locale = LocalLocale.current.platformLocale
+    val words = rememberFormatterWords()
     val apparentCelsius = conditions.apparentTemperatureCelsius?.takeIf { it.isFinite() }
     val feelCaption = apparentCelsius?.let {
         when (WeatherFeel.from(it, temperatureCelsius)) {
@@ -469,11 +471,11 @@ internal fun WeatherExposureTiles(
                     iconRes = OpenHikesIcons.WbSunny,
                     value = NumberFormat.getIntegerInstance(locale).format(uv.value),
                     palette = palette,
-                    spokenValue = WeatherReadingFormatter.formatUvIndex(uv),
+                    spokenValue = WeatherReadingFormatter.formatUvIndex(uv, words),
                     modifier = tileModifier
                 ) {
                     Text(
-                        text = WeatherReadingFormatter.uvCategoryLabel(uv.category),
+                        text = WeatherReadingFormatter.uvCategoryLabel(uv.category, words),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = palette.primaryText

@@ -1,0 +1,197 @@
+package app.openhikes.wear.ui
+
+import android.app.Application
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.text.AnnotatedString
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.wear.compose.material3.AppScaffold
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.JunctionCue
+import app.openhikes.core.model.JunctionManeuver
+import app.openhikes.core.model.WatchFollowReading
+import app.openhikes.core.model.WatchJunctionAhead
+import app.openhikes.core.model.WatchPhoneRecordingDisplay
+import app.openhikes.core.model.WatchTrail
+import app.openhikes.wear.follow.ShownJunctionCue
+import app.openhikes.wear.follow.TrailFollowState
+import com.google.common.truth.Truth.assertThat
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [36], application = Application::class, qualifiers = "w227dp-h227dp-round-watch")
+class TrailScreensTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val trail = WatchTrail(
+        hikeId = "hike-1",
+        title = "Thumsee Loop",
+        points = listOf(GeoCoordinate(47.0, 12.0), GeoCoordinate(47.01, 12.0)),
+        pauseIndices = emptyList(),
+        junctions = emptyList(),
+        lengthMeters = 4_828.0,
+        toleranceMeters = 2.0,
+        sentAtEpochMillis = 1L,
+        distanceUnit = DistanceUnit.IMPERIAL
+    )
+
+    private fun following(cue: ShownJunctionCue? = null, onTrail: Boolean? = true) = TrailFollowState(
+        hikeId = "hike-1",
+        title = "Thumsee Loop",
+        distanceUnit = DistanceUnit.METRIC,
+        reading = WatchFollowReading(
+            isOnTrail = onTrail,
+            coveredFraction = 0.25,
+            metersLeft = 3_600.0,
+            nextJunction = WatchJunctionAhead(JunctionManeuver.KEEP_LEFT, 140.0),
+            hasReachedEnd = false
+        ),
+        cue = cue
+    )
+
+    private fun content(block: @androidx.compose.runtime.Composable () -> Unit) {
+        composeRule.setContent { OpenHikesWatchTheme(useDynamicColor = false) { AppScaffold { block() } } }
+    }
+
+    @Test
+    fun withNoTrailsTheHomeSaysHowToSendOne() {
+        content {
+            WatchHomeScreen(
+                phone = WatchPhoneRecordingDisplay.NotRecording,
+                trails = emptyList(),
+                following = null,
+                onOpenPhone = {},
+                onOpenFollow = {},
+                onOpenTrail = {}
+            )
+        }
+
+        scrollTo(WatchTestTags.TRAILS_EMPTY)
+        composeRule.onNodeWithTag(WatchTestTags.TRAILS_EMPTY).assertIsDisplayed()
+    }
+
+    @Test
+    fun aKeptTrailOpensWithItsLengthInTheHikersUnit() {
+        val opened = mutableListOf<String>()
+        content {
+            WatchHomeScreen(
+                phone = WatchPhoneRecordingDisplay.NotRecording,
+                trails = listOf(trail),
+                following = null,
+                onOpenPhone = {},
+                onOpenFollow = {},
+                onOpenTrail = { opened += it }
+            )
+        }
+
+        scrollTo(WatchTestTags.trailRow("hike-1"))
+        composeRule.onNodeWithText("3.0 mi").assertExists()
+        composeRule.onNodeWithTag(WatchTestTags.trailRow("hike-1")).performClick()
+        assertThat(opened).containsExactly("hike-1")
+    }
+
+    @Test
+    fun removingATrailAsksFirst() {
+        var removed = 0
+        content {
+            TrailDetailScreen(
+                trail = trail,
+                isFollowing = false,
+                needsPermission = false,
+                onFollow = {},
+                onOpenFollow = {},
+                onRemove = { removed++ }
+            )
+        }
+
+        scrollTo(WatchTestTags.REMOVE_BUTTON)
+        composeRule.onNodeWithTag(WatchTestTags.REMOVE_BUTTON).performClick()
+        composeRule.onNodeWithText("Remove this trail from your watch?").assertIsDisplayed()
+        assertThat(removed).isEqualTo(0)
+
+        composeRule.onNodeWithTag(WatchTestTags.REMOVE_CONFIRM).performClick()
+        assertThat(removed).isEqualTo(1)
+    }
+
+    @Test
+    fun withoutPermissionTheTrailSaysWhatFollowingNeeds() {
+        content {
+            TrailDetailScreen(
+                trail = trail,
+                isFollowing = false,
+                needsPermission = true,
+                onFollow = {},
+                onOpenFollow = {},
+                onRemove = {}
+            )
+        }
+
+        scrollTo(WatchTestTags.PERMISSION_NOTE)
+        composeRule.onNodeWithTag(WatchTestTags.PERMISSION_NOTE)
+            .assert(hasTextEqualTo("Allow precise location to follow a trail with your watch."))
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_BUTTON).assertExists()
+    }
+
+    @Test
+    fun followingShowsWhatIsLeftAndTheNextTurn() {
+        content { TrailFollowScreen(state = following(), onStop = {}, onDismissCue = {}) }
+
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS).assert(hasTextEqualTo("On the trail"))
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6 km left"))
+        scrollTo(WatchTestTags.NEXT_JUNCTION)
+        composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION)
+            .assert(hasTextEqualTo("Keep left at the fork in 140 m"))
+    }
+
+    @Test
+    fun aJunctionWarningSaysWhichWayAndGoesWhenTapped() {
+        val dismissed = mutableListOf<Int>()
+        content {
+            TrailFollowScreen(
+                state = following(ShownJunctionCue(7, JunctionCue(0, JunctionManeuver.TURN_RIGHT, null))),
+                onStop = {},
+                onDismissCue = { dismissed += it }
+            )
+        }
+
+        composeRule.onNodeWithTag(WatchTestTags.JUNCTION_CUE)
+            .assert(hasTextEqualTo("Turn right at the junction"))
+            .performClick()
+        assertThat(dismissed).contains(7)
+    }
+
+    @Test
+    @Config(qualifiers = "w192dp-h192dp-notround-watch")
+    fun atLargeTextOnASquareWatchStopStaysReachable() {
+        var stopped = 0
+        RuntimeEnvironment.setFontScale(2.0f)
+        content { TrailFollowScreen(state = following(onTrail = null), onStop = { stopped++ }, onDismissCue = {}) }
+
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_STATUS).assert(hasTextEqualTo("Finding your location…"))
+        scrollTo(WatchTestTags.STOP_FOLLOWING)
+        composeRule.onNodeWithTag(WatchTestTags.STOP_FOLLOWING).performClick()
+        assertThat(stopped).isEqualTo(1)
+    }
+
+    private fun scrollTo(tag: String) {
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(tag))
+    }
+
+    private fun hasTextEqualTo(text: String) =
+        SemanticsMatcher.expectValue(SemanticsProperties.Text, listOf(AnnotatedString(text)))
+}

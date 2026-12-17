@@ -87,6 +87,62 @@ class StepDistanceEvidenceTest {
         assertThat(stride).isWithin(0.03 * 5.0 / 7.0).of(5.0 / 7.0)
     }
 
+    /** A trace of the dense walk taking [stepsPerLeg] steps over each of its legs in turn. */
+    private fun unevenTrace(points: List<RecordingPoint>, stepsPerLeg: (Int) -> Long): StepCountTrace {
+        val log = StepCountLog()
+        val run = log.begin(t0)
+        var count = 5_000L
+        for (index in 0..denseLegs) {
+            if (index > 0) count += stepsPerLeg(index - 1)
+            log.add(run, StepCountSample(points[index].timestampEpochMillis, count))
+        }
+        return log.snapshot(points[denseLegs].timestampEpochMillis)
+    }
+
+    @Test
+    fun aSteadyStrideGetsTheFloorOfThirtyPercent() {
+        val points = walk()
+
+        val calibration = StepDistanceEvidence.calibration(points, trace(points, sparseSteps = 300))!!
+
+        assertThat(calibration.relativeError).isEqualTo(StepDistanceEvidence.MINIMUM_RELATIVE_ERROR)
+    }
+
+    @Test
+    fun aStrideThatStraysAlongTheWalkWidensTheError() {
+        // Long strides on the flat first half, short ones climbing the second: 0.95 m, then 0.51 m.
+        val points = walk()
+        val calibration = StepDistanceEvidence.calibration(points, unevenTrace(points) { if (it < 13) 14L else 26L })!!
+
+        assertThat(calibration.relativeError).isGreaterThan(StepDistanceEvidence.MINIMUM_RELATIVE_ERROR)
+        assertThat(calibration.relativeError).isAtMost(StepDistanceEvidence.MAXIMUM_RELATIVE_ERROR)
+        val evidence = StepDistanceEvidence.evidence(StepCountSpan(300, 300), calibration)
+        assertThat(evidence.maximumMeters / evidence.minimumMeters)
+            .isGreaterThan(
+                (1 + StepDistanceEvidence.MINIMUM_RELATIVE_ERROR) / (1 - StepDistanceEvidence.MINIMUM_RELATIVE_ERROR)
+            )
+    }
+
+    @Test
+    fun aStrideTooErraticToSayAnythingGivesNoEvidence() {
+        // 1.1 m strides, then 0.44 m ones: no single stride describes this walk.
+        val points = walk()
+        val trace = unevenTrace(points) { if (it < 13) 12L else 30L }
+
+        assertThat(StepDistanceEvidence.calibration(points, trace)).isNull()
+    }
+
+    @Test
+    fun aCountOnlyBoundedBetweenReadingsWidensTheRange() {
+        val calibration = StepDistanceEvidence.StrideCalibration(0.74)
+
+        val evidence = StepDistanceEvidence.evidence(StepCountSpan(290, 310), calibration)
+
+        assertThat(evidence.distanceMeters).isWithin(1e-9).of(300 * 0.74)
+        assertThat(evidence.minimumMeters).isWithin(1e-9).of(290 * 0.74 / 1.3)
+        assertThat(evidence.maximumMeters).isWithin(1e-9).of(310 * 0.74 / 0.7)
+    }
+
     @Test
     fun aPointCarriedFromATrailWalkNeverGetsACount() {
         val points = walk(lastFlags = RecordingPointFlags.CARRIED)
@@ -96,7 +152,7 @@ class StepDistanceEvidenceTest {
             points[denseLegs],
             points.last(),
             trace,
-            StepDistanceEvidence.strideMeters(points, trace)
+            StepDistanceEvidence.calibration(points, trace)
         )
 
         assertThat(assessment.verdict).isEqualTo(Verdict.NOT_COVERED)
@@ -112,7 +168,11 @@ class StepDistanceEvidenceTest {
         val distances = StepDistanceEvidence.gapDistances(points, trace, listOf(sparseLeg))
 
         assertThat(distances.keys).containsExactly(sparseLeg)
-        assertThat(distances.getValue(sparseLeg)).isWithin(0.5).of(340 * stride)
+        val evidence = distances.getValue(sparseLeg)
+        assertThat(evidence.distanceMeters).isWithin(0.5).of(340 * stride)
+        // A steady calibration walk is given the floor: the count may read 30% high or low.
+        assertThat(evidence.minimumMeters).isWithin(0.5).of(340 * stride / 1.3)
+        assertThat(evidence.maximumMeters).isWithin(0.5).of(340 * stride / 0.7)
     }
 
     @Test
@@ -153,7 +213,7 @@ class StepDistanceEvidenceTest {
         // 440 steps in 130 s is a brisk cadence, but at this recording's long stride it is a run.
         val points = walk()
         val trace = trace(points, sparseSteps = 440)
-        val longStride = StepDistanceEvidence.MAXIMUM_STRIDE_METERS
+        val longStride = StepDistanceEvidence.StrideCalibration(StepDistanceEvidence.MAXIMUM_STRIDE_METERS)
 
         val assessment = StepDistanceEvidence.assess(points[denseLegs], points[sparseLeg], trace, longStride)
 
@@ -172,7 +232,12 @@ class StepDistanceEvidenceTest {
         log.add(run, StepCountSample(points.last().timestampEpochMillis + 120_000, 6_000))
         val trace = log.snapshot(points.last().timestampEpochMillis + 120_000)
 
-        val assessment = StepDistanceEvidence.assess(points[denseLegs], points[sparseLeg], trace, strideMeters = 0.74)
+        val assessment = StepDistanceEvidence.assess(
+            points[denseLegs],
+            points[sparseLeg],
+            trace,
+            StepDistanceEvidence.StrideCalibration(0.74)
+        )
 
         assertThat(assessment.verdict).isEqualTo(Verdict.UNSURE_COUNT)
     }
@@ -236,6 +301,6 @@ class StepDistanceEvidenceTest {
             from = points[denseLegs],
             to = points[sparseLeg],
             trace = trace,
-            strideMeters = StepDistanceEvidence.strideMeters(points, trace)
+            calibration = StepDistanceEvidence.calibration(points, trace)
         )
 }

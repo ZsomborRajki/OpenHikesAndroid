@@ -4,6 +4,7 @@ import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.location.RecordingSessionState
+import app.openhikes.core.location.TrailWalkProgressState
 import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraState
@@ -12,6 +13,7 @@ import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.MapRouteEditOverlay
 import app.openhikes.core.map.MapTrailDraftOverlay
+import app.openhikes.core.map.MapWalkTimeLeft
 import app.openhikes.core.map.PhotoCaptureController
 import app.openhikes.core.map.RouteEditMapInteractionHandler
 import app.openhikes.core.map.RouteEditOverlayState
@@ -39,6 +41,7 @@ import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
 import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
@@ -422,6 +425,70 @@ class MapShellViewModelTest {
         return Triple(gradedHike, ungradedHike, FakeTrailGraphProvider(graph = graph, cachedGraph = graph))
     }
 
+    @Test
+    fun walkTimeLeftStandsOnlyOnTheDrawnWalkedHikeAndGivesWayToARecordingOrARouteEdit() = runTest {
+        val walkedId = HikeId("h-walked")
+        val otherId = HikeId("h-other")
+        val claimCoordinator = MapClaimCoordinator()
+        val recordingController = FakeRecordingController()
+        val walkController = FakeTrailWalkController()
+        val shellVm = createShellViewModel(
+            hikes = listOf(
+                sampleHike(walkedId, GeoCoordinate(47.700, 12.800), GeoCoordinate(47.705, 12.805)),
+                sampleHike(otherId, GeoCoordinate(47.750, 12.850), GeoCoordinate(47.755, 12.855))
+            ),
+            claimCoordinator = claimCoordinator,
+            editOverlayState = RouteEditOverlayState(),
+            recordingController = recordingController,
+            trailWalkController = walkController
+        )
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { shellVm.mapWalkTimeLeft.collect {} }
+        val midway = GeoCoordinate(47.7025, 12.8025)
+        walkController.setProgress(
+            TrailWalkProgressState(hikeId = walkedId, timeLeftMark = WalkTimeLeftMark(walkedId, midway, 85.4 * 60))
+        )
+        val shown = MapWalkTimeLeft(hikeId = walkedId, coordinate = midway, minutesLeft = 86)
+
+        // Home draws no selected route, so the figure has no line to stand on.
+        advanceUntilIdle()
+        assertThat(shellVm.mapWalkTimeLeft.value).isNull()
+
+        // Another hike's screen draws that hike's line, not the walked one.
+        showHikeDetail(shellVm, claimCoordinator, otherId)
+        assertThat(shellVm.mapWalkTimeLeft.value).isNull()
+
+        showHikeDetail(shellVm, claimCoordinator, walkedId)
+        assertThat(shellVm.mapWalkTimeLeft.value).isEqualTo(shown)
+
+        // A recording outranks the walk, and the figure returns once it is gone.
+        recordingController.setSessionState(RecordingSessionState(sessionId = "rec", phase = RecordingPhase.RECORDING))
+        advanceUntilIdle()
+        assertThat(shellVm.mapWalkTimeLeft.value).isNull()
+        recordingController.setSessionState(RecordingSessionState())
+        advanceUntilIdle()
+        assertThat(shellVm.mapWalkTimeLeft.value).isEqualTo(shown)
+
+        // A route edit hides the walked line, and the figure with it.
+        val editRoute = RouteEditRoute(walkedId)
+        shellVm.syncBackStack(listOf(MapHomeRoute, HikeDetailRoute(walkedId), editRoute))
+        claimCoordinator.registerClaim(
+            MapClaim(routeKey = editRoute, depth = 2, selectedHikeId = walkedId, hiddenRouteHikeId = walkedId)
+        )
+        advanceUntilIdle()
+        assertThat(shellVm.mapWalkTimeLeft.value).isNull()
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.showHikeDetail(
+        shellVm: MapShellViewModel,
+        claimCoordinator: MapClaimCoordinator,
+        hikeId: HikeId
+    ) {
+        val detailRoute = HikeDetailRoute(hikeId)
+        shellVm.syncBackStack(listOf(MapHomeRoute, detailRoute))
+        claimCoordinator.registerClaim(MapClaim(routeKey = detailRoute, depth = 1, selectedHikeId = hikeId))
+        advanceUntilIdle()
+    }
+
     private fun sampleHike(hikeId: HikeId, a: GeoCoordinate, b: GeoCoordinate): Hike = Hike(
         id = hikeId,
         title = "Edited Trail",
@@ -436,6 +503,7 @@ class MapShellViewModelTest {
         editOverlayState: RouteEditOverlayState,
         draftOverlayState: TrailDraftOverlayState = TrailDraftOverlayState(),
         recordingController: FakeRecordingController = FakeRecordingController(),
+        trailWalkController: FakeTrailWalkController = FakeTrailWalkController(),
         userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         hikeRepository: FakeHikeRepository = FakeHikeRepository(hikes),
         trailGraphProvider: TrailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
@@ -449,7 +517,7 @@ class MapShellViewModelTest {
         firstRunTipsRepository = firstRunTipsRepository,
         mapClaimCoordinator = claimCoordinator,
         recordingController = recordingController,
-        trailWalkController = FakeTrailWalkController(),
+        trailWalkController = trailWalkController,
         routeHighlightState = RouteHighlightState(),
         walkOverlayState = WalkOverlayState(),
         routeEditOverlayState = editOverlayState,

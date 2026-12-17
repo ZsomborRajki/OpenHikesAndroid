@@ -103,6 +103,8 @@ object OpenHikesTestTags {
     const val HIKE_DELETE_CONFIRM_BUTTON = "hike-delete-confirm-button"
     const val HIKE_DELETE_CANCEL_BUTTON = "hike-delete-cancel-button"
     const val HIKE_ZOOM_BUTTON = "hike-zoom-button"
+    const val HIKE_SEND_TO_WATCH_BUTTON = "hike-send-to-watch-button"
+    const val HIKE_SEND_TO_WATCH_STATUS = "hike-send-to-watch-status"
     const val HIKE_EXPORT_GPX_BUTTON = "hike-export-gpx-button"
     const val HIKE_IMPORT_ERROR = "hike-import-error"
     const val GPX_IMPORT_FAILURE_DIALOG = "gpx-import-failure-dialog"
@@ -460,6 +462,8 @@ object OpenHikesTestTags {
     const val COMMUNITY_CURATED_NOTICE = "community-curated-notice"
     const val COMMUNITY_CURATED_NOTICE_DISMISS = "community-curated-notice-dismiss"
     const val COMMUNITY_HIKE_ROW = "community-hike-row"
+    const val COMMUNITY_REORDER_BUTTON = "community-reorder-button"
+    const val COMMUNITY_REORDER_DONE_BUTTON = "community-reorder-done-button"
     const val COMMUNITY_OSM_CREDIT = "community-osm-credit"
     const val COMMUNITY_NEARBY_EMPTY = "community-nearby-empty"
     const val COMMUNITY_REFRESH_FAILURE = "community-refresh-failure"
@@ -468,6 +472,20 @@ object OpenHikesTestTags {
     const val COMMUNITY_COMMONS_PHOTO_PIN = "community-commons-photo-pin"
     const val COMMUNITY_COMMONS_PHOTO_GROUP = "community-commons-photo-group"
     const val COMMUNITY_PREVIEW_SCREEN = "community-preview-screen"
+
+    // A hike opened from an openhikes.app link.
+    const val SHARED_HIKE_CLOSE = "shared-hike-close"
+    const val SHARED_HIKE_TITLE = "shared-hike-title"
+    const val SHARED_HIKE_LOADING = "shared-hike-loading"
+    const val SHARED_HIKE_DATE = "shared-hike-date"
+    const val SHARED_HIKE_DISTANCE = "shared-hike-distance"
+    const val SHARED_HIKE_CLIMB = "shared-hike-climb"
+    const val SHARED_HIKE_SHARED_BY = "shared-hike-shared-by"
+    const val SHARED_HIKE_NOTES = "shared-hike-notes"
+    const val SHARED_HIKE_TRY_AGAIN = "shared-hike-try-again"
+    const val SHARED_HIKE_ADD = "shared-hike-add"
+    const val SHARED_HIKE_OPEN_SAVED = "shared-hike-open-saved"
+    const val SHARED_HIKE_ADD_FAILED = "shared-hike-add-failed"
     const val COMMUNITY_PREVIEW_BACK = "community-preview-back"
     const val COMMUNITY_HIKE_LOADING = "community-hike-loading"
     const val COMMUNITY_HIKE_FAILURE = "community-hike-failure"
@@ -532,6 +550,10 @@ object OpenHikesTestTags {
     fun commonsPhotoGroupTile(index: Int): String = "commons-photo-group-$index"
 
     fun communityHikeRow(listingId: String): String = "community-hike-row-$listingId"
+
+    fun communityRowMoveUp(listingId: String): String = "community-row-move-up-$listingId"
+
+    fun communityRowMoveDown(listingId: String): String = "community-row-move-down-$listingId"
 
     fun communityRowLine(listingId: String): String = "community-row-line-$listingId"
 
@@ -624,4 +646,7 @@ object OpenHikesTestTags {
     fun firstRunTipClose(tipId: String): String = "first-run-tip-close-$tipId"
 
     fun widgetConfigHikeOption(hikeId: String): String = "widget-config-hike-$hikeId"
+
+    /** The heading of a shared hike that could not be shown, by its problem's name. */
+    fun sharedHikeProblem(problem: String): String = "shared-hike-problem-$problem"
 }

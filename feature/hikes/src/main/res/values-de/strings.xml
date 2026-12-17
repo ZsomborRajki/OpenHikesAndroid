@@ -264,4 +264,35 @@
     </plurals>
     <string name="hike_detail_commons_searching">Fotos entlang der Route werden gesucht…</string>
     <string name="hike_detail_commons_attribution">Fotos aus Wikimedia Commons, jedes unter seiner eigenen Lizenz. Öffne eines, um zu sehen, wer es aufgenommen hat.</string>
+    <string name="hike_detail_send_to_watch">An die Uhr senden</string>
+    <string name="hike_detail_send_to_watch_sending">Wird an die Uhr gesendet …</string>
+    <string name="hike_detail_send_to_watch_sent">An deine Uhr gesendet. Folge der Route dort, auch ohne dein Smartphone.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Deine Uhr ist nicht erreichbar. Öffne OpenHikes darauf und versuche es erneut.</string>
+    <string name="hike_detail_send_to_watch_too_long">Diese Route ist zu lang für deine Uhr.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Diese Wanderung hat keine Route zum Folgen.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Geteilte Wanderung</string>
+    <string name="shared_hike_loading">Geteilte Wanderung wird geöffnet…</string>
+    <string name="shared_hike_offline_title">Keine Verbindung</string>
+    <string name="shared_hike_offline_body">Zum Öffnen einer geteilten Wanderung brauchst du eine Verbindung. Prüfe deine Verbindung und versuche es erneut.</string>
+    <string name="shared_hike_data_saver_title">Datensparmodus ist aktiv</string>
+    <string name="shared_hike_data_saver_body">Der Datensparmodus ist aktiv, daher wurde diese Wanderung nicht geladen. Deaktiviere den Datensparmodus, um sie zu öffnen.</string>
+    <string name="shared_hike_not_found_title">Link nicht gefunden</string>
+    <string name="shared_hike_not_found_body">Zu diesem Link gibt es keine Wanderung. Vielleicht wird sie nicht mehr geteilt.</string>
+    <string name="shared_hike_newer_title">OpenHikes aktualisieren</string>
+    <string name="shared_hike_newer_body">Diese Wanderung wurde mit einer neueren Version von OpenHikes geteilt. Aktualisiere die App, um sie zu öffnen.</string>
+    <string name="shared_hike_unreadable_title">Wanderung nicht lesbar</string>
+    <string name="shared_hike_unreadable_body">Die Antwort zu diesem Link ist keine Wanderung, die OpenHikes lesen kann.</string>
+    <string name="shared_hike_unavailable_title">Wanderung konnte nicht geöffnet werden</string>
+    <string name="shared_hike_unavailable_body">openhikes.app hat nicht geantwortet. Versuche es gleich noch einmal.</string>
+    <string name="shared_hike_try_again">Erneut versuchen</string>
+    <string name="shared_hike_add">Zu meinen Wanderungen hinzufügen</string>
+    <string name="shared_hike_open_saved">In „Meine Wanderungen“ öffnen</string>
+    <string name="shared_hike_add_failed">Die Wanderung konnte nicht hinzugefügt werden. Prüfe, ob auf dem Gerät Speicherplatz frei ist, und versuche es dann erneut.</string>
+    <string name="shared_hike_shared_by">Geteilt von %1$s</string>
+    <string name="shared_hike_not_saved">Auf diesem Telefon wird nichts gespeichert, bis du sie hinzufügst.</string>
+    <string name="shared_hike_already_saved">Du hast diese Wanderung schon hinzugefügt.</string>
+    <string name="shared_hike_notes_heading">Notizen</string>
+    <string name="shared_hike_adding">Wird zu meinen Wanderungen hinzugefügt…</string>
 </resources>
