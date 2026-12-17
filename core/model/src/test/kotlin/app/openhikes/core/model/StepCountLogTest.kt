@@ -13,13 +13,34 @@ class StepCountLogTest {
         log.add(run, StepCountSample(t0, 1_000))
         log.add(run, StepCountSample(t0 + 10_000, 1_018))
         log.add(run, StepCountSample(t0 + 20_000, 1_036))
+        log.confirmDelivered(run, t0 + 60_000)
         val trace = log.snapshot(nowEpochMillis = t0 + 60_000)
 
         assertThat(trace.stepsBetween(t0, t0 + 20_000)).isEqualTo(StepCountSpan(36, 36))
-        // On-change counter: silence after the last reading means standing still.
+        // On-change counter: silence after the last reading, once the batch is delivered, means standing still.
         assertThat(trace.stepsBetween(t0 + 20_000, t0 + 60_000)).isEqualTo(StepCountSpan(0, 0))
         // Between readings the count is only bounded.
         assertThat(trace.stepsBetween(t0 + 5_000, t0 + 20_000)).isEqualTo(StepCountSpan(18, 36))
+    }
+
+    @Test
+    fun silenceTheHardwareNeverConfirmedCoversNothing() {
+        val log = StepCountLog()
+        val run = log.begin(t0)
+        log.add(run, StepCountSample(t0, 1_000))
+        log.add(run, StepCountSample(t0 + 20_000, 1_036))
+        log.confirmDelivered(run, t0 + 30_000)
+        // Stopped at 60 s, but the flush at Stop never completed: readings may still sit in the batch.
+        log.end(t0 + 60_000)
+        val trace = log.snapshot(nowEpochMillis = t0 + 90_000)
+
+        assertThat(trace.stepsBetween(t0, t0 + 30_000)).isEqualTo(StepCountSpan(36, 36))
+        assertThat(trace.stepsBetween(t0, t0 + 50_000)).isNull()
+
+        // A late confirmation never reaches past the stop.
+        log.confirmDelivered(run, t0 + 90_000)
+        assertThat(log.snapshot(t0 + 90_000).stepsBetween(t0, t0 + 60_000)).isEqualTo(StepCountSpan(36, 36))
+        assertThat(log.snapshot(t0 + 90_000).stepsBetween(t0, t0 + 70_000)).isNull()
     }
 
     @Test
@@ -86,6 +107,7 @@ class StepCountLogTest {
         log.add(resumed, StepCountSample(t0 + 60_000, 400))
         // The paused listener's batch arrives only now.
         log.add(beforePause, StepCountSample(t0 + 8_000, 112))
+        log.confirmDelivered(beforePause, t0 + 10_000)
         log.add(resumed, StepCountSample(t0 + 70_000, 418))
         val trace = log.snapshot(t0 + 70_000)
 
@@ -101,6 +123,8 @@ class StepCountLogTest {
         val fresh = log.begin(t0 + 60_000)
         log.add(old, StepCountSample(t0 + 61_000, 100))
         log.add(fresh, StepCountSample(t0 + 62_000, 500))
+        log.confirmDelivered(old, t0 + 90_000)
+        log.confirmDelivered(fresh, t0 + 70_000)
 
         assertThat(log.snapshot(t0 + 70_000).stepsBetween(t0 + 62_000, t0 + 70_000)).isEqualTo(StepCountSpan(0, 0))
         assertThat(log.snapshot(t0 + 70_000).stepsBetween(t0 + 61_000, t0 + 70_000)).isNull()
@@ -113,6 +137,7 @@ class StepCountLogTest {
         log.add(run, StepCountSample(t0, 100))
         log.end(t0 + 30_000)
         log.add(run, StepCountSample(t0 + 20_000, 136))
+        log.confirmDelivered(run, t0 + 30_000)
 
         assertThat(log.snapshot(t0 + 90_000).stepsBetween(t0, t0 + 30_000)).isEqualTo(StepCountSpan(36, 36))
     }

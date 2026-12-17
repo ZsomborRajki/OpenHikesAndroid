@@ -46,6 +46,7 @@ object StepDistanceEvidence {
     const val CALIBRATION_MAXIMUM_ACCURACY_METERS = 25.0
     const val CALIBRATION_MINIMUM_STEPS = 300.0
     const val CALIBRATION_MINIMUM_METERS = 200.0
+    const val CALIBRATION_CHORD_METERS = 30.0
     const val MINIMUM_STRIDE_METERS = 0.35
     const val MAXIMUM_STRIDE_METERS = 1.1
 
@@ -114,28 +115,46 @@ object StepDistanceEvidence {
     /**
      * This recording's stride: GPS length over steps across its dense, on-foot, well-fixed
      * stretches, or `null` when they are too short or the result is not a human stride.
+     *
+     * The length is measured in chords of at least [CALIBRATION_CHORD_METERS], not fix to fix.
+     * Kept fixes are about 5 m apart, and GPS scatter of a few metres adds length to every short
+     * leg: with independent errors of σ per axis a leg of length L measures about √(L² + 4σ²),
+     * so 5 m legs at σ = 2–3 m read 28–56% long (less in practice, as phone errors drift slowly,
+     * but standing still still adds a fix every 10 s). A too-long stride overstates every gap and
+     * pulls the match toward the longer branch or a turnaround. Over 30 m chords the same scatter
+     * adds 2–5%, about what chords cut off a winding trail, so the two roughly cancel.
      */
     fun strideMeters(points: List<RecordingPoint>, trace: StepCountTrace): Double? {
         var meters = 0.0
         var steps = 0.0
         var stretchStart = -1
+        var anchor = -1
         var stretchMeters = 0.0
         fun closeStretch(end: Int) {
             if (stretchStart >= 0 && end > stretchStart) {
+                stretchMeters += RouteGeometry.distanceMeters(points[anchor].coordinate, points[end].coordinate)
                 calibrationSteps(points[stretchStart], points[end], trace)?.let { counted ->
                     meters += stretchMeters
                     steps += counted
                 }
             }
             stretchStart = -1
+            anchor = -1
             stretchMeters = 0.0
         }
         for (index in 1 until points.size) {
             val from = points[index - 1]
             val to = points[index]
             if (isCalibrationLeg(from, to)) {
-                if (stretchStart < 0) stretchStart = index - 1
-                stretchMeters += RouteGeometry.distanceMeters(from.coordinate, to.coordinate)
+                if (stretchStart < 0) {
+                    stretchStart = index - 1
+                    anchor = index - 1
+                }
+                val chord = RouteGeometry.distanceMeters(points[anchor].coordinate, to.coordinate)
+                if (chord >= CALIBRATION_CHORD_METERS) {
+                    stretchMeters += chord
+                    anchor = index
+                }
             } else {
                 closeStretch(index - 1)
             }

@@ -4,6 +4,7 @@ import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.StepCountLog
+import app.openhikes.core.model.StepCountSample
 import app.openhikes.core.model.StepDistanceEvidence
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -57,7 +58,17 @@ internal class StepCounterDistanceEvidenceSource @Inject constructor(
             when {
                 sessionId != null && collecting && !isListening -> {
                     val listenerId = log.begin(now)
-                    isListening = sensor.start { sample -> synchronized(lock) { log.add(listenerId, sample) } }
+                    isListening = sensor.start(
+                        object : StepCountSensor.Listener {
+                            override fun onReading(sample: StepCountSample) {
+                                synchronized(lock) { log.add(listenerId, sample) }
+                            }
+
+                            override fun onDelivered(throughEpochMillis: Long) {
+                                synchronized(lock) { log.confirmDelivered(listenerId, throughEpochMillis) }
+                            }
+                        }
+                    )
                     if (!isListening) log.end(now)
                 }
                 !collecting -> stopListening(now)

@@ -23,8 +23,16 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Seam over the hardware step counter, so tests can play readings without a sensor.
  */
 interface StepCountSensor {
-    /** Starts delivering cumulative readings to [onReading]; `false` when there is no counter or no access. */
-    fun start(onReading: (StepCountSample) -> Unit): Boolean
+    /** Receives one listening session's readings, and the hardware's word that its batch is delivered. */
+    interface Listener {
+        fun onReading(sample: StepCountSample)
+
+        /** Every reading taken up to [throughEpochMillis] has now reached [onReading]. */
+        fun onDelivered(throughEpochMillis: Long)
+    }
+
+    /** Starts delivering cumulative readings to [listener]; `false` when there is no counter or no access. */
+    fun start(listener: Listener): Boolean
 
     /** Waits, briefly, for readings the hardware has batched but not yet delivered. */
     suspend fun flush()
@@ -40,7 +48,11 @@ interface StepCountSensor {
  * [MAXIMUM_REPORT_LATENCY_MICROS] so the phone can sleep, which is safe because a count is
  * cumulative. It needs no foreground activity and keeps counting with the screen off while the
  * location foreground service runs. Readings are stamped on the elapsed-realtime clock and moved
- * onto the wall clock the fixes use; a reading that would lie in the future is dropped.
+ * onto the wall clock the fixes use through the offset between the two taken when listening
+ * starts, so a clock changed by hand mid-run moves no reading (fixes carry GNSS time, and the
+ * recorder already refuses fixes that disagree with the wall clock by more than seconds). A
+ * reading that would lie in the future is dropped. A completed flush tells the listener up to
+ * when its readings are all delivered, since a batched counter's silence proves nothing before.
  *
  * Android 10+ only delivers step counts with [Manifest.permission.ACTIVITY_RECOGNITION]. OpenHikes
  * does not declare or ask for it yet (when to ask is the owner's call), so on a release build the
@@ -57,40 +69,49 @@ internal class AndroidStepCountSensor @Inject constructor(
     private var pendingFlush: CompletableDeferred<Unit>? = null
     private val mainHandler = Handler(Looper.getMainLooper())
 
-    private inner class Listener(val onReading: (StepCountSample) -> Unit) : SensorEventListener2 {
+    private inner class Listener(val target: StepCountSensor.Listener) : SensorEventListener2 {
+        /** Wall-clock time at elapsed-realtime zero, fixed for this listening session. */
+        val epochAtBootMillis = clock.nowEpochMillis() - SystemClock.elapsedRealtime()
+
+        /** When each outstanding flush was asked for, oldest first; flushes complete in order. */
+        val flushRequestedAt = ArrayDeque<Long>()
+
+        fun nowEpochMillis(): Long = epochAtBootMillis + SystemClock.elapsedRealtime()
+
         override fun onSensorChanged(event: SensorEvent) {
             val steps = event.values.firstOrNull()?.toLong() ?: return
-            val ageMillis = (SystemClock.elapsedRealtimeNanos() - event.timestamp) / NANOS_PER_MILLI
-            if (ageMillis < -FUTURE_TOLERANCE_MILLIS) return
-            onReading(StepCountSample(epochMillis = clock.nowEpochMillis() - ageMillis, cumulativeSteps = steps))
+            if (event.timestamp - SystemClock.elapsedRealtimeNanos() > FUTURE_TOLERANCE_MILLIS * NANOS_PER_MILLI) return
+            val takenAt = epochAtBootMillis + event.timestamp / NANOS_PER_MILLI
+            target.onReading(StepCountSample(epochMillis = takenAt, cumulativeSteps = steps))
         }
 
         override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
         override fun onFlushCompleted(sensor: Sensor?) {
-            val unregister = synchronized(lock) {
+            val (through, unregister) = synchronized(lock) {
                 pendingFlush?.complete(Unit)
                 pendingFlush = null
-                listener !== this
+                flushRequestedAt.removeFirstOrNull() to (listener !== this)
             }
+            through?.let(target::onDelivered)
             if (unregister) sensorManager?.unregisterListener(this)
         }
     }
 
-    override fun start(onReading: (StepCountSample) -> Unit): Boolean {
+    override fun start(listener: StepCountSensor.Listener): Boolean {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) ==
             PackageManager.PERMISSION_GRANTED
         val manager = sensorManager?.takeIf { granted }
         val sensor = manager?.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return false
         stop()
-        val next = Listener(onReading)
+        val next = Listener(listener)
         val registered = manager.registerListener(
             next,
             sensor,
             SensorManager.SENSOR_DELAY_NORMAL,
             MAXIMUM_REPORT_LATENCY_MICROS
         )
-        if (registered) synchronized(lock) { listener = next }
+        if (registered) synchronized(lock) { this.listener = next }
         return registered
     }
 
@@ -125,9 +146,16 @@ internal class AndroidStepCountSensor @Inject constructor(
     /** Asks the hardware to deliver [target]'s batch; the result completes once it has, or at once if it cannot. */
     private fun requestFlush(target: Listener): CompletableDeferred<Unit> {
         val deferred = CompletableDeferred<Unit>()
-        synchronized(lock) { pendingFlush = deferred }
+        val requestedAt = target.nowEpochMillis()
+        synchronized(lock) {
+            pendingFlush = deferred
+            target.flushRequestedAt.addLast(requestedAt)
+        }
         if (sensorManager?.flush(target) != true) {
-            synchronized(lock) { if (pendingFlush === deferred) pendingFlush = null }
+            synchronized(lock) {
+                if (pendingFlush === deferred) pendingFlush = null
+                target.flushRequestedAt.remove(requestedAt)
+            }
             deferred.complete(Unit)
         }
         return deferred

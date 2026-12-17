@@ -22,9 +22,12 @@ data class StepCountSpan(val minimum: Long, val maximum: Long) {
  * Immutable view of a [StepCountLog]: one list of readings per uninterrupted run of the counter.
  *
  * A run starts at its first reading, not when listening began: until the counter has reported
- * once, its value is unknown (a sensor that starts late). It ends when listening stopped, or
- * at the snapshot time while it is still open. A count is only defined inside one run, so an
- * interval that touches a pause, a counter reset, a reboot or a crash has no step count.
+ * once, its value is unknown (a sensor that starts late). It ends at its last reading, or later
+ * only as far as the hardware confirmed it had delivered every batched reading (a completed
+ * flush), and never past when listening stopped. Silence after the last reading means standing
+ * still only up to that confirmation: before it, readings may still sit in the hardware's batch.
+ * A count is only defined inside one run, so an interval that touches a pause, a counter reset,
+ * a reboot or a crash has no step count.
  */
 class StepCountTrace internal constructor(private val runs: List<Run>) {
     internal data class Run(val samples: List<StepCountSample>, val endEpochMillis: Long)
@@ -79,6 +82,7 @@ class StepCountLog(private val maximumSamples: Int = DEFAULT_MAXIMUM_SAMPLES) {
     private class MutableRun(val listenerId: Long, val startRequestedAtEpochMillis: Long) {
         val samples = ArrayList<StepCountSample>()
         var endEpochMillis: Long? = null
+        var deliveredThroughEpochMillis: Long? = null
     }
 
     private val runs = ArrayList<MutableRun>()
@@ -101,6 +105,16 @@ class StepCountLog(private val maximumSamples: Int = DEFAULT_MAXIMUM_SAMPLES) {
     fun end(atEpochMillis: Long) {
         val open = runs.lastOrNull()?.takeIf { it.endEpochMillis == null } ?: return
         open.endEpochMillis = maxOf(atEpochMillis, open.samples.lastOrNull()?.epochMillis ?: atEpochMillis)
+    }
+
+    /**
+     * Records that every reading [listenerId] took up to [throughEpochMillis] has been delivered
+     * (the hardware completed a flush requested then), so silence before it means no steps.
+     */
+    fun confirmDelivered(listenerId: Long, throughEpochMillis: Long) {
+        val run = runs.lastOrNull { it.listenerId == listenerId } ?: return
+        val earlier = run.deliveredThroughEpochMillis ?: throughEpochMillis
+        run.deliveredThroughEpochMillis = maxOf(earlier, throughEpochMillis)
     }
 
     fun add(listenerId: Long, sample: StepCountSample) {
@@ -142,10 +156,9 @@ class StepCountLog(private val maximumSamples: Int = DEFAULT_MAXIMUM_SAMPLES) {
 
     fun snapshot(nowEpochMillis: Long): StepCountTrace = StepCountTrace(
         runs.filter { it.samples.isNotEmpty() }.map { run ->
-            StepCountTrace.Run(
-                samples = run.samples.toList(),
-                endEpochMillis = run.endEpochMillis ?: maxOf(nowEpochMillis, run.samples.last().epochMillis)
-            )
+            val lastReading = run.samples.last().epochMillis
+            val confirmed = minOf(run.endEpochMillis ?: nowEpochMillis, run.deliveredThroughEpochMillis ?: lastReading)
+            StepCountTrace.Run(samples = run.samples.toList(), endEpochMillis = maxOf(lastReading, confirmed))
         }
     )
 

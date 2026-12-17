@@ -66,6 +66,28 @@ class StepDistanceEvidenceTest {
     }
 
     @Test
+    fun gpsScatterBetweenCloseFixesDoesNotStretchTheStride() {
+        // 120 fixes 5 m apart due north, each thrown 3 m east or west of the path: fix to fix the
+        // walk measures 56% too long. 7 steps per 4 s leg: a true stride of 5 / 7 m.
+        val eastDegrees = 3.0 / (111_320.0 * kotlin.math.cos(Math.toRadians(47.715)))
+        val points = (0..120).map { index ->
+            RecordingPoint(
+                latitude = 47.715 + index * 5.0 / 111_195.0,
+                longitude = 12.8317 + if (index % 2 == 0) eastDegrees else -eastDegrees,
+                timestampEpochMillis = t0 + index * 4_000L,
+                horizontalAccuracyMeters = 5.0
+            )
+        }
+        val log = StepCountLog()
+        val run = log.begin(t0)
+        points.forEachIndexed { index, point -> log.add(run, StepCountSample(point.timestampEpochMillis, 7L * index)) }
+
+        val stride = StepDistanceEvidence.strideMeters(points, log.snapshot(points.last().timestampEpochMillis))!!
+
+        assertThat(stride).isWithin(0.03 * 5.0 / 7.0).of(5.0 / 7.0)
+    }
+
+    @Test
     fun aCredibleCountBecomesTheLegDistance() {
         val points = walk()
         val trace = trace(points, sparseSteps = 340)

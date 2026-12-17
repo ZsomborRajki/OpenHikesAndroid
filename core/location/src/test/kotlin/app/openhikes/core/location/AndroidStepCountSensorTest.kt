@@ -30,6 +30,16 @@ class AndroidStepCountSensorTest {
     private lateinit var shadowSensorManager: ShadowSensorManager
     private val clock = TestClock()
     private val readings = ArrayList<StepCountSample>()
+    private val delivered = ArrayList<Long>()
+    private val listener = object : StepCountSensor.Listener {
+        override fun onReading(sample: StepCountSample) {
+            readings += sample
+        }
+
+        override fun onDelivered(throughEpochMillis: Long) {
+            delivered += throughEpochMillis
+        }
+    }
 
     @Before
     fun setUp() {
@@ -41,7 +51,7 @@ class AndroidStepCountSensorTest {
     fun staysOffWithoutActivityRecognitionAccess() {
         addStepCounter()
 
-        assertThat(AndroidStepCountSensor(app, clock).start { readings += it }).isFalse()
+        assertThat(AndroidStepCountSensor(app, clock).start(listener)).isFalse()
         assertThat(shadowSensorManager.listeners).isEmpty()
     }
 
@@ -49,7 +59,7 @@ class AndroidStepCountSensorTest {
     fun staysOffOnAPhoneWithoutAStepCounter() {
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
 
-        assertThat(AndroidStepCountSensor(app, clock).start { readings += it }).isFalse()
+        assertThat(AndroidStepCountSensor(app, clock).start(listener)).isFalse()
     }
 
     @Test
@@ -58,8 +68,9 @@ class AndroidStepCountSensorTest {
         val counter = addStepCounter()
         val sensor = AndroidStepCountSensor(app, clock)
 
-        assertThat(sensor.start { readings += it }).isTrue()
+        assertThat(sensor.start(listener)).isTrue()
         ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        clock.advanceBy(Duration.ofSeconds(30))
         // A batched reading taken 10 s before delivery.
         val takenAt = SystemClock.elapsedRealtimeNanos() - Duration.ofSeconds(10).toNanos()
         shadowSensorManager.sendSensorEventToListeners(
@@ -79,6 +90,44 @@ class AndroidStepCountSensorTest {
             StepCountSample(epochMillis = clock.now().toEpochMilli() - 10_000, cumulativeSteps = 4_321)
         )
         ShadowLooper.idleMainLooper(2, TimeUnit.SECONDS)
+        assertThat(shadowSensorManager.listeners).isEmpty()
+    }
+
+    @Test
+    fun aClockChangedByHandMidRunMovesNoReading() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
+        val counter = addStepCounter()
+        val sensor = AndroidStepCountSensor(app, clock)
+        val startedAt = clock.now().toEpochMilli()
+
+        assertThat(sensor.start(listener)).isTrue()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(20))
+        // The hiker sets the phone's clock an hour back; real time moved on by 20 s.
+        clock.advanceBy(Duration.ofHours(-1))
+        shadowSensorManager.sendSensorEventToListeners(
+            SensorEventBuilder.newBuilder(counter, floatArrayOf(100f))
+                .setTimestamp(SystemClock.elapsedRealtimeNanos())
+                .build()
+        )
+
+        assertThat(readings).containsExactly(StepCountSample(epochMillis = startedAt + 20_000, cumulativeSteps = 100))
+        sensor.stop()
+    }
+
+    @Test
+    fun aCompletedFlushSaysUpToWhenEveryReadingIsDelivered() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.ACTIVITY_RECOGNITION)
+        addStepCounter()
+        val sensor = AndroidStepCountSensor(app, clock)
+        val startedAt = clock.now().toEpochMilli()
+        assertThat(sensor.start(listener)).isTrue()
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(40))
+
+        sensor.stop()
+        assertThat(delivered).isEmpty()
+        ShadowLooper.idleMainLooper()
+
+        assertThat(delivered).containsExactly(startedAt + 40_000)
         assertThat(shadowSensorManager.listeners).isEmpty()
     }
 

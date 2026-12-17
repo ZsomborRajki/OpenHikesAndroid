@@ -799,29 +799,34 @@ internal class LocalFakeStepCountSensor(private val clock: TestClock) : StepCoun
         private set
     var stopCount: Int = 0
         private set
+
+    /** While set and open, flushes never complete: nothing confirms the batch was delivered. */
     var flushGate: CompletableDeferred<Unit>? = null
-    private var onReading: ((StepCountSample) -> Unit)? = null
+    private var listener: StepCountSensor.Listener? = null
 
     val isListening: Boolean
-        get() = onReading != null
+        get() = listener != null
 
-    override fun start(onReading: (StepCountSample) -> Unit): Boolean {
+    override fun start(listener: StepCountSensor.Listener): Boolean {
         if (!isAvailable) return false
         startCount += 1
-        this.onReading = onReading
+        this.listener = listener
         return true
     }
 
     override suspend fun flush() {
         flushGate?.await()
+        listener?.onDelivered(clock.now().toEpochMilli())
     }
 
     override fun stop() {
         stopCount += 1
-        onReading = null
+        // Stopping flushes the batch first; a hanging flush never confirms it.
+        if (flushGate?.isCompleted != false) listener?.onDelivered(clock.now().toEpochMilli())
+        listener = null
     }
 
     fun emit(cumulativeSteps: Long, atEpochMillis: Long = clock.now().toEpochMilli()) {
-        onReading?.invoke(StepCountSample(epochMillis = atEpochMillis, cumulativeSteps = cumulativeSteps))
+        listener?.onReading(StepCountSample(epochMillis = atEpochMillis, cumulativeSteps = cumulativeSteps))
     }
 }

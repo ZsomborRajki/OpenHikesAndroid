@@ -1,5 +1,8 @@
 package app.openhikes.core.location
 
+import android.app.Application
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -17,6 +20,7 @@ import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -29,7 +33,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.SensorBuilder
 
 /**
  * The two-branch fixture through the recording controller with the step-counter evidence source:
@@ -42,6 +48,49 @@ import org.robolectric.annotation.Config
 class RecordingStepEvidenceTrailMatchTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    /**
+     * As shipped, with no Physical activity access declared: the real sensor never registers,
+     * on a phone with a step counter or without one, and the saved recording is exactly the one
+     * a source that never has evidence (main's) gives.
+     */
+    @Test
+    fun withoutActivityRecognitionNothingListensAndTheSaveIsWhatMainSaves() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sensorManager = Shadows.shadowOf(app.getSystemService(SensorManager::class.java))
+        val noEvidence = recordAndSave { _, _ -> LocalFakeDistanceEvidenceSource() }
+
+        for (hasCounter in listOf(false, true)) {
+            if (hasCounter) {
+                sensorManager.addSensor(SensorBuilder.newBuilder().setType(Sensor.TYPE_STEP_COUNTER).build())
+            }
+            val shipped = recordAndSave(
+                onRecording = { assertThat(sensorManager.listeners).isEmpty() },
+                source = { clock, dispatcher ->
+                    StepCounterDistanceEvidenceSource(AndroidStepCountSensor(app, clock), clock, dispatcher)
+                }
+            )
+
+            assertThat(sensorManager.listeners).isEmpty()
+            assertThat(shipped).isEqualTo(noEvidence)
+            assertKeptForReview(shipped)
+        }
+    }
+
+    private suspend fun TestScope.recordAndSave(
+        onRecording: () -> Unit = {},
+        source: (TestClock, CoroutineDispatcher) -> RecordingDistanceEvidenceSource
+    ): PreparedRecording {
+        val harness = createHarness(source)
+        try {
+            walkApproach(harness)
+            onRecording()
+            crossTheGap(harness, stepsPerReading = EAST_STEPS_PER_READING)
+            return stopAndPrepared(harness)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
 
     @Test
     fun aCredibleStepCountResolvesTheForkToTheWalkedBranch() = runTest {
@@ -237,7 +286,9 @@ class RecordingStepEvidenceTrailMatchTest {
         harness.locationFeed.emitFix(fixAt(NORTH, harness.clock))
     }
 
-    private fun TestScope.createHarness(): Harness {
+    private fun TestScope.createHarness(
+        source: ((TestClock, CoroutineDispatcher) -> RecordingDistanceEvidenceSource)? = null
+    ): Harness {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val clock = TestClock()
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -250,7 +301,8 @@ class RecordingStepEvidenceTrailMatchTest {
             locationFeed = locationFeed,
             motionFeed = LocalFakeMotionFeed(),
             barometerFeed = LocalFakeBarometerFeed(),
-            distanceEvidenceSource = StepCounterDistanceEvidenceSource(sensor, clock, dispatcher),
+            distanceEvidenceSource = source?.invoke(clock, dispatcher)
+                ?: StepCounterDistanceEvidenceSource(sensor, clock, dispatcher),
             trailGraphProvider = FakeTrailGraphProvider(graph = forkGraph(), isAvailable = true),
             powerMonitor = LocalFakeDevicePowerMonitor(),
             userSettingsRepository = userSettingsRepository,
