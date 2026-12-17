@@ -8,6 +8,7 @@ import androidx.core.app.ServiceCompat
 import app.openhikes.core.common.MainDispatcher
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
+import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.model.LiveUpdateKind
 import app.openhikes.core.model.LiveUpdatePayload
 import app.openhikes.core.model.LiveUpdateRunState
@@ -41,6 +42,9 @@ class RecordingForegroundService : Service() {
 
     @Inject
     lateinit var clock: OpenHikesClock
+
+    @Inject
+    lateinit var titleWords: RecordingTitleWords
 
     @Inject
     @MainDispatcher
@@ -111,7 +115,10 @@ class RecordingForegroundService : Service() {
         } else {
             val stats = recordingController.stats.value
             val title = state.draftTitle
-                ?: RecordingTitle.defaultTitle(state.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli())
+                ?: RecordingTitle.defaultTitle(
+                    state.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli(),
+                    titleWords
+                )
             val sessionId = state.sessionId ?: "pending"
             val fallbackPayload = state.sessionId?.let { activeSessionId ->
                 toFallbackRunState(state)?.let { runState ->

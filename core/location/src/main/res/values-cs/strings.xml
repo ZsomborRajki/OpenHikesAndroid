@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Za %1$s na rozcestí odbočte ostře vpravo</string>
     <string name="junction_cue_go_straight_at_junction">Na rozcestí pokračujte rovně</string>
     <string name="junction_cue_go_straight_at_junction_in">Za %1$s na rozcestí pokračujte rovně</string>
+
+    <string name="recording_title_morning">Ranní túra – %1$s</string>
+    <string name="recording_title_afternoon">Odpolední túra – %1$s</string>
+    <string name="recording_title_evening">Večerní túra – %1$s</string>
+    <string name="recording_title_other">Túra – %1$s</string>
+    <string name="recording_title_loop">%1$s (okruh)</string>
 </resources>

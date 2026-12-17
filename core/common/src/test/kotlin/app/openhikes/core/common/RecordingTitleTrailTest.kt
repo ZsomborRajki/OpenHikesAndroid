@@ -1,6 +1,7 @@
 package app.openhikes.core.common
 
 import app.openhikes.core.model.RouteShape
+import app.openhikes.core.testing.EnglishRecordingTitleWords
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import java.util.Locale
@@ -16,6 +17,7 @@ class RecordingTitleTrailTest {
             trail = "Thumsee Ridge Path",
             shape = RouteShape.LOOP,
             startedAtEpochMillis = sampleDateMillis,
+            words = EnglishRecordingTitleWords,
             zoneId = ZoneOffset.UTC,
             locale = Locale.US
         )
@@ -27,6 +29,7 @@ class RecordingTitleTrailTest {
             trail = "Thumsee Rundweg",
             shape = RouteShape.LOOP,
             startedAtEpochMillis = sampleDateMillis,
+            words = EnglishRecordingTitleWords,
             zoneId = ZoneOffset.UTC,
             locale = Locale.US
         )
@@ -49,6 +52,7 @@ class RecordingTitleTrailTest {
             trail = longTrail,
             shape = RouteShape.LOOP,
             startedAtEpochMillis = sampleDateMillis,
+            words = EnglishRecordingTitleWords,
             zoneId = ZoneOffset.UTC,
             locale = Locale.US
         )

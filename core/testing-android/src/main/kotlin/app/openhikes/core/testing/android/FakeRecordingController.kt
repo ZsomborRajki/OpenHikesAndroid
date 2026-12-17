@@ -23,6 +23,7 @@ import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.SettledRecordingStop
+import app.openhikes.core.testing.EnglishRecordingTitleWords
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -140,7 +141,7 @@ class FakeRecordingController(
             phase = RecordingPhase.WAITING_FOR_FIX,
             sessionId = sessionId,
             sessionStartedAtEpochMillis = defaultStartEpochMillis,
-            draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis)
+            draftTitle = RecordingTitle.defaultTitle(defaultStartEpochMillis, EnglishRecordingTitleWords)
         )
         traceFlow.value = traceFlow.value.copy(hikeId = HikeId(sessionId))
     }
@@ -207,7 +208,8 @@ class FakeRecordingController(
     }
 
     override suspend fun suggestedTitle(): String = RecordingTitle.defaultTitle(
-        stateFlow.value.sessionStartedAtEpochMillis ?: defaultStartEpochMillis
+        stateFlow.value.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
+        EnglishRecordingTitleWords
     )
 
     override suspend fun suggestedTitleForSession(expectedSessionId: String): String? {
@@ -215,7 +217,10 @@ class FakeRecordingController(
         return if (!current.isStoppable || current.sessionId != expectedSessionId) {
             null
         } else {
-            RecordingTitle.defaultTitle(current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis)
+            RecordingTitle.defaultTitle(
+                current.sessionStartedAtEpochMillis ?: defaultStartEpochMillis,
+                EnglishRecordingTitleWords
+            )
         }
     }
 
@@ -394,7 +399,7 @@ class FakeRecordingController(
             sessionId = sessionId,
             sessionStartedAtEpochMillis = summary.startedAtEpochMillis,
             recoveryState = RecordingRecoveryState.NeedsDecision(summary),
-            draftTitle = RecordingTitle.defaultTitle(summary.startedAtEpochMillis)
+            draftTitle = RecordingTitle.defaultTitle(summary.startedAtEpochMillis, EnglishRecordingTitleWords)
         )
     }
 

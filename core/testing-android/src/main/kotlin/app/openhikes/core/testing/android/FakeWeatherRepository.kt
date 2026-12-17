@@ -6,12 +6,14 @@ import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
+import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherPlaceQuestion
 import app.openhikes.core.model.WeatherRefreshState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
@@ -28,8 +30,12 @@ import kotlinx.coroutines.flow.flow
 class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeState.Idle) : WeatherRepository {
     val badgeStateFlow = MutableStateFlow(initialBadgeState)
     val refreshStateFlow = MutableStateFlow(WeatherRefreshState())
-    val resolvedCityNameFlow = MutableStateFlow<String?>(null)
-    val forecastTimeZoneIdFlow = MutableStateFlow<String?>(null)
+
+    /** The badge with its town; [publish] keeps it in step with [badgeStateFlow]. */
+    val placedBadgeFlow = MutableStateFlow(placed(initialBadgeState))
+
+    /** What the town answers; [publish] moves it as the real repository does unless told otherwise. */
+    val placeQuestionFlow = MutableStateFlow(questionFor(initialBadgeState))
 
     var startCalls = 0
     val pinnedCoordinates = mutableListOf<GeoCoordinate?>()
@@ -46,8 +52,23 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeStateFlow.asStateFlow()
     override val refreshState: StateFlow<WeatherRefreshState> = refreshStateFlow.asStateFlow()
-    override val resolvedCityName: StateFlow<String?> = resolvedCityNameFlow.asStateFlow()
-    override val forecastTimeZoneId: StateFlow<String?> = forecastTimeZoneIdFlow.asStateFlow()
+    override val placedBadge: StateFlow<PlacedWeatherBadge> = placedBadgeFlow.asStateFlow()
+    override val placeQuestion: StateFlow<WeatherPlaceQuestion?> = placeQuestionFlow.asStateFlow()
+
+    /**
+     * Shows [badgeState] with [cityName] and [timeZoneId], as the repository publishes them together.
+     * [readingSource] is where the reading was fetched, the subject itself unless a test says so.
+     */
+    fun publish(
+        badgeState: WeatherBadgeState,
+        cityName: String? = null,
+        timeZoneId: String? = badgeState.snapshot?.forecastTimeZoneId,
+        readingSource: WeatherSubject? = badgeState.subject?.takeIf { badgeState.snapshot != null }
+    ) {
+        badgeStateFlow.value = badgeState
+        placedBadgeFlow.value = PlacedWeatherBadge(badgeState, cityName, timeZoneId)
+        placeQuestionFlow.value = questionFor(badgeState, readingSource)
+    }
 
     override fun start() {
         startCalls += 1
@@ -124,6 +145,16 @@ class FakeWeatherRepository(initialBadgeState: WeatherBadgeState = WeatherBadgeS
 
     override suspend fun describePlace(place: WeatherSubject.Place): WeatherPlaceDescription? = placeDescription
 }
+
+private fun placed(badgeState: WeatherBadgeState) =
+    PlacedWeatherBadge(badgeState = badgeState, timeZoneId = badgeState.snapshot?.forecastTimeZoneId)
+
+private fun questionFor(
+    badgeState: WeatherBadgeState,
+    readingSource: WeatherSubject? = badgeState.subject?.takeIf { badgeState.snapshot != null }
+): WeatherPlaceQuestion? = badgeState.subject
+    ?.takeIf { it !is WeatherSubject.Me }
+    ?.let { WeatherPlaceQuestion(subjectKey = it.key, readingSource = readingSource) }
 
 /**
  * In-memory [WeatherReadingStore] fake for repository tests.
