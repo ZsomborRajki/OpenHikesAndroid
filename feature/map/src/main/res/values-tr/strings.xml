@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Hava Durumu</string>
     <string name="searched_place_trails_nearby">Yakındaki parkurlar</string>
     <string name="searched_place_coordinates_label">Koordinatlar</string>
+    <string name="map_modes_downloaded_map_note">%1$s şu anda yüklenemiyor, bu yüzden yüklenene kadar indirilen OpenHikes haritası gösteriliyor.</string>
 </resources>

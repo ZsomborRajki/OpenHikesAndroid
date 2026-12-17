@@ -6,6 +6,8 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.TrailGraph
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -270,6 +272,8 @@ class DefaultRecordingControllerTrailMatchTest {
             serviceBridge = LocalFakeServiceBridge(),
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            titleWords = EnglishRecordingTitleWords,
+            startTownSource = FakeRecordingStartTownSource(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )

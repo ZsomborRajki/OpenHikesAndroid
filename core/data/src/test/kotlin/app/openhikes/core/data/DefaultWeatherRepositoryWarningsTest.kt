@@ -3,6 +3,7 @@ package app.openhikes.core.data
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceForecastState
 import app.openhikes.core.model.StoredWeatherReading
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherAlertSeverity
@@ -10,6 +11,7 @@ import app.openhikes.core.model.WeatherAlertSummary
 import app.openhikes.core.model.WeatherAlerts
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPollingPolicy
+import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.FakeWeatherAlertSource
@@ -20,8 +22,10 @@ import app.openhikes.core.testing.WeatherTestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
 import java.time.Instant
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -139,6 +143,79 @@ class DefaultWeatherRepositoryWarningsTest {
         clock.advanceBy(Duration.ofHours(7))
         poll(repo)
         assertThat(repo.shownAlerts()).isNull()
+    }
+
+    @Test
+    fun theForecastIsShownWhileAWarningServiceIsSlowAndItsWarningsFollow() = runTest {
+        val slowAnswer = CompletableDeferred<WeatherAlerts>()
+        warnings.provider = { slowAnswer.await() }
+        val repo = repository(backgroundScope)
+        repo.updateAlertSession(WeatherAlertSession.Walking(walkedHike))
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(thumsee))
+        runCurrent()
+
+        // Shown at once, not held back for the warning service; and "not checked" rather than "none".
+        val first = repo.badgeState.value as WeatherBadgeState.Reading
+        assertThat(first.snapshot.temperatureCelsius).isEqualTo(12.0)
+        assertThat(first.snapshot.alerts).isNull()
+        assertThat(repo.refreshState.value.statusFor(first.subject.key)).isEqualTo(WeatherRefreshStatus.IDLE)
+        assertThat(notifier.attempts).isEmpty()
+
+        slowAnswer.complete(WeatherAlerts.Active(listOf(storm())))
+        runCurrent()
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Active(listOf(storm())))
+        assertThat(repo.shownSnapshot()?.capturedAtEpochMillis).isEqualTo(first.snapshot.capturedAtEpochMillis)
+        assertThat(store.stored?.snapshot?.alerts).isEqualTo(WeatherAlerts.Active(listOf(storm())))
+        assertThat(notifier.delivered.map { it.id }).containsExactly("storm-1")
+        assertThat(forecast.requestedCoordinates).containsExactly(thumsee)
+    }
+
+    @Test
+    fun warningsForAReadingAlreadyReplacedAreDropped() = runTest {
+        val slowAnswer = CompletableDeferred<WeatherAlerts>()
+        warnings.provider = { slowAnswer.await() }
+        val repo = repository(backgroundScope)
+        repo.focusOnTrail(walkedHike, "Flatirons", listOf(thumsee))
+        runCurrent()
+
+        // A newer reading lands, with its own clear check, before the first one's warnings answer.
+        warnings.answer(WeatherAlerts.Clear)
+        poll(repo)
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Clear)
+        slowAnswer.complete(WeatherAlerts.Active(listOf(storm())))
+        runCurrent()
+        assertThat(repo.shownAlerts()).isEqualTo(WeatherAlerts.Clear)
+    }
+
+    @Test
+    fun aPlaceSheetShowsItsForecastBeforeItsWarningsAndHandsACollectorFailureBack() = runTest {
+        val slowAnswer = CompletableDeferred<WeatherAlerts>()
+        warnings.provider = { slowAnswer.await() }
+        val repo = repository(backgroundScope)
+        val place = WeatherSubject.Place(budapest, "Budapest")
+        val states = mutableListOf<PlaceForecastState>()
+        val collecting = backgroundScope.launch { repo.placeForecast(place).collect { states += it } }
+        runCurrent()
+        assertThat(states.map { it.badgeState.snapshot?.alerts to it.refreshStatus }).containsExactly(
+            null to WeatherRefreshStatus.REFRESHING,
+            null to WeatherRefreshStatus.IDLE
+        ).inOrder()
+        slowAnswer.complete(WeatherAlerts.Clear)
+        runCurrent()
+        assertThat(states.last().badgeState.snapshot?.alerts).isEqualTo(WeatherAlerts.Clear)
+        collecting.cancel()
+
+        // A collector that fails on the early forecast gets its own failure back, not a failed
+        // refresh emitted on top of it.
+        warnings.provider = { CompletableDeferred<WeatherAlerts>().await() }
+        val failure = IllegalStateException("collector failed")
+        val thrown = runCatching {
+            repo.placeForecast(place).collect { state ->
+                if (state.refreshStatus == WeatherRefreshStatus.IDLE) throw failure
+            }
+        }.exceptionOrNull()
+        assertThat(thrown).isInstanceOf(IllegalStateException::class.java)
+        assertThat(thrown).hasMessageThat().isEqualTo(failure.message)
     }
 
     @Test

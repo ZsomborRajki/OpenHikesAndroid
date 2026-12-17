@@ -2,14 +2,14 @@ package app.openhikes.feature.walks
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.core.content.ContextCompat
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.data.PreparedSharePhoto
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
+import app.openhikes.core.model.WalkShareGround
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkSharePhotoFrame
 import app.openhikes.core.model.WalkShareRouteShape
@@ -41,7 +41,9 @@ data class WalkShareExportRequest(
     val layout: WalkShareLayout,
     val photoFrame: WalkSharePhotoFrame,
     val distanceUnit: DistanceUnit,
-    val showsRoute: Boolean = true
+    val showsRoute: Boolean = true,
+    val elevation: WalkShareElevationShape = WalkShareElevationShape.Empty,
+    val ground: WalkShareGround? = null
 )
 
 internal class DefaultWalkShareCardExporter @Inject constructor(
@@ -52,7 +54,7 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
     override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> = try {
         val captions = WalkShareFormatting.captionMap(context)
         val wordmark = context.getString(R.string.walk_share_wordmark)
-        val icon = ContextCompat.getDrawable(context, OpenHikesIcons.Hiking)
+        val icon = WalkShareAppMark.create(context)
         val jpegBytes = withContext(defaultDispatcher) {
             WalkShareCardRenderer.renderJpeg(
                 WalkShareRenderInput(
@@ -66,7 +68,9 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
                     statCaptions = captions,
                     wordmarkText = wordmark,
                     wordmarkIcon = icon,
-                    showsRoute = request.showsRoute
+                    showsRoute = request.showsRoute,
+                    elevation = request.elevation,
+                    ground = request.ground
                 )
             )
         } ?: throw IOException("Unable to render walk share card")

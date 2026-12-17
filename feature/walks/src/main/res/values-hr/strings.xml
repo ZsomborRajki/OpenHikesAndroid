@@ -51,6 +51,10 @@
     <string name="walk_share_line_color_white">Bijela</string>
     <string name="walk_share_line_color_trail">Staza</string>
     <string name="walk_share_figures_label">Brojke</string>
+    <string name="walk_share_box_elevation_label">Visina</string>
+    <string name="walk_share_hide">Sakrij</string>
+    <string name="walk_share_layout">Raspored</string>
+    <string name="walk_share_reset_layout">Ponovno postavi raspored</string>
     <string name="walk_share_stat_distance">Udaljenost</string>
     <string name="walk_share_stat_ascent">Uspon</string>
     <string name="walk_share_stat_time">Vrijeme</string>

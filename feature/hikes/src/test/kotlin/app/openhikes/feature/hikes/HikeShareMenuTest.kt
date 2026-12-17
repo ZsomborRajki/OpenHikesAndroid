@@ -39,6 +39,8 @@ class HikeShareMenuTest {
         composeRule.onNodeWithText("Share GPX File").assertExists()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_ARCHIVE_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SAVE_ARCHIVE_BUTTON).assertDoesNotExist()
+        // Never walked, it has no walk to put on a picture.
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON).performClick()
         composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_SHARE_GPX_BUTTON))
 
@@ -64,6 +66,30 @@ class HikeShareMenuTest {
             HikeShareAction.Share(HikeExportFormat.PHOTO_ARCHIVE),
             HikeShareAction.SaveToFiles(HikeExportFormat.PHOTO_ARCHIVE)
         ).inOrder()
+    }
+
+    @Test
+    fun aWalkedHikeOffersAPictureOfItsWalk() {
+        var pictureOpened = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeShareMenuButton(
+                    hasPhotos = false,
+                    isPreparing = false,
+                    onShareAction = { actions += it },
+                    canSharePicture = true,
+                    onSharePicture = { pictureOpened++ }
+                )
+            }
+        }
+
+        openMenu()
+        composeRule.onNodeWithText("Share Picture").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.HIKE_SHARE_PICTURE_BUTTON))
+
+        assertThat(pictureOpened).isEqualTo(1)
+        assertThat(actions).isEmpty()
     }
 
     @Test

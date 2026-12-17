@@ -51,6 +51,10 @@
     <string name="walk_share_line_color_white">Blanc</string>
     <string name="walk_share_line_color_trail">Sentier</string>
     <string name="walk_share_figures_label">Chiffres</string>
+    <string name="walk_share_box_elevation_label">Altitude</string>
+    <string name="walk_share_hide">Masquer</string>
+    <string name="walk_share_layout">Disposition</string>
+    <string name="walk_share_reset_layout">Réinitialiser la disposition</string>
     <string name="walk_share_stat_distance">Distance</string>
     <string name="walk_share_stat_ascent">Dénivelé positif</string>
     <string name="walk_share_stat_time">Durée</string>

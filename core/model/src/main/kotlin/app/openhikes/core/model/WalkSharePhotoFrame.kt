@@ -20,6 +20,23 @@ data class WalkSharePhotoFrame(val zoom: Double = MIN_ZOOM, val offset: WalkShar
     }
 
     /**
+     * The part of [image] drawn at [rect] on a card of [canvas], as shares of the image's width and
+     * height: what the picture under a box is.
+     */
+    fun share(rect: WalkShareRect, image: WalkShareSize, canvas: WalkShareSize): WalkShareRect {
+        val drawn = drawnSize(image = image, canvas = canvas)
+        if (drawn.width <= 0.0 || drawn.height <= 0.0) return WalkShareRect(0.0, 0.0, 0.0, 0.0)
+        val originX = canvas.width / HALF_FACTOR + offset.dx * canvas.width - drawn.width / HALF_FACTOR
+        val originY = canvas.height / HALF_FACTOR + offset.dy * canvas.height - drawn.height / HALF_FACTOR
+        return WalkShareRect(
+            x = (rect.minX - originX) / drawn.width,
+            y = (rect.minY - originY) / drawn.height,
+            width = rect.width / drawn.width,
+            height = rect.height / drawn.height
+        )
+    }
+
+    /**
      * Returns the nearest valid frame keeping zoom in bounds and every edge of [image] at or
      * outside the edges of [canvas].
      */

@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s bis zur Abzweigung: Biege scharf rechts ab</string>
     <string name="junction_cue_go_straight_at_junction">Geh an der Abzweigung geradeaus weiter</string>
     <string name="junction_cue_go_straight_at_junction_in">%1$s bis zur Abzweigung: Geh geradeaus weiter</string>
+
+    <string name="recording_title_morning">Morgenwanderung – %1$s</string>
+    <string name="recording_title_afternoon">Nachmittagswanderung – %1$s</string>
+    <string name="recording_title_evening">Abendwanderung – %1$s</string>
+    <string name="recording_title_other">Wanderung – %1$s</string>
+    <string name="recording_title_loop">Rundweg %1$s</string>
 </resources>

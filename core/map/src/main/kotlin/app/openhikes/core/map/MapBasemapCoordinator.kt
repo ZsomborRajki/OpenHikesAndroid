@@ -1,0 +1,142 @@
+package app.openhikes.core.map
+
+import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.model.DownloadedBasemapCoverage
+import app.openhikes.core.model.MapBasemapDecision
+import app.openhikes.core.model.MapBasemapNotice
+import app.openhikes.core.model.MapBasemapSession
+import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.OfflineBasemapPolicy
+import app.openhikes.core.model.UserSettings
+import java.io.IOException
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.withIndex
+
+/**
+ * Decides, for the whole app, which style the map draws when the hiker's chosen style needs a
+ * connection it does not have, and which basemap notice the map shows (see [OfflineBasemapPolicy]).
+ *
+ * What the hiker says here (show the downloaded map, dismiss a notice) and which online styles were
+ * drawn this session live only in memory: a new launch starts over and the chosen style stays as
+ * saved. Coverage is worked out only while the map could need the downloads (offline, with a style
+ * that cannot draw or OpenHikes's own), off the main thread, once the camera has come to rest for
+ * [COVERAGE_SETTLE_MILLIS], and passed on only when it changes: a pan or a fling costs nothing here.
+ *
+ * A connection that is lost counts at once, but one that comes back counts only once it has held for
+ * [RETURN_HOLD_MILLIS]. At the edge of coverage a signal comes and goes every few seconds, and each
+ * swap between the downloaded map and the chosen style reloads the whole basemap; holding the return
+ * keeps the downloaded map on screen until the chosen style has a real chance to load.
+ */
+@Singleton
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
+class MapBasemapCoordinator @Inject constructor(
+    userSettingsRepository: UserSettingsRepository,
+    offlineCountryRepository: OfflineCountryRepository,
+    mapNetworkPolicy: MapNetworkPolicy,
+    mapCameraTracker: MapCameraTracker,
+    private val mapProviderKeys: MapProviderKeys,
+    @ApplicationScope scope: CoroutineScope,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+) {
+    private val sessionState = MutableStateFlow(MapBasemapSession())
+
+    /** What the hiker said about the basemap this session, and which online styles were drawn. */
+    val session: StateFlow<MapBasemapSession> = sessionState.asStateFlow()
+
+    private val coverage: Flow<DownloadedBasemapCoverage> = combine(
+        offlineCountryRepository.state,
+        mapCameraTracker.cameraState.map { it.center }.distinctUntilChanged().debounce(COVERAGE_SETTLE_MILLIS)
+    ) { offlineState, center -> OfflineBasemapPolicy.coverage(offlineState, center) }
+        .distinctUntilChanged()
+        .flowOn(defaultDispatcher)
+
+    val decision: StateFlow<MapBasemapDecision> = combine(
+        userSettingsRepository.userSettings
+            .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception }
+            .map { MapStyleCatalog.renderable(it.mapStyleId, mapProviderKeys) }
+            .distinctUntilChanged(),
+        mapNetworkPolicy.allowsInteractiveMapRequests.holdingReturn(RETURN_HOLD_MILLIS),
+        sessionState
+    ) { chosenStyle, allowsRemoteRequests, session -> Triple(chosenStyle, allowsRemoteRequests, session) }
+        .flatMapLatest { (chosenStyle, allowsRemoteRequests, session) ->
+            val mayNeedDownloads = !allowsRemoteRequests &&
+                (
+                    !OfflineBasemapPolicy.needsConnection(chosenStyle) ||
+                        OfflineBasemapPolicy.isColdMiss(chosenStyle, allowsRemoteRequests = false, session)
+                    )
+            val coverageNow = if (mayNeedDownloads) coverage else flowOf(DownloadedBasemapCoverage.NONE)
+            coverageNow.map { covered ->
+                OfflineBasemapPolicy.decide(chosenStyle, allowsRemoteRequests, covered, session)
+            }
+        }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = MapBasemapDecision(chosenStyleId = MapStyleCatalog.default.id)
+        )
+
+    /** Called by the renderer once an online style has drawn while a connection was allowed. */
+    fun onRemoteStyleDrawn(styleId: String) {
+        if (styleId in sessionState.value.loadedRemoteStyleIds) return
+        sessionState.update { it.copy(loadedRemoteStyleIds = it.loadedRemoteStyleIds + styleId) }
+    }
+
+    /** The hiker asked to see the downloaded map while [chosenStyleId] cannot draw. */
+    fun useDownloadedMap(chosenStyleId: String) {
+        sessionState.update { it.copy(downloadedMapStyleIds = it.downloadedMapStyleIds + chosenStyleId) }
+    }
+
+    /** The hiker closed [notice]: it does not show again this session. */
+    fun dismissNotice(notice: MapBasemapNotice) {
+        sessionState.update { it.copy(dismissedNotices = it.dismissedNotices + notice) }
+    }
+
+    companion object {
+        /** How long the camera rests before the downloads under its center are looked up again. */
+        const val COVERAGE_SETTLE_MILLIS = 250L
+
+        /** How long a connection that came back must hold before the chosen style is drawn again. */
+        const val RETURN_HOLD_MILLIS = 10_000L
+
+        private const val STOP_TIMEOUT_MILLIS = 5_000L
+    }
+}
+
+/**
+ * Passes `false` on at once, and `true` only after it has held for [holdMillis] (the first value
+ * as it is, so a launch with a connection is not delayed).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<Boolean>.holdingReturn(holdMillis: Long): Flow<Boolean> = withIndex()
+    .transformLatest { (index, allowed) ->
+        if (allowed && index > 0) delay(holdMillis)
+        emit(allowed)
+    }
+    .distinctUntilChanged()

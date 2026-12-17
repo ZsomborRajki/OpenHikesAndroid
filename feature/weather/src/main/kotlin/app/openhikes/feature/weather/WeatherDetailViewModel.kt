@@ -6,10 +6,11 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.WeatherRefreshStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,15 +21,23 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
 
 /**
  * Coordinates weather detail forecast presentation, lazy reverse-geocoded place naming,
  * lifecycle-scoped clock advancement while offline, and manual retry when unreachable.
+ *
+ * The town is looked up only while the sheet is collected, and again whenever the repository's
+ * [WeatherRepository.placeQuestion] moves under it: another subject, or a reading fetched somewhere
+ * else. Not per GPS fix or clock tick, and not for a reading fetched where the last one was. The
+ * town and the forecast arrive as one [PlacedWeatherBadge], so the sheet never pairs a reading with
+ * another place's town.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class WeatherDetailViewModel @Inject constructor(
     private val weatherRepository: WeatherRepository,
@@ -36,7 +45,7 @@ class WeatherDetailViewModel @Inject constructor(
     private val clock: OpenHikesClock
 ) : ViewModel() {
     private data class BadgeRefreshRecord(
-        val badgeState: WeatherBadgeState,
+        val placed: PlacedWeatherBadge,
         val refreshStatus: WeatherRefreshStatus,
         val hasRefreshFailure: Boolean
     )
@@ -52,40 +61,47 @@ class WeatherDetailViewModel @Inject constructor(
     }
 
     private val badgeAndRefresh: Flow<BadgeRefreshRecord> = combine(
-        weatherRepository.badgeState,
+        weatherRepository.placedBadge,
         weatherRepository.refreshState
-    ) { badgeState, refreshState ->
+    ) { placed, refreshState ->
         // The badge and its refresh status update separately; a status still keyed to the
         // previous subject says nothing about this one.
-        badgeState to refreshState.statusFor(badgeState.subject?.key)
-    }.runningFold<Pair<WeatherBadgeState, WeatherRefreshStatus>, BadgeRefreshRecord?>(null) { previous, current ->
-        val (badgeState, refreshStatus) = current
-        val sameSubject = previous?.badgeState?.subject?.key == badgeState.subject?.key
+        placed to refreshState.statusFor(placed.badgeState.subject?.key)
+    }.runningFold<Pair<PlacedWeatherBadge, WeatherRefreshStatus>, BadgeRefreshRecord?>(null) { previous, current ->
+        val (placed, refreshStatus) = current
+        val sameSubject = previous?.placed?.badgeState?.subject?.key == placed.badgeState.subject?.key
         val hasFailure = when (refreshStatus) {
             WeatherRefreshStatus.FAILED -> true
             WeatherRefreshStatus.IDLE -> false
             WeatherRefreshStatus.REFRESHING -> sameSubject && previous?.hasRefreshFailure == true
         }
         BadgeRefreshRecord(
-            badgeState = badgeState,
+            placed = placed,
             refreshStatus = refreshStatus,
             hasRefreshFailure = hasFailure
         )
     }.filterNotNull()
 
+    // Collected with the sheet, so the town is looked up only while someone can see it. mapLatest
+    // stops waiting on an answer the question has moved past; the repository drops that answer.
+    private val placeLookups: Flow<Unit> = weatherRepository.placeQuestion
+        .mapLatest { question ->
+            if (question != null) weatherRepository.resolvePlaceForCurrentSubject()
+        }
+        .onStart { emit(Unit) }
+
     val uiState: StateFlow<WeatherDetailUiState> = combine(
         badgeAndRefresh,
-        weatherRepository.resolvedCityName,
-        weatherRepository.forecastTimeZoneId,
         userSettingsRepository.userSettings
             .map { it.distanceUnit }
             .catch { emit(DistanceUnit.METRIC) },
-        merge(periodicClockTicks, manualClockRefresh)
-    ) { badgeAndStatus, cityName, timeZoneId, distanceUnit, _ ->
+        merge(periodicClockTicks, manualClockRefresh),
+        placeLookups
+    ) { badgeAndStatus, distanceUnit, _, _ ->
         WeatherDetailUiState(
-            badgeState = badgeAndStatus.badgeState,
-            resolvedCityName = cityName,
-            forecastTimeZoneId = timeZoneId,
+            badgeState = badgeAndStatus.placed.badgeState,
+            resolvedCityName = badgeAndStatus.placed.cityName,
+            forecastTimeZoneId = badgeAndStatus.placed.timeZoneId,
             distanceUnit = distanceUnit,
             nowEpochMillis = clock.nowEpochMillis(),
             refreshStatus = badgeAndStatus.refreshStatus,
@@ -94,21 +110,17 @@ class WeatherDetailViewModel @Inject constructor(
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = WeatherDetailUiState(
-            badgeState = weatherRepository.badgeState.value,
-            resolvedCityName = weatherRepository.resolvedCityName.value,
-            forecastTimeZoneId = weatherRepository.forecastTimeZoneId.value,
-            nowEpochMillis = clock.nowEpochMillis(),
-            refreshStatus = weatherRepository.refreshState.value
-                .statusFor(weatherRepository.badgeState.value.subject?.key)
-        )
-    )
-
-    init {
-        viewModelScope.launch {
-            weatherRepository.resolvePlaceForCurrentSubject()
+        initialValue = weatherRepository.placedBadge.value.let { placed ->
+            WeatherDetailUiState(
+                badgeState = placed.badgeState,
+                resolvedCityName = placed.cityName,
+                forecastTimeZoneId = placed.timeZoneId,
+                nowEpochMillis = clock.nowEpochMillis(),
+                refreshStatus = weatherRepository.refreshState.value
+                    .statusFor(placed.badgeState.subject?.key)
+            )
         }
-    }
+    )
 
     fun onRetry() {
         manualClockRefresh.value = clock.nowEpochMillis()

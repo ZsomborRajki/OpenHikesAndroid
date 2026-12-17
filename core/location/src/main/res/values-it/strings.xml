@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Tra %1$s, all’incrocio gira decisamente a destra</string>
     <string name="junction_cue_go_straight_at_junction">All’incrocio, prosegui dritto</string>
     <string name="junction_cue_go_straight_at_junction_in">Tra %1$s, all’incrocio prosegui dritto</string>
+
+    <string name="recording_title_morning">Escursione mattutina – %1$s</string>
+    <string name="recording_title_afternoon">Escursione pomeridiana – %1$s</string>
+    <string name="recording_title_evening">Escursione serale – %1$s</string>
+    <string name="recording_title_other">Escursione – %1$s</string>
+    <string name="recording_title_loop">%1$s ad anello</string>
 </resources>

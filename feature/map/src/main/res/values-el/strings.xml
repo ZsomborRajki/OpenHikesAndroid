@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Καιρός</string>
     <string name="searched_place_trails_nearby">Μονοπάτια κοντά</string>
     <string name="searched_place_coordinates_label">Συντεταγμένες</string>
+    <string name="map_modes_downloaded_map_note">Δεν είναι δυνατή η φόρτωση του %1$s αυτή τη στιγμή, οπότε ο χάρτης δείχνει τον ληφθέντα χάρτη OpenHikes μέχρι να γίνει δυνατή.</string>
 </resources>
