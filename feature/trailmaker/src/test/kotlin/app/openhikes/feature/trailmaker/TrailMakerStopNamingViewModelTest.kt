@@ -228,6 +228,23 @@ class TrailMakerStopNamingViewModelTest {
     }
 
     @Test
+    fun aTrailPlannedToAnUnnamedSpotIsNamedByTheHutStandingThere() = runTest(testDispatcher) {
+        overlayState.requestPlanDestination(coordinate = hut)
+        val ground = FakeTrailStopGround(
+            isAvailable = true,
+            placeNameProvider = { if (it == hut) "Lakeshore Hut" else null },
+            heightProvider = { heightOf(it) }
+        )
+        val vm = createViewModel(ground)
+        advanceUntilIdle()
+
+        val planned = vm.uiState.value.rows.single { !it.isOpen }
+        assertThat(planned.name).isEqualTo("Lakeshore Hut")
+        assertThat(planned.heightMeters).isEqualTo(880.0)
+        assertThat(geocoder.reverseNamesAsked).isEmpty()
+    }
+
+    @Test
     fun theAppLanguageChangingWhileTheDrawingIsOpenWordsThePinsAgain() = runTest(testDispatcher) {
         val words = SwitchableWords()
         val ground = FakeTrailStopGround(isAvailable = true, heightProvider = { heightOf(it) })
