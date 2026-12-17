@@ -1,6 +1,5 @@
 package app.openhikes.feature.hikes
 
-import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.cash.turbine.test
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -20,6 +19,7 @@ import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository

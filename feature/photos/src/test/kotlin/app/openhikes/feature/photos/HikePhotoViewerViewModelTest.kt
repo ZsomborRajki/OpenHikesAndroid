@@ -1,6 +1,5 @@
 package app.openhikes.feature.photos
 
-import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.MapCameraCommand
@@ -15,6 +14,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import com.google.common.truth.Truth.assertThat

@@ -1,6 +1,5 @@
 package app.openhikes.feature.places
 
-import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.test
 import app.openhikes.core.data.WikidataPlaceLookup
@@ -19,6 +18,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat

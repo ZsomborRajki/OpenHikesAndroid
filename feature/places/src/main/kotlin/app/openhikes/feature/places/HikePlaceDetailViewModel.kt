@@ -348,7 +348,10 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
                                 tintHex = tint,
                                 spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
                                 subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
-                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, photoPinWords)
+                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
+                                    pin,
+                                    photoPinWords
+                                )
                             )
                         }
                         trailPhotosOverlayState.setClaim(

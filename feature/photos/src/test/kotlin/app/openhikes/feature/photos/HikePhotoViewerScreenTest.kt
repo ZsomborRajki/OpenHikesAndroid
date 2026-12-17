@@ -1,6 +1,5 @@
 package app.openhikes.feature.photos
 
-import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +18,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags

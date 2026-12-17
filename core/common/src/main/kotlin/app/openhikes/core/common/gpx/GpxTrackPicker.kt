@@ -129,10 +129,9 @@ object GpxTrackPicker {
         number: Int,
         isOneOfSeveral: Boolean,
         words: HikeTitleWords
-    ): String =
-        if (isOneOfSeveral) {
-            HikeTitle.imported(track.name, fileName, trackNumber = number, words = words)
-        } else {
-            HikeTitle.imported(track.name, fileName)
-        }
+    ): String = if (isOneOfSeveral) {
+        HikeTitle.imported(track.name, fileName, trackNumber = number, words = words)
+    } else {
+        HikeTitle.imported(track.name, fileName)
+    }
 }

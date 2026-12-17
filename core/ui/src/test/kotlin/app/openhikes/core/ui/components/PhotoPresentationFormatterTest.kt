@@ -40,7 +40,9 @@ class PhotoPresentationFormatterTest {
         assertThat(PhotoPresentationFormatter.pinSubtitle(group, words)).isEqualTo("First of 3 photos taken here")
         assertThat(PhotoPresentationFormatter.pinPreviewLabel(group, words))
             .isEqualTo("Open photo taken $timestamp, first of 3 taken here")
-        assertThat(PhotoPresentationFormatter.pinPreviewLabel(single.copy(photo = photo.copy(isPlaceOnly = true)), words))
+        assertThat(
+            PhotoPresentationFormatter.pinPreviewLabel(single.copy(photo = photo.copy(isPlaceOnly = true)), words)
+        )
             .isEqualTo("Open photo taken $timestamp, no photo in the file")
     }
 
