@@ -120,8 +120,7 @@ fun HikeDetailRoute(
         walkProgressFlow = viewModel.walkProgress,
         activeSecondsProvider = viewModel::walkActiveSeconds,
         onDismissMessages = viewModel::onDismissMessages,
-        onRetryControlSaves = viewModel::onRetryControlSaves,
-        onDismissControlSaves = viewModel::onDismissControlSaves,
+        onControlSaveAction = viewModel::onControlSaveAction,
         onOfflineAction = viewModel::onOfflineAction,
         onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkSummary) },
         onPlaceAction = { action ->
@@ -255,8 +254,7 @@ fun HikeDetailScreen(
     walkProgressFlow: StateFlow<TrailWalkProgressState> = EmptyWalkProgressFlow,
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},
-    onRetryControlSaves: () -> Unit = {},
-    onDismissControlSaves: () -> Unit = {},
+    onControlSaveAction: (HikeControlSaveAction) -> Unit = {},
     onOfflineAction: (HikeOfflineAction) -> Unit = {},
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
@@ -278,8 +276,8 @@ fun HikeDetailScreen(
         if (uiState.failedControlSaves.isNotEmpty()) {
             HikeControlSaveBanner(
                 failedControls = uiState.failedControlSaves,
-                onRetry = onRetryControlSaves,
-                onDismiss = onDismissControlSaves
+                onRetry = { onControlSaveAction(HikeControlSaveAction.RETRY) },
+                onDismiss = { onControlSaveAction(HikeControlSaveAction.DISMISS) }
             )
         }
         if (hike == null && uiState.isLoaded) {

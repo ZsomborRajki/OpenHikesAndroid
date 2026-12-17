@@ -467,13 +467,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     override suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean = withContext(engineContext) {
         // One write at a time, so the walk applies settings in the order they were stored.
         junctionWarningsWriteMutex.withLock {
-            try {
-                userSettingsRepository.setJunctionWarningsEnabled(enabled)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                return@withLock false
-            }
+            if (!userSettingsRepository.trySetJunctionWarningsEnabled(enabled)) return@withLock false
             mutex.withLock {
                 runtime.isJunctionWarningsEnabled = enabled
                 if (enabled) junctionSupport.onWarningsEnabledLocked()
@@ -686,4 +680,14 @@ internal class DefaultTrailWalkController @Inject constructor(
         sessionStateFlow.value = runtime.currentSessionState()
         progressStateFlow.value = runtime.currentProgressState(nowEpochMillis)
     }
+}
+
+/** Stores whether junction warnings are on: false when storage fails, while cancellation still propagates. */
+private suspend fun UserSettingsRepository.trySetJunctionWarningsEnabled(enabled: Boolean): Boolean = try {
+    setJunctionWarningsEnabled(enabled)
+    true
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    false
 }

@@ -17,6 +17,12 @@ enum class HikeControl {
     PLACE_PINS
 }
 
+/** The buttons of the banner about a switch that did not save. */
+enum class HikeControlSaveAction {
+    RETRY,
+    DISMISS
+}
+
 /** How saving one change to a [HikeControl] ended. */
 internal enum class HikeControlSaveOutcome {
     /** Stored, and applied to the walk or the map. */
@@ -73,8 +79,7 @@ internal class HikeControlSaves(
         state.map { current -> current.requests.mapValues { it.value.enabled } }.distinctUntilChanged()
 
     /** The value the switch shows now, given the stored one. */
-    fun shownValue(control: HikeControl, stored: Boolean): Boolean =
-        state.value.requests[control]?.enabled ?: stored
+    fun shownValue(control: HikeControl, stored: Boolean): Boolean = state.value.requests[control]?.enabled ?: stored
 
     /**
      * Tells which value is stored now. A saved request stops overriding the switch once the store

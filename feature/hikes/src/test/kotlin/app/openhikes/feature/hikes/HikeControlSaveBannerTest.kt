@@ -1,8 +1,7 @@
 package app.openhikes.feature.hikes
 
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -32,33 +31,11 @@ class HikeControlSaveBannerTest {
 
     @Test
     fun namesTheSwitchThatFailedOffersTryAgainAndIsReadOnceByTalkBack() {
-        var uiState by mutableStateOf(
+        val uiState = mutableStateOf(
             HikeDetailUiState(hikeId = HikeId("h1"), failedControlSaves = setOf(HikeControl.FOLLOW_TRAIL))
         )
         var retries = 0
-        composeRule.setContent {
-            OpenHikesTheme(dynamicColor = false) {
-                HikeDetailScreen(
-                    uiState = uiState,
-                    scrubDistanceProvider = { 0.0 },
-                    onScrubDistance = {},
-                    onBack = {},
-                    onZoomToRoute = {},
-                    onShareAction = {},
-                    onOpenRouteStyle = {},
-                    onStartRename = {},
-                    onTitleDraftChange = {},
-                    onCommitRename = {},
-                    onCancelRename = {},
-                    onRequestDelete = {},
-                    onConfirmDelete = {},
-                    onCancelDelete = {},
-                    onDismissMessages = { uiState = uiState.copy(actionError = null) },
-                    onRetryControlSaves = { retries += 1 },
-                    onDismissControlSaves = { uiState = uiState.copy(failedControlSaves = emptySet()) }
-                )
-            }
-        }
+        setScreen(uiState) { action -> if (action == HikeControlSaveAction.RETRY) retries += 1 }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_ERROR)
             .assertIsDisplayed()
@@ -78,21 +55,63 @@ class HikeControlSaveBannerTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_RETRY).performClick()
         assertThat(retries).isEqualTo(1)
 
-        uiState = uiState.copy(failedControlSaves = setOf(HikeControl.JUNCTION_WARNINGS, HikeControl.PLACE_PINS))
+        uiState.value = uiState.value.copy(
+            failedControlSaves = setOf(HikeControl.JUNCTION_WARNINGS, HikeControl.PLACE_PINS)
+        )
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_ERROR).assert(
             SemanticsMatcher.expectValue(
                 SemanticsProperties.Text,
                 listOf(AnnotatedString("Couldn’t save your changes. Please try again."))
             )
         )
+    }
 
-        // Dismiss hides this banner alone: the rename error shown above it stays.
-        uiState = uiState.copy(actionError = HikeDetailError.RENAME_FAILED)
+    @Test
+    fun dismissHidesThisBannerAloneAndLeavesOtherErrorsShowing() {
+        val uiState = mutableStateOf(
+            HikeDetailUiState(
+                hikeId = HikeId("h1"),
+                actionError = HikeDetailError.RENAME_FAILED,
+                failedControlSaves = setOf(HikeControl.PLACE_PINS)
+            )
+        )
+        setScreen(uiState) { action ->
+            if (action == HikeControlSaveAction.DISMISS) {
+                uiState.value = uiState.value.copy(failedControlSaves = emptySet())
+            }
+        }
+
+        // The rename error's banner comes first, this one second.
         composeRule.onAllNodesWithText("Dismiss")[1].performClick()
         composeRule.waitForIdle()
+
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertIsDisplayed()
         assertThat(
             composeRule.onAllNodes(hasTestTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_ERROR)).fetchSemanticsNodes()
         ).isEmpty()
+    }
+
+    private fun setScreen(uiState: State<HikeDetailUiState>, onControlSaveAction: (HikeControlSaveAction) -> Unit) {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState.value,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onShareAction = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onControlSaveAction = onControlSaveAction
+                )
+            }
+        }
     }
 }

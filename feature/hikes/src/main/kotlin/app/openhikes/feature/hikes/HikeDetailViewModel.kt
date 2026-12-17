@@ -888,14 +888,15 @@ class HikeDetailViewModel @AssistedInject constructor(
         controlSaves.save(HikeControl.PLACE_PINS, enabled)
     }
 
-    /** Saves again the switches whose change failed to save, each with the value the hiker asked for. */
-    fun onRetryControlSaves() {
-        controlSaves.retryFailed()
-    }
-
-    /** Hides the note about switches that did not save; each already shows what is stored. */
-    fun onDismissControlSaves() {
-        controlSaves.dismissFailures()
+    /**
+     * Try Again saves each switch whose change failed with the value the hiker asked for; Dismiss
+     * hides the banner alone, as each switch already shows what is stored.
+     */
+    fun onControlSaveAction(action: HikeControlSaveAction) {
+        when (action) {
+            HikeControlSaveAction.RETRY -> controlSaves.retryFailed()
+            HikeControlSaveAction.DISMISS -> controlSaves.dismissFailures()
+        }
     }
 
     fun consumePendingOpenPlace() {
