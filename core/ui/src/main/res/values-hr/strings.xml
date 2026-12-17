@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Govorna upozorenja nisu dostupna na ovom jeziku.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Govorna upozorenja trenutačno nisu dostupna.</string>
     <string name="sheet_action_junction_warnings_retry">Pokušaj ponovno</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Za ovu stazu još nema podataka o stazama, pa raskrižja neće biti najavljena.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Za dio ove staze još nema podataka o stazama, pa raskrižja ondje neće biti najavljena.</string>
 </resources>

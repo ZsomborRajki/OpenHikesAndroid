@@ -2,6 +2,7 @@ package app.openhikes.core.data
 
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.weather.OpenMeteoResponseDecoder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
@@ -19,7 +20,9 @@ import app.openhikes.core.testing.FakeWeatherReadingSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.WeatherTestFixtures
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
 import kotlinx.coroutines.CompletableDeferred
@@ -580,5 +583,64 @@ class DefaultWeatherRepositoryTest {
         repo.hikerMoved(walked)
         runCurrent()
         assertThat(source.requestedCoordinates).hasSize(2)
+    }
+
+    @Test
+    fun fileStoreRoundTripsPartialReadingAndUnusableRefreshRetainsAgedCacheOrShowsUnavailable() = runTest {
+        val tempDir = Files.createTempDirectory("weather-store-test").toFile()
+        try {
+            val cacheFile = File(tempDir, FileWeatherReadingStore.FILE_NAME)
+            val dispatcher = kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)
+            val clock = TestClock(Instant.ofEpochMilli(WeatherTestFixtures.DEFAULT_NOW_MILLIS))
+            val launchConfig = LaunchConfigHolder(LaunchConfig.Production)
+            val store = FileWeatherReadingStore(cacheFile, launchConfig, dispatcher)
+            var payloadJson = """{"current":{"time":1750000000,"temperature_2m":12.4}}"""
+            val source = FakeWeatherReadingSource { OpenMeteoResponseDecoder.decode(payloadJson) }
+            val makeRepo = {
+                DefaultWeatherRepository(
+                    readingSource = source,
+                    placeNameSource = FakeWeatherPlaceNameSource(),
+                    readingStore = store,
+                    alertNotifier = RecordingAlertNotifier(),
+                    launchConfigHolder = launchConfig,
+                    clock = clock,
+                    appScope = backgroundScope,
+                    policy = WeatherPollingPolicy.Standard
+                )
+            }
+            val writerRepo = makeRepo()
+            writerRepo.focusOnPlace(budapest, "Budapest")
+            runCurrent()
+            val savedReading = writerRepo.badgeState.value as WeatherBadgeState.Reading
+            assertThat(savedReading.snapshot.temperatureCelsius).isWithin(1e-6).of(12.4)
+            assertThat(savedReading.snapshot.conditionCode).isNull()
+            assertThat(savedReading.snapshot.conditions.pressureHpa).isNull()
+
+            clock.advanceBy(Duration.ofMinutes(45))
+            payloadJson = """{"current":{"time":1750002700,"temperature_2m":null}}"""
+            val restoredRepo = makeRepo()
+            restoredRepo.start()
+            runCurrent()
+            val restored = restoredRepo.badgeState.value as WeatherBadgeState.Reading
+            assertThat(restored.snapshot).isEqualTo(savedReading.snapshot)
+            assertThat(restored.snapshot.isStale(clock.nowEpochMillis())).isTrue()
+
+            restoredRepo.focusOnPlace(budapest, "Budapest")
+            runCurrent()
+            val retained = restoredRepo.badgeState.value as WeatherBadgeState.Reading
+            assertThat(retained.snapshot).isEqualTo(savedReading.snapshot)
+            assertThat(restoredRepo.refreshState.value.status).isEqualTo(WeatherRefreshStatus.FAILED)
+
+            val uncachedPlace = WeatherSubject.Place(vienna, "Vienna")
+            val uncachedState = restoredRepo.placeForecast(uncachedPlace).toList().last()
+            assertThat(uncachedState).isEqualTo(
+                PlaceForecastState(
+                    badgeState = WeatherBadgeState.Unavailable(uncachedPlace),
+                    refreshStatus = WeatherRefreshStatus.FAILED
+                )
+            )
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }

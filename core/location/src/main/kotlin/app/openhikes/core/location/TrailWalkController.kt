@@ -8,6 +8,7 @@ import app.openhikes.core.model.JunctionCue
 import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
+import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.WalkTimeLeftMark
 import kotlinx.coroutines.flow.StateFlow
@@ -78,7 +79,9 @@ data class TrailWalkSessionState(
     val isJunctionWarningsOffered: Boolean = false,
     val lastJunctionCue: JunctionCue? = null,
     val permissionIssue: TrailWalkPermissionIssue? = null,
-    val junctionSpeechStatus: JunctionSpeechStatus = JunctionSpeechStatus.IDLE
+    val junctionSpeechStatus: JunctionSpeechStatus = JunctionSpeechStatus.IDLE,
+    /** How much of the walked line junction warnings were read for, so a missing graph is never silent. */
+    val junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null

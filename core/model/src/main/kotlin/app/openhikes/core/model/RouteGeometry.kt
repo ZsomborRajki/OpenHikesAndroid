@@ -127,6 +127,17 @@ object RouteGeometry {
         return normalized
     }
 
+    /**
+     * Compass bearing in `[0, 360)` degrees from [from] to [to] on the local tangent plane, taking
+     * the short way across the antimeridian.
+     */
+    fun bearing(from: GeoCoordinate, to: GeoCoordinate): Double {
+        val (east, north) = localOffset(from, to)
+        val degrees = atan2(east, north) * DEGREES_IN_HALF_TURN / PI
+        val wrapped = if (degrees < 0.0) degrees + DEGREES_IN_FULL_TURN else degrees
+        return if (wrapped >= DEGREES_IN_FULL_TURN) 0.0 else wrapped
+    }
+
     fun bearingDifference(first: Double, second: Double): Double {
         val delta = abs(first - second) % DEGREES_IN_FULL_TURN
         return if (delta > DEGREES_IN_HALF_TURN) DEGREES_IN_FULL_TURN - delta else delta

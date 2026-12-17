@@ -8,6 +8,7 @@ import app.openhikes.core.model.OfflineCountryOffer
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectorySection
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 
 /**
@@ -17,7 +18,9 @@ import app.openhikes.core.model.OfflineListPhase
 data class OfflineMapsUiState(
     val isAvailable: Boolean = true,
     val isPrepared: Boolean = false,
+    val holdings: OfflineHoldingsState = OfflineHoldingsState.READY,
     val listPhase: OfflineListPhase = OfflineListPhase.IDLE,
+    val isRetryingHoldingsRead: Boolean = false,
     val isRetryingCatalogRefresh: Boolean = false,
     val sort: OfflineCountrySort = OfflineCountrySort.NAME,
     val availableSorts: List<OfflineCountrySort> = listOf(OfflineCountrySort.NAME, OfflineCountrySort.LARGEST),
@@ -47,8 +50,20 @@ data class OfflineMapsUiState(
     val hasAnyEntries: Boolean
         get() = unfinished.isNotEmpty() || downloaded.isNotEmpty() || sections.isNotEmpty()
 
+    val isHoldingsReadable: Boolean
+        get() = isAvailable && holdings == OfflineHoldingsState.READY
+
+    val showsSearchAndSortBar: Boolean
+        get() = isHoldingsReadable && (hasAnyEntries || isSearching)
+
+    private val hasEntriesOrLoadedCatalog: Boolean
+        get() = hasAnyEntries || listPhase == OfflineListPhase.LOADED
+
+    val showsCountriesList: Boolean
+        get() = isHoldingsReadable && isPrepared && hasEntriesOrLoadedCatalog
+
     val showCatalogRefreshFailure: Boolean
-        get() = isAvailable &&
+        get() = isHoldingsReadable &&
             isPrepared &&
             hasAnyEntries &&
             (

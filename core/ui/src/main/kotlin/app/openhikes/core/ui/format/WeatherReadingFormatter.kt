@@ -61,8 +61,8 @@ object WeatherReadingFormatter {
         "NNW"
     )
 
-    fun roundedTemperatureDegrees(celsius: Double, unit: DistanceUnit): Int? {
-        if (!celsius.isFinite()) return null
+    fun roundedTemperatureDegrees(celsius: Double?, unit: DistanceUnit): Int? {
+        if (celsius == null || !celsius.isFinite()) return null
         val converted = when (unit) {
             DistanceUnit.METRIC -> celsius
             DistanceUnit.IMPERIAL -> celsius * FAHRENHEIT_SCALE + FAHRENHEIT_OFFSET
@@ -70,13 +70,13 @@ object WeatherReadingFormatter {
         return converted.roundToInt()
     }
 
-    fun formatTemperatureNarrow(celsius: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+    fun formatTemperatureNarrow(celsius: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
         val rounded = roundedTemperatureDegrees(celsius, unit) ?: return EM_DASH
         val number = NumberFormat.getIntegerInstance(locale).format(rounded)
         return "$number$DEGREE_SIGN"
     }
 
-    fun formatTemperatureSpoken(celsius: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+    fun formatTemperatureSpoken(celsius: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
         val rounded = roundedTemperatureDegrees(celsius, unit) ?: return EM_DASH
         val number = NumberFormat.getIntegerInstance(locale).format(rounded)
         val unitWord = when (unit) {
@@ -86,23 +86,23 @@ object WeatherReadingFormatter {
         return "$number $unitWord"
     }
 
-    fun formatPercentage(fraction: Double, locale: Locale = Locale.getDefault()): String {
-        if (!fraction.isFinite()) return EM_DASH
+    fun formatPercentage(fraction: Double?, locale: Locale = Locale.getDefault()): String {
+        if (fraction == null || !fraction.isFinite()) return EM_DASH
         val percent = (fraction * PERCENT_SCALE).roundToInt().coerceIn(0, PERCENT_SCALE.toInt())
         return "${NumberFormat.getIntegerInstance(locale).format(percent)}%"
     }
 
-    fun formatPrecipitationChance(chance: Double, locale: Locale = Locale.getDefault()): String? {
-        if (!chance.isFinite() || chance < PRECIPITATION_CHANCE_FLOOR) return null
+    fun formatPrecipitationChance(chance: Double?, locale: Locale = Locale.getDefault()): String? {
+        if (chance == null || !chance.isFinite() || chance < PRECIPITATION_CHANCE_FLOOR) return null
         return formatPercentage(chance, locale)
     }
 
     fun windSpeedParts(
-        metersPerSecond: Double,
+        metersPerSecond: Double?,
         unit: DistanceUnit,
         locale: Locale = Locale.getDefault()
     ): WindSpeedParts {
-        if (!metersPerSecond.isFinite()) return WindSpeedParts(EM_DASH, "")
+        if (metersPerSecond == null || !metersPerSecond.isFinite()) return WindSpeedParts(EM_DASH, "")
         val (value, unitLabel) = when (unit) {
             DistanceUnit.METRIC -> metersPerSecond * MPS_TO_KMH to "km/h"
             DistanceUnit.IMPERIAL -> metersPerSecond * MPS_TO_MPH to "mph"
@@ -114,36 +114,48 @@ object WeatherReadingFormatter {
         )
     }
 
-    fun formatWindSpeed(metersPerSecond: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+    fun formatWindSpeed(metersPerSecond: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
         val parts = windSpeedParts(metersPerSecond, unit, locale)
         return if (parts.unit.isEmpty()) parts.figure else "${parts.figure} ${parts.unit}"
     }
 
-    fun windDirection(degrees: Double): String? {
-        if (!degrees.isFinite()) return null
+    fun windDirection(degrees: Double?): String? {
+        if (degrees == null || !degrees.isFinite()) return null
         val sector = (degrees / COMPASS_SECTOR_DEGREES).roundToInt()
         val count = compassPoints.size
         return compassPoints[((sector % count) + count) % count]
     }
 
-    fun windBearing(degrees: Double, locale: Locale = Locale.getDefault()): String? {
-        val point = windDirection(degrees) ?: return null
-        val normalized = ((degrees % FULL_CIRCLE_DEGREES) + FULL_CIRCLE_DEGREES) % FULL_CIRCLE_DEGREES
-        val rounded = normalized.roundToInt() % FULL_CIRCLE_DEGREES.toInt()
-        val formattedDeg = NumberFormat.getIntegerInstance(locale).format(rounded)
-        return "$formattedDeg$DEGREE_SIGN $point"
-    }
+    fun windBearing(degrees: Double?, locale: Locale = Locale.getDefault()): String? =
+        degrees?.takeIf { it.isFinite() }?.let { validDegrees ->
+            windDirection(validDegrees)?.let { point ->
+                val normalized = ((validDegrees % FULL_CIRCLE_DEGREES) + FULL_CIRCLE_DEGREES) % FULL_CIRCLE_DEGREES
+                val rounded = normalized.roundToInt() % FULL_CIRCLE_DEGREES.toInt()
+                val formattedDeg = NumberFormat.getIntegerInstance(locale).format(rounded)
+                "$formattedDeg$DEGREE_SIGN $point"
+            }
+        }
 
-    fun formatWindSpoken(wind: WeatherWind, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        val speed = formatWindSpeed(wind.speedMetersPerSecond, unit, locale)
+    fun formatWindSpoken(wind: WeatherWind?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String? {
+        if (wind == null || !wind.hasAnyMeasurement) return null
+        val speed = wind.speedMetersPerSecond?.takeIf { it.isFinite() }?.let { formatWindSpeed(it, unit, locale) }
         val direction = windDirection(wind.directionDegrees)
-        val base = if (direction != null) "$speed $direction" else speed
-        val gust = wind.gustMetersPerSecond ?: return base
-        return "$base, gusting ${formatWindSpeed(gust, unit, locale)}"
+        val gust = wind.gustMetersPerSecond?.takeIf { it.isFinite() }?.let { formatWindSpeed(it, unit, locale) }
+        val base = when {
+            speed != null && direction != null -> "$speed $direction"
+            speed != null -> speed
+            else -> windBearing(wind.directionDegrees, locale)
+        }
+        return when {
+            base != null && gust != null -> "$base, gusting $gust"
+            base != null -> base
+            gust != null -> "Gusts $gust"
+            else -> null
+        }
     }
 
-    fun formatPressure(hpa: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        if (!hpa.isFinite()) return EM_DASH
+    fun formatPressure(hpa: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+        if (hpa == null || !hpa.isFinite()) return EM_DASH
         return when (unit) {
             DistanceUnit.METRIC -> "${formatDecimal(hpa, maxFractionDigits = 0, locale = locale)} hPa"
             DistanceUnit.IMPERIAL -> {
@@ -153,8 +165,8 @@ object WeatherReadingFormatter {
         }
     }
 
-    fun formatVisibility(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        if (!meters.isFinite()) return EM_DASH
+    fun formatVisibility(meters: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+        if (meters == null || !meters.isFinite()) return EM_DASH
         val safeMeters = meters.coerceAtLeast(0.0)
         return when (unit) {
             DistanceUnit.METRIC -> {
@@ -170,8 +182,8 @@ object WeatherReadingFormatter {
         }
     }
 
-    fun formatPrecipitation(mmPerHour: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
-        if (!mmPerHour.isFinite()) return EM_DASH
+    fun formatPrecipitation(mmPerHour: Double?, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
+        if (mmPerHour == null || !mmPerHour.isFinite()) return EM_DASH
         val safeMm = mmPerHour.coerceAtLeast(0.0)
         return when (unit) {
             DistanceUnit.METRIC -> "${formatDecimal(safeMm, maxFractionDigits = 1, locale = locale)} mm/h"

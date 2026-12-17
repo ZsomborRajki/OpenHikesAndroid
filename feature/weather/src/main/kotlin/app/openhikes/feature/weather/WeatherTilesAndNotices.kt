@@ -231,14 +231,17 @@ private fun buildWeatherHeroCopy(
 ): WeatherHeroCopy {
     val conditionText = stringResource(WeatherPresentationMapper.conditionStringRes(snapshot.conditionCode))
     val tempSpoken = WeatherReadingFormatter.formatTemperatureSpoken(snapshot.temperatureCelsius, distanceUnit)
-    val rangeShort = today?.let {
+    val validToday = today?.takeIf {
+        it.highTemperatureCelsius.isFinite() && it.lowTemperatureCelsius.isFinite()
+    }
+    val rangeShort = validToday?.let {
         stringResource(
             R.string.weather_high_low_short,
             WeatherReadingFormatter.formatTemperatureNarrow(it.highTemperatureCelsius, distanceUnit),
             WeatherReadingFormatter.formatTemperatureNarrow(it.lowTemperatureCelsius, distanceUnit)
         )
     }
-    val rangeSpoken = today?.let {
+    val rangeSpoken = validToday?.let {
         stringResource(
             R.string.weather_high_low_spoken,
             WeatherReadingFormatter.formatTemperatureSpoken(it.highTemperatureCelsius, distanceUnit),
@@ -402,62 +405,57 @@ internal fun WeatherExposureTiles(
     modifier: Modifier = Modifier
 ) {
     val locale = LocalLocale.current.platformLocale
-    val feel = WeatherFeel.from(conditions.apparentTemperatureCelsius, temperatureCelsius)
-    val feelCaption = when (feel) {
-        WeatherFeel.COLDER -> stringResource(R.string.weather_feel_colder)
-        WeatherFeel.SIMILAR -> stringResource(R.string.weather_feel_similar)
-        WeatherFeel.WARMER -> stringResource(R.string.weather_feel_warmer)
+    val apparentCelsius = conditions.apparentTemperatureCelsius?.takeIf { it.isFinite() }
+    val feelCaption = apparentCelsius?.let {
+        when (WeatherFeel.from(it, temperatureCelsius)) {
+            WeatherFeel.COLDER -> stringResource(R.string.weather_feel_colder)
+            WeatherFeel.SIMILAR -> stringResource(R.string.weather_feel_similar)
+            WeatherFeel.WARMER -> stringResource(R.string.weather_feel_warmer)
+        }
     }
-    val feelsLikeNarrow = WeatherReadingFormatter.formatTemperatureNarrow(
-        conditions.apparentTemperatureCelsius,
-        distanceUnit
-    )
-    val feelsLikeSpoken = "${WeatherReadingFormatter.formatTemperatureSpoken(
-        conditions.apparentTemperatureCelsius,
-        distanceUnit
-    )}, $feelCaption"
-
-    WeatherTilePair(
-        modifier = modifier,
-        leading = { pairModifier ->
-            WeatherTile(
-                title = stringResource(R.string.weather_tile_feels_like),
-                iconRes = OpenHikesIcons.Thermostat,
-                value = feelsLikeNarrow,
-                palette = palette,
-                spokenValue = feelsLikeSpoken,
-                modifier = pairModifier
-            ) {
-                Text(
-                    text = feelCaption,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.quietText
-                )
+    val tiles = listOfNotNull<@Composable (Modifier) -> Unit>(
+        apparentCelsius?.let { apparent ->
+            { tileModifier ->
+                val caption = feelCaption.orEmpty()
+                val spokenTemp = WeatherReadingFormatter.formatTemperatureSpoken(apparent, distanceUnit)
+                WeatherTile(
+                    title = stringResource(R.string.weather_tile_feels_like),
+                    iconRes = OpenHikesIcons.Thermostat,
+                    value = WeatherReadingFormatter.formatTemperatureNarrow(apparent, distanceUnit),
+                    palette = palette,
+                    spokenValue = "$spokenTemp, $caption",
+                    modifier = tileModifier
+                ) {
+                    Text(caption, style = MaterialTheme.typography.bodySmall, color = palette.quietText)
+                }
             }
         },
-        trailing = { pairModifier ->
-            val uvNumber = NumberFormat.getIntegerInstance(locale).format(conditions.uvIndex.value)
-            WeatherTile(
-                title = stringResource(R.string.weather_tile_uv),
-                iconRes = OpenHikesIcons.WbSunny,
-                value = uvNumber,
-                palette = palette,
-                spokenValue = WeatherReadingFormatter.formatUvIndex(conditions.uvIndex),
-                modifier = pairModifier
-            ) {
-                Text(
-                    text = WeatherReadingFormatter.uvCategoryLabel(conditions.uvIndex.category),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = palette.primaryText
-                )
-                WeatherUvScale(
-                    fraction = conditions.uvIndex.scaleFraction,
-                    modifier = Modifier.padding(top = UvScaleThickness)
-                )
+        conditions.uvIndex?.let { uv ->
+            { tileModifier ->
+                WeatherTile(
+                    title = stringResource(R.string.weather_tile_uv),
+                    iconRes = OpenHikesIcons.WbSunny,
+                    value = NumberFormat.getIntegerInstance(locale).format(uv.value),
+                    palette = palette,
+                    spokenValue = WeatherReadingFormatter.formatUvIndex(uv),
+                    modifier = tileModifier
+                ) {
+                    Text(
+                        text = WeatherReadingFormatter.uvCategoryLabel(uv.category),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.primaryText
+                    )
+                    WeatherUvScale(uv.scaleFraction, Modifier.padding(top = UvScaleThickness))
+                }
             }
         }
     )
+    when (tiles.size) {
+        0 -> Unit
+        1 -> tiles[0](modifier.fillMaxWidth())
+        else -> WeatherTilePair(modifier = modifier, leading = tiles[0], trailing = tiles[1])
+    }
 }
 
 @Composable
@@ -467,72 +465,104 @@ internal fun WeatherContextTiles(
     palette: WeatherSkyPalette,
     modifier: Modifier = Modifier
 ) {
-    val pairs = buildContextTilePairs(conditions, distanceUnit)
+    val tiles = buildContextTiles(conditions, distanceUnit)
+    if (tiles.isEmpty()) return
     Column(
         verticalArrangement = Arrangement.spacedBy(WeatherCardSpacing),
         modifier = modifier.fillMaxWidth()
     ) {
-        pairs.forEach { (first, second) ->
-            WeatherTilePair(
-                leading = { pairModifier ->
-                    WeatherTile(
-                        title = first.title,
-                        iconRes = first.iconRes,
-                        value = first.value,
-                        palette = palette,
-                        spokenValue = first.spokenValue,
-                        modifier = pairModifier
-                    )
-                },
-                trailing = { pairModifier ->
-                    WeatherTile(
-                        title = second.title,
-                        iconRes = second.iconRes,
-                        value = second.value,
-                        palette = palette,
-                        spokenValue = second.spokenValue,
-                        modifier = pairModifier
-                    )
-                }
-            )
+        tiles.chunked(2).forEach { chunk ->
+            if (chunk.size == 2) {
+                val (first, second) = chunk[0] to chunk[1]
+                WeatherTilePair(
+                    leading = { pairModifier ->
+                        WeatherTile(
+                            title = first.title,
+                            iconRes = first.iconRes,
+                            value = first.value,
+                            palette = palette,
+                            spokenValue = first.spokenValue,
+                            modifier = pairModifier
+                        )
+                    },
+                    trailing = { pairModifier ->
+                        WeatherTile(
+                            title = second.title,
+                            iconRes = second.iconRes,
+                            value = second.value,
+                            palette = palette,
+                            spokenValue = second.spokenValue,
+                            modifier = pairModifier
+                        )
+                    }
+                )
+            } else {
+                val only = chunk[0]
+                WeatherTile(
+                    title = only.title,
+                    iconRes = only.iconRes,
+                    value = only.value,
+                    palette = palette,
+                    spokenValue = only.spokenValue,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun buildContextTilePairs(
-    conditions: WeatherConditions,
-    distanceUnit: DistanceUnit
-): List<Pair<SimpleTileSpec, SimpleTileSpec>> = listOf(
-    SimpleTileSpec(
-        title = stringResource(R.string.weather_tile_humidity),
-        iconRes = OpenHikesIcons.WaterDrop,
-        value = WeatherReadingFormatter.formatPercentage(conditions.humidityFraction)
-    ) to SimpleTileSpec(
-        title = stringResource(R.string.weather_tile_dew_point),
-        iconRes = OpenHikesIcons.WaterDrop,
-        value = WeatherReadingFormatter.formatTemperatureNarrow(conditions.dewPointCelsius, distanceUnit),
-        spokenValue = WeatherReadingFormatter.formatTemperatureSpoken(conditions.dewPointCelsius, distanceUnit)
-    ),
-    SimpleTileSpec(
-        title = stringResource(R.string.weather_tile_visibility),
-        iconRes = OpenHikesIcons.Visibility,
-        value = WeatherReadingFormatter.formatVisibility(conditions.visibilityMeters, distanceUnit)
-    ) to SimpleTileSpec(
-        title = stringResource(R.string.weather_tile_cloud_cover),
-        iconRes = OpenHikesIcons.Cloud,
-        value = WeatherReadingFormatter.formatPercentage(conditions.cloudCoverFraction)
-    ),
-    SimpleTileSpec(
-        title = stringResource(R.string.weather_tile_pressure),
-        iconRes = OpenHikesIcons.Speed,
-        value = WeatherReadingFormatter.formatPressure(conditions.pressureHpa, distanceUnit)
-    ) to SimpleTileSpec(
-        title = stringResource(R.string.weather_tile_precipitation),
-        iconRes = OpenHikesIcons.Rainy,
-        value = WeatherReadingFormatter.formatPrecipitation(conditions.precipitationMmPerHour, distanceUnit)
+private fun buildContextTiles(conditions: WeatherConditions, distanceUnit: DistanceUnit): List<SimpleTileSpec> {
+    fun spec(
+        value: Double?,
+        title: String,
+        iconRes: Int,
+        spoken: ((Double) -> String)? = null,
+        format: (Double) -> String
+    ) = value?.takeIf { it.isFinite() }?.let {
+        val formatted = format(it)
+        SimpleTileSpec(
+            title = title,
+            iconRes = iconRes,
+            value = formatted,
+            spokenValue = spoken?.invoke(it) ?: formatted
+        )
+    }
+
+    return listOfNotNull(
+        spec(
+            conditions.humidityFraction,
+            stringResource(R.string.weather_tile_humidity),
+            OpenHikesIcons.WaterDrop
+        ) { WeatherReadingFormatter.formatPercentage(it) },
+        spec(
+            conditions.dewPointCelsius,
+            stringResource(R.string.weather_tile_dew_point),
+            OpenHikesIcons.WaterDrop,
+            spoken = { WeatherReadingFormatter.formatTemperatureSpoken(it, distanceUnit) }
+        ) { WeatherReadingFormatter.formatTemperatureNarrow(it, distanceUnit) },
+        spec(
+            conditions.visibilityMeters,
+            stringResource(R.string.weather_tile_visibility),
+            OpenHikesIcons.Visibility
+        ) { WeatherReadingFormatter.formatVisibility(it, distanceUnit) },
+        spec(
+            conditions.cloudCoverFraction,
+            stringResource(R.string.weather_tile_cloud_cover),
+            OpenHikesIcons.Cloud
+        ) { WeatherReadingFormatter.formatPercentage(it) },
+        spec(
+            conditions.pressureHpa,
+            stringResource(R.string.weather_tile_pressure),
+            OpenHikesIcons.Speed
+        ) { WeatherReadingFormatter.formatPressure(it, distanceUnit) },
+        spec(
+            conditions.precipitationMmPerHour,
+            stringResource(R.string.weather_tile_precipitation),
+            OpenHikesIcons.Rainy
+        ) { WeatherReadingFormatter.formatPrecipitation(it, distanceUnit) }
     )
-)
+}
 
 @Composable
 private fun WeatherTilePair(

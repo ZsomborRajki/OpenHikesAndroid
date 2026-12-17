@@ -39,7 +39,7 @@ class OfflineCountryStore(val directory: File) {
     }
 
     fun readIndex(): OfflineStoreList<InstalledCountryRecord> {
-        if (!indexFile.exists()) return OfflineStoreList.Holding(emptyList())
+        if (Files.notExists(indexFile.toPath())) return OfflineStoreList.Holding(emptyList())
         return runCatching {
             OfflineStoreList.Holding(OfflineCountryManifestParser.parseStrictRecords(indexFile.readText()))
         }.getOrElse { OfflineStoreList.Unreadable }
@@ -52,7 +52,7 @@ class OfflineCountryStore(val directory: File) {
     }
 
     fun readPending(): OfflineStoreList<PendingCountryDownload> {
-        if (!pendingFile.exists()) return OfflineStoreList.Holding(emptyList())
+        if (Files.notExists(pendingFile.toPath())) return OfflineStoreList.Holding(emptyList())
         return runCatching {
             OfflineStoreList.Holding(OfflineCountryManifestParser.parseStrictPending(pendingFile.readText()))
         }.getOrElse { OfflineStoreList.Unreadable }

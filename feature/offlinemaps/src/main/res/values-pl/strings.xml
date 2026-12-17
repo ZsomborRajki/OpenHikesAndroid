@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Wczytywanie listy krajów</string>
     <string name="offline_maps_unavailable_title">Mapy offline są niedostępne</string>
     <string name="offline_maps_unavailable_body">Ta wersja nie może teraz pobierać krajów.</string>
+    <string name="offline_maps_holdings_error_title">Nie udało się otworzyć lokalnej listy pobrań</string>
+    <string name="offline_maps_holdings_error_body">Nie udało się teraz odczytać lokalnej listy pobrań na tym urządzeniu. Pobrane mapy pozostały nietknięte. Spróbuj ponownie.</string>
     <string name="offline_maps_error_title">Nie udało się wczytać listy krajów</string>
     <string name="offline_maps_error_body">Sprawdź połączenie i spróbuj ponownie.</string>
     <string name="offline_maps_try_again">Spróbuj ponownie</string>

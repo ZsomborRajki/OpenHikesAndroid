@@ -34,18 +34,20 @@ object LibraryArchiveSanitizer {
 
     fun isSafeId(id: String): Boolean = SAFE_ID.matches(id)
 
+    fun withinItemLimits(hike: ArchivedHike, limits: LibraryArchiveLimits): Boolean =
+        maxOf(hike.route.size, hike.originalRoute.size, hike.rawRoute.size) <= limits.maxRoutePoints &&
+            hike.places.size <= limits.maxPlacesPerHike &&
+            hike.walks.size <= limits.maxWalksPerHike &&
+            hike.photos.size <= limits.maxPhotosPerHike &&
+            hike.pendingCommunityPhotos.size <= limits.maxPhotosPerHike
+
     /**
      * [hike] with every field brought within bounds, or `null` when the record cannot be restored:
      * its id is unsafe, or it carries more route points, places, walks, or photos than [limits] allow.
      * Route points and places off the globe are dropped, as GPX import drops them.
      */
     fun sanitize(hike: ArchivedHike, limits: LibraryArchiveLimits): ArchivedHike? {
-        val withinLimits = isSafeId(hike.id) &&
-            maxOf(hike.route.size, hike.originalRoute.size, hike.rawRoute.size) <= limits.maxRoutePoints &&
-            hike.places.size <= limits.maxPlacesPerHike &&
-            hike.walks.size <= limits.maxWalksPerHike &&
-            hike.photos.size <= limits.maxPhotosPerHike
-        if (!withinLimits) return null
+        if (!isSafeId(hike.id) || !withinItemLimits(hike, limits)) return null
         val places = hike.places.mapNotNull(::sanitizePlace)
         val placeIds = places.mapTo(HashSet()) { it.id }
         return hike.copy(
@@ -68,7 +70,6 @@ object LibraryArchiveSanitizer {
             walks = hike.walks.map(::sanitizeWalk),
             photos = hike.photos.map { photo -> sanitizePhoto(photo, placeIds) },
             pendingCommunityPhotos = hike.pendingCommunityPhotos
-                .take(limits.maxPhotosPerHike)
                 .mapNotNull(::sanitizePendingCommunityPhoto)
                 .distinctBy { it.commonsId }
         )
@@ -127,20 +128,6 @@ object LibraryArchiveSanitizer {
         null
     }
 
-    private fun sanitizeOsm(osm: TrailPlaceOsm): TrailPlaceOsm? =
-        if (osm.elementType in TrailPlaceOsm.ELEMENT_TYPES && osm.elementId > 0L) {
-            TrailPlaceOsm(
-                elementType = osm.elementType,
-                elementId = osm.elementId,
-                facts = osm.facts.mapNotNull { fact ->
-                    BoundedText.bounded(fact.value, TextBound.KEYWORDS)?.let { TrailPlaceFact(fact.kind, it) }
-                },
-                wikidata = TrailPlaceOsm.wikidataItem(osm.wikidata)
-            )
-        } else {
-            null
-        }
-
     private fun sanitizeWalk(walk: ArchivedWalk): ArchivedWalk = walk.copy(
         distanceMeters = nonNegative(walk.distanceMeters) ?: 0.0,
         durationSeconds = nonNegative(walk.durationSeconds) ?: 0.0,
@@ -167,20 +154,34 @@ object LibraryArchiveSanitizer {
             file = photo.file?.takeUnless { photo.isPlaceOnly }?.let(LibraryArchiveReader::relativePath)
         )
     }
+}
 
-    private fun sanitizeLicense(license: HikePhotoLicense): HikePhotoLicense? {
-        val name = BoundedText.bounded(license.name, TextBound.CREDIT)
-        val sourceUrl = reference(license.sourceUrl)
-        return if (name != null && sourceUrl != null) {
-            HikePhotoLicense(
-                name = name,
-                url = reference(license.url),
-                sourceUrl = sourceUrl,
-                fileSha1 = reference(license.fileSha1)
-            )
-        } else {
-            null
-        }
+private fun sanitizeOsm(osm: TrailPlaceOsm): TrailPlaceOsm? =
+    if (osm.elementType in TrailPlaceOsm.ELEMENT_TYPES && osm.elementId > 0L) {
+        TrailPlaceOsm(
+            elementType = osm.elementType,
+            elementId = osm.elementId,
+            facts = osm.facts.mapNotNull { fact ->
+                BoundedText.bounded(fact.value, TextBound.KEYWORDS)?.let { TrailPlaceFact(fact.kind, it) }
+            },
+            wikidata = TrailPlaceOsm.wikidataItem(osm.wikidata)
+        )
+    } else {
+        null
+    }
+
+private fun sanitizeLicense(license: HikePhotoLicense): HikePhotoLicense? {
+    val name = BoundedText.bounded(license.name, TextBound.CREDIT)
+    val sourceUrl = reference(license.sourceUrl)
+    return if (name != null && sourceUrl != null) {
+        HikePhotoLicense(
+            name = name,
+            url = reference(license.url),
+            sourceUrl = sourceUrl,
+            fileSha1 = reference(license.fileSha1)
+        )
+    } else {
+        null
     }
 }
 

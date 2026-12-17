@@ -39,7 +39,8 @@ enum class WeatherIcon(val storageKey: String) {
     }
 
     companion object {
-        fun fromStorageKey(key: String): WeatherIcon? = entries.firstOrNull { it.storageKey == key }
+        fun fromStorageKey(key: String?): WeatherIcon? =
+            if (key == null) null else entries.firstOrNull { it.storageKey == key }
     }
 }
 
@@ -145,8 +146,9 @@ enum class WeatherConditionCode(val storageKey: String, val defaultDescription: 
             WMO_THUNDERSTORM_HEAVY_HAIL to THUNDERSTORM_HAIL
         )
 
-        fun fromWmoCode(code: Int): WeatherConditionCode = WMO_CODE_MAP[code] ?: OVERCAST
+        fun fromWmoCode(code: Int?): WeatherConditionCode? = code?.let { WMO_CODE_MAP[it] }
 
-        fun fromStorageKey(key: String): WeatherConditionCode? = entries.firstOrNull { it.storageKey == key }
+        fun fromStorageKey(key: String?): WeatherConditionCode? =
+            if (key == null) null else entries.firstOrNull { it.storageKey == key }
     }
 }

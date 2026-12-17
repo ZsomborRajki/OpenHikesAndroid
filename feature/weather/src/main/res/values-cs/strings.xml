@@ -77,6 +77,7 @@
     <string name="weather_cond_snow_showers">Sněhové přeháňky</string>
     <string name="weather_cond_thunderstorm">Bouřka</string>
     <string name="weather_cond_thunderstorm_hail">Bouřka s krupobitím</string>
+    <string name="weather_cond_unavailable">Podmínky nejsou k dispozici</string>
     <string name="weather_refresh_button">Obnovit</string>
     <string name="weather_refreshing_button">Obnovování…</string>
     <string name="weather_refresh_failed_title">Předpověď se nepodařilo obnovit</string>

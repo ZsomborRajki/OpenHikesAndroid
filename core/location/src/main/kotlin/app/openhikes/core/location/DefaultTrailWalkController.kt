@@ -72,7 +72,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         junctionProvider = junctionProvider,
         junctionVoice = junctionVoice,
         applicationScope = applicationScope,
-        mutex = mutex
+        mutex = mutex,
+        publishFlows = { publishFlowsLocked(clock.now().toEpochMilli()) }
     )
     private val recoverySupport = TrailWalkRecoverySupport(
         clock = clock,
@@ -162,6 +163,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 }
             }
         }
+        junctionSupport.observeCoverage()
     }
 
     override fun activeSeconds(): Double = runtime.activeRecord?.activeSeconds(clock.now().toEpochMilli()) ?: 0.0
