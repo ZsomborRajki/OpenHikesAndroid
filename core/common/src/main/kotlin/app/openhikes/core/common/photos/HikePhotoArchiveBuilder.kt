@@ -28,15 +28,15 @@ class PreparedHikeArchive internal constructor(
     private val stem: String,
     private val gpxBytes: ByteArray,
     private val includedPhotos: List<Pair<HikePhoto, String>>,
-    private val creditsBytes: ByteArray,
+    private val credits: ArchiveCreditFiles,
     private val limits: HikeArchiveLimits
 ) {
     val entryCount: Int
-        get() = 1 + includedPhotos.size + if (creditsBytes.isNotEmpty()) 1 else 0
+        get() = 1 + includedPhotos.size + credits.entryCount
 
     fun writeTo(output: OutputStream, openPhotoStream: (HikePhoto) -> InputStream?) {
         val buffer = ByteArray(STREAM_BUFFER_BYTES)
-        var remainingPhotoBudget = limits.maxTotalBytes - gpxBytes.size.toLong() - creditsBytes.size.toLong()
+        var remainingPhotoBudget = limits.maxTotalBytes - gpxBytes.size.toLong() - credits.byteCount
         ZipOutputStream(output).use { zip ->
             writeEntry(zip, "$stem/$stem.gpx", gpxBytes)
             for ((photo, entryPath) in includedPhotos) {
@@ -48,8 +48,11 @@ class PreparedHikeArchive internal constructor(
                 }
                 remainingPhotoBudget -= copied
             }
-            if (creditsBytes.isNotEmpty()) {
-                writeEntry(zip, "$stem/Credits.txt", creditsBytes)
+            if (credits.text.isNotEmpty()) {
+                writeEntry(zip, "$stem/${HikeArchiveCredits.TEXT_FILE_NAME}", credits.text)
+            }
+            if (credits.data.isNotEmpty()) {
+                writeEntry(zip, "$stem/${HikeArchiveCredits.DATA_FILE_NAME}", credits.data)
             }
         }
     }
@@ -94,7 +97,8 @@ class PreparedHikeArchive internal constructor(
  * - `<stem>/<stem>.gpx` (linking `<link href="Photos/photo-N.<ext>"/>` only for anchored photos
  *   whose bytes exist on device)
  * - `<stem>/Photos/photo-1.<ext>`, ... (including unanchored photos whose bytes exist)
- * - `<stem>/Credits.txt` (emitted whenever any exported photo carries an open license)
+ * - `<stem>/Credits.txt` and `<stem>/Credits.json` (whenever any exported photo carries an open
+ *   license): the first for people, the second for a restore to read back; see [HikeArchiveCredits]
  */
 object HikePhotoArchiveBuilder {
     fun fileName(hike: Hike, zoneId: ZoneId = ZoneId.systemDefault()): String = "${archiveStem(hike, zoneId)}.zip"
@@ -159,13 +163,13 @@ object HikePhotoArchiveBuilder {
         limits: HikeArchiveLimits = HikeArchiveLimits()
     ): String {
         val layout = prepareLayout(hike, stem, hasPhoto, limits)
-        val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.creditsBytes.size.toLong())
+        val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.credits.byteCount)
         val gpxBytesCount = GpxExporter.countUtf8Bytes(
             hike = hike,
             photoArchivePaths = layout.photoLinksById,
             maxBytes = maxGpxAllowed
         ) ?: throw HikeArchiveTooLargeException("GPX exceeds archive size limit")
-        val photoBudget = limits.maxTotalBytes - gpxBytesCount - layout.creditsBytes.size.toLong()
+        val photoBudget = limits.maxTotalBytes - gpxBytesCount - layout.credits.byteCount
         checkPhotoSizes(layout.includedPhotos, photoByteCount, limits, photoBudget)
         return "$stem.zip"
     }
@@ -181,20 +185,20 @@ object HikePhotoArchiveBuilder {
         limits: HikeArchiveLimits = HikeArchiveLimits()
     ): PreparedHikeArchive {
         val layout = prepareLayout(hike, stem, hasPhoto, limits)
-        val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.creditsBytes.size.toLong())
+        val maxGpxAllowed = minOf(limits.maxGpxBytes.toLong(), limits.maxTotalBytes - layout.credits.byteCount)
         val gpxBytes = GpxExporter.exportUtf8Bounded(
             hike = hike,
             photoArchivePaths = layout.photoLinksById,
             maxBytes = maxGpxAllowed
         ) ?: throw HikeArchiveTooLargeException("GPX exceeds archive size limit")
-        val photoBudget = limits.maxTotalBytes - gpxBytes.size.toLong() - layout.creditsBytes.size.toLong()
+        val photoBudget = limits.maxTotalBytes - gpxBytes.size.toLong() - layout.credits.byteCount
         checkPhotoSizes(layout.includedPhotos, photoByteCount, limits, photoBudget)
         return PreparedHikeArchive(
             fileName = "$stem.zip",
             stem = stem,
             gpxBytes = gpxBytes,
             includedPhotos = layout.includedPhotos,
-            creditsBytes = layout.creditsBytes,
+            credits = layout.credits,
             limits = limits
         )
     }
@@ -235,6 +239,7 @@ object HikePhotoArchiveBuilder {
         val photoLinksById = LinkedHashMap<String, String>()
         val includedPhotos = ArrayList<Pair<HikePhoto, String>>()
         val creditLines = ArrayList<String>()
+        val creditedPhotos = ArrayList<Pair<HikePhoto, String>>()
 
         var exportedIndex = 0
         for (photo in orderedPhotos) {
@@ -244,27 +249,33 @@ object HikePhotoArchiveBuilder {
                 val relativePath = "Photos/photo-$exportedIndex.${photo.pathExtension}"
                 includedPhotos.add(photo to "$stem/$relativePath")
                 photoLinksById[photo.id] = relativePath
-                photo.license?.let { license ->
-                    val author = photo.importedAuthorName?.takeIf { it.isNotBlank() } ?: "Unknown author"
-                    val licenseDetail = license.url?.let { "${license.name} ($it)" } ?: license.name
-                    creditLines.add("$relativePath — Photo by $author · $licenseDetail · ${license.sourceUrl}")
+                HikeArchiveCredits.textLine(relativePath, photo)?.let { line ->
+                    creditLines.add(line)
+                    creditedPhotos.add(photo to relativePath)
                 }
             }
         }
 
-        val entryCount = 1 + includedPhotos.size + if (creditLines.isNotEmpty()) 1 else 0
+        val credits = ArchiveCreditFiles(
+            text = if (creditLines.isNotEmpty()) {
+                creditLines.joinToString(separator = "\n", postfix = "\n").toByteArray(Charsets.UTF_8)
+            } else {
+                ByteArray(0)
+            },
+            data = HikeArchiveCredits.encodeData(creditedPhotos)
+        )
+        val entryCount = 1 + includedPhotos.size + credits.entryCount
         requireArchive(entryCount <= limits.maxEntries) { "Too many entries for one archive" }
-        val creditsBytes = if (creditLines.isNotEmpty()) {
-            creditLines.joinToString(separator = "\n", postfix = "\n").toByteArray(Charsets.UTF_8)
-        } else {
-            ByteArray(0)
-        }
-        requireArchive(creditsBytes.size.toLong() <= limits.maxTotalBytes) { "Credits exceed archive size limit" }
+        requireArchive(
+            credits.text.size <= HikeArchiveCredits.MAX_FILE_BYTES &&
+                credits.data.size <= HikeArchiveCredits.MAX_FILE_BYTES &&
+                credits.byteCount <= limits.maxTotalBytes
+        ) { "Credits exceed archive size limit" }
         return PreparedLayout(
             stem = stem,
             includedPhotos = includedPhotos,
             photoLinksById = photoLinksById,
-            creditsBytes = creditsBytes
+            credits = credits
         )
     }
 
@@ -294,6 +305,15 @@ object HikePhotoArchiveBuilder {
         val stem: String,
         val includedPhotos: List<Pair<HikePhoto, String>>,
         val photoLinksById: Map<String, String>,
-        val creditsBytes: ByteArray
+        val credits: ArchiveCreditFiles
     )
+}
+
+/** The archive's `Credits.txt` and `Credits.json`, each empty when no exported photo is credited. */
+internal class ArchiveCreditFiles(val text: ByteArray, val data: ByteArray) {
+    val byteCount: Long
+        get() = text.size.toLong() + data.size.toLong()
+
+    val entryCount: Int
+        get() = (if (text.isNotEmpty()) 1 else 0) + (if (data.isNotEmpty()) 1 else 0)
 }

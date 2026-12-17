@@ -57,7 +57,8 @@ class HikePhotoArchiveBuilderTest {
             "Thumsee Loop-2026-07-10/Thumsee Loop-2026-07-10.gpx",
             "Thumsee Loop-2026-07-10/Photos/photo-1.jpeg",
             "Thumsee Loop-2026-07-10/Photos/photo-2.png",
-            "Thumsee Loop-2026-07-10/Credits.txt"
+            "Thumsee Loop-2026-07-10/Credits.txt",
+            "Thumsee Loop-2026-07-10/Credits.json"
         )
         assertThat(entries["Thumsee Loop-2026-07-10/Photos/photo-1.jpeg"]).isEqualTo(fakeJpeg)
         assertThat(entries["Thumsee Loop-2026-07-10/Photos/photo-2.png"]).isEqualTo(fakePng)
@@ -70,6 +71,9 @@ class HikePhotoArchiveBuilderTest {
         val credits = entries.getValue("Thumsee Loop-2026-07-10/Credits.txt").toString(Charsets.UTF_8)
         assertThat(credits).contains("Alex Trail")
         assertThat(credits).contains("CC BY-SA 4.0")
+        val data = entries.getValue("Thumsee Loop-2026-07-10/Credits.json")
+        assertThat(HikeArchiveCredits.read(data = data, text = null, maxEntries = 10).keys)
+            .containsExactly("Photos/photo-1.jpeg")
     }
 
     @Test
