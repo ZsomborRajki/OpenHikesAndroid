@@ -297,6 +297,9 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         chooser: GpxTrackChooser
     ): GpxImportResult = documentImporter.importIncoming(uriString, requireGpxFileName, chooser)
 
+    // The provider's name only: a URI's last segment is often an ID (msf:1234) that means nothing to a hiker.
+    override suspend fun documentDisplayName(uriString: String): String? = documentImporter.displayName(uriString)
+
     override suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx> = withHike(hikeId) { hike ->
         withContext(defaultDispatcher) { Result.success(GpxExporter.export(hike)) }
     }

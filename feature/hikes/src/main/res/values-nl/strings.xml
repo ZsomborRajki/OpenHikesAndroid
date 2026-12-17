@@ -229,6 +229,24 @@
         <item quantity="one">%1$d foto van iemand anders is niet geïmporteerd, omdat de maker en licentie niet te lezen waren.</item>
         <item quantity="other">%1$d foto’s van anderen zijn niet geïmporteerd, omdat de makers en licenties niet te lezen waren.</item>
     </plurals>
+    <string name="hikes_import_landed">‘%1$s’ geïmporteerd.</string>
+    <string name="hikes_import_landed_open">Openen</string>
+    <string name="hikes_importing_file_of">Bestand %1$d van %2$d importeren…</string>
+    <string name="hikes_import_stop">Stop</string>
+    <string name="hikes_import_batch_none">Er zijn geen wandelingen geïmporteerd.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d bestand kon niet worden geïmporteerd.</item>
+        <item quantity="other">%1$d bestanden konden niet worden geïmporteerd.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">Nog %1$d bestand is niet geïmporteerd, omdat het importeren is gestopt.</item>
+        <item quantity="other">Nog %1$d bestanden zijn niet geïmporteerd, omdat het importeren is gestopt.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">Nog %1$d bestand is niet geïmporteerd, omdat er maar %2$d tegelijk kunnen worden geïmporteerd.</item>
+        <item quantity="other">Nog %1$d bestanden zijn niet geïmporteerd, omdat er maar %2$d tegelijk kunnen worden geïmporteerd.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Bestand %1$d</string>
     <string name="hikes_share_failed_error">Kan deze wandeling niet voorbereiden om te delen. Probeer het opnieuw.</string>
     <string name="hikes_archive_too_large_error">Deze wandeling is te groot om met foto’s als één archief te exporteren. Exporteer in plaats daarvan het GPX-bestand of deel foto’s afzonderlijk.</string>
     <string name="hike_detail_share">Delen</string>

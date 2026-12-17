@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
@@ -8,6 +9,7 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -36,28 +38,41 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
  * Coordinates the hike library list, sorting, custom reordering, background Hilliest elevation
  * validation, GPX import flow (asking which tracks of a multi-track file to keep, then reporting
  * what was imported and left out), and delete confirmation state.
+ *
+ * Several files can be picked at once ([GpxImportBatch]): they are read one after another, with
+ * their progress and a Stop that keeps what is done, and said in one summary. The hikes picked
+ * files kept are handed to [GpxImportLandings] as one landing, which opens one on the map as long
+ * as the hiker chose nothing else while the files were read: the moment they picked them is claimed
+ * from [MapFocusGate] when the picker answers, so the trip to the picker and back is not a move.
  */
 @HiltViewModel
 @Suppress("LongParameterList", "TooManyFunctions")
 class HikeLibraryViewModel @Inject constructor(
     private val hikeRepository: HikeRepository,
     private val userSettingsRepository: UserSettingsRepository,
-    recordingController: RecordingController,
+    private val recordingController: RecordingController,
     private val trailWalkController: TrailWalkController,
     mapClaimCoordinator: MapClaimCoordinator,
     private val routeHighlightState: RouteHighlightState,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    private val mapFocusGate: MapFocusGate,
+    private val importLandings: GpxImportLandings,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+    private val savedState: SavedStateHandle
 ) : ViewModel() {
-    private val isImportingState = MutableStateFlow(false)
-    private val importErrorState = MutableStateFlow<GpxImportFailure?>(null)
-    private val importReportState = MutableStateFlow<GpxImportReport?>(null)
+    // A batch the system ended the app in the middle of is not resumed, but said: what it kept,
+    // and how many files it never got to.
+    private val importStatus = MutableStateFlow(
+        ImportStatus(summary = decodeBatchSummary(savedState.get<String>(BATCH_IN_FLIGHT_KEY)))
+    ).also { savedState.remove<String>(BATCH_IN_FLIGHT_KEY) }
     private val trackChoice = GpxTrackChoiceHolder()
+    private var runningBatch: GpxImportBatch? = null
     private val actionErrorState = MutableStateFlow<String?>(null)
     private val pendingDeleteHikeState = MutableStateFlow<HikeSummary?>(null)
     private val isReorderingState = MutableStateFlow(false)
@@ -71,18 +86,8 @@ class HikeLibraryViewModel @Inject constructor(
         }
     }
 
-    private val importState = combine(
-        isImportingState,
-        importErrorState,
-        importReportState,
-        trackChoice.state
-    ) { isImporting, importError, importReport, choice ->
-        ImportProjection(
-            isImporting = isImporting,
-            importError = importError,
-            importReport = importReport,
-            trackChoice = choice
-        )
+    private val importState = combine(importStatus, trackChoice.state) { status, choice ->
+        status.copy(trackChoice = choice)
     }
 
     private val dialogAndModeState = combine(
@@ -142,6 +147,8 @@ class HikeLibraryViewModel @Inject constructor(
             isImporting = transient.importing.isImporting,
             importError = transient.importing.importError,
             importReport = transient.importing.importReport,
+            importProgress = transient.importing.progress,
+            importSummary = transient.importing.summary,
             trackChoice = transient.importing.trackChoice,
             actionError = transient.actionError,
             pendingDeleteHike = transient.pendingDeleteHike
@@ -264,17 +271,52 @@ class HikeLibraryViewModel @Inject constructor(
     }
 
     fun onImportGpxUri(uriString: String) {
-        if (isImportingState.value) return
+        onImportGpxUris(listOf(uriString))
+    }
+
+    /**
+     * Imports the files picked in one trip to the picker, one after another, and hands every hike
+     * they kept to [GpxImportLandings] as one landing once the last is done or the hiker stops.
+     * One file says its outcome as a lone import always has; several say theirs in one summary.
+     */
+    fun onImportGpxUris(uriStrings: List<String>) {
+        if (importStatus.value.isImporting || uriStrings.isEmpty()) return
+        val focus = mapFocusGate.claim(
+            activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
+        )
+        val batch = GpxImportBatch(uriStrings)
+        runningBatch = batch
+        importStatus.value = ImportStatus(isImporting = true)
+        if (!batch.isSingleFile) savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(batch.summaryBeforeStart())
         viewModelScope.launch {
-            isImportingState.value = true
-            importErrorState.value = null
-            importReportState.value = null
-            when (val result = hikeRepository.importGpxUri(uriString, trackChoice)) {
-                is GpxImportResult.Success -> importReportState.value = GpxImportReport.of(result)
-                is GpxImportResult.Failure -> importErrorState.value = result.reason
+            val outcome = batch.run(
+                scope = viewModelScope,
+                nameOf = hikeRepository::documentDisplayName,
+                import = { uri -> hikeRepository.importGpxUri(uri, trackChoice) },
+                onFileStarted = { progress ->
+                    if (progress.total > 1) importStatus.update { it.copy(progress = progress) }
+                },
+                onFileDone = { soFar ->
+                    if (!batch.isSingleFile) savedState[BATCH_IN_FLIGHT_KEY] = encodeBatchSummary(soFar)
+                }
+            )
+            savedState.remove<String>(BATCH_IN_FLIGHT_KEY)
+            val single = outcome.results.singleOrNull()?.result?.takeIf { batch.isSingleFile }
+            importStatus.value = when {
+                single is GpxImportResult.Success -> ImportStatus(importReport = GpxImportReport.of(single))
+                single is GpxImportResult.Failure -> ImportStatus(importError = single.reason)
+                batch.isSingleFile -> ImportStatus()
+                else -> ImportStatus(summary = outcome.summary)
             }
-            isImportingState.value = false
+            runningBatch = null
+            val hikes = outcome.landingHikes
+            if (hikes.isNotEmpty()) importLandings.land(GpxImportLanding(focus, hikes))
         }
+    }
+
+    /** Stops the import under way, keeping the files already imported. */
+    fun onStopImport() {
+        runningBatch?.stop()
     }
 
     fun onToggleImportTrack(index: Int) {
@@ -290,11 +332,15 @@ class HikeLibraryViewModel @Inject constructor(
     }
 
     fun onDismissImportError() {
-        importErrorState.value = null
+        importStatus.update { it.copy(importError = null) }
     }
 
     fun onDismissImportReport() {
-        importReportState.value = null
+        importStatus.update { it.copy(importReport = null) }
+    }
+
+    fun onDismissImportSummary() {
+        importStatus.update { it.copy(summary = null) }
     }
 
     fun onDismissActionError() {
@@ -338,15 +384,17 @@ class HikeLibraryViewModel @Inject constructor(
         val selectedHikeId: HikeId?
     )
 
-    private data class ImportProjection(
-        val isImporting: Boolean,
-        val importError: GpxImportFailure?,
-        val importReport: GpxImportReport?,
-        val trackChoice: GpxTrackChoiceState?
+    private data class ImportStatus(
+        val isImporting: Boolean = false,
+        val progress: GpxImportProgress? = null,
+        val importError: GpxImportFailure? = null,
+        val importReport: GpxImportReport? = null,
+        val summary: GpxImportBatchSummary? = null,
+        val trackChoice: GpxTrackChoiceState? = null
     )
 
     private data class TransientLibraryState(
-        val importing: ImportProjection,
+        val importing: ImportStatus,
         val actionError: String?,
         val pendingDeleteHike: HikeSummary?,
         val isReordering: Boolean
@@ -358,3 +406,5 @@ class HikeLibraryViewModel @Inject constructor(
         private const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
+
+private const val BATCH_IN_FLIGHT_KEY = "library_gpx_batch_in_flight"

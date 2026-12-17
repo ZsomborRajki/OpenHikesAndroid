@@ -28,6 +28,8 @@ data class HikeLibraryUiState(
     val isImporting: Boolean = false,
     val importError: GpxImportFailure? = null,
     val importReport: GpxImportReport? = null,
+    val importProgress: GpxImportProgress? = null,
+    val importSummary: GpxImportBatchSummary? = null,
     val trackChoice: GpxTrackChoiceState? = null,
     val actionError: String? = null,
     val pendingDeleteHike: HikeSummary? = null
