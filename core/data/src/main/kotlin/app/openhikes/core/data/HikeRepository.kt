@@ -256,6 +256,9 @@ interface HikeRepository {
         photo: HikePhoto
     ): Result<PreparedSharePhoto>
 
+    suspend fun prepareHikeArchiveFileName(hikeId: HikeId): Result<String> =
+        Result.failure(UnsupportedOperationException("Unused"))
+
     suspend fun exportHikeArchive(hikeId: HikeId): Result<ExportedHikeArchive>
 
     suspend fun exportHikeArchiveToUri(hikeId: HikeId, uriString: String): Result<Unit>
@@ -276,10 +279,7 @@ interface HikeRepository {
 
     suspend fun validateElevationMetrics(hikeIds: List<HikeId>): Result<Boolean>
 
-    suspend fun computeLibraryTotals(
-        asOfEpochMillis: Long,
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): Result<LibraryTotals>
+    suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals>
 
     suspend fun seedFixtureIfConfigured(): HikeId?
 }

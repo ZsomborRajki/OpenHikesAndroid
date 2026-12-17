@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">La registrazione è in pausa automatica da %1$s e usa ancora la tua posizione. Se l’escursione è finita, interrompi la registrazione.</string>
     <string name="reminder_pause_recording_title">Stai facendo una pausa?</string>
     <string name="reminder_pause_recording_body">Non ti muovi da %1$s. Metti in pausa la registrazione per escludere la sosta dal tempo in movimento.</string>
+    <string name="junction_warnings_enabled_announcement">Avvisi agli incroci attivati</string>
+    <string name="junction_cue_keep_left_at_fork">Al bivio, tieni la sinistra</string>
+    <string name="junction_cue_keep_left_at_fork_in">Tra %1$s, al bivio tieni la sinistra</string>
+    <string name="junction_cue_keep_right_at_fork">Al bivio, tieni la destra</string>
+    <string name="junction_cue_keep_right_at_fork_in">Tra %1$s, al bivio tieni la destra</string>
+    <string name="junction_cue_turn_left_at_junction">All’incrocio, gira a sinistra</string>
+    <string name="junction_cue_turn_left_at_junction_in">Tra %1$s, all’incrocio gira a sinistra</string>
+    <string name="junction_cue_turn_right_at_junction">All’incrocio, gira a destra</string>
+    <string name="junction_cue_turn_right_at_junction_in">Tra %1$s, all’incrocio gira a destra</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">All’incrocio, gira decisamente a sinistra</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Tra %1$s, all’incrocio gira decisamente a sinistra</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">All’incrocio, gira decisamente a destra</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Tra %1$s, all’incrocio gira decisamente a destra</string>
+    <string name="junction_cue_go_straight_at_junction">All’incrocio, prosegui dritto</string>
+    <string name="junction_cue_go_straight_at_junction_in">Tra %1$s, all’incrocio prosegui dritto</string>
 </resources>

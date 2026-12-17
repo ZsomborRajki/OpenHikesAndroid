@@ -2,11 +2,14 @@ package app.openhikes.core.data
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
 import androidx.core.graphics.createBitmap
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.photos.HikeArchiveLimits
+import app.openhikes.core.common.photos.HikeArchiveTooLargeException
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
@@ -14,10 +17,13 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.HikeExportFormat
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikePhotoSearchPlan
 import app.openhikes.core.model.LibraryPhotoMatch
 import app.openhikes.core.model.PhotoLibraryAsset
 import app.openhikes.core.model.PhotoMatchEvidence
+import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
@@ -25,7 +31,9 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.RandomAccessFile
 import java.time.ZoneOffset
+import java.util.UUID
 import java.util.zip.ZipInputStream
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -356,6 +364,30 @@ class HikePhotoImportStoreTest {
     }
 
     @Test
+    fun storageUpkeepSweepsAbandonedCameraFilesWithoutTouchingActiveCapture() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clock = TestClock(1_780_000_000_000L)
+        val captureDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME).apply { deleteRecursively() }
+        val tempStore = CameraCaptureTempStore(rootDir = captureDir, clock = clock, ioDispatcher = dispatcher)
+        val repo = createRepository(dispatcher, clock = clock, cameraCaptureTempStore = tempStore)
+        val activeFile = tempStore.createCaptureFile("capture").apply {
+            writeBytes(SeededPhotoGenerator.generateJpeg(1))
+            setLastModified(clock.now().toEpochMilli())
+        }
+        val abandonedFile = File(captureDir, "abandoned-capture.jpg").apply {
+            writeBytes(SeededPhotoGenerator.generateJpeg(2))
+            setLastModified(clock.now().toEpochMilli())
+        }
+        clock.advanceBy(java.time.Duration.ofMillis(CameraCaptureTempStore.ABANDONED_GRACE_PERIOD_MILLIS))
+
+        repo.reclaimOrphanedPhotos().getOrThrow()
+
+        assertThat(activeFile.exists()).isTrue()
+        assertThat(abandonedFile.exists()).isFalse()
+    }
+
+    @Test
     fun uniqueAssetIndexAllowsMultipleNullCameraPhotosAndRejectsDuplicateAssetRows() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val repo = createRepository(dispatcher)
@@ -388,6 +420,220 @@ class HikePhotoImportStoreTest {
         assertThat(portableDb.hikePhotoDao().getByHikeId(hikeId.value)).hasSize(3)
     }
 
+    @Test
+    fun rejects260kTimestampedAndElevationPointsOnEverySingleHikeZipExportPathWithoutLeavingFiles() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fileIo = TestPhotoFileIo()
+        val repo = createRepository(dispatcher, photoFileIo = fileIo)
+        val route = List(260_000) { index ->
+            RouteCoordinate(
+                latitude = 47.7180 + index * 0.000001,
+                longitude = 12.8310 + index * 0.000001,
+                elevationMeters = 530.0 + (index % 50),
+                timestampEpochMillis = 1_780_000_000_000L + index * 1_000L
+            )
+        }
+        val saved = repo.saveDrawnTrail(
+            title = "Huge Recorded Hike",
+            distanceMeters = 50_000.0,
+            route = route,
+            madeOnEpochMillis = 1_780_000_000_000L
+        ).getOrThrow()
+        val photo = repo.addCameraPhoto(
+            hikeId = saved.id,
+            rawBytes = SeededPhotoGenerator.generateJpeg(8),
+            capturedAtEpochMillis = 1_780_000_060_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        ).getOrThrow()
+
+        val uri = "content://exports/too-many-points.zip"
+        val preflight = repo.prepareHikeArchiveFileName(saved.id)
+        val toUri = repo.exportHikeArchiveToUri(saved.id, uri)
+        val inMemory = repo.exportHikeArchive(saved.id)
+        val share = repo.prepareShareFile(saved.id, HikeExportFormat.PHOTO_ARCHIVE)
+
+        assertThat(preflight.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(toUri.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(inMemory.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(share.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+
+        assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(uri)
+        assertThat(fileIo.deletedUris).contains(uri)
+        val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+            .isEmpty()
+
+        val preserved = repo.observeHike(saved.id).first()!!
+        assertThat(preserved.route).hasSize(260_000)
+        assertThat(preserved.photos.map { it.id }).containsExactly(photo.id)
+        assertThat(repo.hasPhotoFile(photo)).isTrue()
+    }
+
+    @Test
+    fun enforces64MiBPerPhotoBoundAcrossAllExportPaths() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fileIo = TestPhotoFileIo()
+        val repo = createRepository(dispatcher, photoFileIo = fileIo)
+        val hikeId = importFixtureHike(repo)
+        val photo = repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(9),
+            capturedAtEpochMillis = 1_780_000_120_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        ).getOrThrow()
+        val photoFile = File(photosDir, photo.fileName)
+
+        RandomAccessFile(photoFile, "rw").use { it.setLength(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES) }
+        assertThat(repo.prepareHikeArchiveFileName(hikeId).isSuccess).isTrue()
+        assertThat(repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).isSuccess).isTrue()
+        assertThat(repo.exportHikeArchiveToUri(hikeId, "content://exports/exact-64m.zip").isSuccess).isTrue()
+
+        RandomAccessFile(photoFile, "rw").use { it.setLength(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES + 1L) }
+        val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).deleteRecursively()
+        val overUri = "content://exports/over-64m.zip"
+
+        assertRejectsTooLarge(repo, hikeId, overUri, includeInMemory = true)
+        assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(overUri)
+        assertThat(fileIo.deletedUris).contains(overUri)
+        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+            .isEmpty()
+        assertThat(repo.hasPhotoFile(photo)).isTrue()
+    }
+
+    @Test
+    fun includesCreditsInAggregateArchiveLimitAcrossSaveAndShare() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fileIo = TestPhotoFileIo()
+        val repo = createRepository(dispatcher, photoFileIo = fileIo)
+        val hikeId = importFixtureHike(repo)
+        val licensed = HikePhoto(
+            id = "commons-credit-1",
+            hikeId = hikeId,
+            capturedAtEpochMillis = 1_780_000_180_000L,
+            coordinate = GeoCoordinate(47.7190, 12.8325),
+            importedAuthorName = "Alpine Photographer",
+            license = HikePhotoLicense(
+                name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Sample.jpg"
+            )
+        )
+        File(photosDir, licensed.fileName).writeBytes(SeededPhotoGenerator.generateJpeg(10))
+        portableDb.hikePhotoDao().insert(licensed.toEntity())
+
+        val exactTotal = uncompressedArchiveBytes(repo.exportHikeArchive(hikeId).getOrThrow().zipBytes)
+        repo.singleHikeArchiveLimits = HikeArchiveLimits(maxTotalBytes = exactTotal)
+        assertThat(repo.prepareHikeArchiveFileName(hikeId).isSuccess).isTrue()
+        assertThat(repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).isSuccess).isTrue()
+
+        val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
+        File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).deleteRecursively()
+        repo.singleHikeArchiveLimits = HikeArchiveLimits(maxTotalBytes = exactTotal - 1L)
+        val creditsOverflowUri = "content://exports/over-credits.zip"
+        assertRejectsTooLarge(repo, hikeId, creditsOverflowUri, includeInMemory = false)
+        assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(creditsOverflowUri)
+        assertThat(fileIo.deletedUris).contains(creditsOverflowUri)
+        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+            .isEmpty()
+    }
+
+    @Test
+    fun refusedSaveKeepsAnExistingDestinationTheHikerChoseToReplace() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fileIo = TestPhotoFileIo()
+        val repo = createRepository(dispatcher, photoFileIo = fileIo).apply {
+            singleHikeArchiveLimits = HikeArchiveLimits(maxPointCount = 1)
+        }
+        val hikeId = importFixtureHike(repo)
+        val existingUri = "content://exports/earlier-hike.zip"
+        val existingBytes = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x2A)
+        fileIo.writtenArchiveByUri[existingUri] = existingBytes
+
+        val result = repo.exportHikeArchiveToUri(hikeId, existingUri)
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(fileIo.writtenArchiveByUri[existingUri]).isEqualTo(existingBytes)
+        assertThat(fileIo.deletedUris).doesNotContain(existingUri)
+    }
+
+    @Test
+    fun midStreamPhotoOverflowCleansUpPartialZipOnBothSaveAndShare() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val realFileIo = AndroidPhotoFileIo(context = context, ioDispatcher = dispatcher)
+        val (dir, backingStore) = createTestPhotoStore(dispatcher, context)
+        photosDir = dir
+        val deceptiveStore = object : HikePhotoStore by backingStore {
+            override suspend fun originalFile(photo: HikePhoto): File? {
+                val real = backingStore.originalFile(photo) ?: return null
+                return object : File(real.path) {
+                    override fun length(): Long = 16L
+                }
+            }
+        }
+        val repo = createRepository(dispatcher, photoFileIo = realFileIo, photoStoreOverride = deceptiveStore).apply {
+            singleHikeArchiveLimits = HikeArchiveLimits(maxPhotoBytes = 10_000L)
+        }
+        val hikeId = importFixtureHike(repo)
+        val photoId = UUID.randomUUID().toString()
+        backingStore.writeOriginal(photoId, SeededPhotoGenerator.generateJpeg(12) + ByteArray(20_000) { 0x33 }, "jpeg")
+            .getOrThrow()
+        portableDb.hikePhotoDao().insert(
+            HikePhoto(
+                id = photoId,
+                hikeId = hikeId,
+                capturedAtEpochMillis = 1_780_000_120_000L,
+                coordinate = GeoCoordinate(47.7185, 12.8318)
+            ).toEntity()
+        )
+
+        val exportDir = File(context.cacheDir, "mid_stream_exports_${UUID.randomUUID()}").apply { mkdirs() }
+        val exportTarget = File(exportDir, "partial.zip")
+        try {
+            val saveResult = repo.exportHikeArchiveToUri(hikeId, Uri.fromFile(exportTarget).toString())
+            assertThat(saveResult.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+            assertThat(exportTarget.exists()).isFalse()
+
+            val shareResult = repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE)
+            assertThat(shareResult.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
+            assertThat(File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+                .isEmpty()
+        } finally {
+            exportDir.deleteRecursively()
+        }
+    }
+
+    private suspend fun assertRejectsTooLarge(
+        repo: OfflineFirstHikeRepository,
+        hikeId: HikeId,
+        uri: String,
+        includeInMemory: Boolean
+    ) {
+        assertThat(repo.prepareHikeArchiveFileName(hikeId).exceptionOrNull())
+            .isInstanceOf(HikeArchiveTooLargeException::class.java)
+        assertThat(repo.exportHikeArchiveToUri(hikeId, uri).exceptionOrNull())
+            .isInstanceOf(HikeArchiveTooLargeException::class.java)
+        if (includeInMemory) {
+            assertThat(repo.exportHikeArchive(hikeId).exceptionOrNull())
+                .isInstanceOf(HikeArchiveTooLargeException::class.java)
+        }
+        assertThat(repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).exceptionOrNull())
+            .isInstanceOf(HikeArchiveTooLargeException::class.java)
+    }
+
+    private fun uncompressedArchiveBytes(zipBytes: ByteArray): Long {
+        var total = 0L
+        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                total += zis.readBytes().size.toLong()
+                entry = zis.nextEntry
+            }
+        }
+        return total
+    }
+
     private fun createSizedJpeg(width: Int, height: Int): ByteArray {
         val bitmap = createBitmap(width, height)
         val out = java.io.ByteArrayOutputStream()
@@ -407,12 +653,19 @@ class HikePhotoImportStoreTest {
     private fun createRepository(
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
         mirror: TestPhotoLibraryMirror = TestPhotoLibraryMirror(),
-        photoFileIo: TestPhotoFileIo = TestPhotoFileIo(),
-        clock: TestClock = TestClock(1_780_000_000_000L)
+        photoFileIo: PhotoFileIo = TestPhotoFileIo(),
+        clock: TestClock = TestClock(1_780_000_000_000L),
+        photoStoreOverride: HikePhotoStore? = null,
+        cameraCaptureTempStore: CameraCaptureTempStore? = null
     ): OfflineFirstHikeRepository {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (dir, photoStore) = createTestPhotoStore(dispatcher, context)
-        photosDir = dir
+        if (!::photosDir.isInitialized) photosDir = dir
+        val resolvedTempStore = cameraCaptureTempStore ?: CameraCaptureTempStore(
+            rootDir = File(context.cacheDir, CameraCaptureTempStore.DIRECTORY_NAME),
+            clock = clock,
+            ioDispatcher = dispatcher
+        )
         return OfflineFirstHikeRepository(
             context = context,
             database = portableDb,
@@ -421,7 +674,7 @@ class HikePhotoImportStoreTest {
             hikePhotoDao = portableDb.hikePhotoDao(),
             hikeWalkDao = portableDb.hikeWalkDao(),
             hikeLocalStateDao = localDb.hikeLocalStateDao(),
-            photoStore = photoStore,
+            photoStore = photoStoreOverride ?: photoStore,
             photoLibraryMirror = mirror,
             photoFileIo = photoFileIo,
             commonsPhotoSource = FakeCommonsPhotoSource(),
@@ -438,7 +691,8 @@ class HikePhotoImportStoreTest {
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
             clock = clock,
             ioDispatcher = dispatcher,
-            defaultDispatcher = dispatcher
+            defaultDispatcher = dispatcher,
+            cameraCaptureTempStore = resolvedTempStore
         )
     }
 }

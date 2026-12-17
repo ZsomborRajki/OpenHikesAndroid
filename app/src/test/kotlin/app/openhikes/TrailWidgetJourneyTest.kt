@@ -218,8 +218,14 @@ class TrailWidgetJourneyTest {
                 hasTestTag(OpenHikesTestTags.RECORDING_SCREEN),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.state.value.isCapturingFixes }
-            assertThat(recordingController.state.value.isActive).isTrue()
+            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+                val state = recordingController.state.value
+                state.isCapturingFixes && state.isActive && state.sessionId != null
+            }
+            val startedState = recordingController.state.value
+            assertThat(startedState.isCapturingFixes).isTrue()
+            assertThat(startedState.isActive).isTrue()
+            assertThat(startedState.sessionId).isNotNull()
         }
     }
 
@@ -398,6 +404,6 @@ class TrailWidgetJourneyTest {
     }
 
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }

@@ -83,7 +83,7 @@ class ElevationEnrichmentJourneyTest {
             // After the 2-second settle debounce, Trail Maker displays live climb and enables Elevation coloring.
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_CLIMB),
-                timeoutMillis = 8_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("on_map")
             composeRule.onNodeWithTag(OpenHikesTestTags.routeColoringOption("elevation"))

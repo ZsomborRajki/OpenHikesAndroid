@@ -244,7 +244,9 @@ internal data class ShellExternalNavRequests(
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
     val addPlaceRequest: Long? = null,
+    val proceedToRecordingRequest: Long? = null,
     val onConsumeAddPlaceRequest: (Long) -> Unit = {},
+    val onConsumeProceedToRecordingRequest: (Long) -> Unit = {},
     val onConsumeLibraryLineHikeRequest: (Int) -> Unit = {},
     val onConsumeCommunityMapNavigationEvent: (Long) -> Unit = {},
     val onConsumeActivityEndingEvent: (Long) -> Unit = {}

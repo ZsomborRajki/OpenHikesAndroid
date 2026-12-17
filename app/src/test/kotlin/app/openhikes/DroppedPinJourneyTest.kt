@@ -198,7 +198,7 @@ class DroppedPinJourneyTest {
         }
 
     private companion object {
-        const val WAIT_MILLIS = 5_000L
+        const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         const val DROP_PIN_ACTION = "Drop pin at map center"
         val PRESSED = GeoCoordinate(latitude = 47.80, longitude = 12.70)
         val CENTER = GeoCoordinate(latitude = 47.75, longitude = 12.76)

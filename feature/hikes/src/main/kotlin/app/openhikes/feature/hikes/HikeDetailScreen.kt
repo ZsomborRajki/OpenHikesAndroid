@@ -465,7 +465,7 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             onShareAction = callbacks.onShareAction,
             // Place markers from a GPX file are not photographs an archive could carry.
             hasPhotos = uiState.orderedPhotos.any { !it.recordsPlaceOnly },
-            isPreparingShare = uiState.share.preparing != null,
+            isPreparingShare = uiState.share.preparing != null || uiState.isPreparingArchive,
             offlineCoverage = uiState.offlineCoverage,
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog
         )
@@ -655,6 +655,7 @@ private fun DetailStatusBanners(uiState: HikeDetailUiState, onDismiss: () -> Uni
         error == HikeDetailError.DELETE_FAILED -> stringResource(R.string.hikes_delete_failed_error)
         error == HikeDetailError.EXPORT_FAILED -> stringResource(R.string.hikes_export_failed_error)
         error == HikeDetailError.SHARE_FAILED -> stringResource(R.string.hikes_share_failed_error)
+        error == HikeDetailError.ARCHIVE_TOO_LARGE -> stringResource(R.string.hikes_archive_too_large_error)
         permissionIssue == TrailWalkPermissionIssue.LOCATION_DENIED ->
             stringResource(R.string.walk_error_location_denied)
         permissionIssue == TrailWalkPermissionIssue.PRECISE_LOCATION_REQUIRED ->

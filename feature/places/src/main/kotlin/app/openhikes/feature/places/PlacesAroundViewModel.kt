@@ -26,6 +26,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.OrderedHikePhotos
+import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.TrailPlaceAroundListing
 import app.openhikes.core.model.TrailPlaceCorridorSearch
@@ -123,6 +124,9 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private var askingReachMeters: Double? = null
     private var askingSymbols: Set<TrailPlaceSymbol> = emptySet()
     private var searchJob: Job? = null
+    private var areaSearchJob: Job? = null
+    private var lastAreaAsked: PlaceSearchArea? = null
+    private var lastAreaSymbols: Set<TrailPlaceSymbol> = emptySet()
     private var hasAutoFitted = false
     private var latestHike: Hike? = null
     private var latestShownSymbols: Set<TrailPlaceSymbol> = TrailPointQuery.searchableSymbols.toSet()
@@ -213,6 +217,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
 
     override fun onCleared() {
         searchJob?.cancel()
+        areaSearchJob?.cancel()
         trailPlacesOverlayState.clearClaim(routeKey)
         mapClaimCoordinator.releaseClaim(routeKey)
     }
@@ -236,28 +241,39 @@ class PlacesAroundViewModel @AssistedInject constructor(
 
     fun onSearchVisibleArea() {
         val area = mapCameraTracker.currentSearchableArea() ?: return
-        val symbols = latestShownSymbols
+        askArea(area, latestShownSymbols)
+    }
+
+    /**
+     * Searches [area] for [symbols], live or, when refused, from the places this device holds of
+     * those kinds. A newer ask, a tap or a filter switched on, cancels the one in flight.
+     */
+    private fun askArea(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>) {
         if (!trailPointSource.isAvailable || symbols.isEmpty()) return
+        areaSearchJob?.cancel()
+        lastAreaAsked = area
+        lastAreaSymbols = symbols
         searchState.update { it.copy(isSearchingArea = true) }
-        viewModelScope.launch {
+        areaSearchJob = viewModelScope.launch {
             val result = trailPointSource.places(area, symbols)
             val route = latestHike?.route.orEmpty()
-            when (result) {
-                is TrailPointSearchResult.Places -> {
-                    val ordered = withContext(defaultDispatcher) {
-                        TrailPlaceOrder.ordered(result.places, route)
-                    }
-                    mergeFoundRows(ordered, markAsAskedAbout = true, outage = null)
-                }
-                is TrailPointSearchResult.Failed -> {
-                    val cached = trailPointSource.cachedPlaces(area, TrailPointQuery.MAXIMUM_STORED_RESULTS)
-                    val ordered = withContext(defaultDispatcher) {
-                        TrailPlaceOrder.ordered(cached, route)
-                    }
-                    mergeFoundRows(ordered, markAsAskedAbout = true, outage = result.outage)
-                }
+            val (found, outage) = when (result) {
+                is TrailPointSearchResult.Places -> result.places to null
+                is TrailPointSearchResult.Failed ->
+                    trailPointSource.cachedPlaces(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS) to
+                        result.outage
             }
+            val ordered = withContext(defaultDispatcher) { TrailPlaceOrder.ordered(found, route) }
+            mergeFoundRows(ordered, markAsAskedAbout = true, outage = outage)
             searchState.update { it.copy(isSearchingArea = false) }
+        }
+    }
+
+    /** Asks the last searched area again when a kind it was not asked for is switched on. */
+    private fun widenAreaSearch(shown: Set<TrailPlaceSymbol>) {
+        val area = lastAreaAsked ?: return
+        if (shown.isNotEmpty() && !shown.all(lastAreaSymbols::contains)) {
+            askArea(area, shown)
         }
     }
 
@@ -334,6 +350,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
             ) { hike, shown -> hike to shown }.collect { (hike, shown) ->
                 latestHike = hike
                 latestShownSymbols = shown
+                widenAreaSearch(shown)
                 if (hike != null && !hasAutoFitted) {
                     hasAutoFitted = true
                     GeoBoundingBox.from(hike.route.map { it.coordinate })?.let { bounds ->

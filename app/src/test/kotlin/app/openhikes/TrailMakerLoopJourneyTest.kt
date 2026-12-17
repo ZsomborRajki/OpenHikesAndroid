@@ -3,7 +3,10 @@ package app.openhikes
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -71,9 +74,9 @@ class TrailMakerLoopJourneyTest {
                 openTrailMaker()
 
                 addStopViaMapDrop(renderer, trailhead)
-                addStopViaMapDrop(renderer, beyond)
-                composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETURN).assertDoesNotExist()
                 addStopViaMapDrop(renderer, partway)
+                composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETURN).assertDoesNotExist()
+                addStopViaMapDrop(renderer, beyond)
                 composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.trailDraftPoint(3)))
 
                 // Three points: the route can go back to its start.
@@ -82,7 +85,7 @@ class TrailMakerLoopJourneyTest {
                 composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETURN).assertDoesNotExist()
 
                 // The way back is one more leg, routed over the trail graph like the others.
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                     val legs = renderer.lastTrailDraftOverlay.value?.legs.orEmpty()
                     legs.size == 3 && legs.all { it.snap == TrailLegSnap.Snapped }
                 }
@@ -92,10 +95,16 @@ class TrailMakerLoopJourneyTest {
                 assertThat(closed.legs.last().ends.end).isEqualTo(trailhead)
                 assertThat(closed.legs.last().coordinates.size).isGreaterThan(2)
 
-                // A stop dropped on the way back goes in before it, and the loop stays closed.
-                addStopViaMapDrop(renderer, laterStop, legEnds = closed.legs.last().ends)
+                // A stop dropped on the way back previews the split, says where it goes, and keeps the loop closed.
+                assertStopPreviewAndAdd(
+                    renderer = renderer,
+                    coordinate = laterStop,
+                    legEnds = closed.legs.last().ends,
+                    expectedPlacement = "Between Stop 2 and Start",
+                    expectedPreview = listOf(beyond, laterStop, trailhead)
+                )
                 composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.trailDraftPoint(4)))
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                     val legs = renderer.lastTrailDraftOverlay.value?.legs.orEmpty()
                     legs.size == 4 && legs.all { it.snap == TrailLegSnap.Snapped }
                 }
@@ -110,10 +119,10 @@ class TrailMakerLoopJourneyTest {
                 composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
                 composeRule.waitUntilExactlyOneExists(
                     hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                    timeoutMillis = 5_000L
+                    timeoutMillis = JOURNEY_WAIT_MILLIS
                 )
-                composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Round"), timeoutMillis = 5_000L)
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Round"), timeoutMillis = JOURNEY_WAIT_MILLIS)
+                composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                     renderer.lastOverlayState.value?.routes?.any { it.isSelected } == true
                 }
                 val saved = renderer.lastOverlayState.value?.routes?.single { it.isSelected }?.walkedSegments
@@ -135,9 +144,11 @@ class TrailMakerLoopJourneyTest {
             addStopViaMapDrop(renderer, partway)
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.trailDraftPoint(3)))
 
-            // A pin far from the start only adds a stop; one beside it offers to close the loop.
+            // A pin far from the start on an open route shows New end of the route; one beside it previews the loop.
             composeRule.runOnIdle { renderer.simulateTrailDraftLongPress(GeoCoordinate(47.7300, 12.8400)) }
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+                .assertTextEquals("New end of the route")
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_REMOVE).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
@@ -146,9 +157,18 @@ class TrailMakerLoopJourneyTest {
                 renderer.simulateTrailDraftLongPress(GeoCoordinate(trailhead.latitude + 0.0004, trailhead.longitude))
             }
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP))
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).assertIsDisplayed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+                .assertTextEquals("Add Stop: New end of the route")
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+                .assertIsDisplayed()
+                .assert(hasStateDescription("New end of the route"))
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW).assertIsDisplayed()
+            assertThat(renderer.lastTrailDraftOverlay.value?.previewCoordinates)
+                .containsExactly(partway, trailhead)
+                .inOrder()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW).assertDoesNotExist()
 
             // The pin has become the way back: no new stop and nothing left on the map.
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_RETURNS))
@@ -169,24 +189,53 @@ class TrailMakerLoopJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
 
-            // Removing the way back opens the route again, and the start's card offers the loop.
+            // Removing the way back opens the route again, and the start's card offers the loop and previews it.
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETURN_REMOVE).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_RETURN))
             assertThat(renderer.lastTrailDraftOverlay.value?.legs).hasSize(2)
             composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPin(1)).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP))
+            assertThat(renderer.lastTrailDraftOverlay.value?.previewCoordinates)
+                .containsExactly(partway, trailhead)
+                .inOrder()
+            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE).performClick()
+            composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+            assertThat(renderer.lastTrailDraftOverlay.value?.previewCoordinates).isEmpty()
         }
+    }
+
+    private fun assertStopPreviewAndAdd(
+        renderer: FakeTrailMapRenderer,
+        coordinate: GeoCoordinate,
+        legEnds: TrailLegEnds?,
+        expectedPlacement: String,
+        expectedPreview: List<GeoCoordinate>
+    ) {
+        composeRule.runOnIdle {
+            renderer.simulateTrailDraftLongPress(coordinate, legEnds = legEnds)
+        }
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertTextEquals(expectedPlacement)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assert(hasStateDescription(expectedPlacement))
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_PREVIEW).assertIsDisplayed()
+        assertThat(renderer.lastTrailDraftOverlay.value?.previewCoordinates)
+            .containsExactlyElementsIn(expectedPreview)
+            .inOrder()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
     }
 
     private fun openTrailMaker() {
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 
@@ -198,9 +247,9 @@ class TrailMakerLoopJourneyTest {
         composeRule.runOnIdle {
             renderer.simulateTrailDraftLongPress(coordinate, legEnds = legEnds)
         }
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP), JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
-        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET), JOURNEY_WAIT_MILLIS)
     }
 
     private fun baseIntent(trailGraph: String? = null): Intent {

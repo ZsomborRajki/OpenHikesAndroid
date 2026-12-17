@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Сейчас вы идете по маршруту %1$s. При завершении ваш прогресс сохранится до начала записи.</string>
     <string name="walk_recording_confirm_action">Завершить поход и начать запись</string>
     <string name="walk_recording_confirm_cancel">Отменить</string>
+    <string name="walk_recording_refused_title">Не удалось завершить этот поход</string>
+    <string name="walk_recording_refused_body">Не удалось сохранить данные похода, поэтому он еще продолжается. Попробуйте завершить его еще раз.</string>
+    <string name="walk_recording_retry">Повторить</string>
     <string name="walk_off_trail_title">Сошли с тропы?</string>
     <string name="walk_off_trail_body">Вы отошли от маршрута %1$s. Продолжить идти по этой тропе или записывать собственный трек?</string>
+    <string name="walk_off_trail_failed_body">Не удалось завершить маршрут %1$s, чтобы начать запись, поэтому вы по-прежнему идете по нему. Попробуйте еще раз или идите дальше.</string>
     <string name="walk_off_trail_keep">Идти дальше по тропе</string>
     <string name="walk_off_trail_record">Начать запись</string>
     <string name="home_search_placeholder">Поиск на карте</string>

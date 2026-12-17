@@ -153,12 +153,14 @@ class RecordingAddPlaceViewModel @AssistedInject constructor(
         localState.update { it.copy(isSearching = true, outage = null) }
         viewModelScope.launch {
             val held = hikeRepository.observeHike(hikeId).first()?.places.orEmpty()
-            val cached = trailPointSource.cachedPlaces(area, TrailPointQuery.MAXIMUM_STORED_RESULTS)
+            // Suggestions offer every kind, whatever the search screens' filters hide.
+            val everyKind = TrailPlaceSymbol.entries.toSet()
+            val cached = trailPointSource.cachedPlaces(area, everyKind, TrailPointQuery.MAXIMUM_STORED_RESULTS)
             val cachedSuggestions = NearbyPlaceSuggestions.suggestions(cached, here, held).map { place ->
                 RecordingPlaceSuggestionItem(place, RouteGeometry.distanceMeters(here, place.coordinate))
             }
             localState.update { it.copy(suggestions = cachedSuggestions) }
-            when (val live = trailPointSource.places(area, TrailPlaceSymbol.entries.toSet())) {
+            when (val live = trailPointSource.places(area, everyKind)) {
                 is TrailPointSearchResult.Places -> {
                     val liveSuggestions = NearbyPlaceSuggestions.suggestions(live.places, here, held).map { place ->
                         RecordingPlaceSuggestionItem(place, RouteGeometry.distanceMeters(here, place.coordinate))

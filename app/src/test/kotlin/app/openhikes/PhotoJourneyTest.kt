@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
+import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
@@ -104,7 +105,9 @@ class PhotoJourneyTest {
             waitUntilCondition {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
             }
-            val firstPin = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.first())
+            val pins = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins)
+            val firstPin = pins[0]
+            val secondPin = pins[1]
             val firstPhotoId = firstPin.pin.photo.id
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
@@ -120,23 +123,33 @@ class PhotoJourneyTest {
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).assertIsDisplayed()
 
-            // Show on map selects the pin on the map overlay.
+            // Show on map selects the pin and moves highlight onto the first photo spot.
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
             waitUntilCondition {
-                renderer.lastTrailPhotosOverlay.value?.selectedPinId == firstPin.id
+                renderer.lastTrailPhotosOverlay.value?.selectedPinId == firstPin.id &&
+                    renderer.lastHighlight.value?.coordinate == firstPin.coordinate
             }
 
-            // Confirm delete twice -> auto-closes viewer back to Hike Detail with no pins left.
+            // Confirm delete moves pin, highlight, and map camera to the second photo; second delete closes cleanly.
             deleteCurrentPhotoInViewer()
             waitUntilCondition {
-                renderer.lastTrailPhotosOverlay.value?.pins?.size == 1
+                val overlay = renderer.lastTrailPhotosOverlay.value
+                val move = renderer.handledCommands.value.lastOrNull() as? MapCameraCommand.MoveTo
+                overlay?.pins?.size == 1 &&
+                    overlay.selectedPinId == secondPin.id &&
+                    renderer.lastHighlight.value?.coordinate == secondPin.coordinate &&
+                    move?.center == secondPin.coordinate
             }
             deleteCurrentPhotoInViewer()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))
-            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PHOTO_STRIP).assertDoesNotExist()
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             waitUntilCondition {
-                renderer.lastTrailPhotosOverlay.value?.pins.isNullOrEmpty()
+                renderer.lastTrailPhotosOverlay.value?.pins.isNullOrEmpty() &&
+                    renderer.lastHighlight.value == null
             }
         }
     }

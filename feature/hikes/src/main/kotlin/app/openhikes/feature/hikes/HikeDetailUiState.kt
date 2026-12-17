@@ -89,6 +89,7 @@ data class HikeDetailUiState(
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
     val exportSuccess: Boolean = false,
+    val isPreparingArchive: Boolean = false,
     val share: HikeShareState = HikeShareState(),
     val orderedPhotos: List<HikePhoto> = emptyList(),
     val anchoredPhotoCount: Int = 0,
@@ -117,7 +118,8 @@ enum class HikeDetailError {
     RENAME_FAILED,
     DELETE_FAILED,
     EXPORT_FAILED,
-    SHARE_FAILED
+    SHARE_FAILED,
+    ARCHIVE_TOO_LARGE
 }
 
 /**
@@ -154,6 +156,7 @@ sealed interface HikeWalkAction {
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
     data object ToggleJunctionWarnings : HikeWalkAction
+    data object RetryJunctionSpeech : HikeWalkAction
 }
 
 sealed interface HikePlaceAction {
@@ -192,7 +195,9 @@ internal fun HikeDetailUiState.sheetContextActions(
     junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
         JunctionWarningsAction(
             isEnabled = walkSession.isJunctionWarningsEnabled,
-            onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) }
+            onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) },
+            speechStatus = walkSession.junctionSpeechStatus,
+            onRetrySpeech = { onWalkAction(HikeWalkAction.RetryJunctionSpeech) }
         )
     } else {
         null

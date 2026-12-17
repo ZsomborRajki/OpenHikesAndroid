@@ -207,10 +207,6 @@ internal class DefaultRecordingController @Inject constructor(
             if (runtime.stateFlow.value.phase != RecordingPhase.IDLE) return@withLock
             runtime.completedSaveFlow.value = null
             runtime.startRequested = true
-            runtime.stateFlow.value = runtime.stateFlow.value.copy(
-                phase = RecordingPhase.WAITING_FOR_FIX,
-                failure = null
-            )
             lifecycleSupport.activateSessionIfPossible()
         }
     }
@@ -226,10 +222,6 @@ internal class DefaultRecordingController @Inject constructor(
                 if (runtime.stateFlow.value.phase == RecordingPhase.IDLE) {
                     runtime.completedSaveFlow.value = null
                     runtime.startRequested = true
-                    runtime.stateFlow.value = runtime.stateFlow.value.copy(
-                        phase = RecordingPhase.WAITING_FOR_FIX,
-                        failure = null
-                    )
                 }
                 if (runtime.startRequested && runtime.stateFlow.value.sessionId == null) {
                     lifecycleSupport.activateSessionIfPossible()

@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import java.util.concurrent.atomic.AtomicLong
@@ -50,7 +51,18 @@ enum class PhotoCaptureAlert {
  * and library buttons, immediately withdrawing them when returning to the library root.
  */
 @Singleton
-class PhotoCaptureController @Inject constructor() {
+class PhotoCaptureController {
+    val tempStore: CameraCaptureTempStore?
+
+    @Inject
+    constructor(tempStore: CameraCaptureTempStore) {
+        this.tempStore = tempStore
+    }
+
+    constructor() {
+        this.tempStore = null
+    }
+
     private val lock = Any()
     private val tokenGenerator = AtomicLong(0L)
     private val subjectsByRoute = LinkedHashMap<Any, PhotoCaptureSubject>()
@@ -61,6 +73,8 @@ class PhotoCaptureController @Inject constructor() {
     private val pendingRequestFlow = MutableStateFlow<PhotoCaptureRequest?>(null)
     private val alertFlow = MutableStateFlow<PhotoCaptureAlert?>(null)
     private val isBusyFlow = MutableStateFlow(false)
+    private val busyTokens = HashSet<Long>()
+    private var legacyBusy = false
     private val importCancellationEpochFlow = MutableStateFlow(0L)
 
     val activeSubject: StateFlow<PhotoCaptureSubject?> = activeSubjectFlow.asStateFlow()
@@ -131,7 +145,29 @@ class PhotoCaptureController @Inject constructor() {
     }
 
     fun setBusy(busy: Boolean) {
-        isBusyFlow.value = busy
+        synchronized(lock) {
+            legacyBusy = busy
+            updateBusyLocked()
+        }
+    }
+
+    fun acquireBusyToken(): Long = synchronized(lock) {
+        val token = tokenGenerator.incrementAndGet()
+        busyTokens.add(token)
+        updateBusyLocked()
+        token
+    }
+
+    fun releaseBusyToken(token: Long) {
+        synchronized(lock) {
+            if (busyTokens.remove(token)) {
+                updateBusyLocked()
+            }
+        }
+    }
+
+    private fun updateBusyLocked() {
+        isBusyFlow.value = legacyBusy || busyTokens.isNotEmpty()
     }
 
     fun showAlert(alert: PhotoCaptureAlert) {

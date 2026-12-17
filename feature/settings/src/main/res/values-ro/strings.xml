@@ -79,6 +79,12 @@
         <item quantity="few">%d fotografii au fost prea mari pentru a fi incluse.</item>
         <item quantity="other">%d de fotografii au fost prea mari pentru a fi incluse.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">Originalul pentru %d fotografie nu se afla pe acest telefon sau nu a putut fi citit.</item>
+        <item quantity="few">Originalele pentru %d fotografii nu se aflau pe acest telefon sau nu au putut fi citite.</item>
+        <item quantity="other">Originalele pentru %d de fotografii nu se aflau pe acest telefon sau nu au putut fi citite.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Detaliile drumețiilor și locurile fotografiilor au fost totuși salvate. Înainte să înlocuiești acest telefon, verifică drumețiile sau biblioteca foto și păstrează copii separate ale fotografiilor lăsate deoparte.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">S-a restaurat %d drumeție.</item>
         <item quantity="few">S-au restaurat %d drumeții.</item>
@@ -95,6 +101,17 @@
         <item quantity="few">%d nu au putut fi citite.</item>
         <item quantity="other">%d nu au putut fi citite.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d fotografie nu avea imagine în acest backup.</item>
+        <item quantity="few">%d fotografii nu aveau imagine în acest backup.</item>
+        <item quantity="other">%d de fotografii nu aveau imagine în acest backup.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">%d fotografie din acest backup nu a fost o imagine validă.</item>
+        <item quantity="few">%d fotografii din acest backup nu au fost imagini valide.</item>
+        <item quantity="other">%d de fotografii din acest backup nu au fost imagini valide.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Detaliile drumețiilor și locurile fotografiilor au fost salvate fără aceste fișiere imagine. Înainte să înlocuiești telefonul vechi, salvează de pe el copii ale fotografiilor lipsă sau ilizibile — o nouă restaurare sare peste drumețiile aflate deja pe acest telefon, dacă nu le ștergi mai întâi.</string>
     <string name="settings_backup_error_write">Backupul nu a putut fi salvat. Verifică dacă locul ales are spațiu, apoi încearcă din nou.</string>
     <string name="settings_restore_error_not_backup">Acest fișier nu este un backup al bibliotecii OpenHikes.</string>
     <string name="settings_restore_error_newer">Acest backup provine dintr-o versiune mai nouă a OpenHikes. Actualizează aplicația, apoi încearcă din nou.</string>

@@ -315,7 +315,7 @@ class PlacesNearbyViewModel @AssistedInject constructor(
             when (val result = trailPointSource.places(area, symbols)) {
                 is TrailPointSearchResult.Places -> mergeFound(result.places, outage = null)
                 is TrailPointSearchResult.Failed -> {
-                    val cached = trailPointSource.cachedPlaces(area, TrailPointQuery.MAXIMUM_STORED_RESULTS)
+                    val cached = trailPointSource.cachedPlaces(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS)
                     mergeFound(cached, outage = result.outage)
                 }
             }

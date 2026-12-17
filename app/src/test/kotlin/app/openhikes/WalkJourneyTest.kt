@@ -29,11 +29,13 @@ import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.di.RecordingJournalDir
 import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.JunctionSpeechStatus
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.FakeJunctionVoice
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -53,6 +55,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
 
@@ -87,6 +90,9 @@ class WalkJourneyTest {
     lateinit var trailMapRenderer: TrailMapRenderer
 
     @Inject
+    lateinit var junctionVoice: FakeJunctionVoice
+
+    @Inject
     @RecordingJournalDir
     lateinit var journalDir: File
 
@@ -99,7 +105,9 @@ class WalkJourneyTest {
     fun tearDown() = runBlocking {
         trailWalkController.endWalk()
         recordingController.discard()
+        junctionVoice.clear()
         journalDir.deleteRecursively()
+        RuntimeEnvironment.setQualifiers("w411dp-h891dp-port")
         Unit
     }
 
@@ -379,6 +387,33 @@ class WalkJourneyTest {
     }
 
     @Test
+    fun junctionSpeechFailureShowsNoticeAndRetryRecoversSpeechReadiness() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
+            openSeededHikeDetailAndWaitForFollowFeed()
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON),
+                WAIT_TIMEOUT_MILLIS
+            )
+
+            junctionVoice.setSpeechStatus(JunctionSpeechStatus.FAILED)
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_WARNINGS_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_RETRY).performClick()
+
+            waitUntilCondition { junctionVoice.retryCount == 1 }
+            composeRule.waitUntilDoesNotExist(
+                hasTestTag(OpenHikesTestTags.MAP_JUNCTION_SPEECH_UNAVAILABLE),
+                WAIT_TIMEOUT_MILLIS
+            )
+        }
+    }
+
+    @Test
     fun timeLeftBubbleAppearsOnMapDuringActiveWalk() {
         ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use {
             val profile = openSeededHikeDetailAndWaitForFollowFeed()
@@ -389,6 +424,69 @@ class WalkJourneyTest {
             composeRule.onNode(
                 hasTestTag(OpenHikesTestTags.WALK_TIME_LEFT) and hasText("left", substring = true)
             ).assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun rotationPreservesEndWalkForRecordingPromptAndCompletesTransition() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
+            openSeededHikeDetailAndWaitForFollowFeed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_CONTROLS), WAIT_TIMEOUT_MILLIS)
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_RECORDING_CONFIRM_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_RECORDING_CONFIRM_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithText("End Hike and Record").performClick()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
+            assertThat(trailWalkController.sessionState.value.isWalkActive).isFalse()
+        }
+    }
+
+    @Test
+    fun rotationPreservesOffTrailRecordInsteadPromptAndCompletesTransition() {
+        ActivityScenario.launch<MainActivity>(buildLaunchIntent()).use { scenario ->
+            val profile = openSeededHikeDetailAndWaitForFollowFeed()
+            composeRule.onNodeWithTag(OpenHikesTestTags.WALK_TOGGLE).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_CONTROLS), WAIT_TIMEOUT_MILLIS)
+
+            clock.advanceBy(Duration.ofSeconds(15))
+            emitCoordinate(checkNotNull(profile.coordinateAt(0.0)))
+            waitUntilCondition { trailWalkController.progressState.value.lastMatchedDistanceMeters != null }
+
+            clock.advanceBy(Duration.ofSeconds(10))
+            emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE)
+            waitUntilCondition { !trailWalkController.progressState.value.isOnRoute }
+
+            clock.advanceBy(Duration.ofSeconds(125))
+            emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+
+            RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+            scenario.recreate()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_SIDE_PANEL), WAIT_TIMEOUT_MILLIS)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG),
+                WAIT_TIMEOUT_MILLIS
+            )
+            composeRule.onNodeWithText("Record Instead").performClick()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
+            assertThat(trailWalkController.sessionState.value.isWalkActive).isFalse()
         }
     }
 
@@ -463,6 +561,6 @@ class WalkJourneyTest {
     }
 
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }
