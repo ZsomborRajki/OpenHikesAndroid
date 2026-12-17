@@ -223,15 +223,13 @@ fun OpenHikesApp(
             offTrailQuestion = state.offTrailQuestion
         ),
         onDismissWalkStartNotice = shellViewModel::onDismissWalkStartNotice,
-        externalRequests = createExternalNavRequests(
+        externalRequests = ShellExternalNavRequests(
             openRecordingRequestCount,
             openWalkHikeRequest,
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
-            openSharedHikeRequest,
-            state,
-            shellViewModel
-        ),
+            openSharedHikeRequest
+        ).withShellRequests(state, shellViewModel),
         onRequestAutoStartRecording = onRequestAutoStartRecording,
         onSyncBackStack = shellViewModel::syncBackStack,
         onSearchQueryChange = shellViewModel::onSearchQueryChange,
@@ -480,20 +478,11 @@ private fun buildFloatingChromeBundle(
     cameraChrome = cameraChrome
 )
 
-private fun createExternalNavRequests(
-    openRecordingRequestCount: Int,
-    openWalkHikeRequest: Pair<Int, HikeId>?,
-    openWalkConflictRequestCount: Int,
-    openTrailMakerRequestCount: Int,
-    openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
+/** The requests the activity asked for, with the ones the shell itself raises added. */
+private fun ShellExternalNavRequests.withShellRequests(
     state: CollectedShellAppState,
     shellViewModel: MapShellViewModel
-): ShellExternalNavRequests = ShellExternalNavRequests(
-    openRecordingRequestCount = openRecordingRequestCount,
-    openWalkHikeRequest = openWalkHikeRequest,
-    openWalkConflictRequestCount = openWalkConflictRequestCount,
-    openTrailMakerRequestCount = openTrailMakerRequestCount,
-    openSharedHikeRequest = openSharedHikeRequest,
+): ShellExternalNavRequests = copy(
     openLibraryLineHikeRequest = state.openLibraryLineHikeRequest,
     communityMapNavigationEvent = state.communityMapNavigationEvent,
     activityEndingEvent = state.activityEndingEvent,

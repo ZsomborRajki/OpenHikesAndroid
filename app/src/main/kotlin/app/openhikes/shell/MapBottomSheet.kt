@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -63,6 +64,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 private val SheetPeekContentHeight = 112.dp
@@ -184,17 +186,22 @@ private fun rememberSyncedSheetState(
 ): AnchoredDraggableState<SheetDetent> {
     val motionScheme = MaterialTheme.motionScheme
     val draggableState = remember { AnchoredDraggableState(initialValue = detent) }
+    val currentDetent by rememberUpdatedState(detent)
+    val currentOnDetentChange by rememberUpdatedState(onDetentChange)
 
     LaunchedEffect(anchors) {
-        draggableState.updateAnchors(anchors, newTarget = detent)
+        draggableState.updateAnchors(anchors, newTarget = currentDetent)
     }
     LaunchedEffect(detent) {
         if (draggableState.targetValue != detent && draggableState.anchors.hasPositionFor(detent)) {
             draggableState.animateTo(detent, motionScheme.defaultSpatialSpec())
         }
     }
-    LaunchedEffect(draggableState.settledValue) {
-        onDetentChange(draggableState.settledValue)
+    // Only a detent the sheet settled on after it was made goes back up: reporting the one it
+    // started on would undo a detent asked for in the same first frame, as a link opened from a
+    // cold start does, before the sheet had anchors to move to it.
+    LaunchedEffect(draggableState) {
+        snapshotFlow { draggableState.settledValue }.drop(1).collect { currentOnDetentChange(it) }
     }
     return draggableState
 }

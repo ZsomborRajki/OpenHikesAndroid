@@ -138,8 +138,8 @@ class SharedHikeLinkJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SHARED_HIKE_ADD).performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE), WAIT_MILLIS)
-            val saved = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() } }
-            assertThat(saved.map { it.id }).containsExactly(SharedHikeCopies.firstCopyId(id))
+            val saved = runBlocking { hikeRepository.hikes.first { hikes -> hikes.isNotEmpty() } }
+            assertThat(saved.map { hike -> hike.id }).containsExactly(SharedHikeCopies.firstCopyId(id))
         }
     }
 
@@ -330,8 +330,6 @@ class SharedHikeLinkJourneyTest {
 
     private fun Intent.withTestLaunchConfig(): Intent = apply {
         putExtra(LaunchConfigReader.EXTRA_UI_TESTING, "true")
-        // The whole sheet on screen, so a tap on its buttons lands on them.
-        putExtra(LaunchConfigReader.EXTRA_EXPANDED_SHEET, "true")
         putExtra(LaunchConfigReader.EXTRA_IN_MEMORY_DB, "true")
         putExtra(LaunchConfigReader.EXTRA_ISOLATED_DATASTORE, "true")
         putExtra(LaunchConfigReader.EXTRA_OFFLINE, "true")

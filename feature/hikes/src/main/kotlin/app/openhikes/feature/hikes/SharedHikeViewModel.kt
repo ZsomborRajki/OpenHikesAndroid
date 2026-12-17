@@ -109,10 +109,7 @@ data class SharedHikeUiState(
         get() = (phase as? SharedHikePhase.Loaded)?.summary
 }
 
-private data class SharedHikeContent(
-    val phase: SharedHikePhase = SharedHikePhase.Loading,
-    val hike: SharedHike? = null
-)
+private data class SharedHikeContent(val phase: SharedHikePhase = SharedHikePhase.Loading, val hike: SharedHike? = null)
 
 private data class SharedHikeAddState(
     val isAdding: Boolean = false,
@@ -198,13 +195,15 @@ class SharedHikeViewModel @AssistedInject constructor(
      */
     fun onAddOrOpen() {
         val savedCopyId = uiState.value.savedCopyId
-        if (savedCopyId != null) {
-            addState.update { it.copy(pendingOpenHikeId = savedCopyId) }
-            return
+        val id = linkId
+        val hike = contentState.value.hike
+        when {
+            savedCopyId != null -> addState.update { it.copy(pendingOpenHikeId = savedCopyId) }
+            id != null && hike != null && !addState.value.isAdding -> add(id, hike)
         }
-        val id = linkId ?: return
-        val hike = contentState.value.hike ?: return
-        if (addState.value.isAdding) return
+    }
+
+    private fun add(id: SharedHikeLinkId, hike: SharedHike) {
         addState.update { it.copy(isAdding = true, addFailed = false) }
         viewModelScope.launch {
             val opened = when (val outcome = sharedHikeRepository.addToMyHikes(id, hike)) {

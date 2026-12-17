@@ -27,7 +27,6 @@ import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
-import app.openhikes.core.ui.navigation.SharedHikeRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 
@@ -164,30 +163,6 @@ private fun openHikeFromExternalRequest(
     val targetRoute = HikeDetailRoute(targetHikeId)
     if (controllers.backStack.lastOrNull() != targetRoute) {
         controllers.navigator.navigate(targetRoute)
-    }
-}
-
-/**
- * Shows a hike opened from its `openhikes.app` link over whatever is open, a recording or a walk
- * included, so Back returns to it. A second link replaces a shared hike already on top rather than
- * piling up, the same link again leaves it as it is, and a link already open deeper down is brought
- * to the top instead of being opened twice.
- */
-private fun openSharedHikeFromLink(
-    controllers: ShellNavControllers,
-    linkId: SharedHikeLinkId,
-    onExitSearch: () -> Unit
-) {
-    if (controllers.isSearchActive) onExitSearch()
-    if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
-    val target = SharedHikeRoute(linkId.value)
-    if (controllers.backStack.lastOrNull() == target) return
-    // The same link deeper in the stack moves up rather than appearing twice.
-    controllers.navigator.removeRoutesMatching { it == target }
-    if (controllers.backStack.lastOrNull() is SharedHikeRoute) {
-        controllers.navigator.replaceTop(target)
-    } else {
-        controllers.navigator.navigate(target)
     }
 }
 

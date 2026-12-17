@@ -310,15 +310,19 @@ class SharedHikeViewModelTest {
             asAnotherCopy: Boolean,
             zoneId: ZoneId
         ): SharedHikeAddOutcome {
-            nextOutcome?.let { outcome ->
-                nextOutcome = null
-                return outcome
+            val forced = nextOutcome
+            nextOutcome = null
+            val existing = savedCopies.value[id]
+            return when {
+                forced != null -> forced
+                existing != null -> SharedHikeAddOutcome.AlreadyInMyHikes(existing)
+                else -> {
+                    val copy = SharedHikeCopies.firstCopyId(id)
+                    added += id
+                    savedCopies.value = savedCopies.value + (id to copy)
+                    SharedHikeAddOutcome.Added(copy)
+                }
             }
-            savedCopies.value[id]?.let { return SharedHikeAddOutcome.AlreadyInMyHikes(it) }
-            val copy = SharedHikeCopies.firstCopyId(id)
-            added += id
-            savedCopies.value = savedCopies.value + (id to copy)
-            return SharedHikeAddOutcome.Added(copy)
         }
     }
 }
