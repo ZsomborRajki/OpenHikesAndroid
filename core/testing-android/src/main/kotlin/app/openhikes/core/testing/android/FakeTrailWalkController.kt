@@ -3,6 +3,7 @@ package app.openhikes.core.testing.android
 import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
+import app.openhikes.core.location.TrailWalkHandOff
 import app.openhikes.core.location.TrailWalkPermissionIssue
 import app.openhikes.core.location.TrailWalkPhaseChange
 import app.openhikes.core.location.TrailWalkProgressState
@@ -13,6 +14,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.JunctionSpeechStatus
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
@@ -52,6 +54,11 @@ class FakeTrailWalkController(
     var resumeCalls: Int = 0
         private set
     var endCalls: Int = 0
+        private set
+
+    /** What [handOffToRecording] hands over with a walk it ends. */
+    var nextHandOffSeed: RecordingSeed? = null
+    var handOffCalls: Int = 0
         private set
     var restoreCalls: Int = 0
         private set
@@ -210,6 +217,13 @@ class FakeTrailWalkController(
                 TrailWalkEnd.Kept(saved)
             }
         }
+    }
+
+    override suspend fun handOffToRecording(expectedWalk: AskedWalkKey): TrailWalkHandOff {
+        handOffCalls += 1
+        val end = endWalk(expectedWalk)
+        val ended = end is TrailWalkEnd.Kept || end == TrailWalkEnd.Discarded
+        return TrailWalkHandOff(end = end, seed = nextHandOffSeed.takeIf { ended })
     }
 
     override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
