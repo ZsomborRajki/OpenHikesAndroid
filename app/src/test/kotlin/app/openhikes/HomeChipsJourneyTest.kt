@@ -234,7 +234,7 @@ class HomeChipsJourneyTest {
         }
 
     private companion object {
-        const val WAIT_MILLIS = 5_000L
+        const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
         const val MIN_TOUCH_TARGET_DP = 48f
     }
 }
