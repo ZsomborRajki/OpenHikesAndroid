@@ -105,6 +105,9 @@ enum class OpenHikesLabelCategory(
  *   written below, and [PROP_SORT] its importance, lower
  *   first: its category's place in [OpenHikesLabelCategory], then a higher summit or a bigger place
  *   before a lower or smaller one.
+ *
+ * The same tile carries the names and numbers written along the basemap's roads and paths
+ * ([OpenHikesLineLabelComposer]), so the basemap tile is read and decoded once for both.
  */
 object OpenHikesLabelTileComposer {
     const val OUTPUT_LAYER = "labels"
@@ -155,9 +158,11 @@ object OpenHikesLabelTileComposer {
             KEY_MIN_ZOOM,
             KEY_SORT_KEY,
             KEY_POPULATION_RANK,
-            KEY_ELEVATION
+            KEY_ELEVATION,
+            OpenHikesLineLabelComposer.KEY_REF
         )
-        val basemap = decode(basemapBytes, setOf(LAYER_PLACES, LAYER_POIS, LAYER_WATER), keys)
+        val basemapLayers = setOf(LAYER_PLACES, LAYER_POIS, LAYER_WATER, OpenHikesLineLabelComposer.LAYER_ROADS)
+        val basemap = decode(basemapBytes, basemapLayers, keys)
         val extras = extrasBytes?.let { decode(it, setOf(LAYER_POIS), keys) }
         val extent = basemap?.layers?.values?.firstOrNull()?.extent ?: MapboxVectorTile.DEFAULT_EXTENT
         val projection = ExtrasProjection(extrasTile = extrasTile, targetTile = targetTile, targetExtent = extent)
@@ -174,7 +179,15 @@ object OpenHikesLabelTileComposer {
         val labels = (huts + unsuperseded)
             .sortedWith(compareBy<Label> { it.sort }.thenBy { it.text }.thenBy { it.x }.thenBy { it.y })
             .filter { it.category != OpenHikesLabelCategory.WATER || namedWater.add(it.text) }
-        return if (labels.isEmpty()) ByteArray(0) else encode(labels, extent)
+        val roads = basemap?.layers?.get(OpenHikesLineLabelComposer.LAYER_ROADS)
+        val lineLayers = OpenHikesLineLabelComposer.layers(roads, language)
+        val pointLayer = labels.takeIf { it.isNotEmpty() }?.let { pointLayer(it, extent) }
+        val layers = listOfNotNull(pointLayer) + lineLayers
+        return if (layers.isEmpty()) {
+            ByteArray(0)
+        } else {
+            MapboxVectorTile.encode(MapboxVectorTile(layers.associateBy { it.name }))
+        }
     }
 
     /**
@@ -210,6 +223,7 @@ object OpenHikesLabelTileComposer {
     ): List<Label> {
         val out = ArrayList<Label>()
         for ((layerName, layer) in tile.layers) {
+            if (layerName == OpenHikesLineLabelComposer.LAYER_ROADS) continue
             val scale = extent.toDouble() / layer.extent
             for (feature in layer.features.filter { it.type == MvtGeometryType.POINT }) {
                 val kind = feature.string(KEY_KIND)
@@ -285,7 +299,7 @@ object OpenHikesLabelTileComposer {
             runCatching { MapboxVectorTile.decode(bytes, layerNames = layers, propertyKeys = keys) }.getOrNull()
         }
 
-    private fun encode(labels: List<Label>, extent: Int): ByteArray {
+    private fun pointLayer(labels: List<Label>, extent: Int): MvtLayer {
         val features = labels.map { label ->
             MvtFeature(
                 type = MvtGeometryType.POINT,
@@ -299,9 +313,7 @@ object OpenHikesLabelTileComposer {
                 geometry = encodePoint(label.x, label.y)
             )
         }
-        return MapboxVectorTile.encode(
-            MapboxVectorTile(mapOf(OUTPUT_LAYER to MvtLayer(name = OUTPUT_LAYER, extent = extent, features = features)))
-        )
+        return MvtLayer(name = OUTPUT_LAYER, extent = extent, features = features)
     }
 
     /**
