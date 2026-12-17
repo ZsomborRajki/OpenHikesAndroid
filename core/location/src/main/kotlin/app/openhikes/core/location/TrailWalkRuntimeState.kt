@@ -2,6 +2,8 @@ package app.openhikes.core.location
 
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.model.ActivityHaptic
+import app.openhikes.core.model.ActivityHapticCue
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -76,6 +78,8 @@ internal class TrailWalkRuntimeState(
     var followMarkerHikeId: HikeId? = null
     var followMarkerDistanceMeters: Double? = null
     var lastIsOnRoute: Boolean = true
+    var hapticCue: ActivityHapticCue? = null
+        private set
 
     inline fun callVoice(block: () -> Unit) {
         suppressSpeechStatusCollect = true
@@ -127,8 +131,14 @@ internal class TrailWalkRuntimeState(
             lastJunctionCue = lastJunctionCue,
             permissionIssue = permissionIssue,
             junctionSpeechStatus = junctionVoice.speechStatus.value,
-            junctionCoverage = junctionCoverage
+            junctionCoverage = junctionCoverage,
+            hapticCue = hapticCue
         )
+    }
+
+    /** Numbers a confirmed change for the phone to feel once; the next publish carries it. */
+    fun signal(haptic: ActivityHaptic) {
+        hapticCue = ActivityHapticCue(serial = (hapticCue?.serial ?: 0L) + 1L, haptic = haptic)
     }
 
     fun currentProgressState(nowEpochMillis: Long): TrailWalkProgressState {
@@ -281,7 +291,7 @@ internal class TrailWalkRuntimeState(
             nowEpochMillis
         }
         val result = hikeRepository.finishWalk(closing, endedAt, reason)
-        return if (result.isFailure) {
+        val end = if (result.isFailure) {
             lastPersistedAtMillis = null
             TrailWalkEnd.Refused
         } else {
@@ -303,6 +313,24 @@ internal class TrailWalkRuntimeState(
             syncLocationFeed()
             if (saved != null) TrailWalkEnd.Kept(saved) else TrailWalkEnd.Discarded
         }
+        endHaptic(reason, end)?.let(::signal)
+        return end
+    }
+
+    /**
+     * How an ending is felt: an End the hiker asked for (the sheet, the map controls, *Record
+     * Instead*) by its outcome, and a walk that reached the end of its trail as kept, since nobody
+     * tapped anything for it. A walk ended by a redrawn route or left abandoned says nothing.
+     */
+    private fun endHaptic(reason: TrailWalkEndReason, end: TrailWalkEnd): ActivityHaptic? = when (reason) {
+        TrailWalkEndReason.ENDED -> when (end) {
+            is TrailWalkEnd.Kept -> ActivityHaptic.SAVED
+            TrailWalkEnd.Discarded -> ActivityHaptic.DISCARDED
+            TrailWalkEnd.Refused -> ActivityHaptic.FAILED
+            TrailWalkEnd.Stale -> null
+        }
+        TrailWalkEndReason.REACHED_END -> if (end is TrailWalkEnd.Kept) ActivityHaptic.SAVED else null
+        else -> null
     }
 
     /**

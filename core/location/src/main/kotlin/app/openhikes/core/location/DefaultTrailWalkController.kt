@@ -5,6 +5,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -271,7 +272,12 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     private suspend fun executePauseLocked(current: TrailWalkRecord, now: Long): Boolean {
         val paused = current.pausedAt(now)
-        if (!runtime.persistMilestone(paused, now)) return false
+        if (!runtime.persistMilestone(paused, now)) {
+            runtime.signal(ActivityHaptic.FAILED)
+            publishFlowsLocked(now)
+            return false
+        }
+        runtime.signal(ActivityHaptic.PAUSED)
         runtime.activeRecord = paused
         runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
         runtime.publishLiveUpdate(now)
@@ -316,16 +322,24 @@ internal class DefaultTrailWalkController @Inject constructor(
 
     private suspend fun executeResumeLocked(current: TrailWalkRecord, now: Long): Boolean {
         val resumed = current.resumedAt(now)
-        if (!runtime.persistMilestone(resumed, now)) return false
+        if (!runtime.persistMilestone(resumed, now)) {
+            runtime.signal(ActivityHaptic.FAILED)
+            publishFlowsLocked(now)
+            return false
+        }
         runtime.activeRecord = resumed
         runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
         publishFlowsLocked(now)
         runtime.publishLiveUpdate(now)
+        // Felt only once the service runs: the phase above is published first, and taken back below.
         return if (runtime.tryEnsureServiceStarted()) {
             runtime.syncLocationFeed()
             junctionSupport.syncLocked()
+            runtime.signal(ActivityHaptic.RESUMED)
+            publishFlowsLocked(now)
             true
         } else {
+            runtime.signal(ActivityHaptic.FAILED)
             runtime.activeRecord = current
             runtime.persistMilestone(current, now)
             runtime.disarmPausedWalkWatch()
@@ -620,7 +634,9 @@ internal class DefaultTrailWalkController @Inject constructor(
      * Starts [record] only once its first checkpoint is on disk, the way pause and resume treat
      * their milestones, so a walk the hiker sees is always one a relaunch can restore. A refused
      * write leaves nothing shown, posted, or running; a foreground service that then cannot start
-     * takes the checkpoint back off disk.
+     * takes the checkpoint back off disk. The start is felt only once the service runs; a start by
+     * hand ([startNotice] is `null`) that could not happen is felt as refused, while an automatic
+     * one the hiker never asked for stays silent.
      */
     private suspend fun activateFollowingWalkLocked(
         record: TrailWalkRecord,
@@ -629,7 +645,9 @@ internal class DefaultTrailWalkController @Inject constructor(
         startNotice: TrailWalkStartNotice?,
         now: Long
     ): Boolean {
+        val isByHand = startNotice == null
         if (!runtime.persistMilestone(record, now)) {
+            if (isByHand) runtime.signal(ActivityHaptic.FAILED)
             publishFlowsLocked(now)
             return false
         }
@@ -644,6 +662,8 @@ internal class DefaultTrailWalkController @Inject constructor(
             serviceStarted -> {
                 runtime.syncLocationFeed()
                 junctionSupport.syncLocked()
+                runtime.signal(ActivityHaptic.BEGAN)
+                publishFlowsLocked(now)
             }
             hikeRepository.saveWalkInProgress(hike.id, null).isSuccess -> {
                 runtime.clearActiveWalkState()
@@ -657,6 +677,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             // it, paused like a restored walk whose service can't start, rather than report that it
             // never began.
             else -> recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
+        }
+        if (!serviceStarted && isByHand) {
+            runtime.signal(ActivityHaptic.FAILED)
+            publishFlowsLocked(now)
         }
         return serviceStarted || runtime.activeRecord?.hikeId == hike.id.value
     }
