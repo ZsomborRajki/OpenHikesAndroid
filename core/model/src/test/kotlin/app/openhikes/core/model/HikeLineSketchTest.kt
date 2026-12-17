@@ -206,4 +206,45 @@ class HikeLineSketchTest {
         assertThat(HikeLineSketch.fitRoute(emptyList())).isNull()
         assertThat(HikeLineSketch.fitRoute(listOf(RouteCoordinate(latitude = 47.0, longitude = 12.0)))).isNull()
     }
+
+    @Test
+    fun aRouteStandingInOnePlaceSitsInTheMiddleAndBrokenPointsAreSkipped() {
+        val standing = List(5) { RouteCoordinate(latitude = 47.0, longitude = 12.0) }
+        val still = requireNotNull(HikeLineSketch.fitRoute(standing)).runs.flatten()
+        assertThat(still.distinct()).containsExactly(WalkSharePoint(x = 0.5, y = 0.5))
+
+        val broken = listOf(
+            RouteCoordinate(latitude = Double.NaN, longitude = 12.0),
+            RouteCoordinate(latitude = 200.0, longitude = 12.0),
+            RouteCoordinate(latitude = 47.0, longitude = Double.POSITIVE_INFINITY)
+        )
+        assertThat(HikeLineSketch.fitRoute(broken)).isNull()
+
+        val withBrokenPoints = listOf(
+            RouteCoordinate(latitude = 47.0, longitude = 12.0),
+            RouteCoordinate(latitude = Double.NaN, longitude = 12.0),
+            RouteCoordinate(latitude = 47.01, longitude = 12.0),
+            RouteCoordinate(latitude = 47.01, longitude = 12.01)
+        )
+        val points = requireNotNull(HikeLineSketch.fitRoute(withBrokenPoints)).runs.flatten()
+        assertThat(points.all { it.x.isFinite() && it.y.isFinite() && it.x in 0.0..1.0 && it.y in 0.0..1.0 }).isTrue()
+    }
+
+    @Test
+    fun aRouteOfTwoPointsIsOneStrokeAndAHugeOneIsDrawnFromAFewHundredAtMost() {
+        val pair = listOf(RouteCoordinate(latitude = 47.0, longitude = 12.0), RouteCoordinate(47.01, 12.0))
+        assertThat(requireNotNull(HikeLineSketch.fitRoute(pair)).runs.single()).hasSize(2)
+
+        // A long trail with a pause every thousand points.
+        val huge = List(200_000) { index ->
+            RouteCoordinate(
+                latitude = 47.0 + index * 1e-5,
+                longitude = 12.0 + kotlin.math.sin(index / 50.0) * 1e-3,
+                boundary = if (index > 0 && index % 1_000 == 0) RouteBoundary.PAUSED else null
+            )
+        }
+        val sketch = requireNotNull(HikeLineSketch.fitRoute(huge))
+        assertThat(sketch.runs.sumOf { it.size }).isAtMost(LibraryLineOutline.MAXIMUM_POINTS)
+        assertThat(sketch.runs.size).isAtMost(LibraryLineOutline.PAUSE_BUDGET + 1)
+    }
 }

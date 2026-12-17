@@ -87,21 +87,34 @@ class HikeLineSketchCacheTest {
     }
 
     @Test
-    fun givingUpBetweenFitsLeavesTheCacheAsItWas() {
+    fun givingUpBetweenFitsKeepsTheLinesAlreadyFittedAndTheNextFullAnswerForgetsTheRest() {
         val cache = HikeLineSketchCache.forRoutes<String>()
         val ridge = listOf(RouteCoordinate(47.1, 12.1), RouteCoordinate(47.12, 12.1))
         val lake = listOf(RouteCoordinate(47.2, 12.2), RouteCoordinate(47.2, 12.23))
+        val peak = listOf(RouteCoordinate(47.3, 12.3), RouteCoordinate(47.31, 12.31))
         val kept = cache.sketches(mapOf("ridge" to ridge))
 
-        // Replaced by a newer search while the lake was being fitted.
+        // Replaced by a newer search after the lake was fitted, before the peak.
+        var started = 0
         val replaced = runCatching {
-            cache.sketches(mapOf("lake" to lake)) { throw IllegalStateException("replaced") }
+            cache.sketches(mapOf("ridge" to ridge, "lake" to lake, "peak" to peak)) {
+                started++
+                check(started < 2) { "replaced" }
+            }
         }
 
         assertThat(replaced.isFailure).isTrue()
         var fits = 0
-        val again = cache.sketches(mapOf("ridge" to ridge)) { fits++ }
+        val again = cache.sketches(mapOf("lake" to lake, "peak" to peak, "ridge" to ridge)) { fits++ }
+        assertThat(again.keys).containsExactly("lake", "peak", "ridge").inOrder()
         assertThat(again.getValue("ridge")).isSameInstanceAs(kept.getValue("ridge"))
-        assertThat(fits).isEqualTo(0)
+        // Only the peak is fitted: the lake was kept from the search that gave up.
+        assertThat(fits).isEqualTo(1)
+
+        // A full answer without the ridge forgets it: it is fitted again when it comes back.
+        cache.sketches(mapOf("lake" to lake))
+        fits = 0
+        cache.sketches(mapOf("ridge" to ridge)) { fits++ }
+        assertThat(fits).isEqualTo(1)
     }
 }

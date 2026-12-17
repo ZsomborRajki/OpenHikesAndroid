@@ -21,24 +21,31 @@ class HikeLineSketchCache<K : Any, S : Any>(private val fit: (S) -> HikeLineSket
      * Returns the sketch of every source in [sources] that has a line, keyed and ordered as given.
      *
      * [beforeFit] runs before each line that has to be fitted afresh, so a caller can give up
-     * between lines (a coroutine checking for cancellation when a new search replaces the
-     * results). Giving up that way leaves the cache as it was.
+     * between lines by throwing (a coroutine checking for cancellation when a new search replaces
+     * the results). Giving up that way keeps every line fitted so far as well as those cached
+     * before, so the search that replaced these results, which mostly still lists them, does not
+     * fit them again; the next call that runs to the end forgets whatever it does not list.
      */
     fun sketches(sources: Map<K, S>, beforeFit: () -> Unit = {}): Map<K, HikeLineSketch> {
         val nextEntries = HashMap<K, Entry<S>>(sources.size)
         val sketches = LinkedHashMap<K, HikeLineSketch>(sources.size)
-        for ((key, source) in sources) {
-            val cached = entries[key]
-            val entry = if (cached != null && (cached.source === source || cached.source == source)) {
-                cached
-            } else {
-                beforeFit()
-                Entry(source, fit(source))
+        var finished = false
+        try {
+            for ((key, source) in sources) {
+                val cached = entries[key]
+                val entry = if (cached != null && (cached.source === source || cached.source == source)) {
+                    cached
+                } else {
+                    beforeFit()
+                    Entry(source, fit(source))
+                }
+                nextEntries[key] = entry
+                entry.sketch?.let { sketches[key] = it }
             }
-            nextEntries[key] = entry
-            entry.sketch?.let { sketches[key] = it }
+            finished = true
+        } finally {
+            entries = if (finished) nextEntries else entries + nextEntries
         }
-        entries = nextEntries
         return sketches
     }
 
