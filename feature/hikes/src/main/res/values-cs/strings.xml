@@ -64,6 +64,8 @@
     <string name="hikes_delete_cancel">Zrušit</string>
     <string name="hikes_delete_failed_error">Tuto túru se nepodařilo smazat. Zkuste to znovu.</string>
     <string name="hikes_save_failed_error">Změny se nepodařilo uložit. Zkuste to znovu.</string>
+    <string name="hikes_control_save_failed_error">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
+    <string name="hikes_control_save_try_again">Zkusit znovu</string>
     <string name="hikes_export_failed_error">Tento soubor GPX se nepodařilo exportovat. Zkuste to znovu.</string>
     <string name="hikes_export_success_message">Soubor GPX uložen.</string>
     <string name="hike_detail_not_found">Tato túra už ve vaší knihovně není.</string>

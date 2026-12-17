@@ -27,6 +27,7 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -135,7 +136,8 @@ class HikeDetailWalkStartViewModelTest {
             hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
             mapProviderKeys = MapProviderKeys.Empty,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            applicationScope = TestScope(mainDispatcherRule.testDispatcher)
         )
 
     private fun sampleDetailHike(): Hike = Hike(

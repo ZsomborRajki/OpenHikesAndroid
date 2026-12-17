@@ -63,6 +63,8 @@
     <string name="hikes_delete_cancel">Annulla</string>
     <string name="hikes_delete_failed_error">Impossibile eliminare questa escursione. Riprova.</string>
     <string name="hikes_save_failed_error">Impossibile salvare le modifiche. Riprova.</string>
+    <string name="hikes_control_save_failed_error">Impossibile salvare «%1$s». Controlla lo spazio disponibile e riprova.</string>
+    <string name="hikes_control_save_try_again">Riprova</string>
     <string name="hikes_export_failed_error">Impossibile esportare questo file GPX. Riprova.</string>
     <string name="hikes_export_success_message">File GPX salvato.</string>
     <string name="hike_detail_not_found">Questa escursione non è più nella tua libreria.</string>

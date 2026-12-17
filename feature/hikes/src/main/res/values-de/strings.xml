@@ -62,6 +62,8 @@
     <string name="hikes_delete_cancel">Abbrechen</string>
     <string name="hikes_delete_failed_error">Diese Wanderung konnte nicht gelöscht werden. Bitte versuche es erneut.</string>
     <string name="hikes_save_failed_error">Deine Änderungen konnten nicht gespeichert werden. Bitte versuche es erneut.</string>
+    <string name="hikes_control_save_failed_error">„%1$s“ konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
+    <string name="hikes_control_save_try_again">Erneut versuchen</string>
     <string name="hikes_export_failed_error">Diese GPX-Datei konnte nicht exportiert werden. Bitte versuche es erneut.</string>
     <string name="hikes_export_success_message">GPX-Datei gespeichert.</string>
     <string name="hike_detail_not_found">Diese Wanderung ist nicht mehr in deiner Bibliothek.</string>

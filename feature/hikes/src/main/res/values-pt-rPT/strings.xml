@@ -63,6 +63,8 @@
     <string name="hikes_delete_cancel">Cancelar</string>
     <string name="hikes_delete_failed_error">Não foi possível apagar esta caminhada. Volte a tentar.</string>
     <string name="hikes_save_failed_error">Não foi possível guardar as alterações. Volte a tentar.</string>
+    <string name="hikes_control_save_failed_error">Não foi possível guardar «%1$s». Verifique o armazenamento disponível e tente novamente.</string>
+    <string name="hikes_control_save_try_again">Voltar a tentar</string>
     <string name="hikes_export_failed_error">Não foi possível exportar este ficheiro GPX. Volte a tentar.</string>
     <string name="hikes_export_success_message">Ficheiro GPX guardado.</string>
     <string name="hike_detail_not_found">Esta caminhada já não está na sua biblioteca.</string>

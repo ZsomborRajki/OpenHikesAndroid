@@ -63,6 +63,8 @@
     <string name="hikes_delete_cancel">Cancelar</string>
     <string name="hikes_delete_failed_error">Não foi possível apagar esta trilha. Tente novamente.</string>
     <string name="hikes_save_failed_error">Não foi possível salvar suas alterações. Tente novamente.</string>
+    <string name="hikes_control_save_failed_error">Não foi possível salvar “%1$s”. Verifique o armazenamento disponível e tente de novo.</string>
+    <string name="hikes_control_save_try_again">Tentar Novamente</string>
     <string name="hikes_export_failed_error">Não foi possível exportar este arquivo GPX. Tente novamente.</string>
     <string name="hikes_export_success_message">Arquivo GPX salvo.</string>
     <string name="hike_detail_not_found">Esta trilha não está mais na sua biblioteca.</string>
