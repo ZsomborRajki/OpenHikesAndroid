@@ -530,6 +530,8 @@ object OpenHikesTestTags {
 
     fun communityHikeRow(listingId: String): String = "community-hike-row-$listingId"
 
+    fun communityRowLine(listingId: String): String = "community-row-line-$listingId"
+
     fun hikePhotoTile(photoId: String): String = "hike-photo-$photoId"
 
     fun discoveredPhoto(index: Int): String = "discovered-photo-$index"

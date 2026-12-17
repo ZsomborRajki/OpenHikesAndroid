@@ -68,6 +68,14 @@ data class HikeLineSketch(val runs: List<List<WalkSharePoint>>) {
         }
 
         /**
+         * Fits a whole [route], such as the one a community listing carries: thinned first to the
+         * outline the map draws ([LibraryLineOutline.runs]), which splits it at every pause and
+         * GPX `<trkseg>` break and never joins across one, then fitted as [fit] does. Returns
+         * `null` for a route with no line in it (none, a lone point, or nothing valid).
+         */
+        fun fitRoute(route: List<RouteCoordinate>): HikeLineSketch? = fit(LibraryLineOutline.runs(route))
+
+        /**
          * [points] without those that stand within [tolerance] of the segment between their kept
          * neighbors, both ends always kept (Ramer–Douglas–Peucker).
          *
