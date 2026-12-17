@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.withScale
@@ -177,6 +178,36 @@ internal fun WalkShareWordmark(format: WalkShareFormat, unitDp: Float, modifier:
                             name = name,
                             card = WalkShareCardGeometry.referenceCanvas(format),
                             pixelScale = scale
+                        )
+                    }
+                }
+            }
+    )
+}
+
+/**
+ * A real map's credit across the top of the card, drawn by the same [WalkShareMapCreditPainter] as
+ * the picture that is sent, and read out by TalkBack.
+ */
+@Composable
+internal fun WalkShareMapCreditLayer(
+    credit: String,
+    format: WalkShareFormat,
+    unitDp: Float,
+    modifier: Modifier = Modifier
+) {
+    Spacer(
+        modifier = modifier
+            .fillMaxSize()
+            .clearAndSetSemantics { contentDescription = credit }
+            .drawBehind {
+                val scale = unitDp * density
+                drawIntoCanvas { canvas ->
+                    canvas.nativeCanvas.withScale(scale, scale) {
+                        WalkShareMapCreditPainter.draw(
+                            canvas = this,
+                            credit = credit,
+                            card = WalkShareCardGeometry.referenceCanvas(format)
                         )
                     }
                 }

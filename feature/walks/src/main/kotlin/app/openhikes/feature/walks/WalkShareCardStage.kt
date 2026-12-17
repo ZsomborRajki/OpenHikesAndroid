@@ -142,6 +142,13 @@ private fun WalkShareCardCanvas(
         }
     }
     WalkShareWordmark(format = uiState.layout.format, unitDp = WalkShareLayout.unit(card).toFloat())
+    uiState.mapCredit?.let { credit ->
+        WalkShareMapCreditLayer(
+            credit = credit,
+            format = uiState.layout.format,
+            unitDp = WalkShareLayout.unit(card).toFloat()
+        )
+    }
     if (picture == null || !uiState.isRouteReady) {
         Box(modifier = Modifier.fillMaxSize()) {
             CircularProgressIndicator(color = Color.White, modifier = Modifier.align(Alignment.Center))

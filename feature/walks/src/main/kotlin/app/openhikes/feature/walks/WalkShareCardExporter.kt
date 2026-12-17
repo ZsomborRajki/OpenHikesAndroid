@@ -43,7 +43,8 @@ data class WalkShareExportRequest(
     val distanceUnit: DistanceUnit,
     val showsRoute: Boolean = true,
     val elevation: WalkShareElevationShape = WalkShareElevationShape.Empty,
-    val ground: WalkShareGround? = null
+    val ground: WalkShareGround? = null,
+    val mapCredit: String? = null
 )
 
 internal class DefaultWalkShareCardExporter @Inject constructor(
@@ -70,7 +71,8 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
                     wordmarkIcon = icon,
                     showsRoute = request.showsRoute,
                     elevation = request.elevation,
-                    ground = request.ground
+                    ground = request.ground,
+                    mapCredit = request.mapCredit
                 )
             )
         } ?: throw IOException("Unable to render walk share card")

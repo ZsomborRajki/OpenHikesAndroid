@@ -13,13 +13,17 @@ enum class MapCreditTopic {
 /**
  * A single party credited on a map surface along with the license/project URL required by terms.
  * [prefix] is the English wording; a credit with a [topic] is drawn with that topic's words instead.
+ *
+ * [printedText] is the credit a picture of the map carries when it leaves the app with no link
+ * beside it, such as a walk's share card: the address or wording the party's terms ask for there.
  */
 data class MapAttributionCredit(
     val title: String,
     val prefix: String,
     val url: String,
     val compactTitle: String = title,
-    val topic: MapCreditTopic? = null
+    val topic: MapCreditTopic? = null,
+    val printedText: String = "$prefix $title"
 ) {
     val plainText: String
         get() = "$prefix $title"
@@ -31,6 +35,10 @@ data class MapAttributionCredit(
 data class MapAttribution(val credits: List<MapAttributionCredit>) {
     val plainText: String
         get() = credits.joinToString(separator = ", ") { it.plainText }
+
+    /** One [MapAttributionCredit.printedText] per credit, for a picture of the map. */
+    val printedLines: List<String>
+        get() = credits.map { it.printedText }
 
     val compactText: String
         get() = if (credits.isEmpty()) {
@@ -73,7 +81,9 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             title = "OpenStreetMap contributors",
             prefix = "Data ©",
             url = "https://www.openstreetmap.org/copyright",
-            compactTitle = "OpenStreetMap"
+            compactTitle = "OpenStreetMap",
+            // OpenStreetMap's attribution guidelines ask a map with no link for the copyright page's address.
+            printedText = "© OpenStreetMap contributors, openstreetmap.org/copyright"
         )
 
         internal val esaWorldCover = MapAttributionCredit(
@@ -81,7 +91,10 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             prefix = "Land cover ©",
             url = "https://esa-worldcover.org",
             compactTitle = "ESA WorldCover",
-            topic = MapCreditTopic.LAND_COVER
+            topic = MapCreditTopic.LAND_COVER,
+            // The wording ESA WorldCover's CC BY 4.0 terms ask for.
+            printedText = "© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) " +
+                "processed by ESA WorldCover consortium"
         )
 
         internal val copernicusDem = MapAttributionCredit(
