@@ -146,6 +146,7 @@ class NwsAlertsDecoderTest {
             49.35 to -95.1, // Northwest Angle
             48.18 to -88.45, // Isle Royale
             46.49 to -84.35, // Sault Ste. Marie, Michigan
+            46.12 to -83.65, // Waters north of Drummond Island
             47.5 to -87.5, // Lake Superior, U.S. waters
             42.0 to -81.5, // Lake Erie, U.S. waters
             41.71 to -82.82, // North Bass Island
@@ -158,6 +159,7 @@ class NwsAlertsDecoderTest {
             29.18 to -102.95, // Rio Grande Village, Big Bend
             31.76 to -106.49, // El Paso
             31.34 to -108.53, // Antelope Wells
+            31.5 to -108.27, // The New Mexico Bootheel's eastern edge
             32.55 to -117.04, // San Ysidro
             65.75 to -168.95, // Little Diomede
             63.78 to -171.74, // Gambell, St. Lawrence Island
