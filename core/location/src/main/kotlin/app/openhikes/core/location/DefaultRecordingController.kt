@@ -27,6 +27,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -149,6 +151,18 @@ internal class DefaultRecordingController @Inject constructor(
                     runtime.latestMotionState = motion
                 }
             }
+        }
+        applicationScope.launch {
+            // Steps count only while recording: a pause or Auto-Pause ends the counter's run, and a
+            // new or ended session forgets the last one's readings.
+            runtime.stateFlow
+                .map { state ->
+                    val capturing = state.phase == RecordingPhase.WAITING_FOR_FIX ||
+                        state.phase == RecordingPhase.RECORDING
+                    state.sessionId to (capturing && !state.isAutoPaused)
+                }
+                .distinctUntilChanged()
+                .collect { (sessionId, collecting) -> distanceEvidenceSource.track(sessionId, collecting) }
         }
         applicationScope.launch {
             barometerFeed.relativeAltitudeMeters.collect { relativeMeters ->

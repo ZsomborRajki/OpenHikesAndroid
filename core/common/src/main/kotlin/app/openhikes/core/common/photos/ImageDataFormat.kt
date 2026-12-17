@@ -32,6 +32,19 @@ object ImageDataFormat {
         else -> null
     }
 
+    /**
+     * The MIME type a file with the canonical [extension] ([detectExtension]) is handed to
+     * another app with; `image/jpeg` for anything else, the format every OpenHikes photo falls
+     * back to.
+     */
+    fun mimeType(extension: String): String = when (extension.lowercase()) {
+        "png" -> "image/png"
+        "webp" -> "image/webp"
+        "heic", "heif" -> "image/heic"
+        "gif" -> "image/gif"
+        else -> "image/jpeg"
+    }
+
     private fun isJpeg(bytes: ByteArray): Boolean = bytes.size >= JPEG_HEADER_LENGTH &&
         (bytes[0].toInt() and BYTE_MASK) == JPEG_MARKER_0 &&
         (bytes[1].toInt() and BYTE_MASK) == JPEG_MARKER_1 &&

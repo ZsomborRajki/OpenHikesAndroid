@@ -15,13 +15,16 @@ import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.ReliefHeights
 import kotlin.time.Duration.Companion.milliseconds
+import org.maplibre.compose.expressions.dsl.all
 import org.maplibre.compose.expressions.dsl.asBoolean
+import org.maplibre.compose.expressions.dsl.asNumber
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.feature
 import org.maplibre.compose.expressions.dsl.image
 import org.maplibre.compose.expressions.dsl.interpolate
 import org.maplibre.compose.expressions.dsl.linear
+import org.maplibre.compose.expressions.dsl.lte
 import org.maplibre.compose.expressions.dsl.switch
 import org.maplibre.compose.expressions.dsl.zoom
 import org.maplibre.compose.expressions.value.LineCap
@@ -69,6 +72,8 @@ private const val BOUNDARY_WIDTH_DP = 1.1f
 private const val NATURAL_LINE_WIDTH_DP = 1.0f
 private const val POI_ICON_SIZE_DP = 16
 private const val MICRO_POI_ICON_SIZE_DP = 14
+private const val SUMMIT_ICON_SIZE_DP = 11
+private const val SUMMITS_MIN_ZOOM = 11f
 private const val POI_HALO_WIDTH_DP = 1.5f
 private const val BOUNDARY_DASH = 3.0
 private const val BOUNDARY_GAP = 2.0
@@ -129,10 +134,14 @@ internal object OpenHikesPoiStyle {
     val TOILET_KINDS: List<String> = listOf("toilets")
     val BENCH_KINDS: List<String> = listOf("bench", "picnic_table")
     val SHELTER_KINDS: List<String> = listOf("shelter", "alpine_hut", "wilderness_hut")
-    val VIEWPOINT_KINDS: List<String> = listOf("viewpoint", "peak", "saddle")
+    val VIEWPOINT_KINDS: List<String> = listOf("viewpoint")
+    val PEAK_KINDS: List<String> = listOf("peak", "volcano")
+    val SADDLE_KINDS: List<String> = listOf("saddle", "mountain_pass")
     val PARKING_KINDS: List<String> = listOf("parking")
 
-    val PRIMARY_KINDS: List<String> = WATER_KINDS + TOILET_KINDS + SHELTER_KINDS + VIEWPOINT_KINDS + PARKING_KINDS
+    val PRIMARY_KINDS: List<String> =
+        WATER_KINDS + TOILET_KINDS + SHELTER_KINDS + VIEWPOINT_KINDS + PARKING_KINDS
+    val SUMMIT_KINDS: List<String> = PEAK_KINDS + SADDLE_KINDS
     val MICRO_KINDS: List<String> = BENCH_KINDS
 }
 
@@ -158,12 +167,51 @@ private object OpenHikesWayKinds {
 }
 
 /**
- * Native MapLibre Compose vector style rendering OpenHikes's Protomaps schema 4 basemap,
- * generation 2 hiking extras, optional on-device Copernicus DEM shaded relief & contour lines
- * (placed strictly above ground fills and beneath water, roads, buildings, paths, and POIs), and
- * offline-capable POI symbols directly from local `.pmtiles` or `tiles.openhikes.app`, with the
- * [hikingRoutes] layer, when given, between the paths and the POIs.
+ * The OpenHikes styles' layers in the order they are drawn, bottom first. This is the one place
+ * that order is set: [OpenHikesVectorBaseLayers] draws each slot in turn, so a new layer goes into
+ * the slot it belongs to, or a new slot here.
+ *
+ * MapLibre places symbols from the top layer down, so a later slot's icons and names also win
+ * where two would overlap: a place's name keeps its room over a point's icon or a route's sign.
+ * Everything the app draws over the map (hikes, routes being edited, the hiker) is added after
+ * these slots and stays on top of them.
  */
+internal enum class OpenHikesVectorLayerSlot {
+    /** The sea, under everything. */
+    BACKGROUND,
+
+    /** Earth, landcover, landuse, parks and protected areas. */
+    GROUND,
+
+    /** Shaded relief, contour lines and their heights, on the terrain styles only. */
+    RELIEF,
+
+    /** Lakes, seasonal water, rivers and streams ([OpenHikesWaterLayers]). */
+    WATER,
+
+    /** Bridge decks, buildings, roads and boundaries. */
+    BUILT,
+
+    /** The extras' paths, ridges and cliffs. */
+    PATHS,
+
+    /** The hiking routes and their signs, when shown. */
+    HIKING_ROUTES,
+
+    /** Points of interest drawn as icons. */
+    POI_ICONS,
+
+    /** Names of places, water, summits, passes and huts ([OpenHikesNameLabelLayers]). */
+    NAME_LABELS
+}
+
+/**
+ * Native MapLibre Compose vector style rendering OpenHikes's Protomaps schema 4 basemap,
+ * generation 2 hiking extras, optional on-device Copernicus DEM shaded relief & contour lines,
+ * offline-capable POI symbols and place names directly from local `.pmtiles` or
+ * `tiles.openhikes.app`, in [OpenHikesVectorLayerSlot]'s order.
+ */
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 @MaplibreComposable
 internal fun OpenHikesVectorBaseLayers(
@@ -174,15 +222,12 @@ internal fun OpenHikesVectorBaseLayers(
     extrasProvider: VectorTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
+    labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
     hikingRoutes: HikingRoutesTileProvider? = null
 ) {
     val palette = openHikesVectorPaletteFor(paletteId)
-
-    BackgroundLayer(
-        id = "openhikes-bg-water",
-        color = const(palette.water)
-    )
+    val labelSpec = rememberOpenHikesLabelSpec(distanceUnit)
 
     key(sourceSpec) {
         val basemapSource = rememberCustomVectorTileSource(
@@ -205,33 +250,61 @@ internal fun OpenHikesVectorBaseLayers(
             sourceSpec = sourceSpec,
             waterTileProviderFactory = waterTileProviderFactory
         )
-        OpenHikesGroundLayers(
-            basemapSource = basemapSource,
-            extrasSource = extrasSource,
-            palette = palette
-        )
-        if (reliefStyle != null) {
-            OpenHikesReliefLayers(
-                reliefStyle = reliefStyle,
-                distanceUnit = distanceUnit,
-                palette = palette,
-                sourceSpec = sourceSpec,
-                contourTileProviderFactory = contourTileProviderFactory
-            )
+        for (slot in OpenHikesVectorLayerSlot.entries) {
+            when (slot) {
+                OpenHikesVectorLayerSlot.BACKGROUND -> BackgroundLayer(
+                    id = "openhikes-bg-water",
+                    color = const(palette.water)
+                )
+                OpenHikesVectorLayerSlot.GROUND -> OpenHikesGroundLayers(
+                    basemapSource = basemapSource,
+                    extrasSource = extrasSource,
+                    palette = palette
+                )
+                OpenHikesVectorLayerSlot.RELIEF -> if (reliefStyle != null) {
+                    OpenHikesReliefLayers(
+                        reliefStyle = reliefStyle,
+                        distanceUnit = distanceUnit,
+                        palette = palette,
+                        sourceSpec = sourceSpec,
+                        contourTileProviderFactory = contourTileProviderFactory
+                    )
+                }
+                OpenHikesVectorLayerSlot.WATER -> OpenHikesWaterLayers(
+                    waterSource = waterBinding.first,
+                    waterProvider = waterBinding.second,
+                    maxZoom = sourceSpec.basemapMaxZoom,
+                    palette = palette
+                )
+                OpenHikesVectorLayerSlot.BUILT -> OpenHikesBuiltLayers(basemapSource = basemapSource, palette = palette)
+                OpenHikesVectorLayerSlot.PATHS -> OpenHikesExtrasWayLayers(source = extrasSource, palette = palette)
+                OpenHikesVectorLayerSlot.HIKING_ROUTES -> hikingRoutes?.let { HikingRoutesLayers(provider = it) }
+                OpenHikesVectorLayerSlot.POI_ICONS -> {
+                    OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
+                    OpenHikesPoiLayers(source = extrasSource, idPrefix = "openhikes-extras-pois", palette = palette)
+                    OpenHikesSummitLayer(
+                        source = basemapSource,
+                        idPrefix = "openhikes-basemap-pois",
+                        minZoom = SUMMITS_MIN_ZOOM,
+                        palette = palette
+                    )
+                    OpenHikesSummitLayer(
+                        source = extrasSource,
+                        idPrefix = "openhikes-extras-pois",
+                        minZoom = PRIMARY_POIS_MIN_ZOOM,
+                        palette = palette
+                    )
+                }
+                OpenHikesVectorLayerSlot.NAME_LABELS -> OpenHikesNameLabelLayers(
+                    basemapProvider = basemapProvider,
+                    extrasProvider = extrasProvider,
+                    sourceSpec = sourceSpec,
+                    labelSpec = labelSpec,
+                    labelTileProviderFactory = labelTileProviderFactory,
+                    palette = palette
+                )
+            }
         }
-        OpenHikesWaterAndRoadLayers(
-            basemapSource = basemapSource,
-            waterSource = waterBinding.first,
-            waterProvider = waterBinding.second,
-            maxZoom = sourceSpec.basemapMaxZoom,
-            palette = palette
-        )
-        OpenHikesExtrasWayLayers(source = extrasSource, palette = palette)
-        // The hiking routes go over the paths and under the points of interest, so a hut or a
-        // spring is never hidden by a route's sign.
-        hikingRoutes?.let { HikingRoutesLayers(provider = it) }
-        OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
-        OpenHikesPoiLayers(source = extrasSource, idPrefix = "openhikes-extras-pois", palette = palette)
     }
 }
 
@@ -508,19 +581,7 @@ private fun OpenHikesReliefContourLabelsLayer(
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesWaterAndRoadLayers(
-    basemapSource: VectorSource,
-    waterSource: CustomVectorTileSource,
-    waterProvider: OpenHikesWaterTileProvider,
-    maxZoom: Int,
-    palette: OpenHikesVectorPalette
-) {
-    OpenHikesWaterLayers(
-        waterSource = waterSource,
-        waterProvider = waterProvider,
-        maxZoom = maxZoom,
-        palette = palette
-    )
+private fun OpenHikesBuiltLayers(basemapSource: VectorSource, palette: OpenHikesVectorPalette) {
     FillLayer(
         id = "openhikes-bridge-areas",
         source = basemapSource,
@@ -687,5 +748,50 @@ private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: 
         iconColor = const(palette.poiBench),
         iconHaloColor = const(palette.poiHalo),
         iconHaloWidth = const(POI_HALO_WIDTH_DP.dp)
+    )
+}
+
+/**
+ * Summits and passes, each with its own mark, from the zoom their names are written at
+ * ([app.openhikes.core.common.vectortile.OpenHikesLabelCategory]) or the archive's later one: a
+ * summit's name always stands under its triangle. The extras archive carries the smaller summits
+ * too, without names and from zoom 11 on: those wait for zoom 14, as the other marks do, rather
+ * than scatter nameless triangles over the mountains.
+ */
+@Composable
+@MaplibreComposable
+private fun OpenHikesSummitLayer(
+    source: VectorSource,
+    idPrefix: String,
+    minZoom: Float,
+    palette: OpenHikesVectorPalette
+) {
+    val summitSize = DpSize(SUMMIT_ICON_SIZE_DP.dp, SUMMIT_ICON_SIZE_DP.dp)
+    val peakIcon = image(painterResource(OpenHikesIcons.PoiPeak), size = summitSize, drawAsSdf = true)
+    val saddleIcon = image(painterResource(OpenHikesIcons.PoiSaddle), size = summitSize, drawAsSdf = true)
+    SymbolLayer(
+        id = "$idPrefix-summits",
+        source = source,
+        sourceLayer = "pois",
+        minZoom = minZoom,
+        filter = all(
+            switch(
+                input = feature["kind"],
+                case(label = OpenHikesPoiStyle.SUMMIT_KINDS, output = const(true)),
+                fallback = const(false)
+            ),
+            feature["min_zoom"].asNumber(const(0f)) lte zoom()
+        ),
+        iconImage = switch(
+            input = feature["kind"],
+            case(label = OpenHikesPoiStyle.SADDLE_KINDS, output = saddleIcon),
+            fallback = peakIcon
+        ),
+        iconColor = const(palette.labelLandmark),
+        iconHaloColor = const(palette.poiHalo),
+        iconHaloWidth = const(POI_HALO_WIDTH_DP.dp),
+        // The mark belongs to the name written under it, placed first in a higher slot: it is
+        // drawn wherever that name is, rather than lost to it.
+        iconAllowOverlap = const(true)
     )
 }

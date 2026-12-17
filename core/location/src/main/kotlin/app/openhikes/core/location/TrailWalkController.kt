@@ -193,7 +193,12 @@ interface TrailWalkController {
 
     fun dismissPermissionIssue()
 
-    suspend fun toggleJunctionWarnings()
+    /**
+     * Stores whether junction warnings are on and, only once the setting is saved, applies it to
+     * the walk: a failed write leaves warnings, their spoken prompt and the trail-data note as
+     * they were. Returns whether the setting was saved; cancellation still propagates.
+     */
+    suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean
 
     fun retryJunctionSpeech() = Unit
 

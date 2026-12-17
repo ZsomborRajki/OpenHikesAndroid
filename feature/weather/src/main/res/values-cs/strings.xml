@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Varování před počasím</string>
     <string name="weather_warning_issued_by">Vydavatel: %1$s</string>
     <string name="weather_warning_open_hint">Otevře celé varování od %1$s</string>
+    <string name="weather_warning_severity_extreme">Extrémní ohrožení</string>
+    <string name="weather_warning_severity_severe">Vážné ohrožení</string>
+    <string name="weather_warning_severity_moderate">Střední ohrožení</string>
+    <string name="weather_warning_severity_minor">Malé ohrožení</string>
     <string name="weather_section_hourly">Další hodiny</string>
     <string name="weather_hour_now">Teď</string>
     <string name="weather_precip_chance_spoken">%1$s, pravděpodobnost srážek %2$s</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Varování</string>
     <string name="weather_warnings_none">Žádné</string>
     <string name="weather_warnings_not_reported">Zde nehlášeno</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo pro tuto oblast neobsahuje varování meteorologických služeb.</string>
+    <string name="weather_warnings_not_checked">Nepodařilo se ověřit</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes pro tuto oblast nemá zdroj varování meteorologických služeb.</string>
     <string name="weather_updated_label">Aktualizováno</string>
     <string name="weather_age_label">Stáří údajů</string>
     <string name="weather_stale_note">Tento údaj se nepodařilo obnovit, takže je na mapě ztlumený.</string>

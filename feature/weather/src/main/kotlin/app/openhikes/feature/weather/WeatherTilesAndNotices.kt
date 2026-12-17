@@ -24,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,7 +43,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -358,27 +362,18 @@ internal fun WeatherAlertsCard(
                     .testTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)
             ) {
                 Icon(
-                    painter = painterResource(alertSeverityIconRes(alert.severity)),
+                    painter = painterResource(
+                        if (alert.severity.rank >= WeatherAlertSeverity.SEVERE.rank) {
+                            OpenHikesIcons.Warning
+                        } else {
+                            OpenHikesIcons.Info
+                        }
+                    ),
                     contentDescription = null,
                     tint = Color(ALERT_WARNING_COLOR),
                     modifier = Modifier.size(AlertIconSize)
                 )
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(HeroSpacing),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = alert.summary,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = palette.primaryText
-                    )
-                    Text(
-                        text = stringResource(R.string.weather_warning_issued_by, alert.source),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.quietText
-                    )
-                }
+                WeatherAlertText(alert = alert, palette = palette, modifier = Modifier.weight(1f))
                 Icon(
                     painter = painterResource(OpenHikesIcons.OpenInNew),
                     contentDescription = null,
@@ -390,11 +385,48 @@ internal fun WeatherAlertsCard(
     }
 }
 
-@DrawableRes
-private fun alertSeverityIconRes(severity: WeatherAlertSeverity): Int = when (severity) {
-    WeatherAlertSeverity.EXTREME, WeatherAlertSeverity.SEVERE -> OpenHikesIcons.Warning
-    WeatherAlertSeverity.MODERATE, WeatherAlertSeverity.MINOR, WeatherAlertSeverity.UNKNOWN -> OpenHikesIcons.Info
+@Composable
+private fun WeatherAlertText(alert: WeatherAlertSummary, palette: WeatherSkyPalette, modifier: Modifier = Modifier) {
+    Column(verticalArrangement = Arrangement.spacedBy(HeroSpacing), modifier = modifier) {
+        // Authorities word their warnings in their own language (NWS: English) whatever the app's
+        // language, so TalkBack is told to read the title with that language's voice.
+        val title = remember(alert.summary, alert.languageTag) {
+            val language = alert.languageTag
+            if (language == null) {
+                AnnotatedString(alert.summary)
+            } else {
+                AnnotatedString(alert.summary, SpanStyle(localeList = LocaleList(language)))
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = palette.primaryText
+        )
+        // The authority's grade in words, so it is read out and not carried by the icon alone.
+        AlertSeverityLabels[alert.severity]?.let { labelRes ->
+            Text(
+                text = stringResource(labelRes),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = palette.primaryText
+            )
+        }
+        Text(
+            text = stringResource(R.string.weather_warning_issued_by, alert.source),
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.quietText
+        )
+    }
 }
+
+private val AlertSeverityLabels: Map<WeatherAlertSeverity, Int> = mapOf(
+    WeatherAlertSeverity.EXTREME to R.string.weather_warning_severity_extreme,
+    WeatherAlertSeverity.SEVERE to R.string.weather_warning_severity_severe,
+    WeatherAlertSeverity.MODERATE to R.string.weather_warning_severity_moderate,
+    WeatherAlertSeverity.MINOR to R.string.weather_warning_severity_minor
+)
 
 @Composable
 internal fun WeatherExposureTiles(
@@ -678,7 +710,7 @@ internal fun WeatherStandingCard(
                 .background(palette.panelSurface, shape)
                 .padding(horizontal = WeatherCardPadding)
         )
-        if (snapshot.alerts is WeatherAlerts.Unavailable) {
+        if (snapshot.alerts == WeatherAlerts.Unavailable) {
             Text(
                 text = stringResource(R.string.weather_warnings_unavailable_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -706,18 +738,22 @@ private fun buildStandingRows(
     val warningsLabel = stringResource(R.string.weather_warnings_row_label)
     val warningsNone = stringResource(R.string.weather_warnings_none)
     val warningsNotReported = stringResource(R.string.weather_warnings_not_reported)
+    val warningsNotChecked = stringResource(R.string.weather_warnings_not_checked)
     val updatedLabel = stringResource(R.string.weather_updated_label)
     val ageLabel = stringResource(R.string.weather_age_label)
 
     return buildList {
-        when (snapshot.alerts) {
+        when (snapshot.standingAlertsAt(nowEpochMillis)) {
             WeatherAlerts.Clear -> add(
                 WeatherRowItem(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR, warningsLabel, warningsNone)
             )
             WeatherAlerts.Unavailable -> add(
                 WeatherRowItem(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE, warningsLabel, warningsNotReported)
             )
-            is WeatherAlerts.Active, null -> Unit
+            null -> add(
+                WeatherRowItem(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_NOT_CHECKED, warningsLabel, warningsNotChecked)
+            )
+            is WeatherAlerts.Active -> Unit
         }
         add(
             WeatherRowItem(

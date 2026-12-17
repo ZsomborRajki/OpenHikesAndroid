@@ -20,6 +20,13 @@
     <string name="library_totals_title">Gesamtwerte</string>
     <string name="library_totals_all_time">Gesamt</string>
     <string name="library_totals_records">Rekorde</string>
+    <string name="library_totals_highlights">Highlights</string>
+    <string name="library_totals_highlight_ahead">Bisher bist du dieses Jahr weiter gewandert als bis zu diesem Tag im letzten Jahr.</string>
+    <string name="library_totals_highlight_behind">Bisher bist du dieses Jahr nicht so weit gewandert wie bis zu diesem Tag im letzten Jahr.</string>
+    <string name="library_totals_highlight_level">Bisher bist du dieses Jahr etwa so weit gewandert wie bis zu diesem Tag im letzten Jahr.</string>
+    <string name="library_totals_highlight_ahead_description">Bisher bist du dieses Jahr %1$s gewandert, weiter als bis zu diesem Tag im letzten Jahr (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Bisher bist du dieses Jahr %1$s gewandert, nicht so weit wie bis zu diesem Tag im letzten Jahr (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Bisher bist du dieses Jahr %1$s gewandert, etwa so weit wie bis zu diesem Tag im letzten Jahr (%2$s).</string>
     <string name="library_totals_stat_distance">Distanz</string>
     <string name="library_totals_stat_climb">Aufstieg</string>
     <string name="library_totals_stat_moving_time">Bewegungszeit</string>
@@ -62,6 +69,8 @@
     <string name="hikes_delete_cancel">Abbrechen</string>
     <string name="hikes_delete_failed_error">Diese Wanderung konnte nicht gelöscht werden. Bitte versuche es erneut.</string>
     <string name="hikes_save_failed_error">Deine Änderungen konnten nicht gespeichert werden. Bitte versuche es erneut.</string>
+    <string name="hikes_control_save_failed_error">„%1$s“ konnte nicht gespeichert werden. Prüfe den freien Speicher und versuche es erneut.</string>
+    <string name="hikes_control_save_try_again">Erneut versuchen</string>
     <string name="hikes_export_failed_error">Diese GPX-Datei konnte nicht exportiert werden. Bitte versuche es erneut.</string>
     <string name="hikes_export_success_message">GPX-Datei gespeichert.</string>
     <string name="hike_detail_not_found">Diese Wanderung ist nicht mehr in deiner Bibliothek.</string>

@@ -1,0 +1,66 @@
+package app.openhikes.core.data
+
+import app.openhikes.core.model.WeatherAlerts
+import app.openhikes.core.testing.FakeWeatherAlertSource
+import app.openhikes.core.testing.FakeWeatherReadingSource
+import app.openhikes.core.testing.WeatherTestFixtures
+import com.google.common.truth.Truth.assertThat
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class AlertingWeatherReadingSourceTest {
+    private val thumsee = WeatherTestFixtures.THUMSEE_COORDINATE
+
+    @Test
+    fun theWarningAnswerReplacesWhateverTheForecastCarried() = runTest {
+        val forecast = FakeWeatherReadingSource { WeatherTestFixtures.snapshot(alerts = WeatherAlerts.Unavailable) }
+        val warning = WeatherTestFixtures.severeAlert()
+        val warnings = FakeWeatherAlertSource { WeatherAlerts.Active(listOf(warning)) }
+
+        val reading = AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee)
+
+        assertThat(reading.alerts).isEqualTo(WeatherAlerts.Active(listOf(warning)))
+        assertThat(forecast.requestedCoordinates).containsExactly(thumsee)
+        assertThat(warnings.requestedCoordinates).containsExactly(thumsee)
+    }
+
+    @Test
+    fun bothAreAskedAtOnceAndAFailedWarningCheckLeavesTheForecastUnchecked() = runTest {
+        val forecastGate = CompletableDeferred<Unit>()
+        val forecast = FakeWeatherReadingSource {
+            forecastGate.await()
+            WeatherTestFixtures.snapshot()
+        }
+        val warnings = FakeWeatherAlertSource()
+        warnings.failWith()
+
+        val pending = async { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+        runCurrent()
+        // The warning request went out while the forecast was still on its way.
+        assertThat(warnings.requestedCoordinates).containsExactly(thumsee)
+        forecastGate.complete(Unit)
+
+        val reading = pending.await()
+        assertThat(reading.temperatureCelsius).isEqualTo(12.0)
+        assertThat(reading.alerts).isNull()
+    }
+
+    @Test
+    fun aForecastFailureFailsTheReadingAndCancelsTheWarningRequest() = runTest {
+        val warningGate = CompletableDeferred<WeatherAlerts>()
+        val forecast = FakeWeatherReadingSource()
+        forecast.failWith("offline")
+        val warnings = FakeWeatherAlertSource { warningGate.await() }
+
+        val failure = runCatching { AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) }
+
+        assertThat(failure.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(warningGate.isCompleted).isFalse()
+    }
+}

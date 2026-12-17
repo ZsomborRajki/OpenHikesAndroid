@@ -20,6 +20,13 @@
     <string name="library_totals_title">Összesítés</string>
     <string name="library_totals_all_time">Teljes időszak</string>
     <string name="library_totals_records">Rekordok</string>
+    <string name="library_totals_highlights">Kiemelések</string>
+    <string name="library_totals_highlight_ahead">Idén eddig többet túrázott, mint tavaly ilyenkorra.</string>
+    <string name="library_totals_highlight_behind">Idén eddig kevesebbet túrázott, mint tavaly ilyenkorra.</string>
+    <string name="library_totals_highlight_level">Idén eddig nagyjából annyit túrázott, mint tavaly ilyenkorra.</string>
+    <string name="library_totals_highlight_ahead_description">Az idei táv eddig %1$s, több, mint tavaly ilyenkorra (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Az idei táv eddig %1$s, kevesebb, mint tavaly ilyenkorra (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Az idei táv eddig %1$s, nagyjából annyi, mint tavaly ilyenkorra (%2$s).</string>
     <string name="library_totals_stat_distance">Távolság</string>
     <string name="library_totals_stat_climb">Emelkedés</string>
     <string name="library_totals_stat_moving_time">Mozgásban töltött idő</string>
@@ -62,6 +69,8 @@
     <string name="hikes_delete_cancel">Mégsem</string>
     <string name="hikes_delete_failed_error">Nem sikerült törölni ezt a túrát. Próbálja újra.</string>
     <string name="hikes_save_failed_error">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
+    <string name="hikes_control_save_failed_error">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
+    <string name="hikes_control_save_try_again">Újrapróbálkozás</string>
     <string name="hikes_export_failed_error">Nem sikerült exportálni ezt a GPX-fájlt. Próbálja újra.</string>
     <string name="hikes_export_success_message">GPX-fájl mentve.</string>
     <string name="hike_detail_not_found">Ez a túra már nincs a könyvtárában.</string>

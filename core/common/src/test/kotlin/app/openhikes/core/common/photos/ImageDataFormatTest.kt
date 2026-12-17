@@ -21,4 +21,15 @@ class ImageDataFormatTest {
         assertThat(ImageDataFormat.detectExtension(text)).isNull()
         assertThat(ImageDataFormat.detectExtension(byteArrayOf())).isNull()
     }
+
+    @Test
+    fun eachDetectedFormatIsHandedOverWithItsOwnImageType() {
+        assertThat(ImageDataFormat.mimeType("jpeg")).isEqualTo("image/jpeg")
+        assertThat(ImageDataFormat.mimeType("JPG")).isEqualTo("image/jpeg")
+        assertThat(ImageDataFormat.mimeType("png")).isEqualTo("image/png")
+        assertThat(ImageDataFormat.mimeType("webp")).isEqualTo("image/webp")
+        assertThat(ImageDataFormat.mimeType("heic")).isEqualTo("image/heic")
+        assertThat(ImageDataFormat.mimeType("gif")).isEqualTo("image/gif")
+        assertThat(ImageDataFormat.mimeType("")).isEqualTo("image/jpeg")
+    }
 }

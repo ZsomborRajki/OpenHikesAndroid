@@ -103,6 +103,8 @@
     <string name="community_photo_view_on_commons">Afișați pe Wikimedia Commons</string>
     <string name="community_photo_view_license">Vedeți licența (%1$s)</string>
     <string name="community_photo_close">Închideți</string>
+    <string name="community_photo_share_failed">Această poză nu a putut fi pregătită pentru trimitere.</string>
+    <string name="community_photo_share_link_title">Link către această poză pe Wikimedia Commons</string>
     <string name="commons_photo_title">Poză</string>
     <string name="commons_photo_group_title">Poze</string>
     <string name="commons_photo_source_name">Wikimedia Commons</string>

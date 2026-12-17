@@ -20,6 +20,13 @@
     <string name="library_totals_title">Souhrn</string>
     <string name="library_totals_all_time">Za celou dobu</string>
     <string name="library_totals_records">Rekordy</string>
+    <string name="library_totals_highlights">Zajímavosti</string>
+    <string name="library_totals_highlight_ahead">Letos jste zatím ušli víc než loni k tomuto dni.</string>
+    <string name="library_totals_highlight_behind">Letos jste zatím neušli tolik jako loni k tomuto dni.</string>
+    <string name="library_totals_highlight_level">Letos jste zatím ušli zhruba tolik jako loni k tomuto dni.</string>
+    <string name="library_totals_highlight_ahead_description">Letos jste zatím ušli %1$s, víc než loni k tomuto dni (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Letos jste zatím ušli %1$s, méně než loni k tomuto dni (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Letos jste zatím ušli %1$s, zhruba tolik jako loni k tomuto dni (%2$s).</string>
     <string name="library_totals_stat_distance">Vzdálenost</string>
     <string name="library_totals_stat_climb">Stoupání</string>
     <string name="library_totals_stat_moving_time">Čas v pohybu</string>
@@ -64,6 +71,8 @@
     <string name="hikes_delete_cancel">Zrušit</string>
     <string name="hikes_delete_failed_error">Tuto túru se nepodařilo smazat. Zkuste to znovu.</string>
     <string name="hikes_save_failed_error">Změny se nepodařilo uložit. Zkuste to znovu.</string>
+    <string name="hikes_control_save_failed_error">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
+    <string name="hikes_control_save_try_again">Zkusit znovu</string>
     <string name="hikes_export_failed_error">Tento soubor GPX se nepodařilo exportovat. Zkuste to znovu.</string>
     <string name="hikes_export_success_message">Soubor GPX uložen.</string>
     <string name="hike_detail_not_found">Tato túra už ve vaší knihovně není.</string>

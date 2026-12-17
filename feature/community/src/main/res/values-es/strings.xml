@@ -103,6 +103,8 @@
     <string name="community_photo_view_on_commons">Ver en Wikimedia Commons</string>
     <string name="community_photo_view_license">Ver licencia (%1$s)</string>
     <string name="community_photo_close">Cerrar</string>
+    <string name="community_photo_share_failed">No se ha podido preparar esta foto para compartirla.</string>
+    <string name="community_photo_share_link_title">Enlace a esta foto en Wikimedia Commons</string>
     <string name="commons_photo_title">Foto</string>
     <string name="commons_photo_group_title">Fotos</string>
     <string name="commons_photo_source_name">Wikimedia Commons</string>

@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Προειδοποιήσεις καιρού</string>
     <string name="weather_warning_issued_by">Εκδόθηκε από: %1$s</string>
     <string name="weather_warning_open_hint">Ανοίγει την πλήρη προειδοποίηση από %1$s</string>
+    <string name="weather_warning_severity_extreme">Ακραίος κίνδυνος</string>
+    <string name="weather_warning_severity_severe">Σοβαρός κίνδυνος</string>
+    <string name="weather_warning_severity_moderate">Μέτριος κίνδυνος</string>
+    <string name="weather_warning_severity_minor">Μικρός κίνδυνος</string>
     <string name="weather_section_hourly">Επόμενες ώρες</string>
     <string name="weather_hour_now">Τώρα</string>
     <string name="weather_precip_chance_spoken">%1$s, πιθανότητα υετού %2$s</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Προειδοποιήσεις</string>
     <string name="weather_warnings_none">Κανένα</string>
     <string name="weather_warnings_not_reported">Δεν αναφέρεται εδώ</string>
-    <string name="weather_warnings_unavailable_note">Το Open-Meteo δεν περιλαμβάνει προειδοποιήσεις μετεωρολογικών υπηρεσιών για αυτήν την περιοχή.</string>
+    <string name="weather_warnings_not_checked">Δεν ήταν δυνατός ο έλεγχος</string>
+    <string name="weather_warnings_unavailable_note">Το OpenHikes δεν έχει πηγή προειδοποιήσεων μετεωρολογικών υπηρεσιών για αυτήν την περιοχή.</string>
     <string name="weather_updated_label">Ενημερώθηκε</string>
     <string name="weather_age_label">Παλαιότητα</string>
     <string name="weather_stale_note">Το OpenHikes δεν μπόρεσε να ανανεώσει αυτήν τη μέτρηση, οπότε εμφανίζεται αχνή στον χάρτη.</string>

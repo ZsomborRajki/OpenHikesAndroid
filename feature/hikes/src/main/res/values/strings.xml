@@ -19,6 +19,13 @@
     <string name="library_totals_title">Totals</string>
     <string name="library_totals_all_time">All Time</string>
     <string name="library_totals_records">Records</string>
+    <string name="library_totals_highlights">Highlights</string>
+    <string name="library_totals_highlight_ahead">So far this year, you’ve hiked farther than by this day last year.</string>
+    <string name="library_totals_highlight_behind">So far this year, you haven’t hiked as far as by this day last year.</string>
+    <string name="library_totals_highlight_level">So far this year, you’ve hiked about as far as by this day last year.</string>
+    <string name="library_totals_highlight_ahead_description">So far this year, you’ve hiked %1$s, farther than by this day last year (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">So far this year, you’ve hiked %1$s, not as far as by this day last year (%2$s).</string>
+    <string name="library_totals_highlight_level_description">So far this year, you’ve hiked %1$s, about as far as by this day last year (%2$s).</string>
     <string name="library_totals_stat_distance">Distance</string>
     <string name="library_totals_stat_climb">Climb</string>
     <string name="library_totals_stat_moving_time">Moving Time</string>
@@ -118,6 +125,8 @@
     <string name="hikes_delete_cancel">Cancel</string>
     <string name="hikes_delete_failed_error">Couldn’t delete this hike. Please try again.</string>
     <string name="hikes_save_failed_error">Couldn’t save your changes. Please try again.</string>
+    <string name="hikes_control_save_failed_error">Couldn’t save “%1$s”. Check available storage and try again.</string>
+    <string name="hikes_control_save_try_again">Try Again</string>
     <string name="hikes_export_failed_error">Couldn’t export this GPX file. Please try again.</string>
     <string name="hikes_export_success_message">Saved GPX file.</string>
     <string name="hikes_share_failed_error">Couldn’t prepare this hike to share. Please try again.</string>
