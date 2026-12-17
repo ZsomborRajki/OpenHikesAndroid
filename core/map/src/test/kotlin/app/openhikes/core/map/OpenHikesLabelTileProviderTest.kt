@@ -1,0 +1,67 @@
+package app.openhikes.core.map
+
+import app.openhikes.core.common.vectortile.MapboxVectorTile
+import app.openhikes.core.common.vectortile.MvtFeature
+import app.openhikes.core.common.vectortile.MvtGeometryType
+import app.openhikes.core.common.vectortile.MvtLayer
+import app.openhikes.core.common.vectortile.MvtValue
+import app.openhikes.core.common.vectortile.OpenHikesLabelTileComposer
+import app.openhikes.core.model.DistanceUnit
+import com.google.common.truth.Truth.assertThat
+import java.util.Locale
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Test
+import org.maplibre.compose.sources.TileCoordinate
+import org.maplibre.compose.sources.VectorTileProvider
+
+class OpenHikesLabelTileProviderTest {
+    private val basemap = MapboxVectorTile.encode(
+        MapboxVectorTile(
+            mapOf(
+                "pois" to MvtLayer(
+                    name = "pois",
+                    features = listOf(
+                        MvtFeature(
+                            type = MvtGeometryType.POINT,
+                            properties = mapOf(
+                                "kind" to MvtValue.Text("peak"),
+                                "name" to MvtValue.Text("Jungfrau"),
+                                "name:ru" to MvtValue.Text("Юнгфрау"),
+                                "elevation" to MvtValue.IntNum(4158)
+                            ),
+                            geometry = intArrayOf(9, 200, 200)
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+    @Test
+    fun writesTheAppLanguagesNameAndTheHeightInTheHikersUnitsEvenWithoutExtras() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val failingExtras = VectorTileProvider { throw TileUnavailableException("offline") }
+
+        suspend fun label(spec: OpenHikesLabelSpec): String {
+            val provider = OpenHikesLabelTileProviderFactory(dispatcher).create(
+                basemapProvider = { basemap },
+                extrasProvider = failingExtras,
+                extrasMinZoom = 4,
+                extrasMaxZoom = 14,
+                spec = spec
+            )
+            val bytes = provider.loadTile(TileCoordinate(zoomLevel = 14, x = 8550, y = 5790))
+            val layer = MapboxVectorTile.decode(bytes).layers.getValue(OpenHikesLabelTileComposer.OUTPUT_LAYER)
+            return layer.features.single().string(OpenHikesLabelTileComposer.PROP_LABEL)!!
+        }
+
+        // Russian groups thousands with a no-break space, whichever one the JDK's locale data uses.
+        val russian = label(OpenHikesLabelSpec("ru", DistanceUnit.METRIC, Locale.forLanguageTag("ru")))
+        assertThat(russian.replace('\u202F', ' ').replace('\u00A0', ' ')).isEqualTo("Юнгфрау\n4 158 m")
+        assertThat(label(OpenHikesLabelSpec("en", DistanceUnit.IMPERIAL, Locale.US)))
+            .isEqualTo("Jungfrau\n13,642 ft")
+        assertThat(label(OpenHikesLabelSpec("de", DistanceUnit.METRIC, Locale.GERMAN)))
+            .isEqualTo("Jungfrau\n4.158 m")
+    }
+}
