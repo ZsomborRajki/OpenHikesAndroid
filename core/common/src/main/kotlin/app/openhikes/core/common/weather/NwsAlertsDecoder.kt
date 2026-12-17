@@ -94,20 +94,19 @@ object NwsAlertsDecoder {
      * one, and the result is capped at [MAX_TEXT_CODE_POINTS] whole code points.
      */
     internal fun cleanText(raw: String?): String? {
-        if (raw == null) return null
         val visible = buildString {
-            raw.codePoints().forEach { codePoint ->
+            raw?.codePoints()?.forEach { codePoint ->
                 val hidden = Character.isISOControl(codePoint) ||
                     (Character.getType(codePoint) == Character.FORMAT.toInt() && codePoint != ZERO_WIDTH_JOINER)
                 appendCodePoint(if (hidden || Character.isWhitespace(codePoint)) ' '.code else codePoint)
             }
         }
         val collapsed = visible.trim().replace(WHITESPACE_RUN, " ")
-        if (collapsed.isEmpty()) return null
-        val codePoints = collapsed.codePointCount(0, collapsed.length)
-        if (codePoints <= MAX_TEXT_CODE_POINTS) return collapsed
-        val cut = collapsed.offsetByCodePoints(0, MAX_TEXT_CODE_POINTS - 1)
-        return collapsed.substring(0, cut).trimEnd() + "…"
+        return when {
+            collapsed.isEmpty() -> null
+            collapsed.codePointCount(0, collapsed.length) <= MAX_TEXT_CODE_POINTS -> collapsed
+            else -> collapsed.substring(0, collapsed.offsetByCodePoints(0, MAX_TEXT_CODE_POINTS - 1)).trimEnd() + "…"
+        }
     }
 
     private fun parseSeverity(raw: String?): WeatherAlertSeverity = when (raw?.lowercase(Locale.ROOT)) {
