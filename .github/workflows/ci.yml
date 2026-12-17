@@ -46,11 +46,16 @@ jobs:
       - name: Build the debug app and test APKs
         run: ./gradlew assembleDebug assembleDebugAndroidTest --stacktrace
 
+      # This step takes five to seven minutes. :core:data's tests have hung in it
+      # on this runner and never on a developer's machine, so past 15 minutes the
+      # wrapper prints every test JVM's threads and ends them.
       - name: Run JVM, Android unit, and screenshot tests apart from the app journeys
-        run: ./gradlew test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite -x :app:testDebugUnitTest --stacktrace
+        run: >-
+          .github/scripts/run-with-hang-dump.sh 900
+          ./gradlew test testDebugUnitTest testDebugScreenshotTestDefaultTestSuite -x :app:testDebugUnitTest --stacktrace
 
       - name: Run the app journeys
-        run: ./gradlew :app:testDebugUnitTest --stacktrace
+        run: .github/scripts/run-with-hang-dump.sh 900 ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: Verify JVM, Android unit, and screenshot tests executed
         run: |
