@@ -76,7 +76,13 @@ class OpenHikesTerrainLineStyleTest {
             assertThat(look.dots.any { it.second < middle }).isTrue()
             assertThat(look.dots.any { it.second > middle }).isTrue()
             for (density in densities) {
-                val bitmap = render(RidgeDotsPainter(look, Color.Black), RidgeDots.SPACING_DP, RidgeDots.IMAGE_HEIGHT_DP, density)
+                val bitmap =
+                    render(
+                        RidgeDotsPainter(look, Color.Black),
+                        RidgeDots.SPACING_DP,
+                        RidgeDots.IMAGE_HEIGHT_DP,
+                        density
+                    )
                 val rows = inkedRows(bitmap)
                 assertThat(rows.first()).isLessThan(bitmap.height / 2)
                 assertThat(rows.last()).isAtLeast(bitmap.height / 2)

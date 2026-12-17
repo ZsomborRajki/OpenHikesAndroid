@@ -212,7 +212,10 @@ object OpenHikesPathTileComposer {
         return encode(paths, cliffs)
     }
 
-    /** The tile's paths from the basemap's `roads`, and its plain cliffs, for a tile whose extras did not arrive. */
+    /**
+     * The tile's paths from the basemap's `roads`, and its plain cliffs, for a tile whose extras did
+     * not arrive.
+     */
     fun composeFromBasemap(basemapBytes: ByteArray): ByteArray {
         val layers = decodeBasemap(basemapBytes) ?: return ByteArray(0)
         val paths = layers[LAYER_ROADS]?.let {

@@ -8,8 +8,11 @@ class OpenHikesCliffLinesTest {
     private val eastward = listOf(MvtPoint(100, 2000), MvtPoint(2000, 2000), MvtPoint(3900, 2100))
     private val westward = eastward.reversed()
 
-    private fun line(points: List<MvtPoint>, type: MvtGeometryType = MvtGeometryType.LINE_STRING, vararg properties: Pair<String, MvtValue>) =
-        MvtFeature(type = type, properties = properties.toMap(), geometry = MvtGeometryCodec.encodeLines(listOf(points)))
+    private fun line(points: List<MvtPoint>, vararg properties: Pair<String, MvtValue>) = MvtFeature(
+        type = MvtGeometryType.LINE_STRING,
+        properties = properties.toMap(),
+        geometry = MvtGeometryCodec.encodeLines(listOf(points))
+    )
 
     private fun kind(value: String) = "kind" to MvtValue.Text(value)
 
@@ -32,9 +35,9 @@ class OpenHikesCliffLinesTest {
     fun keepsEachExtrasDropInTheDirectionItWasMappedWithItsKindAndZoom() {
         val extras = tile(
             "cliffs" to listOf(
-                line(eastward, properties = arrayOf(kind("cliff"))),
-                line(westward, properties = arrayOf(kind("cliff"))),
-                line(eastward, properties = arrayOf(kind("embankment"))),
+                line(eastward, kind("cliff")),
+                line(westward, kind("cliff")),
+                line(eastward, kind("embankment")),
                 line(eastward)
             )
         )
@@ -52,9 +55,9 @@ class OpenHikesCliffLinesTest {
     fun drawsTheBasemapCliffsPlainOnlyWhereTheExtrasDidNotArrive() {
         val basemap = tile(
             "earth" to listOf(
-                line(eastward, properties = arrayOf(kind("cliff"), "min_zoom" to MvtValue.IntNum(12))),
-                line(westward, properties = arrayOf(kind("cliff"), "min_zoom" to MvtValue.IntNum(14))),
-                line(eastward, properties = arrayOf(kind("earth"))),
+                line(eastward, kind("cliff"), "min_zoom" to MvtValue.IntNum(12)),
+                line(westward, kind("cliff"), "min_zoom" to MvtValue.IntNum(14)),
+                line(eastward, kind("earth")),
                 MvtFeature(
                     type = MvtGeometryType.POLYGON,
                     properties = mapOf(kind("cliff")),
@@ -75,7 +78,7 @@ class OpenHikesCliffLinesTest {
 
     @Test
     fun anExtrasTileWithoutCliffsLeavesNoneForTheBasemapToDrawUnderIt() {
-        val extras = tile("paths" to listOf(line(eastward, properties = arrayOf(kind("footway")))))
+        val extras = tile("paths" to listOf(line(eastward, kind("footway"))))
 
         val composed = OpenHikesPathTileComposer.composeFromExtras(extras)
 
@@ -90,13 +93,13 @@ class OpenHikesCliffLinesTest {
         val acrossTiles = listOf(MvtPoint(1000, 1000), MvtPoint(2048, 1000), MvtPoint(3000, 1100))
         val extras = tile(
             "cliffs" to listOf(
-                line(acrossTiles, properties = arrayOf(kind("cliff"))),
-                line(acrossTiles.reversed(), properties = arrayOf(kind("cliff")))
+                line(acrossTiles, kind("cliff")),
+                line(acrossTiles.reversed(), kind("cliff")),
             )
         )
         val parent = TileAddress(z = 14, x = 10, y = 10)
 
-        for (target in listOf(TileAddress(z = 15, x = 20, y = 20), TileAddress(z = 15, x = 21, y = 20))) {
+        for (target in listOf(TileAddress(z = 15, x = 20, y = 20), TileAddress(z = 15, x = 21, y = 20)), {
             val drawn = cliffs(OpenHikesPathTileComposer.composeFromExtras(extras, parent, target))
             val (east, west) = drawn.map { it.points().single() }
             assertThat(east.first().x).isLessThan(east.last().x)

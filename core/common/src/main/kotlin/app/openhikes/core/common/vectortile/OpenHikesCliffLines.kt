@@ -43,19 +43,22 @@ object OpenHikesCliffLines {
     private const val KEY_MIN_ZOOM = "min_zoom"
 
     /** The extras' cliffs and embankments, with their direction, projected into [targetTile] from a parent. */
-    internal fun fromExtras(layer: MvtLayer, projection: Pair<TileAddress, TileAddress>?, extent: Int): List<MvtFeature> =
-        layer.features.mapNotNull { feature ->
-            if (feature.type != MvtGeometryType.LINE_STRING) return@mapNotNull null
-            val kind = OpenHikesCliffKind.of(feature.string(KEY_KIND))
-            val geometry = projection?.let { (parent, target) ->
-                MvtGeometryCodec.encodeLines(
-                    MvtGeometryCodec.decodeLines(feature.geometry).map {
-                        MvtGeometryCodec.projectFromParent(it, parent, target, layer.extent, extent)
-                    }
-                )
-            } ?: feature.geometry
-            geometry.takeIf { it.isNotEmpty() }?.let { cliffFeature(kind, oriented = true, kind.firstZoom, it) }
-        }
+    internal fun fromExtras(
+        layer: MvtLayer,
+        projection: Pair<TileAddress, TileAddress>?,
+        extent: Int
+    ): List<MvtFeature> = layer.features.mapNotNull { feature ->
+        if (feature.type != MvtGeometryType.LINE_STRING) return@mapNotNull null
+        val kind = OpenHikesCliffKind.of(feature.string(KEY_KIND))
+        val geometry = projection?.let { (parent, target) ->
+            MvtGeometryCodec.encodeLines(
+                MvtGeometryCodec.decodeLines(feature.geometry).map {
+                    MvtGeometryCodec.projectFromParent(it, parent, target, layer.extent, extent)
+                }
+            )
+        } ?: feature.geometry
+        geometry.takeIf { it.isNotEmpty() }?.let { cliffFeature(kind, oriented = true, kind.firstZoom, it) }
+    }
 
     /** The basemap's cliffs, for a tile whose extras did not arrive: drawn without teeth. */
     internal fun fromBasemap(layer: MvtLayer): List<MvtFeature> = layer.features.mapNotNull { feature ->

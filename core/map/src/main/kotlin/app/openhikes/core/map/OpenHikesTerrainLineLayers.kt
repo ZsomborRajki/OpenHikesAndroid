@@ -103,7 +103,7 @@ internal enum class RidgeDots(val hasSpine: Boolean) {
         const val IMAGE_HEIGHT_DP = 6f
         const val SPACING_DP = 9f
         const val DOT_RADIUS_DP = 0.75f
-        const val STAGGER_DP = 1.2f
+        const val STAGGER_DP = 1.6f
         const val SPINE_DP = 0.5f
     }
 }
@@ -200,11 +200,18 @@ internal fun OpenHikesTerrainLineLayers(
         cap = const(LineCap.Butt),
         join = const(LineJoin.Round)
     )
+    RidgeLineLayer(source = extrasSource, palette = palette)
+}
+
+/** Ridges and arêtes, from the extras: the only source of them. */
+@Composable
+@MaplibreComposable
+private fun RidgeLineLayer(source: VectorSource, palette: OpenHikesVectorPalette) {
     val ridge = ridgeImage(RidgeDots.RIDGE, palette.ridge)
     val arete = ridgeImage(RidgeDots.ARETE, palette.ridge)
     LineLayer(
-        id = ids[3],
-        source = extrasSource,
+        id = OpenHikesTerrainLineStyle.LAYER_IDS[3],
+        source = source,
         sourceLayer = OpenHikesTerrainLineStyle.LAYER_RIDGES,
         minZoom = OpenHikesTerrainLineStyle.RIDGE_FIRST_ZOOM.toFloat(),
         pattern = switch(
