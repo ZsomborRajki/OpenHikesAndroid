@@ -53,11 +53,13 @@ import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteElevationRevision
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
+import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceHolding
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -104,6 +106,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextExportFailure: Throwable? = null
     var nextFinalizeFailure: Throwable? = null
     var nextDrawnTrailSaveFailure: Throwable? = null
+
+    /** Fails the next [saveSharedHike] with this, once. */
+    var nextSharedHikeSaveFailure: Throwable? = null
     var nextWalkPersistFailure: Throwable? = null
     var nextWalkFinishFailure: Throwable? = null
     var nextPlaceSaveFailure: Throwable? = null
@@ -939,6 +944,44 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
             else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis))
         }
+    }
+
+    override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?> {
+        val failure = nextSharedHikeSaveFailure?.also { nextSharedHikeSaveFailure = null }
+        return when {
+            failure != null -> Result.failure(failure)
+            hikesState.value.any { it.id == hikeId } -> Result.success(null)
+            else -> Result.success(commitFakeSharedHike(hike, hikeId, dateEpochMillis))
+        }
+    }
+
+    private fun commitFakeSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Hike {
+        val route = hike.route
+        val distance = RouteGeometry.routeLengthMeters(route)
+        val saved = Hike(
+            id = hikeId,
+            title = hike.title,
+            distanceMeters = distance,
+            durationSeconds = HikeRouteStatistics.from(distance, route).durationSeconds
+                ?: hike.figures.durationSeconds,
+            dateEpochMillis = dateEpochMillis,
+            tintHex = hike.tintHex,
+            trackDescription = hike.notes,
+            author = hike.sharedBy,
+            route = route,
+            places = hike.places.mapIndexed { index, place ->
+                TrailPoint(
+                    id = "${hikeId.value}-place-$index",
+                    hikeId = hikeId,
+                    coordinate = place.coordinate,
+                    name = place.name,
+                    symbol = place.symbol?.rawValue,
+                    note = place.note.orEmpty()
+                )
+            }
+        )
+        hikesState.update { current -> listOf(saved) + current }
+        return saved
     }
 
     private fun commitFakeDrawnTrail(

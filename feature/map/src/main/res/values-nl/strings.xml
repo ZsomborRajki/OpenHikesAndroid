@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Weer</string>
     <string name="searched_place_trails_nearby">Paden in de buurt</string>
     <string name="searched_place_coordinates_label">Coördinaten</string>
+    <string name="map_modes_downloaded_map_note">%1$s kan nu niet laden, dus de kaart toont je gedownloade OpenHikes-kaart tot dat weer kan.</string>
 </resources>
