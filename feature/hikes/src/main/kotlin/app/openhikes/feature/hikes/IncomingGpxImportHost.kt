@@ -1,5 +1,7 @@
 package app.openhikes.feature.hikes
 
+import android.content.Context
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
@@ -26,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -93,9 +96,13 @@ fun IncomingGpxImportHost(onOpenHike: (HikeId) -> Unit, viewModel: IncomingGpxIm
 /**
  * Says an imported hike was kept without taking the map, in a Material 3 snackbar at the foot of the
  * window, with an Open action and a Close button. A snackbar rather than a dialog, because the
- * hiker is busy with something they chose since. It stays until either is used, as Compose's own
- * snackbars with an action do, so nobody has to catch it in time; the hike stays in the library
- * either way.
+ * hiker is busy with something they chose since.
+ *
+ * It goes after the long snackbar time rather than staying, because at the foot of the window it
+ * covers the bottom of the sheet on a phone, and the map credits and the capsule of a recording or
+ * walk beside the side panel; the hike stays in the library either way. With TalkBack on it stays
+ * until Open or Close is used, as Material's own snackbars with an action do, so nobody has to
+ * reach the action in time.
  */
 @Composable
 private fun ImportedHikeNoticeHost(notice: ImportedHikeNotice, onOpen: () -> Unit, onDismiss: () -> Unit) {
@@ -105,9 +112,11 @@ private fun ImportedHikeNoticeHost(notice: ImportedHikeNotice, onOpen: () -> Uni
     } else {
         pluralStringResource(R.plurals.hikes_import_report_imported, notice.hikeCount, notice.hikeCount)
     }
+    val context = LocalContext.current
     val visuals = ImportedHikeNoticeVisuals(
         message = message,
-        actionLabel = stringResource(R.string.hikes_import_landed_open)
+        actionLabel = stringResource(R.string.hikes_import_landed_open),
+        duration = if (context.isTouchExplorationEnabled()) SnackbarDuration.Indefinite else SnackbarDuration.Long
     )
     val currentOnOpen by rememberUpdatedState(onOpen)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -152,11 +161,16 @@ private fun ImportedHikeNoticeHost(notice: ImportedHikeNotice, onOpen: () -> Uni
     }
 }
 
-private data class ImportedHikeNoticeVisuals(override val message: String, override val actionLabel: String) :
-    SnackbarVisuals {
+private data class ImportedHikeNoticeVisuals(
+    override val message: String,
+    override val actionLabel: String,
+    override val duration: SnackbarDuration
+) : SnackbarVisuals {
     override val withDismissAction: Boolean = true
-    override val duration: SnackbarDuration = SnackbarDuration.Indefinite
 }
+
+private fun Context.isTouchExplorationEnabled(): Boolean =
+    getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
 
 /**
  * Material 3 alert saying what a GPX file handed to OpenHikes left out, after its hike was kept:

@@ -2,6 +2,7 @@ package app.openhikes.feature.hikes
 
 import androidx.lifecycle.SavedStateHandle
 import app.openhikes.core.location.TrailWalkSessionState
+import app.openhikes.core.location.TrailWalkStartNotice
 import app.openhikes.core.map.MapFocus
 import app.openhikes.core.map.MapFocusGate
 import app.openhikes.core.model.GpxImportFailure
@@ -371,6 +372,69 @@ class IncomingGpxImportViewModelTest {
         advanceUntilIdle()
         assertThat(checkNotNull(viewModel.uiState.value.hikeToOpen).hikeId)
             .isEqualTo(hikeIdTitled(repo, CrowdedTrailFixture.TITLE))
+    }
+
+    @Test
+    fun aWalkThatEndsOrStartsByItselfWhileTheFileIsReadLeavesItTheMap() = runTest {
+        val repo = FakeHikeRepository().apply { importGate = CompletableDeferred() }
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(0, 0), "Crowded.gpx")
+        val gate = MapFocusGate().apply { observe(HOME) }
+        val walked = HikeId("walked")
+        val walk = FakeTrailWalkController().apply {
+            setSession(TrailWalkSessionState(walkedHikeId = walked, phase = TrailWalkPhase.FOLLOWING))
+        }
+        val viewModel = incomingViewModel(repo, gate, walk = walk)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        // The walk ends on its own, left too long or at its end, as coming back to the app can do.
+        viewModel.onIncomingGpx(LOOP_URI)
+        advanceUntilIdle()
+        walk.setSession(TrailWalkSessionState())
+        checkNotNull(repo.importGate).complete(Unit)
+        advanceUntilIdle()
+        val first = checkNotNull(viewModel.uiState.value.hikeToOpen)
+        assertThat(viewModel.onOpeningHike(first.token)).isTrue()
+
+        // Movement along a trail starts a walk by itself: the hiker chose nothing.
+        repo.importGate = CompletableDeferred()
+        viewModel.onIncomingGpx(CROWDED_URI)
+        advanceUntilIdle()
+        walk.setSession(
+            TrailWalkSessionState(
+                walkedHikeId = walked,
+                phase = TrailWalkPhase.FOLLOWING,
+                startNotice = TrailWalkStartNotice(walked, "Walked")
+            )
+        )
+        checkNotNull(repo.importGate).complete(Unit)
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.landedNotice).isNull()
+        assertThat(checkNotNull(viewModel.uiState.value.hikeToOpen).hikeId)
+            .isEqualTo(hikeIdTitled(repo, CrowdedTrailFixture.TITLE))
+    }
+
+    @Test
+    fun aSecondFileLandingWhileANoticeIsUpCountsIntoIt() = runTest {
+        val repo = FakeHikeRepository().apply { importGate = CompletableDeferred() }
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(0, 0), "Crowded.gpx")
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        val gate = MapFocusGate().apply { observe(HOME) }
+        val viewModel = incomingViewModel(repo, gate)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpx(CROWDED_URI)
+        viewModel.onIncomingGpx(LOOP_URI)
+        advanceUntilIdle()
+        // The hiker opens another hike before either file is read.
+        gate.observe(OTHER_HIKE)
+        checkNotNull(repo.importGate).complete(Unit)
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.hikeToOpen).isNull()
+        val notice = checkNotNull(viewModel.uiState.value.landedNotice)
+        assertThat(notice.hikeCount).isEqualTo(2)
+        assertThat(notice.hikeId).isEqualTo(hikeIdTitled(repo, TestFixtures.THUMSEE_LOOP_FAST_TITLE))
     }
 
     @Test

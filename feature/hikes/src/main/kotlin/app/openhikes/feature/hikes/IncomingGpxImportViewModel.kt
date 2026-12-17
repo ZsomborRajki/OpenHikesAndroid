@@ -44,7 +44,8 @@ data class IncomingImportReport(val token: Long, val report: GpxImportReport)
 /**
  * An imported hike that didn't take the map, because the hiker chose something else while its file
  * was being read: said in a notice with an Open action rather than pulled over what they chose.
- * [hikeCount] counts every hike the file became; [hikeId] and [title] are the first's.
+ * [hikeCount] counts every hike the file became, and those of earlier files whose notice was still
+ * up; [hikeId] and [title] are the first of the newest file's.
  */
 @Immutable
 data class ImportedHikeNotice(val token: Long, val hikeId: HikeId, val title: String, val hikeCount: Int)
@@ -171,7 +172,7 @@ class IncomingGpxImportViewModel @Inject constructor(
         val notice = ImportedHikeNotice(nextToken, first.id, first.displayTitle, landing.hikes.size)
         if (mapFocusGate.holds(landing.focus, underWay())) {
             // A hike still waiting to open is older than this one, so it is said rather than lost.
-            waitingToOpen?.let { (_, older) -> state.update { it.copy(landedNotice = older) } }
+            waitingToOpen?.let { (_, older) -> showNotice(older) }
             waitingToOpen = landing.focus to notice
             state.update { it.copy(hikeToOpen = ImportedHikeToOpen(notice.token, notice.hikeId)) }
             persistNotice()
@@ -206,8 +207,16 @@ class IncomingGpxImportViewModel @Inject constructor(
 
     private fun underWay() = activityUnderWay(recordingController.state.value, trailWalkController.sessionState.value)
 
+    /**
+     * Says [notice], counting in the hikes of one still up, so a second file landing while the
+     * hiker is busy never takes an unread notice down without a word.
+     */
     private fun showNotice(notice: ImportedHikeNotice) {
-        state.update { it.copy(landedNotice = notice) }
+        state.update { current ->
+            val shown = current.landedNotice
+            val counted = shown?.let { notice.copy(hikeCount = notice.hikeCount + it.hikeCount) } ?: notice
+            current.copy(landedNotice = counted)
+        }
         persistNotice()
     }
 
