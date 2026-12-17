@@ -1,0 +1,330 @@
+package app.openhikes.core.common.vectortile
+
+import app.openhikes.core.model.TileAddress
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.min
+import kotlin.math.pow
+
+/**
+ * What a protected area's name along its edge names: aboriginal lands, whose edge and name are
+ * brown, or any other protected area (a national park, a nature reserve, a nature park), whose are
+ * green. The extras' `protected_areas` layer files every area under one of these two kinds.
+ */
+enum class OpenHikesProtectedAreaKind(val key: String) {
+    PROTECTED_AREA("protected_area"),
+    ABORIGINAL_LANDS("aboriginal_lands");
+
+    companion object {
+        fun of(kind: String?): OpenHikesProtectedAreaKind =
+            if (kind == ABORIGINAL_LANDS.key) ABORIGINAL_LANDS else PROTECTED_AREA
+    }
+}
+
+/**
+ * Builds the names written along the inside of a national park's, a nature reserve's or other
+ * protected area's edge, from one extras tile's `protected_areas` layer, as OpenStreetMap Carto and
+ * iOS's `VectorTileLineLabels+Areas` write them: from zoom [FIRST_ZOOM], once the area covers
+ * [NAMED_SIZE] square pixels of a 256-pixel tile at the zoom drawn.
+ *
+ * - **Where the archive cut an area is no edge.** The archive cuts each area along a square
+ *   [BUFFER_PIXELS] outside its tile; a ring's sides along that square are left out, and the rest of
+ *   the ring is cut into the stretches between them ([stretches]). So no name runs along a tile's
+ *   seam, and an area that runs off the tile is named only where its real edge is.
+ * - **One name per stretch, wherever the tile's seams fall.** MapLibre repeats a name along a line
+ *   from each tile's own start, so two tiles would name one edge either side of their seam. Instead
+ *   a name stands only where the edge crosses a grid laid over the whole world [SPACING_DP] apart,
+ *   as iOS places it: each crossing lies in exactly one tile, and the tiles on either side of a seam
+ *   agree on it. A crossing nearer than three quarters of the spacing along the edge to a
+ *   crossing already named gives way, a crossing of a line down the map before one across it, so an edge that
+ *   follows a grid line back and forth is named once. Each name gets the piece of edge around its
+ *   crossing, for MapLibre to write centered on it.
+ * - **Deeper than the tile.** The map draws zooms past the archive's deepest from that tile, which
+ *   spreads the grid out. Finer grids, [LEVELS] of them, each half the last, come in a zoom apart
+ *   ([PROP_MIN_ZOOM]), so names stay about [SPACING_DP] apart however deep the map is drawn.
+ * - **Inside the area, however the map is turned.** A ring keeps the archive's winding, which puts
+ *   the area on the right of the line as it runs, holes included; MapLibre offsets a name along a
+ *   line to the same side of the line whichever way up it writes it.
+ * - **Size and name.** The extras carry an area's [KEY_AREA] and names from zoom 13 where it is that
+ *   large by then and from 14 for every other area, so the size is read again for each zoom drawn
+ *   ([namedZoom]). The name is in the app's language, else the local one
+ *   ([OpenHikesLabelTileComposer.name]); an unnamed area gets its outline and no name.
+ *
+ * The work is one walk along each named ring: a few areas and a few hundred points a tile, even
+ * among Germany's many small reserves at zoom 13 and 14.
+ */
+object OpenHikesAreaEdgeComposer {
+    const val LAYER_PROTECTED_AREAS = "protected_areas"
+    const val OUTPUT_AREA_EDGES = "area_edges"
+    const val KEY_AREA = "area"
+    const val KEY_KIND = "kind"
+
+    const val PROP_LABEL = "label"
+    const val PROP_CATEGORY = "category"
+    const val PROP_MIN_ZOOM = "min_zoom"
+    const val PROP_SORT = "sort"
+
+    /** Carto names a protected area along its edge from this zoom. */
+    const val FIRST_ZOOM = 13
+
+    /** The least size of an area named, in square pixels of a 256-pixel tile at the zoom drawn. */
+    const val NAMED_SIZE = 192_000.0
+
+    /** How far outside its tile the archive cuts a protected area, in pixels of a 256-pixel tile. */
+    const val BUFFER_PIXELS = 8
+
+    /** How far apart along an edge its name stands, in `dp` of a 512-`dp` MapLibre tile. */
+    const val SPACING_DP = 500
+
+    /** The grids laid over the world, each half the last, for the zooms drawn past the tile's. */
+    const val LEVELS = 4
+
+    private const val STYLE_TILE_PIXELS = 256
+    private const val MAPLIBRE_TILE_DP = 512
+    private const val LAST_ZOOM = 24
+    private const val ZOOM_AREA_FACTOR = 4.0
+
+    /**
+     * How near along an edge, as a share of the spacing, a crossing gives way to one named before
+     * it: far enough that an edge running along a grid line, or across a corner of the grid, is
+     * named once there.
+     */
+    private const val CLEARANCE_SHARE = 0.75
+
+    /**
+     * The first zoom an area of [area] square pixels of a 256-pixel tile at zoom 0 is named at: the
+     * first from [FIRST_ZOOM] at which it covers more than [NAMED_SIZE], or `null` for none worth
+     * naming at any zoom the map draws.
+     */
+    fun namedZoom(area: Double): Int? {
+        if (!area.isFinite() || area <= 0.0) return null
+        return (FIRST_ZOOM..LAST_ZOOM).firstOrNull { zoom -> area * ZOOM_AREA_FACTOR.pow(zoom) > NAMED_SIZE }
+    }
+
+    /**
+     * The [OUTPUT_AREA_EDGES] layer for [tile] from its extras tile's [protectedAreas], in
+     * [extent] units, or `null` where nothing is named: below [FIRST_ZOOM], or with no named area.
+     */
+    fun layer(protectedAreas: MvtLayer?, tile: TileAddress, extent: Int, language: String): MvtLayer? {
+        if (protectedAreas == null || tile.z < FIRST_ZOOM) return null
+        val scale = extent.toDouble() / protectedAreas.extent
+        val buffer = protectedAreas.extent * BUFFER_PIXELS / STYLE_TILE_PIXELS
+        val cut = Cut(min = -buffer, max = protectedAreas.extent + buffer)
+        val grid = WorldGrid(tile = tile, extent = extent)
+        val features = ArrayList<MvtFeature>()
+        for (feature in protectedAreas.features) {
+            if (feature.type != MvtGeometryType.POLYGON) continue
+            val name = OpenHikesLabelTileComposer.name(feature, language)
+                ?.let(OpenHikesLineLabelComposer::oneLine)
+                ?.takeIf { it.isNotEmpty() } ?: continue
+            val area = feature.number(KEY_AREA) ?: continue
+            val namedZoom = namedZoom(area) ?: continue
+            val kind = OpenHikesProtectedAreaKind.of(feature.string(KEY_KIND))
+            val rings = MvtGeometryCodec.decodePolygons(feature.geometry).flatMap { listOf(it.outer) + it.holes }
+            for (ring in rings) {
+                for (stretch in stretches(ring, cut)) {
+                    val line = Polyline(stretch.map { it.x * scale to it.y * scale })
+                    for (mark in grid.marks(line)) {
+                        val piece = line.piece(mark.distance - mark.reach, mark.distance + mark.reach)
+                        if (piece.size < 2) continue
+                        features += edgeName(
+                            name = name,
+                            kind = kind,
+                            minZoom = maxOf(namedZoom, tile.z + mark.level),
+                            sort = -ln(area),
+                            piece = piece
+                        )
+                    }
+                }
+            }
+        }
+        return features.takeIf { it.isNotEmpty() }?.let { MvtLayer(OUTPUT_AREA_EDGES, extent, it) }
+    }
+
+    /**
+     * The stretches of the closed [ring] between its sides along the archive's [cut], each running
+     * as the ring does. A side lies along the cut where both its ends lie on one of the square's
+     * sides. A stretch that runs on across the ring's first point is one stretch, and a ring the cut
+     * leaves whole is one stretch back to its start.
+     */
+    internal fun stretches(ring: List<MvtPoint>, cut: Cut): List<List<MvtPoint>> {
+        if (ring.size < 3) return emptyList()
+        val closed = ring + ring.first()
+        val out = ArrayList<List<MvtPoint>>()
+        var current = ArrayList<MvtPoint>()
+        for (index in 0 until closed.size - 1) {
+            val from = closed[index]
+            val to = closed[index + 1]
+            if (cut.runsAlong(from, to)) {
+                if (current.size > 1) out += current
+                current = ArrayList()
+            } else {
+                if (current.isEmpty()) current += from
+                current += to
+            }
+        }
+        if (current.size > 1) out += current
+        if (out.size > 1 && out.last().last() == out.first().first()) {
+            out[0] = out.last() + out.first().drop(1)
+            out.removeAt(out.lastIndex)
+        }
+        return out
+    }
+
+    /** The square, in a tile's own units, the archive cut its areas along. */
+    internal data class Cut(val min: Int, val max: Int) {
+        fun runsAlong(from: MvtPoint, to: MvtPoint): Boolean = (from.x == to.x && (from.x == min || from.x == max)) ||
+            (from.y == to.y && (from.y == min || from.y == max))
+    }
+
+    private fun edgeName(
+        name: String,
+        kind: OpenHikesProtectedAreaKind,
+        minZoom: Int,
+        sort: Double,
+        piece: List<MvtPoint>
+    ) = MvtFeature(
+        type = MvtGeometryType.LINE_STRING,
+        properties = mapOf(
+            PROP_LABEL to MvtValue.Text(name),
+            PROP_CATEGORY to MvtValue.Text(kind.key),
+            PROP_MIN_ZOOM to MvtValue.IntNum(minZoom.toLong()),
+            PROP_SORT to MvtValue.DoubleNum(sort)
+        ),
+        geometry = MvtGeometryCodec.encodeLines(listOf(piece))
+    )
+
+    /** Where a name stands along a stretch, the grid [level] it came from, and its piece's half. */
+    internal data class Mark(val distance: Double, val level: Int, val reach: Double)
+
+    /**
+     * The grids over the world at [tile]'s zoom, in its [extent] units: the coarsest [SPACING_DP]
+     * apart, each finer one half the last.
+     */
+    internal class WorldGrid(private val tile: TileAddress, private val extent: Int) {
+        private val coarsest = SPACING_DP.toDouble() * extent / MAPLIBRE_TILE_DP
+
+        /** Where [line] is named, nearest its start first within each level. */
+        fun marks(line: Polyline): List<Mark> {
+            val crossings = (0 until LEVELS).flatMap { level -> crossings(line, level) }
+                .sortedWith(compareBy<Crossing> { it.level }.thenBy { !it.isDown }.thenBy { it.distance })
+            val kept = ArrayList<Crossing>()
+            for (crossing in crossings) {
+                val clearance = spacing(crossing.level) * CLEARANCE_SHARE
+                if (kept.none { line.apart(it.distance, crossing.distance) < clearance }) kept += crossing
+            }
+            return kept.filter { it.isInTile }
+                .sortedWith(compareBy<Crossing> { it.level }.thenBy { it.distance })
+                .map { Mark(distance = it.distance, level = it.level, reach = spacing(it.level) / 2) }
+        }
+
+        private fun spacing(level: Int): Double = coarsest / (1 shl level)
+
+        private class Crossing(val distance: Double, val level: Int, val isDown: Boolean, val isInTile: Boolean)
+
+        /**
+         * Where [line] crosses the lines of grid [level] that no coarser grid has, down and across.
+         * A crossing outside the tile is kept for its clearance: the tile beside names it.
+         */
+        private fun crossings(line: Polyline, level: Int): List<Crossing> {
+            val step = spacing(level)
+            val originX = tile.x.toDouble() * extent
+            val originY = tile.y.toDouble() * extent
+            val out = ArrayList<Crossing>()
+            for (index in 0 until line.size - 1) {
+                val (ax, ay) = line.points[index]
+                val (bx, by) = line.points[index + 1]
+                val length = line.lengths[index + 1] - line.lengths[index]
+                if (length <= 0.0) continue
+                for (isDown in listOf(true, false)) {
+                    val a = (if (isDown) ax + originX else ay + originY) / step
+                    val b = (if (isDown) bx + originX else by + originY) / step
+                    if (a == b) continue
+                    // A grid line through a corner is crossed by the side that ends there.
+                    var gridLine = ceil(min(a, b))
+                    while (gridLine <= maxOf(a, b)) {
+                        val onCoarser = level > 0 && Math.floorMod(gridLine.toLong(), 2L) == 0L
+                        if (!onCoarser && gridLine != a) {
+                            val t = (gridLine - a) / (b - a)
+                            val x = ax + (bx - ax) * t
+                            val y = ay + (by - ay) * t
+                            val inTile = x >= 0.0 && x < extent && y >= 0.0 && y < extent
+                            out += Crossing(line.lengths[index] + length * t, level, isDown, inTile)
+                        }
+                        gridLine += 1
+                    }
+                }
+            }
+            return out
+        }
+    }
+
+    /** A stretch of edge in a tile's units, with the distance along it to each of its points. */
+    internal class Polyline(val points: List<Pair<Double, Double>>) {
+        val size: Int get() = points.size
+        val lengths: DoubleArray = DoubleArray(points.size).also { lengths ->
+            for (index in 1 until points.size) {
+                val (ax, ay) = points[index - 1]
+                val (bx, by) = points[index]
+                lengths[index] = lengths[index - 1] + hypot(bx - ax, by - ay)
+            }
+        }
+        val length: Double get() = lengths.lastOrNull() ?: 0.0
+
+        /** Whether the stretch comes back to where it started: a ring the cut left whole. */
+        val isClosed: Boolean get() = points.size > 2 && points.first() == points.last()
+
+        /** How far apart two places along the stretch are, the short way round a closed one. */
+        fun apart(first: Double, second: Double): Double {
+            val along = abs(first - second)
+            return if (isClosed) min(along, length - along) else along
+        }
+
+        /**
+         * The piece of the stretch between [from] and [to] along it, running on past a closed
+         * stretch's start, at most once round, and cut short at an open one's ends.
+         */
+        fun piece(from: Double, to: Double): List<MvtPoint> {
+            val total = length
+            if (total <= 0.0) return emptyList()
+            val start = if (isClosed) from else from.coerceAtLeast(0.0)
+            val end = if (isClosed) minOf(to, from + total) else to.coerceAtMost(total)
+            val vertices = if (isClosed) {
+                (floor(start / total).toInt()..floor(end / total).toInt()).flatMap { lap ->
+                    (1 until size).map { lap * total + lengths[it] }
+                }
+            } else {
+                lengths.asList()
+            }
+            val distances = listOf(start) + vertices.filter { it > start && it < end } + end
+            return distances.map(::point).fold(ArrayList()) { out, point ->
+                if (out.lastOrNull() != point) out += point
+                out
+            }
+        }
+
+        private fun point(distance: Double): MvtPoint {
+            val total = length
+            val along = if (isClosed) ((distance % total) + total) % total else distance.coerceIn(0.0, total)
+            var index = lengths.indexOfFirst { it >= along }.coerceAtLeast(1)
+            if (index >= points.size) index = points.size - 1
+            val span = lengths[index] - lengths[index - 1]
+            val t = if (span <= 0.0) 0.0 else (along - lengths[index - 1]) / span
+            val (ax, ay) = points[index - 1]
+            val (bx, by) = points[index]
+            return MvtPoint(Math.round(ax + (bx - ax) * t).toInt(), Math.round(ay + (by - ay) * t).toInt())
+        }
+    }
+}
+
+private fun MvtFeature.number(key: String): Double? = when (val value = properties[key]) {
+    is MvtValue.DoubleNum -> value.value
+    is MvtValue.FloatNum -> value.value.toDouble()
+    is MvtValue.IntNum -> value.value.toDouble()
+    is MvtValue.UintNum -> value.value.toDouble()
+    is MvtValue.SintNum -> value.value.toDouble()
+    else -> null
+}

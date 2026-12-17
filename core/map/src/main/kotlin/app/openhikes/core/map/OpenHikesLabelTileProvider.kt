@@ -45,11 +45,11 @@ internal class OpenHikesLabelTileProviderFactory @Inject constructor(
 
 /**
  * In-process [VectorTileProvider] backing the OpenHikes map's names: each tile is the basemap tile's
- * places, water and landmarks, and the extras tile's huts, written by [OpenHikesLabelTileComposer]
- * off the render thread.
+ * places, water and landmarks, and the extras tile's huts and protected areas' names along their
+ * edges, written by [OpenHikesLabelTileComposer] off the render thread.
  *
- * The extras only add huts the basemap files under another kind, so a tile whose extras cannot be
- * read is still named from the basemap; a basemap tile that cannot be read fails as the basemap
+ * The extras only add huts the basemap files under another kind and the protected areas' names, so a
+ * tile whose extras cannot be read is still named from the basemap; a basemap tile that cannot be read fails as the basemap
  * does, and MapLibre asks again.
  */
 internal class OpenHikesLabelTileProvider(
@@ -73,7 +73,8 @@ internal class OpenHikesLabelTileProvider(
                 language = spec.language,
                 heightText = { meters -> HikeMetricsFormatter.formatElevation(meters, spec.distanceUnit, spec.locale) },
                 extrasTile = extrasCoord?.takeIf { projected }?.toTileAddress(),
-                targetTile = tile.takeIf { projected }?.toTileAddress()
+                targetTile = tile.takeIf { projected }?.toTileAddress(),
+                tile = tile.toTileAddress()
             )
         }
     }

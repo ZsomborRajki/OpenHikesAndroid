@@ -231,6 +231,46 @@ class OpenHikesLabelTileComposerTest {
     }
 
     @Test
+    fun namesAProtectedAreasEdgeFromItsOwnExtrasTileOnly() {
+        val reserve = MvtFeature(
+            type = MvtGeometryType.POLYGON,
+            properties = mapOf(
+                "name" to MvtValue.Text("Nationalpark Harz"),
+                "area" to MvtValue.DoubleNum(0.0263),
+                "kind" to MvtValue.Text("protected_area")
+            ),
+            geometry = MvtGeometryCodec.encodePolygons(
+                listOf(
+                    MvtPolygon(
+                        listOf(MvtPoint(-128, -128), MvtPoint(2_000, -128), MvtPoint(2_000, 4_224), MvtPoint(-128, 4_224))
+                    )
+                )
+            )
+        )
+        val basemap = tile("places" to listOf(point(100, 100, "kind" to "locality", "kind_detail" to "village", "name" to "Elend")))
+        val extras = tile("protected_areas" to listOf(reserve))
+        val tileAddress = TileAddress(z = 14, x = 8676, y = 5382)
+
+        fun edges(extrasTile: TileAddress?, targetTile: TileAddress?): List<String> {
+            val bytes = OpenHikesLabelTileComposer.compose(
+                basemapBytes = basemap,
+                extrasBytes = extras,
+                language = "de",
+                heightText = meters,
+                extrasTile = extrasTile,
+                targetTile = targetTile,
+                tile = tileAddress
+            )
+            val layer = MapboxVectorTile.decode(bytes).layers[OpenHikesAreaEdgeComposer.OUTPUT_AREA_EDGES]
+            return layer?.features.orEmpty().map { it.string(OpenHikesAreaEdgeComposer.PROP_LABEL)!! }
+        }
+
+        assertThat(edges(extrasTile = null, targetTile = null).toSet()).containsExactly("Nationalpark Harz")
+        // Drawn from a shallower extras tile, the area's cut would fall inside this one.
+        assertThat(edges(extrasTile = TileAddress(13, 4338, 2691), targetTile = tileAddress)).isEmpty()
+    }
+
+    @Test
     fun cutsAnEndlessNameOnAWholeCharacter() {
         val endless = "Ab́".repeat(10_000)
         val basemap = tile(

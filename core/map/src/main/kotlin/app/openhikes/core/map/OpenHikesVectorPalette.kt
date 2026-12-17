@@ -26,7 +26,8 @@ internal data class OpenHikesVectorPalette(
     val landuse: Color,
     val residential: Color,
     val parks: Color,
-    val parksBorder: Color,
+    val protectedAreaEdge: Color,
+    val aboriginalLandsEdge: Color,
     val buildings: Color,
     val roadCasing: Color,
     val roadSurface: Color,
@@ -70,7 +71,9 @@ internal data class OpenHikesVectorPalette(
     val roadNumberEdge: Color,
     val roadNumberInk: Color,
     val onewayTraffic: Color,
-    val onewayWalkers: Color
+    val onewayWalkers: Color,
+    val labelProtectedArea: Color,
+    val labelAboriginalLands: Color
 )
 
 /**
@@ -91,7 +94,8 @@ internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     landuse = Color(0xFFE7E2D3),
     residential = Color(0xFFE0DFDF),
     parks = Color(0xFFC8FACC),
-    parksBorder = Color(0xFF3E9448),
+    protectedAreaEdge = Color(0xFF008000),
+    aboriginalLandsEdge = Color(0xFF82643A),
     buildings = Color(0xFFD9D0C9),
     roadCasing = Color(0xFFBBBBBB),
     roadSurface = Color(0xFFFFFFFF),
@@ -135,7 +139,9 @@ internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     roadNumberEdge = Color(0xFF8F8F8F),
     roadNumberInk = Color(0xFF3B3B3B),
     onewayTraffic = Color(0xFF6E6E6E),
-    onewayWalkers = Color(0xFFB31806)
+    onewayWalkers = Color(0xFFB31806),
+    labelProtectedArea = Color(0xFF006B00),
+    labelAboriginalLands = Color(0xFF6E5430)
 )
 
 /**
@@ -175,7 +181,8 @@ internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     landuse = Color(0xFF262A27),
     residential = Color(0xFF27282A),
     parks = Color(0xFF1F3B2C),
-    parksBorder = Color(0xFF42A650),
+    protectedAreaEdge = Color(0xFF42A650),
+    aboriginalLandsEdge = Color(0xFFB38D58),
     buildings = Color(0xFF383532),
     roadCasing = Color(0xFF0E0F11),
     roadSurface = Color(0xFF4D5157),
@@ -219,7 +226,9 @@ internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     roadNumberEdge = Color(0xFF8A8E94),
     roadNumberInk = Color(0xFFE6E3DE),
     onewayTraffic = Color(0xFFA7ABB0),
-    onewayWalkers = Color(0xFFF28470)
+    onewayWalkers = Color(0xFFF28470),
+    labelProtectedArea = Color(0xFF62BE68),
+    labelAboriginalLands = Color(0xFFC59D66)
 )
 
 internal fun openHikesVectorPaletteFor(paletteId: OpenHikesVectorPaletteId): OpenHikesVectorPalette = when (paletteId) {
