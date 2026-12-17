@@ -67,9 +67,9 @@
     <string name="hike_detail_not_found">Αυτή η πεζοπορία δεν βρίσκεται πλέον στη βιβλιοθήκη σας.</string>
     <string name="hike_detail_zoom_to_route">Εστίαση στη διαδρομή</string>
     <string name="hike_detail_offline_action_label">Εκτός σύνδεσης</string>
-    <string name="hike_detail_offline_saved">Αποθηκεύτηκε</string>
-    <string name="hike_detail_offline_partly_saved">Μερικώς αποθηκευμένη</string>
-    <string name="hike_detail_offline_not_saved">Δεν αποθηκεύτηκε</string>
+    <string name="hike_detail_offline_saved">Αποθηκεύτηκαν</string>
+    <string name="hike_detail_offline_partly_saved">Μερικώς αποθηκευμένοι</string>
+    <string name="hike_detail_offline_not_saved">Δεν αποθηκεύτηκαν</string>
     <string name="hike_detail_offline_content_description">Αποθήκευση χαρτών για χρήση εκτός σύνδεσης</string>
     <string name="hike_detail_offline_dialog_title">Χάρτες εκτός σύνδεσης</string>
     <string name="hike_detail_offline_dialog_body">Ο χάρτης OpenHikes σχεδιάζει μια χώρα που έχετε λάβει χωρίς σήμα. Οι λήψεις γίνονται μέσω Wi-Fi.</string>

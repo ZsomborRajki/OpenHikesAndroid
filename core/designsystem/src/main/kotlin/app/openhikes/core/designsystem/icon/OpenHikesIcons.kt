@@ -85,6 +85,10 @@ object OpenHikesIcons {
 
     @DrawableRes val PoiViewpoint: Int = R.drawable.ic_poi_viewpoint_24
 
+    @DrawableRes val PoiPeak: Int = R.drawable.ic_poi_peak_24
+
+    @DrawableRes val PoiSaddle: Int = R.drawable.ic_poi_saddle_24
+
     @DrawableRes val PoiParking: Int = R.drawable.ic_poi_parking_24
 
     @DrawableRes val VolumeUp: Int = R.drawable.ic_volume_up_24
