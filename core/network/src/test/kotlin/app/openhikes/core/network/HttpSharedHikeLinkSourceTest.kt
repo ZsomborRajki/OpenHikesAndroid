@@ -18,6 +18,9 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.SocketEffect
 import okhttp3.OkHttpClient
+import okio.Buffer
+import okio.GzipSink
+import okio.buffer
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -119,14 +122,32 @@ class HttpSharedHikeLinkSourceTest {
     }
 
     @Test
-    fun anAnswerRedirectedToAnotherHostIsNotRead() = runTest {
+    fun aRedirectIsNeverFollowedAnywhere() = runTest {
         elsewhere.enqueue(
             MockResponse(code = 200, body = SharedHikeFixtures.goldenText(SharedHikeFixtures.DRAWN_TRAIL))
         )
         val away = elsewhere.url("/api/hikes/${id.value}").toString()
         server.enqueue(MockResponse.Builder().code(302).addHeader("Location", away).build())
+        server.enqueue(MockResponse.Builder().code(301).addHeader("Location", "/api/hikes/${id.value}/").build())
 
         assertThat(source().load(id)).isEqualTo(SharedHikeLoad.Unavailable)
+        assertThat(source().load(id)).isEqualTo(SharedHikeLoad.Unavailable)
+        assertThat(elsewhere.requestCount).isEqualTo(0)
+        assertThat(server.requestCount).isEqualTo(2)
+    }
+
+    @Test
+    fun aCompressedBodyIsHeldToTheLimitAsItInflates() = runTest {
+        // A few kilobytes on the wire that inflate far past 512 KiB.
+        val inflated = SharedHikeFixtures.goldenText(SharedHikeFixtures.DRAWN_TRAIL) +
+            " ".repeat(SharedHikeDocument.MAXIMUM_BYTES * 8)
+        val compressed = Buffer().apply { GzipSink(this).buffer().use { it.writeUtf8(inflated) } }
+        assertThat(compressed.size).isLessThan(SharedHikeDocument.MAXIMUM_BYTES / 64L)
+        server.enqueue(
+            MockResponse.Builder().code(200).addHeader("Content-Encoding", "gzip").body(compressed).build()
+        )
+
+        assertThat(source().load(id)).isEqualTo(SharedHikeLoad.Unreadable)
     }
 
     @Test

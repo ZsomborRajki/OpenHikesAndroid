@@ -112,7 +112,10 @@ object SharedHikeDocument {
         val fields = ShareFields("document", element)
         if (ShareFields.stringOf(fields["format"]) != FORMAT) refuse("document.format", "is not \"$FORMAT\"")
         val version = ShareFields.numberOf(fields["version"])
-        if (version != null && version > VERSION) return SharedHikeDocumentRead.NewerVersion
+        // Only a whole number past this one is a later version; 1.5 is no version at all.
+        if (version != null && version > VERSION && version == Math.floor(version)) {
+            return SharedHikeDocumentRead.NewerVersion
+        }
         if (version != VERSION.toDouble()) refuse("document.version", "is not a version this reader knows")
         val kind = when ((fields["kind"] as? JsonPrimitive)?.takeIf { it.isString }?.content) {
             "walk" -> SharedHikeKind.WALK

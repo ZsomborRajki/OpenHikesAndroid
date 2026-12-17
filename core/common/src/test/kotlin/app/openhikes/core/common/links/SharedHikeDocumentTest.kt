@@ -96,19 +96,13 @@ class SharedHikeDocumentTest {
     }
 
     @Test
-    fun goldenWalkTimesItsLineFromNoonOfItsDay() {
+    fun goldenWalkIsDatedNoonOfItsDayAndMakesUpNoTimeOfDay() {
         val hike = hike(SharedHikeFixtures.goldenText(SharedHikeFixtures.THUMSEE_WALK))
-        val start = hike.startEpochMillis(ZoneId.of("Europe/Berlin"))
+        val berlin = ZoneId.of("Europe/Berlin")
 
-        assertThat(
-            start
-        ).isEqualTo(
-            LocalDate.of(2026, 6, 12).atTime(12, 0).atZone(ZoneId.of("Europe/Berlin")).toInstant().toEpochMilli()
-        )
-        val timed = hike.routeStartingAt(start)
-        assertThat(timed.first().timestampEpochMillis).isEqualTo(start)
-        assertThat(timed.last().timestampEpochMillis).isEqualTo(start + 7_800_000L)
-        assertThat(timed[25].boundary).isEqualTo(RouteBoundary.PAUSED)
+        assertThat(hike.savedDateEpochMillis(berlin))
+            .isEqualTo(LocalDate.of(2026, 6, 12).atTime(12, 0).atZone(berlin).toInstant().toEpochMilli())
+        assertThat(hike.route.all { it.timestampEpochMillis == null }).isTrue()
     }
 
     @Test
@@ -125,7 +119,6 @@ class SharedHikeDocumentTest {
         assertThat(hike.route.all { it.elevationMeters != null }).isTrue()
         assertThat(hike.figures.estimatedSeconds).isEqualTo(8580.0)
         assertThat(hike.places.single().symbol).isEqualTo(TrailPlaceSymbol.SHELTER)
-        assertThat(hike.routeStartingAt(0L)).isEqualTo(hike.route)
     }
 
     @Test
@@ -364,5 +357,59 @@ class SharedHikeDocumentTest {
         val place = walk.getValue("places").jsonArray[0]
         assertThat(hike(withTop("places", JsonArray(List(500) { place }))).places).hasSize(500)
         assertRefused(withTop("places", JsonArray(List(501) { place })), "more than 500 places")
+    }
+
+    // A hostile document inside the limit
+
+    @Test(timeout = HOSTILE_READ_MILLIS)
+    fun aLongRunOfSpacesInsideATextIsMeasuredInOnePass() {
+        // A trim that tries every start of the run in turn takes minutes over this one title.
+        val spaced = "a" + " ".repeat(SharedHikeDocument.MAXIMUM_BYTES / 2) + "b"
+        assertRefused(withTop("title", JsonPrimitive(spaced)), "document.title")
+        assertRefused(withPlace("note", JsonPrimitive(spaced)), "document.places[0].note")
+    }
+
+    @Test(timeout = HOSTILE_READ_MILLIS)
+    fun nestingAsDeepAsTheLimitAllowsIsRefusedWithoutOverflowingTheStack() {
+        val depth = SharedHikeDocument.MAXIMUM_BYTES / 2 - 1
+        val nested = "[".repeat(depth) + "]".repeat(depth)
+        assertThat(read(nested)).isInstanceOf(SharedHikeDocumentRead.Refused::class.java)
+        assertRefused("[".repeat(SharedHikeDocument.MAXIMUM_BYTES), "not JSON")
+        val buried = walk.toString().dropLast(1) + ",\"comingLater\":" + nested.substring(depth / 2, depth + depth / 2) + "}"
+        assertThat(read(buried)).isInstanceOf(SharedHikeDocumentRead.Refused::class.java)
+    }
+
+    @Test(timeout = HOSTILE_READ_MILLIS)
+    fun aNumberOfEveryDigitTheLimitHoldsIsReadOrRefusedInTime() {
+        val digits = SharedHikeDocument.MAXIMUM_BYTES - 4_096
+        assertRefused(withFigure("distanceMeters", JsonUnquotedLiteral("1" + "0".repeat(digits))), "is not a number")
+        val tiny = hike(withFigure("distanceMeters", JsonUnquotedLiteral("0." + "0".repeat(digits) + "1")))
+        assertThat(tiny.figures.distanceMeters).isEqualTo(0.0)
+    }
+
+    @Test
+    fun theLargestDifferencesAddUpWithoutOverflowAndAreRefused() {
+        // The largest difference seven chunks hold, again and again: no sum wraps around.
+        val largest = "~".repeat(6) + "^"
+        assertRefused(withLine("elevations", JsonPrimitive(largest.repeat(49))), "a height no place on Earth has")
+        assertRefused(withLine("points", JsonPrimitive(largest.repeat(2 * 49))), "a point off the globe")
+        assertRefused(withLine("points", JsonPrimitive("~".repeat(7) + "?")), "is not a polyline")
+    }
+
+    @Test
+    fun aKeyWrittenTwiceReadsAsItsLastValueAsTheWebReaderReadsIt() {
+        val text = walk.toString().dropLast(1) + ",\"title\":\"Second\"}"
+        assertThat(hike(text).title).isEqualTo("Second")
+    }
+
+    @Test
+    fun aVersionThatIsNoWholeNumberIsNoNewerVersion() {
+        assertRefused(withTop("version", JsonPrimitive(1.5)), "document.version")
+        assertThat(read(withTop("version", JsonPrimitive(1.0))).let { it is SharedHikeDocumentRead.Read }).isTrue()
+    }
+
+    private companion object {
+        /** Far longer than a linear read of 512 KiB takes, and far shorter than a quadratic one. */
+        const val HOSTILE_READ_MILLIS = 20_000L
     }
 }

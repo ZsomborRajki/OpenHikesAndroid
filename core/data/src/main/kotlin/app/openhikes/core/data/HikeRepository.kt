@@ -179,10 +179,10 @@ interface HikeRepository {
     ): Result<Hike>
 
     /**
-     * Keeps a hike someone shared by link as [hikeId], its line timed from [startEpochMillis].
-     * Answers `null`, with nothing written, when [hikeId] is already in the library.
+     * Keeps a hike someone shared by link as [hikeId], dated [dateEpochMillis], its line without
+     * times. Answers `null`, with nothing written, when [hikeId] is already in the library.
      */
-    suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, startEpochMillis: Long): Result<Hike?>
+    suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?>
 
     suspend fun importCommunityTrail(
         listing: CommunityListing,

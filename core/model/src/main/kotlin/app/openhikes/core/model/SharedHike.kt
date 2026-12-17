@@ -94,7 +94,7 @@ data class SharedHikePlace(val coordinate: GeoCoordinate, val name: String, val 
  * [route] holds the line as the document draws it: heights where it has them, and a
  * [RouteBoundary.PAUSED] point at each break, so a pause stays a gap and is never walked. It
  * carries no times: the document gives seconds since the first point ([secondsFromStart]) and a
- * calendar [day] without a time of day, and only [routeStartingAt] puts the two together.
+ * calendar [day] without a time of day, on purpose, and nothing here makes one up.
  */
 data class SharedHike(
     val title: String,
@@ -110,23 +110,14 @@ data class SharedHike(
     val places: List<SharedHikePlace>
 ) {
     /**
-     * When a saved copy's line starts: noon of [day] where the phone is. The document leaves the
-     * time of day out on purpose, so any hour is made up; noon keeps the day the same for anyone
-     * within twelve hours of this zone.
+     * The instant a saved copy is dated with: noon of [day] where the phone is, which reads as
+     * that day for anyone within twelve hours of this zone. The copy shows a day only, and its
+     * line keeps no times: the document leaves the time of day out on purpose, and a line timed
+     * from a made-up hour would claim one in a GPX file, place the hiker's own photos of that
+     * hour on it, and count someone else's walk in their Totals.
      */
-    fun startEpochMillis(zoneId: ZoneId): Long = day.atTime(LocalTime.NOON).atZone(zoneId).toInstant().toEpochMilli()
-
-    /** [route] with each point's time, counted from [startEpochMillis], where the line has a clock. */
-    fun routeStartingAt(startEpochMillis: Long): List<RouteCoordinate> {
-        val clock = secondsFromStart ?: return route
-        return route.mapIndexed { index, point ->
-            point.copy(timestampEpochMillis = startEpochMillis + clock[index] * MILLIS_PER_SECOND)
-        }
-    }
-
-    private companion object {
-        const val MILLIS_PER_SECOND = 1_000L
-    }
+    fun savedDateEpochMillis(zoneId: ZoneId): Long =
+        day.atTime(LocalTime.NOON).atZone(zoneId).toInstant().toEpochMilli()
 }
 
 /**

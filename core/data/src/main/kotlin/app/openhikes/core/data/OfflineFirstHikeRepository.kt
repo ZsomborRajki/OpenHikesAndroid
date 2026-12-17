@@ -581,12 +581,12 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         }
     }
 
-    override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, startEpochMillis: Long): Result<Hike?> =
+    override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?> =
         withContext(ioDispatcher) {
             if (shouldFailFirstSave()) {
                 return@withContext Result.failure(IOException("Simulated shared hike save failure"))
             }
-            runCatching { gpxImportStore.persistSharedHike(hike, hikeId.value, startEpochMillis) }
+            runCatching { gpxImportStore.persistSharedHike(hike, hikeId.value, dateEpochMillis) }
         }
 
     override suspend fun addPlace(hikeId: HikeId, place: TrailPoint): Result<Boolean> =

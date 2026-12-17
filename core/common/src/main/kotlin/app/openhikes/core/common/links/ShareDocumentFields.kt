@@ -76,12 +76,24 @@ internal class ShareFields(private val path: String, element: JsonElement?) {
 
     companion object {
         /**
-         * What the iOS app trims off a text before measuring it: Swift's `.whitespacesAndNewlines`,
-         * Unicode's separators and U+0009 to U+000D and U+0085, and no more.
+         * [text] without what the iOS app trims off before measuring it: Swift's
+         * `.whitespacesAndNewlines`, Unicode's separators and U+0009 to U+000D and U+0085, and no
+         * more. Walked from each end once: a pattern anchored at the end would try every start of
+         * a long run of spaces inside a text in turn, and take minutes over one 512 KiB title.
          */
-        private val APP_WHITESPACE = Regex("^[\\p{Z}\\t\\n\\u000B\\f\\r\\u0085]+|[\\p{Z}\\t\\n\\u000B\\f\\r\\u0085]+$")
+        fun trimmedAsTheAppTrims(text: String): String {
+            var start = 0
+            var end = text.length
+            while (start < end && isAppWhitespace(text[start])) start += 1
+            while (end > start && isAppWhitespace(text[end - 1])) end -= 1
+            return text.substring(start, end)
+        }
 
-        fun trimmedAsTheAppTrims(text: String): String = text.replace(APP_WHITESPACE, "")
+        private fun isAppWhitespace(symbol: Char): Boolean = symbol in '\t'..'\r' ||
+            symbol == '\u0085' ||
+            symbol.category == CharCategory.SPACE_SEPARATOR ||
+            symbol.category == CharCategory.LINE_SEPARATOR ||
+            symbol.category == CharCategory.PARAGRAPH_SEPARATOR
 
         fun stringOf(element: JsonElement?): String? = (element as? JsonPrimitive)?.takeIf { it.isString }?.content
 

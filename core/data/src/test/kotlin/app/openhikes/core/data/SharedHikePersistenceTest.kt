@@ -7,6 +7,7 @@ import app.openhikes.core.common.links.SharedHikeDocumentRead
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.RouteBlobCodec
+import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.SharedHike
@@ -26,8 +27,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * A hike someone shared by link, kept in the library: its pauses still pauses, its clock and
- * places kept, and a second keep of the same id writing nothing over the first.
+ * A hike someone shared by link, kept in the library: its pauses still pauses, its places and
+ * the sender's duration kept, no time of day made up for its line, and a second keep of the same
+ * id writing nothing over the first.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -40,7 +42,7 @@ class SharedHikePersistenceTest {
                 SharedHikeFixtures.goldenText(SharedHikeFixtures.THUMSEE_WALK)
             ) as SharedHikeDocumentRead.Read
             ).hike
-    private val start = hike.startEpochMillis(ZoneId.of("Europe/Berlin"))
+    private val date = hike.savedDateEpochMillis(ZoneId.of("Europe/Berlin"))
 
     @Before
     fun setUp() {
@@ -61,13 +63,13 @@ class SharedHikePersistenceTest {
     }
 
     @Test
-    fun keepsTheLineWithItsPauseClockTintAndPlaces() = runTest {
-        val saved = requireNotNull(createStore().persistSharedHike(hike, HIKE_ID, start))
+    fun keepsTheLineWithItsPauseTintPlacesAndDurationButNoMadeUpClock() = runTest {
+        val saved = requireNotNull(createStore().persistSharedHike(hike, HIKE_ID, date))
 
         val stored = requireNotNull(portableDb.hikeDao().getHikeById(HIKE_ID))
         assertThat(stored.title).isEqualTo("Thumsee Loop")
         assertThat(stored.tintHex).isEqualTo("#1B7F3B")
-        assertThat(stored.dateEpochMillis).isEqualTo(start)
+        assertThat(stored.dateEpochMillis).isEqualTo(date)
         assertThat(stored.durationSeconds).isWithin(1e-6).of(7800.0)
         assertThat(stored.author).isEqualTo("Anna")
         assertThat(stored.trackDescription).startsWith("Clear water")
@@ -75,8 +77,11 @@ class SharedHikePersistenceTest {
         val route = RouteBlobCodec.decodeChunks(portableDb.hikeDao().getRouteChunks(HIKE_ID).map { it.chunkBlob })
         assertThat(route).hasSize(49)
         assertThat(route.indices.filter { route[it].boundary == RouteBoundary.PAUSED }).containsExactly(25)
-        assertThat(route.first().timestampEpochMillis).isEqualTo(start)
-        assertThat(route.last().timestampEpochMillis).isEqualTo(start + 7_800_000L)
+        // No point has a time, so nothing reads a clock the document never gave: a GPX export
+        // writes no <time> on the line, Totals count no outing, and no photo is placed by the hour.
+        assertThat(route.none { it.timestampEpochMillis != null }).isTrue()
+        assertThat(HikeRouteStatistics.from(stored.distanceMeters, route).durationSeconds).isNull()
+        assertThat(saved.durationSeconds).isWithin(1e-6).of(7800.0)
         // The distance leaves out the leg across the pause.
         val bridge = RouteGeometry.distanceMeters(route[24].coordinate, route[25].coordinate)
         val joined = route.zipWithNext { a, b -> RouteGeometry.distanceMeters(a.coordinate, b.coordinate) }.sum()
@@ -94,10 +99,10 @@ class SharedHikePersistenceTest {
     @Test
     fun aSecondKeepOfTheSameIdWritesNothing() = runTest {
         val store = createStore()
-        requireNotNull(store.persistSharedHike(hike, HIKE_ID, start))
+        requireNotNull(store.persistSharedHike(hike, HIKE_ID, date))
         val renamed = hike.copy(title = "Something Else", places = emptyList())
 
-        assertThat(store.persistSharedHike(renamed, HIKE_ID, start)).isNull()
+        assertThat(store.persistSharedHike(renamed, HIKE_ID, date)).isNull()
 
         assertThat(portableDb.hikeDao().getHikeCount()).isEqualTo(1)
         assertThat(portableDb.hikeDao().getHikeById(HIKE_ID)?.title).isEqualTo("Thumsee Loop")

@@ -928,24 +928,25 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
     }
 
-    override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, startEpochMillis: Long): Result<Hike?> {
+    override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?> {
         val failure = nextSharedHikeSaveFailure?.also { nextSharedHikeSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
             hikesState.value.any { it.id == hikeId } -> Result.success(null)
-            else -> Result.success(commitFakeSharedHike(hike, hikeId, startEpochMillis))
+            else -> Result.success(commitFakeSharedHike(hike, hikeId, dateEpochMillis))
         }
     }
 
-    private fun commitFakeSharedHike(hike: SharedHike, hikeId: HikeId, startEpochMillis: Long): Hike {
-        val route = hike.routeStartingAt(startEpochMillis)
+    private fun commitFakeSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Hike {
+        val route = hike.route
         val distance = RouteGeometry.routeLengthMeters(route)
         val saved = Hike(
             id = hikeId,
             title = hike.title,
             distanceMeters = distance,
-            durationSeconds = HikeRouteStatistics.from(distance, route).durationSeconds,
-            dateEpochMillis = startEpochMillis,
+            durationSeconds = HikeRouteStatistics.from(distance, route).durationSeconds
+                ?: hike.figures.durationSeconds,
+            dateEpochMillis = dateEpochMillis,
             tintHex = hike.tintHex,
             trackDescription = hike.notes,
             author = hike.sharedBy,

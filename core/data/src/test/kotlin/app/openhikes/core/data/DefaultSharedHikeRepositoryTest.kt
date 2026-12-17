@@ -91,11 +91,13 @@ class DefaultSharedHikeRepositoryTest {
     }
 
     @Test
-    fun theCopyIsTimedFromNoonOfItsDayWithItsPauseKept() = runTest {
+    fun theCopyIsDatedNoonOfItsDayWithItsPauseKeptAndNoClockMadeUp() = runTest {
         repository().addToMyHikes(id, hike, zoneId = zone)
 
         val saved = requireNotNull(library.observeHike(SharedHikeCopies.firstCopyId(id)).first())
-        assertThat(saved.dateEpochMillis).isEqualTo(hike.startEpochMillis(zone))
+        assertThat(saved.dateEpochMillis).isEqualTo(hike.savedDateEpochMillis(zone))
+        assertThat(saved.route.none { it.timestampEpochMillis != null }).isTrue()
+        assertThat(saved.durationSeconds).isEqualTo(7800.0)
         assertThat(saved.route[25].isPauseBoundary).isTrue()
         assertThat(saved.title).isEqualTo("Thumsee Loop")
         assertThat(saved.tintHex).isEqualTo("#1B7F3B")

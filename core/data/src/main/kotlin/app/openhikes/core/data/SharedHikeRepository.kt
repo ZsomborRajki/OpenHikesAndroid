@@ -68,17 +68,17 @@ internal class DefaultSharedHikeRepository @Inject constructor(
         asAnotherCopy: Boolean,
         zoneId: ZoneId
     ): SharedHikeAddOutcome {
-        val start = hike.startEpochMillis(zoneId)
+        val date = hike.savedDateEpochMillis(zoneId)
         val firstCopy = SharedHikeCopies.firstCopyId(id)
         // The link's own id first, even for another copy: once the first is deleted, the next
         // one added is the copy a later visit finds.
-        val first = hikeRepository.saveSharedHike(hike, firstCopy, start).getOrElse {
+        val first = hikeRepository.saveSharedHike(hike, firstCopy, date).getOrElse {
             return SharedHikeAddOutcome.Failed
         }
         return when {
             first != null -> SharedHikeAddOutcome.Added(first.id)
             !asAnotherCopy -> SharedHikeAddOutcome.AlreadyInMyHikes(firstCopy)
-            else -> hikeRepository.saveSharedHike(hike, HikeId(UUID.randomUUID().toString()), start).fold(
+            else -> hikeRepository.saveSharedHike(hike, HikeId(UUID.randomUUID().toString()), date).fold(
                 onSuccess = { another ->
                     another?.let { SharedHikeAddOutcome.Added(it.id) }
                         ?: SharedHikeAddOutcome.Failed

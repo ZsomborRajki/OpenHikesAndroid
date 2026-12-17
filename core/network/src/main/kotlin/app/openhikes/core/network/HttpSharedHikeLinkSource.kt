@@ -10,7 +10,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkDenialReason
 import app.openhikes.core.model.TileNetworkPurpose
 import java.io.IOException
-import java.util.Locale
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
@@ -31,9 +31,11 @@ import okhttp3.ResponseBody
  * The request carries the link's id and nothing else of the hiker's: no account, no device
  * identifier, only the app's `User-Agent` and the phone's IP address that any request carries.
  * The id was checked by [SharedHikeLinkId.parse] before it got here, so no other text reaches
- * the path. It goes only to [baseUrl]'s own scheme and host: an answer redirected anywhere else is
- * not read. It goes only while [TileNetworkPolicy] allows interactive requests, so offline and
- * under Data Saver nothing is sent and the answer says which held it back.
+ * the path. It goes only to [baseUrl]'s own scheme and host: a redirect is never followed, so no
+ * answer can send the request on to another address, and it reads as no answer. The client keeps
+ * no cookies and no cache, and the whole call, slow body included, is given up after
+ * [CALL_TIMEOUT_SECONDS]. It goes only while [TileNetworkPolicy] allows interactive requests, so
+ * offline and under Data Saver nothing is sent and the answer says which held it back.
  *
  * The body is read only up to [SharedHikeDocument.MAXIMUM_BYTES] (one byte more tells it is too
  * long, and nothing past that is read), then held to every rule of the format by
@@ -47,6 +49,14 @@ class HttpSharedHikeLinkSource @Inject constructor(
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : SharedHikeLinkSource {
     private val site: HttpUrl = baseUrl.toHttpUrl()
+
+    // The tile client's pool and User-Agent, without following a redirect anywhere, and with a
+    // bound on the whole call that its per-read timeout alone does not give.
+    private val client: OkHttpClient = httpClient.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .build()
 
     override suspend fun load(id: SharedHikeLinkId): SharedHikeLoad = withContext(ioDispatcher) {
         heldBack() ?: try {
@@ -68,9 +78,8 @@ class HttpSharedHikeLinkSource @Inject constructor(
             .header("Accept", "application/json")
             .get()
             .build()
-        return httpClient.newCall(request).execute().use { response ->
+        return client.newCall(request).execute().use { response ->
             when {
-                !response.request.url.isOnSite() -> SharedHikeLoad.Unavailable
                 response.code == HTTP_OK -> response.body.boundedBytes(SharedHikeDocument.MAXIMUM_BYTES.toLong())
                     ?.let(::readDocument)
                     ?: SharedHikeLoad.Unreadable
@@ -98,11 +107,9 @@ class HttpSharedHikeLinkSource @Inject constructor(
             }
         }
 
-    private fun HttpUrl.isOnSite(): Boolean =
-        scheme == site.scheme && host.lowercase(Locale.ROOT) == site.host.lowercase(Locale.ROOT) && port == site.port
-
     companion object {
         const val DEFAULT_BASE_URL = "https://${SharedHikeLinkId.HOST}"
+        const val CALL_TIMEOUT_SECONDS = 30L
         private const val API_PATH = "api/hikes"
         private const val HTTP_OK = 200
         private const val HTTP_NOT_FOUND = 404
