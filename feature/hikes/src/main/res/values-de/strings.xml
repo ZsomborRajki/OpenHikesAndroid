@@ -231,6 +231,22 @@
     </plurals>
     <string name="hikes_import_landed">„%1$s“ importiert.</string>
     <string name="hikes_import_landed_open">Öffnen</string>
+    <string name="hikes_importing_file_of">Datei %1$d von %2$d wird importiert …</string>
+    <string name="hikes_import_stop">Beenden</string>
+    <string name="hikes_import_batch_none">Keine Wanderungen importiert.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d Datei konnte nicht importiert werden.</item>
+        <item quantity="other">%1$d Dateien konnten nicht importiert werden.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">%1$d weitere Datei wurde nicht importiert, weil der Import beendet wurde.</item>
+        <item quantity="other">%1$d weitere Dateien wurden nicht importiert, weil der Import beendet wurde.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">%1$d weitere Datei wurde nicht importiert, weil nur %2$d auf einmal importiert werden können.</item>
+        <item quantity="other">%1$d weitere Dateien wurden nicht importiert, weil nur %2$d auf einmal importiert werden können.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Datei %1$d</string>
     <string name="hikes_share_failed_error">Diese Wanderung konnte nicht zum Teilen vorbereitet werden. Bitte versuche es erneut.</string>
     <string name="hikes_archive_too_large_error">Diese Wanderung ist zu groß, um sie mit Fotos als einzelnes Archiv zu exportieren. Exportiere stattdessen die GPX-Datei oder teile Fotos einzeln.</string>
     <string name="hike_detail_share">Teilen</string>

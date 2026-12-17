@@ -218,13 +218,17 @@ class MainActivity : ComponentActivity() {
             }
             null -> Unit
         }
-        IncomingGpxIntent.contentUri(targetIntent) { authority -> IncomingGpxIntent.isOwnAuthority(this, authority) }
-            ?.let { fileUri ->
-                incomingGpxImports.onIncomingGpx(
-                    uriString = fileUri.toString(),
-                    requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, fileUri)
-                )
-            }
+        val files = IncomingGpxIntent.contentUris(targetIntent) { authority ->
+            IncomingGpxIntent.isOwnAuthority(this, authority)
+        }
+        when (files.size) {
+            0 -> Unit
+            1 -> incomingGpxImports.onIncomingGpx(
+                uriString = files.single().toString(),
+                requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, files.single())
+            )
+            else -> incomingGpxImports.onIncomingGpxFiles(files.map { it.toString() })
+        }
     }
 
     /**

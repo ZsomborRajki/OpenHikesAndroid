@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,7 +51,8 @@ private val NoticeMargin = 12.dp
  * them. A file holding several tracks first asks which to keep in the library’s track choice sheet,
  * and a file that couldn’t become a hike explains why in a dialog, using the library’s import
  * messages. A file kept without everything it marked says what it left out in a second dialog once
- * any failure is dismissed, in the library’s words. Dialogs rather than the library’s banner,
+ * any failure is dismissed, in the library’s words. Several files shared together say what failed
+ * or was left out in one dialog for all of them. Dialogs rather than the library’s banner,
  * because the hiker may be on any screen when the file arrives.
  */
 @Composable
@@ -81,11 +84,16 @@ fun IncomingGpxImportHost(onOpenHike: (HikeId) -> Unit, viewModel: IncomingGpxIm
     }
     val failure = uiState.failure
     val report = uiState.importReport
+    val summary = uiState.importSummary
     when {
         failure != null -> GpxImportFailureDialog(failure = failure, onDismiss = viewModel::onDismissFailure)
         report != null -> GpxImportReportDialog(
             report = report.report,
             onDismiss = { viewModel.onDismissImportReport(report.token) }
+        )
+        summary != null -> GpxImportSummaryDialog(
+            summary = summary.summary,
+            onDismiss = { viewModel.onDismissImportSummary(summary.token) }
         )
     }
 }
@@ -180,6 +188,37 @@ fun GpxImportReportDialog(report: GpxImportReport, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
                     .testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DISMISS)
+            ) {
+                Text(text = stringResource(R.string.hikes_open_gpx_failed_dismiss))
+            }
+        }
+    )
+}
+
+/**
+ * Material 3 alert saying, once for several GPX files shared to OpenHikes together, how many hikes
+ * they made and which files failed or left something out, naming each.
+ */
+@Composable
+fun GpxImportSummaryDialog(summary: GpxImportBatchSummary, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_DIALOG),
+        title = { Text(text = stringResource(R.string.hikes_import_report_title)) },
+        text = {
+            Text(
+                text = batchSummaryLines(summary).joinToString(separator = "\n"),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_MESSAGE)
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_DISMISS)
             ) {
                 Text(text = stringResource(R.string.hikes_open_gpx_failed_dismiss))
             }

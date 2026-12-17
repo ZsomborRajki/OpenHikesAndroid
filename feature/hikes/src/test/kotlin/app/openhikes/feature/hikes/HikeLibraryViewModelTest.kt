@@ -25,8 +25,11 @@ import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -467,6 +470,103 @@ class HikeLibraryViewModelTest {
         assertThat(gate.holds(landing.focus, underWay = null)).isFalse()
     }
 
+    @Test
+    fun severalPickedFilesShowTheirProgressSayOneSummaryAndLandOnce() = runTest {
+        val repo = batchRepo()
+        val lastFile = CompletableDeferred<Unit>()
+        repo.importGatesByUri[CROWDED_URI] = lastFile
+        val gate = MapFocusGate().apply { observe(MapFocus(screens = listOf("home"))) }
+        val landings = GpxImportLandings()
+        val viewModel = batchViewModel(repo, gate, landings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onImportGpxUris(listOf(LOOP_URI, BROKEN_URI, LOOP_URI, CROWDED_URI))
+        advanceUntilIdle()
+
+        // The same file picked twice is read once, so this is the third file of three.
+        val reading = viewModel.uiState.value
+        assertThat(reading.isImporting).isTrue()
+        assertThat(reading.importProgress).isEqualTo(GpxImportProgress(position = 3, total = 3))
+        assertThat(landings.landings.tryReceive().getOrNull()).isNull()
+
+        lastFile.complete(Unit)
+        advanceUntilIdle()
+
+        val done = viewModel.uiState.value
+        assertThat(done.isImporting).isFalse()
+        assertThat(done.importProgress).isNull()
+        // One summary for the lot, not a banner per file.
+        assertThat(done.importError).isNull()
+        assertThat(done.importReport).isNull()
+        val summary = checkNotNull(done.importSummary)
+        assertThat(summary.importedHikeCount).isEqualTo(2)
+        assertThat(summary.failures.map { it.fileName }).containsExactly("broken.gpx")
+        assertThat(summary.leftOut.map { it.fileName }).containsExactly("crowded.gpx")
+        assertThat(repo.importedUris).containsExactly(LOOP_URI, BROKEN_URI, CROWDED_URI).inOrder()
+
+        val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
+        assertThat(landing.hikes.map { it.displayTitle })
+            .containsExactly(CrowdedTrailFixture.TITLE, TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+            .inOrder()
+        assertThat(gate.holds(landing.focus, underWay = null)).isTrue()
+        assertThat(landings.landings.tryReceive().getOrNull()).isNull()
+
+        viewModel.onDismissImportSummary()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.importSummary).isNull()
+    }
+
+    @Test
+    fun stoppingABatchKeepsTheFilesAlreadyImportedAndSaysTheRestWereNot() = runTest {
+        val repo = batchRepo()
+        repo.importGatesByUri[CROWDED_URI] = CompletableDeferred()
+        val landings = GpxImportLandings()
+        val viewModel = batchViewModel(repo, MapFocusGate(), landings)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onImportGpxUris(listOf(LOOP_URI, CROWDED_URI, BROKEN_URI))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.importProgress).isEqualTo(GpxImportProgress(position = 2, total = 3))
+
+        // The second file's provider never answers; Stop doesn't wait for it.
+        viewModel.onStopImport()
+        advanceUntilIdle()
+
+        val stopped = viewModel.uiState.value
+        assertThat(stopped.isImporting).isFalse()
+        val summary = checkNotNull(stopped.importSummary)
+        assertThat(summary.importedHikeCount).isEqualTo(1)
+        assertThat(summary.stoppedCount).isEqualTo(2)
+        assertThat(repo.hikes.first().map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+        val landing = checkNotNull(landings.landings.tryReceive().getOrNull())
+        assertThat(landing.hikes.map { it.displayTitle }).containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
+
+        // A new pick may start straight away.
+        viewModel.onImportGpxUris(listOf(BROKEN_URI))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.importError).isEqualTo(GpxImportFailure.UNREADABLE)
+        assertThat(viewModel.uiState.value.importSummary).isNull()
+    }
+
+    private fun batchRepo() = FakeHikeRepository().apply {
+        registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "thumsee.gpx")
+        registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "broken.gpx")
+        registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 0), "crowded.gpx")
+    }
+
+    private fun batchViewModel(repo: FakeHikeRepository, gate: MapFocusGate, landings: GpxImportLandings) =
+        HikeLibraryViewModel(
+            hikeRepository = repo,
+            userSettingsRepository = FakeUserSettingsRepository(),
+            recordingController = FakeRecordingController(),
+            trailWalkController = FakeTrailWalkController(),
+            mapClaimCoordinator = MapClaimCoordinator(),
+            routeHighlightState = RouteHighlightState(),
+            mapFocusGate = gate,
+            importLandings = landings,
+            defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+
     private fun createSortViewModel(
         repo: FakeHikeRepository,
         recordingController: FakeRecordingController
@@ -514,4 +614,10 @@ class HikeLibraryViewModelTest {
             )
         )
     )
+
+    private companion object {
+        const val LOOP_URI = "content://docs/thumsee.gpx"
+        const val BROKEN_URI = "content://docs/broken.gpx"
+        const val CROWDED_URI = "content://docs/crowded.gpx"
+    }
 }

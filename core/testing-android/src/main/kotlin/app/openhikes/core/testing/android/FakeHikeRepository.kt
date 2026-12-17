@@ -133,6 +133,14 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     /** Holds every GPX file read through a URI until completed, like a slow document provider. */
     var importGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
+    /** Holds the GPX file at one URI until its gate is completed, like one slow cloud file. */
+    val importGatesByUri = HashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
+
+    /** Every URI a GPX import started to read, in order. */
+    val importedUris: List<String>
+        get() = importedUriLog.toList()
+    private val importedUriLog = mutableListOf<String>()
+
     /** Holds every route edit write (apply, revert, checks looked) until completed, like a slow disk. */
     var routeEditGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var validateElevationCalls: Int = 0
@@ -326,11 +334,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult {
+        importedUriLog += uriString
         importGate?.await()
+        importGatesByUri[uriString]?.await()
         val (fileName, bytes) = uriPayloads[uriString]
             ?: return GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         return importGpxBytes(bytes, fileName, chooser)
     }
+
+    override suspend fun documentDisplayName(uriString: String): String? = uriPayloads[uriString]?.first
 
     override suspend fun importIncomingGpxUri(
         uriString: String,

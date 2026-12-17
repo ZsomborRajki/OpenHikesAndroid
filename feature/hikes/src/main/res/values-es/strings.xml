@@ -245,6 +245,25 @@
     </plurals>
     <string name="hikes_import_landed">Se importó «%1$s».</string>
     <string name="hikes_import_landed_open">Abrir</string>
+    <string name="hikes_importing_file_of">Importando archivo %1$d de %2$d…</string>
+    <string name="hikes_import_stop">Detener</string>
+    <string name="hikes_import_batch_none">No se importó ninguna excursión.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">No se ha podido importar %1$d archivo.</item>
+        <item quantity="many">No se han podido importar %1$d de archivos.</item>
+        <item quantity="other">No se han podido importar %1$d archivos.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">%1$d archivo más no se importó porque se detuvo la importación.</item>
+        <item quantity="many">%1$d de archivos más no se importaron porque se detuvo la importación.</item>
+        <item quantity="other">%1$d archivos más no se importaron porque se detuvo la importación.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">%1$d archivo más no se importó porque solo se pueden importar %2$d a la vez.</item>
+        <item quantity="many">%1$d de archivos más no se importaron porque solo se pueden importar %2$d a la vez.</item>
+        <item quantity="other">%1$d archivos más no se importaron porque solo se pueden importar %2$d a la vez.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Archivo %1$d</string>
     <string name="hikes_share_failed_error">No se pudo preparar esta excursión para compartirla. Vuelve a intentarlo.</string>
     <string name="hikes_archive_too_large_error">Esta excursión es demasiado grande para exportarla con fotos en un solo archivo. Exporta el archivo GPX o comparte las fotos por separado.</string>
     <string name="hike_detail_share">Compartir</string>

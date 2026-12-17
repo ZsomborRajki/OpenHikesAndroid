@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 /**
@@ -64,3 +65,78 @@ internal fun leftOutSentences(report: GpxImportReport): List<String> = buildList
         )
     }
 }
+
+/**
+ * What several files picked together became, in one banner however many there were: in the colors
+ * of an error when a file failed, of news otherwise. One live region, so TalkBack reads it once.
+ */
+@Composable
+internal fun ImportSummaryBanner(summary: GpxImportBatchSummary, onDismiss: () -> Unit) {
+    val hasFailure = summary.failures.isNotEmpty()
+    LibraryBanner(
+        message = batchSummaryLines(summary).joinToString(separator = "\n"),
+        onDismiss = onDismiss,
+        tag = OpenHikesTestTags.HIKE_IMPORT_SUMMARY,
+        containerColor = if (hasFailure) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+        contentColor = if (hasFailure) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onSecondaryContainer
+        }
+    )
+}
+
+/**
+ * The lines of a [GpxImportBatchSummary], in the order a hiker checks them: how many hikes the files
+ * made, how many files failed and each one's name and reason, each file that left places or photos
+ * out and what, then the files a stop or the file limit kept from being read. The banner in the
+ * library and the dialog for files shared from another app both say it.
+ */
+@Composable
+internal fun batchSummaryLines(summary: GpxImportBatchSummary): List<String> = buildList {
+    add(
+        if (summary.importedHikeCount == 0) {
+            stringResource(R.string.hikes_import_batch_none)
+        } else {
+            pluralStringResource(
+                R.plurals.hikes_import_report_imported,
+                summary.importedHikeCount,
+                summary.importedHikeCount
+            )
+        }
+    )
+    val failures = summary.failures
+    if (failures.isNotEmpty()) {
+        add(pluralStringResource(R.plurals.hikes_import_batch_failed, failures.size, failures.size))
+    }
+    failures.forEach { note ->
+        add(fileLine(note, importErrorText(checkNotNull(note.failure))))
+    }
+    summary.leftOut.forEach { note ->
+        add(fileLine(note, leftOutSentences(note.leftOut).joinToString(separator = " ")))
+    }
+    if (summary.stoppedCount > 0) {
+        add(pluralStringResource(R.plurals.hikes_import_batch_stopped, summary.stoppedCount, summary.stoppedCount))
+    }
+    if (summary.pastLimitCount > 0) {
+        add(
+            pluralStringResource(
+                R.plurals.hikes_import_batch_past_limit,
+                summary.pastLimitCount,
+                summary.pastLimitCount,
+                summary.maxFiles
+            )
+        )
+    }
+}
+
+@Composable
+private fun fileLine(note: GpxImportFileNote, text: String): String = stringResource(
+    R.string.hikes_import_batch_file_line,
+    note.fileName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.hikes_import_batch_unnamed_file, note.position),
+    text
+)

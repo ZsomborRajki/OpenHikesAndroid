@@ -102,6 +102,14 @@
                 <data android:mimeType="application/gpx" />
                 <data android:mimeType="application/x-gpx+xml" />
             </intent-filter>
+            <!-- Several GPX files shared to OpenHikes at once, such as one per day of a trek. -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/gpx+xml" />
+                <data android:mimeType="application/gpx" />
+                <data android:mimeType="application/x-gpx+xml" />
+            </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />

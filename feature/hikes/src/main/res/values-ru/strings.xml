@@ -259,6 +259,28 @@
     </plurals>
     <string name="hikes_import_landed">Импортирован поход «%1$s».</string>
     <string name="hikes_import_landed_open">Открыть</string>
+    <string name="hikes_importing_file_of">Импорт файла %1$d из %2$d…</string>
+    <string name="hikes_import_stop">Остановить</string>
+    <string name="hikes_import_batch_none">Ни один поход не импортирован.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">Не удалось импортировать %1$d файл.</item>
+        <item quantity="few">Не удалось импортировать %1$d файла.</item>
+        <item quantity="many">Не удалось импортировать %1$d файлов.</item>
+        <item quantity="other">Не удалось импортировать %1$d файла.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">Ещё %1$d файл не импортирован, потому что импорт остановлен.</item>
+        <item quantity="few">Ещё %1$d файла не импортированы, потому что импорт остановлен.</item>
+        <item quantity="many">Ещё %1$d файлов не импортировано, потому что импорт остановлен.</item>
+        <item quantity="other">Ещё %1$d файла не импортировано, потому что импорт остановлен.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">Ещё %1$d файл не импортирован, потому что за раз можно импортировать не больше %2$d.</item>
+        <item quantity="few">Ещё %1$d файла не импортированы, потому что за раз можно импортировать не больше %2$d.</item>
+        <item quantity="many">Ещё %1$d файлов не импортировано, потому что за раз можно импортировать не больше %2$d.</item>
+        <item quantity="other">Ещё %1$d файла не импортировано, потому что за раз можно импортировать не больше %2$d.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Файл %1$d</string>
     <string name="hikes_share_failed_error">Не удалось подготовить поход к отправке. Попробуйте снова.</string>
     <string name="hikes_archive_too_large_error">Этот поход с фото слишком велик для экспорта в один архив. Экспортируйте файл GPX или отправьте фото по отдельности.</string>
     <string name="hike_detail_share">Поделиться</string>

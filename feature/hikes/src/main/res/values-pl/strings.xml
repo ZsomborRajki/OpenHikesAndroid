@@ -259,6 +259,28 @@
     </plurals>
     <string name="hikes_import_landed">Zaimportowano „%1$s”.</string>
     <string name="hikes_import_landed_open">Otwórz</string>
+    <string name="hikes_importing_file_of">Importowanie pliku %1$d z %2$d…</string>
+    <string name="hikes_import_stop">Zatrzymaj</string>
+    <string name="hikes_import_batch_none">Nie zaimportowano żadnej wędrówki.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">Nie udało się zaimportować %1$d pliku.</item>
+        <item quantity="few">Nie udało się zaimportować %1$d plików.</item>
+        <item quantity="many">Nie udało się zaimportować %1$d plików.</item>
+        <item quantity="other">Nie udało się zaimportować %1$d pliku.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">%1$d kolejny plik nie został zaimportowany, bo import zatrzymano.</item>
+        <item quantity="few">%1$d kolejne pliki nie zostały zaimportowane, bo import zatrzymano.</item>
+        <item quantity="many">%1$d kolejnych plików nie zostało zaimportowanych, bo import zatrzymano.</item>
+        <item quantity="other">%1$d kolejnego pliku nie zaimportowano, bo import zatrzymano.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">%1$d kolejny plik nie został zaimportowany, bo naraz można zaimportować tylko %2$d.</item>
+        <item quantity="few">%1$d kolejne pliki nie zostały zaimportowane, bo naraz można zaimportować tylko %2$d.</item>
+        <item quantity="many">%1$d kolejnych plików nie zostało zaimportowanych, bo naraz można zaimportować tylko %2$d.</item>
+        <item quantity="other">%1$d kolejnego pliku nie zaimportowano, bo naraz można zaimportować tylko %2$d.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Plik %1$d</string>
     <string name="hikes_share_failed_error">Nie udało się przygotować wędrówki do udostępnienia. Spróbuj ponownie.</string>
     <string name="hikes_archive_too_large_error">Ta wędrówka ze zdjęciami jest zbyt duża, aby wyeksportować ją jako jedno archiwum. Wyeksportuj plik GPX lub udostępnij zdjęcia osobno.</string>
     <string name="hike_detail_share">Udostępnij</string>

@@ -94,6 +94,42 @@ class IncomingGpxIntentTest {
         }
     }
 
+    @Test
+    fun readsEveryFileOfAShareOfSeveralOnceEachAndOnlyThoseFromOtherApps() {
+        val secondUri = Uri.parse("content://com.example.mail.attachments/message/7/attachment/2")
+        val ownProvider = Uri.parse("content://${context.packageName}.fileprovider/exports/hike.gpx")
+        val filePath = Uri.parse("file:///data/data/${context.packageName}/databases/openhikes.db")
+        val shared = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "application/gpx+xml"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(fileUri, ownProvider, secondUri, filePath))
+            // The system copies the stream extra into the clip data: each file is still read once.
+            clipData = ClipData.newRawUri(null, fileUri).apply {
+                addItem(ClipData.Item(secondUri))
+                addItem(ClipData.Item(ownProvider))
+            }
+        }
+        assertThat(contentUris(shared)).containsExactly(fileUri, secondUri).inOrder()
+
+        val clipOnly = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "application/gpx+xml"
+            clipData = ClipData.newRawUri(null, secondUri).apply { addItem(ClipData.Item(fileUri)) }
+        }
+        assertThat(contentUris(clipOnly)).containsExactly(secondUri, fileUri).inOrder()
+
+        shared.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertThat(contentUris(shared)).isEmpty()
+    }
+
+    @Test
+    fun aShareOfSeveralGpxFilesReachesOpenHikes() {
+        val shared = Intent(Intent.ACTION_SEND_MULTIPLE).setType("application/gpx+xml").setPackage(context.packageName)
+        val resolved = context.packageManager.queryIntentActivities(shared, PackageManager.ResolveInfoFlags.of(0))
+        assertThat(resolved.map { it.activityInfo.name }).contains(MainActivity::class.java.name)
+    }
+
+    private fun contentUris(intent: Intent): List<Uri> =
+        IncomingGpxIntent.contentUris(intent) { authority -> IncomingGpxIntent.isOwnAuthority(context, authority) }
+
     private fun contentUri(intent: Intent): Uri? =
         IncomingGpxIntent.contentUri(intent) { authority -> IncomingGpxIntent.isOwnAuthority(context, authority) }
 }
