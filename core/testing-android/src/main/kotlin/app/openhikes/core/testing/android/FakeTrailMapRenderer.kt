@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -556,7 +557,10 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
                     modifier = Modifier
                         .size(48.dp)
                         .clickable { handlerProvider()?.onTapPhotoPin(pin.id) }
-                        .semantics { contentDescription = pin.spokenLabel }
+                        .semantics {
+                            contentDescription = pin.spokenLabel
+                            selected = pin.id == overlay.selectedPinId
+                        }
                         .testTag(OpenHikesTestTags.PHOTO_PIN)
                 )
             }

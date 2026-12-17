@@ -4,10 +4,12 @@ import app.openhikes.core.location.OffTrailQuestion
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.TrailWalkController
 import app.openhikes.core.location.TrailWalkEnd
+import app.openhikes.core.location.TrailWalkHandOff
 import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.EndWalkForRecordingPromptState
 import app.openhikes.core.model.OffTrailSwitchPromptState
+import app.openhikes.core.model.RecordingSeed
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,9 +19,19 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
+ * One request to open the recording screen and start, numbered so each is acted on once, with the
+ * [seed] a *Record Instead* hands over travelling with it and no other request.
+ */
+internal data class ProceedToRecordingRequest(val token: Long, val seed: RecordingSeed?)
+
+/**
  * Coordinates *End Hike and Record* and off-trail *Record Instead* transitions into recording,
  * pinning each prompt and transition to [AskedWalkKey] so stale or refused answers never end
  * another walk or lose an unrelated walk result.
+ *
+ * *Record Instead* carries what the walk covered into the recording it starts
+ * ([TrailWalkController.handOffToRecording]); *End Hike and Record* ends the walk into its trail's
+ * History and starts a recording of its own, as on iOS.
  */
 internal class WalkSwitchRecordingCoordinator(
     private val recordingController: RecordingController,
@@ -29,12 +41,13 @@ internal class WalkSwitchRecordingCoordinator(
     private val endWalkPromptState = MutableStateFlow(EndWalkForRecordingPromptState())
     private val offTrailSwitchState = MutableStateFlow(OffTrailSwitchPromptState())
     private val offTrailQuestionState = MutableStateFlow<OffTrailQuestion?>(null)
-    private val proceedToRecordingRequestState = MutableStateFlow<Long?>(null)
+    private val proceedToRecordingRequestState = MutableStateFlow<ProceedToRecordingRequest?>(null)
     private var nextProceedToken: Long = 1L
 
     val endWalkForRecordingPrompt: StateFlow<EndWalkForRecordingPromptState> = endWalkPromptState.asStateFlow()
     val offTrailQuestion: StateFlow<OffTrailQuestion?> = offTrailQuestionState.asStateFlow()
-    val proceedToRecordingRequest: StateFlow<Long?> = proceedToRecordingRequestState.asStateFlow()
+    val proceedToRecordingRequest: StateFlow<ProceedToRecordingRequest?> =
+        proceedToRecordingRequestState.asStateFlow()
 
     init {
         scope.launch {
@@ -57,7 +70,10 @@ internal class WalkSwitchRecordingCoordinator(
         endWalkPromptState.update { it.dismissDialog() }
     }
 
-    fun onConfirmEndWalkForRecording(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+    fun onConfirmEndWalkForRecording(
+        expectedWalk: AskedWalkKey? = null,
+        onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
+    ) {
         if (recordingController.state.value.isActive) {
             endWalkPromptState.update { it.dismissDialog() }
             return
@@ -73,7 +89,7 @@ internal class WalkSwitchRecordingCoordinator(
         }
         val targetWalk = confirmedWalk ?: return
         launchEndWalkTransition(
-            targetWalk = targetWalk,
+            transition = { TrailWalkHandOff(end = trailWalkController.endWalk(targetWalk), seed = null) },
             onProceedToRecording = onProceedToRecording,
             onSettled = { end ->
                 if (end is TrailWalkEnd.Refused && isStillActiveForSwitch(targetWalk)) {
@@ -96,7 +112,10 @@ internal class WalkSwitchRecordingCoordinator(
         publishOffTrailQuestion(trailWalkController.sessionState.value, recordingController.state.value.isActive)
     }
 
-    fun onRecordInsteadFromOffTrail(expectedWalk: AskedWalkKey? = null, onProceedToRecording: (() -> Unit)? = null) {
+    fun onRecordInsteadFromOffTrail(
+        expectedWalk: AskedWalkKey? = null,
+        onProceedToRecording: ((RecordingSeed?) -> Unit)? = null
+    ) {
         val session = trailWalkController.sessionState.value
         val question = resolveOffTrailQuestion(
             walkSession = session,
@@ -108,7 +127,7 @@ internal class WalkSwitchRecordingCoordinator(
         offTrailSwitchState.update { it.beginInFlight(targetWalk) }
         publishOffTrailQuestion(session, recordingActive = false)
         launchEndWalkTransition(
-            targetWalk = targetWalk,
+            transition = { trailWalkController.handOffToRecording(targetWalk) },
             onProceedToRecording = onProceedToRecording,
             onSettled = { end ->
                 if (end is TrailWalkEnd.Refused && isStillActiveForSwitch(targetWalk)) {
@@ -125,28 +144,29 @@ internal class WalkSwitchRecordingCoordinator(
     }
 
     fun consumeProceedToRecordingRequest(token: Long) {
-        if (proceedToRecordingRequestState.value == token) {
+        if (proceedToRecordingRequestState.value?.token == token) {
             proceedToRecordingRequestState.value = null
         }
     }
 
     private fun launchEndWalkTransition(
-        targetWalk: AskedWalkKey,
-        onProceedToRecording: (() -> Unit)?,
+        transition: suspend () -> TrailWalkHandOff,
+        onProceedToRecording: ((RecordingSeed?) -> Unit)?,
         onSettled: (TrailWalkEnd?) -> Unit
     ) {
         scope.launch {
             var settledResult: TrailWalkEnd? = null
             try {
-                val end = trailWalkController.endWalk(targetWalk)
+                val handOff = transition()
+                val end = handOff.end
                 settledResult = end
                 onSettled(end)
                 when (end) {
                     is TrailWalkEnd.Kept -> {
                         trailWalkController.consumeLastEndedWalk(end.walk.id)
-                        dispatchProceed(onProceedToRecording)
+                        dispatchProceed(handOff.seed, onProceedToRecording)
                     }
-                    TrailWalkEnd.Discarded -> dispatchProceed(onProceedToRecording)
+                    TrailWalkEnd.Discarded -> dispatchProceed(handOff.seed, onProceedToRecording)
                     TrailWalkEnd.Stale,
                     TrailWalkEnd.Refused -> Unit
                 }
@@ -158,11 +178,11 @@ internal class WalkSwitchRecordingCoordinator(
         }
     }
 
-    private fun dispatchProceed(onProceedToRecording: (() -> Unit)?) {
+    private fun dispatchProceed(seed: RecordingSeed?, onProceedToRecording: ((RecordingSeed?) -> Unit)?) {
         if (onProceedToRecording != null) {
-            onProceedToRecording()
+            onProceedToRecording(seed)
         } else {
-            proceedToRecordingRequestState.value = nextProceedToken++
+            proceedToRecordingRequestState.value = ProceedToRecordingRequest(token = nextProceedToken++, seed = seed)
         }
     }
 

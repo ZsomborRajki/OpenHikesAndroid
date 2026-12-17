@@ -71,4 +71,30 @@ class RouteProfileTest {
         assertThat(projection.offRouteMeters).isAtMost(RouteProfile.FOLLOW_MATCH_THRESHOLD_METERS)
         assertThat(projection.offRouteMeters).isWithin(2.0).of(69.0)
     }
+
+    @Test
+    fun stretchesInterpolatesBoundsAndSplitsAcrossRoutePauseBoundaries() {
+        val route = listOf(
+            RouteCoordinate(47.7000, 12.8000),
+            RouteCoordinate(47.7010, 12.8000),
+            RouteCoordinate(47.7020, 12.8000),
+            RouteCoordinate(47.7200, 12.8200, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(47.7210, 12.8200),
+            RouteCoordinate(47.7220, 12.8200)
+        )
+        val profile = RouteProfile.from(route)
+        val firstLegEnd = profile.distances[2]
+        val full = profile.stretches(50.0..(profile.totalDistanceMeters - 40.0))
+
+        assertThat(full).hasSize(2)
+        assertThat(RouteGeometry.lengthMeters(full[0])).isWithin(1.0).of(firstLegEnd - 50.0)
+        val secondLegMeters = profile.distances[5] - firstLegEnd - 40.0
+        assertThat(RouteGeometry.lengthMeters(full[1])).isWithin(1.0).of(secondLegMeters)
+
+        val startingAtPause = profile.stretches(firstLegEnd..profile.totalDistanceMeters)
+        assertThat(startingAtPause).hasSize(1)
+        assertThat(startingAtPause[0].first()).isEqualTo(GeoCoordinate(47.7200, 12.8200))
+
+        assertThat(profile.stretches(100.0..100.0)).isEmpty()
+    }
 }

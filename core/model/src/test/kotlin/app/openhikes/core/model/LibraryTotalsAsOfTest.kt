@@ -171,8 +171,8 @@ class LibraryTotalsAsOfTest {
 
         assertThat(result.allTime.outings).isEqualTo(0)
         assertThat(result.longest).isNull()
-        // Nothing ahead to wait for, so only the new year changes these figures.
-        assertThat(result.refreshAtEpochMillis).isEqualTo(at(2027, 1, 1))
+        // Nothing ahead to wait for, so only the next month to begin changes these figures.
+        assertThat(result.refreshAtEpochMillis).isEqualTo(at(2026, 4, 1))
     }
 
     @Test
@@ -226,7 +226,7 @@ class LibraryTotalsAsOfTest {
         assertThat(after.allTime.outings).isEqualTo(3)
         assertThat(after.allTime.distanceMeters).isWithin(1e-6).of(3_000.0 + 9_000.0 + 2_000.0 * 0.75)
         assertThat(after.longest?.title).isEqualTo("Afternoon")
-        assertThat(after.refreshAtEpochMillis).isEqualTo(at(2027, 1, 1))
+        assertThat(after.refreshAtEpochMillis).isEqualTo(at(2026, 4, 1))
 
         val later = totals(hikes, walks, asOf = at(2026, 6, 1))
         assertThat(later.allTime).isEqualTo(after.allTime)
@@ -252,7 +252,7 @@ class LibraryTotalsAsOfTest {
         assertThat(result.monthsThisYear[0].distanceMeters).isWithin(1e-6).of(3_000.0)
         assertThat(result.lastYear.distanceMeters).isWithin(1e-6).of(5_000.0)
         assertThat(result.monthsLastYear[11].distanceMeters).isWithin(1e-6).of(5_000.0)
-        assertThat(result.refreshAtEpochMillis).isEqualTo(at(2027, 1, 1, zone = berlin))
+        assertThat(result.refreshAtEpochMillis).isEqualTo(at(2026, 2, 1, zone = berlin))
     }
 
     @Test
@@ -270,6 +270,34 @@ class LibraryTotalsAsOfTest {
         assertThat(inAuckland.year).isEqualTo(2027)
         assertThat(inAuckland.thisYear.outings).isEqualTo(0)
         assertThat(inAuckland.lastYear.distanceMeters).isWithin(1e-6).of(7_000.0)
+    }
+
+    @Test
+    fun aMonthAheadHasNotBegunAndItsStartIsTheNextRefresh() {
+        val result = totals(listOf(hike(at(2026, 4, 20), 6_000.0), hike(at(2026, 2, 3), 2_000.0)))
+
+        assertThat(result.asOfEpochMillis).isEqualTo(now)
+        assertThat(result.hasBegun(result.monthsThisYear[0])).isTrue()
+        // The month now is in has begun, whatever day of it this is.
+        assertThat(result.hasBegun(result.monthsThisYear[2])).isTrue()
+        assertThat(result.hasBegun(result.monthsThisYear[3])).isFalse()
+        assertThat(result.hasBegun(result.monthsThisYear[11])).isFalse()
+        assertThat(result.monthsLastYear.all(result::hasBegun)).isTrue()
+        // April begins before the hike stamped for April 20, so it is the first moment to wait for.
+        assertThat(result.refreshAtEpochMillis).isEqualTo(at(2026, 4, 1))
+
+        val april = totals(listOf(hike(at(2026, 4, 20), 6_000.0)), asOf = result.refreshAtEpochMillis)
+        assertThat(april.hasBegun(april.monthsThisYear[3])).isTrue()
+        assertThat(april.refreshAtEpochMillis).isEqualTo(at(2026, 4, 20))
+    }
+
+    @Test
+    fun theLastMonthWaitsForTheNewYearInTheInjectedZone() {
+        val berlin = ZoneId.of("Europe/Berlin")
+        val result = totals(emptyList(), asOf = at(2026, 12, 31, 23, 30, berlin), zone = berlin)
+
+        assertThat(result.monthsThisYear.all(result::hasBegun)).isTrue()
+        assertThat(result.refreshAtEpochMillis).isEqualTo(at(2027, 1, 1, zone = berlin))
     }
 
     private companion object {

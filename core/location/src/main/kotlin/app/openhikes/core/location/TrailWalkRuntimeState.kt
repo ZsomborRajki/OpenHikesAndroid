@@ -14,6 +14,7 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.OffTrailPolicy
 import app.openhikes.core.model.PendingWalkStart
 import app.openhikes.core.model.RecordingEnergyProfile
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunctionCoverage
 import app.openhikes.core.model.TrailWalkDirection
@@ -23,6 +24,7 @@ import app.openhikes.core.model.TrailWalkPolicy
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.WalkTimeLeft
 import app.openhikes.core.model.WalkTimeLeftMark
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -267,9 +269,17 @@ internal class TrailWalkRuntimeState(
         }
     }
 
-    suspend fun finishWalk(reason: TrailWalkEndReason, nowEpochMillis: Long): TrailWalkEnd {
+    suspend fun finishWalk(
+        reason: TrailWalkEndReason,
+        nowEpochMillis: Long,
+        endsAtLastActivity: Boolean = reason == TrailWalkEndReason.ABANDONED
+    ): TrailWalkEnd {
         val closing = activeRecord ?: return TrailWalkEnd.Discarded
-        val endedAt = if (reason == TrailWalkEndReason.ABANDONED) closing.lastActivityAtEpochMillis else nowEpochMillis
+        val endedAt = if (endsAtLastActivity) {
+            min(closing.lastActivityAtEpochMillis, nowEpochMillis)
+        } else {
+            nowEpochMillis
+        }
         val result = hikeRepository.finishWalk(closing, endedAt, reason)
         return if (result.isFailure) {
             lastPersistedAtMillis = null
@@ -293,6 +303,23 @@ internal class TrailWalkRuntimeState(
             syncLocationFeed()
             if (saved != null) TrailWalkEnd.Kept(saved) else TrailWalkEnd.Discarded
         }
+    }
+
+    /**
+     * Ends the active walk for a recording that takes over from it, at its last match on the route,
+     * building what it covered into a [RecordingSeed] from that same record. A trail redrawn since
+     * the walk began measures other distances, so nothing is carried along it.
+     */
+    suspend fun handOffToRecording(nowEpochMillis: Long): TrailWalkHandOff {
+        val record = activeRecord
+        val hike = walkedHike?.takeIf { record != null && it.id.value == record.hikeId && it.route.isNotEmpty() }
+        val seed = if (record != null && hike != null && record.isAlong(hike.route)) {
+            RecordingSeed.carrying(record, along = walkedProfile ?: RouteProfile.from(hike.route))
+        } else {
+            null
+        }
+        val end = finishWalk(TrailWalkEndReason.ENDED, nowEpochMillis, endsAtLastActivity = true)
+        return TrailWalkHandOff(end = end, seed = seed.takeIf { end !is TrailWalkEnd.Refused })
     }
 
     fun clearActiveWalkState() {
