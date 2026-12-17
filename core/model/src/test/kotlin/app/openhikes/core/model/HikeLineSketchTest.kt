@@ -169,4 +169,82 @@ class HikeLineSketchTest {
         assertThat(HikeLineSketch.simplified(pair)).isEqualTo(pair)
         assertThat(HikeLineSketch.simplified(emptyList())).isEmpty()
     }
+
+    @Test
+    fun aWholeRouteIsCutAtEveryBreakItCarriesAndNeverJoinedAcrossIt() {
+        // A shared route in two pieces: the second begins at a break, a hundred meters east.
+        val route = listOf(
+            RouteCoordinate(latitude = 0.0, longitude = 0.0),
+            RouteCoordinate(latitude = 0.01, longitude = 0.0),
+            RouteCoordinate(latitude = 0.01, longitude = 0.001, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(latitude = 0.0, longitude = 0.001)
+        )
+
+        val sketch = requireNotNull(HikeLineSketch.fitRoute(route))
+
+        assertThat(sketch.runs).hasSize(2)
+        val (first, second) = sketch.runs
+        assertThat(first.last()).isNotEqualTo(second.first())
+        assertThat(sketch).isEqualTo(HikeLineSketch.fit(LibraryLineOutline.runs(route)))
+    }
+
+    @Test
+    fun aWholeRouteAcrossTheAntimeridianFitsAsTheFewKilometersItCovers() {
+        val acrossTheSeam = listOf(
+            RouteCoordinate(latitude = 0.0, longitude = 179.995),
+            RouteCoordinate(latitude = 0.01, longitude = -179.995)
+        )
+
+        val run = requireNotNull(HikeLineSketch.fitRoute(acrossTheSeam)).runs.single()
+
+        assertThat(run.last().x - run.first().x).isWithin(1e-6).of(1.0)
+        assertThat(run.first().y - run.last().y).isWithin(1e-6).of(1.0)
+    }
+
+    @Test
+    fun aRouteWithNoLineInItHasNoSketch() {
+        assertThat(HikeLineSketch.fitRoute(emptyList())).isNull()
+        assertThat(HikeLineSketch.fitRoute(listOf(RouteCoordinate(latitude = 47.0, longitude = 12.0)))).isNull()
+    }
+
+    @Test
+    fun aRouteStandingInOnePlaceSitsInTheMiddleAndBrokenPointsAreSkipped() {
+        val standing = List(5) { RouteCoordinate(latitude = 47.0, longitude = 12.0) }
+        val still = requireNotNull(HikeLineSketch.fitRoute(standing)).runs.flatten()
+        assertThat(still.distinct()).containsExactly(WalkSharePoint(x = 0.5, y = 0.5))
+
+        val broken = listOf(
+            RouteCoordinate(latitude = Double.NaN, longitude = 12.0),
+            RouteCoordinate(latitude = 200.0, longitude = 12.0),
+            RouteCoordinate(latitude = 47.0, longitude = Double.POSITIVE_INFINITY)
+        )
+        assertThat(HikeLineSketch.fitRoute(broken)).isNull()
+
+        val withBrokenPoints = listOf(
+            RouteCoordinate(latitude = 47.0, longitude = 12.0),
+            RouteCoordinate(latitude = Double.NaN, longitude = 12.0),
+            RouteCoordinate(latitude = 47.01, longitude = 12.0),
+            RouteCoordinate(latitude = 47.01, longitude = 12.01)
+        )
+        val points = requireNotNull(HikeLineSketch.fitRoute(withBrokenPoints)).runs.flatten()
+        assertThat(points.all { it.x.isFinite() && it.y.isFinite() && it.x in 0.0..1.0 && it.y in 0.0..1.0 }).isTrue()
+    }
+
+    @Test
+    fun aRouteOfTwoPointsIsOneStrokeAndAHugeOneIsDrawnFromAFewHundredAtMost() {
+        val pair = listOf(RouteCoordinate(latitude = 47.0, longitude = 12.0), RouteCoordinate(47.01, 12.0))
+        assertThat(requireNotNull(HikeLineSketch.fitRoute(pair)).runs.single()).hasSize(2)
+
+        // A long trail with a pause every thousand points.
+        val huge = List(200_000) { index ->
+            RouteCoordinate(
+                latitude = 47.0 + index * 1e-5,
+                longitude = 12.0 + kotlin.math.sin(index / 50.0) * 1e-3,
+                boundary = if (index > 0 && index % 1_000 == 0) RouteBoundary.PAUSED else null
+            )
+        }
+        val sketch = requireNotNull(HikeLineSketch.fitRoute(huge))
+        assertThat(sketch.runs.sumOf { it.size }).isAtMost(LibraryLineOutline.MAXIMUM_POINTS)
+        assertThat(sketch.runs.size).isAtMost(LibraryLineOutline.PAUSE_BUDGET + 1)
+    }
 }
