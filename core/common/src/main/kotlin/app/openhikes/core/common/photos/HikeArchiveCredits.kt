@@ -240,7 +240,8 @@ private fun iosAuthor(head: String): String? = if (head in IOS_NO_AUTHOR_WORDS) 
     IOS_AUTHOR_PREFIXES.firstOrNull(head::startsWith)?.let(head::removePrefix)
 }
 
-private fun isCommonsFilePage(raw: String): Boolean {
+/** Whether [raw] is a photo's page on Wikimedia Commons, the only source page a credit keeps. */
+internal fun isCommonsFilePage(raw: String): Boolean {
     val uri = parseUrl(raw)
     val path = uri?.rawPath.orEmpty()
     return uri != null &&
@@ -250,7 +251,8 @@ private fun isCommonsFilePage(raw: String): Boolean {
         path.length > COMMONS_FILE_PAGE_PREFIX.length
 }
 
-private fun isLicenseLink(raw: String): Boolean {
+/** Whether [raw] is a Creative Commons license page, the only license link a credit keeps. */
+internal fun isLicenseLink(raw: String): Boolean {
     val uri = parseUrl(raw)
     val scheme = uri?.scheme?.lowercase(Locale.ROOT)
     return uri != null &&

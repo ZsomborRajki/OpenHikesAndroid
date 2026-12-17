@@ -41,7 +41,10 @@ interface PhotoCreditWording {
  * isolate is dropped, and the author and license name are cut to [TextBound.CREDIT] on whole
  * graphemes. An author or license name written right to left is then isolated (U+2068…U+2069) so
  * it can't reorder the words or the license around it. A part that is missing is left out rather
- * than guessed: there is no "unknown author", and a link that isn't `http` or `https` is dropped.
+ * than guessed: there is no "unknown author". The links are kept only where a restore keeps them:
+ * the page only when it is a file page on Commons over `https`, and the license's link only when
+ * it is on creativecommons.org, so a link a backup or an old copy carries from anywhere else is
+ * never passed on as the photo's source or license.
  *
  * A hiker's own photo has no license and so no notice at all ([of]): it goes out without any
  * Commons text.
@@ -110,8 +113,8 @@ data class PhotoCreditNotice(
         ): PhotoCreditNotice? {
             val cleanAuthor = cleanPart(author)
             val cleanLicense = cleanPart(licenseName)
-            val source = cleanLink(sourceUrl)
-            val licenseLink = cleanLink(licenseUrl)
+            val source = cleanLink(sourceUrl)?.takeIf(::isCommonsFilePage)
+            val licenseLink = cleanLink(licenseUrl)?.takeIf(::isLicenseLink)
             val line = when {
                 cleanAuthor != null && cleanLicense != null ->
                     wording.byAuthorUnderLicense(isolated(cleanAuthor), isolated(cleanLicense))

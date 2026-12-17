@@ -6,7 +6,10 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
 import com.google.common.truth.Truth.assertThat
+import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Test
+import org.xml.sax.InputSource
 
 class PhotoCreditNoticeTest {
     @Test
@@ -40,6 +43,50 @@ class PhotoCreditNoticeTest {
         )
 
         assertThat(nothing).isNull()
+    }
+
+    @Test
+    fun aPublicDomainOrCc0PhotoIsCreditedUnderTheNameCommonsGivesAndNoOther() {
+        val publicDomain = notice(author = "Anna Huber", licenseUrl = null, licenseName = "Public domain")
+        val cc0 = notice(
+            author = null,
+            licenseUrl = "https://creativecommons.org/publicdomain/zero/1.0/deed.en",
+            licenseName = "CC0"
+        )
+
+        assertThat(publicDomain.text).isEqualTo("Photo by Anna Huber · Public domain\n$SOURCE_PAGE")
+        assertThat(cc0.text).isEqualTo(
+            "Photo · CC0\n$SOURCE_PAGE\nhttps://creativecommons.org/publicdomain/zero/1.0/deed.en"
+        )
+    }
+
+    @Test
+    fun aLinkARestoreWouldDropIsNotPassedOnAsTheSourceOrTheLicense() {
+        val elsewhere = PhotoCreditNotice.of(
+            author = "Clara Berg",
+            licenseName = "CC BY-SA 4.0",
+            licenseUrl = "https://licenses.example/by-sa",
+            sourceUrl = "https://photos.example/wiki/File:Gorge.jpg",
+            wording = EnglishWording
+        )!!
+        val plainHttpPage = PhotoCreditNotice.of(
+            author = null,
+            licenseName = "CC BY-SA 4.0",
+            licenseUrl = "http://creativecommons.org/licenses/by-sa/4.0/",
+            sourceUrl = "http://commons.wikimedia.org/wiki/File:Gorge.jpg",
+            wording = EnglishWording
+        )!!
+        val restored = HikeArchiveCredits.credit(
+            author = "Clara Berg",
+            licenseName = "CC BY-SA 4.0",
+            licenseUrl = "https://licenses.example/by-sa",
+            sourceUrl = SOURCE_PAGE
+        ) as ArchivedPhotoCredit.Credited
+
+        assertThat(elsewhere.text).isEqualTo("Photo by Clara Berg · CC BY-SA 4.0")
+        // Commons still names some licenses by an http link; that one stays, as a restore keeps it.
+        assertThat(plainHttpPage.text).isEqualTo("Photo · CC BY-SA 4.0\nhttp://creativecommons.org/licenses/by-sa/4.0/")
+        assertThat(restored.license.url).isNull()
     }
 
     @Test
@@ -175,6 +222,22 @@ class PhotoCreditNoticeTest {
                 "CC BY-SA 4.0&#xA;$SOURCE_PAGE&#xA;$LICENSE_LINK</rdf:li>"
         )
         assertThat(packet).contains("<xmpRights:WebStatement>$LICENSE_LINK</xmpRights:WebStatement>")
+    }
+
+    @Test
+    fun theXmpPacketStaysWellFormedWhateverTheAuthorHolds() {
+        val notice = notice(author = "Clara\uFFFE \uD800Berg & \"Jo\"", licenseUrl = LICENSE_LINK)
+
+        val packet = PhotoCreditXmp.packet(notice)
+        val creator = DocumentBuilderFactory.newInstance()
+            .apply { isNamespaceAware = true }
+            .newDocumentBuilder()
+            .parse(InputSource(StringReader(packet)))
+            .getElementsByTagNameNS("http://purl.org/dc/elements/1.1/", "creator")
+            .item(0)
+            .textContent
+
+        assertThat(creator).isEqualTo("Clara\uFFFD \uFFFDBerg & \"Jo\"")
     }
 
     private fun notice(author: String?, licenseUrl: String?, licenseName: String = "CC BY-SA 4.0"): PhotoCreditNotice =

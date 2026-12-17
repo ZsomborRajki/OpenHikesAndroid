@@ -29,7 +29,11 @@ object PhotoCreditXmp {
         append("</rdf:Description></rdf:RDF></x:xmpmeta>")
     }
 
-    /** [text] as XML character data in printable ASCII. */
+    /**
+     * [text] as XML character data in printable ASCII. A code point XML 1.0 can't hold at all,
+     * even as a reference (a lone surrogate, U+FFFE, a control character other than a tab or a
+     * line break), goes as U+FFFD, so one stray character can't make the whole packet unreadable.
+     */
     fun escaped(text: String): String = buildString(text.length) {
         text.codePoints().forEach { codePoint ->
             when (codePoint) {
@@ -38,10 +42,27 @@ object PhotoCreditXmp {
                 '>'.code -> append("&gt;")
                 '"'.code -> append("&quot;")
                 in PRINTABLE_ASCII -> appendCodePoint(codePoint)
-                else -> append("&#x").append(Integer.toHexString(codePoint).uppercase()).append(';')
+                else -> append("&#x")
+                    .append(Integer.toHexString(codePoint.takeIf(::isXmlCharacter) ?: REPLACEMENT).uppercase())
+                    .append(';')
             }
         }
     }
 
+    /** XML 1.0's `Char` production. */
+    private fun isXmlCharacter(codePoint: Int): Boolean = codePoint == TAB ||
+        codePoint == LINE_FEED ||
+        codePoint == CARRIAGE_RETURN ||
+        codePoint in BELOW_SURROGATES ||
+        codePoint in ABOVE_SURROGATES ||
+        codePoint in SUPPLEMENTARY_PLANES
+
     private val PRINTABLE_ASCII = 0x20..0x7E
+    private const val TAB = 0x9
+    private const val LINE_FEED = 0xA
+    private const val CARRIAGE_RETURN = 0xD
+    private const val REPLACEMENT = 0xFFFD
+    private val BELOW_SURROGATES = 0x20..0xD7FF
+    private val ABOVE_SURROGATES = 0xE000..0xFFFD
+    private val SUPPLEMENTARY_PLANES = 0x10000..0x10FFFF
 }
