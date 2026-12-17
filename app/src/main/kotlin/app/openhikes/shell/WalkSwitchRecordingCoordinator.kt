@@ -89,7 +89,6 @@ internal class WalkSwitchRecordingCoordinator(
         }
         val targetWalk = confirmedWalk ?: return
         launchEndWalkTransition(
-            targetWalk = targetWalk,
             transition = { TrailWalkHandOff(end = trailWalkController.endWalk(targetWalk), seed = null) },
             onProceedToRecording = onProceedToRecording,
             onSettled = { end ->
@@ -128,7 +127,6 @@ internal class WalkSwitchRecordingCoordinator(
         offTrailSwitchState.update { it.beginInFlight(targetWalk) }
         publishOffTrailQuestion(session, recordingActive = false)
         launchEndWalkTransition(
-            targetWalk = targetWalk,
             transition = { trailWalkController.handOffToRecording(targetWalk) },
             onProceedToRecording = onProceedToRecording,
             onSettled = { end ->
@@ -152,7 +150,6 @@ internal class WalkSwitchRecordingCoordinator(
     }
 
     private fun launchEndWalkTransition(
-        targetWalk: AskedWalkKey,
         transition: suspend () -> TrailWalkHandOff,
         onProceedToRecording: ((RecordingSeed?) -> Unit)?,
         onSettled: (TrailWalkEnd?) -> Unit

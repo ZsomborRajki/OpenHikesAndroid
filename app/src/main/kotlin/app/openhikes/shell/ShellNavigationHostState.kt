@@ -430,13 +430,9 @@ private fun rememberShellNavActions(
         clearFocus()
     }
     val proceedToRecording = { carrying: RecordingSeed? ->
-        controllers.proceedToRecordingRoute(
-            isRecordingActive = currentIsRecordingActive,
-            exitSearch = exitSearch,
-            clearFocus = clearFocus,
-            carrying = carrying,
-            onRequestAutoStartRecording = onRequestAutoStartRecording
-        )
+        controllers.proceedToRecordingRoute(currentIsRecordingActive, exitSearch, clearFocus, carrying) {
+            onRequestAutoStartRecording(it)
+        }
     }
     return ShellNavActions(
         exitSearch = exitSearch,

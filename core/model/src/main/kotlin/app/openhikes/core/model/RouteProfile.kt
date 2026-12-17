@@ -144,19 +144,19 @@ class RouteProfile private constructor(
         val start = if (end != null) startAt(lower, arrivingAtIndex = first) else null
         if (end == null || start == null) return emptyList()
 
-        val pieces = ArrayList<MutableList<GeoCoordinate>>()
-        var piece = ArrayList<GeoCoordinate>()
+        val pieces = ArrayList<List<GeoCoordinate>>()
+        val piece = ArrayList<GeoCoordinate>()
         piece.add(start)
         val limit = max(first, last)
         for (index in first until limit) {
             if (index > first && pausedSegments.contains(index - 1)) {
-                pieces.add(piece)
-                piece = ArrayList()
+                pieces.add(piece.toList())
+                piece.clear()
             }
             piece.add(coordinates[index])
         }
         piece.add(end)
-        pieces.add(piece)
+        pieces.add(piece.toList())
         return pieces.filter { it.size > 1 }
     }
 

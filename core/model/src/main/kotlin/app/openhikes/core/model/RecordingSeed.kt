@@ -219,43 +219,10 @@ private object WalkRecordingSeedBuilder {
                 if (index > 0) {
                     traveled += RouteGeometry.distanceMeters(coords[index - 1], coords[index])
                 }
-                vertices.add(Vertex(coords[index], elevationAt(samples, traveled)))
+                vertices.add(Vertex(coords[index], CarriedHeights.at(samples, traveled)))
             }
             reached = traveled
             vertices
-        }
-    }
-
-    private fun elevationAt(samples: List<ElevationSample>, distanceMeters: Double): Double? {
-        val first = samples.firstOrNull() ?: return null
-        val last = samples.last()
-        return when {
-            distanceMeters <= first.distanceMeters -> first.elevationMeters
-            distanceMeters >= last.distanceMeters -> last.elevationMeters
-            else -> interpolateElevation(samples, distanceMeters)
-        }
-    }
-
-    private fun interpolateElevation(samples: List<ElevationSample>, distanceMeters: Double): Double {
-        var low = 0
-        var high = samples.size
-        while (low < high) {
-            val mid = (low + high) ushr 1
-            if (samples[mid].distanceMeters < distanceMeters) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        val upper = low.coerceIn(1, samples.lastIndex)
-        val below = samples[upper - 1]
-        val above = samples[upper]
-        val span = above.distanceMeters - below.distanceMeters
-        return if (span <= 0.0) {
-            above.elevationMeters
-        } else {
-            below.elevationMeters + (above.elevationMeters - below.elevationMeters) *
-                (distanceMeters - below.distanceMeters) / span
         }
     }
 
@@ -298,12 +265,7 @@ private object WalkRecordingSeedBuilder {
         }
     }
 
-    private fun interpolatedPoint(
-        from: Vertex,
-        to: Vertex,
-        fraction: Double,
-        timestampMillis: Long
-    ): RecordingPoint {
+    private fun interpolatedPoint(from: Vertex, to: Vertex, fraction: Double, timestampMillis: Long): RecordingPoint {
         if (fraction >= 1.0) return pointFor(to, timestampMillis, opensRun = false)
         val lowElev = from.elevationMeters
         val highElev = to.elevationMeters
@@ -350,5 +312,41 @@ private object WalkRecordingSeedBuilder {
 
     private class Run(val vertices: List<Vertex>) {
         val meters: Double = RouteGeometry.lengthMeters(vertices.map { it.coordinate })
+    }
+}
+
+/** The trail's plotted heights, read between the profile's samples. */
+private object CarriedHeights {
+    fun at(samples: List<ElevationSample>, distanceMeters: Double): Double? {
+        val first = samples.firstOrNull() ?: return null
+        val last = samples.last()
+        return when {
+            distanceMeters <= first.distanceMeters -> first.elevationMeters
+            distanceMeters >= last.distanceMeters -> last.elevationMeters
+            else -> interpolated(samples, distanceMeters)
+        }
+    }
+
+    private fun interpolated(samples: List<ElevationSample>, distanceMeters: Double): Double {
+        var low = 0
+        var high = samples.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (samples[mid].distanceMeters < distanceMeters) {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        val upper = low.coerceIn(1, samples.lastIndex)
+        val below = samples[upper - 1]
+        val above = samples[upper]
+        val span = above.distanceMeters - below.distanceMeters
+        return if (span <= 0.0) {
+            above.elevationMeters
+        } else {
+            below.elevationMeters + (above.elevationMeters - below.elevationMeters) *
+                (distanceMeters - below.distanceMeters) / span
+        }
     }
 }

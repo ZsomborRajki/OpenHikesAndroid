@@ -175,7 +175,9 @@ class DefaultRecordingControllerSeedTest {
     fun seedWithoutPointsStartsAnOrdinaryRecording() = runTest {
         val harness = createHarness(UnconfinedTestDispatcher(testScheduler))
         try {
-            harness.controller.start(carrying = RecordingSeed(startedAtEpochMillis = walkStartMillis, points = emptyList()))
+            harness.controller.start(
+                carrying = RecordingSeed(startedAtEpochMillis = walkStartMillis, points = emptyList())
+            )
 
             val state = harness.controller.state.value
             assertThat(state.phase).isEqualTo(RecordingPhase.WAITING_FOR_FIX)

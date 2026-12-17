@@ -100,7 +100,10 @@ interface RecordingController {
     val unclaimedSeed: RecordingSeed?
         get() = null
 
-    /** Lets go of [unclaimedSeed]: a walk has started, so a recording clocked from the old one's start would overlap it. */
+    /**
+     * Lets go of [unclaimedSeed]: a walk has started, so a recording clocked from the old one's
+     * start would overlap it.
+     */
     fun letGoOfUnclaimedWalk() = Unit
 
     suspend fun pause(expectedSessionId: String? = null)
