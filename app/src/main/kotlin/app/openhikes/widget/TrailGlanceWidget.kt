@@ -73,6 +73,7 @@ import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.TrailWidgetPolicy
 import app.openhikes.core.model.TrailWidgetSizeClass
 import app.openhikes.core.ui.format.FormattedTrailWidgetMetric
+import app.openhikes.core.ui.format.ResourceFormatterWords
 import app.openhikes.core.ui.format.TrailWidgetFormatter
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -327,15 +328,18 @@ private fun RecordingGlanceContent(
     isDarkTheme: Boolean,
     modifier: GlanceModifier = GlanceModifier
 ) {
+    val words = ResourceFormatterWords(LocalContext.current)
     val metrics = TrailWidgetFormatter.formatMetrics(
         candidates = TrailWidgetPolicy.recordingMetrics(snapshot, limit = sizeClass.metricLimit),
-        unit = distanceUnit
+        unit = distanceUnit,
+        words = words
     )
     val spoken = TrailWidgetFormatter.recordingAccessibilityDescription(
         snapshot = snapshot,
         metrics = metrics,
         weather = weather,
-        unit = distanceUnit
+        unit = distanceUnit,
+        words = words
     )
     val density = LocalContext.current.resources.displayMetrics.density
     val traceBitmap = TrailWidgetBitmapRenderer.renderTrailBitmap(
@@ -421,15 +425,18 @@ private fun TrailGlanceContent(
     isDarkTheme: Boolean,
     modifier: GlanceModifier = GlanceModifier
 ) {
+    val words = ResourceFormatterWords(LocalContext.current)
     val metrics = TrailWidgetFormatter.formatMetrics(
         candidates = TrailWidgetPolicy.trailMetrics(snapshot, limit = sizeClass.metricLimit),
-        unit = distanceUnit
+        unit = distanceUnit,
+        words = words
     )
     val spoken = TrailWidgetFormatter.trailAccessibilityDescription(
         snapshot = snapshot,
         metrics = metrics,
         weather = weather,
-        unit = distanceUnit
+        unit = distanceUnit,
+        words = words
     )
     val density = LocalContext.current.resources.displayMetrics.density
     val tintColor = TrailWidgetBitmapRenderer.parseTintHex(snapshot.tintHex)

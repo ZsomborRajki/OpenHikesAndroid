@@ -261,4 +261,35 @@
     </plurals>
     <string name="hike_detail_commons_searching">Procurando fotos ao longo da trilha…</string>
     <string name="hike_detail_commons_attribution">Fotos do Wikimedia Commons, cada uma com sua própria licença. Abra uma para ver quem a tirou.</string>
+    <string name="hike_detail_send_to_watch">Enviar para o relógio</string>
+    <string name="hike_detail_send_to_watch_sending">Enviando para o relógio…</string>
+    <string name="hike_detail_send_to_watch_sent">Enviada para o seu relógio. Siga-a lá, mesmo sem o seu telefone.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Não foi possível alcançar o seu relógio. Abra o OpenHikes nele e tente novamente.</string>
+    <string name="hike_detail_send_to_watch_too_long">Esta trilha é longa demais para o seu relógio.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Esta caminhada não tem uma trilha para seguir.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Trilha compartilhada</string>
+    <string name="shared_hike_loading">Abrindo a trilha compartilhada…</string>
+    <string name="shared_hike_offline_title">Sem conexão</string>
+    <string name="shared_hike_offline_body">É preciso ter conexão para abrir uma trilha compartilhada. Verifique sua conexão e tente novamente.</string>
+    <string name="shared_hike_data_saver_title">A Economia de dados está ativada</string>
+    <string name="shared_hike_data_saver_body">A Economia de dados está ativada, por isso esta trilha não foi baixada. Desative a Economia de dados para abri-la.</string>
+    <string name="shared_hike_not_found_title">Link não encontrado</string>
+    <string name="shared_hike_not_found_body">Nenhuma trilha tem este link. Quem a compartilhou pode ter parado de compartilhá-la.</string>
+    <string name="shared_hike_newer_title">Atualize o OpenHikes</string>
+    <string name="shared_hike_newer_body">Esta trilha foi compartilhada de uma versão mais recente do OpenHikes. Atualize o app para abri-la.</string>
+    <string name="shared_hike_unreadable_title">Não foi possível ler esta trilha</string>
+    <string name="shared_hike_unreadable_body">A resposta deste link não é uma trilha que o OpenHikes consiga ler.</string>
+    <string name="shared_hike_unavailable_title">Não foi possível abrir esta trilha</string>
+    <string name="shared_hike_unavailable_body">O openhikes.app não respondeu. Tente novamente em instantes.</string>
+    <string name="shared_hike_try_again">Tentar Novamente</string>
+    <string name="shared_hike_add">Adicionar a Minhas Trilhas</string>
+    <string name="shared_hike_open_saved">Abrir em Minhas Trilhas</string>
+    <string name="shared_hike_add_failed">Não foi possível adicionar esta trilha. Verifique se o dispositivo tem espaço de armazenamento disponível e tente novamente.</string>
+    <string name="shared_hike_shared_by">Compartilhada por %1$s</string>
+    <string name="shared_hike_not_saved">Nada é salvo neste telefone até você adicioná-la.</string>
+    <string name="shared_hike_already_saved">Você já adicionou esta trilha.</string>
+    <string name="shared_hike_notes_heading">Notas</string>
+    <string name="shared_hike_adding">Adicionando a Minhas Trilhas…</string>
 </resources>

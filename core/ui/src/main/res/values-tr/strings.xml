@@ -154,4 +154,44 @@
     <string name="sheet_action_junction_warnings_retry">Yeniden Dene</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Bu parkur için henüz patika verisi yok, bu yüzden kavşaklar bildirilmeyecek.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Bu parkurun bir kısmı için henüz patika verisi yok, bu yüzden oradaki kavşaklar bildirilmeyecek.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">K</string>
+    <string name="compass_nne">KKD</string>
+    <string name="compass_ne">KD</string>
+    <string name="compass_ene">DKD</string>
+    <string name="compass_e">D</string>
+    <string name="compass_ese">DGD</string>
+    <string name="compass_se">GD</string>
+    <string name="compass_sse">GGD</string>
+    <string name="compass_s">G</string>
+    <string name="compass_ssw">GGB</string>
+    <string name="compass_sw">GB</string>
+    <string name="compass_wsw">BGB</string>
+    <string name="compass_w">B</string>
+    <string name="compass_wnw">BKB</string>
+    <string name="compass_nw">KB</string>
+    <string name="compass_nnw">KKB</string>
+    <string name="weather_uv_low">Düşük</string>
+    <string name="weather_uv_moderate">Orta</string>
+    <string name="weather_uv_high">Yüksek</string>
+    <string name="weather_uv_very_high">Çok Yüksek</string>
+    <string name="weather_uv_extreme">Aşırı</string>
+    <string name="weather_wind_gusting">%1$s, rüzgâr hamlesi %2$s</string>
+    <string name="weather_wind_gusts_only">Rüzgâr hamlesi %1$s</string>
+    <string name="trail_widget_metric_ascent">Çıkış</string>
+    <string name="trail_widget_metric_average_speed">Ortalama hız</string>
+    <string name="trail_widget_metric_elevation">Yükseklik</string>
+    <string name="trail_widget_metric_hiked">Yürünen</string>
+    <string name="trail_widget_metric_length">Uzunluk</string>
+    <string name="trail_widget_walk">%1$s yüründü</string>
+    <string name="trail_widget_walk_paused">Duraklatıldı · %1$s yüründü</string>
+    <string name="trail_widget_walk_left">%1$s yüründü · %2$s kaldı</string>
+    <string name="trail_widget_walk_paused_left">Duraklatıldı · %1$s yüründü · %2$s kaldı</string>
+    <string name="trail_widget_trail_left">%1$s · %2$s kaldı</string>
+    <string name="trail_widget_recording">Yürüyüş Kaydediliyor</string>
+    <string name="trail_widget_recording_paused">Kayıt Duraklatıldı</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s nk</item>
+        <item quantity="other">%1$s nk</item>
+    </plurals>
 </resources>

@@ -1,6 +1,8 @@
 package app.openhikes.feature.community
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,6 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,8 +39,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,7 +55,10 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.ui.components.CommunityRowMark
 import app.openhikes.core.ui.components.HikeLineLookup
+import app.openhikes.core.ui.components.RowMoveButtons
+import app.openhikes.core.ui.components.RowReorderMenu
 import app.openhikes.core.ui.components.rememberHikeLineLookup
+import app.openhikes.core.ui.components.rowMoveAccessibilityActions
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
@@ -109,14 +119,25 @@ fun CommunityBrowseRoute(
         },
         onRetry = viewModel::onRetry,
         modifier = modifier,
-        lines = lines
+        lines = lines,
+        onEnterReorderMode = viewModel::onEnterReorderMode,
+        onExitReorderMode = viewModel::onExitReorderMode,
+        onMoveListing = viewModel::onMoveListing
     )
 }
 
 /**
  * Stateless Material 3 Expressive Community browse list shared across runtime, tests, and
  * screenshot suites.
+ *
+ * The nearby list can be put in the hiker's own order, the way My Hikes can: *Reorder List* in the
+ * header or a long press on a row shows Move up and Move down on every row (and as accessibility
+ * actions on it), and *Done* or Back puts the controls away. The order is the session store's
+ * ([CommunitySessionStore.handOrder]); a typed title search lists its matches as found, so it puts
+ * the controls away too. The walk or recording under way stays pinned above the list, out of reach
+ * of a move.
  */
+@Suppress("LongParameterList")
 @Composable
 fun CommunityBrowseScreen(
     uiState: CommunityBrowseUiState,
@@ -125,13 +146,19 @@ fun CommunityBrowseScreen(
     onOpenActiveHike: (ActiveCommunityHikeBanner) -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    lines: HikeLineLookup<String> = HikeLineLookup.None
+    lines: HikeLineLookup<String> = HikeLineLookup.None,
+    onEnterReorderMode: () -> Unit = {},
+    onExitReorderMode: () -> Unit = {},
+    onMoveListing: (listingId: String, offset: Int) -> Unit = { _, _ -> }
 ) {
     val isFiltering = searchQuery.isNotBlank()
     val displayedListings = if (isFiltering) uiState.matchingListings else uiState.listings
-    val showOsmCredit = if (isFiltering) uiState.hasCuratedMatches else uiState.hasCuratedListings
-
+    val isReordering = uiState.isReordering && !isFiltering
+    val canReorder = !isFiltering && uiState.listings.size > 1
+    ReorderModeExits(isReordering = uiState.isReordering, isFiltering = isFiltering, onExit = onExitReorderMode)
+    val reorderList = rememberReorderListState(listings = displayedListings, isReordering = isReordering)
     LazyColumn(
+        state = reorderList.listState,
         contentPadding = PaddingValues(
             start = HorizontalPadding,
             end = HorizontalPadding,
@@ -154,7 +181,10 @@ fun CommunityBrowseScreen(
             CommunitySectionHeader(
                 areaName = uiState.areaName,
                 isLoading = uiState.phase == CommunityBrowsePhase.LOADING ||
-                    uiState.phase == CommunityBrowsePhase.REFRESHING
+                    uiState.phase == CommunityBrowsePhase.REFRESHING,
+                reorderControl = HeaderReorderControl.of(isReordering = isReordering, canReorder = canReorder),
+                onEnterReorderMode = onEnterReorderMode,
+                onExitReorderMode = onExitReorderMode
             )
         }
         if (!isFiltering && uiState.phase == CommunityBrowsePhase.FAILED && displayedListings.isNotEmpty()) {
@@ -169,21 +199,24 @@ fun CommunityBrowseScreen(
             uiState = uiState,
             displayedListings = displayedListings,
             isFiltering = isFiltering,
+            reorder = RowReorder(isReordering, canReorder, onEnterReorderMode, reorderList.tracking(onMoveListing)),
             lines = lines,
             onSelectListing = onSelectListing,
             onRetry = onRetry
         )
         communityFooterItems(
             showZoomFooter = !isFiltering && uiState.isZoomTooWide && displayedListings.isNotEmpty(),
-            showOsmCredit = showOsmCredit
+            showOsmCredit = if (isFiltering) uiState.hasCuratedMatches else uiState.hasCuratedListings
         )
     }
 }
 
+@Suppress("LongParameterList")
 private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems(
     uiState: CommunityBrowseUiState,
     displayedListings: List<CommunityListing>,
     isFiltering: Boolean,
+    reorder: RowReorder,
     lines: HikeLineLookup<String>,
     onSelectListing: (CommunityListing) -> Unit,
     onRetry: () -> Unit
@@ -199,13 +232,24 @@ private fun androidx.compose.foundation.lazy.LazyListScope.communityListingItems
             )
         }
     } else {
-        items(items = displayedListings, key = { it.id }) { listing ->
+        itemsIndexed(items = displayedListings, key = { _, listing -> listing.id }) { index, listing ->
             CommunityHikeRow(
                 listing = listing,
                 distanceUnit = uiState.distanceUnit,
                 isImported = listing.id in uiState.importedHikesByListingId,
                 onClick = { onSelectListing(listing) },
-                lines = lines
+                lines = lines,
+                isReordering = reorder.isReordering,
+                canMoveUp = reorder.isReordering && index > 0,
+                canMoveDown = reorder.isReordering && index < displayedListings.lastIndex,
+                onMoveUp = { reorder.onMoveListing(listing.id, -1) },
+                onMoveDown = { reorder.onMoveListing(listing.id, 1) },
+                onRequestReorder = if (reorder.canReorder) reorder.onEnterReorderMode else null,
+                reorderPosition = if (reorder.isReordering) {
+                    stringResource(R.string.community_row_position, index + 1, displayedListings.size)
+                } else {
+                    null
+                }
             )
         }
     }
@@ -314,7 +358,13 @@ private fun CommunityRowIconBadge(iconRes: Int, tint: Color, backgroundAlpha: Fl
 }
 
 @Composable
-private fun CommunitySectionHeader(areaName: String?, isLoading: Boolean) {
+private fun CommunitySectionHeader(
+    areaName: String?,
+    isLoading: Boolean,
+    reorderControl: HeaderReorderControl,
+    onEnterReorderMode: () -> Unit,
+    onExitReorderMode: () -> Unit
+) {
     val headingText = if (areaName.isNullOrBlank()) {
         stringResource(R.string.community_section_default_title)
     } else {
@@ -325,23 +375,44 @@ private fun CommunitySectionHeader(areaName: String?, isLoading: Boolean) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .padding(start = 4.dp, top = 2.dp, bottom = 2.dp)
     ) {
-        Text(
-            text = headingText,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.semantics { heading() }
-        )
-        if (isLoading) {
-            CircularProgressIndicator(
-                strokeWidth = 2.dp,
-                modifier = Modifier.size(SpinnerSize)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = headingText,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .semantics { heading() }
             )
+            if (isLoading) {
+                CircularProgressIndicator(
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(SpinnerSize)
+                )
+            }
         }
+        HeaderReorderAction(
+            control = reorderControl,
+            onEnterReorderMode = onEnterReorderMode,
+            onExitReorderMode = onExitReorderMode
+        )
     }
 }
 
+/**
+ * One nearby or matching listing. While [isReordering], a tap no longer opens the listing: the row
+ * carries Move up and Move down buttons at its trailing edge and the same moves as accessibility
+ * actions, as a My Hikes row does, and states [reorderPosition] (where it stands in the list) to
+ * TalkBack. [onRequestReorder], when given, is offered on a long press.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 fun CommunityHikeRow(
     listing: CommunityListing,
@@ -349,11 +420,30 @@ fun CommunityHikeRow(
     isImported: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    lines: HikeLineLookup<String> = HikeLineLookup.None
+    lines: HikeLineLookup<String> = HikeLineLookup.None,
+    isReordering: Boolean = false,
+    canMoveUp: Boolean = false,
+    canMoveDown: Boolean = false,
+    onMoveUp: () -> Unit = {},
+    onMoveDown: () -> Unit = {},
+    onRequestReorder: (() -> Unit)? = null,
+    reorderPosition: String? = null
 ) {
     val context = LocalContext.current
     val tint = parseHexColorOrDefault(listing.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     val subtitle = CommunityFormatters.formatListingSubtitle(context, listing, distanceUnit)
+    var showReorderMenu by remember { mutableStateOf(false) }
+    val moveUpLabel = stringResource(app.openhikes.core.ui.R.string.hike_row_move_up_description, listing.title)
+    val moveDownLabel = stringResource(app.openhikes.core.ui.R.string.hike_row_move_down_description, listing.title)
+    val interaction = if (isReordering) {
+        Modifier
+    } else {
+        Modifier.combinedClickable(
+            role = Role.Button,
+            onClick = onClick,
+            onLongClick = onRequestReorder?.let { { showReorderMenu = true } }
+        )
+    }
 
     Surface(
         shape = RoundedCornerShape(CardCornerRadius),
@@ -361,13 +451,44 @@ fun CommunityHikeRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = RowMinHeight)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) {}
+            .then(interaction)
+            .semantics(mergeDescendants = true) {
+                if (isReordering) {
+                    // Read after the title, and again by TalkBack whenever a move changes it, so
+                    // the hiker hears where the row landed without leaving it.
+                    reorderPosition?.let { stateDescription = it }
+                    val actions = rowMoveAccessibilityActions(
+                        moveUpLabel = moveUpLabel,
+                        moveDownLabel = moveDownLabel,
+                        canMoveUp = canMoveUp,
+                        canMoveDown = canMoveDown,
+                        onMoveUp = onMoveUp,
+                        onMoveDown = onMoveDown
+                    )
+                    if (actions.isNotEmpty()) customActions = actions
+                }
+            }
             .testTag(OpenHikesTestTags.communityHikeRow(listing.id))
     ) {
+        if (onRequestReorder != null) {
+            RowReorderMenu(
+                expanded = showReorderMenu,
+                label = stringResource(R.string.community_reorder_action),
+                onDismiss = { showReorderMenu = false },
+                onReorder = {
+                    showReorderMenu = false
+                    onRequestReorder()
+                }
+            )
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
+            modifier = Modifier.padding(
+                start = 14.dp,
+                end = if (isReordering) 4.dp else 14.dp,
+                top = 12.dp,
+                bottom = 12.dp
+            )
         ) {
             CommunityRowMark(listingId = listing.id, tint = tint, lines = lines)
             Spacer(modifier = Modifier.width(12.dp))
@@ -391,9 +512,23 @@ fun CommunityHikeRow(
                     )
                 }
             }
-            if (isImported) {
+            // Put away while reordering: the row cannot be opened then, and its title needs the room
+            // the move buttons take at large font sizes.
+            if (isImported && !isReordering) {
                 Spacer(modifier = Modifier.width(8.dp))
                 SavedHikeBadge(tint = tint)
+            }
+            if (isReordering) {
+                RowMoveButtons(
+                    title = listing.title,
+                    canMoveUp = canMoveUp,
+                    canMoveDown = canMoveDown,
+                    onMoveUp = onMoveUp,
+                    onMoveDown = onMoveDown,
+                    moveUpTestTag = OpenHikesTestTags.communityRowMoveUp(listing.id),
+                    moveDownTestTag = OpenHikesTestTags.communityRowMoveDown(listing.id),
+                    modifier = Modifier.padding(start = 4.dp)
+                )
             }
         }
     }

@@ -1,0 +1,305 @@
+package app.openhikes.feature.hikes
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.links.SharedHikeText
+import app.openhikes.core.data.SharedHikeRepository
+import app.openhikes.core.data.UserSettingsRepository
+import app.openhikes.core.map.MapCameraCommand
+import app.openhikes.core.map.MapClaim
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.map.MapRouteOverlay
+import app.openhikes.core.map.toMapRouteOverlay
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoBoundingBox
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeMapRoute
+import app.openhikes.core.model.HikeSummary
+import app.openhikes.core.model.RouteBorder
+import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteLinePattern
+import app.openhikes.core.model.SharedHike
+import app.openhikes.core.model.SharedHikeAddOutcome
+import app.openhikes.core.model.SharedHikeLinkId
+import app.openhikes.core.model.SharedHikeLoad
+import app.openhikes.core.model.UserSettings
+import app.openhikes.core.ui.navigation.SharedHikeRoute
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.io.IOException
+import java.time.LocalDate
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Why a shared hike is not on screen. Only an answer that may change by itself, or once the
+ * hiker changes a setting, offers *Try Again*.
+ */
+enum class SharedHikeProblem(val canTryAgain: Boolean) {
+    /** The phone has no connection; nothing was sent. */
+    OFFLINE(canTryAgain = true),
+
+    /** Data Saver holds back requests on this metered connection; nothing was sent. */
+    DATA_SAVER(canTryAgain = true),
+
+    /** No hike has this link: never had, or its sender stopped sharing it. */
+    NOT_FOUND(canTryAgain = false),
+
+    /** The hike was shared in a later version of the format than this app reads. */
+    NEWER_VERSION(canTryAgain = false),
+
+    /** An answer came, but not a document this app can read. */
+    UNREADABLE(canTryAgain = false),
+
+    /** No usable answer came back; the site may answer in a moment. */
+    UNAVAILABLE(canTryAgain = true)
+}
+
+/**
+ * What the screen shows of a shared hike: the sender's own figures where the document has them,
+ * and only texts the reader already bounded, made safe to draw by [SharedHikeText]. [title] is
+ * empty when nothing visible is left of it. [distanceMeters] falls back to the line's own length,
+ * which never bridges a pause.
+ */
+data class SharedHikeSummary(
+    val title: String,
+    val day: LocalDate,
+    val distanceMeters: Double,
+    val ascentMeters: Double?,
+    val sharedBy: String?,
+    val notes: String?
+)
+
+/** Where opening a shared hike's link is. */
+sealed interface SharedHikePhase {
+    data object Loading : SharedHikePhase
+
+    data class Loaded(val summary: SharedHikeSummary) : SharedHikePhase
+
+    data class Failed(val problem: SharedHikeProblem) : SharedHikePhase
+}
+
+/**
+ * Immutable state of [SharedHikeScreen]. [savedCopyId] is the copy of this link's hike already in
+ * My Hikes, which the main button then opens instead of adding the hike twice.
+ */
+data class SharedHikeUiState(
+    val phase: SharedHikePhase = SharedHikePhase.Loading,
+    val savedCopyId: HikeId? = null,
+    val isAdding: Boolean = false,
+    val addFailed: Boolean = false,
+    val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
+    val pendingOpenHikeId: HikeId? = null
+) {
+    val summary: SharedHikeSummary?
+        get() = (phase as? SharedHikePhase.Loaded)?.summary
+}
+
+private data class SharedHikeContent(val phase: SharedHikePhase = SharedHikePhase.Loading, val hike: SharedHike? = null)
+
+private data class SharedHikeAddState(
+    val isAdding: Boolean = false,
+    val addFailed: Boolean = false,
+    val pendingOpenHikeId: HikeId? = null
+)
+
+/**
+ * Scoped ViewModel for [SharedHikeRoute]: asks once for the hike behind the link, draws its line
+ * on the map while the screen owns it, and adds it to My Hikes only on the hiker's tap.
+ *
+ * Opening the screen is the only thing that sends a request, and nothing is written by it: the
+ * line is drawn through the screen's map claim, which leaves with the screen, so a recording or a
+ * walk under way keeps its own line and takes the map back when the hiker goes back to it. A link
+ * id that does not parse (a key restored from a changed format) never reaches the network.
+ */
+@HiltViewModel(assistedFactory = SharedHikeViewModel.Factory::class)
+class SharedHikeViewModel @AssistedInject constructor(
+    @Assisted linkIdText: String,
+    private val sharedHikeRepository: SharedHikeRepository,
+    userSettingsRepository: UserSettingsRepository,
+    private val mapClaimCoordinator: MapClaimCoordinator,
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+) : ViewModel() {
+    @AssistedFactory
+    interface Factory {
+        fun create(linkIdText: String): SharedHikeViewModel
+    }
+
+    private val linkId: SharedHikeLinkId? = SharedHikeLinkId.parse(linkIdText)
+    private val routeKey = SharedHikeRoute(linkIdText)
+    private val previewHikeId = HikeId("$PREVIEW_ID_PREFIX$linkIdText")
+    private val contentState = MutableStateFlow(SharedHikeContent())
+    private val addState = MutableStateFlow(SharedHikeAddState())
+    private var loadJob: Job? = null
+    private var hasFramed = false
+
+    private val savedCopyFlow = linkId?.let(sharedHikeRepository::observeSavedCopy)
+        ?.catch { exception -> if (exception is IOException) emit(null) else throw exception }
+        ?.onStart { emit(null) }
+        ?: emptyFlow<HikeId?>().onStart { emit(null) }
+
+    private val distanceUnitFlow = userSettingsRepository.userSettings
+        .catch { exception -> if (exception is IOException) emit(UserSettings()) else throw exception }
+        .map { it.distanceUnit }
+        .onStart { emit(DistanceUnit.METRIC) }
+        .distinctUntilChanged()
+
+    val uiState: StateFlow<SharedHikeUiState> = combine(
+        contentState,
+        savedCopyFlow,
+        addState,
+        distanceUnitFlow
+    ) { content, savedCopyId, add, distanceUnit ->
+        SharedHikeUiState(
+            phase = content.phase,
+            savedCopyId = savedCopyId,
+            isAdding = add.isAdding,
+            addFailed = add.addFailed,
+            distanceUnit = distanceUnit,
+            pendingOpenHikeId = add.pendingOpenHikeId
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = SharedHikeUiState()
+    )
+
+    init {
+        mapClaimCoordinator.registerClaim(MapClaim(routeKey = routeKey, depth = INITIAL_CLAIM_DEPTH))
+        load()
+    }
+
+    /** Asks again, only after an answer that may change by itself or with a setting. */
+    fun onTryAgain() {
+        val phase = contentState.value.phase
+        if (phase is SharedHikePhase.Failed && phase.problem.canTryAgain) load()
+    }
+
+    /**
+     * The main button: opens the copy already in My Hikes, or adds this hike once. A second tap
+     * while adding, or before the hike has loaded, does nothing.
+     */
+    fun onAddOrOpen() {
+        val savedCopyId = uiState.value.savedCopyId
+        val id = linkId
+        val hike = contentState.value.hike
+        when {
+            savedCopyId != null -> addState.update { it.copy(pendingOpenHikeId = savedCopyId) }
+            id != null && hike != null && !addState.value.isAdding -> add(id, hike)
+        }
+    }
+
+    private fun add(id: SharedHikeLinkId, hike: SharedHike) {
+        addState.update { it.copy(isAdding = true, addFailed = false) }
+        viewModelScope.launch {
+            val opened = when (val outcome = sharedHikeRepository.addToMyHikes(id, hike)) {
+                is SharedHikeAddOutcome.Added -> outcome.hikeId
+                is SharedHikeAddOutcome.AlreadyInMyHikes -> outcome.hikeId
+                SharedHikeAddOutcome.Failed -> null
+            }
+            addState.update {
+                it.copy(isAdding = false, addFailed = opened == null, pendingOpenHikeId = opened)
+            }
+        }
+    }
+
+    fun onConsumePendingOpenHike() {
+        addState.update { it.copy(pendingOpenHikeId = null) }
+    }
+
+    private fun load() {
+        val id = linkId
+        if (id == null) {
+            contentState.value = SharedHikeContent(phase = SharedHikePhase.Failed(SharedHikeProblem.NOT_FOUND))
+            return
+        }
+        loadJob?.cancel()
+        contentState.value = SharedHikeContent(phase = SharedHikePhase.Loading)
+        loadJob = viewModelScope.launch {
+            when (val load = sharedHikeRepository.load(id)) {
+                is SharedHikeLoad.Loaded -> show(load.hike)
+                SharedHikeLoad.NotFound -> fail(SharedHikeProblem.NOT_FOUND)
+                SharedHikeLoad.Unreadable -> fail(SharedHikeProblem.UNREADABLE)
+                SharedHikeLoad.NewerVersion -> fail(SharedHikeProblem.NEWER_VERSION)
+                SharedHikeLoad.Offline -> fail(SharedHikeProblem.OFFLINE)
+                SharedHikeLoad.DataSaver -> fail(SharedHikeProblem.DATA_SAVER)
+                SharedHikeLoad.Unavailable -> fail(SharedHikeProblem.UNAVAILABLE)
+            }
+        }
+    }
+
+    private fun fail(problem: SharedHikeProblem) {
+        contentState.value = SharedHikeContent(phase = SharedHikePhase.Failed(problem))
+    }
+
+    private suspend fun show(hike: SharedHike) {
+        val prepared = withContext(defaultDispatcher) {
+            PreparedSharedHike(
+                summary = SharedHikeSummary(
+                    title = SharedHikeText.line(hike.title).orEmpty(),
+                    day = hike.day,
+                    distanceMeters = hike.figures.distanceMeters ?: RouteGeometry.routeLengthMeters(hike.route),
+                    ascentMeters = hike.figures.ascentMeters,
+                    sharedBy = SharedHikeText.line(hike.sharedBy),
+                    notes = SharedHikeText.paragraphs(hike.notes)
+                ),
+                overlay = HikeMapRoute(
+                    hikeId = previewHikeId,
+                    route = hike.route,
+                    tintHex = hike.tintHex,
+                    routeBorderHex = RouteBorder.NONE_HEX,
+                    routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
+                    linePattern = RouteLinePattern.Default
+                ).toMapRouteOverlay(isSelected = true),
+                bounds = GeoBoundingBox.from(hike.route.map { it.coordinate })
+            )
+        }
+        contentState.value = SharedHikeContent(phase = SharedHikePhase.Loaded(prepared.summary), hike = hike)
+        mapClaimCoordinator.registerClaim(
+            MapClaim(routeKey = routeKey, depth = INITIAL_CLAIM_DEPTH, previewRoute = prepared.overlay)
+        )
+        val bounds = prepared.bounds
+        if (bounds != null && !hasFramed) {
+            hasFramed = true
+            mapClaimCoordinator.requestCameraCommand(
+                routeKey = routeKey,
+                command = MapCameraCommand.FitBounds(id = mapClaimCoordinator.nextCommandId(), bounds = bounds)
+            )
+        }
+    }
+
+    override fun onCleared() {
+        loadJob?.cancel()
+        mapClaimCoordinator.releaseClaim(routeKey)
+    }
+
+    private class PreparedSharedHike(
+        val summary: SharedHikeSummary,
+        val overlay: MapRouteOverlay,
+        val bounds: GeoBoundingBox?
+    )
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
+        const val INITIAL_CLAIM_DEPTH = 2
+
+        /** The map line's own id, which no hike in the library can have. */
+        const val PREVIEW_ID_PREFIX = "shared-link:"
+    }
+}
