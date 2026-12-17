@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Τοποθετημένη πινέζα</string>
     <string name="trail_draft_stop_pin_open_action">Εμφάνιση λεπτομερειών στάσης</string>
     <string name="trail_place_placeholder_description">Θέση νέου μέρους</string>
+    <string name="map_walk_time_left">%1$s ακόμη</string>
 </resources>

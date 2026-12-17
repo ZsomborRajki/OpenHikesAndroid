@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
     <string name="offline_maps_options_save_failed">Změny se nepodařilo uložit. Zkuste to znovu.</string>
     <string name="offline_maps_use_openhikes_map_failed">Na mapu OpenHikes se nepodařilo přepnout. Zkontrolujte volné místo a zkuste to znovu.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: stahování se nepodařilo zrušit. Stále probíhá.</string>
+    <string name="offline_maps_cancel_failed">%1$s: stahování se nepodařilo zrušit.</string>
+    <string name="offline_maps_delete_failed">%1$s: mapu se nepodařilo smazat. Zůstává v tomto zařízení.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: data „Více podrobností“ se nepodařilo odstranit. Zůstávají v tomto zařízení.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: výšková data se nepodařilo odstranit. Zůstávají v tomto zařízení.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: data „Více podrobností“ a výšková data se nepodařilo odstranit. Zůstávají v tomto zařízení.</string>
+    <string name="offline_maps_removal_failed_advice">Zkontrolujte volné místo a zkuste to znovu.</string>
     <string name="offline_maps_search_empty_title">Žádné výsledky pro „%1$s“</string>
     <string name="offline_maps_search_empty_body">Zkuste hledat podle názvu země nebo regionu.</string>
     <string name="offline_maps_status_waiting_wifi">Čeká se na Wi-Fi</string>

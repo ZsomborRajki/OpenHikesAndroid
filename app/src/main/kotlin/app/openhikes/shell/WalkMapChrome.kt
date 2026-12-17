@@ -3,11 +3,9 @@ package app.openhikes.shell
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -18,18 +16,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.R
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.location.OffTrailQuestion
@@ -37,11 +32,7 @@ import app.openhikes.core.location.TrailWalkSessionState
 import app.openhikes.core.location.TrailWalkStartNotice
 import app.openhikes.core.map.MapSearchAreaPillState
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.WalkTimeLeftMark
-import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Floating map controls chrome specific to Places (the *Search This Area* pill).
@@ -52,7 +43,6 @@ data class MapPlacesChromeState(val searchAreaPill: MapSearchAreaPillState? = nu
 private val WalkChromeTouchMin = 48.dp
 private val WalkPillElevation = 3.dp
 private val WalkIconSize = 18.dp
-internal val EmptyWalkTimeLeftFlow: StateFlow<WalkTimeLeftMark?> = MutableStateFlow(null)
 
 /**
  * Trail-following overlay state and actions hosted by [MapFloatingControls].
@@ -60,7 +50,6 @@ internal val EmptyWalkTimeLeftFlow: StateFlow<WalkTimeLeftMark?> = MutableStateF
 @Immutable
 data class MapWalkChromeState(
     val session: TrailWalkSessionState = TrailWalkSessionState(),
-    val timeLeftMarkFlow: StateFlow<WalkTimeLeftMark?> = EmptyWalkTimeLeftFlow,
     val onOpenWalkedHike: (HikeId) -> Unit = {},
     val onDismissStartNotice: () -> Unit = {}
 )
@@ -120,44 +109,6 @@ internal fun WalkStartedPill(
                     modifier = Modifier.size(WalkIconSize)
                 )
             }
-        }
-    }
-}
-
-/**
- * Isolated leaf collecting remaining-time estimates so fix updates never recompose shell chrome.
- */
-@Composable
-internal fun WalkTimeLeftBubble(timeLeftFlow: StateFlow<WalkTimeLeftMark?>, modifier: Modifier = Modifier) {
-    val mark by timeLeftFlow.collectAsStateWithLifecycle()
-    val remaining = mark?.remainingSeconds ?: return
-    val text = HikeMetricsFormatter.formatTimeLeft(remaining)
-
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = CircleShape,
-        shadowElevation = WalkPillElevation,
-        modifier = modifier
-            .semantics(mergeDescendants = true) {}
-            .testTag(OpenHikesTestTags.WALK_TIME_LEFT)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Icon(
-                painter = painterResource(OpenHikesIcons.Directions),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(WalkIconSize)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                maxLines = 1
-            )
         }
     }
 }

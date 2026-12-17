@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Alfinete Fixado</string>
     <string name="trail_draft_stop_pin_open_action">Mostrar detalhes da parada</string>
     <string name="trail_place_placeholder_description">Localização do novo lugar</string>
+    <string name="map_walk_time_left">Faltam %1$s</string>
 </resources>

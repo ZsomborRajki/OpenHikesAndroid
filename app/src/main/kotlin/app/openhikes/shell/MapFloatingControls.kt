@@ -700,7 +700,6 @@ private fun WalkChromeStack(
                 onDismiss = walkChrome.onDismissStartNotice
             )
         }
-        WalkTimeLeftBubble(timeLeftFlow = walkChrome.timeLeftMarkFlow)
         // Below the walk: an activity under way always reads first.
         MapBasemapNoticeSlot(chrome = basemapChrome)
     }

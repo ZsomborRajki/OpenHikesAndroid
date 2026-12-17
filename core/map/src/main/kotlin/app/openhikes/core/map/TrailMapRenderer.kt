@@ -41,7 +41,8 @@ interface TrailMapRenderer {
         hikerTrackingModeState: StateFlow<HikerTrackingMode> = remember { MutableStateFlow(HikerTrackingMode.FREE) },
         cameraFocusPadding: PaddingValues = NoCameraFocusPadding,
         placeMarkerState: StateFlow<MapPlaceMarker?> = remember { MutableStateFlow(null) },
-        sheetTopProvider: () -> Float = NoSheetTop
+        sheetTopProvider: () -> Float = NoSheetTop,
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?> = remember { MutableStateFlow(null) }
     )
 }
 

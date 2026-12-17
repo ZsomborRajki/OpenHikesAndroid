@@ -17,6 +17,8 @@ import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -39,7 +41,7 @@ import kotlinx.coroutines.withContext
  * spoken junction warnings, and Android 16.0-safe Live Update notifications.
  */
 @Singleton
-@Suppress("LongParameterList", "TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions", "LargeClass")
 internal class DefaultTrailWalkController @Inject constructor(
     private val clock: OpenHikesClock,
     private val hikeRepository: HikeRepository,
@@ -56,6 +58,23 @@ internal class DefaultTrailWalkController @Inject constructor(
 ) : TrailWalkController {
     private val mutex = Mutex()
     private val junctionWarningsWriteMutex = Mutex()
+
+    /**
+     * The newest Follow This Trail value asked for each hike and not yet applied. Each change is
+     * applied by a coroutine launched on the multi-threaded application scope, and two launched
+     * a few milliseconds apart can reach the lock in either order; whichever runs first applies
+     * the newest value and the other finds nothing left, so an older change never wins.
+     */
+    private val requestedAutoFollow = ConcurrentHashMap<HikeId, Boolean>()
+
+    /**
+     * Hike screens opened and closed, not yet applied. Like [requestedAutoFollow], each is applied
+     * by a coroutine on the multi-threaded application scope, and a hike's screen closed right
+     * after it opened (or opened again right after it closed) launches two that can reach the lock
+     * in either order. Whichever runs first applies every change waiting, in the order the screens
+     * asked, so a later change is never undone by an earlier one.
+     */
+    private val pendingForegroundChanges = ConcurrentLinkedQueue<ForegroundChange>()
 
     /** Guarded by [mutex]. */
     private var hasRestoredAtLaunch = false
@@ -186,42 +205,63 @@ internal class DefaultTrailWalkController @Inject constructor(
     }
 
     override fun attachForegroundHike(hike: Hike, profile: RouteProfile) {
+        pendingForegroundChanges.add(ForegroundChange.Attach(hike, profile))
+        applyForegroundChanges()
+    }
+
+    override fun detachForegroundHike(hikeId: HikeId) {
+        pendingForegroundChanges.add(ForegroundChange.Detach(hikeId))
+        applyForegroundChanges()
+    }
+
+    /**
+     * Applies every foreground change asked for and not yet applied, in the order they were asked
+     * for; see [pendingForegroundChanges].
+     */
+    private fun applyForegroundChanges() {
         applicationScope.launch {
             mutex.withLock {
-                locationFeed.refreshPermissionStatus()
-                val now = clock.now().toEpochMilli()
-                runtime.foregroundHike = hike
-                runtime.foregroundProfile = profile
-                val active = runtime.activeRecord
-                if (active != null && active.hikeId == hike.id.value) {
-                    if (!active.isAlong(hike.route)) {
-                        runtime.finishWalk(TrailWalkEndReason.ROUTE_CHANGED, now)
-                        junctionSupport.cancelLocked()
-                    } else {
-                        runtime.walkedHike = hike
-                        runtime.walkedProfile = profile
+                var applied = false
+                while (true) {
+                    when (val change = pendingForegroundChanges.poll() ?: break) {
+                        is ForegroundChange.Attach -> attachLocked(change.hike, change.profile)
+                        is ForegroundChange.Detach -> detachLocked(change.hikeId)
                     }
+                    applied = true
                 }
-                runtime.syncLocationFeed()
-                publishFlowsLocked(now)
+                if (applied) {
+                    runtime.syncLocationFeed()
+                    publishFlowsLocked(clock.now().toEpochMilli())
+                }
             }
         }
     }
 
-    override fun detachForegroundHike(hikeId: HikeId) {
-        applicationScope.launch {
-            mutex.withLock {
-                if (runtime.foregroundHike?.id == hikeId) {
-                    runtime.foregroundHike = null
-                    runtime.foregroundProfile = null
-                }
-                if (runtime.followMarkerHikeId == hikeId) {
-                    runtime.followMarkerHikeId = null
-                    runtime.followMarkerDistanceMeters = null
-                }
-                runtime.syncLocationFeed()
-                publishFlowsLocked(clock.now().toEpochMilli())
+    private suspend fun attachLocked(hike: Hike, profile: RouteProfile) {
+        locationFeed.refreshPermissionStatus()
+        val now = clock.now().toEpochMilli()
+        runtime.foregroundHike = hike
+        runtime.foregroundProfile = profile
+        val active = runtime.activeRecord
+        if (active != null && active.hikeId == hike.id.value) {
+            if (!active.isAlong(hike.route)) {
+                runtime.finishWalk(TrailWalkEndReason.ROUTE_CHANGED, now)
+                junctionSupport.cancelLocked()
+            } else {
+                runtime.walkedHike = hike
+                runtime.walkedProfile = profile
             }
+        }
+    }
+
+    private fun detachLocked(hikeId: HikeId) {
+        if (runtime.foregroundHike?.id == hikeId) {
+            runtime.foregroundHike = null
+            runtime.foregroundProfile = null
+        }
+        if (runtime.followMarkerHikeId == hikeId) {
+            runtime.followMarkerHikeId = null
+            runtime.followMarkerDistanceMeters = null
         }
     }
 
@@ -339,18 +379,20 @@ internal class DefaultTrailWalkController @Inject constructor(
         startedAtEpochMillis == expectedWalk.startedAtEpochMillis
 
     override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
+        requestedAutoFollow[hikeId] = enabled
         applicationScope.launch {
             mutex.withLock {
-                if (enabled) {
+                val latest = requestedAutoFollow.remove(hikeId) ?: return@withLock
+                if (latest) {
                     runtime.endedHikeIds.remove(hikeId)
                 }
                 if (runtime.foregroundHike?.id == hikeId) {
-                    runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = enabled)
+                    runtime.foregroundHike = runtime.foregroundHike?.copy(autoFollowEnabled = latest)
                 }
                 if (runtime.walkedHike?.id == hikeId) {
-                    runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = enabled)
+                    runtime.walkedHike = runtime.walkedHike?.copy(autoFollowEnabled = latest)
                 }
-                if (!enabled && runtime.pendingStart?.hikeId == hikeId.value) {
+                if (!latest && runtime.pendingStart?.hikeId == hikeId.value) {
                     runtime.pendingStart = null
                 }
                 runtime.syncLocationFeed()
@@ -675,4 +717,11 @@ private suspend fun UserSettingsRepository.trySetJunctionWarningsEnabled(enabled
     throw cancelled
 } catch (_: Exception) {
     false
+}
+
+/** A hike screen opening or closing; see `DefaultTrailWalkController.pendingForegroundChanges`. */
+private sealed interface ForegroundChange {
+    data class Attach(val hike: Hike, val profile: RouteProfile) : ForegroundChange
+
+    data class Detach(val hikeId: HikeId) : ForegroundChange
 }
