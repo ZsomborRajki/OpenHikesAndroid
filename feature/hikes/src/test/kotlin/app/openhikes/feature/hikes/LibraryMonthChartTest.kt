@@ -1,9 +1,9 @@
 package app.openhikes.feature.hikes
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -14,13 +14,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
@@ -36,7 +37,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -102,7 +102,9 @@ class LibraryMonthChartTest {
         tapColumn(4)
         readout.assertContentDescriptionEquals("May: 2026 18.5 km, 2025 12.0 km")
         monthLabel("May: 2026 18.5 km, 2025 12.0 km").assertIsSelected()
-        plot.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "May: 2026 18.5 km, 2025 12.0 km"))
+        plot.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "May: 2026 18.5 km, 2025 12.0 km")
+        )
 
         showYear.assertIsDisplayed().performClick()
         readout.assertContentDescriptionEquals("Distance: 2026 62.5 km, 2025 34.0 km")
