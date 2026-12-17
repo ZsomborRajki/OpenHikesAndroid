@@ -20,6 +20,13 @@
     <string name="library_totals_title">Toplamlar</string>
     <string name="library_totals_all_time">Tüm Zamanlar</string>
     <string name="library_totals_records">Rekorlar</string>
+    <string name="library_totals_highlights">Öne Çıkanlar</string>
+    <string name="library_totals_highlight_ahead">Bu yıl şimdiye kadar, geçen yılın bu gününe kadar yürüdüğünüzden daha fazla yürüdünüz.</string>
+    <string name="library_totals_highlight_behind">Bu yıl şimdiye kadar, geçen yılın bu gününe kadar yürüdüğünüz kadar yürümediniz.</string>
+    <string name="library_totals_highlight_level">Bu yıl şimdiye kadar, geçen yılın bu gününe kadar yürüdüğünüze yakın bir mesafe yürüdünüz.</string>
+    <string name="library_totals_highlight_ahead_description">Bu yıl şimdiye kadar %1$s yürüdünüz; bu, geçen yılın bu gününe kadar yürüdüğünüzden (%2$s) daha fazla.</string>
+    <string name="library_totals_highlight_behind_description">Bu yıl şimdiye kadar %1$s yürüdünüz; bu, geçen yılın bu gününe kadar yürüdüğünüzden (%2$s) daha az.</string>
+    <string name="library_totals_highlight_level_description">Bu yıl şimdiye kadar %1$s yürüdünüz; bu, geçen yılın bu gününe kadar yürüdüğünüze (%2$s) yakın.</string>
     <string name="library_totals_stat_distance">Mesafe</string>
     <string name="library_totals_stat_climb">Tırmanış</string>
     <string name="library_totals_stat_moving_time">Hareket Süresi</string>

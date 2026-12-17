@@ -20,6 +20,13 @@
     <string name="library_totals_title">Підсумки</string>
     <string name="library_totals_all_time">За весь час</string>
     <string name="library_totals_records">Рекорди</string>
+    <string name="library_totals_highlights">Основні показники</string>
+    <string name="library_totals_highlight_ahead">Від початку року ви пройшли більше, ніж до цього дня торік.</string>
+    <string name="library_totals_highlight_behind">Від початку року ви пройшли менше, ніж до цього дня торік.</string>
+    <string name="library_totals_highlight_level">Від початку року ви пройшли приблизно стільки ж, скільки до цього дня торік.</string>
+    <string name="library_totals_highlight_ahead_description">Від початку року ви пройшли %1$s — більше, ніж до цього дня торік (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Від початку року ви пройшли %1$s — менше, ніж до цього дня торік (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Від початку року ви пройшли %1$s — приблизно стільки ж, скільки до цього дня торік (%2$s).</string>
     <string name="library_totals_stat_distance">Відстань</string>
     <string name="library_totals_stat_climb">Підйом</string>
     <string name="library_totals_stat_moving_time">Час у русі</string>

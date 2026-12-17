@@ -19,6 +19,13 @@
     <string name="library_totals_title">Totals</string>
     <string name="library_totals_all_time">All Time</string>
     <string name="library_totals_records">Records</string>
+    <string name="library_totals_highlights">Highlights</string>
+    <string name="library_totals_highlight_ahead">So far this year, you’ve hiked farther than by this day last year.</string>
+    <string name="library_totals_highlight_behind">So far this year, you haven’t hiked as far as by this day last year.</string>
+    <string name="library_totals_highlight_level">So far this year, you’ve hiked about as far as by this day last year.</string>
+    <string name="library_totals_highlight_ahead_description">So far this year, you’ve hiked %1$s, farther than by this day last year (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">So far this year, you’ve hiked %1$s, not as far as by this day last year (%2$s).</string>
+    <string name="library_totals_highlight_level_description">So far this year, you’ve hiked %1$s, about as far as by this day last year (%2$s).</string>
     <string name="library_totals_stat_distance">Distance</string>
     <string name="library_totals_stat_climb">Climb</string>
     <string name="library_totals_stat_moving_time">Moving Time</string>

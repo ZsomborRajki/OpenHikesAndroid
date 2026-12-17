@@ -93,6 +93,16 @@ data class LibraryTotals(
     val previousYear: Int,
     val thisYear: Figures,
     val lastYear: Figures,
+    /**
+     * Last year as far as it had got by this moment one year back, in the same zone: what
+     * [thisYear] so far is fairly held against, where the whole of [lastYear] is months ahead
+     * of a year that has just begun. Read from the same eligible outings as [lastYear], so both
+     * sides count the same activities.
+     *
+     * "One year back" is the calendar's: February 29 steps back to February 28, so an outing on
+     * a leap day counts from March 1 of the next year, never before its day has passed.
+     */
+    val lastYearByNow: Figures,
     val allTime: Figures,
     val monthsThisYear: List<MonthDistance>,
     val monthsLastYear: List<MonthDistance>,
@@ -101,7 +111,8 @@ data class LibraryTotals(
     val steepest: LibraryRecordCandidate?,
     /**
      * The first moment after the one summed at when these figures stop being true by the
-     * passing of time alone: an outing ahead begins, or a new month or year starts.
+     * passing of time alone: an outing ahead begins, a new month or year starts, or this
+     * moment one year back reaches an outing of last year that [lastYearByNow] leaves out.
      */
     val refreshAtEpochMillis: Long,
     /**
@@ -200,6 +211,14 @@ data class LibraryTotals(
             val priorOutings = allOutings.filter {
                 it.dateEpochMillis >= priorBounds.first && it.dateEpochMillis < priorBounds.second
             }
+            val byNow = nowZoned.minusYears(1).toInstant().toEpochMilli()
+                .coerceIn(priorBounds.first, priorBounds.second)
+            val priorByNow = priorOutings.filter { it.dateEpochMillis <= byNow }
+            val nextPriorReached = priorOutings.asSequence()
+                .filter { it.dateEpochMillis > byNow }
+                .minOfOrNull { it.dateEpochMillis }
+                ?.let { firstMomentAYearAfter(it, zoneId) }
+                ?.coerceAtLeast(asOfEpochMillis + 1)
             val candidates = buildRecordCandidates(hikes, allOutings)
             val monthsThisYear = bucketMonths(currentYear, currentOutings, zoneId)
             val nextMonthStart = monthsThisYear.firstOrNull { it.startEpochMillis > asOfEpochMillis }
@@ -210,6 +229,7 @@ data class LibraryTotals(
                 previousYear = priorYear,
                 thisYear = Figures.from(currentOutings),
                 lastYear = Figures.from(priorOutings),
+                lastYearByNow = Figures.from(priorByNow),
                 allTime = Figures.from(allOutings),
                 monthsThisYear = monthsThisYear,
                 monthsLastYear = bucketMonths(priorYear, priorOutings, zoneId),
@@ -219,9 +239,11 @@ data class LibraryTotals(
                 steepest = candidates.filter {
                     it.distanceMeters >= STEEPEST_MINIMUM_METERS && (it.climbMeters ?: 0.0) > 0.0
                 }.maxWithOrNull(compareBy { it.gradient }),
-                refreshAtEpochMillis = nextStartAfter(hikes, walks, asOfEpochMillis)
-                    ?.coerceAtMost(nextMonthStart)
-                    ?: nextMonthStart,
+                refreshAtEpochMillis = listOfNotNull(
+                    nextStartAfter(hikes, walks, asOfEpochMillis),
+                    nextPriorReached,
+                    nextMonthStart
+                ).min(),
                 asOfEpochMillis = asOfEpochMillis
             )
         }
@@ -336,6 +358,21 @@ data class LibraryTotals(
                     highestMeters = if (outing.climbMeters == null) null else hike.highestMeters
                 )
             }
+        }
+
+        /**
+         * The first moment whose same moment one year back is [epochMillis] or later: a year on,
+         * or, for a leap day that the next year lacks, the start of the day after it.
+         */
+        private fun firstMomentAYearAfter(epochMillis: Long, zoneId: ZoneId): Long {
+            val then = Instant.ofEpochMilli(epochMillis).atZone(zoneId)
+            val yearOn = then.plusYears(1)
+            val reached = if (yearOn.minusYears(1).isBefore(then)) {
+                yearOn.toLocalDate().plusDays(1).atStartOfDay(zoneId)
+            } else {
+                yearOn
+            }
+            return reached.toInstant().toEpochMilli()
         }
 
         private fun yearBounds(year: Int, zoneId: ZoneId): Pair<Long, Long> {

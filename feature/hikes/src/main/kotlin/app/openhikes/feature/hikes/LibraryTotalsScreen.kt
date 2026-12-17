@@ -25,6 +25,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -40,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LibraryDistanceHighlight
 import app.openhikes.core.model.LibraryRecordCandidate
 import app.openhikes.core.model.LibraryTotals
 import app.openhikes.core.ui.components.SheetHeader
@@ -70,6 +72,7 @@ fun LibraryTotalsRoute(
     viewModel: LibraryTotalsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    TimeChangeEffect(onTimeChanged = viewModel::onTimeChanged)
     LibraryTotalsScreen(
         uiState = uiState,
         onBack = onBack,
@@ -181,6 +184,7 @@ private fun LibraryTotalsContentList(
     onOpenHike: (HikeId) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val highlight = remember(totals) { LibraryDistanceHighlight.of(totals) }
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
@@ -204,6 +208,26 @@ private fun LibraryTotalsContentList(
         }
         item(key = "month_chart") {
             LibraryMonthChart(totals = totals, distanceUnit = distanceUnit)
+        }
+        if (highlight != null) {
+            item(key = "highlight") {
+                TotalsSection(title = stringResource(R.string.library_totals_highlights)) {
+                    LibraryDistanceHighlightCard(
+                        highlight = highlight,
+                        thisYear = HighlightYear(
+                            name = totals.year.toString(),
+                            meters = highlight.thisYearMeters,
+                            share = highlight.thisYearShare
+                        ),
+                        lastYear = HighlightYear(
+                            name = totals.previousYear.toString(),
+                            meters = highlight.lastYearMeters,
+                            share = highlight.lastYearShare
+                        ),
+                        distanceUnit = distanceUnit
+                    )
+                }
+            }
         }
         item(key = "all_time") {
             TotalsSection(title = stringResource(R.string.library_totals_all_time)) {
