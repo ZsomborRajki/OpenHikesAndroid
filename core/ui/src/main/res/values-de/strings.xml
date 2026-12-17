@@ -154,4 +154,44 @@
     <string name="sheet_action_junction_warnings_retry">Erneut versuchen</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Für diesen Weg gibt es noch keine Wegdaten, daher werden keine Abzweigungen angesagt.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Für einen Teil dieses Weges gibt es noch keine Wegdaten, daher werden Abzweigungen dort nicht angesagt.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">N</string>
+    <string name="compass_nne">NNO</string>
+    <string name="compass_ne">NO</string>
+    <string name="compass_ene">ONO</string>
+    <string name="compass_e">O</string>
+    <string name="compass_ese">OSO</string>
+    <string name="compass_se">SO</string>
+    <string name="compass_sse">SSO</string>
+    <string name="compass_s">S</string>
+    <string name="compass_ssw">SSW</string>
+    <string name="compass_sw">SW</string>
+    <string name="compass_wsw">WSW</string>
+    <string name="compass_w">W</string>
+    <string name="compass_wnw">WNW</string>
+    <string name="compass_nw">NW</string>
+    <string name="compass_nnw">NNW</string>
+    <string name="weather_uv_low">Niedrig</string>
+    <string name="weather_uv_moderate">Mäßig</string>
+    <string name="weather_uv_high">Hoch</string>
+    <string name="weather_uv_very_high">Sehr hoch</string>
+    <string name="weather_uv_extreme">Extrem</string>
+    <string name="weather_wind_gusting">%1$s, Böen bis %2$s</string>
+    <string name="weather_wind_gusts_only">Böen %1$s</string>
+    <string name="trail_widget_metric_ascent">Aufstieg</string>
+    <string name="trail_widget_metric_average_speed">Durchschnittsgeschwindigkeit</string>
+    <string name="trail_widget_metric_elevation">Höhe</string>
+    <string name="trail_widget_metric_hiked">Gewandert</string>
+    <string name="trail_widget_metric_length">Länge</string>
+    <string name="trail_widget_walk">%1$s gewandert</string>
+    <string name="trail_widget_walk_paused">Pausiert · %1$s gewandert</string>
+    <string name="trail_widget_walk_left">%1$s gewandert · noch %2$s</string>
+    <string name="trail_widget_walk_paused_left">Pausiert · %1$s gewandert · noch %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · noch %2$s</string>
+    <string name="trail_widget_recording">Wanderung wird aufgezeichnet</string>
+    <string name="trail_widget_recording_paused">Aufzeichnung pausiert</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s Pkt.</item>
+        <item quantity="other">%1$s Pkt.</item>
+    </plurals>
 </resources>

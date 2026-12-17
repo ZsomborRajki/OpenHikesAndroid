@@ -12,9 +12,15 @@ import java.util.Locale
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.compose.sources.VectorTileProvider
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class OpenHikesLabelTileProviderTest {
     private val basemap = MapboxVectorTile.encode(
         MapboxVectorTile(

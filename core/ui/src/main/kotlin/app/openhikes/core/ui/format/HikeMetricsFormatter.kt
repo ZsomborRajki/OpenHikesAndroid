@@ -1,16 +1,19 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
-import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * Locale-aware formatter for hiking distances, elevations, speeds, durations, and dates.
+ *
+ * Units, their plurals and the way two of them sit together come from ICU through [LocaleUnits],
+ * in the hiker's language, so nothing here needs a `Context` or loads a resource on a tick.
  */
 @Suppress("TooManyFunctions")
 object HikeMetricsFormatter {
@@ -21,31 +24,30 @@ object HikeMetricsFormatter {
     private const val METRIC_KM_THRESHOLD_METERS = 1000.0
     private const val MPS_TO_KMH = 3.6
     private const val MPS_TO_MPH = 2.23693629
-    private const val SECONDS_PER_MINUTE = 60
-    private const val MINUTES_PER_HOUR = 60
+    private const val SECONDS_PER_MINUTE = 60L
+    private const val MINUTES_PER_HOUR = 60L
     private const val HIGH_DISTANCE_DECIMALS_THRESHOLD = 100.0
     private const val PERCENT_SCALE = 100.0
     private const val MAX_PERCENT = 100
 
     fun formatDistance(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
         val safeMeters = meters.coerceAtLeast(0.0)
+        val units = LocaleUnits.of(locale)
         return when (unit) {
             DistanceUnit.METRIC -> if (safeMeters >= METRIC_KM_THRESHOLD_METERS) {
                 val km = safeMeters / METERS_PER_KILOMETER
-                val decimals = if (km >= HIGH_DISTANCE_DECIMALS_THRESHOLD) 0 else 1
-                "${formatNumber(km, decimals, locale)} km"
+                units.kilometersShort.format(km, if (km >= HIGH_DISTANCE_DECIMALS_THRESHOLD) 0 else 1)
             } else {
-                "${formatNumber(safeMeters, 0, locale)} m"
+                units.metersShort.format(safeMeters, 0)
             }
 
             DistanceUnit.IMPERIAL -> {
                 val feet = safeMeters * FEET_PER_METER
                 if (feet < SHORT_DISTANCE_FEET_THRESHOLD) {
-                    "${formatNumber(feet, 0, locale)} ft"
+                    units.feetShort.format(feet, 0)
                 } else {
                     val miles = safeMeters / METERS_PER_MILE
-                    val decimals = if (miles >= HIGH_DISTANCE_DECIMALS_THRESHOLD) 0 else 1
-                    "${formatNumber(miles, decimals, locale)} mi"
+                    units.milesShort.format(miles, if (miles >= HIGH_DISTANCE_DECIMALS_THRESHOLD) 0 else 1)
                 }
             }
         }
@@ -53,21 +55,20 @@ object HikeMetricsFormatter {
 
     fun formatSpokenDistance(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String {
         val safeMeters = meters.coerceAtLeast(0.0)
+        val units = LocaleUnits.of(locale)
         return when (unit) {
             DistanceUnit.METRIC -> if (safeMeters >= METRIC_KM_THRESHOLD_METERS) {
-                val km = safeMeters / METERS_PER_KILOMETER
-                "${formatNumber(km, 1, locale)} kilometers"
+                units.kilometersWide.format(safeMeters / METERS_PER_KILOMETER, 1)
             } else {
-                "${formatNumber(safeMeters, 0, locale)} meters"
+                units.metersWide.format(safeMeters, 0)
             }
 
             DistanceUnit.IMPERIAL -> {
                 val feet = safeMeters * FEET_PER_METER
                 if (feet < SHORT_DISTANCE_FEET_THRESHOLD) {
-                    "${formatNumber(feet, 0, locale)} feet"
+                    units.feetWide.format(feet, 0)
                 } else {
-                    val miles = safeMeters / METERS_PER_MILE
-                    "${formatNumber(miles, 1, locale)} miles"
+                    units.milesWide.format(safeMeters / METERS_PER_MILE, 1)
                 }
             }
         }
@@ -75,26 +76,26 @@ object HikeMetricsFormatter {
 
     fun formatElevation(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =
         when (unit) {
-            DistanceUnit.METRIC -> "${formatNumber(meters, 0, locale)} m"
-            DistanceUnit.IMPERIAL -> "${formatNumber(meters * FEET_PER_METER, 0, locale)} ft"
+            DistanceUnit.METRIC -> LocaleUnits.of(locale).metersShort.format(meters, 0)
+            DistanceUnit.IMPERIAL -> LocaleUnits.of(locale).feetShort.format(meters * FEET_PER_METER, 0)
         }
 
     fun formatSpokenElevation(meters: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =
         when (unit) {
-            DistanceUnit.METRIC -> "${formatNumber(meters, 0, locale)} meters"
-            DistanceUnit.IMPERIAL -> "${formatNumber(meters * FEET_PER_METER, 0, locale)} feet"
+            DistanceUnit.METRIC -> LocaleUnits.of(locale).metersWide.format(meters, 0)
+            DistanceUnit.IMPERIAL -> LocaleUnits.of(locale).feetWide.format(meters * FEET_PER_METER, 0)
         }
 
     fun formatSpeed(metersPerSecond: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =
         when (unit) {
-            DistanceUnit.METRIC -> "${formatNumber(metersPerSecond * MPS_TO_KMH, 1, locale)} km/h"
-            DistanceUnit.IMPERIAL -> "${formatNumber(metersPerSecond * MPS_TO_MPH, 1, locale)} mph"
+            DistanceUnit.METRIC -> LocaleUnits.of(locale).kilometersPerHourShort.format(metersPerSecond * MPS_TO_KMH, 1)
+            DistanceUnit.IMPERIAL -> LocaleUnits.of(locale).milesPerHourShort.format(metersPerSecond * MPS_TO_MPH, 1)
         }
 
     fun formatSpokenSpeed(metersPerSecond: Double, unit: DistanceUnit, locale: Locale = Locale.getDefault()): String =
         when (unit) {
-            DistanceUnit.METRIC -> "${formatNumber(metersPerSecond * MPS_TO_KMH, 1, locale)} kilometers per hour"
-            DistanceUnit.IMPERIAL -> "${formatNumber(metersPerSecond * MPS_TO_MPH, 1, locale)} miles per hour"
+            DistanceUnit.METRIC -> LocaleUnits.of(locale).kilometersPerHourWide.format(metersPerSecond * MPS_TO_KMH, 1)
+            DistanceUnit.IMPERIAL -> LocaleUnits.of(locale).milesPerHourWide.format(metersPerSecond * MPS_TO_MPH, 1)
         }
 
     fun formatAccuracy(
@@ -104,35 +105,33 @@ object HikeMetricsFormatter {
     ): String = "±${formatDistance(horizontalAccuracyMeters, unit, locale)}"
 
     fun formatCount(count: Int, locale: Locale = Locale.getDefault()): String =
-        NumberFormat.getIntegerInstance(locale).format(count)
+        LocaleUnits.of(locale).integer.format(count.toLong()).toString()
 
-    fun formatDuration(seconds: Double): String {
-        val totalSeconds = seconds.roundToInt().coerceAtLeast(0)
-        val totalMinutes = totalSeconds / SECONDS_PER_MINUTE
-        val hours = totalMinutes / MINUTES_PER_HOUR
-        val minutes = totalMinutes % MINUTES_PER_HOUR
-        val remSeconds = totalSeconds % SECONDS_PER_MINUTE
-        return when {
-            hours > 0 && minutes > 0 -> "${hours}h ${minutes}m"
-            hours > 0 -> "${hours}h"
-            totalMinutes > 0 -> "${totalMinutes}m"
-            else -> "${remSeconds}s"
-        }
+    /**
+     * The compact clock of stats, rows and notifications: `45s`, `12m`, `1h`, `1h 30m` in English,
+     * each language's own narrow unit symbols elsewhere.
+     */
+    fun formatDuration(seconds: Double, locale: Locale = Locale.getDefault()): String {
+        val units = LocaleUnits.of(locale)
+        return durationParts(seconds, units.narrowDuration, units)
     }
 
-    fun formatSpokenDuration(seconds: Double): String {
-        val totalSeconds = seconds.roundToInt().coerceAtLeast(0)
+    /** [formatDuration] spelled out for TalkBack: `1 hour 30 minutes`, `1 second`. */
+    fun formatSpokenDuration(seconds: Double, locale: Locale = Locale.getDefault()): String {
+        val units = LocaleUnits.of(locale)
+        return durationParts(seconds, units.wideDuration, units)
+    }
+
+    private fun durationParts(seconds: Double, width: LocaleUnits.DurationUnits, units: LocaleUnits): String {
+        val totalSeconds = seconds.roundToLong().coerceAtLeast(0L)
         val totalMinutes = totalSeconds / SECONDS_PER_MINUTE
         val hours = totalMinutes / MINUTES_PER_HOUR
         val minutes = totalMinutes % MINUTES_PER_HOUR
-        val remSeconds = totalSeconds % SECONDS_PER_MINUTE
-        val hourUnit = if (hours == 1) "1 hour" else "$hours hours"
-        val minuteUnit = if (minutes == 1) "1 minute" else "$minutes minutes"
         return when {
-            hours > 0 && minutes > 0 -> "$hourUnit $minuteUnit"
-            hours > 0 -> hourUnit
-            totalMinutes > 0 -> if (totalMinutes == 1) "1 minute" else "$totalMinutes minutes"
-            else -> if (remSeconds == 1) "1 second" else "$remSeconds seconds"
+            hours > 0 && minutes > 0 -> units.narrowUnitList.format(width.hours(hours), width.minutes(minutes))
+            hours > 0 -> width.hours(hours)
+            totalMinutes > 0 -> width.minutes(totalMinutes)
+            else -> width.seconds(totalSeconds % SECONDS_PER_MINUTE)
         }
     }
 
@@ -164,7 +163,7 @@ object HikeMetricsFormatter {
     }
 
     fun formatPercent(fraction: Double, locale: Locale = Locale.getDefault()): String =
-        "${NumberFormat.getIntegerInstance(locale).format(wholePercent(fraction))}%"
+        LocaleUnits.of(locale).percent.format(wholePercent(fraction).toLong()).toString()
 
     fun formatTimeLeft(seconds: Double): String = "${formatDuration(seconds)} left"
 
@@ -194,16 +193,8 @@ object HikeMetricsFormatter {
         }
     }
 
-    fun majorDistanceUnitLabel(unit: DistanceUnit): String = when (unit) {
-        DistanceUnit.METRIC -> "km"
-        DistanceUnit.IMPERIAL -> "mi"
-    }
-
-    private fun formatNumber(value: Double, fractionDigits: Int, locale: Locale): String {
-        val formatter = NumberFormat.getNumberInstance(locale).apply {
-            minimumFractionDigits = fractionDigits
-            maximumFractionDigits = fractionDigits
-        }
-        return formatter.format(value)
+    fun majorDistanceUnitLabel(unit: DistanceUnit, locale: Locale = Locale.getDefault()): String = when (unit) {
+        DistanceUnit.METRIC -> LocaleUnits.of(locale).kilometerSymbol
+        DistanceUnit.IMPERIAL -> LocaleUnits.of(locale).mileSymbol
     }
 }

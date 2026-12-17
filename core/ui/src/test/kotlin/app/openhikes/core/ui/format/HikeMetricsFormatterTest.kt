@@ -5,7 +5,12 @@ import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import java.util.Locale
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class HikeMetricsFormatterTest {
     @Test
     fun formatsMetricAndImperialDistancesElevationsSpeedsAndDurations() {
@@ -43,5 +48,37 @@ class HikeMetricsFormatterTest {
 
         val dateText = HikeMetricsFormatter.formatDate(1_767_225_600_000L, Locale.US, ZoneOffset.UTC)
         assertThat(dateText).contains("2026")
+    }
+
+    @Test
+    fun unitsAndDurationsAreInTheHikersLanguageWithThePluralTheNumberTakes() {
+        val russian = Locale.forLanguageTag("ru")
+        assertThat(HikeMetricsFormatter.formatDistance(5400.0, DistanceUnit.METRIC, russian)).isEqualTo("5,4 км")
+        assertThat(HikeMetricsFormatter.formatSpeed(1.5, DistanceUnit.METRIC, russian)).isEqualTo("5,4 км/ч")
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, russian)).isEqualTo("1 метр")
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(5.0, DistanceUnit.METRIC, russian))
+            .isEqualTo("5 метров")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, russian)).isEqualTo("1 ч 30 мин")
+        assertThat(HikeMetricsFormatter.formatSpokenDuration(5460.0, russian)).isEqualTo("1 час 31 минута")
+        assertThat(HikeMetricsFormatter.majorDistanceUnitLabel(DistanceUnit.METRIC, russian)).isEqualTo("км")
+
+        val german = Locale.GERMANY
+        assertThat(HikeMetricsFormatter.formatSpokenDistance(2000.0, DistanceUnit.METRIC, german))
+            .isEqualTo("2,0 Kilometer")
+        assertThat(HikeMetricsFormatter.formatSpokenDuration(60.0, german)).isEqualTo("1 Minute")
+        assertThat(HikeMetricsFormatter.formatPercent(0.45, german)).isEqualTo("45\u00A0%")
+        assertThat(HikeMetricsFormatter.formatPercent(0.45, Locale.forLanguageTag("tr"))).isEqualTo("%45")
+
+        // English keeps its own plural for one.
+        assertThat(HikeMetricsFormatter.formatSpokenElevation(1.0, DistanceUnit.METRIC, Locale.US)).isEqualTo("1 meter")
+        assertThat(HikeMetricsFormatter.formatSpokenDuration(1.0, Locale.US)).isEqualTo("1 second")
+    }
+
+    @Test
+    fun eachLanguageBuildsItsFormattersOnceAndAChangedLanguageGetsItsOwn() {
+        assertThat(LocaleUnits.of(Locale.GERMANY)).isSameInstanceAs(LocaleUnits.of(Locale.GERMANY))
+        assertThat(LocaleUnits.of(Locale.FRANCE)).isNotSameInstanceAs(LocaleUnits.of(Locale.GERMANY))
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.US)).isEqualTo("1h 30m")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.forLanguageTag("ru"))).isEqualTo("1 ч 30 мин")
     }
 }

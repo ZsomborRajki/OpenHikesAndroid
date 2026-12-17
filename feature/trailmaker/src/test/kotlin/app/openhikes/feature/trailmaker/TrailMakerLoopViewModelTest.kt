@@ -37,12 +37,18 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * *Back to Start* and *Close Loop*: a drawn route that returns to where it began, with the way back
  * routed like every other leg and flagged when it could not follow a mapped path.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrailMakerLoopViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 

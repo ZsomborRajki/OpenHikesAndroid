@@ -34,12 +34,18 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Trail Maker names the stops nobody named from the app's own map data and measures every stop, and
  * the row, the numbered pin, and the card say the same thing about it.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrailMakerStopNamingViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
