@@ -101,6 +101,8 @@ class ApplicationScopeCloserTest {
         assertThat(idles).isEqualTo(idlesAfterFirstClose)
     }
 
+    /** A real thread pool, like the application scope's: the closer must wait for work it cannot run itself. */
+    @Suppress("InjectDispatcher")
     private fun newScope() = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private companion object {

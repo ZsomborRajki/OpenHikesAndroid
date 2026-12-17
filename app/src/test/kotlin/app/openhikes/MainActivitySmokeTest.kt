@@ -14,10 +14,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import app.openhikes.testing.JourneyApplication_Application
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test

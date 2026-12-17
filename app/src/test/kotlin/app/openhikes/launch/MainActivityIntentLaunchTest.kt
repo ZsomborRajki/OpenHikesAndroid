@@ -18,13 +18,13 @@ import app.openhikes.core.map.TrailMapRenderer
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import app.openhikes.testing.JourneyApplication_Application
 import dagger.hilt.components.SingletonComponent
 import java.io.File
 import kotlinx.coroutines.test.runTest

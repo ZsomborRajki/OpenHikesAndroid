@@ -31,10 +31,10 @@ import app.openhikes.core.model.WalkShareWidget
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import app.openhikes.testing.JourneyApplication_Application
 import kotlin.math.abs
 import org.junit.Before
 import org.junit.Rule

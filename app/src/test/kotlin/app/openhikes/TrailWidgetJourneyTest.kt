@@ -39,13 +39,13 @@ import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.quicksettings.QuickSettingsCommand
 import app.openhikes.quicksettings.QuickSettingsCommandActivity
 import app.openhikes.quicksettings.QuickSettingsCommandRelay
+import app.openhikes.testing.JourneyApplication_Application
 import app.openhikes.widget.EXTRA_WIDGET_DEEP_LINK
 import app.openhikes.widget.TrailWidgetConfigActivity
 import app.openhikes.widget.TrailWidgetSnapshotCoordinator
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import app.openhikes.testing.JourneyApplication_Application
 import java.io.File
 import java.time.Duration
 import javax.inject.Inject

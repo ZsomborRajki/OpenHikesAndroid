@@ -14,10 +14,10 @@ import app.openhikes.core.network.OverpassPlacesDir
 import app.openhikes.core.network.PlaceSquaresDir
 import app.openhikes.core.network.RoutingSquaresDir
 import app.openhikes.core.network.TrailCellsDir
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import app.openhikes.testing.JourneyApplication_Application
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.test.runTest
