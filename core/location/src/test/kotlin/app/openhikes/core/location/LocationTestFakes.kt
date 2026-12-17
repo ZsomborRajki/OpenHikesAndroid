@@ -36,6 +36,7 @@ import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
 import java.io.IOException
+import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
@@ -167,8 +168,13 @@ internal class LocalFakeServiceBridge @Inject constructor() : RecordingServiceBr
 
 @Singleton
 internal class LocalFakeNotificationPoster @Inject constructor() : NotificationPoster {
+    /** Every notification posted, oldest first. */
+    val posted: MutableList<Notification> = Collections.synchronizedList(mutableListOf())
+
     override fun canPostPromotedNotifications(): Boolean = true
-    override fun post(notificationId: Int, notification: Notification) = Unit
+    override fun post(notificationId: Int, notification: Notification) {
+        posted += notification
+    }
     override fun cancel(notificationId: Int) = Unit
 }
 
@@ -572,6 +578,12 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
         private set
     var resumeCount: Int = 0
         private set
+    var letGoOfUnclaimedWalkCount: Int = 0
+        private set
+
+    override fun letGoOfUnclaimedWalk() {
+        letGoOfUnclaimedWalkCount += 1
+    }
 
     override fun elapsedSeconds(): Double = 0.0
     override fun photoCoordinateAt(shutterEpochMillis: Long?): app.openhikes.core.model.GeoCoordinate? = null

@@ -32,6 +32,7 @@ import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RouteTint
@@ -81,6 +82,9 @@ class RecordingViewModel @Inject constructor(
     private val pendingOpenPlaceIdState = MutableStateFlow<String?>(null)
     private val pendingOpenPhotoIdState = MutableStateFlow<String?>(null)
     private var pendingSaveSessionId: String? = null
+
+    /** The seed a start waiting on the location permission answer begins with. */
+    private var pendingStartSeed: RecordingSeed? = null
 
     private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
         override fun onTapPlacePin(placeId: String) {
@@ -196,10 +200,9 @@ class RecordingViewModel @Inject constructor(
     private fun observeEntryRequests(recordingEntryCoordinator: RecordingEntryCoordinator) {
         viewModelScope.launch {
             recordingEntryCoordinator.pendingAutoStart.collect { requested ->
-                if (requested && recordingEntryCoordinator.consumeAutoStart()) {
-                    if (!recordingController.state.value.isActive) {
-                        dispatchStart()
-                    }
+                val request = if (requested) recordingEntryCoordinator.consumeAutoStartRequest() else null
+                if (request != null && !recordingController.state.value.isActive) {
+                    dispatchStart(request.seed)
                 }
             }
         }
@@ -236,6 +239,9 @@ class RecordingViewModel @Inject constructor(
     }
 
     override fun onCleared() {
+        // Leaving the screen where a failed *Record Instead* was explained gives up its retry: a
+        // Start on a later visit is a recording of its own, never one clocked from that walk.
+        recordingController.letGoOfUnclaimedWalk()
         trailPlacesOverlayState.clearClaim(RecordingRoute)
         trailPhotosOverlayState.clearClaim(RecordingRoute)
         photoCaptureController.releaseSubject(RecordingRoute)
@@ -261,7 +267,8 @@ class RecordingViewModel @Inject constructor(
     @Suppress("CyclomaticComplexMethod")
     fun onAction(action: RecordingAction) {
         when (action) {
-            RecordingAction.Start -> dispatchStart()
+            // The screen's Start is where a failed *Record Instead* was explained, so it is the retry.
+            RecordingAction.Start -> dispatchStart(recordingController.unclaimedSeed)
             is RecordingAction.PermissionResult -> handlePermissionResult(action.grantedFine)
             RecordingAction.Pause -> {
                 val sessionId = recordingController.state.value.sessionId
@@ -409,17 +416,21 @@ class RecordingViewModel @Inject constructor(
         }
     }
 
-    private fun dispatchStart() {
+    private fun dispatchStart(carrying: RecordingSeed?) {
         if (launchConfigHolder.current.value.enableSimulatedLocation) {
-            viewModelScope.launch { recordingController.start() }
+            pendingStartSeed = null
+            viewModelScope.launch { recordingController.start(carrying) }
         } else {
+            pendingStartSeed = carrying
             dialogState.update { it.copy(requestLocationPermission = true) }
         }
     }
 
     private fun handlePermissionResult(grantedFine: Boolean) {
         dialogState.update { it.copy(requestLocationPermission = false) }
-        viewModelScope.launch { recordingController.onPermissionResult(grantedFine) }
+        val carrying = pendingStartSeed
+        pendingStartSeed = null
+        viewModelScope.launch { recordingController.onPermissionResult(grantedFine, carrying) }
     }
 
     /**
@@ -540,7 +551,7 @@ class RecordingViewModel @Inject constructor(
         when {
             sessionId == null -> {
                 recordingController.dismissFailure()
-                dispatchStart()
+                dispatchStart(recordingController.unclaimedSeed)
             }
             // The hiker already confirmed this discard; finish it rather than resume the recording.
             current.failure is RecordingFailure.Discard -> discardSession(sessionId)

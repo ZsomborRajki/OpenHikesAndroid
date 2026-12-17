@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.model.RecordingSeed
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,16 +27,21 @@ class RecordingEntryCoordinator @Inject constructor() {
     val pendingStopPrompt: StateFlow<Boolean> = pendingStopPromptState.asStateFlow()
     val pendingStopQuestion: StateFlow<Boolean> = pendingStopQuestionState.asStateFlow()
 
-    fun requestAutoStart() {
+    @Volatile
+    private var pendingAutoStartSeed: RecordingSeed? = null
+
+    fun requestAutoStart(carrying: RecordingSeed? = null) {
+        pendingAutoStartSeed = carrying
         pendingAutoStartState.value = true
     }
 
-    fun consumeAutoStart(): Boolean {
-        val current = pendingAutoStartState.value
-        if (current) {
-            pendingAutoStartState.value = false
-        }
-        return current
+    fun consumeAutoStart(): Boolean = consumeAutoStartRequest() != null
+
+    /** Takes the pending auto-start, with the seed it carries, or `null` when none is pending. */
+    fun consumeAutoStartRequest(): RecordingAutoStart? {
+        if (!pendingAutoStartState.value) return null
+        pendingAutoStartState.value = false
+        return RecordingAutoStart(seed = pendingAutoStartSeed).also { pendingAutoStartSeed = null }
     }
 
     fun requestStopPrompt() {
@@ -62,3 +68,6 @@ class RecordingEntryCoordinator @Inject constructor() {
         return current
     }
 }
+
+/** One auto-start request, with what it begins with ([seed] is `null` for an ordinary start). */
+data class RecordingAutoStart(val seed: RecordingSeed?)

@@ -9,6 +9,7 @@ import app.openhikes.core.model.ActivityEnding
 import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
@@ -255,11 +256,12 @@ internal fun ShellNavControllers.proceedToRecordingRoute(
     isRecordingActive: Boolean,
     exitSearch: () -> Unit,
     clearFocus: () -> Unit,
-    onRequestAutoStartRecording: () -> Unit
+    carrying: RecordingSeed?,
+    onRequestAutoStartRecording: (RecordingSeed?) -> Unit
 ) {
     if (isSearchActive) exitSearch()
     clearFocus()
-    if (!isRecordingActive) onRequestAutoStartRecording()
+    if (!isRecordingActive) onRequestAutoStartRecording(carrying)
     navigateHalfSheetIfPeek(RecordingRoute)
 }
 

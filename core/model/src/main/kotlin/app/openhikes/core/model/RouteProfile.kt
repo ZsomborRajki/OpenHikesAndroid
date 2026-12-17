@@ -1,6 +1,8 @@
 package app.openhikes.core.model
 
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Single plotted elevation profile point along a route's cumulative distance axis.
@@ -127,6 +129,45 @@ class RouteProfile private constructor(
         null
     } else {
         samples[nearestIndex(sampleDistances, distanceMeters)]
+    }
+
+    /**
+     * Route coordinate runs covering [covering] (interpolated at both bounds and split across
+     * route pauses), or empty when the clipped range has zero length.
+     */
+    fun stretches(covering: ClosedFloatingPointRange<Double>): List<List<GeoCoordinate>> {
+        val lower = max(0.0, covering.start)
+        val upper = min(covering.endInclusive, totalDistanceMeters)
+        val end = if (lower.isFinite() && upper.isFinite() && upper > lower) coordinateAt(upper) else null
+        val first = upperBound(distances, lower)
+        val last = lowerBound(distances, upper)
+        val start = if (end != null) startAt(lower, arrivingAtIndex = first) else null
+        if (end == null || start == null) return emptyList()
+
+        val pieces = ArrayList<List<GeoCoordinate>>()
+        val piece = ArrayList<GeoCoordinate>()
+        piece.add(start)
+        val limit = max(first, last)
+        for (index in first until limit) {
+            if (index > first && pausedSegments.contains(index - 1)) {
+                pieces.add(piece.toList())
+                piece.clear()
+            }
+            piece.add(coordinates[index])
+        }
+        piece.add(end)
+        pieces.add(piece.toList())
+        return pieces.filter { it.size > 1 }
+    }
+
+    private fun startAt(distanceMeters: Double, arrivingAtIndex: Int): GeoCoordinate? = when {
+        arrivingAtIndex <= 0 || arrivingAtIndex >= coordinates.size -> coordinateAt(distanceMeters)
+        distances[arrivingAtIndex] - distances[arrivingAtIndex - 1] <= 0.0 -> coordinates[arrivingAtIndex]
+        else -> {
+            val length = distances[arrivingAtIndex] - distances[arrivingAtIndex - 1]
+            val fraction = (distanceMeters - distances[arrivingAtIndex - 1]) / length
+            RouteGeometry.interpolate(coordinates[arrivingAtIndex - 1], coordinates[arrivingAtIndex], fraction)
+        }
     }
 
     fun nearestPoint(
@@ -273,6 +314,20 @@ class RouteProfile private constructor(
         while (low < high) {
             val mid = (low + high) ushr 1
             if (list[mid] < target) {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        return low
+    }
+
+    private fun upperBound(list: List<Double>, target: Double): Int {
+        var low = 0
+        var high = list.size
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (list[mid] <= target) {
                 low = mid + 1
             } else {
                 high = mid

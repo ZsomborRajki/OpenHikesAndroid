@@ -138,6 +138,8 @@ private fun samplePreviewTotals(): LibraryTotals {
             climbMeters = 810.0,
             highestMeters = 1_410.0
         ),
-        refreshAtEpochMillis = 12L
+        refreshAtEpochMillis = 9L,
+        // September 2026: October to December have not begun.
+        asOfEpochMillis = 8L
     )
 }
