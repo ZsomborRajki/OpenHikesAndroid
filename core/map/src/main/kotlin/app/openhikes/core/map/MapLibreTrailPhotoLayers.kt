@@ -33,6 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,6 +72,7 @@ internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
     current.pins.forEach { item ->
         MapPhotoPinMarker(
             item = item,
+            isSelected = item.id == current.selectedPinId,
             onClick = { currentHandlerProvider()?.onTapPhotoPin(item.id) }
         )
     }
@@ -85,7 +87,7 @@ internal fun MapOverlayScope.TrailPhotosInteractiveOverlay(
 }
 
 @Composable
-private fun MapOverlayScope.MapPhotoPinMarker(item: MapPhotoPinItem, onClick: () -> Unit) {
+private fun MapOverlayScope.MapPhotoPinMarker(item: MapPhotoPinItem, isSelected: Boolean, onClick: () -> Unit) {
     val pinColor = parseHexColorOrDefault(item.tintHex, MaterialTheme.colorScheme.primary)
     Box(
         contentAlignment = Alignment.Center,
@@ -102,6 +104,7 @@ private fun MapOverlayScope.MapPhotoPinMarker(item: MapPhotoPinItem, onClick: ()
             .semantics {
                 contentDescription = item.spokenLabel
                 role = Role.Button
+                selected = isSelected
             }
             .testTag(OpenHikesTestTags.PHOTO_PIN)
     ) {
