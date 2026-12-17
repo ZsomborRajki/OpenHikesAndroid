@@ -54,23 +54,23 @@ enum class ActivityHaptic {
         }
 
         private fun forSettledRecording(from: RecordingPhase, to: RecordingPhase): ActivityHaptic? = when (to) {
-            RecordingPhase.WAITING_FOR_FIX -> when (from) {
-                RecordingPhase.IDLE, RecordingPhase.FAILED -> BEGAN
-                RecordingPhase.PAUSED -> RESUMED
-                else -> null
-            }
-            RecordingPhase.RECORDING -> when (from) {
-                RecordingPhase.IDLE, RecordingPhase.FAILED -> BEGAN
-                RecordingPhase.WAITING_FOR_FIX -> TRACKING_BEGAN
-                RecordingPhase.PAUSED -> RESUMED
-                else -> null
-            }
+            RecordingPhase.WAITING_FOR_FIX, RecordingPhase.RECORDING -> intoCapturing(from, to)
             RecordingPhase.PAUSED -> if (from.isCapturingFixes) PAUSED else null
-            RecordingPhase.IDLE -> when (from) {
-                RecordingPhase.SAVING -> SAVED
-                RecordingPhase.WAITING_FOR_FIX, RecordingPhase.RECORDING, RecordingPhase.PAUSED -> DISCARDED
-                else -> null
-            }
+            RecordingPhase.IDLE -> intoIdle(from)
+            else -> null
+        }
+
+        private fun intoCapturing(from: RecordingPhase, to: RecordingPhase): ActivityHaptic? = when (from) {
+            RecordingPhase.IDLE, RecordingPhase.FAILED -> BEGAN
+            RecordingPhase.PAUSED -> RESUMED
+            RecordingPhase.WAITING_FOR_FIX -> if (to == RecordingPhase.RECORDING) TRACKING_BEGAN else null
+            else -> null
+        }
+
+        /** Only a save passes through [RecordingPhase.SAVING] on its way to [RecordingPhase.IDLE]. */
+        private fun intoIdle(from: RecordingPhase): ActivityHaptic? = when (from) {
+            RecordingPhase.SAVING -> SAVED
+            RecordingPhase.WAITING_FOR_FIX, RecordingPhase.RECORDING, RecordingPhase.PAUSED -> DISCARDED
             else -> null
         }
     }

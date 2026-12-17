@@ -85,6 +85,11 @@ internal class DefaultTrailWalkController @Inject constructor(
         syncJunctionGuide = { junctionSupport.syncLocked() },
         publishFlows = { now -> publishFlowsLocked(now) }
     )
+    private val phaseSupport = TrailWalkPhaseSupport(
+        runtime = runtime,
+        syncJunctionGuide = { junctionSupport.syncLocked() },
+        publishFlows = { now -> publishFlowsLocked(now) }
+    )
     private val sessionStateFlow = MutableStateFlow(TrailWalkSessionState())
     private val progressStateFlow = MutableStateFlow(TrailWalkProgressState())
 
@@ -252,7 +257,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             if (current == null || current.phase != TrailWalkPhase.FOLLOWING) {
                 false
             } else {
-                executePauseLocked(current, now)
+                phaseSupport.pauseLocked(current, now)
             }
         }
     }
@@ -264,27 +269,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             when {
                 current == null || !current.matches(expectedWalk) || current.phase != TrailWalkPhase.FOLLOWING ->
                     TrailWalkPhaseChange.STALE
-                executePauseLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                phaseSupport.pauseLocked(current, now) -> TrailWalkPhaseChange.CHANGED
                 else -> TrailWalkPhaseChange.REFUSED
             }
         }
-    }
-
-    private suspend fun executePauseLocked(current: TrailWalkRecord, now: Long): Boolean {
-        val paused = current.pausedAt(now)
-        if (!runtime.persistMilestone(paused, now)) {
-            runtime.signal(ActivityHaptic.FAILED)
-            publishFlowsLocked(now)
-            return false
-        }
-        runtime.signal(ActivityHaptic.PAUSED)
-        runtime.activeRecord = paused
-        runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
-        runtime.publishLiveUpdate(now)
-        runtime.syncLocationFeed()
-        junctionSupport.syncLocked()
-        publishFlowsLocked(now)
-        return true
     }
 
     override suspend fun resume(): Boolean = withContext(engineContext) {
@@ -298,7 +286,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     publishFlowsLocked(now)
                     false
                 }
-                else -> executeResumeLocked(current, now)
+                else -> phaseSupport.resumeLocked(current, now)
             }
         }
     }
@@ -314,39 +302,9 @@ internal class DefaultTrailWalkController @Inject constructor(
                     publishFlowsLocked(now)
                     TrailWalkPhaseChange.PERMISSION_DENIED
                 }
-                executeResumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                phaseSupport.resumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
                 else -> TrailWalkPhaseChange.REFUSED
             }
-        }
-    }
-
-    private suspend fun executeResumeLocked(current: TrailWalkRecord, now: Long): Boolean {
-        val resumed = current.resumedAt(now)
-        if (!runtime.persistMilestone(resumed, now)) {
-            runtime.signal(ActivityHaptic.FAILED)
-            publishFlowsLocked(now)
-            return false
-        }
-        runtime.activeRecord = resumed
-        runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
-        publishFlowsLocked(now)
-        runtime.publishLiveUpdate(now)
-        // Felt only once the service runs: the phase above is published first, and taken back below.
-        return if (runtime.tryEnsureServiceStarted()) {
-            runtime.syncLocationFeed()
-            junctionSupport.syncLocked()
-            runtime.signal(ActivityHaptic.RESUMED)
-            publishFlowsLocked(now)
-            true
-        } else {
-            runtime.signal(ActivityHaptic.FAILED)
-            runtime.activeRecord = current
-            runtime.persistMilestone(current, now)
-            runtime.disarmPausedWalkWatch()
-            runtime.publishLiveUpdate(now)
-            runtime.syncLocationFeed()
-            publishFlowsLocked(now)
-            false
         }
     }
 
@@ -645,9 +603,8 @@ internal class DefaultTrailWalkController @Inject constructor(
         startNotice: TrailWalkStartNotice?,
         now: Long
     ): Boolean {
-        val isByHand = startNotice == null
         if (!runtime.persistMilestone(record, now)) {
-            if (isByHand) runtime.signal(ActivityHaptic.FAILED)
+            if (startNotice == null) runtime.signal(ActivityHaptic.FAILED)
             publishFlowsLocked(now)
             return false
         }
@@ -662,8 +619,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             serviceStarted -> {
                 runtime.syncLocationFeed()
                 junctionSupport.syncLocked()
-                runtime.signal(ActivityHaptic.BEGAN)
-                publishFlowsLocked(now)
+                feelLocked(ActivityHaptic.BEGAN, now)
             }
             hikeRepository.saveWalkInProgress(hike.id, null).isSuccess -> {
                 runtime.clearActiveWalkState()
@@ -678,10 +634,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             // never began.
             else -> recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
-        if (!serviceStarted && isByHand) {
-            runtime.signal(ActivityHaptic.FAILED)
-            publishFlowsLocked(now)
-        }
+        if (!serviceStarted && startNotice == null) feelLocked(ActivityHaptic.FAILED, now)
         return serviceStarted || runtime.activeRecord?.hikeId == hike.id.value
     }
 
@@ -699,6 +652,12 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun resolveProfileLocked(hike: Hike): RouteProfile =
         runtime.foregroundProfile?.takeIf { runtime.foregroundHike?.id == hike.id }
             ?: RouteProfile.from(hike.route)
+
+    /** Numbers [haptic] for the phone to feel once, and publishes it. */
+    private fun feelLocked(haptic: ActivityHaptic, now: Long) {
+        runtime.signal(haptic)
+        publishFlowsLocked(now)
+    }
 
     private fun publishFlowsLocked(nowEpochMillis: Long) {
         sessionStateFlow.value = runtime.currentSessionState()
