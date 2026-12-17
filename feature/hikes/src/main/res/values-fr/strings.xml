@@ -223,6 +223,11 @@
         <item quantity="many">%1$d de lieux de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
         <item quantity="other">%1$d lieux de plus n’ont pas été importés, car un fichier ne peut en apporter qu’un nombre limité.</item>
     </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d photo d’une autre personne n’a pas été importée, car son auteur et sa licence étaient illisibles.</item>
+        <item quantity="many">%1$d de photos d’autres personnes n’ont pas été importées, car leurs auteurs et licences étaient illisibles.</item>
+        <item quantity="other">%1$d photos d’autres personnes n’ont pas été importées, car leurs auteurs et licences étaient illisibles.</item>
+    </plurals>
     <string name="hikes_share_failed_error">Impossible de préparer cette randonnée pour le partage. Veuillez réessayer.</string>
     <string name="hikes_archive_too_large_error">Cette randonnée est trop volumineuse pour être exportée avec ses photos dans une seule archive. Exportez plutôt le fichier GPX ou partagez les photos séparément.</string>
     <string name="hike_detail_share">Partager</string>

@@ -68,7 +68,8 @@ internal data class MapStylePlan(
     val showsHikingRoutes: Boolean = false,
     val usesOpenHikesVector: Boolean = false,
     val openHikesVectorPalette: OpenHikesVectorPaletteId? = null,
-    val reliefStyle: MapReliefStyle? = null
+    val reliefStyle: MapReliefStyle? = null,
+    val countryOutlineBackdrop: CountryOutlineBackdrop = CountryOutlineBackdrop.Default
 )
 
 internal fun resolveMapStylePlan(
@@ -80,19 +81,25 @@ internal fun resolveMapStylePlan(
     val style = MapStyleCatalog.renderable(overlayState.mapStyleId, mapProviderKeys)
     val remoteAllowed = allowRemoteRequests || hasLoadedRemoteStyle
     val showsHikingRoutes = overlayState.showsHikingRoutes
+    val outlineBackdrop = countryOutlineBackdropFor(style)
     return when (style.kind) {
         MapStyleKind.OPENHIKES_VECTOR -> MapStylePlan(
             baseStyle = OpenHikesGlyphs.baseStyle,
             showsHikingRoutes = showsHikingRoutes,
             usesOpenHikesVector = true,
             openHikesVectorPalette = style.vectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
-            reliefStyle = style.reliefStyle
+            reliefStyle = style.reliefStyle,
+            countryOutlineBackdrop = outlineBackdrop
         )
 
         MapStyleKind.REMOTE_VECTOR_STYLE -> {
             val remoteStyleUrl = style.resolvedUrl(mapProviderKeys)
             val base = if (!remoteAllowed || remoteStyleUrl == null) BaseStyle.Empty else BaseStyle.Uri(remoteStyleUrl)
-            MapStylePlan(baseStyle = base, showsHikingRoutes = showsHikingRoutes)
+            MapStylePlan(
+                baseStyle = base,
+                showsHikingRoutes = showsHikingRoutes,
+                countryOutlineBackdrop = outlineBackdrop
+            )
         }
 
         MapStyleKind.RASTER_TILES -> {
@@ -103,7 +110,8 @@ internal fun resolveMapStylePlan(
                 baseStyle = OpenHikesGlyphs.baseStyle,
                 baseRasterTileUrl = rasterUrl,
                 baseRasterMaxZoom = style.maximumZoom,
-                showsHikingRoutes = showsHikingRoutes
+                showsHikingRoutes = showsHikingRoutes,
+                countryOutlineBackdrop = outlineBackdrop
             )
         }
     }
@@ -394,7 +402,10 @@ private fun rememberTrailMapState(
     if (stylePlan.showsHikingRoutes && !stylePlan.usesOpenHikesVector) {
         HikingRoutesLayers(provider = hikingRoutesTileProvider)
     }
-    CountryOutlineLayers(outlines = overlayState.countryOutlines)
+    CountryOutlineLayers(
+        outlines = overlayState.countryOutlines,
+        backdrop = stylePlan.countryOutlineBackdrop
+    )
     CommunityFadedRouteLayers(communityOverlayState = communityOverlayState)
     LibraryLineOverlayLayers(libraryLines = overlayState.libraryLines)
     CommunityPreviewedRouteLayers(communityOverlayState = communityOverlayState)

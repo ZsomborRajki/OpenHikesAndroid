@@ -193,8 +193,12 @@ decision diverges them:
   - Single-hike `<stem>.zip` archive shared with photos (iOS `HikeArchive`):
     `<stem>/<stem>.gpx`, `<stem>/Photos/photo-N.<ext>` originals linked from
     photo waypoints by relative `<link href>`, and `Credits.txt` for Commons
-    copies. The library import restores it through a bounded, staged reader
-    (`HikeArchiveReader`) that never writes an entry under its own name.
+    copies. Android also writes `Credits.json` (each credited file's path,
+    author, license name and link, Commons page, and SHA-1), which iOS neither
+    writes nor reads; a restore reads it first and falls back to either app's
+    `Credits.txt` layout (`HikeArchiveCredits`). The library import restores it
+    through a bounded, staged reader (`HikeArchiveReader`) that never writes an
+    entry under its own name.
 - **Offline country ownership:** Own downloaded PMTiles through an atomic index
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated

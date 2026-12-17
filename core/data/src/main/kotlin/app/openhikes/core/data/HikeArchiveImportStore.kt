@@ -1,7 +1,9 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.common.gpx.GpxParseResult
+import app.openhikes.core.common.photos.ArchivedPhotoCredit
 import app.openhikes.core.common.photos.HikeArchiveContents
+import app.openhikes.core.common.photos.HikeArchiveCredits
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikeArchiveReader
 import app.openhikes.core.common.photos.ImageDataFormat
@@ -11,7 +13,6 @@ import app.openhikes.core.model.GpxPhotoWaypoint
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
-import app.openhikes.core.model.HikePhotoLicense
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -31,6 +32,10 @@ import kotlinx.coroutines.withContext
  *   place, time, and credit; one whose file is missing stays a place-only marker. Any other image in
  *   `Photos/` is an unanchored photo (the `.gpx` cannot mention one), dated by its EXIF capture time,
  *   else by the hike's date.
+ * - A Wikimedia Commons copy keeps the credit the archive gives its file ([HikeArchiveCredits]),
+ *   else the one its waypoint gives. A file the archive credits to somebody else but whose credit
+ *   cannot be kept is left out rather than restored as the hiker's own picture, and counted in
+ *   [GpxImportResult.Success.photosLeftOut] so the hiker is told.
  * - Originals are written to [HikePhotoStore] before the hike's rows commit and deleted again if the
  *   restore does not finish, so no row points at a missing file and no file outlives a failed restore.
  */
@@ -74,31 +79,46 @@ internal class HikeArchiveImportStore(
             is GpxParseResult.Success -> if (parsed.value.size > 1) {
                 GpxImportResult.Failure(GpxImportFailure.MULTIPLE_TRACKS)
             } else {
-                persistWithPhotos(parsed.value.single(), contents)
+                persistWithPhotos(parsed.value.single(), contents, contents.photoCredits(limits.maxPhotos))
             }
         }
 
-    private suspend fun persistWithPhotos(track: GpxTrack, contents: HikeArchiveContents): GpxImportResult {
+    private suspend fun persistWithPhotos(
+        track: GpxTrack,
+        contents: HikeArchiveContents,
+        credits: Map<String, ArchivedPhotoCredit>
+    ): GpxImportResult {
         val written = ArrayList<GpxImportStore.RestoredPhoto>()
         var committed = false
         try {
             val markers = ArrayList<GpxPhotoWaypoint>()
-            val claimed = HashSet<File>()
+            val claimed = HashSet<String>()
+            var leftOut = 0
             for (waypoint in track.photos) {
-                val file = waypoint.archiveHref?.let(contents::photoFileFor)?.takeIf(claimed::add)
-                val restored = file?.let { restorePhoto(it, waypoint) }
+                val path = waypoint.archiveHref?.let(contents::photoPathFor)?.takeIf(claimed::add)
+                val credit = path?.let { credits[it] ?: waypoint.credit() }
+                if (credit == ArchivedPhotoCredit.Unusable) leftOut += 1
+                val restored = path?.takeUnless { credit == ArchivedPhotoCredit.Unusable }?.let {
+                    restorePhoto(contents.photoFiles.getValue(it), waypoint, credit as? ArchivedPhotoCredit.Credited)
+                }
                 if (restored != null) written.add(restored) else markers.add(waypoint)
             }
-            for (file in contents.photoFiles.values) {
-                if (file !in claimed) restorePhoto(file, waypoint = null)?.let(written::add)
+            for ((path, file) in contents.photoFiles) {
+                val credit = credits[path]
+                when {
+                    path in claimed -> Unit
+                    credit == ArchivedPhotoCredit.Unusable -> leftOut += 1
+                    else -> restorePhoto(file, null, credit as? ArchivedPhotoCredit.Credited)?.let(written::add)
+                }
             }
             // The rows own the files from the moment they commit, even if this call is cancelled after.
-            return gpxImportStore.persistRestoredTrack(
+            val result = gpxImportStore.persistRestoredTrack(
                 track = track.copy(photos = markers),
                 fileName = contents.gpxFileName,
                 photos = written,
                 onCommitted = { committed = true }
             )
+            return if (result is GpxImportResult.Success) result.copy(photosLeftOut = leftOut) else result
         } finally {
             if (!committed) {
                 withContext(NonCancellable) { photoStore.deleteFiles(written.map { it.asStoredFile() }) }
@@ -107,10 +127,15 @@ internal class HikeArchiveImportStore(
     }
 
     /**
-     * Copies one staged image into the photo store, or returns `null` when it is not an image this
-     * app can show. A failed write throws, failing the whole restore rather than dropping a photo.
+     * Copies one staged image into the photo store, as a Wikimedia Commons copy under [credited] or
+     * else as the hiker's own, or returns `null` when it is not an image this app can show. A failed
+     * write throws, failing the whole restore rather than dropping a photo.
      */
-    private suspend fun restorePhoto(file: File, waypoint: GpxPhotoWaypoint?): GpxImportStore.RestoredPhoto? {
+    private suspend fun restorePhoto(
+        file: File,
+        waypoint: GpxPhotoWaypoint?,
+        credited: ArchivedPhotoCredit.Credited?
+    ): GpxImportStore.RestoredPhoto? {
         val bytes = file.readBytes()
         val extension = ImageDataFormat.detectExtension(bytes) ?: return null
         val id = UUID.randomUUID().toString()
@@ -123,13 +148,14 @@ internal class HikeArchiveImportStore(
             pathExtension = extension,
             capturedAtEpochMillis = capturedAt,
             coordinate = waypoint?.coordinate,
-            importedAuthorName = waypoint?.authorName,
-            license = waypoint?.license()
+            importedAuthorName = if (credited != null) credited.author else waypoint?.authorName,
+            license = credited?.license
         )
     }
 
-    private fun GpxPhotoWaypoint.license(): HikePhotoLicense? = licenseName?.let { name ->
-        sourceUrl?.let { source -> HikePhotoLicense(name = name, sourceUrl = source) }
+    /** The credit a waypoint's `<desc>` and Commons `<link>` give, or `null` when it names no license. */
+    private fun GpxPhotoWaypoint.credit(): ArchivedPhotoCredit? = licenseName?.let { name ->
+        HikeArchiveCredits.credit(author = authorName, licenseName = name, licenseUrl = null, sourceUrl = sourceUrl)
     }
 
     /** The photo store names an original and its thumbnail by id and extension alone. */
