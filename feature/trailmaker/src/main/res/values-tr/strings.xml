@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">Haritada</string>
     <string name="trail_notice_routing">Yol bulunuyor…</string>
     <string name="trail_notice_no_path">Burada haritalanmış patika yok</string>
+    <string name="trail_notice_offline_paths">Artık çevrimdışı haritalardaki yolları izliyor</string>
     <string name="trail_notice_too_far">Bir patikayı izlemek için birbirinden çok uzak</string>
     <string name="trail_notice_mode_unsupported">Bu ulaşım türü için rota yok, bu yüzden duraklar düz çizgilerle birleştirilir</string>
     <string name="trail_notice_off_network">Duraklar ile rota arasındaki erişimi denetleyin</string>

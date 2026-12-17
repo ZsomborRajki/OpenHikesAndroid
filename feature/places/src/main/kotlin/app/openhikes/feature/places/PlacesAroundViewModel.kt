@@ -118,6 +118,13 @@ class PlacesAroundViewModel @AssistedInject constructor(
     private val wikidataState = MutableStateFlow<WikidataPlace?>(null)
     private val showSaveRefusalState = MutableStateFlow(false)
     private val pendingLongPressState = MutableStateFlow<GeoCoordinate?>(null)
+    private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
+        override fun onTapPlacePin(placeId: String) = onSelectPlace(placeId)
+        override fun onTapCandidatePin(placeId: String) = onSelectPlace(placeId)
+        override fun onLongPressMap(coordinate: GeoCoordinate) {
+            pendingLongPressState.value = coordinate
+        }
+    }
 
     private var searchedReachMeters: Double? = null
     private var searchedSymbols: Set<TrailPlaceSymbol> = emptySet()
@@ -211,6 +218,15 @@ class PlacesAroundViewModel @AssistedInject constructor(
     init {
         mapClaimCoordinator.registerClaim(
             MapClaim(routeKey = routeKey, depth = INITIAL_CLAIM_DEPTH, selectedHikeId = hikeId)
+        )
+        // The map takes a long press as soon as the screen is there; the pins follow once the
+        // hike's places and the settings have been read.
+        publishMapClaim(
+            heldRows = emptyList(),
+            candidates = emptyList(),
+            isSearching = false,
+            shownSymbols = emptySet(),
+            canSearchArea = false
         )
         observeSearchTriggers()
     }
@@ -539,13 +555,7 @@ class PlacesAroundViewModel @AssistedInject constructor(
                     candidates = candidatePins,
                     allowLongPressDrop = true
                 ),
-                handler = object : TrailPlacesMapInteractionHandler {
-                    override fun onTapPlacePin(placeId: String) = onSelectPlace(placeId)
-                    override fun onTapCandidatePin(placeId: String) = onSelectPlace(placeId)
-                    override fun onLongPressMap(coordinate: GeoCoordinate) {
-                        pendingLongPressState.value = coordinate
-                    }
-                },
+                handler = placesInteractionHandler,
                 searchAreaPill = MapSearchAreaPillState(
                     isVisible = trailPointSource.isAvailable && shownSymbols.isNotEmpty(),
                     isSearching = isSearching,

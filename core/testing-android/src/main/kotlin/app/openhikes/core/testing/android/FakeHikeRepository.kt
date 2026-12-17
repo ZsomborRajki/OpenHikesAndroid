@@ -11,6 +11,7 @@ import app.openhikes.core.common.gpx.GpxTrackPicker
 import app.openhikes.core.common.gpx.PickedGpxTrack
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
+import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.model.CommonsTrailPhoto
@@ -67,6 +68,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.TestPhotoCreditWording
 import java.io.File
 import java.io.IOException
 import java.time.ZoneId
@@ -1347,7 +1349,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             app.openhikes.core.data.PreparedSharePhoto(
                 file = temp,
                 displayName = "$stem-$positionOneBased.${photo.pathExtension}",
-                mimeType = "image/${photo.pathExtension}"
+                mimeType = "image/${photo.pathExtension}",
+                creditText = PhotoCreditNotice.of(photo, TestPhotoCreditWording)?.text
             )
         )
     }

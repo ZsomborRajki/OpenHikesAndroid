@@ -55,7 +55,7 @@ class HikeRowTest {
     @Test
     fun aLandingLineRedrawsItsOwnTileWithoutRecomposingTheListOrChangingWhatTheRowSays() {
         val lineState = mutableStateOf(emptyMap<HikeId, HikeLineSketch>())
-        val lines = HikeLineLookup { lineState.value[it] }
+        val lines = HikeLineLookup<HikeId> { lineState.value[it] }
         var listCompositions = 0
         composeRule.setContent {
             OpenHikesTheme(dynamicColor = false) {

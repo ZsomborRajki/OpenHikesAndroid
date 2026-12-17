@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">Sulla mappa</string>
     <string name="trail_notice_routing">Ricerca di un tragitto…</string>
     <string name="trail_notice_no_path">Nessun sentiero mappato qui</string>
+    <string name="trail_notice_offline_paths">Ora segue i sentieri delle mappe offline</string>
     <string name="trail_notice_too_far">Tappe troppo distanti per seguire un sentiero</string>
     <string name="trail_notice_mode_unsupported">Non ci sono percorsi per questo mezzo di trasporto, quindi le tappe sono unite da linee rette</string>
     <string name="trail_notice_off_network">Verifica l’accesso tra le tappe e il percorso</string>

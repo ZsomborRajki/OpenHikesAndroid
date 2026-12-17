@@ -4,4 +4,7 @@
     <string name="weather_alert_channel_description">Avertizări de vreme severă în timpul înregistrării sau al urmării unui traseu</string>
     <string name="weather_alert_title">Avertizare de vreme severă</string>
     <string name="weather_alert_title_at_place">Avertizare de vreme severă — %1$s</string>
+    <string name="photo_share_credit_by">Poză de %1$s</string>
+    <string name="photo_share_credit_by_license">Poză de %1$s · %2$s</string>
+    <string name="photo_share_credit_license_only">Poză · %1$s</string>
 </resources>

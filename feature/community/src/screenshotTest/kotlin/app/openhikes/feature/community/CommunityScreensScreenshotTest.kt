@@ -15,12 +15,15 @@ import app.openhikes.core.model.CuratedTrailFacts
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
+import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
+import app.openhikes.core.ui.components.HikeLineLookup
 import com.android.tools.screenshot.PreviewTest
 
 private val PreviewRoute = listOf(
@@ -67,6 +70,36 @@ private val PreviewSecondListing = CommunityListing(
     relationId = 10_446L
 )
 
+/** A published hike walked in two stages: the second begins at a break, never joined to the first. */
+private val PreviewTwoStageRoute = listOf(
+    RouteCoordinate(47.6300, 12.9900),
+    RouteCoordinate(47.6360, 12.9960),
+    RouteCoordinate(47.6340, 13.0040),
+    RouteCoordinate(47.6400, 13.0110),
+    RouteCoordinate(47.6420, 13.0160, boundary = RouteBoundary.PAUSED),
+    RouteCoordinate(47.6480, 13.0190),
+    RouteCoordinate(47.6530, 13.0280)
+)
+
+private val PreviewTwoStageListing = CommunityListing(
+    id = "community:two-stage",
+    origin = CommunityOrigin.COMMUNITY,
+    title = "Untersberg in Two Days",
+    distanceMeters = 5_900.0,
+    trailhead = PreviewTwoStageRoute.first().coordinate,
+    route = PreviewTwoStageRoute
+)
+
+private val PreviewBrowseListings = listOf(PreviewListing, PreviewTwoStageListing, PreviewSecondListing)
+
+/** Each listing's line as the session store fits it; the ridge was found by name only and has none. */
+private val PreviewBrowseLines: HikeLineLookup<String> = run {
+    val sketches = PreviewBrowseListings.mapNotNull { listing ->
+        HikeLineSketch.fitRoute(listing.route)?.let { listing.id to it }
+    }.toMap()
+    HikeLineLookup { listingId -> sketches[listingId] }
+}
+
 private val PreviewPhotos = listOf(
     CommonsTrailPhoto(
         id = "commons:9001",
@@ -111,7 +144,7 @@ fun CommunityBrowseLightPreview() {
             CommunityBrowseScreen(
                 uiState = CommunityBrowseUiState(
                     phase = CommunityBrowsePhase.LOADED,
-                    listings = listOf(PreviewListing, PreviewSecondListing),
+                    listings = PreviewBrowseListings,
                     importedHikesByListingId = mapOf(PreviewSecondListing.id to HikeId("saved-1")),
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
@@ -119,7 +152,8 @@ fun CommunityBrowseLightPreview() {
                 searchQuery = "",
                 onSelectListing = {},
                 onOpenActiveHike = {},
-                onRetry = {}
+                onRetry = {},
+                lines = PreviewBrowseLines
             )
         }
     }
@@ -134,14 +168,39 @@ fun CommunityBrowseDarkPreview() {
             CommunityBrowseScreen(
                 uiState = CommunityBrowseUiState(
                     phase = CommunityBrowsePhase.LOADED,
-                    listings = listOf(PreviewListing, PreviewSecondListing),
+                    listings = PreviewBrowseListings,
                     areaName = "Berchtesgaden",
                     distanceUnit = DistanceUnit.METRIC
                 ),
                 searchQuery = "",
                 onSelectListing = {},
                 onOpenActiveHike = {},
-                onRetry = {}
+                onRetry = {},
+                lines = PreviewBrowseLines
+            )
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Community Browse 200% Font Scale", showBackground = true, widthDp = 411, heightDp = 1100, fontScale = 2.0f)
+@Composable
+fun CommunityBrowseLargeFontPreview() {
+    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            CommunityBrowseScreen(
+                uiState = CommunityBrowseUiState(
+                    phase = CommunityBrowsePhase.LOADED,
+                    listings = PreviewBrowseListings,
+                    importedHikesByListingId = mapOf(PreviewSecondListing.id to HikeId("saved-1")),
+                    areaName = "Berchtesgaden",
+                    distanceUnit = DistanceUnit.METRIC
+                ),
+                searchQuery = "",
+                onSelectListing = {},
+                onOpenActiveHike = {},
+                onRetry = {},
+                lines = PreviewBrowseLines
             )
         }
     }

@@ -281,6 +281,7 @@ object OpenHikesTestTags {
     const val TRAIL_DRAFT_OPEN_START = "trail-draft-open-start"
     const val TRAIL_DRAFT_OPEN_DESTINATION = "trail-draft-open-destination"
     const val TRAIL_DRAFT_EMPTY = "trail-draft-empty"
+    const val TRAIL_DRAFT_OFFLINE_PATHS = "trail-draft-offline-paths"
     const val TRAIL_DRAFT_LENGTH = "trail-draft-length"
     const val TRAIL_DRAFT_CLIMB = "trail-draft-climb"
     const val TRAIL_DRAFT_DESCENT = "trail-draft-descent"
@@ -518,6 +519,8 @@ object OpenHikesTestTags {
     fun commonsPhotoGroupTile(index: Int): String = "commons-photo-group-$index"
 
     fun communityHikeRow(listingId: String): String = "community-hike-row-$listingId"
+
+    fun communityRowLine(listingId: String): String = "community-row-line-$listingId"
 
     fun hikePhotoTile(photoId: String): String = "hike-photo-$photoId"
 

@@ -152,7 +152,9 @@ data class TrailMakerUiState(
     val refusal: TrailDraftRefusal? = null,
     val stopSearch: TrailStopSearchUiState? = null,
     val placeCard: TrailPlaceCardState? = null,
-    val activeTip: FirstRunTip? = null
+    val activeTip: FirstRunTip? = null,
+    /** A leg drawn without a path now follows one from an offline area that finished downloading. */
+    val followsPathsFromOfflineMaps: Boolean = false
 ) {
     val isEditingEnabled: Boolean
         get() = !isRestoring && !isSaving && !isClosing

@@ -150,7 +150,7 @@ private val pausedOutline = listOf(
     )
 )
 
-private val sampleLines: HikeLineLookup = run {
+private val sampleLines: HikeLineLookup<HikeId> = run {
     val sketches = mapOf(
         loopId to HikeLineSketch.fit(loopOutline),
         outAndBackId to HikeLineSketch.fit(outAndBackOutline),

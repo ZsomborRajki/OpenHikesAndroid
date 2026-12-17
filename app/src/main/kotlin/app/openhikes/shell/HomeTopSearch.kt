@@ -35,6 +35,7 @@ private fun ColumnScope.HomeTopSearchResults(searchViewModel: HomeSearchViewMode
     MapSearchResultsPane(
         uiState = uiState,
         lines = rememberHikeLineLookup(searchViewModel.rowLines.collectAsStateWithLifecycle()),
+        communityLines = rememberHikeLineLookup(searchViewModel.communityRowLines.collectAsStateWithLifecycle()),
         onSelectHike = { searchViewModel.selectHike(it, scope) },
         onSelectCommunityListing = { searchViewModel.selectCommunityListing(it, scope) },
         onSelectPlace = { searchViewModel.selectPlace(it, scope) },
