@@ -105,7 +105,33 @@ data class TrailMatcherTransition(
 )
 
 /**
+ * How far the hiker walked across one sparse leg, by a measure other than GPS, and how sure that
+ * measure is: the walked distance lies between [minimumMeters] and [maximumMeters], and
+ * [distanceMeters] is the measure's own reading.
+ *
+ * An [exact] distance (both bounds equal to the reading) is taken at its word, as the matcher
+ * always has. A range is what a step count gives ([StepDistanceEvidence]): [TrailMatcher] settles
+ * a fork with it only when no more than one of the paths fits inside it, and keeps a walk to a
+ * dead end and back only when no path without one fits.
+ */
+data class GapDistanceEvidence(val distanceMeters: Double, val minimumMeters: Double, val maximumMeters: Double) {
+    init {
+        require(minimumMeters.isFinite() && maximumMeters.isFinite() && distanceMeters.isFinite())
+        require(minimumMeters in 0.0..distanceMeters && distanceMeters <= maximumMeters)
+    }
+
+    val isExact: Boolean get() = minimumMeters == maximumMeters
+
+    companion object {
+        fun exact(meters: Double): GapDistanceEvidence = GapDistanceEvidence(meters, meters, meters)
+    }
+}
+
+/**
  * Parameters governing routing search ceiling and transition likelihood scoring for one leg.
+ *
+ * [expectedMinimum]..[expectedMaximum] is the range of walked distances the leg's evidence allows;
+ * without evidence, or with exact evidence, both equal [expectedDistance].
  */
 data class TrailMatcherTransitionParameters(
     val expectedDistance: Double,
@@ -114,8 +140,30 @@ data class TrailMatcherTransitionParameters(
     val isSparse: Boolean,
     val hasDistanceEvidence: Boolean,
     val startEndpointTolerance: Double,
-    val endEndpointTolerance: Double
-)
+    val endEndpointTolerance: Double,
+    val expectedMinimum: Double = expectedDistance,
+    val expectedMaximum: Double = expectedDistance
+) {
+    /** Whether the evidence is a range rather than an exact distance. */
+    val hasUncertainEvidence: Boolean get() = hasDistanceEvidence && expectedMaximum > expectedMinimum
+
+    /**
+     * Whether [meters] lies within the range of ranged evidence; always, without one. When no
+     * path does, the hiker walked one the matcher cannot draw (a loop, or a detour in the middle
+     * of the gap), and the path nearest the range is a guess.
+     */
+    fun fitsUncertainEvidence(meters: Double): Boolean = !hasUncertainEvidence || distanceError(meters) == 0.0
+
+    /**
+     * How far [meters] falls outside the expected range: zero inside it, and the plain difference
+     * from [expectedDistance] when the range is a single distance.
+     */
+    fun distanceError(meters: Double): Double = if (expectedMaximum > expectedMinimum) {
+        maxOf(0.0, expectedMinimum - meters, meters - expectedMaximum)
+    } else {
+        kotlin.math.abs(meters - expectedDistance)
+    }
+}
 
 /**
  * One reviewable alternative geometry across an ambiguous leg.

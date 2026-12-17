@@ -10,4 +10,5 @@
     <string name="trail_draft_dropped_pin_description">Geplaatste speld</string>
     <string name="trail_draft_stop_pin_open_action">Stopgegevens tonen</string>
     <string name="trail_place_placeholder_description">Locatie van nieuwe plaats</string>
+    <string name="map_walk_time_left">Nog %1$s</string>
 </resources>

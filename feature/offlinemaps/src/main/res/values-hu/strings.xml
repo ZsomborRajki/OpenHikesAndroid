@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="offline_maps_options_save_failed">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
     <string name="offline_maps_use_openhikes_map_failed">Nem sikerült átváltani az OpenHikes térképre. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: nem sikerült megszakítani a letöltést. A letöltés folytatódik.</string>
+    <string name="offline_maps_cancel_failed">%1$s: nem sikerült megszakítani a letöltést.</string>
+    <string name="offline_maps_delete_failed">%1$s: nem sikerült törölni a térképet. Továbbra is az eszközön van.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: nem sikerült eltávolítani az extra részleteket. Továbbra is az eszközön vannak.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: nem sikerült eltávolítani a magassági adatokat. Továbbra is az eszközön vannak.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: nem sikerült eltávolítani az extra részleteket és a magassági adatokat. Továbbra is az eszközön vannak.</string>
+    <string name="offline_maps_removal_failed_advice">Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="offline_maps_search_empty_title">Nincs találat erre: „%1$s”</string>
     <string name="offline_maps_search_empty_body">Próbáljon meg ország vagy régió neve szerint keresni.</string>
     <string name="offline_maps_status_waiting_wifi">Várakozás Wi-Fi-re</string>

@@ -1,6 +1,5 @@
 package app.openhikes.core.model
 
-import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
@@ -58,7 +57,7 @@ object TrailMatcher {
     fun match(
         points: List<RecordingPoint>,
         graph: TrailGraph,
-        gapDistances: Map<Int, Double> = emptyMap()
+        gapDistances: Map<Int, GapDistanceEvidence> = emptyMap()
     ): TrailMatchResult {
         if (points.size <= 1 || graph.isEmpty) return emptyMatchResult(points)
         val index = TrailGraphIndex(graph, TrailGraphIndex.Network.TRAILS)
@@ -68,7 +67,8 @@ object TrailMatcher {
             points = points,
             selection = selection,
             gapDistances = gapDistances,
-            index = index
+            index = index,
+            candidates = candidates
         )
     }
 
@@ -109,15 +109,18 @@ object TrailMatcher {
     internal fun transitionParameters(
         from: RecordingPoint,
         to: RecordingPoint,
-        evidenceDistance: Double?
+        evidence: GapDistanceEvidence?
     ): TrailMatcherTransitionParameters {
+        val evidenceDistance = evidence?.distanceMeters
         val interval = max(1.0, (to.timestampEpochMillis - from.timestampEpochMillis) / MILLIS_PER_SECOND)
         val direct = RouteGeometry.distanceMeters(from.coordinate, to.coordinate)
         val sparse = interval > SPARSE_INTERVAL_SECONDS || direct > SPARSE_DISPLACEMENT_METERS
         val expected = max(0.0, evidenceDistance ?: direct)
         val maximumSpeed = if (sparse) SPARSE_MAXIMUM_SPEED_MPS else DENSE_MAXIMUM_SPEED_MPS
         val accuracyAllowance = from.horizontalAccuracyMeters + to.horizontalAccuracyMeters
-        val evidenceBound = evidenceDistance?.let { it * EVIDENCE_DISTANCE_MARGIN_FACTOR + accuracyAllowance } ?: 0.0
+        val evidenceBound = evidence?.let {
+            max(it.distanceMeters * EVIDENCE_DISTANCE_MARGIN_FACTOR, it.maximumMeters) + accuracyAllowance
+        } ?: 0.0
         val ceiling = min(ABSOLUTE_BRIDGE_DISTANCE_METERS, max(MAXIMUM_BRIDGE_DISTANCE_METERS, evidenceBound))
         val maximumDistance = min(
             ceiling,
@@ -133,7 +136,9 @@ object TrailMatcher {
             isSparse = sparse,
             hasDistanceEvidence = evidenceDistance != null,
             startEndpointTolerance = max(MINIMUM_SIGMA_METERS, from.horizontalAccuracyMeters),
-            endEndpointTolerance = max(MINIMUM_SIGMA_METERS, to.horizontalAccuracyMeters)
+            endEndpointTolerance = max(MINIMUM_SIGMA_METERS, to.horizontalAccuracyMeters),
+            expectedMinimum = evidence?.minimumMeters ?: expected,
+            expectedMaximum = evidence?.maximumMeters ?: expected
         )
     }
 
@@ -158,7 +163,7 @@ private object TrailMatcherViterbi {
     fun viterbiAndBacktrack(
         points: List<RecordingPoint>,
         candidates: List<List<TrailMatcherCandidate>>,
-        gapDistances: Map<Int, Double>,
+        gapDistances: Map<Int, GapDistanceEvidence>,
         index: TrailGraphIndex
     ): TrailMatcher.ViterbiSelection {
         val selected = arrayOfNulls<TrailMatcherCandidate>(points.size)
@@ -196,7 +201,7 @@ private object TrailMatcherViterbi {
         start: Int,
         points: List<RecordingPoint>,
         candidates: List<List<TrailMatcherCandidate>>,
-        gapDistances: Map<Int, Double>,
+        gapDistances: Map<Int, GapDistanceEvidence>,
         index: TrailGraphIndex
     ): ForwardResult {
         val scoreHistory = ArrayList<DoubleArray>()
@@ -311,7 +316,7 @@ private object TrailMatcherViterbi {
     }
 
     private fun transitionLogProbability(routeDistance: Double, parameters: TrailMatcherTransitionParameters): Double =
-        -abs(routeDistance - parameters.expectedDistance) / parameters.beta
+        -parameters.distanceError(routeDistance) / parameters.beta
 
     private fun bestIndex(scores: DoubleArray): Int? {
         var bestIdx: Int? = null
