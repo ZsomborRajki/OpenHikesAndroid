@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Foto teilen</string>
     <string name="photos_share_failed">Dieses Foto konnte nicht zum Teilen vorbereitet werden.</string>
     <string name="photos_delete_failed">Dieses Foto konnte gerade nicht gelöscht werden.</string>
+    <string name="photos_downloading">Wird geladen …</string>
+    <string name="photos_download_offline">Du bist offline. Stelle eine Internetverbindung her, um dieses Foto von Wikimedia Commons zu laden.</string>
+    <string name="photos_download_data_saver">Der Datensparmodus ist aktiv, daher wurde dieses Foto nicht geladen. Deaktiviere den Datensparmodus, um es von Wikimedia Commons zu laden.</string>
+    <string name="photos_download_failed">Wikimedia Commons ist gerade nicht erreichbar. Versuche es gleich noch einmal.</string>
     <string name="photo_discovery_title">Fotos dieser Wanderung</string>
     <string name="photo_discovery_add">Hinzufügen</string>
     <string name="photo_discovery_add_count">%1$d hinzufügen</string>

@@ -39,6 +39,30 @@ data class CommonsFileInfo(val pageId: Int, val thumbnailUrl: String, val credit
 data class CommonsImageInfoResult(val files: List<CommonsPhotoFile>, val answeredPageIds: Set<Int>)
 
 /**
+ * What Commons answered about one file asked for by name ([CommonsPhotoQuery.imageInfoUrl]).
+ * [CommonsPhotoQuery.decodeNamedFile] returns `null` when the answer says nothing usable this time.
+ */
+sealed interface CommonsNamedFileAnswer {
+    /** A file this app may show, with its thumbnail and its credit as Commons gives it now. */
+    data class File(val file: CommonsPhotoFile) : CommonsNamedFileAnswer
+
+    /** Commons answered, and it is not one: deleted, never there, or no longer shown here. */
+    data object Refused : CommonsNamedFileAnswer
+}
+
+/** What Commons answered about one revision of a file ([CommonsPhotoQuery.revisionsUrl]). */
+sealed interface CommonsRevisionAnswer {
+    /** Where that revision's thumbnail is. */
+    data class Thumbnail(val url: String) : CommonsRevisionAnswer
+
+    /** The file, or that revision of it, is gone. */
+    data object Refused : CommonsRevisionAnswer
+
+    /** Nothing usable came back this time. */
+    data object Unanswered : CommonsRevisionAnswer
+}
+
+/**
  * Parses Wikimedia Commons `DateTimeOriginal` metadata values (EXIF colons, ISO-8601, `<time>`
  * tags, date-only strings) with upload `timestamp` fallback.
  */
@@ -185,6 +209,7 @@ object CommonsText {
 /**
  * Pure-JVM Wikimedia Commons `imageinfo` URL builder, metadata validator, and image magic check.
  */
+@Suppress("TooManyFunctions")
 object CommonsPhotoQuery {
     const val ENDPOINT = "https://commons.wikimedia.org/w/api.php"
     const val THUMBNAIL_WIDTH = 960
@@ -228,6 +253,22 @@ object CommonsPhotoQuery {
             "&iiprop=url%7Cmime%7Csize%7Ctimestamp%7Csha1%7Cextmetadata" +
             "&iiurlwidth=$THUMBNAIL_WIDTH" +
             "&iiextmetadatafilter=${URLEncoder.encode(EXTMETADATA_FILTER, Charsets.UTF_8.name())}"
+    }
+
+    /**
+     * Every revision of the file named [fileTitle] (newest first, up to [IMAGEINFO_BATCH_LIMIT]),
+     * each with its SHA-1 and its thumbnail at [THUMBNAIL_WIDTH]: where a saved copy pinned to a
+     * revision the file has since moved past finds its own picture.
+     */
+    fun revisionsUrl(fileTitle: String): String {
+        val encodedTitle = URLEncoder.encode("File:$fileTitle", Charsets.UTF_8.name())
+            .replace("+", "%20")
+        return "$ENDPOINT?action=query&format=json&formatversion=2" +
+            "&titles=$encodedTitle" +
+            "&prop=imageinfo" +
+            "&iiprop=url%7Csha1" +
+            "&iiurlwidth=$THUMBNAIL_WIDTH" +
+            "&iilimit=$IMAGEINFO_BATCH_LIMIT"
     }
 
     fun imageInfoUrl(pageIds: List<Int>): String? {
@@ -278,6 +319,43 @@ object CommonsPhotoQuery {
         val query = root["query"] as? JsonObject
         val pages = query?.get("pages") as? JsonArray
         return pages?.mapNotNull(::parsePage).orEmpty()
+    }
+
+    /**
+     * What an answer to [imageInfoUrl] for one file name says about it, or `null` when it says
+     * nothing usable this time (no page, or a thumbnail Commons failed to make just now).
+     */
+    fun decodeNamedFile(bytes: ByteArray): CommonsNamedFileAnswer? {
+        val root = parseCheckedRoot(bytes)
+        val page = ((root["query"] as? JsonObject)?.get("pages") as? JsonArray)?.firstOrNull() as? JsonObject
+            ?: return null
+        val pageId = page["pageid"]?.asIntOrNull()
+        val imageInfo = (page["imageinfo"] as? JsonArray)?.firstOrNull() as? JsonObject
+        return when {
+            pageId != null && imageInfo != null && imageInfo["thumberror"]?.asStringOrNull() != null -> null
+            pageId != null && imageInfo != null ->
+                parsePhotoFile(pageId, imageInfo)?.let(CommonsNamedFileAnswer::File) ?: CommonsNamedFileAnswer.Refused
+            page.isFlagged("missing") || page.isFlagged("invalid") -> CommonsNamedFileAnswer.Refused
+            else -> null
+        }
+    }
+
+    /** The thumbnail of the revision whose SHA-1 is [sha1], in an answer to [revisionsUrl]. */
+    fun decodeRevisionThumbnail(sha1: String, bytes: ByteArray): CommonsRevisionAnswer {
+        val root = parseCheckedRoot(bytes)
+        val page = ((root["query"] as? JsonObject)?.get("pages") as? JsonArray)?.firstOrNull() as? JsonObject
+        val revisions = (page?.get("imageinfo") as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
+        val revision = revisions.firstOrNull { it["sha1"]?.asStringOrNull().equals(sha1, ignoreCase = true) }
+        val thumbnail = revision?.get("thumburl")?.asStringOrNull()
+        return when {
+            page == null -> CommonsRevisionAnswer.Unanswered
+            page.isFlagged("missing") || page.isFlagged("invalid") -> CommonsRevisionAnswer.Refused
+            revisions.isEmpty() -> CommonsRevisionAnswer.Unanswered
+            revision == null -> CommonsRevisionAnswer.Refused
+            revision["thumberror"]?.asStringOrNull() != null -> CommonsRevisionAnswer.Unanswered
+            thumbnail != null && isAllowedThumbnailUrl(thumbnail) -> CommonsRevisionAnswer.Thumbnail(thumbnail)
+            else -> CommonsRevisionAnswer.Refused
+        }
     }
 
     fun isValidImageBytes(bytes: ByteArray): Boolean {
@@ -386,6 +464,8 @@ object CommonsPhotoQuery {
     private const val PNG_MAGIC_2 = 0x4E.toByte()
     private const val PNG_MAGIC_3 = 0x47.toByte()
 }
+
+private fun JsonObject.isFlagged(key: String): Boolean = (this[key] as? JsonPrimitive)?.contentOrNull == "true"
 
 private fun JsonObject?.metadataValue(key: String): String? =
     (this?.get(key) as? JsonObject)?.get("value")?.asStringOrNull()

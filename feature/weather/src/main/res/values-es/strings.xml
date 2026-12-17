@@ -77,6 +77,7 @@
     <string name="weather_cond_snow_showers">Chubascos de nieve</string>
     <string name="weather_cond_thunderstorm">Tormenta</string>
     <string name="weather_cond_thunderstorm_hail">Tormenta con granizo</string>
+    <string name="weather_cond_unavailable">Condiciones no disponibles</string>
     <string name="weather_refresh_button">Actualizar</string>
     <string name="weather_refreshing_button">Actualizando…</string>
     <string name="weather_refresh_failed_title">No se pudo actualizar el pronóstico</string>

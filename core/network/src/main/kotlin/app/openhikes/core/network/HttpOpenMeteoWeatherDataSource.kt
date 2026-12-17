@@ -13,6 +13,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerializationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -45,10 +46,16 @@ class HttpOpenMeteoWeatherDataSource @Inject constructor(
             if (body.isBlank()) {
                 throw IOException("Open-Meteo returned an empty forecast body")
             }
-            OpenMeteoResponseDecoder.decode(
-                rawJson = body,
-                fallbackLatitude = coordinate.latitude
-            )
+            try {
+                OpenMeteoResponseDecoder.decode(
+                    rawJson = body,
+                    fallbackLatitude = coordinate.latitude
+                )
+            } catch (error: SerializationException) {
+                throw IOException("Malformed Open-Meteo forecast payload", error)
+            } catch (error: IllegalArgumentException) {
+                throw IOException("Unusable Open-Meteo forecast payload", error)
+            }
         }
     }
 

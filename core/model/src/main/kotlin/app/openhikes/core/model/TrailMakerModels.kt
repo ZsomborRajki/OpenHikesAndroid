@@ -16,6 +16,24 @@ enum class TrailTravelMode(val id: String, val paceKmPerHour: Double) {
     val paceMetersPerSecond: Double
         get() = paceKmPerHour * METERS_PER_KILOMETER / SECONDS_PER_HOUR
 
+    /**
+     * The part of the OpenHikes trail graph this mode routes over, or `null` when the graph cannot
+     * route it honestly.
+     *
+     * The graph's ways carry their `highway` class, name, SAC scale, visibility, surface and a
+     * plain `access` tag, and leave out motorways and trunk roads. That is enough for a hike and
+     * for a walk. It is not enough for a bike or a car: there is no `oneway`, `bicycle` or
+     * `motor_vehicle` tag, so a route could ride a footway where bikes are banned or drive the
+     * wrong way down a one-way street. Those modes draw straight lines and say so
+     * ([TrailLegGap.UNSUPPORTED_MODE]) until a source that knows those rules exists.
+     */
+    val trailGraphNetwork: TrailGraphIndex.Network?
+        get() = when (this) {
+            HIKING -> TrailGraphIndex.Network.WALKING
+            WALKING -> TrailGraphIndex.Network.EASY_WALKING
+            CYCLING, DRIVING -> null
+        }
+
     companion object {
         val ordered: List<TrailTravelMode> = listOf(HIKING, WALKING, CYCLING, DRIVING)
         private const val METERS_PER_KILOMETER = 1_000.0
@@ -142,7 +160,9 @@ data class TrailLegEnds(val start: GeoCoordinate, val end: GeoCoordinate) {
 enum class TrailLegGap {
     NO_PATH_BETWEEN,
     TOO_FAR_APART,
-    NO_DIRECTIONS,
+
+    /** No source the app has can route the draft's travel mode, so the leg is a straight line. */
+    UNSUPPORTED_MODE,
     ENDPOINT_OFF_NETWORK
 }
 

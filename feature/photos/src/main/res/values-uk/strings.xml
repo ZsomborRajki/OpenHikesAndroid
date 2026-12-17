@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Поширити фото</string>
     <string name="photos_share_failed">Не вдалося підготувати це фото для надсилання.</string>
     <string name="photos_delete_failed">Не вдалося видалити це фото зараз.</string>
+    <string name="photos_downloading">Викачування…</string>
+    <string name="photos_download_offline">Немає з’єднання з інтернетом. Підключіться, щоб викачати це фото з Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">Увімкнено заощадження трафіку, тому фото не викачано. Вимкніть заощадження трафіку, щоб викачати його з Wikimedia Commons.</string>
+    <string name="photos_download_failed">Зараз не вдалося зв’язатися з Wikimedia Commons. Спробуйте ще раз трохи згодом.</string>
     <string name="photo_discovery_title">Фото цього походу</string>
     <string name="photo_discovery_add">Додати</string>
     <string name="photo_discovery_add_count">Додати %1$d</string>

@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Deel foto</string>
     <string name="photos_share_failed">Kon deze foto niet klaarmaken om te delen.</string>
     <string name="photos_delete_failed">Kon deze foto nu niet verwijderen.</string>
+    <string name="photos_downloading">Downloaden…</string>
+    <string name="photos_download_offline">Je bent offline. Maak verbinding met internet om deze foto van Wikimedia Commons te downloaden.</string>
+    <string name="photos_download_data_saver">Databesparing staat aan, dus deze foto is niet gedownload. Zet Databesparing uit om hem van Wikimedia Commons te downloaden.</string>
+    <string name="photos_download_failed">Wikimedia Commons is nu niet bereikbaar. Probeer het zo opnieuw.</string>
     <string name="photo_discovery_title">Foto’s van deze wandeling</string>
     <string name="photo_discovery_add">Voeg toe</string>
     <string name="photo_discovery_add_count">Voeg %1$d toe</string>

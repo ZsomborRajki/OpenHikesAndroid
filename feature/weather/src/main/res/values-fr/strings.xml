@@ -77,6 +77,7 @@
     <string name="weather_cond_snow_showers">Averses de neige</string>
     <string name="weather_cond_thunderstorm">Orage</string>
     <string name="weather_cond_thunderstorm_hail">Orage avec grêle</string>
+    <string name="weather_cond_unavailable">Conditions non disponibles</string>
     <string name="weather_refresh_button">Actualiser</string>
     <string name="weather_refreshing_button">Actualisation…</string>
     <string name="weather_refresh_failed_title">Impossible d’actualiser les prévisions</string>

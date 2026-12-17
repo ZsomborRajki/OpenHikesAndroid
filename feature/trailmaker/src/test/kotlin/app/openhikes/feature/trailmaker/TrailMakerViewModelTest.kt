@@ -353,7 +353,7 @@ class TrailMakerViewModelTest {
 
         assertThat(vm.uiState.value.travelMode).isEqualTo(TrailTravelMode.CYCLING)
         assertThat(vm.uiState.value.canBeSaved).isTrue()
-        assertThat(vm.uiState.value.worstLegSnap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.NO_DIRECTIONS))
+        assertThat(vm.uiState.value.worstLegSnap).isEqualTo(TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE))
         assertThat(vm.uiState.value.canSnapToPaths).isFalse()
     }
 

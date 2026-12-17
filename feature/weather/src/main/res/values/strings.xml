@@ -98,4 +98,5 @@
     <string name="weather_cond_snow_showers">Snow Showers</string>
     <string name="weather_cond_thunderstorm">Thunderstorm</string>
     <string name="weather_cond_thunderstorm_hail">Thunderstorm with Hail</string>
+    <string name="weather_cond_unavailable">Conditions unavailable</string>
 </resources>

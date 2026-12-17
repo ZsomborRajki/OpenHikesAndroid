@@ -4,14 +4,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
@@ -215,5 +218,35 @@ class TrailMakerLoopScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_CLOSE_LOOP).assertIsDisplayed().performClick()
 
         assertThat(actions).containsExactly(TrailMakerAction.CloseLoopFromPlaceCard)
+    }
+
+    @Test
+    fun aModeThatCannotBeRoutedIsSaidOnceNotOnEveryLeg() {
+        val straight = TrailLegSnap.Unmapped(TrailLegGap.UNSUPPORTED_MODE)
+        val loop = threePoints(
+            TrailReturnRowState(isClosed = true, loopDistanceMeters = 3_600.0, wayBackSnap = straight),
+            closed = true
+        )
+        show(
+            loop.copy(
+                rows = loop.rows.map { if (it.position == 0) it else it.copy(arrivingSnap = straight) },
+                worstLegSnap = straight
+            )
+        )
+
+        composeRule.onAllNodesWithText(UNSUPPORTED_NOTICE, substring = true, useUnmergedTree = true)
+            .assertCountEquals(1)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETURNS)
+            .assert(hasText(UNSUPPORTED_NOTICE).not())
+        for (point in 2..3) {
+            val spoken = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(point))
+                .fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.StateDescription) { null }
+            assertThat(spoken.orEmpty()).doesNotContain(UNSUPPORTED_NOTICE)
+        }
+    }
+
+    private companion object {
+        const val UNSUPPORTED_NOTICE =
+            "Routes aren’t available for this travel mode, so stops are joined by straight lines"
     }
 }

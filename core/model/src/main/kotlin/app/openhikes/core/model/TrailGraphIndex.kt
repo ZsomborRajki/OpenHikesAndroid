@@ -11,9 +11,19 @@ import kotlin.math.min
  * Spatial edge index and weighted Dijkstra router over an OSM [TrailGraph].
  */
 class TrailGraphIndex(graph: TrailGraph, network: Network = Network.WALKING) {
+    /**
+     * Which ways a search may use and what each costs.
+     *
+     * [WALKING] is the hiker's network: every trail and connector, trails preferred over roads.
+     * [TRAILS] keeps only trails, for matching a recorded walk. [EASY_WALKING] is Trail Maker's
+     * *Walking* mode: every way a walker can take short of a scramble ([TrailGraphHighway.isEasyWalking]),
+     * at its own length with a small charge for busy roads, so it takes the shortest way, often the
+     * street, where a hike would take the trail.
+     */
     enum class Network {
         TRAILS,
-        WALKING
+        WALKING,
+        EASY_WALKING
     }
 
     data class Adjacency(val nodeId: Long, val edgeIndex: Int, val cost: Double)
@@ -58,7 +68,11 @@ class TrailGraphIndex(graph: TrailGraph, network: Network = Network.WALKING) {
         val validEdges = ArrayList<TrailGraphEdge>(graph.edges.size)
         val endpoints = ArrayList<EdgeEndpoints>(graph.edges.size)
         for (edge in graph.edges) {
-            val included = network == Network.WALKING || edge.isTrail
+            val included = when (network) {
+                Network.WALKING -> true
+                Network.TRAILS -> edge.isTrail
+                Network.EASY_WALKING -> TrailGraphHighway.isEasyWalking(edge)
+            }
             val start = if (included) nodeMap[edge.fromNodeId]?.coordinate else null
             val end = if (included) nodeMap[edge.toNodeId]?.coordinate else null
             if (start != null && end != null) {
@@ -80,7 +94,11 @@ class TrailGraphIndex(graph: TrailGraph, network: Network = Network.WALKING) {
         edges = if (validEdges.size == graph.edges.size) graph.edges else validEdges
         edgeEndpoints = endpoints
         edgeWeights = DoubleArray(edges.size) { index ->
-            if (network == Network.WALKING) TrailGraphHighway.walkingCost(edges[index].highway) else 1.0
+            when (network) {
+                Network.WALKING -> TrailGraphHighway.walkingCost(edges[index].highway)
+                Network.TRAILS -> 1.0
+                Network.EASY_WALKING -> TrailGraphHighway.easyWalkingCost(edges[index].highway)
+            }
         }
         grid = EdgeGrid(endpoints)
 

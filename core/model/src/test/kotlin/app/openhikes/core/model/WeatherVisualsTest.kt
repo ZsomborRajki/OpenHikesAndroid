@@ -35,6 +35,20 @@ class WeatherVisualsTest {
     }
 
     @Test
+    fun unknownIconUsesNeutralUnknownSkyBackdrop() {
+        val snapshot = WeatherSnapshot(
+            icon = null,
+            temperatureCelsius = 12.4,
+            conditionCode = null,
+            isDaylight = null,
+            capturedAtEpochMillis = 1_750_000_000_000L,
+            conditions = WeatherConditions()
+        )
+        assertThat(WeatherSky.fromSnapshot(snapshot, asOfEpochMillis = 1_750_000_000_000L))
+            .isEqualTo(WeatherSky.Unknown)
+    }
+
+    @Test
     fun everyWeatherSkyBackdropAndPanelMeetsWcagContrastForText() {
         val white = WeatherTint(1.0, 1.0, 1.0)
         val rainCyan = WeatherTint.fromHex(WeatherSky.RAIN_CHANCE_TINT_HEX)!!

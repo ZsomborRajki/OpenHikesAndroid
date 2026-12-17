@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Fotoğrafı paylaş</string>
     <string name="photos_share_failed">Bu fotoğraf paylaşım için hazırlanamadı.</string>
     <string name="photos_delete_failed">Bu fotoğraf şu anda silinemedi.</string>
+    <string name="photos_downloading">İndiriliyor…</string>
+    <string name="photos_download_offline">Çevrimdışısınız. Bu fotoğrafı Wikimedia Commons’tan indirmek için internete bağlanın.</string>
+    <string name="photos_download_data_saver">Veri Tasarrufu açık olduğundan bu fotoğraf indirilmedi. Wikimedia Commons’tan indirmek için Veri Tasarrufu’nu kapatın.</string>
+    <string name="photos_download_failed">Wikimedia Commons’a şu anda ulaşılamadı. Biraz sonra yeniden deneyin.</string>
     <string name="photo_discovery_title">Bu Yürüyüşün Fotoğrafları</string>
     <string name="photo_discovery_add">Ekle</string>
     <string name="photo_discovery_add_count">%1$d Fotoğraf Ekle</string>
