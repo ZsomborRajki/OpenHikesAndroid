@@ -77,6 +77,7 @@
     <string name="weather_cond_snow_showers">Kar Sağanağı</string>
     <string name="weather_cond_thunderstorm">Gök Gürültülü Fırtına</string>
     <string name="weather_cond_thunderstorm_hail">Dolu ile Gök Gürültülü Fırtına</string>
+    <string name="weather_cond_unavailable">Koşullar kullanılamıyor</string>
     <string name="weather_refresh_button">Yenile</string>
     <string name="weather_refreshing_button">Yenileniyor…</string>
     <string name="weather_refresh_failed_title">Tahmin yenilenemedi</string>

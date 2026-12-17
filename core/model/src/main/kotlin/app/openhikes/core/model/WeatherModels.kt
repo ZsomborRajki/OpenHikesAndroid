@@ -20,10 +20,13 @@ object WeatherCredit {
  * Wind speed, blowing-from bearing (0° = North, clockwise), and optional gust above sustained speed.
  */
 data class WeatherWind(
-    val speedMetersPerSecond: Double,
-    val directionDegrees: Double,
+    val speedMetersPerSecond: Double? = null,
+    val directionDegrees: Double? = null,
     val gustMetersPerSecond: Double? = null
-)
+) {
+    val hasAnyMeasurement: Boolean
+        get() = speedMetersPerSecond != null || directionDegrees != null || gustMetersPerSecond != null
+}
 
 /**
  * World Health Organization ultraviolet exposure bands with stable serialized storage keys.
@@ -88,21 +91,21 @@ enum class WeatherFeel {
 }
 
 /**
- * Full set of current meteorological measurements carried inside a [WeatherSnapshot].
+ * Current meteorological measurements carried inside a [WeatherSnapshot].
  *
- * All quantities are stored in canonical SI/metric units and formatted to the user's preferred
- * display units at presentation time so cached blobs remain unit-system agnostic.
+ * Nullable fields distinguish unavailable measurements from measured zero; all values use
+ * canonical SI/metric units so cached snapshots remain independent of user unit preferences.
  */
 data class WeatherConditions(
-    val apparentTemperatureCelsius: Double,
-    val dewPointCelsius: Double,
-    val humidityFraction: Double,
-    val cloudCoverFraction: Double,
-    val pressureHpa: Double,
-    val uvIndex: WeatherUvIndex,
-    val visibilityMeters: Double,
-    val precipitationMmPerHour: Double,
-    val wind: WeatherWind
+    val apparentTemperatureCelsius: Double? = null,
+    val dewPointCelsius: Double? = null,
+    val humidityFraction: Double? = null,
+    val cloudCoverFraction: Double? = null,
+    val pressureHpa: Double? = null,
+    val uvIndex: WeatherUvIndex? = null,
+    val visibilityMeters: Double? = null,
+    val precipitationMmPerHour: Double? = null,
+    val wind: WeatherWind? = null
 )
 
 /**
@@ -155,9 +158,9 @@ object WeatherHourlyPolicy {
  */
 data class WeatherHourSummary(
     val epochMillis: Long,
-    val icon: WeatherIcon,
+    val icon: WeatherIcon?,
     val temperatureCelsius: Double,
-    val precipitationChance: Double
+    val precipitationChance: Double? = null
 ) {
     fun isInProgress(asOfEpochMillis: Long): Boolean = epochMillis <= asOfEpochMillis
 
@@ -210,10 +213,10 @@ object WeatherForecastDay {
  */
 data class WeatherDaySummary(
     val epochMillis: Long,
-    val icon: WeatherIcon,
+    val icon: WeatherIcon?,
     val highTemperatureCelsius: Double,
     val lowTemperatureCelsius: Double,
-    val precipitationChance: Double,
+    val precipitationChance: Double? = null,
     val sunriseEpochMillis: Long? = null,
     val sunsetEpochMillis: Long? = null,
     val civilDuskEpochMillis: Long? = null
@@ -330,10 +333,10 @@ sealed interface WeatherAlerts {
  * Complete provider-agnostic weather reading driving both the map badge and the forecast sheet.
  */
 data class WeatherSnapshot(
-    val icon: WeatherIcon,
+    val icon: WeatherIcon?,
     val temperatureCelsius: Double,
-    val conditionCode: WeatherConditionCode,
-    val isDaylight: Boolean,
+    val conditionCode: WeatherConditionCode?,
+    val isDaylight: Boolean?,
     val capturedAtEpochMillis: Long,
     val conditions: WeatherConditions,
     val hourly: List<WeatherHourSummary> = emptyList(),

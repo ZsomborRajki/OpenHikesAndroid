@@ -77,6 +77,7 @@
     <string name="weather_cond_snow_showers">Snježni pljuskovi</string>
     <string name="weather_cond_thunderstorm">Grmljavinsko nevrijeme</string>
     <string name="weather_cond_thunderstorm_hail">Grmljavinsko nevrijeme s tučom</string>
+    <string name="weather_cond_unavailable">Uvjeti nisu dostupni</string>
     <string name="weather_refresh_button">Osvježi</string>
     <string name="weather_refreshing_button">Osvježavanje…</string>
     <string name="weather_refresh_failed_title">Prognozu nije moguće osvježiti</string>

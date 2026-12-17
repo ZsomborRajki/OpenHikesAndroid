@@ -232,8 +232,8 @@ internal fun WeatherBeside(
 
 @Composable
 internal fun WeatherGlyph(
-    icon: WeatherIcon,
-    precipitationChance: Double,
+    icon: WeatherIcon?,
+    precipitationChance: Double?,
     palette: WeatherSkyPalette,
     modifier: Modifier = Modifier
 ) {
@@ -242,12 +242,27 @@ internal fun WeatherGlyph(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
     ) {
-        Icon(
-            painter = painterResource(WeatherPresentationMapper.iconRes(icon)),
-            contentDescription = null,
-            tint = palette.primaryText,
-            modifier = Modifier.size(WeatherGlyphIconSize)
-        )
+        if (icon != null) {
+            Icon(
+                painter = painterResource(WeatherPresentationMapper.iconRes(icon)),
+                contentDescription = null,
+                tint = palette.primaryText,
+                modifier = Modifier.size(WeatherGlyphIconSize)
+            )
+        } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(WeatherGlyphIconSize)
+            ) {
+                Text(
+                    text = "\u2014",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = palette.quietText,
+                    maxLines = 1
+                )
+            }
+        }
         Text(
             text = chanceText,
             style = MaterialTheme.typography.labelSmall,
