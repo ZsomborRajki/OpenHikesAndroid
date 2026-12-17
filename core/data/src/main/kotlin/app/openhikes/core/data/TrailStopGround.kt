@@ -69,33 +69,40 @@ internal class LocalTrailStopGround @Inject constructor(
             return !config.isUiTesting || config.readsDownloadedAreasWithNoSignal
         }
 
+    // Each answer is read whole on the IO dispatcher: the namer asks from the main thread, and the
+    // place squares pick out a square's places, and the graph squares assemble, on the caller's.
     override suspend fun placeName(near: GeoCoordinate): String? {
         if (!readsMapData) return null
-        val area = PlaceSearchArea(center = near, radiusMeters = TrailStopLandmarks.PLACE_REACH_METERS)
-        val symbols = TrailPlaceSymbol.entries.toSet()
-        val places = when (val answer = placeSquares.placesInBoxes(TrailPointQuery.searchBoxes(area), symbols)) {
-            is PlaceSquaresAnswer.Places -> answer.places
-            // A square the server could not send may still be kept from an earlier read.
-            else -> placeSquares.cachedPlacesNear(area, symbols, CACHED_PLACE_LIMIT)
+        return withContext(ioDispatcher) {
+            val area = PlaceSearchArea(center = near, radiusMeters = TrailStopLandmarks.PLACE_REACH_METERS)
+            val symbols = TrailPlaceSymbol.entries.toSet()
+            val places = when (val answer = placeSquares.placesInBoxes(TrailPointQuery.searchBoxes(area), symbols)) {
+                is PlaceSquaresAnswer.Places -> answer.places
+                // A square the server could not send may still be kept from an earlier read.
+                else -> placeSquares.cachedPlacesNear(area, symbols, CACHED_PLACE_LIMIT)
+            }
+            TrailStopLandmarks.nearestPlaceName(places, near)
         }
-        return withContext(ioDispatcher) { TrailStopLandmarks.nearestPlaceName(places, near) }
     }
 
     override suspend fun trail(at: GeoCoordinate): TrailStopTrail {
         // A launch with no graph at all answers Unnamed: nothing could arrive later to ask again about.
-        val graph = if (readsMapData && trailGraphProvider.isAvailable) {
-            trailGraphProvider.cachedGraphOnly(listOf(at)) ?: return TrailStopTrail.Unread
-        } else {
-            null
+        if (!readsMapData || !trailGraphProvider.isAvailable) return TrailStopTrail.Unnamed
+        return withContext(ioDispatcher) {
+            val graph = trailGraphProvider.cachedGraphOnly(listOf(at))
+            when (val name = graph?.let { TrailStopLandmarks.trailName(it, at) }) {
+                null -> if (graph == null) TrailStopTrail.Unread else TrailStopTrail.Unnamed
+                else -> TrailStopTrail.Named(name)
+            }
         }
-        val name = graph?.let { withContext(ioDispatcher) { TrailStopLandmarks.trailName(it, at) } }
-        return name?.let(TrailStopTrail::Named) ?: TrailStopTrail.Unnamed
     }
 
     override suspend fun height(at: GeoCoordinate): Double? {
         if (!elevationSource.isAvailable) return null
-        val answer = elevationSource.heights(listOf(at)) as? ElevationFetchResult.Heights
-        return answer?.heights?.singleOrNull()?.takeIf { it.isFinite() }
+        return withContext(ioDispatcher) {
+            val answer = elevationSource.heights(listOf(at)) as? ElevationFetchResult.Heights
+            answer?.heights?.singleOrNull()?.takeIf { it.isFinite() }
+        }
     }
 
     private companion object {

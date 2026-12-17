@@ -114,6 +114,7 @@ class TrailMakerViewModel @Inject constructor(
     private var myLocationCoordinate: GeoCoordinate? = null
     private var myLocationJob: Job? = null
     private var hasFramedDrawing: Boolean = false
+    private var shownLanguageTags: String? = null
     private val stopNamer = TrailStopNamer(
         scope = viewModelScope,
         geocoder = stopPlaceSearchSource,
@@ -310,6 +311,17 @@ class TrailMakerViewModel @Inject constructor(
             else -> return
         }
         publishUiState()
+    }
+
+    /**
+     * The app's language the screen is shown in. The map pins are worded here rather than by the
+     * screen, so a language that changed while the drawing was open has them worded again: the
+     * rows and the card follow it by themselves, and a pin left in the old one would not.
+     */
+    fun onLanguageShown(languageTags: String) {
+        val previous = shownLanguageTags
+        shownLanguageTags = languageTags
+        if (previous != null && previous != languageTags && canMutateDraft) publishOverlay()
     }
 
     fun onCloseRequested(onClose: () -> Unit) {

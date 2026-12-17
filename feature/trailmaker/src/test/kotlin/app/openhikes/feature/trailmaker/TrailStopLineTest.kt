@@ -52,7 +52,7 @@ class TrailStopLineTest {
         assertThat(metric.detail("Lakeshore Hut", 880.0, end, alongMeters = 1_500.0))
             .isEqualTo("Destination · 880 m · 1.5 km along the route")
         assertThat(metric.spokenDetail("Lakeshore Hut", 880.0, end, alongMeters = 1_500.0))
-            .containsExactly("Destination", "880 meters", "1.5 km").inOrder()
+            .containsExactly("Destination", "880 meters", "1.5 km along the route").inOrder()
         assertThat(metric.pinLabel("Lakeshore Hut", 880.0, end)).isEqualTo("Lakeshore Hut, Destination, 880 meters")
     }
 

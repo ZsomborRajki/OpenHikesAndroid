@@ -38,6 +38,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -329,13 +330,15 @@ private fun TrailStopRowText(headingText: String, subtitle: String?, isOpen: Boo
             overflow = TextOverflow.Ellipsis
         )
         if (subtitle != null) {
-            // Two lines, so a stop's height and how far along it is still fit at large text.
+            // Two lines, so a stop's height and how far along it is still fit at large text. TalkBack
+            // hears the same facts once, in the row's state, with the height's unit said in full.
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clearAndSetSemantics {}
             )
         }
     }

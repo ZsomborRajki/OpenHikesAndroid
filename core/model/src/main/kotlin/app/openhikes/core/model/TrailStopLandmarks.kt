@@ -42,14 +42,15 @@ object TrailStopLandmarks {
     /**
      * The name of the nearest named place within [PLACE_REACH_METERS] of [coordinate]. A place with
      * no name of its own is passed over rather than called by its kind: *Spring* would name every
-     * stop near a spring alike.
+     * stop near a spring alike. Two places equally near are told apart by name, so the answer does
+     * not hang on the order a square lists them in.
      */
     fun nearestPlaceName(places: List<TrailPoint>, coordinate: GeoCoordinate): String? = places
         .asSequence()
         .filter { it.name.isNotBlank() }
         .map { it.name.trim() to RouteGeometry.distanceMeters(coordinate, it.coordinate) }
         .filter { (_, meters) -> meters <= PLACE_REACH_METERS }
-        .minByOrNull { (_, meters) -> meters }
+        .minWithOrNull(compareBy<Pair<String, Double>> { it.second }.thenBy { it.first })
         ?.first
 
     /**

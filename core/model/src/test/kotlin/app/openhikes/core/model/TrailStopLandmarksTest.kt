@@ -18,6 +18,15 @@ class TrailStopLandmarksTest {
     }
 
     @Test
+    fun twoPlacesEquallyNearNameTheStopTheSameWhicheverOrderTheSquareListsThem() {
+        val spring = place("spring", "Lake Spring", metersNorth = 60.0)
+        val hut = place("hut", "Lakeshore Hut", metersNorth = 60.0)
+
+        assertThat(TrailStopLandmarks.nearestPlaceName(listOf(spring, hut), stop)).isEqualTo("Lake Spring")
+        assertThat(TrailStopLandmarks.nearestPlaceName(listOf(hut, spring), stop)).isEqualTo("Lake Spring")
+    }
+
+    @Test
     fun aPlaceWithNoNameOfItsOwnOrOutOfReachNamesNothing() {
         val places = listOf(
             place("spring", "  ", metersNorth = 5.0),

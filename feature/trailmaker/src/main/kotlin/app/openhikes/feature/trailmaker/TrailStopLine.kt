@@ -109,7 +109,9 @@ class TrailStopLine(private val words: TrailStopWords, private val distanceUnit:
             detailHeight(name, heightMeters, role)?.let {
                 HikeMetricsFormatter.formatSpokenElevation(it, distanceUnit)
             },
-            alongMeters.takeIf { it > 0.0 }?.let { HikeMetricsFormatter.formatDistance(it, distanceUnit) }
+            alongMeters.takeIf { it > 0.0 }?.let {
+                words.alongRoute(HikeMetricsFormatter.formatDistance(it, distanceUnit))
+            }
         )
 
     /** What a numbered map pin says to TalkBack: its heading, then its role and height. */

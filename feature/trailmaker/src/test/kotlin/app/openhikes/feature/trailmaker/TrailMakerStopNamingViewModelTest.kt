@@ -7,6 +7,7 @@ import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopTrail
 import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -191,6 +192,73 @@ class TrailMakerStopNamingViewModelTest {
         assertThat(overlayState.overlay.value?.pins?.first()?.label).isEqualTo("Thumsee Shore Path, Start")
     }
 
+    @Test
+    fun anAnswerLandingAfterTheStopsWereReorderedNamesTheStopItWasAskedAbout() = runTest(testDispatcher) {
+        val hutAnswer = CompletableDeferred<Unit>()
+        val ground = FakeTrailStopGround(
+            isAvailable = true,
+            placeNameProvider = {
+                if (it == hut) {
+                    hutAnswer.await()
+                    "Lakeshore Hut"
+                } else {
+                    null
+                }
+            },
+            heightProvider = { heightOf(it) }
+        )
+        val vm = createViewModel(ground)
+        advanceUntilIdle()
+        dropStop(hut)
+        dropStop(shore)
+        advanceUntilIdle()
+
+        val hutId = requireNotNull(vm.uiState.value.rows.first { !it.isOpen }.waypointId)
+        vm.onAction(TrailMakerAction.MoveStop(hutId, delta = 1))
+        hutAnswer.complete(Unit)
+        advanceUntilIdle()
+
+        val rows = vm.uiState.value.rows
+        assertThat(rows.map { it.waypointId }.last()).isEqualTo(hutId)
+        assertThat(rows.map { it.name }).containsExactly("", "Lakeshore Hut").inOrder()
+        assertThat(rows.map { it.heightMeters }).containsExactly(700.0, 880.0).inOrder()
+        assertThat(overlayState.overlay.value?.pins?.map { it.label })
+            .containsExactly("Start, 700 meters", "Lakeshore Hut, Destination, 880 meters")
+            .inOrder()
+    }
+
+    @Test
+    fun theAppLanguageChangingWhileTheDrawingIsOpenWordsThePinsAgain() = runTest(testDispatcher) {
+        val words = SwitchableWords()
+        val ground = FakeTrailStopGround(isAvailable = true, heightProvider = { heightOf(it) })
+        val vm = createViewModel(ground, words = words)
+        vm.onLanguageShown("en-US")
+        advanceUntilIdle()
+        dropStop(pass)
+        advanceUntilIdle()
+        assertThat(overlayState.overlay.value?.pins?.single()?.label).isEqualTo("Start, 912 meters")
+
+        // The screen comes back in German around the same view model; the rows follow by themselves.
+        words.german = true
+        vm.onLanguageShown("en-US")
+        assertThat(overlayState.overlay.value?.pins?.single()?.label).isEqualTo("Start, 912 meters")
+        vm.onLanguageShown("de-DE")
+
+        assertThat(overlayState.overlay.value?.pins?.single()?.label).isEqualTo("Startpunkt, 912 meters")
+    }
+
+    /** English, or a German role word, as the application's resources would say after a change. */
+    private class SwitchableWords : TrailStopWords {
+        var german = false
+
+        override fun role(role: TrailStopRole): String =
+            if (german && role == TrailStopRole.Start) "Startpunkt" else EnglishTrailStopWords.role(role)
+
+        override fun pointAt(elevation: String): String = EnglishTrailStopWords.pointAt(elevation)
+
+        override fun alongRoute(distance: String): String = EnglishTrailStopWords.alongRoute(distance)
+    }
+
     private fun dropStop(coordinate: GeoCoordinate) {
         requireNotNull(overlayState.interactionHandler).onDropPin(coordinate, legEnds = null)
         currentVm?.onAction(TrailMakerAction.AddStopFromPlaceCard)
@@ -206,7 +274,8 @@ class TrailMakerStopNamingViewModelTest {
 
     private fun createViewModel(
         ground: FakeTrailStopGround,
-        router: FakeTrailLegRouter = FakeTrailLegRouter()
+        router: FakeTrailLegRouter = FakeTrailLegRouter(),
+        words: TrailStopWords = EnglishTrailStopWords
     ): TrailMakerViewModel {
         val appScope = CoroutineScope(SupervisorJob() + testDispatcher)
         return TrailMakerViewModel(
@@ -219,7 +288,7 @@ class TrailMakerStopNamingViewModelTest {
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             stopPlaceSearchSource = geocoder,
             trailStopGround = ground,
-            stopWords = EnglishTrailStopWords,
+            stopWords = words,
             locationFeed = FakeLocationFeed(),
             clock = TestClock(1_780_000_000_000L),
             mapClaimCoordinator = MapClaimCoordinator(),
