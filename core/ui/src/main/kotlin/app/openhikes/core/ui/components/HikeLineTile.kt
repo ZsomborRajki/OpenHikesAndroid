@@ -27,7 +27,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -44,6 +46,13 @@ private val TileLineWidth = 2.dp
 private val TileStartDotSize = 4.5.dp
 private val TileIconSize = 20.dp
 private val TileContentColor = Color.White
+
+/**
+ * The most a tile may reflect for white to stand on it at 3:1, the contrast WCAG asks of a
+ * graphical object: `(1 + 0.05) / 3 - 0.05`.
+ */
+private const val TILE_MAX_LUMINANCE = 0.3f
+private const val TILE_DARKENING_STEPS = 16
 
 /**
  * Looks up each row's fitted line ([HikeLineSketch]) by whatever names the row: a saved hike by
@@ -72,7 +81,7 @@ fun <K> rememberHikeLineLookup(lines: State<Map<K, HikeLineSketch>>): HikeLineLo
 
 /**
  * What a community listing's row leads with, in Community browse and in search: the trail's own
- * line on a tile of the listing's tint, the same tint its route is drawn in on the map.
+ * line on a tile of the listing's tint, the hue its route is drawn in on the map.
  *
  * The leaf that reads this listing's line, so that nothing above it does: a line landing
  * recomposes this tile alone. A listing with no line coming (found by name only, or its route
@@ -92,7 +101,8 @@ fun CommunityRowMark(listingId: String, tint: Color, lines: HikeLineLookup<Strin
 
 /**
  * What a hike's row leads with: the hike's own line, in white on a rounded tile of the hike's
- * route color, with a dot where the walk began.
+ * route color, with a dot where the walk began. A route color too light for white to stand on is
+ * darkened for the tile ([underWhiteLine]), keeping its hue.
  *
  * Until the line has been read (and for a recording, which has no line until it stops) the tile
  * carries [standInIcon] instead, and the line fades in over it. The tile is decoration: the row's
@@ -107,12 +117,13 @@ fun HikeLineTile(
     modifier: Modifier = Modifier,
     lineTestTag: String? = null
 ) {
+    val tileColor = remember(tint) { tint.underWhiteLine() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(TileSize)
             .clip(RoundedCornerShape(TileCornerRadius))
-            .background(tint)
+            .background(tileColor)
     ) {
         Crossfade(
             targetState = sketch,
@@ -140,6 +151,28 @@ fun HikeLineTile(
         }
     }
 }
+
+/**
+ * This color, opaque, as a tile the white line can be seen on: unchanged when white already stands
+ * on it at 3:1, otherwise darkened (each channel scaled down alike, so the hue stays) just enough.
+ *
+ * A community listing's tint is any hue at the brightness the map draws routes in, and a yellow or
+ * a light green there leaves a white line at half that contrast. Every color of the palette a
+ * saved hike is drawn in passes as it is.
+ */
+internal fun Color.underWhiteLine(): Color {
+    val opaque = convert(ColorSpaces.Srgb).copy(alpha = 1f)
+    if (opaque.luminance() <= TILE_MAX_LUMINANCE) return opaque
+    var dark = 0f
+    var light = 1f
+    repeat(TILE_DARKENING_STEPS) {
+        val middle = (dark + light) / 2f
+        if (opaque.scaled(middle).luminance() <= TILE_MAX_LUMINANCE) dark = middle else light = middle
+    }
+    return opaque.scaled(dark)
+}
+
+private fun Color.scaled(factor: Float): Color = Color(red * factor, green * factor, blue * factor)
 
 /**
  * Lays [sketch]'s unit square into the largest square that fits, centered, and strokes each run as
