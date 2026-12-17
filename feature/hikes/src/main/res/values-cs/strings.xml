@@ -259,6 +259,28 @@
     </plurals>
     <string name="hikes_import_landed">Importováno: „%1$s“.</string>
     <string name="hikes_import_landed_open">Otevřít</string>
+    <string name="hikes_importing_file_of">Importování souboru %1$d z %2$d…</string>
+    <string name="hikes_import_stop">Zastavit</string>
+    <string name="hikes_import_batch_none">Nebyla importována žádná túra.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d soubor se nepodařilo importovat.</item>
+        <item quantity="few">%1$d soubory se nepodařilo importovat.</item>
+        <item quantity="many">%1$d souboru se nepodařilo importovat.</item>
+        <item quantity="other">%1$d souborů se nepodařilo importovat.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">%1$d další soubor nebyl importován, protože import byl zastaven.</item>
+        <item quantity="few">%1$d další soubory nebyly importovány, protože import byl zastaven.</item>
+        <item quantity="many">%1$d dalšího souboru nebylo importováno, protože import byl zastaven.</item>
+        <item quantity="other">%1$d dalších souborů nebylo importováno, protože import byl zastaven.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">%1$d další soubor nebyl importován, protože najednou lze importovat jen %2$d.</item>
+        <item quantity="few">%1$d další soubory nebyly importovány, protože najednou lze importovat jen %2$d.</item>
+        <item quantity="many">%1$d dalšího souboru nebylo importováno, protože najednou lze importovat jen %2$d.</item>
+        <item quantity="other">%1$d dalších souborů nebylo importováno, protože najednou lze importovat jen %2$d.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Soubor %1$d</string>
     <string name="hikes_share_failed_error">Túru se nepodařilo připravit ke sdílení. Zkuste to prosím znovu.</string>
     <string name="hikes_archive_too_large_error">Tato túra s fotkami je příliš velká pro export do jednoho archivu. Exportujte místo toho soubor GPX nebo sdílejte fotky jednotlivě.</string>
     <string name="hike_detail_share">Sdílet</string>

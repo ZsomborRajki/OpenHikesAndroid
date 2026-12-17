@@ -231,6 +231,22 @@
     </plurals>
     <string name="hikes_import_landed">A(z) „%1$s” túra importálva.</string>
     <string name="hikes_import_landed_open">Megnyitás</string>
+    <string name="hikes_importing_file_of">Fájl importálása: %1$d / %2$d…</string>
+    <string name="hikes_import_stop">Leállítás</string>
+    <string name="hikes_import_batch_none">Egy túra sem lett importálva.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d fájlt nem sikerült importálni.</item>
+        <item quantity="other">%1$d fájlt nem sikerült importálni.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">További %1$d fájl nem lett importálva, mert az importálás leállt.</item>
+        <item quantity="other">További %1$d fájl nem lett importálva, mert az importálás leállt.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">További %1$d fájl nem lett importálva, mert egyszerre csak %2$d importálható.</item>
+        <item quantity="other">További %1$d fájl nem lett importálva, mert egyszerre csak %2$d importálható.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">%1$d. fájl</string>
     <string name="hikes_share_failed_error">Nem sikerült előkészíteni a túrát a megosztáshoz. Próbáld újra.</string>
     <string name="hikes_archive_too_large_error">Ez a túra a fotókkal együtt túl nagy ahhoz, hogy egyetlen archívumként exportáld. Exportáld inkább a GPX-fájlt, vagy oszd meg külön a fotókat.</string>
     <string name="hike_detail_share">Megosztás</string>

@@ -231,6 +231,22 @@
     </plurals>
     <string name="hikes_import_landed">“%1$s” içe aktarıldı.</string>
     <string name="hikes_import_landed_open">Aç</string>
+    <string name="hikes_importing_file_of">Dosya içe aktarılıyor: %1$d / %2$d…</string>
+    <string name="hikes_import_stop">Durdur</string>
+    <string name="hikes_import_batch_none">Hiç yürüyüş içe aktarılmadı.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d dosya içe aktarılamadı.</item>
+        <item quantity="other">%1$d dosya içe aktarılamadı.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">%1$d dosya daha içe aktarılmadı, çünkü içe aktarma durduruldu.</item>
+        <item quantity="other">%1$d dosya daha içe aktarılmadı, çünkü içe aktarma durduruldu.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">%1$d dosya daha içe aktarılmadı, çünkü tek seferde yalnızca %2$d dosya içe aktarılabilir.</item>
+        <item quantity="other">%1$d dosya daha içe aktarılmadı, çünkü tek seferde yalnızca %2$d dosya içe aktarılabilir.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Dosya %1$d</string>
     <string name="hikes_share_failed_error">Bu yürüyüş paylaşım için hazırlanamadı. Lütfen yeniden deneyin.</string>
     <string name="hikes_archive_too_large_error">Bu yürüyüş fotoğraflarla birlikte tek bir arşiv olarak dışa aktarılamayacak kadar büyük. Bunun yerine GPX dosyasını dışa aktarın veya fotoğrafları ayrı olarak paylaşın.</string>
     <string name="hike_detail_share">Paylaş</string>

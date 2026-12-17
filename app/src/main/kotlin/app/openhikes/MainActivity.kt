@@ -218,13 +218,26 @@ class MainActivity : ComponentActivity() {
             val nextSeq = (openSharedHikeRequest?.first ?: 0) + 1
             openSharedHikeRequest = nextSeq to linkId
         }
-        IncomingGpxIntent.contentUri(targetIntent) { authority -> IncomingGpxIntent.isOwnAuthority(this, authority) }
-            ?.let { fileUri ->
-                incomingGpxImports.onIncomingGpx(
-                    uriString = fileUri.toString(),
-                    requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, fileUri)
-                )
-            }
+        importIncomingGpx(targetIntent)
+    }
+
+    /** Hands the GPX files [targetIntent] carries to the import: one file, or several shared at once. */
+    private fun importIncomingGpx(targetIntent: Intent) {
+        val files = IncomingGpxIntent.contentUris(targetIntent) { authority ->
+            IncomingGpxIntent.isOwnAuthority(this, authority)
+        }
+        when (files.size) {
+            0 -> Unit
+            1 -> incomingGpxImports.onIncomingGpx(
+                uriString = files.single().toString(),
+                requireGpxFileName = IncomingGpxIntent.needsGpxFileName(targetIntent, files.single())
+            )
+            else -> incomingGpxImports.onIncomingGpxFiles(
+                uriStrings = files.map { it.toString() },
+                needingGpxFileName = files.filter { IncomingGpxIntent.needsGpxFileName(targetIntent, it) }
+                    .mapTo(HashSet()) { it.toString() }
+            )
+        }
     }
 
     /** Exported links only show and ask: a Start or Stop from one waits for the hiker's own tap. */

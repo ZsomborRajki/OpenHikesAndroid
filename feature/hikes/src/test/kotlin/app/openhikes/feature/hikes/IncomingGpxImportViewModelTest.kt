@@ -573,6 +573,121 @@ class IncomingGpxImportViewModelTest {
         assertThat(again.uiState.value.landedNotice).isNull()
     }
 
+    @Test
+    fun severalFilesSharedTogetherLandOnceAndSayOneSummaryThatOutlivesTheProcess() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        repo.registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "Broken.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(201, 0), "Crowded.gpx")
+        val savedState = SavedStateHandle()
+        val viewModel = incomingViewModel(repo, MapFocusGate().apply { observe(HOME) }, savedState = savedState)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpxFiles(listOf(LOOP_URI, BROKEN_URI, CROWDED_URI, LOOP_URI))
+        advanceUntilIdle()
+
+        // One summary rather than a failure dialog and a report: the broken file and the crowded one named.
+        val state = viewModel.uiState.value
+        assertThat(state.failure).isNull()
+        assertThat(state.importReport).isNull()
+        val summary = checkNotNull(state.importSummary)
+        assertThat(summary.summary.importedHikeCount).isEqualTo(2)
+        assertThat(summary.summary.failures.map { it.fileName }).containsExactly("Broken.gpx")
+        assertThat(summary.summary.leftOut.map { it.fileName }).containsExactly("Crowded.gpx")
+        assertThat(repo.importedUris).containsExactly(LOOP_URI, BROKEN_URI, CROWDED_URI).inOrder()
+        // The last file's hike takes the map, once.
+        val request = checkNotNull(state.hikeToOpen)
+        assertThat(request.hikeId).isEqualTo(hikeIdTitled(repo, CrowdedTrailFixture.TITLE))
+
+        val after = incomingViewModel(repo, savedState = savedState.copied())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { after.uiState.collect {} }
+        advanceUntilIdle()
+        assertThat(after.uiState.value.importSummary).isEqualTo(summary)
+        after.onDismissImportSummary(summary.token)
+        advanceUntilIdle()
+        assertThat(after.uiState.value.importSummary).isNull()
+    }
+
+    @Test
+    fun aFileSharedWhileABatchAsksWhichTracksWaitsForTheAnswerAndThenOutranksTheBatch() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(TRAVERSE_URI, TWO_DAY_TRAVERSE_GPX.encodeToByteArray(), "Traverse.gpx")
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(0, 0), "Crowded.gpx")
+        val viewModel = incomingViewModel(repo, MapFocusGate().apply { observe(HOME) })
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpxFiles(listOf(TRAVERSE_URI, LOOP_URI))
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.trackChoice?.question?.fileName).isEqualTo("Traverse.gpx")
+        viewModel.onIncomingGpx(CROWDED_URI)
+        advanceUntilIdle()
+        // The question stays the batch's: the newer file waits its turn.
+        assertThat(viewModel.uiState.value.trackChoice?.question?.fileName).isEqualTo("Traverse.gpx")
+        assertThat(repo.importedUris).doesNotContain(CROWDED_URI)
+
+        // Cancelling skips that file alone; the batch goes on to the next.
+        viewModel.onCancelTrackChoice()
+        advanceUntilIdle()
+
+        assertThat(repo.hikes.first().map { it.displayTitle })
+            .containsExactly(TestFixtures.THUMSEE_LOOP_FAST_TITLE, CrowdedTrailFixture.TITLE)
+        val state = viewModel.uiState.value
+        assertThat(state.importSummary).isNull()
+        // The file shared later is the newer choice: it takes the map, and the batch is said.
+        assertThat(state.hikeToOpen?.hikeId).isEqualTo(hikeIdTitled(repo, CrowdedTrailFixture.TITLE))
+        assertThat(state.landedNotice?.hikeId).isEqualTo(hikeIdTitled(repo, TestFixtures.THUMSEE_LOOP_FAST_TITLE))
+    }
+
+    @Test
+    fun aShareOfSeveralFilesShowsItsProgressCanBeStoppedAndIsSaidAfterTheSystemEndsTheApp() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(0, 0), "Crowded.gpx")
+        repo.registerUriPayload(BROKEN_URI, "<gpx><trk>".encodeToByteArray(), "Broken.gpx")
+        repo.importGatesByUri[CROWDED_URI] = CompletableDeferred()
+        val savedState = SavedStateHandle()
+        val viewModel = incomingViewModel(repo, savedState = savedState)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpxFiles(listOf(LOOP_URI, CROWDED_URI, BROKEN_URI))
+        advanceUntilIdle()
+        // A slow cloud file: the share says where it is rather than leave nothing on the screen.
+        assertThat(viewModel.uiState.value.importProgress).isEqualTo(GpxImportProgress(position = 2, total = 3))
+
+        // The system ends the app now: the share is not resumed, but said when the hiker returns.
+        val restored = incomingViewModel(repo, savedState = savedState.copied())
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { restored.uiState.collect {} }
+        advanceUntilIdle()
+        val interrupted = checkNotNull(restored.uiState.value.importSummary).summary
+        assertThat(interrupted.importedHikeCount).isEqualTo(1)
+        assertThat(interrupted.stoppedCount).isEqualTo(2)
+
+        viewModel.onStopImport()
+        advanceUntilIdle()
+        val stopped = viewModel.uiState.value
+        assertThat(stopped.importProgress).isNull()
+        assertThat(checkNotNull(stopped.importSummary).summary.stoppedCount).isEqualTo(2)
+        assertThat(repo.importedUris).doesNotContain(BROKEN_URI)
+    }
+
+    @Test
+    fun aFileOfAMixedShareIsReadOnlyIfItsNameSaysGpx() = runTest {
+        val repo = FakeHikeRepository()
+        repo.registerUriPayload(LOOP_URI, TestFixtures.thumseeLoopFastGpxBytes(), "Thumsee.gpx")
+        repo.registerUriPayload(CROWDED_URI, CrowdedTrailFixture.gpxBytes(0, 0), "Crowded.jpg")
+        val viewModel = incomingViewModel(repo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+
+        viewModel.onIncomingGpxFiles(listOf(LOOP_URI, CROWDED_URI), needingGpxFileName = setOf(LOOP_URI, CROWDED_URI))
+        advanceUntilIdle()
+
+        val summary = checkNotNull(viewModel.uiState.value.importSummary).summary
+        assertThat(summary.importedHikeCount).isEqualTo(1)
+        assertThat(summary.failures.map { it.fileName }).containsExactly("Crowded.jpg")
+        assertThat(repo.importedUris).containsExactly(LOOP_URI)
+    }
+
     private fun incomingViewModel(
         repo: FakeHikeRepository,
         gate: MapFocusGate = MapFocusGate(),

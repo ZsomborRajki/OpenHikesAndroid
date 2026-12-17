@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import android.content.Context
 import android.view.accessibility.AccessibilityManager
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,26 +55,43 @@ private val NoticeMargin = 12.dp
  * them. A file holding several tracks first asks which to keep in the library’s track choice sheet,
  * and a file that couldn’t become a hike explains why in a dialog, using the library’s import
  * messages. A file kept without everything it marked says what it left out in a second dialog once
- * any failure is dismissed, in the library’s words. Dialogs rather than the library’s banner,
+ * any failure is dismissed, in the library’s words. Several files shared together say what failed
+ * or was left out in one dialog for all of them. Dialogs rather than the library’s banner,
  * because the hiker may be on any screen when the file arrives.
  */
 @Composable
-fun IncomingGpxImportHost(onOpenHike: (HikeId) -> Unit, viewModel: IncomingGpxImportViewModel = hiltViewModel()) {
+fun IncomingGpxImportHost(
+    onOpenHike: (HikeId) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: IncomingGpxImportViewModel = hiltViewModel()
+) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnOpenHike by rememberUpdatedState(onOpenHike)
     LaunchedEffect(uiState.hikeToOpen) {
         val request = uiState.hikeToOpen ?: return@LaunchedEffect
         if (viewModel.onOpeningHike(request.token)) currentOnOpenHike(request.hikeId)
     }
-    uiState.landedNotice?.let { notice ->
-        ImportedHikeNoticeHost(
-            notice = notice,
-            onOpen = {
-                viewModel.onDismissLandedNotice(notice.token)
-                currentOnOpenHike(notice.hikeId)
-            },
-            onDismiss = { viewModel.onDismissLandedNotice(notice.token) }
-        )
+    val progress = uiState.importProgress
+    val landedNotice = uiState.landedNotice
+    if (progress != null || landedNotice != null) {
+        Box(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+            Column(
+                modifier = Modifier.align(Alignment.BottomCenter),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                progress?.let { ImportProgressNotice(progress = it, onStop = viewModel::onStopImport) }
+                landedNotice?.let { notice ->
+                    ImportedHikeNoticeHost(
+                        notice = notice,
+                        onOpen = {
+                            viewModel.onDismissLandedNotice(notice.token)
+                            currentOnOpenHike(notice.hikeId)
+                        },
+                        onDismiss = { viewModel.onDismissLandedNotice(notice.token) }
+                    )
+                }
+            }
+        }
     }
     uiState.trackChoice?.let { choice ->
         GpxTrackChoiceSheet(
@@ -84,11 +104,16 @@ fun IncomingGpxImportHost(onOpenHike: (HikeId) -> Unit, viewModel: IncomingGpxIm
     }
     val failure = uiState.failure
     val report = uiState.importReport
+    val summary = uiState.importSummary
     when {
         failure != null -> GpxImportFailureDialog(failure = failure, onDismiss = viewModel::onDismissFailure)
         report != null -> GpxImportReportDialog(
             report = report.report,
             onDismiss = { viewModel.onDismissImportReport(report.token) }
+        )
+        summary != null -> GpxImportSummaryDialog(
+            summary = summary.summary,
+            onDismiss = { viewModel.onDismissImportSummary(summary.token) }
         )
     }
 }
@@ -126,37 +151,35 @@ private fun ImportedHikeNoticeHost(notice: ImportedHikeNotice, onOpen: () -> Uni
             SnackbarResult.Dismissed -> currentOnDismiss()
         }
     }
-    Box(modifier = Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-        SnackbarHost(hostState = hostState, modifier = Modifier.align(Alignment.BottomCenter)) { data ->
-            Snackbar(
-                modifier = Modifier.widthIn(max = NoticeMaxWidth).padding(NoticeMargin),
-                action = {
-                    TextButton(
-                        onClick = data::performAction,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
-                            .testTag(OpenHikesTestTags.GPX_IMPORT_LANDED_OPEN)
-                    ) {
-                        Text(text = data.visuals.actionLabel.orEmpty())
-                    }
-                },
-                dismissAction = {
-                    IconButton(
-                        onClick = data::dismiss,
-                        modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_LANDED_DISMISS)
-                    ) {
-                        Icon(
-                            painter = painterResource(OpenHikesIcons.Close),
-                            contentDescription = stringResource(R.string.hikes_error_dismiss)
-                        )
-                    }
+    SnackbarHost(hostState = hostState) { data ->
+        Snackbar(
+            modifier = Modifier.widthIn(max = NoticeMaxWidth).padding(NoticeMargin),
+            action = {
+                TextButton(
+                    onClick = data::performAction,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
+                        .testTag(OpenHikesTestTags.GPX_IMPORT_LANDED_OPEN)
+                ) {
+                    Text(text = data.visuals.actionLabel.orEmpty())
                 }
-            ) {
-                Text(
-                    text = data.visuals.message,
-                    modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_LANDED_MESSAGE)
-                )
+            },
+            dismissAction = {
+                IconButton(
+                    onClick = data::dismiss,
+                    modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_LANDED_DISMISS)
+                ) {
+                    Icon(
+                        painter = painterResource(OpenHikesIcons.Close),
+                        contentDescription = stringResource(R.string.hikes_error_dismiss)
+                    )
+                }
             }
+        ) {
+            Text(
+                text = data.visuals.message,
+                modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_LANDED_MESSAGE)
+            )
         }
     }
 }
@@ -171,6 +194,34 @@ private data class ImportedHikeNoticeVisuals(
 
 private fun Context.isTouchExplorationEnabled(): Boolean =
     getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+
+/**
+ * Says which of several files shared together is being read, in a Material 3 snackbar at the foot
+ * of the window with Stop, which keeps the files already imported. It stays while the files are
+ * read, so a share of many slow cloud files never leaves the hiker with nothing on the screen. It
+ * is not a live region: a hundred files would be a hundred announcements.
+ */
+@Composable
+private fun ImportProgressNotice(progress: GpxImportProgress, onStop: () -> Unit) {
+    Snackbar(
+        modifier = Modifier
+            .widthIn(max = NoticeMaxWidth)
+            .padding(NoticeMargin)
+            .testTag(OpenHikesTestTags.GPX_IMPORT_PROGRESS_NOTICE),
+        action = {
+            TextButton(
+                onClick = onStop,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_PROGRESS_STOP)
+            ) {
+                Text(text = stringResource(R.string.hikes_import_stop))
+            }
+        }
+    ) {
+        Text(text = stringResource(R.string.hikes_importing_file_of, progress.position, progress.total))
+    }
+}
 
 /**
  * Material 3 alert saying what a GPX file handed to OpenHikes left out, after its hike was kept:
@@ -194,6 +245,37 @@ fun GpxImportReportDialog(report: GpxImportReport, onDismiss: () -> Unit) {
                 modifier = Modifier
                     .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
                     .testTag(OpenHikesTestTags.GPX_IMPORT_REPORT_DISMISS)
+            ) {
+                Text(text = stringResource(R.string.hikes_open_gpx_failed_dismiss))
+            }
+        }
+    )
+}
+
+/**
+ * Material 3 alert saying, once for several GPX files shared to OpenHikes together, how many hikes
+ * they made and which files failed or left something out, naming each.
+ */
+@Composable
+fun GpxImportSummaryDialog(summary: GpxImportBatchSummary, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_DIALOG),
+        title = { Text(text = stringResource(R.string.hikes_import_report_title)) },
+        text = {
+            Text(
+                text = batchSummaryLines(summary).joinToString(separator = "\n"),
+                modifier = Modifier
+                    .verticalScroll(rememberScrollState())
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_MESSAGE)
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = DismissTouchTarget, minHeight = DismissTouchTarget)
+                    .testTag(OpenHikesTestTags.GPX_IMPORT_SUMMARY_DISMISS)
             ) {
                 Text(text = stringResource(R.string.hikes_open_gpx_failed_dismiss))
             }

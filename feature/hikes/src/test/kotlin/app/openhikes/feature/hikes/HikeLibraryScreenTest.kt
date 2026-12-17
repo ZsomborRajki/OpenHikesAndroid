@@ -1,8 +1,11 @@
 package app.openhikes.feature.hikes
 
+import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Density
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GpxImportFailure
 import app.openhikes.core.model.GpxImportResult
@@ -31,6 +35,122 @@ import org.robolectric.RobolectricTestRunner
 class HikeLibraryScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun aBatchShowsWhichFileIsReadOffersStopAndEndsInOneSummary() {
+        var uiState by mutableStateOf(
+            HikeLibraryUiState(isImporting = true, importProgress = GpxImportProgress(position = 2, total = 3))
+        )
+        var stopped = false
+        var summaryDismissed = false
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeLibraryScreen(
+                    uiState = uiState,
+                    searchQuery = "",
+                    onSearchQueryChange = {},
+                    onClearSearch = {},
+                    onSearchFocusChanged = {},
+                    onOpenSettings = {},
+                    onImportGpxClick = {},
+                    onOpenHike = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onStopImport = { stopped = true },
+                    onDismissImportSummary = { summaryDismissed = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Importing file 2 of 3…").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_STOP_BUTTON).assertIsDisplayed().performClick()
+        assertThat(stopped).isTrue()
+
+        uiState = HikeLibraryUiState(
+            importSummary = GpxImportBatchSummary(
+                importedHikeCount = 1,
+                notes = listOf(GpxImportFileNote(position = 2, fileName = null, failure = GpxImportFailure.TOO_LARGE)),
+                stoppedCount = 1,
+                pastLimitCount = 4,
+                maxFiles = 100
+            )
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            listOf(
+                "Imported 1 hike.",
+                "1 file couldn’t be imported.",
+                "File 2: This file is too large to import.",
+                "1 more file wasn’t imported, because the import was stopped.",
+                "4 more files weren’t imported, because only 100 can be imported at once."
+            ).joinToString(separator = "\n")
+        ).assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+        composeRule.onNodeWithText("Dismiss").performClick()
+        assertThat(summaryDismissed).isTrue()
+    }
+
+    @Test
+    fun aSummaryOfAHundredFailedFilesAtDoubleFontKeepsDismissAndTheListInReach() {
+        val failed = (1..100).map { position ->
+            GpxImportFileNote(
+                position = position,
+                fileName = "Day $position.gpx",
+                failure = GpxImportFailure.UNREADABLE
+            )
+        }
+        var dismissed = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                OpenHikesTheme(dynamicColor = false) {
+                    HikeLibraryScreen(
+                        uiState = HikeLibraryUiState(
+                            importSummary = GpxImportBatchSummary(importedHikeCount = 0, notes = failed)
+                        ),
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        onClearSearch = {},
+                        onSearchFocusChanged = {},
+                        onOpenSettings = {},
+                        onImportGpxClick = {},
+                        onOpenHike = {},
+                        onRequestDelete = {},
+                        onConfirmDelete = {},
+                        onCancelDelete = {},
+                        onDismissImportSummary = { dismissed = true }
+                    )
+                }
+            }
+        }
+
+        // The hundred lines scroll inside the banner: Import and Dismiss stay on the screen.
+        composeRule.onNodeWithTag(OpenHikesTestTags.IMPORT_GPX_BUTTON).assertIsDisplayed()
+        composeRule.onNodeWithText("Dismiss").assertIsDisplayed().performClick()
+        assertThat(dismissed).isTrue()
+    }
+
+    @Test
+    fun aRightToLeftFileNameIsIsolatedFromTheReasonAfterIt() {
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                Text(
+                    text = batchSummaryLines(
+                        GpxImportBatchSummary(
+                            importedHikeCount = 0,
+                            notes = listOf(
+                                GpxImportFileNote(1, fileName = "יום 2.gpx", failure = GpxImportFailure.UNREADABLE)
+                            )
+                        )
+                    ).joinToString(separator = "\n")
+                )
+            }
+        }
+
+        // Embedded and closed, so the colon and the reason after it keep their left-to-right order.
+        composeRule.onNodeWithText("\u202Bיום 2.gpx\u202C", substring = true).assertExists()
+    }
 
     @Test
     fun rendersEmptyPopulatedSearchErrorAndDeleteDialogStates() {

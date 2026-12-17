@@ -245,6 +245,25 @@
     </plurals>
     <string name="hikes_import_landed">Uvezena je tura “%1$s”.</string>
     <string name="hikes_import_landed_open">Otvori</string>
+    <string name="hikes_importing_file_of">Uvoz datoteke %1$d od %2$d…</string>
+    <string name="hikes_import_stop">Zaustavi</string>
+    <string name="hikes_import_batch_none">Nije uvezena nijedna tura.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d datoteka nije se mogla uvesti.</item>
+        <item quantity="few">%1$d datoteke nisu se mogle uvesti.</item>
+        <item quantity="other">%1$d datoteka nije se moglo uvesti.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">Još %1$d datoteka nije uvezena jer je uvoz zaustavljen.</item>
+        <item quantity="few">Još %1$d datoteke nisu uvezene jer je uvoz zaustavljen.</item>
+        <item quantity="other">Još %1$d datoteka nije uvezeno jer je uvoz zaustavljen.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">Još %1$d datoteka nije uvezena jer se odjednom može uvesti samo %2$d.</item>
+        <item quantity="few">Još %1$d datoteke nisu uvezene jer se odjednom može uvesti samo %2$d.</item>
+        <item quantity="other">Još %1$d datoteka nije uvezeno jer se odjednom može uvesti samo %2$d.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Datoteka %1$d</string>
     <string name="hikes_share_failed_error">Turu nije moguće pripremiti za dijeljenje. Pokušajte ponovno.</string>
     <string name="hikes_archive_too_large_error">Ova tura s fotografijama prevelika je za izvoz u jednu arhivu. Umjesto toga izvezite GPX datoteku ili podijelite fotografije zasebno.</string>
     <string name="hike_detail_share">Podijeli</string>
