@@ -24,14 +24,17 @@ import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -55,6 +58,7 @@ class TrailForkWarningsIntegrationTest {
     private lateinit var profile: RouteProfile
     private var answer: AssembledTrailGraph = AssembledTrailGraph(graph = null)
     private var reads = 0
+    private val settingsRepository = LocalFakeUserSettingsRepository()
 
     @Before
     fun setUp() {
@@ -165,15 +169,64 @@ class TrailForkWarningsIntegrationTest {
         val controller = startGuidedWalk(graphAvailable = false)
         assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.NONE)
 
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(false)).isTrue()
         testScheduler.advanceUntilIdle()
         assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.UNKNOWN)
+    }
+
+    @Test
+    fun aWarningsSwitchThatFailsToSaveLeavesWarningsOffWithoutTheNoteOrThePrompt() = runTest {
+        val controller = createController(graphAvailable = false)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        settingsRepository.nextJunctionWarningsWriteFailure = IOException("Disk full")
+
+        assertThat(controller.setJunctionWarningsEnabled(true)).isFalse()
+        testScheduler.advanceUntilIdle()
+
+        val session = controller.sessionState.value
+        assertThat(session.isJunctionWarningsEnabled).isFalse()
+        // #239's note under the chip speaks only for warnings that are really on.
+        assertThat(session.junctionCoverage).isEqualTo(TrailJunctionCoverage.UNKNOWN)
+        assertThat(voice.prompts).isEmpty()
+        assertThat(settingsRepository.userSettings.first().junctionWarningsEnabled).isFalse()
+        assertThat(session.isWalkActive).isTrue()
+
+        // Trying again once storage recovers turns them on for real.
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
+        testScheduler.advanceUntilIdle()
+        assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isTrue()
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.NONE)
+        assertThat(voice.prompts).containsExactly(JunctionSpeechPrompt.WarningsEnabled)
+    }
+
+    @Test
+    fun turningWarningsOffThatFailsToSaveKeepsThemOnWithTheNote() = runTest {
+        val controller = startGuidedWalk(graphAvailable = false)
+        settingsRepository.nextJunctionWarningsWriteFailure = IllegalStateException("Store closed")
+
+        assertThat(controller.setJunctionWarningsEnabled(false)).isFalse()
+        testScheduler.advanceUntilIdle()
+
+        assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isTrue()
+        assertThat(controller.sessionState.value.junctionCoverage).isEqualTo(TrailJunctionCoverage.NONE)
+        assertThat(settingsRepository.userSettings.first().junctionWarningsEnabled).isTrue()
+    }
+
+    @Test
+    fun aCancelledWarningsSaveIsNotSwallowed() = runTest {
+        val controller = createController(graphAvailable = false)
+        settingsRepository.nextJunctionWarningsWriteFailure = CancellationException("Screen closed")
+
+        val thrown = runCatching { controller.setJunctionWarningsEnabled(true) }.exceptionOrNull()
+
+        assertThat(thrown).isInstanceOf(CancellationException::class.java)
+        assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isFalse()
     }
 
     private suspend fun TestScope.startGuidedWalk(graphAvailable: Boolean = true): DefaultTrailWalkController {
         val controller = createController(graphAvailable)
         assertThat(controller.startByHand(hike.id)).isTrue()
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         return controller
     }
@@ -200,7 +253,6 @@ class TrailForkWarningsIntegrationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         val scope = CoroutineScope(backgroundScope.coroutineContext + dispatcher)
-        val settingsRepository = LocalFakeUserSettingsRepository()
         val graphProvider = FakeTrailGraphProvider(
             isAvailable = graphAvailable,
             assembledOverride = {
@@ -263,7 +315,10 @@ class TrailForkWarningsIntegrationTest {
         override val speechStatus: StateFlow<JunctionSpeechStatus> = MutableStateFlow(JunctionSpeechStatus.READY)
         val cues = ArrayList<JunctionCue>()
 
+        val prompts = ArrayList<JunctionSpeechPrompt>()
+
         override fun speak(prompt: JunctionSpeechPrompt) {
+            prompts += prompt
             if (prompt is JunctionSpeechPrompt.Cue) cues += prompt.cue
         }
 

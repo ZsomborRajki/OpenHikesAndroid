@@ -2,6 +2,7 @@ package app.openhikes.feature.hikes
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
@@ -79,7 +80,9 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -91,9 +94,11 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -126,7 +131,8 @@ class HikeDetailViewModel @AssistedInject constructor(
     hikeCommonsPhotoSearch: HikeCommonsPhotoSearch,
     mapProviderKeys: MapProviderKeys,
     private val launchConfigHolder: LaunchConfigHolder,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    @ApplicationScope applicationScope: CoroutineScope
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -176,6 +182,15 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val commonsPhotoQuestion = HikeCommonsPhotoQuestion(hikeId, hikeCommonsPhotoSearch, viewModelScope)
 
+    private val controlSaves = HikeControlSaves(
+        scope = applicationScope,
+        writers = mapOf(
+            HikeControl.FOLLOW_TRAIL to ::saveAutoFollow,
+            HikeControl.JUNCTION_WARNINGS to ::saveJunctionWarnings,
+            HikeControl.PLACE_PINS to ::savePlacePins
+        )
+    )
+
     private val hikeFlow = hikeRepository.observeHike(hikeId).onEach { hike ->
         if (hike != null) {
             latestTintHex = hike.tintHex
@@ -209,7 +224,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         isRenamingState,
         titleDraftState,
         showDeleteDialogState,
-        actionErrorState,
+        combine(actionErrorState, controlSaves.failedControls, controlSaves.requestedValues, ::Triple),
         combine(
             pendingExportState,
             pendingArchiveFileNameState,
@@ -232,12 +247,14 @@ class HikeDetailViewModel @AssistedInject constructor(
                 isSearchingCommonsPhotos = searchingCommons
             )
         }
-    ) { isRenaming, draft, showDelete, error, exportTransient ->
+    ) { isRenaming, draft, showDelete, (error, failedControls, requestedControls), exportTransient ->
         TransientDetailState(
             isRenaming = isRenaming,
             titleDraft = draft,
             showDeleteDialog = showDelete,
             actionError = error,
+            failedControlSaves = failedControls,
+            requestedControlValues = requestedControls,
             pendingExport = exportTransient.pendingExport,
             pendingArchiveFileName = exportTransient.pendingArchiveFileName,
             exportSuccess = exportTransient.exportSuccess,
@@ -391,6 +408,8 @@ class HikeDetailViewModel @AssistedInject constructor(
             titleDraft = transient.titleDraft,
             showDeleteDialog = transient.showDeleteDialog,
             actionError = transient.actionError,
+            failedControlSaves = transient.failedControlSaves,
+            requestedControlValues = transient.requestedControlValues,
             pendingExport = transient.pendingExport,
             pendingArchiveFileName = transient.pendingArchiveFileName,
             exportSuccess = transient.exportSuccess,
@@ -403,7 +422,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             isRetryingCommunityPhotos = bundle.placesBundle.photosSummary.isRetryingCommunityPhotos,
             pendingOpenPhotoId = bundle.placesBundle.pendingOpenPhotoId,
             placeRows = bundle.placesBundle.rows,
-            showsPlacePins = settings.showsPlacePins,
+            showsPlacePins = transient.requestedControlValues[HikeControl.PLACE_PINS] ?: settings.showsPlacePins,
             canSearchPlaces = trailPointSource.isAvailable && (hike?.route?.size ?: 0) > 1,
             pendingOpenPlaceId = bundle.placesBundle.pendingOpenPlaceId,
             pendingAddPlaceCoordinate = bundle.placesBundle.pendingAddPlaceCoordinate,
@@ -451,6 +470,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             )
         )
         observePhotoPins()
+        observeStoredControlValues()
         observeTrailBreakdowns()
         observeElevationFill()
         observeCommonsPhotos()
@@ -871,8 +891,17 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     fun onSetShowPlacePins(enabled: Boolean) {
-        viewModelScope.launch {
-            userSettingsRepository.setShowsPlacePins(enabled)
+        controlSaves.save(HikeControl.PLACE_PINS, enabled)
+    }
+
+    /**
+     * Try Again saves each switch whose change failed with the value the hiker asked for; Dismiss
+     * hides the banner alone, as each switch already shows what is stored.
+     */
+    fun onControlSaveAction(action: HikeControlSaveAction) {
+        when (action) {
+            HikeControlSaveAction.RETRY -> controlSaves.retryFailed()
+            HikeControlSaveAction.DISMISS -> controlSaves.dismissFailures()
         }
     }
 
@@ -905,11 +934,16 @@ class HikeDetailViewModel @AssistedInject constructor(
             HikeWalkAction.ConfirmEndWalk -> handleConfirmEndWalk(onOpenWalkSummary)
             HikeWalkAction.DismissEndRefused -> showEndWalkRefusedDialogState.value = false
             HikeWalkAction.DismissStartRefused -> showStartWalkRefusedDialogState.value = false
-            is HikeWalkAction.SetAutoFollow -> handleSetAutoFollow(action.enabled)
+            is HikeWalkAction.SetAutoFollow -> controlSaves.save(HikeControl.FOLLOW_TRAIL, action.enabled)
             is HikeWalkAction.SelectTab -> selectedTabState.value = action.tab
-            HikeWalkAction.ToggleJunctionWarnings -> {
-                viewModelScope.launch { trailWalkController.toggleJunctionWarnings() }
-            }
+            // A tap asks for the opposite of what the chip shows, which during a save is the value asked for.
+            HikeWalkAction.ToggleJunctionWarnings -> controlSaves.save(
+                HikeControl.JUNCTION_WARNINGS,
+                !controlSaves.shownValue(
+                    HikeControl.JUNCTION_WARNINGS,
+                    trailWalkController.sessionState.value.isJunctionWarningsEnabled
+                )
+            )
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
             is HikeWalkAction.OpenWalkSummary -> onOpenWalkSummary(hikeId, action.walkId)
         }
@@ -982,11 +1016,71 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    private fun handleSetAutoFollow(enabled: Boolean) {
-        viewModelScope.launch {
-            hikeRepository.setAutoFollowEnabled(hikeId, enabled)
-            trailWalkController.onAutoFollowChanged(hikeId, enabled)
+    /** The walk engine hears about Follow only once the hike has stored it. */
+    private suspend fun saveAutoFollow(enabled: Boolean): HikeControlSaveOutcome {
+        val saved = try {
+            hikeRepository.setAutoFollowEnabled(hikeId, enabled).isSuccess
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
         }
+        return when {
+            saved -> {
+                trailWalkController.onAutoFollowChanged(hikeId, enabled)
+                HikeControlSaveOutcome.SAVED
+            }
+            isHikeGone() -> HikeControlSaveOutcome.HIKE_GONE
+            else -> HikeControlSaveOutcome.FAILED
+        }
+    }
+
+    /** Lets a saved switch stop showing the value asked for once the store says the same. */
+    private fun observeStoredControlValues() {
+        viewModelScope.launch {
+            hikeRepository.observeHike(hikeId)
+                .mapNotNull { it?.autoFollowEnabled }
+                .distinctUntilChanged()
+                .catch { exception -> if (exception !is IOException) throw exception }
+                .collect { controlSaves.onStored(HikeControl.FOLLOW_TRAIL, it) }
+        }
+        viewModelScope.launch {
+            trailWalkController.sessionState
+                .map { it.isJunctionWarningsEnabled }
+                .distinctUntilChanged()
+                .collect { controlSaves.onStored(HikeControl.JUNCTION_WARNINGS, it) }
+        }
+        viewModelScope.launch {
+            userSettingsRepository.userSettings
+                .map { it.showsPlacePins }
+                .distinctUntilChanged()
+                .catch { exception -> if (exception !is IOException) throw exception }
+                .collect { controlSaves.onStored(HikeControl.PLACE_PINS, it) }
+        }
+    }
+
+    private suspend fun isHikeGone(): Boolean = try {
+        hikeRepository.observeHike(hikeId).first() == null
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+
+    private suspend fun saveJunctionWarnings(enabled: Boolean): HikeControlSaveOutcome =
+        if (trailWalkController.setJunctionWarningsEnabled(enabled)) {
+            HikeControlSaveOutcome.SAVED
+        } else {
+            HikeControlSaveOutcome.FAILED
+        }
+
+    private suspend fun savePlacePins(enabled: Boolean): HikeControlSaveOutcome = try {
+        userSettingsRepository.setShowsPlacePins(enabled)
+        HikeControlSaveOutcome.SAVED
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        HikeControlSaveOutcome.FAILED
     }
 
     fun onScrubDistance(distanceMeters: Double) {
@@ -1145,6 +1239,8 @@ class HikeDetailViewModel @AssistedInject constructor(
         val titleDraft: String,
         val showDeleteDialog: Boolean,
         val actionError: HikeDetailError?,
+        val failedControlSaves: Set<HikeControl>,
+        val requestedControlValues: Map<HikeControl, Boolean>,
         val pendingExport: ExportedGpx?,
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,

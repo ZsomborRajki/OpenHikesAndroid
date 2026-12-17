@@ -1,6 +1,5 @@
 package app.openhikes.feature.photos
 
-import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -50,16 +49,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.openhikes.core.data.PreparedSharePhoto
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoCreditPlacement
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
+import app.openhikes.core.ui.share.PhotoShareSheet
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -103,10 +101,19 @@ fun HikePhotoViewerRoute(
             viewModel.onAction(HikePhotoViewerAction.ConsumeExpandFullHeight)
         }
     }
+    val shareChooserTitle = stringResource(R.string.photos_share_chooser_title)
     LaunchedEffect(uiState.pendingSharePhoto) {
         val prepared = uiState.pendingSharePhoto ?: return@LaunchedEffect
-        sharePreparedPhoto(context, prepared)
-        viewModel.onAction(HikePhotoViewerAction.ConsumeShareFile)
+        val opened = PhotoShareSheet.open(
+            context = context,
+            file = prepared.file,
+            displayName = prepared.displayName,
+            mimeType = prepared.mimeType,
+            chooserTitle = shareChooserTitle
+        )
+        viewModel.onAction(
+            if (opened) HikePhotoViewerAction.ConsumeShareFile else HikePhotoViewerAction.ShareSheetFailed
+        )
     }
 
     HikePhotoViewerScreen(
@@ -503,25 +510,3 @@ private fun PhotoViewerDialogs(
 
 private fun decodeDisplayBitmap(bytes: ByteArray): ImageBitmap? =
     PhotoBitmapDecoder.decodeUpright(bytes, DISPLAY_MAX_EDGE_PX)
-
-private fun sharePreparedPhoto(context: android.content.Context, prepared: PreparedSharePhoto) {
-    runCatching {
-        val authority = "${context.packageName}.fileprovider"
-        val uri = FileProvider.getUriForFile(context, authority, prepared.file, prepared.displayName)
-        val mime = when (prepared.file.extension.lowercase()) {
-            "png" -> "image/png"
-            "webp" -> "image/webp"
-            "heic" -> "image/heic"
-            "gif" -> "image/gif"
-            else -> "image/jpeg"
-        }
-        val intent = Intent(Intent.ACTION_SEND).apply {
-            type = mime
-            putExtra(Intent.EXTRA_STREAM, uri)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val chooser = Intent.createChooser(intent, context.getString(R.string.photos_share_chooser_title))
-        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(chooser)
-    }
-}

@@ -347,7 +347,7 @@ private fun WeatherForecastPanels(
     palette: WeatherSkyPalette,
     onOpenUrl: (String) -> Unit
 ) {
-    val activeAlerts = (snapshot.alerts as? WeatherAlerts.Active)?.alerts
+    val activeAlerts = (snapshot.standingAlertsAt(nowEpochMillis) as? WeatherAlerts.Active)?.alerts
     if (!activeAlerts.isNullOrEmpty()) {
         WeatherAlertsCard(
             alerts = WeatherAlertSummary.worstFirst(activeAlerts),

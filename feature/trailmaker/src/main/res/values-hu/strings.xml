@@ -14,6 +14,7 @@
     <string name="trail_stop_start">Indulás</string>
     <string name="trail_stop_destination">Cél</string>
     <string name="trail_stop_numbered">%1$d. megálló</string>
+    <string name="trail_stop_point_at">Pont ezen a magasságon: %1$s</string>
     <string name="trail_stop_choose_start">Kiindulópont kiválasztása</string>
     <string name="trail_stop_choose_destination">Cél kiválasztása</string>
     <string name="trail_stop_add">Megálló hozzáadása</string>

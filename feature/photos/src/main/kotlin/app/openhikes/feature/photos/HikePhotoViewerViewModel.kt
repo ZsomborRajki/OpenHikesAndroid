@@ -33,6 +33,7 @@ import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -75,6 +76,7 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     private var hasReceivedFirstHike = false
     private var deletingPhotoId: String? = null
     private var syncedMapState: SyncedMapPhoto? = null
+    private var shareJob: Job? = null
 
     val uiState: StateFlow<HikePhotoViewerUiState> = stateFlow.asStateFlow()
 
@@ -134,6 +136,9 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
             HikePhotoViewerAction.ConsumeExpandFullHeight ->
                 stateFlow.update { it.copy(pendingExpandFullHeightToken = 0L) }
             HikePhotoViewerAction.ConsumeShareFile -> stateFlow.update { it.copy(pendingSharePhoto = null) }
+            HikePhotoViewerAction.ShareSheetFailed -> stateFlow.update {
+                it.copy(pendingSharePhoto = null, errorMessage = PhotoViewerError.SHARE_FAILED)
+            }
             is HikePhotoViewerAction.RetryDownload -> retryDownload(action.photoId)
             else -> Unit
         }
@@ -322,11 +327,16 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
         }
     }
 
+    /**
+     * Copies the visible photo for the share sheet. A tap while a copy is being written, or while
+     * one waits for the sheet, is ignored, so a double tap writes one copy and opens one sheet.
+     */
     private fun shareCurrentPhoto() {
         val state = stateFlow.value
         val current = state.currentPhoto ?: return
+        if (shareJob?.isActive == true || state.pendingSharePhoto != null) return
         val positionOneBased = state.currentIndex + 1
-        viewModelScope.launch {
+        shareJob = viewModelScope.launch {
             hikeRepository.prepareSharePhotoFile(
                 hikeTitle = state.hikeTitle,
                 positionOneBased = positionOneBased,

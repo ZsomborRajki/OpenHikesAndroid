@@ -20,6 +20,13 @@
     <string name="library_totals_title">Podsumowanie</string>
     <string name="library_totals_all_time">Od zawsze</string>
     <string name="library_totals_records">Rekordy</string>
+    <string name="library_totals_highlights">Przegląd</string>
+    <string name="library_totals_highlight_ahead">Twój tegoroczny dystans jest jak dotąd większy niż do tego dnia w zeszłym roku.</string>
+    <string name="library_totals_highlight_behind">Twój tegoroczny dystans jest jak dotąd mniejszy niż do tego dnia w zeszłym roku.</string>
+    <string name="library_totals_highlight_level">Twój tegoroczny dystans jest jak dotąd mniej więcej taki sam jak do tego dnia w zeszłym roku.</string>
+    <string name="library_totals_highlight_ahead_description">Twój tegoroczny dystans to jak dotąd %1$s, więcej niż do tego dnia w zeszłym roku (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Twój tegoroczny dystans to jak dotąd %1$s, mniej niż do tego dnia w zeszłym roku (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Twój tegoroczny dystans to jak dotąd %1$s, mniej więcej tyle samo co do tego dnia w zeszłym roku (%2$s).</string>
     <string name="library_totals_stat_distance">Dystans</string>
     <string name="library_totals_stat_climb">Podejście</string>
     <string name="library_totals_stat_moving_time">Czas w ruchu</string>
@@ -64,6 +71,8 @@
     <string name="hikes_delete_cancel">Anuluj</string>
     <string name="hikes_delete_failed_error">Nie udało się usunąć tej wędrówki. Spróbuj ponownie.</string>
     <string name="hikes_save_failed_error">Nie udało się zapisać zmian. Spróbuj ponownie.</string>
+    <string name="hikes_control_save_failed_error">Nie udało się zapisać „%1$s”. Sprawdź dostępne miejsce i spróbuj ponownie.</string>
+    <string name="hikes_control_save_try_again">Spróbuj ponownie</string>
     <string name="hikes_export_failed_error">Nie udało się wyeksportować tego pliku GPX. Spróbuj ponownie.</string>
     <string name="hikes_export_success_message">Zapisano plik GPX.</string>
     <string name="hike_detail_not_found">Tej wędrówki nie ma już w Twojej bibliotece.</string>
