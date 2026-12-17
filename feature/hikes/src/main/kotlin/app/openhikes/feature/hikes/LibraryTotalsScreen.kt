@@ -211,22 +211,7 @@ private fun LibraryTotalsContentList(
         }
         if (highlight != null) {
             item(key = "highlight") {
-                TotalsSection(title = stringResource(R.string.library_totals_highlights)) {
-                    LibraryDistanceHighlightCard(
-                        highlight = highlight,
-                        thisYear = HighlightYear(
-                            name = totals.year.toString(),
-                            meters = highlight.thisYearMeters,
-                            share = highlight.thisYearShare
-                        ),
-                        lastYear = HighlightYear(
-                            name = totals.previousYear.toString(),
-                            meters = highlight.lastYearMeters,
-                            share = highlight.lastYearShare
-                        ),
-                        distanceUnit = distanceUnit
-                    )
-                }
+                TotalsHighlightSection(totals = totals, highlight = highlight, distanceUnit = distanceUnit)
             }
         }
         item(key = "all_time") {
@@ -252,6 +237,30 @@ private fun LibraryTotalsContentList(
         item(key = "footnotes") {
             TotalsFootnotes(showRedrawnNote = totals.allTime.outingsWithoutClimb > 0)
         }
+    }
+}
+
+@Composable
+private fun TotalsHighlightSection(
+    totals: LibraryTotals,
+    highlight: LibraryDistanceHighlight,
+    distanceUnit: DistanceUnit
+) {
+    TotalsSection(title = stringResource(R.string.library_totals_highlights)) {
+        LibraryDistanceHighlightCard(
+            highlight = highlight,
+            thisYear = HighlightYear(
+                name = totals.year.toString(),
+                meters = highlight.thisYearMeters,
+                share = highlight.thisYearShare
+            ),
+            lastYear = HighlightYear(
+                name = totals.previousYear.toString(),
+                meters = highlight.lastYearMeters,
+                share = highlight.lastYearShare
+            ),
+            distanceUnit = distanceUnit
+        )
     }
 }
 

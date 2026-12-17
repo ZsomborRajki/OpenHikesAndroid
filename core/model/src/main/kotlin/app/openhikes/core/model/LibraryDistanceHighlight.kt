@@ -47,11 +47,10 @@ data class LibraryDistanceHighlight(
          * year, and a day by which neither year has an outing in it.
          */
         fun of(totals: LibraryTotals): LibraryDistanceHighlight? {
-            if (totals.lastYear.outings == 0) return null
             val now = totals.thisYear.distanceMeters
             val then = totals.lastYearByNow.distanceMeters
             val longer = max(now, then)
-            if (!(longer > 0.0)) return null
+            if (totals.lastYear.outings == 0 || !(longer > 0.0)) return null
             val standing = when {
                 abs(now - then) <= LEVEL_TOLERANCE * longer -> Standing.LEVEL
                 now > then -> Standing.AHEAD
