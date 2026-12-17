@@ -10,6 +10,8 @@ import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -211,6 +213,8 @@ class RecordingRemindersIntegrationTest {
             serviceBridge = serviceBridge,
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(launchConfig),
+            titleWords = EnglishRecordingTitleWords,
+            startTownSource = FakeRecordingStartTownSource(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )

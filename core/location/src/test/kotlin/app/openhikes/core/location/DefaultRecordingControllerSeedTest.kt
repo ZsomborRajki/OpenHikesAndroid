@@ -17,6 +17,8 @@ import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailWalkRecord
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -268,6 +270,8 @@ class DefaultRecordingControllerSeedTest {
                 scope
             ),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            titleWords = EnglishRecordingTitleWords,
+            startTownSource = FakeRecordingStartTownSource(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )

@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Faça uma curva apertada à direita no cruzamento em %1$s</string>
     <string name="junction_cue_go_straight_at_junction">Siga em frente no cruzamento</string>
     <string name="junction_cue_go_straight_at_junction_in">Siga em frente no cruzamento em %1$s</string>
+
+    <string name="recording_title_morning">Caminhada da manhã – %1$s</string>
+    <string name="recording_title_afternoon">Caminhada da tarde – %1$s</string>
+    <string name="recording_title_evening">Caminhada ao fim do dia – %1$s</string>
+    <string name="recording_title_other">Caminhada – %1$s</string>
+    <string name="recording_title_loop">Circuito %1$s</string>
 </resources>

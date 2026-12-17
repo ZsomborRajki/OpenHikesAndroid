@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s sonra kavşakta keskin sağa dönün</string>
     <string name="junction_cue_go_straight_at_junction">Kavşakta düz devam edin</string>
     <string name="junction_cue_go_straight_at_junction_in">%1$s sonra kavşakta düz devam edin</string>
+
+    <string name="recording_title_morning">Sabah Yürüyüşü – %1$s</string>
+    <string name="recording_title_afternoon">Öğleden Sonra Yürüyüşü – %1$s</string>
+    <string name="recording_title_evening">Akşam Yürüyüşü – %1$s</string>
+    <string name="recording_title_other">Yürüyüş – %1$s</string>
+    <string name="recording_title_loop">%1$s Döngüsü</string>
 </resources>
