@@ -29,6 +29,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
@@ -65,7 +66,8 @@ class OfflineMapsViewModelTest {
             mapProviderKeys = MapProviderKeys.Empty,
             locationFeed = locationFeed,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            applicationScope = TestScope(mainDispatcherRule.testDispatcher)
         )
         val store = ViewModelStore().apply { put("offline", viewModel) }
 
@@ -130,7 +132,8 @@ class OfflineMapsViewModelTest {
             mapProviderKeys = MapProviderKeys.Empty,
             locationFeed = FakeLocationFeed(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
+            defaultDispatcher = mainDispatcherRule.testDispatcher,
+            applicationScope = TestScope(mainDispatcherRule.testDispatcher)
         )
 
         viewModel.uiState.test {
@@ -485,7 +488,8 @@ class OfflineMapsViewModelTest {
         mapProviderKeys = MapProviderKeys.Empty,
         locationFeed = FakeLocationFeed(),
         launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        applicationScope = TestScope(mainDispatcherRule.testDispatcher)
     )
 
     private class GatedRefreshRepository(private val delegate: FakeOfflineCountryRepository) :

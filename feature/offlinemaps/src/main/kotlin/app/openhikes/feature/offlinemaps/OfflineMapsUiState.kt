@@ -11,6 +11,15 @@ import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 
+/** A choice on the Offline Maps screen that is saved before it takes effect. */
+enum class OfflineMapsOption {
+    EXTRA_DETAIL,
+    ELEVATION_DATA,
+
+    /** *Use the OpenHikes Map*, which switches the active map style. */
+    OPENHIKES_MAP
+}
+
 /**
  * Immutable UI state rendered by [OfflineMapsScreen].
  */
@@ -42,7 +51,9 @@ data class OfflineMapsUiState(
     val unopenable: Map<String, Set<OfflineFileRole>> = emptyMap(),
     val installedByteCount: Long = 0L,
     val scrollRevealCountryId: String? = null,
-    val scrollRevealTick: Long = 0L
+    val scrollRevealTick: Long = 0L,
+    /** The options whose latest change did not save; they still show the stored value. */
+    val failedOptions: Set<OfflineMapsOption> = emptySet()
 ) {
     val isSearching: Boolean
         get() = searchQuery.trim().isNotEmpty()

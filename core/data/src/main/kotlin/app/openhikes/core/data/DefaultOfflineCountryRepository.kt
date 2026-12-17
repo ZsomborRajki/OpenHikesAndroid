@@ -421,21 +421,47 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
         }
     }
 
-    override suspend fun setIncludesDetail(enabled: Boolean) {
-        ensurePrepared()
-        if (stateFlow.value.includesDetail == enabled) return
-        withContext(NonCancellable) {
-            runCatching { userSettingsRepository.setOfflineCountriesExtraDetail(enabled) }
-            stateFlow.update { it.copy(includesDetail = enabled) }
-        }
-    }
+    override suspend fun setIncludesDetail(enabled: Boolean): Boolean = saveDownloadOption(
+        enabled = enabled,
+        current = { it.includesDetail },
+        write = userSettingsRepository::setOfflineCountriesExtraDetail,
+        apply = { state, value -> state.copy(includesDetail = value) }
+    )
 
-    override suspend fun setIncludesElevation(enabled: Boolean) {
+    override suspend fun setIncludesElevation(enabled: Boolean): Boolean = saveDownloadOption(
+        enabled = enabled,
+        current = { it.includesElevation },
+        write = userSettingsRepository::setOfflineCountriesElevationData,
+        apply = { state, value -> state.copy(includesElevation = value) }
+    )
+
+    /**
+     * The switch, the sizes shown and the next download all read one value from [state], and it
+     * changes only once the settings store has it: a refused write leaves all three on the last
+     * saved choice. Holding [mutationMutex] keeps a download or repair from being planned while the
+     * write is under way, and keeps two quick writes from landing in [state] out of order.
+     */
+    private suspend fun saveDownloadOption(
+        enabled: Boolean,
+        current: (OfflineCountriesState) -> Boolean,
+        write: suspend (Boolean) -> Unit,
+        apply: (OfflineCountriesState, Boolean) -> OfflineCountriesState
+    ): Boolean {
         ensurePrepared()
-        if (stateFlow.value.includesElevation == enabled) return
-        withContext(NonCancellable) {
-            runCatching { userSettingsRepository.setOfflineCountriesElevationData(enabled) }
-            stateFlow.update { it.copy(includesElevation = enabled) }
+        return mutationMutex.withLock {
+            withContext(NonCancellable) {
+                if (current(stateFlow.value) == enabled) return@withContext true
+                val stored = try {
+                    write(enabled)
+                    true
+                } catch (_: IOException) {
+                    false
+                }
+                if (stored) {
+                    stateFlow.update { apply(it, enabled) }
+                }
+                stored
+            }
         }
     }
 

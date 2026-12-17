@@ -77,7 +77,9 @@ fun OfflineMapsRoute(
         onExtend = viewModel::onExtend,
         onTrim = viewModel::onTrim,
         onRefresh = viewModel::onRefresh,
-        modifier = modifier
+        modifier = modifier,
+        onRetryFailedOptions = viewModel::onRetryFailedOptions,
+        onDismissFailedOptions = viewModel::onDismissFailedOptions
     )
 }
 
@@ -105,7 +107,9 @@ fun OfflineMapsScreen(
     onTrim: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    onSearchFocusChanged: (Boolean) -> Unit = {}
+    onSearchFocusChanged: (Boolean) -> Unit = {},
+    onRetryFailedOptions: () -> Unit = {},
+    onDismissFailedOptions: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
         OfflineMapsTopBar(onBack = onBack)
@@ -122,6 +126,16 @@ fun OfflineMapsScreen(
                 modifier = Modifier.padding(horizontal = HorizontalPadding, vertical = 4.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        // Above the list rather than in it, so the hiker sees it however little of the list shows.
+        if (uiState.failedOptions.isNotEmpty()) {
+            OfflineMapsActionFailureBanner(
+                message = optionSaveFailureMessage(uiState.failedOptions),
+                onRetry = onRetryFailedOptions,
+                onDismiss = onDismissFailedOptions,
+                modifier = Modifier.padding(start = HorizontalPadding, end = HorizontalPadding, bottom = ItemSpacing)
+            )
         }
 
         OfflineMapsBody(

@@ -1,0 +1,151 @@
+package app.openhikes.core.common
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+/** How saving one change to a control of [ControlSaves] ended. */
+enum class ControlSaveOutcome {
+    /** Stored, and applied wherever the control takes effect. */
+    SAVED,
+
+    /** Not stored; nothing was applied, and the hiker can try again. */
+    FAILED,
+
+    /** Not stored because what the control belongs to is gone: there is nothing left to retry. */
+    ABANDONED
+}
+
+/**
+ * Saves a screen's switches one write at a time per control, and keeps the ones that failed so the
+ * screen can offer to try again. The hike sheet (Follow This Trail, Junction Warnings, place Pins)
+ * and Offline Maps (Extra Detail, Elevation Data, Use the OpenHikes Map) share it.
+ *
+ * Nothing takes effect before it is stored: each writer applies its change only once the store has
+ * it, and reports [ControlSaveOutcome.FAILED] otherwise. The newest request for a control wins: one
+ * still queued behind a newer tap is dropped, and the reply to an older write neither raises nor
+ * clears the failure that the newer one decides. Failures are state ([failedControls]), not events,
+ * so a screen that rotates still shows them.
+ *
+ * [requestedValues] and [shownValue] tell what was asked for while a write is under way. A screen
+ * may show it so a second tap during a slow write undoes the first (the hike sheet), or show only
+ * the stored value so the switch never runs ahead of what the next download will use (Offline
+ * Maps).
+ *
+ * Writes run in [scope]. Give it the application's scope, not the screen's, so the hiker's last
+ * choice is still stored when the screen closes while a write is queued or under way. A failure that
+ * lands after the screen has closed has nobody to tell; the switch shows what is stored the next
+ * time the screen opens.
+ */
+class ControlSaves<C : Any>(
+    private val scope: CoroutineScope,
+    private val writers: Map<C, suspend (enabled: Boolean) -> ControlSaveOutcome>
+) {
+    private data class Request(val token: Long, val enabled: Boolean, val saved: Boolean = false)
+
+    private data class State<C>(
+        val nextToken: Long = 0L,
+        val requests: Map<C, Request> = emptyMap(),
+        val stored: Map<C, Boolean> = emptyMap(),
+        val failedValues: Map<C, Boolean> = emptyMap()
+    )
+
+    private val locks = writers.keys.associateWith { Mutex() }
+    private val state = MutableStateFlow(State<C>())
+
+    /** The controls whose latest change failed to save. */
+    val failedControls: Flow<Set<C>> = state.map { it.failedValues.keys.toSet() }.distinctUntilChanged()
+
+    /**
+     * The value last asked for on each control, until its write fails or the stored value catches
+     * up with it.
+     */
+    val requestedValues: Flow<Map<C, Boolean>> =
+        state.map { current -> current.requests.mapValues { it.value.enabled } }.distinctUntilChanged()
+
+    /** The value last asked for on [control], or [stored] when no change is on its way. */
+    fun shownValue(control: C, stored: Boolean): Boolean = state.value.requests[control]?.enabled ?: stored
+
+    /**
+     * Tells which value is stored now. A saved request stops overriding the switch once the store
+     * says the same, so the switch never flickers back while the stored value is on its way.
+     */
+    fun onStored(control: C, enabled: Boolean) {
+        state.update { current ->
+            val request = current.requests[control]
+            val settled = request != null && request.saved && request.enabled == enabled
+            current.copy(
+                stored = current.stored + (control to enabled),
+                requests = if (settled) current.requests - control else current.requests
+            )
+        }
+    }
+
+    fun save(control: C, enabled: Boolean) {
+        require(control in locks) { "No writer for $control" }
+        var token = 0L
+        state.update { current ->
+            token = current.nextToken + 1
+            current.copy(
+                nextToken = token,
+                requests = current.requests + (control to Request(token, enabled)),
+                failedValues = current.failedValues - control
+            )
+        }
+        scope.launch {
+            locks.getValue(control).withLock {
+                if (!isLatest(control, token)) return@withLock
+                val outcome = writers.getValue(control)(enabled)
+                finish(control, token, enabled, outcome)
+            }
+        }
+    }
+
+    /** Saves again every change that failed, each with the value the hiker asked for. */
+    fun retryFailed() {
+        for ((control, enabled) in state.value.failedValues) {
+            save(control, enabled)
+        }
+    }
+
+    fun dismissFailures() {
+        state.update { it.copy(failedValues = emptyMap()) }
+    }
+
+    /** Forgets the failure of [control] alone, for one that no longer has anything to retry. */
+    fun dismissFailure(control: C) {
+        state.update { it.copy(failedValues = it.failedValues - control) }
+    }
+
+    private fun isLatest(control: C, token: Long): Boolean = state.value.requests[control]?.token == token
+
+    private fun finish(control: C, token: Long, enabled: Boolean, outcome: ControlSaveOutcome) {
+        state.update { current ->
+            val request = current.requests[control]
+            if (request?.token != token) return@update current
+            when (outcome) {
+                ControlSaveOutcome.SAVED -> {
+                    val caughtUp = current.stored[control] == enabled
+                    current.copy(
+                        requests = if (caughtUp) {
+                            current.requests - control
+                        } else {
+                            current.requests + (control to request.copy(saved = true))
+                        }
+                    )
+                }
+                ControlSaveOutcome.FAILED -> current.copy(
+                    requests = current.requests - control,
+                    failedValues = current.failedValues + (control to enabled)
+                )
+                ControlSaveOutcome.ABANDONED -> current.copy(requests = current.requests - control)
+            }
+        }
+    }
+}
