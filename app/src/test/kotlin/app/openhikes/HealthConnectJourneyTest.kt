@@ -90,7 +90,7 @@ class HealthConnectJourneyTest {
             assertThat(healthConnect.permissionRequestCount).isEqualTo(1)
 
             recordAndSaveHike()
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { healthConnect.sessions.value.size == 1 }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { healthConnect.sessions.value.size == 1 }
             val stored = healthConnect.sessions.value.values.single()
             assertThat(stored.types).containsExactlyElementsIn(HealthConnectDataType.entries)
             assertThat(stored.session.route).hasSize(2)
@@ -102,7 +102,7 @@ class HealthConnectJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DELETE_CONFIRM_BUTTON).performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_EMPTY_STATE), WAIT_TIMEOUT_MILLIS)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { healthConnect.sessions.value.isEmpty() }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { healthConnect.sessions.value.isEmpty() }
             assertThat(healthConnect.deleteCount).isEqualTo(1)
         }
     }
@@ -152,7 +152,7 @@ class HealthConnectJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-        composeRule.waitUntil { recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX }
+        composeRule.waitUntilMainLooperShows { recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX }
         emitFix(lat = 47.71842)
         clock.advanceBy(Duration.ofSeconds(10))
         emitFix(lat = 47.71900)

@@ -35,7 +35,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -72,7 +71,7 @@ class PhotoJourneyTest {
             openSeededHike()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_CAMERA_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON).assertIsDisplayed()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
@@ -90,7 +89,7 @@ class PhotoJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_BACK).performClick()
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.MAP_CAMERA_BUTTON))
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_PHOTO_LIBRARY_BUTTON).assertDoesNotExist()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins.isNullOrEmpty()
             }
         }
@@ -102,7 +101,7 @@ class PhotoJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             openSeededHike()
 
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 2
             }
             val pins = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins)
@@ -125,14 +124,14 @@ class PhotoJourneyTest {
 
             // Show on map selects the pin and moves highlight onto the first photo spot.
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.selectedPinId == firstPin.id &&
                     renderer.lastHighlight.value?.coordinate == firstPin.coordinate
             }
 
             // Confirm delete moves pin, highlight, and map camera to the second photo; second delete closes cleanly.
             deleteCurrentPhotoInViewer()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 val overlay = renderer.lastTrailPhotosOverlay.value
                 val move = renderer.handledCommands.value.lastOrNull() as? MapCameraCommand.MoveTo
                 overlay?.pins?.size == 1 &&
@@ -147,7 +146,7 @@ class PhotoJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKE_PHOTO_STRIP),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins.isNullOrEmpty() &&
                     renderer.lastHighlight.value == null
             }
@@ -163,7 +162,7 @@ class PhotoJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             openSeededHike()
 
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 1
             }
             val photoId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.single()?.pin?.photo?.id)
@@ -188,7 +187,7 @@ class PhotoJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             openSeededHike()
 
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailPhotosOverlay.value?.pins?.size == 1
             }
             val photoId = requireNotNull(renderer.lastTrailPhotosOverlay.value?.pins?.single()?.pin?.photo?.id)
@@ -208,7 +207,7 @@ class PhotoJourneyTest {
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_SHOW_ON_MAP_BUTTON).performClick()
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows {
                 val narrowed = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SIDE_PANEL)
                     .getUnclippedBoundsInRoot().right.value
                 narrowed < rootWidth * 0.55f
@@ -257,18 +256,16 @@ class PhotoJourneyTest {
             composeRule.onNodeWithText("Boathouse").performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
+            // The screen opens before the hike is read; its body comes a moment later.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_PLACE_CAMERA),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_CAMERA).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_LIBRARY).assertIsDisplayed()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_REMOVE).performScrollTo().performClick()
             composeRule.waitUntilAtLeastOneExists(hasText("Its photos stay in this hike’s gallery.", substring = true))
-        }
-    }
-
-    private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
         }
     }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -163,7 +164,12 @@ fun HikePlaceDetailScreen(
         } else {
             PlaceDetailTopBar(canEdit = row?.place?.isHikersOwn == true, onBack = onBack, onStartEdit = onStartEdit)
             if (row == null) {
-                PlaceDetailMissingState(modifier = Modifier.weight(1f))
+                // Until the hike is read, an empty body: "Place not found" would flash before every place.
+                if (uiState.isLoaded) {
+                    PlaceDetailMissingState(modifier = Modifier.weight(1f))
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             } else {
                 HikePlaceDetailBody(
                     row = row,
