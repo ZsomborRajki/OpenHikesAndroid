@@ -120,7 +120,7 @@ data class OpenHikesPathTraits(
 }
 
 /**
- * Builds the OpenHikes map's one `paths` layer per tile, the way iOS's `VectorTilePainter+Roads`
+ * Builds the OpenHikes map's one `paths` layer per tile, and the [OpenHikesCliffLines] beside it, the way iOS's `VectorTilePainter+Roads`
  * chooses its paths: from the hiking extras' `paths` layer where the tile has extras, and from the
  * basemap's `roads` of kind `path` where it does not. The basemap merges a path's ways into one
  * line and keeps none of a track's grade or a path's surface, and its `access` only at zoom 15, so
@@ -128,7 +128,10 @@ data class OpenHikesPathTraits(
  * from being painted twice. An extras tile with no `paths` layer has no path for the basemap to
  * stand in for: the extras hold every path from the zoom the map first draws one.
  *
- * Each output line carries its [OpenHikesPathKind] key ([PROP_KIND]), its [OpenHikesPathDash] key
+ * The cliffs follow the same rule: the extras' where the tile has extras, with their direction, and
+ * the basemap's plain `earth` cliffs only where it does not, so a drop is never drawn twice.
+ *
+ * Each output path carries its [OpenHikesPathKind] key ([PROP_KIND]), its [OpenHikesPathDash] key
  * ([PROP_DASH]), whether it is closed ([PROP_CLOSED]), its [OpenHikesPathLevel] key ([PROP_LEVEL])
  * and the zoom it is drawn from ([PROP_MIN_ZOOM]). The work is linear in the tile: features are
  * copied, never cut or joined.
@@ -179,11 +182,14 @@ object OpenHikesPathTileComposer {
      */
     val BASEMAP_NOT_PATHS: Set<String> = setOf("pedestrian", "pier", "platform", "corridor")
 
-    private val EXTRAS_KEYS = setOf(KEY_KIND, KEY_SURFACE, KEY_TRACKTYPE, KEY_ACCESS, BRIDGE_KEY, TUNNEL_KEY)
-    private val BASEMAP_KEYS = setOf(KEY_KIND, KEY_KIND_DETAIL, KEY_ACCESS, BRIDGE_KEY, TUNNEL_KEY, KEY_MIN_ZOOM)
+    private val EXTRAS_KEYS = setOf(KEY_KIND, KEY_SURFACE, KEY_TRACKTYPE, KEY_ACCESS, BRIDGE_KEY, TUNNEL_KEY) +
+        OpenHikesCliffLines.EXTRAS_KEYS
+    private val BASEMAP_KEYS = setOf(KEY_KIND, KEY_KIND_DETAIL, KEY_ACCESS, BRIDGE_KEY, TUNNEL_KEY, KEY_MIN_ZOOM) +
+        OpenHikesCliffLines.BASEMAP_KEYS
+    private val BASEMAP_LAYERS = setOf(LAYER_ROADS, OpenHikesCliffLines.LAYER_EARTH)
 
     /**
-     * The tile's paths from its extras, or `null` where the extras did not arrive (`null`, empty or
+     * The tile's paths and cliffs from its extras, or `null` where the extras did not arrive (`null`, empty or
      * unreadable bytes), so the caller can fall back to [composeFromBasemap]. [extrasTile] and
      * [targetTile] are given when the extras tile is a parent of the tile being drawn.
      */
@@ -193,14 +199,29 @@ object OpenHikesPathTileComposer {
         targetTile: TileAddress? = null
     ): ByteArray? {
         val extras = decodeExtras(extrasBytes) ?: return null
-        val layer = extras.layers[LAYER_EXTRAS_PATHS]
-        return if (layer == null) ByteArray(0) else extrasPaths(layer, extrasTile, targetTile)
+        val projection = if (extrasTile != null && targetTile != null && extrasTile != targetTile) {
+            extrasTile to targetTile
+        } else {
+            null
+        }
+        val paths = extras.layers[LAYER_EXTRAS_PATHS]?.let { extrasPaths(it, projection) }
+        val cliffs = extras.layers[OpenHikesCliffLines.LAYER_EXTRAS_CLIFFS]?.let {
+            val extent = if (projection != null) MapboxVectorTile.DEFAULT_EXTENT else it.extent
+            MvtLayer(OpenHikesCliffLines.OUTPUT_CLIFFS, extent, OpenHikesCliffLines.fromExtras(it, projection, extent))
+        }
+        return encode(paths, cliffs)
     }
 
-    /** The tile's paths from the basemap's `roads`, for a tile whose extras did not arrive. */
+    /** The tile's paths from the basemap's `roads`, and its plain cliffs, for a tile whose extras did not arrive. */
     fun composeFromBasemap(basemapBytes: ByteArray): ByteArray {
-        val layer = decodeRoads(basemapBytes) ?: return ByteArray(0)
-        return encode(layer.features.mapNotNull(::basemapPathFeature), layer.extent)
+        val layers = decodeBasemap(basemapBytes) ?: return ByteArray(0)
+        val paths = layers[LAYER_ROADS]?.let {
+            MvtLayer(OUTPUT_PATHS, it.extent, it.features.mapNotNull(::basemapPathFeature))
+        }
+        val cliffs = layers[OpenHikesCliffLines.LAYER_EARTH]?.let {
+            MvtLayer(OpenHikesCliffLines.OUTPUT_CLIFFS, it.extent, OpenHikesCliffLines.fromBasemap(it))
+        }
+        return encode(paths, cliffs)
     }
 
     private fun decodeExtras(bytes: ByteArray?): MapboxVectorTile? = bytes?.takeIf { it.isNotEmpty() }
@@ -208,18 +229,12 @@ object OpenHikesPathTileComposer {
         ?.getOrNull()
         ?.takeIf { it.layers.isNotEmpty() }
 
-    private fun decodeRoads(bytes: ByteArray): MvtLayer? = bytes.takeIf { it.isNotEmpty() }
-        ?.let { runCatching { MapboxVectorTile.decode(it, setOf(LAYER_ROADS), BASEMAP_KEYS) } }
+    private fun decodeBasemap(bytes: ByteArray): Map<String, MvtLayer>? = bytes.takeIf { it.isNotEmpty() }
+        ?.let { runCatching { MapboxVectorTile.decode(it, BASEMAP_LAYERS, BASEMAP_KEYS) } }
         ?.getOrNull()
         ?.layers
-        ?.get(LAYER_ROADS)
 
-    private fun extrasPaths(layer: MvtLayer, extrasTile: TileAddress?, targetTile: TileAddress?): ByteArray {
-        val projection = if (extrasTile != null && targetTile != null && extrasTile != targetTile) {
-            extrasTile to targetTile
-        } else {
-            null
-        }
+    private fun extrasPaths(layer: MvtLayer, projection: Pair<TileAddress, TileAddress>?): MvtLayer {
         val extent = if (projection != null) MapboxVectorTile.DEFAULT_EXTENT else layer.extent
         val features = layer.features.mapNotNull { feature ->
             val traits = if (feature.type == MvtGeometryType.LINE_STRING) {
@@ -248,7 +263,7 @@ object OpenHikesPathTileComposer {
                 null
             }
         }
-        return encode(features, extent)
+        return MvtLayer(OUTPUT_PATHS, extent, features)
     }
 
     private fun basemapPathFeature(feature: MvtFeature): MvtFeature? {
@@ -263,7 +278,7 @@ object OpenHikesPathTileComposer {
             null
         }
         return traits?.let {
-            pathFeature(it, maxOf(it.firstZoom, feature.integer(KEY_MIN_ZOOM) ?: 0), feature.geometry)
+            pathFeature(it, maxOf(it.firstZoom, feature.integerValue(KEY_MIN_ZOOM) ?: 0), feature.geometry)
         }
     }
 
@@ -319,15 +334,6 @@ private fun MvtFeature.level(): OpenHikesPathLevel = when {
     else -> OpenHikesPathLevel.GROUND
 }
 
-private fun MvtFeature.integer(key: String): Int? = when (val value = properties[key]) {
-    is MvtValue.IntNum -> value.value.toInt()
-    is MvtValue.UintNum -> value.value.toInt()
-    is MvtValue.SintNum -> value.value.toInt()
-    is MvtValue.DoubleNum -> value.value.toInt()
-    is MvtValue.FloatNum -> value.value.toInt()
-    else -> null
-}
-
 private fun pathFeature(traits: OpenHikesPathTraits, minZoom: Int, geometry: IntArray): MvtFeature = MvtFeature(
     type = MvtGeometryType.LINE_STRING,
     properties = mapOf(
@@ -340,10 +346,11 @@ private fun pathFeature(traits: OpenHikesPathTraits, minZoom: Int, geometry: Int
     geometry = geometry
 )
 
-private fun encode(features: List<MvtFeature>, extent: Int): ByteArray {
-    if (features.isEmpty()) return ByteArray(0)
-    val name = OpenHikesPathTileComposer.OUTPUT_PATHS
-    return MapboxVectorTile.encode(MapboxVectorTile(mapOf(name to MvtLayer(name, extent, features))))
+/** The tile's non-empty layers, or no bytes at all where it has none. */
+private fun encode(vararg layers: MvtLayer?): ByteArray {
+    val drawn = layers.filterNotNull().filter { it.features.isNotEmpty() }
+    if (drawn.isEmpty()) return ByteArray(0)
+    return MapboxVectorTile.encode(MapboxVectorTile(drawn.associateBy { it.name }))
 }
 
 private const val BRIDGE_KEY = "is_bridge"

@@ -43,20 +43,17 @@ import org.maplibre.compose.sources.rememberCustomVectorTileSource
 import org.maplibre.compose.util.MaplibreComposable
 
 /**
- * The OpenHikes map's paths, tracks and steps, from one composed source
- * ([OpenHikesPathTileProvider]): the extras' where a tile has them, the basemap's where it does
- * not. Drawn in [OpenHikesPathStyle]'s looks, crossings first: tunnels' and bridges' edges, then
- * the pale bands, then one layer per pattern.
+ * The OpenHikes map's composed source of paths and cliffs ([OpenHikesPathTileProvider]): the
+ * extras' where a tile has them, the basemap's where it does not. One source serves both, so each
+ * tile's extras are read and decoded once for its paths and its cliffs.
  */
 @Composable
-@MaplibreComposable
-internal fun OpenHikesPathLayers(
+internal fun rememberOpenHikesPathSource(
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
-    pathTileProviderFactory: OpenHikesPathTileProviderFactory,
-    palette: OpenHikesVectorPalette
-) {
+    pathTileProviderFactory: OpenHikesPathTileProviderFactory
+): CustomVectorTileSource {
     val provider = remember(basemapProvider, extrasProvider, sourceSpec, pathTileProviderFactory) {
         pathTileProviderFactory.create(
             basemapProvider = basemapProvider,
@@ -72,7 +69,17 @@ internal fun OpenHikesPathLayers(
         provider = provider
     )
     PathTileInvalidationEffect(source = source, provider = provider, maxZoom = sourceSpec.basemapMaxZoom)
+    return source
+}
 
+/**
+ * The OpenHikes map's paths, tracks and steps, from the composed [source]
+ * ([rememberOpenHikesPathSource]). Drawn in [OpenHikesPathStyle]'s looks, crossings first:
+ * tunnels' and bridges' edges, then the pale bands, then one layer per pattern.
+ */
+@Composable
+@MaplibreComposable
+internal fun OpenHikesPathLayers(source: CustomVectorTileSource, palette: OpenHikesVectorPalette) {
     val drawn = feature[OpenHikesPathTileComposer.PROP_MIN_ZOOM].asNumber() lte zoom()
     val level = feature[OpenHikesPathTileComposer.PROP_LEVEL].asString()
     PathCrossingLayers(source = source, drawn = drawn, level = level, palette = palette)
