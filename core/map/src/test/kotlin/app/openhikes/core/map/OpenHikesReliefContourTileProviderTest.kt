@@ -106,6 +106,29 @@ class OpenHikesReliefContourTileProviderTest {
     }
 
     @Test
+    fun severalTilesFailingTogetherAreAllRetriedWhenTheirBackoffEnds() = runTest {
+        val source = FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null) }
+        val provider = createProvider(source = source)
+        val invalidations = mutableListOf<TileCoordinate>()
+        val collector = backgroundScope.launch {
+            provider.collectInvalidations(
+                isTileVisible = { true },
+                onInvalidate = { tile -> invalidations.add(tile) }
+            )
+        }
+        runCurrent()
+        val tiles = (0 until 3).map { offset -> TileCoordinate(zoomLevel = 14, x = 8780L + offset, y = 5714L) }
+
+        tiles.forEach { tile -> provider.loadTile(tile) }
+        runCurrent()
+        advanceTimeBy(ContourTileRetryTracker.INITIAL_BACKOFF_MS)
+        runCurrent()
+
+        assertThat(invalidations).containsExactlyElementsIn(tiles)
+        collector.cancel()
+    }
+
+    @Test
     fun persistentFailureCapsBackoffRetriesAtMaxAttempts() = runTest {
         val source = FakeReliefSquaresSource { ReliefHeightsAnswer.Unavailable(partial = null) }
         val provider = createProvider(source = source)
