@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Wetterwarnungen</string>
     <string name="weather_warning_issued_by">Herausgegeben von %1$s</string>
     <string name="weather_warning_open_hint">Öffnet die vollständige Warnung von %1$s</string>
+    <string name="weather_warning_severity_extreme">Extreme Gefahr</string>
+    <string name="weather_warning_severity_severe">Erhebliche Gefahr</string>
+    <string name="weather_warning_severity_moderate">Mäßige Gefahr</string>
+    <string name="weather_warning_severity_minor">Geringe Gefahr</string>
     <string name="weather_section_hourly">Nächste Stunden</string>
     <string name="weather_hour_now">Jetzt</string>
     <string name="weather_precip_chance_spoken">%1$s, %2$s Niederschlagswahrscheinlichkeit</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Warnungen</string>
     <string name="weather_warnings_none">Keine</string>
     <string name="weather_warnings_not_reported">Hier nicht gemeldet</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo enthält für dieses Gebiet keine Warnungen von Wetterdiensten.</string>
+    <string name="weather_warnings_not_checked">Konnte nicht geprüft werden</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes hat für dieses Gebiet keine Quelle für Warnungen von Wetterdiensten.</string>
     <string name="weather_updated_label">Aktualisiert</string>
     <string name="weather_age_label">Alter</string>
     <string name="weather_stale_note">OpenHikes konnte diesen Messwert nicht aktualisieren, daher wird er auf der Karte abgeblendet angezeigt.</string>

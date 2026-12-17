@@ -24,6 +24,7 @@ import app.openhikes.core.data.DefaultCommonsPhotoRefetchRepository
 import app.openhikes.core.data.DefaultFirstRunTipsRepository
 import app.openhikes.core.data.DefaultHikeCommonsPhotoSearch
 import app.openhikes.core.data.DefaultOfflineCountryRepository
+import app.openhikes.core.data.DefaultPhotoShareRepository
 import app.openhikes.core.data.DefaultReliefSquaresSource
 import app.openhikes.core.data.DefaultWeatherRepository
 import app.openhikes.core.data.DiskHikePhotoStore
@@ -46,6 +47,7 @@ import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareMapPlaceSearchSource
 import app.openhikes.core.data.LaunchAwareRouteElevationSource
 import app.openhikes.core.data.LaunchAwareWeatherReadingSource
+import app.openhikes.core.data.LocalTrailStopGround
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.MediaStorePhotoLibraryMirror
 import app.openhikes.core.data.OfflineCountryArchives
@@ -62,17 +64,21 @@ import app.openhikes.core.data.OsmTrailLegRouter
 import app.openhikes.core.data.PhotoFileIo
 import app.openhikes.core.data.PhotoLibraryMirror
 import app.openhikes.core.data.PhotoLibrarySource
+import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.data.ReliefSquaresSource
+import app.openhikes.core.data.ShareCacheSweepScheduler
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.StoredCommonsPhotosConsent
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphRouteStretchRouter
+import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherAlertNotifier
 import app.openhikes.core.data.WeatherReadingStore
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.data.WidgetSnapshotStore
 import app.openhikes.core.data.WorkManagerOfflineCountryDownloadScheduler
+import app.openhikes.core.data.WorkManagerShareCacheSweepScheduler
 import app.openhikes.core.model.CommonsPhotoRefetchSource
 import app.openhikes.core.model.CommonsPhotoSource
 import app.openhikes.core.model.CuratedTrailSource
@@ -113,6 +119,16 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeRepository(impl: HealthConnectAwareHikeRepository): HikeRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindPhotoShareRepository(impl: DefaultPhotoShareRepository): PhotoShareRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindShareCacheSweepScheduler(
+        impl: WorkManagerShareCacheSweepScheduler
+    ): ShareCacheSweepScheduler
 
     @Binds
     @Singleton
@@ -205,6 +221,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindStopPlaceSearchSource(impl: AndroidStopPlaceSearchSource): StopPlaceSearchSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindTrailStopGround(impl: LocalTrailStopGround): TrailStopGround
 
     @Binds
     @Singleton

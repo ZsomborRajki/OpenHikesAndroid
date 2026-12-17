@@ -213,10 +213,10 @@ private fun monthChartReadouts(chartData: MonthChartData, yearTitle: String): Mo
     }
 }
 
-private data class MonthChartColors(val currentYear: Color, val previousYear: Color, val grid: Color, val focus: Color)
+internal data class MonthChartColors(val currentYear: Color, val previousYear: Color, val grid: Color, val focus: Color)
 
 @Composable
-private fun monthChartColors(): MonthChartColors = MonthChartColors(
+internal fun monthChartColors(): MonthChartColors = MonthChartColors(
     currentYear = MaterialTheme.colorScheme.primary,
     previousYear = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = LAST_YEAR_BAR_ALPHA),
     grid = MaterialTheme.colorScheme.outlineVariant.copy(alpha = GRIDLINE_ALPHA),
@@ -413,7 +413,7 @@ private fun MonthBarsPlot(
  * Lets a figure such as "11.8 mi" take the direction of its own first letter in a right-to-left
  * layout, where its leading digits would otherwise let the bidi algorithm put the unit first.
  */
-private fun directionIsolated(text: String): String = "\u2068$text\u2069"
+internal fun directionIsolated(text: String): String = "\u2068$text\u2069"
 
 /** Previous Month and Next Month, and Show Whole Year while a month is chosen. */
 @Composable

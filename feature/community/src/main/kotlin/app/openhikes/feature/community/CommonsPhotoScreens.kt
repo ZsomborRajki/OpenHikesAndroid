@@ -59,6 +59,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.map.MapCameraCommand
@@ -110,7 +111,8 @@ class CommonsPhotoDetailViewModel @AssistedInject constructor(
     private val sessionStore: CommunitySessionStore,
     private val stopPlaceSearchSource: StopPlaceSearchSource,
     private val trailDraftOverlayState: TrailDraftOverlayState,
-    private val mapClaimCoordinator: MapClaimCoordinator
+    private val mapClaimCoordinator: MapClaimCoordinator,
+    photoShareRepository: PhotoShareRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -119,6 +121,10 @@ class CommonsPhotoDetailViewModel @AssistedInject constructor(
 
     private val routeKey = CommonsPhotoDetailRoute(photoId)
     private val placeNameState = MutableStateFlow<String?>(null)
+    private val sharer = CommunityPhotoSharer(viewModelScope, sessionStore, photoShareRepository)
+
+    /** The photo's Share, prepared here so a rotation while the copy is written opens one sheet. */
+    val shareState: StateFlow<CommunityPhotoShareState> = sharer.state
 
     private val photoFlow = sessionStore.snapshot
         .map { snapshot -> snapshot.areaPhotos.firstOrNull { it.id == photoId } }
@@ -153,10 +159,9 @@ class CommonsPhotoDetailViewModel @AssistedInject constructor(
 
     fun onPlanTrailHere(onNavigateToTrailMaker: () -> Unit) {
         val photo = uiState.value.photo ?: return
-        trailDraftOverlayState.requestPlanDestination(
-            coordinate = photo.coordinate,
-            name = placeNameState.value.orEmpty()
-        )
+        // No name, as on iOS: the header's address is a geocoder's guess, and Trail Maker names an
+        // unnamed stop from the hut or summit standing there before it asks for an address.
+        trailDraftOverlayState.requestPlanDestination(coordinate = photo.coordinate)
         onNavigateToTrailMaker()
     }
 
@@ -173,12 +178,11 @@ class CommonsPhotoDetailViewModel @AssistedInject constructor(
         onCollapseSheet()
     }
 
-    fun ensureUsablePhoto(photo: CommonsTrailPhoto, onReady: (CommonsTrailPhoto) -> Unit) {
-        viewModelScope.launch {
-            val resolved = sessionStore.ensureUsableAreaPhoto(photo) ?: photo
-            onReady(resolved)
-        }
-    }
+    fun onShare(photo: CommonsTrailPhoto) = sharer.share(photo)
+
+    fun onShareSheetResult(opened: Boolean) = sharer.onShareSheetResult(opened)
+
+    fun onDismissShareFailure() = sharer.dismissFailure()
 
     override fun onCleared() {
         mapClaimCoordinator.releaseClaim(routeKey)
@@ -234,20 +238,21 @@ fun CommonsPhotoDetailRoute(
         ) { factory -> factory.create(photoId) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val shareState by viewModel.shareState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
+    CommunityPhotoShareEffects(
+        state = shareState,
+        onShareSheetResult = viewModel::onShareSheetResult,
+        onDismissFailure = viewModel::onDismissShareFailure
+    )
     CommonsPhotoDetailScreen(
         uiState = uiState,
         onBack = onBack,
         onOpenViewer = { photo -> onOpenViewer(photo.id) },
         onPlanTrailHere = { viewModel.onPlanTrailHere(onNavigateToTrailMaker) },
         onShowOnMap = { viewModel.onShowOnMap(onCollapseSheet) },
-        onShare = { photo ->
-            viewModel.ensureUsablePhoto(photo) { resolved ->
-                shareCommonsPhoto(context, resolved)
-            }
-        },
+        onShare = viewModel::onShare,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
         modifier = modifier
     )

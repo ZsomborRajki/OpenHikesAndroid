@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Weerswaarschuwingen</string>
     <string name="weather_warning_issued_by">Uitgegeven door %1$s</string>
     <string name="weather_warning_open_hint">Opent volledige waarschuwing van %1$s</string>
+    <string name="weather_warning_severity_extreme">Extreem gevaar</string>
+    <string name="weather_warning_severity_severe">Ernstig gevaar</string>
+    <string name="weather_warning_severity_moderate">Matig gevaar</string>
+    <string name="weather_warning_severity_minor">Gering gevaar</string>
     <string name="weather_section_hourly">Komende uren</string>
     <string name="weather_hour_now">Nu</string>
     <string name="weather_precip_chance_spoken">%1$s, %2$s kans op neerslag</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Waarschuwingen</string>
     <string name="weather_warnings_none">Geen</string>
     <string name="weather_warnings_not_reported">Hier niet gemeld</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo bevat geen waarschuwingen van weerdiensten voor dit gebied.</string>
+    <string name="weather_warnings_not_checked">Kon niet worden gecontroleerd</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes heeft voor dit gebied geen bron voor waarschuwingen van weerdiensten.</string>
     <string name="weather_updated_label">Bijgewerkt</string>
     <string name="weather_age_label">Leeftijd</string>
     <string name="weather_stale_note">OpenHikes heeft deze meting niet kunnen vernieuwen, dus hij wordt gedimd op de kaart getoond.</string>

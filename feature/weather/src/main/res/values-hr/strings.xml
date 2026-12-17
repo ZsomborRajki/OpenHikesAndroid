@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Vremenska upozorenja</string>
     <string name="weather_warning_issued_by">Izdavatelj: %1$s</string>
     <string name="weather_warning_open_hint">Otvara cijelo upozorenje od %1$s</string>
+    <string name="weather_warning_severity_extreme">Ekstremna opasnost</string>
+    <string name="weather_warning_severity_severe">Ozbiljna opasnost</string>
+    <string name="weather_warning_severity_moderate">Umjerena opasnost</string>
+    <string name="weather_warning_severity_minor">Mala opasnost</string>
     <string name="weather_section_hourly">Sljedeći sati</string>
     <string name="weather_hour_now">Sad</string>
     <string name="weather_precip_chance_spoken">%1$s, vjerojatnost padalina %2$s</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Upozorenja</string>
     <string name="weather_warnings_none">Ništa</string>
     <string name="weather_warnings_not_reported">Ovdje nije javljeno</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo ne uključuje upozorenja meteoroloških službi za ovo područje.</string>
+    <string name="weather_warnings_not_checked">Provjera nije uspjela</string>
+    <string name="weather_warnings_unavailable_note">OpenHikes nema izvor upozorenja meteoroloških službi za ovo područje.</string>
     <string name="weather_updated_label">Ažurirano</string>
     <string name="weather_age_label">Starost</string>
     <string name="weather_stale_note">OpenHikes nije mogao osvježiti ovo mjerenje, pa je na karti prikazano zatamnjeno.</string>

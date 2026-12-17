@@ -20,6 +20,13 @@
     <string name="library_totals_title">Totaux</string>
     <string name="library_totals_all_time">Depuis toujours</string>
     <string name="library_totals_records">Records</string>
+    <string name="library_totals_highlights">Points clés</string>
+    <string name="library_totals_highlight_ahead">Depuis le début de l’année, vous avez parcouru plus de distance qu’à la même date l’année dernière.</string>
+    <string name="library_totals_highlight_behind">Depuis le début de l’année, vous avez parcouru moins de distance qu’à la même date l’année dernière.</string>
+    <string name="library_totals_highlight_level">Depuis le début de l’année, vous avez parcouru à peu près la même distance qu’à la même date l’année dernière.</string>
+    <string name="library_totals_highlight_ahead_description">Depuis le début de l’année, vous avez parcouru %1$s, plus qu’à la même date l’année dernière (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Depuis le début de l’année, vous avez parcouru %1$s, moins qu’à la même date l’année dernière (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Depuis le début de l’année, vous avez parcouru %1$s, à peu près autant qu’à la même date l’année dernière (%2$s).</string>
     <string name="library_totals_stat_distance">Distance</string>
     <string name="library_totals_stat_climb">Dénivelé positif</string>
     <string name="library_totals_stat_moving_time">Temps en mouvement</string>
@@ -63,6 +70,8 @@
     <string name="hikes_delete_cancel">Annuler</string>
     <string name="hikes_delete_failed_error">Impossible de supprimer cette randonnée. Veuillez réessayer.</string>
     <string name="hikes_save_failed_error">Impossible d’enregistrer vos modifications. Veuillez réessayer.</string>
+    <string name="hikes_control_save_failed_error">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
+    <string name="hikes_control_save_try_again">Réessayer</string>
     <string name="hikes_export_failed_error">Impossible d’exporter ce fichier GPX. Veuillez réessayer.</string>
     <string name="hikes_export_success_message">Fichier GPX enregistré.</string>
     <string name="hike_detail_not_found">Cette randonnée n’est plus dans votre bibliothèque.</string>

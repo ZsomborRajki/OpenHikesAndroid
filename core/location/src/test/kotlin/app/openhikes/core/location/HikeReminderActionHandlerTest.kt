@@ -112,7 +112,7 @@ class HikeReminderActionHandlerTest {
         override fun consumeLastEndedWalk() = Unit
         override fun onLocationPermissionDenied(hasCoarse: Boolean) = Unit
         override fun dismissPermissionIssue() = Unit
-        override suspend fun toggleJunctionWarnings() = Unit
+        override suspend fun setJunctionWarningsEnabled(enabled: Boolean) = true
         override fun onAppForegrounded() = Unit
     }
 }
