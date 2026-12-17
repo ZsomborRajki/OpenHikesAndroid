@@ -87,6 +87,27 @@ class PhotoShareRepositoryTest {
     }
 
     @Test
+    fun aCommonsFileNameCanNeitherLeaveTheShareFolderNorLoseItsLetters() = runTest {
+        val repository = repository()
+        val staged = stage(pageId = 707, bytes = JPEG_BYTES)
+
+        val tricked = repository.prepareCommonsPhoto(
+            photo(707, staged, "File:..%2F..%2Fshared_hikes%2F..%5Cescape.jpg")
+        ).getOrThrow()
+        val lettered = repository.prepareCommonsPhoto(
+            photo(707, staged, "File:Gipfelkreuz_%F0%9F%8F%94%EF%B8%8F_%CE%96%CE%AE%CF%81%CE%B5%CE%B9%CE%B1.jpg")
+        ).getOrThrow()
+
+        for (prepared in listOf(tricked, lettered)) {
+            assertThat(prepared.file.parentFile?.parentFile).isEqualTo(sharedPhotos)
+            assertThat(prepared.file.name).isEqualTo(prepared.displayName)
+            assertThat(prepared.displayName).doesNotContain("/")
+            assertThat(prepared.displayName).doesNotContain("\\")
+        }
+        assertThat(lettered.displayName).isEqualTo("Gipfelkreuz \uD83C\uDFD4\uFE0F \u0396\u03AE\u03C1\u03B5\u03B9\u03B1.jpeg")
+    }
+
+    @Test
     fun theSamePhotoSharedTwiceInQuickSuccessionGivesTwoDistinctCopies() = runTest {
         val repository = repository()
         val staged = stage(pageId = 303, bytes = JPEG_BYTES)
