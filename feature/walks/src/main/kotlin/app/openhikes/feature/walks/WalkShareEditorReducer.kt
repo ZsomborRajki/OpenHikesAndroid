@@ -24,6 +24,8 @@ internal data class WalkShareSessionData(
     val loadingSource: WalkSharePictureSource? = null,
     /** The shape the map on the card was drawn for, or `null` for a picture that is not a map. */
     val mapFormat: WalkShareFormat? = null,
+    /** The credit a real map on the card carries, or `null` for any other picture. */
+    val mapCredit: String? = null,
     /** The shape the map still on its way is drawn for, while one is. */
     val pendingMapFormat: WalkShareFormat? = null,
     val layoutOverride: WalkShareLayout? = null,

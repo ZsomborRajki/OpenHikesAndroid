@@ -6,7 +6,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -731,12 +730,12 @@ private fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikesV
 private fun OpenHikesPoiLayers(source: VectorSource, idPrefix: String, palette: OpenHikesVectorPalette) {
     val primarySize = DpSize(POI_ICON_SIZE_DP.dp, POI_ICON_SIZE_DP.dp)
     val microSize = DpSize(MICRO_POI_ICON_SIZE_DP.dp, MICRO_POI_ICON_SIZE_DP.dp)
-    val waterIcon = image(painterResource(OpenHikesIcons.PoiWater), size = primarySize, drawAsSdf = true)
-    val toiletsIcon = image(painterResource(OpenHikesIcons.PoiToilets), size = primarySize, drawAsSdf = true)
-    val shelterIcon = image(painterResource(OpenHikesIcons.PoiShelter), size = primarySize, drawAsSdf = true)
-    val viewpointIcon = image(painterResource(OpenHikesIcons.PoiViewpoint), size = primarySize, drawAsSdf = true)
-    val parkingIcon = image(painterResource(OpenHikesIcons.PoiParking), size = primarySize, drawAsSdf = true)
-    val benchIcon = image(painterResource(OpenHikesIcons.PoiBench), size = microSize, drawAsSdf = true)
+    val waterIcon = image(openHikesIconPainter(OpenHikesIcons.PoiWater), size = primarySize, drawAsSdf = true)
+    val toiletsIcon = image(openHikesIconPainter(OpenHikesIcons.PoiToilets), size = primarySize, drawAsSdf = true)
+    val shelterIcon = image(openHikesIconPainter(OpenHikesIcons.PoiShelter), size = primarySize, drawAsSdf = true)
+    val viewpointIcon = image(openHikesIconPainter(OpenHikesIcons.PoiViewpoint), size = primarySize, drawAsSdf = true)
+    val parkingIcon = image(openHikesIconPainter(OpenHikesIcons.PoiParking), size = primarySize, drawAsSdf = true)
+    val benchIcon = image(openHikesIconPainter(OpenHikesIcons.PoiBench), size = microSize, drawAsSdf = true)
 
     SymbolLayer(
         id = "$idPrefix-primary",
@@ -802,8 +801,8 @@ private fun OpenHikesSummitLayer(
     palette: OpenHikesVectorPalette
 ) {
     val summitSize = DpSize(SUMMIT_ICON_SIZE_DP.dp, SUMMIT_ICON_SIZE_DP.dp)
-    val peakIcon = image(painterResource(OpenHikesIcons.PoiPeak), size = summitSize, drawAsSdf = true)
-    val saddleIcon = image(painterResource(OpenHikesIcons.PoiSaddle), size = summitSize, drawAsSdf = true)
+    val peakIcon = image(openHikesIconPainter(OpenHikesIcons.PoiPeak), size = summitSize, drawAsSdf = true)
+    val saddleIcon = image(openHikesIconPainter(OpenHikesIcons.PoiSaddle), size = summitSize, drawAsSdf = true)
     SymbolLayer(
         id = "$idPrefix-summits",
         source = source,
