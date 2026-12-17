@@ -103,6 +103,7 @@ class HikeMetricsFormatterTest {
         assertThat(LocaleUnits.of(Locale.GERMANY)).isSameInstanceAs(LocaleUnits.of(Locale.GERMANY))
         assertThat(LocaleUnits.of(Locale.FRANCE)).isNotSameInstanceAs(LocaleUnits.of(Locale.GERMANY))
         assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.US)).isEqualTo("1h 30m")
-        assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.forLanguageTag("ru"))).isEqualTo("1\u00A0ч 30\u00A0мин")
+        assertThat(HikeMetricsFormatter.formatDuration(5400.0, Locale.forLanguageTag("ru")))
+            .isEqualTo("1\u00A0ч 30\u00A0мин")
     }
 }

@@ -176,19 +176,23 @@ internal class LocaleUnits private constructor(locale: Locale) {
          * the phone's language list ([preferred]) to the first language they have, or to English,
          * and the figures follow them, keeping [requested]'s region for the digits around them.
          */
-        internal fun appLanguage(requested: Locale, preferred: LocaleList): Locale {
-            if (requested.language in SHIPPED_LANGUAGES) return requested
-            resolved[requested]?.takeIf { it.preferred == preferred }?.let { return it.locale }
+        internal fun appLanguage(requested: Locale, preferred: LocaleList): Locale = when {
+            requested.language in SHIPPED_LANGUAGES -> requested
+            else -> resolved[requested]?.takeIf { it.preferred == preferred }?.locale
+                ?: fallBack(requested, preferred).also { locale ->
+                    if (resolved.size >= MAX_CACHED_LOCALES) resolved.clear()
+                    resolved[requested] = Resolution(preferred, locale)
+                }
+        }
+
+        private fun fallBack(requested: Locale, preferred: LocaleList): Locale {
             val fallback = (0 until preferred.size()).map { preferred[it] }
                 .firstOrNull { it.language in SHIPPED_LANGUAGES }
             val language = fallback?.language ?: "en"
             // Portuguese differs by country, so it keeps the country its strings were chosen for.
             val region = if (language == "pt") fallback?.country.orEmpty() else requested.country
-            val locale = runCatching { Locale.Builder().setLanguage(language).setRegion(region).build() }
+            return runCatching { Locale.Builder().setLanguage(language).setRegion(region).build() }
                 .getOrElse { Locale.forLanguageTag(language) }
-            if (resolved.size >= MAX_CACHED_LOCALES) resolved.clear()
-            resolved[requested] = Resolution(preferred, locale)
-            return locale
         }
 
         private class Resolution(val preferred: LocaleList, val locale: Locale)

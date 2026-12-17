@@ -127,8 +127,9 @@ object HikeMetricsFormatter {
     /**
      * Seconds under a minute, whole minutes under an hour, and hours and minutes past it; [join]
      * sets an hour beside its minutes. The compact clock joins them with a space in every language
-     * the app ships, `1 h 30 min`, as the iOS app does in nearly all of them: ICU's narrow list puts a word between them in
-     * some (`1 h i 30 min`, `1 ó és 30 p`), which reads as a sentence in a stat tile.
+     * the app ships, `1 h 30 min`, as the iOS app does in nearly all of them: ICU's narrow list puts
+     * a word between them in some (`1 h i 30 min`, `1 ó és 30 p`), which reads as a sentence in a
+     * stat tile.
      */
     private inline fun durationParts(
         seconds: Double,
