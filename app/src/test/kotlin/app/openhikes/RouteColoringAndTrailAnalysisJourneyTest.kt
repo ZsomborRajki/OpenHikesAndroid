@@ -112,7 +112,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
     }
 
     private fun verifyRouteColoringOverlaySwitches(renderer: FakeTrailMapRenderer) {
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+        composeRule.waitUntilMainLooperShows {
             renderer.lastOverlayState.value?.routes?.firstOrNull { it.isSelected }?.shadedStretches?.isNotEmpty() ==
                 true
         }
@@ -128,7 +128,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             hasTestTag(OpenHikesTestTags.ROUTE_SHADE_KEY) and hasContentDescription("Difficulty colors"),
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+        composeRule.waitUntilMainLooperShows {
             val shades = selectedRouteShades(renderer)
             RouteShade.EASIEST in shades && RouteShade.EASY in shades
         }
@@ -140,7 +140,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             hasText("Every hike is drawn in its own route color."),
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { selectedRouteShades(renderer).isEmpty() }
+        composeRule.waitUntilMainLooperShows { selectedRouteShades(renderer).isEmpty() }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.routeColoringOption("difficulty"))
             .performScrollTo()
@@ -149,7 +149,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
             hasText("Colors the line by its OpenStreetMap difficulty grade. Applies to every hike."),
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) { selectedRouteShades(renderer).isNotEmpty() }
+        composeRule.waitUntilMainLooperShows { selectedRouteShades(renderer).isNotEmpty() }
     }
 
     private fun verifyRouteColoringPersistsAcrossReopen() {
@@ -197,7 +197,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
                 hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_ROUTE_TIME),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailDraftOverlay.value?.shadedStretches?.isNotEmpty() == true
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("on_map")
@@ -211,7 +211,7 @@ class RouteColoringAndTrailAnalysisJourneyTest {
                 hasText("Every hike is drawn in its own route color."),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailDraftOverlay.value?.shadedStretches?.isEmpty() == true
             }
             assertThat(renderer.lastTrailDraftOverlay.value?.shadedStretches).isEmpty()

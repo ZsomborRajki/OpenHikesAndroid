@@ -112,7 +112,9 @@ class HikeRemindersJourneyTest {
             startRecordingFromToolbar()
 
             emitFix(47.71842, stepSeconds = 0L)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 1 }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.stats.value.pointCount >= 1
+            }
             emitFix(47.71900, stepSeconds = 10L)
             composeRule.waitUntilAtLeastOneExists(hasText("Recording"), WAIT_TIMEOUT_MILLIS)
 
@@ -125,7 +127,7 @@ class HikeRemindersJourneyTest {
 
             // Walk ~700 m north while paused -> RESUME_RECORDING notification is posted.
             emitFix(47.72550, stepSeconds = 600L)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 HikeReminderKind.RESUME_RECORDING in hikeReminderNotifier.postedKinds
             }
 
@@ -141,7 +143,7 @@ class HikeRemindersJourneyTest {
                 WAIT_TIMEOUT_MILLIS
             )
             assertThat(recordingController.state.value.phase).isEqualTo(RecordingPhase.RECORDING)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 HikeReminderKind.RESUME_RECORDING in hikeReminderNotifier.withdrawn
             }
         }
@@ -153,12 +155,14 @@ class HikeRemindersJourneyTest {
             startRecordingFromToolbar()
 
             emitFix(47.71842, stepSeconds = 0L)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.pointCount >= 1 }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.stats.value.pointCount >= 1
+            }
             emitFix(47.71900, stepSeconds = 10L)
             composeRule.waitUntilAtLeastOneExists(hasText("Recording"), WAIT_TIMEOUT_MILLIS)
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_PAUSE_BUTTON).performClick()
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 locationFeed.activeProfile.value == RecordingEnergyProfile.PausedWatch
             }
 
@@ -169,7 +173,7 @@ class HikeRemindersJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SETTINGS_SCREEN), WAIT_TIMEOUT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_REMINDERS_TOGGLE).performScrollTo().performClick()
 
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 locationFeed.activeProfile.value == null &&
                     HikeReminderKind.RESUME_RECORDING in hikeReminderNotifier.withdrawn
             }
@@ -194,17 +198,17 @@ class HikeRemindersJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_CONTROLS), WAIT_TIMEOUT_MILLIS)
 
             emitCoordinate(checkNotNull(profile.coordinateAt(0.0)), stepSeconds = 15L)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 trailWalkController.progressState.value.lastMatchedDistanceMeters != null
             }
             emitCoordinate(checkNotNull(profile.coordinateAt(120.0)), stepSeconds = 90L)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 (trailWalkController.progressState.value.lastMatchedDistanceMeters ?: 0.0) >= 100.0
             }
             emitCoordinate(checkNotNull(profile.coordinateAt(240.0)), stepSeconds = 90L)
 
             // Weather daylight + pace ETA triggers AFTER_DARK once.
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 HikeReminderKind.AFTER_DARK in hikeReminderNotifier.postedKinds
             }
             assertThat(hikeReminderNotifier.postedKinds.count { kind -> kind == HikeReminderKind.AFTER_DARK })
@@ -212,13 +216,15 @@ class HikeRemindersJourneyTest {
 
             // Drift off trail for >= 2 min -> both LEFT_THE_TRAIL notification and OffTrailQuestionDialog appear.
             emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepSeconds = 10L)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { !trailWalkController.progressState.value.isOnRoute }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                !trailWalkController.progressState.value.isOnRoute
+            }
             emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepSeconds = 125L)
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 HikeReminderKind.LEFT_THE_TRAIL in hikeReminderNotifier.postedKinds
             }
 
@@ -228,7 +234,7 @@ class HikeRemindersJourneyTest {
                 hasTestTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG),
                 WAIT_TIMEOUT_MILLIS
             )
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 HikeReminderKind.LEFT_THE_TRAIL in hikeReminderNotifier.withdrawn
             }
         }
@@ -259,7 +265,7 @@ class HikeRemindersJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
             recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX
         }
     }
@@ -275,7 +281,7 @@ class HikeRemindersJourneyTest {
             checkNotNull(hikeRepository.observeHike(summary.id).first())
         }
         val profile = RouteProfile.from(hike.route)
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
             weatherRepository.daylightForWalk(hike.id, profile.coordinateAt(0.0)) != null
         }
         return profile

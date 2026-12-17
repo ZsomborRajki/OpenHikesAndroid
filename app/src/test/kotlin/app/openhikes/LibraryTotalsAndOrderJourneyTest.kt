@@ -140,7 +140,7 @@ class LibraryTotalsAndOrderJourneyTest {
     }
 
     private fun verifyMapLibraryLineTap(renderer: FakeTrailMapRenderer, scenario: ActivityScenario<MainActivity>) {
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+        composeRule.waitUntilMainLooperShows {
             (renderer.lastOverlayState.value?.libraryLines?.size ?: 0) >= 4
         }
         assertThat(renderer.lastOverlayState.value?.routes).isEmpty()
@@ -156,7 +156,7 @@ class LibraryTotalsAndOrderJourneyTest {
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE) and hasText("Gotzenalm"),
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+        composeRule.waitUntilMainLooperShows {
             renderer.lastOverlayState.value?.routes?.size == 1 &&
                 renderer.lastOverlayState.value?.libraryLines?.size == 3
         }

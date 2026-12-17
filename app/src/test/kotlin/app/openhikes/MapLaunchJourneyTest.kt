@@ -66,7 +66,7 @@ class MapLaunchJourneyTest {
 
         ActivityScenario.launch<MainActivity>(locationIntent()).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_MAP), WAIT_MILLIS)
-            composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
                 renderer.lastCameraState.value.center == KOENIGSSEE
             }
             assertThat(renderer.lastCameraState.value.zoom).isEqualTo(MapLaunchCamera.HIKER_ZOOM)
@@ -80,7 +80,7 @@ class MapLaunchJourneyTest {
         fakeLocationFeed.currentCoordinateProvider = { KOENIGSSEE }
 
         ActivityScenario.launch<MainActivity>(locationIntent()).use { _ ->
-            composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
                 renderer.handledCommands.value.any { it is MapCameraCommand.MoveTo && it.center == KOENIGSSEE }
             }
             assertThat(renderer.lastCameraState.value.center).isEqualTo(KOENIGSSEE)
