@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Sla over %1$s bij de kruising scherp rechtsaf</string>
     <string name="junction_cue_go_straight_at_junction">Ga bij de kruising rechtdoor</string>
     <string name="junction_cue_go_straight_at_junction_in">Ga over %1$s bij de kruising rechtdoor</string>
+
+    <string name="recording_title_morning">Ochtendwandeling – %1$s</string>
+    <string name="recording_title_afternoon">Middagwandeling – %1$s</string>
+    <string name="recording_title_evening">Avondwandeling – %1$s</string>
+    <string name="recording_title_other">Wandeling – %1$s</string>
+    <string name="recording_title_loop">Rondwandeling %1$s</string>
 </resources>

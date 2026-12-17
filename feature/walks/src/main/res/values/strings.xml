@@ -53,6 +53,10 @@
     <string name="walk_share_line_color_trail">Trail</string>
     <string name="walk_share_line_color_black">Black</string>
     <string name="walk_share_figures_label">Figures</string>
+    <string name="walk_share_box_elevation_label">Elevation</string>
+    <string name="walk_share_hide">Hide</string>
+    <string name="walk_share_layout">Layout</string>
+    <string name="walk_share_reset_layout">Reset Layout</string>
     <string name="walk_share_stat_distance">Distance</string>
     <string name="walk_share_stat_ascent">Ascent</string>
     <string name="walk_share_stat_time">Time</string>

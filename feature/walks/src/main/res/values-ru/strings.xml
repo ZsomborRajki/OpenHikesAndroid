@@ -53,6 +53,10 @@
     <string name="walk_share_line_color_white">Белый</string>
     <string name="walk_share_line_color_trail">Тропа</string>
     <string name="walk_share_figures_label">Показатели</string>
+    <string name="walk_share_box_elevation_label">Высота</string>
+    <string name="walk_share_hide">Скрыть</string>
+    <string name="walk_share_layout">Макет</string>
+    <string name="walk_share_reset_layout">Сбросить макет</string>
     <string name="walk_share_stat_distance">Расстояние</string>
     <string name="walk_share_stat_ascent">Подъем</string>
     <string name="walk_share_stat_time">Время</string>

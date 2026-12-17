@@ -117,6 +117,13 @@ data class HikeDetailUiState(
     val isWalkingThisHike: Boolean
         get() = walkSession.walkedHikeId == hikeId && walkSession.phase != null
 
+    /**
+     * The walk *Share Picture* is about: the hike's latest, since the picture a hiker wants on the
+     * way home is of the walk just made. An earlier one is shared from its own summary, under History.
+     */
+    val latestWalkId: String?
+        get() = walks.maxByOrNull { it.startedAtEpochMillis }?.id
+
     val isWalkingOtherHike: Boolean
         get() = walkSession.walkedHikeId != null && walkSession.walkedHikeId != hikeId && walkSession.phase != null
 }
@@ -162,6 +169,9 @@ sealed interface HikeWalkAction {
     data class SetAutoFollow(val enabled: Boolean) : HikeWalkAction
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
+
+    /** *Share Picture*: the card of [walkId], the hike's latest walk. */
+    data class OpenWalkShare(val walkId: String) : HikeWalkAction
     data object ToggleJunctionWarnings : HikeWalkAction
     data object RetryJunctionSpeech : HikeWalkAction
 }

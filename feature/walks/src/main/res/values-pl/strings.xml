@@ -53,6 +53,10 @@
     <string name="walk_share_line_color_white">Biały</string>
     <string name="walk_share_line_color_trail">Szlak</string>
     <string name="walk_share_figures_label">Dane</string>
+    <string name="walk_share_box_elevation_label">Wysokość</string>
+    <string name="walk_share_hide">Ukryj</string>
+    <string name="walk_share_layout">Układ</string>
+    <string name="walk_share_reset_layout">Zresetuj układ</string>
     <string name="walk_share_stat_distance">Dystans</string>
     <string name="walk_share_stat_ascent">Podejście</string>
     <string name="walk_share_stat_time">Czas</string>

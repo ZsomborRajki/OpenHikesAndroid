@@ -1,5 +1,6 @@
 package app.openhikes.feature.walks
 
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -15,9 +16,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -34,6 +39,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -55,7 +62,8 @@ private val ControlsIconSize = 18.dp
 
 /**
  * Material 3 Expressive dark tonal pill exposing style, figure selection, or line color options
- * for the selected share-card box. The card's stage stands it beside that box.
+ * for the selected share-card box, and a way to take it off the card. The card's stage stands it
+ * beside that box.
  */
 @Composable
 internal fun WalkShareBoxControls(
@@ -86,13 +94,16 @@ internal fun WalkShareBoxControls(
             when (widget) {
                 WalkShareWidget.STATS -> FiguresMenuButton(
                     shownStats = layout.shownStats,
-                    onToggleStat = { stat -> onAction(WalkShareAction.ToggleStat(stat)) }
+                    showsDate = layout.showsDate,
+                    onToggleStat = { stat -> onAction(WalkShareAction.ToggleStat(stat)) },
+                    onSetShowsDate = { shows -> onAction(WalkShareAction.SetShowsDate(shows)) }
                 )
-                WalkShareWidget.ROUTE -> LineColorSegmentedToggle(
+                WalkShareWidget.ROUTE, WalkShareWidget.ELEVATION -> LineColorSegmentedToggle(
                     currentColor = layout.lineColor,
                     onSelectColor = { color -> onAction(WalkShareAction.SetLineColor(color)) }
                 )
             }
+            HideBoxButton(onHide = { onAction(WalkShareAction.SetBoxHidden(widget, hidden = true)) })
         }
     }
 }
@@ -195,8 +206,30 @@ private fun SegmentedPillOption(
     }
 }
 
+/** Takes the box off the card. The Layout menu puts it back. */
 @Composable
-private fun FiguresMenuButton(shownStats: List<WalkShareStat>, onToggleStat: (WalkShareStat) -> Unit) {
+private fun HideBoxButton(onHide: () -> Unit) {
+    IconButton(
+        onClick = onHide,
+        colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White),
+        modifier = Modifier
+            .defaultMinSize(minWidth = ControlsTouchTargetMin, minHeight = ControlsTouchTargetMin)
+            .testTag(OpenHikesTestTags.WALK_SHARE_HIDE)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.VisibilityOff),
+            contentDescription = stringResource(R.string.walk_share_hide)
+        )
+    }
+}
+
+@Composable
+private fun FiguresMenuButton(
+    shownStats: List<WalkShareStat>,
+    showsDate: Boolean,
+    onToggleStat: (WalkShareStat) -> Unit,
+    onSetShowsDate: (Boolean) -> Unit
+) {
     var expanded by remember { mutableStateOf(false) }
 
     Box {
@@ -227,18 +260,28 @@ private fun FiguresMenuButton(shownStats: List<WalkShareStat>, onToggleStat: (Wa
         FiguresDropdownMenu(
             expanded = expanded,
             shownStats = shownStats,
+            showsDate = showsDate,
             onDismiss = { expanded = false },
-            onToggleStat = onToggleStat
+            onToggleStat = onToggleStat,
+            onSetShowsDate = onSetShowsDate
         )
     }
 }
 
+/**
+ * Which figures the box prints. At the limit the ones not shown are disabled, and the last one shown
+ * cannot be switched off, which is the rule [app.openhikes.core.model.WalkShareLayout.toggling]
+ * keeps whatever the menu does. The date is apart from them: it is printed under the trail's name,
+ * and costs none of the figures' places.
+ */
 @Composable
 private fun FiguresDropdownMenu(
     expanded: Boolean,
     shownStats: List<WalkShareStat>,
+    showsDate: Boolean,
     onDismiss: () -> Unit,
-    onToggleStat: (WalkShareStat) -> Unit
+    onToggleStat: (WalkShareStat) -> Unit,
+    onSetShowsDate: (Boolean) -> Unit
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -247,28 +290,59 @@ private fun FiguresDropdownMenu(
         for (stat in WalkShareStat.menuOrder) {
             val isOn = stat in shownStats
             val isEnabled = if (isOn) shownStats.size > 1 else shownStats.size < WalkShareStat.MAXIMUM_SHOWN
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        text = stringResource(WalkShareFormatting.fullNameRes(stat)),
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(WalkShareFormatting.iconRes(stat)),
-                        contentDescription = null
-                    )
-                },
-                trailingIcon = if (isOn) {
-                    { Icon(painter = painterResource(OpenHikesIcons.Check), contentDescription = null) }
-                } else {
-                    null
-                },
+            WalkShareCheckMenuItem(
+                label = stringResource(WalkShareFormatting.fullNameRes(stat)),
+                icon = WalkShareFormatting.iconRes(stat),
+                isOn = isOn,
                 enabled = isEnabled,
                 onClick = { onToggleStat(stat) },
                 modifier = Modifier.testTag(OpenHikesTestTags.walkShareFigureOption(stat.rawValue))
             )
         }
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = {
+                Text(text = stringResource(R.string.walk_share_stat_date), style = MaterialTheme.typography.bodyLarge)
+            },
+            leadingIcon = { Icon(painter = painterResource(OpenHikesIcons.CalendarToday), contentDescription = null) },
+            trailingIcon = { Switch(checked = showsDate, onCheckedChange = null) },
+            onClick = { onSetShowsDate(!showsDate) },
+            modifier = Modifier
+                .semantics {
+                    role = Role.Switch
+                    toggleableState = ToggleableState(showsDate)
+                }
+                .testTag(OpenHikesTestTags.WALK_SHARE_SHOW_DATE)
+        )
     }
+}
+
+/**
+ * A menu item that is on or off, marked with a check when on, and read by TalkBack as a checkbox in
+ * that state.
+ */
+@Composable
+internal fun WalkShareCheckMenuItem(
+    label: String,
+    @DrawableRes icon: Int,
+    isOn: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    DropdownMenuItem(
+        text = { Text(text = label, style = MaterialTheme.typography.bodyLarge) },
+        leadingIcon = { Icon(painter = painterResource(icon), contentDescription = null) },
+        trailingIcon = if (isOn) {
+            { Icon(painter = painterResource(OpenHikesIcons.Check), contentDescription = null) }
+        } else {
+            null
+        },
+        enabled = enabled,
+        onClick = onClick,
+        modifier = modifier.semantics {
+            role = Role.Checkbox
+            toggleableState = ToggleableState(isOn)
+        }
+    )
 }

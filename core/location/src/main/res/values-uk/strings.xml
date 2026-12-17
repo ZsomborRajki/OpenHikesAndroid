@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">До перехрестя %1$s: різко поверніть праворуч</string>
     <string name="junction_cue_go_straight_at_junction">На перехресті йдіть прямо</string>
     <string name="junction_cue_go_straight_at_junction_in">До перехрестя %1$s: ідіть прямо</string>
+
+    <string name="recording_title_morning">Ранковий похід – %1$s</string>
+    <string name="recording_title_afternoon">Денний похід – %1$s</string>
+    <string name="recording_title_evening">Вечірній похід – %1$s</string>
+    <string name="recording_title_other">Похід – %1$s</string>
+    <string name="recording_title_loop">%1$s (кільце)</string>
 </resources>
