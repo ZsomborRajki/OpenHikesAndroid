@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Země se nepodařilo načíst</string>
     <string name="offline_maps_error_body">Zkontrolujte připojení a zkuste to znovu.</string>
     <string name="offline_maps_try_again">Zkusit znovu</string>
+    <string name="offline_maps_dismiss">Zavřít</string>
+    <string name="offline_maps_option_save_failed">„%1$s“ se nepodařilo uložit. Zkontrolujte volné místo a zkuste to znovu.</string>
+    <string name="offline_maps_options_save_failed">Změny se nepodařilo uložit. Zkuste to znovu.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Na mapu OpenHikes se nepodařilo přepnout. Zkontrolujte volné místo a zkuste to znovu.</string>
     <string name="offline_maps_search_empty_title">Žádné výsledky pro „%1$s“</string>
     <string name="offline_maps_search_empty_body">Zkuste hledat podle názvu země nebo regionu.</string>
     <string name="offline_maps_status_waiting_wifi">Čeká se na Wi-Fi</string>

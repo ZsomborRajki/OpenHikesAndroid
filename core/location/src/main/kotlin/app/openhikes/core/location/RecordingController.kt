@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.model.ActivityHapticCue
 import app.openhikes.core.model.EmptySessionDiscardResult
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
@@ -28,7 +29,13 @@ data class RecordingSessionState(
     val recoveryState: RecordingRecoveryState = RecordingRecoveryState.Absent,
     val failure: RecordingFailure? = null,
     val canRetrySave: Boolean = false,
-    val draftTitle: String? = null
+    val draftTitle: String? = null,
+    /**
+     * The last phase change the engine wrote that the phone should feel, numbered as it was
+     * written so a collector that missed the states in between still reads the right one; see
+     * [RecordingStateFlow].
+     */
+    val hapticCue: ActivityHapticCue? = null
 ) {
     val isActive: Boolean
         get() = when (phase) {
