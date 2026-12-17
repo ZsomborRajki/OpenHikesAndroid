@@ -14,6 +14,7 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
+import app.openhikes.core.model.PendingCountryDownload
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkConditions
@@ -31,6 +32,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -105,39 +107,167 @@ class DefaultOfflineCountryRepositoryTest {
     fun rejectsCorruptSha256RefusesUnderBatterySaverAndPreservesUnreadableIndexWithoutSweeping() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val validArchive = buildSampleArchive(z = 4, x = 8, y = 5, payload = "ok")
+        val deTileAddress = TileAddress(z = 14, x = 8_776, y = 5_754)
+        val deTilePayload = "germany-z14-mvt".encodeToByteArray()
+        val deArchive = buildSampleArchive(deTileAddress.z, deTileAddress.x, deTileAddress.y, "germany-z14-mvt")
+        val germany = buildCountry("DE", "20261117", deArchive, deArchive)
         val austria = buildCountry("AT", "20261117", validArchive, validArchive)
-        val corruptedServer = InMemoryCountryServer(
-            manifest = OfflineCountryManifest(version = 1, countries = listOf(austria)),
+        val server = InMemoryCountryServer(
+            manifest = OfflineCountryManifest(version = 1, countries = listOf(austria, germany)),
             payloads = mapOf(
                 "AT-20261117.pmtiles" to "tampered-bytes".encodeToByteArray(),
-                "AT-detail-20261117.pmtiles" to validArchive
+                "AT-detail-20261117.pmtiles" to validArchive,
+                "DE-20261117.pmtiles" to deArchive,
+                "DE-detail-20261117.pmtiles" to deArchive
             )
         )
-        val harness = createHarness(corruptedServer, dispatcher)
+        val harness = createHarness(server, dispatcher)
         val repo = harness.repository
         repo.refreshCatalog()
 
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
-        repo.downloadCountry("AT")
-        assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.CONSERVING)
-        repo.cancelDownload("AT")
+        assertBatterySaverWifiAndDamagedSha256Rejections(harness, austria)
+        repo.downloadCountry("DE")
+        assertThat(repo.runScheduledDownload("DE")).isEqualTo(OfflineDownloadExecutionResult.COMPLETED)
+        val validIndexJson = harness.store.indexFile.readText()
+        harness.archives.close()
 
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
-        repo.downloadCountry("AT")
-        assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
-
-        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
-        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
-        assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.DAMAGED)
-        assertThat(harness.store.stagedFileFor(austria.files.first()).exists()).isFalse()
-
-        val preservedArchive = File(harness.store.directory, "DE-20261117.pmtiles").apply { writeText("keep-me") }
+        val preservedArchive = harness.store.fileFor(germany.files.first { it.role == OfflineFileRole.BASEMAP })
         harness.store.indexFile.writeText("{corrupt-json")
+        server.nextManifestError = IOException("No signal")
+        val fetchesBefore = server.manifestFetchCount
         val freshRepo = harness.newRepository()
-        freshRepo.start()
-        assertThat(freshRepo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
-        assertThat(freshRepo.state.value.isAvailable).isFalse()
+        repeat(2) {
+            freshRepo.start()
+            freshRepo.refreshCatalog()
+            assertThat(freshRepo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+            assertThat(freshRepo.state.value.isAvailable).isFalse()
+            assertThat(freshRepo.state.value.isPrepared).isFalse()
+        }
+        assertThat(server.manifestFetchCount).isEqualTo(fetchesBefore)
         assertThat(preservedArchive.isFile).isTrue()
+        assertThat(harness.archives.readBasemapTile(deTileAddress)).isNull()
+
+        harness.store.indexFile.writeText(validIndexJson)
+        freshRepo.start()
+        assertThat(freshRepo.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+        assertThat(freshRepo.state.value.isAvailable).isTrue()
+        assertThat(freshRepo.state.value.isPrepared).isTrue()
+        assertThat(freshRepo.state.value.installed.keys).containsExactly("DE")
+        assertThat(harness.archives.readBasemapTile(deTileAddress)).isEqualTo(deTilePayload)
+        harness.archives.close()
+    }
+
+    @Test
+    fun unreadablePendingListPreservesFilesAndIndexThenReconcilesOnceAndServesTileOffline() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val deTileAddress = TileAddress(z = 14, x = 8_776, y = 5_754)
+        val deTilePayload = "germany-z14-mvt".encodeToByteArray()
+        val deArchive = buildSampleArchive(deTileAddress.z, deTileAddress.x, deTileAddress.y, "germany-z14-mvt")
+        val siArchive = buildSampleArchive(z = 14, x = 8_852, y = 5_824, payload = "slovenia-z14")
+        val germany = buildCountry("DE", "20261117", deArchive, deArchive)
+        val slovenia = buildCountry("SI", "20261117", siArchive, siArchive)
+        val server = InMemoryCountryServer(OfflineCountryManifest(1, listOf(germany, slovenia)), emptyMap())
+        val harness = createHarness(server, dispatcher)
+        harness.installCountryWithStagedPending(
+            installed = germany,
+            pending = slovenia,
+            basemap = deArchive,
+            staged = siArchive
+        )
+        val validPendingJson = harness.store.pendingFile.readText()
+        val validIndexJson = harness.store.indexFile.readText()
+
+        harness.store.pendingFile.writeText("{corrupt-pending")
+        server.nextManifestError = IOException("No signal")
+        val repo = harness.newRepository()
+        var verifyCount = 0
+        harness.executor.verifyFile = { file, staged ->
+            verifyCount += 1
+            OfflineCountryDigest.isWhole(file, staged)
+        }
+        repeat(2) {
+            repo.start()
+            repo.ensurePrepared()
+            repo.refreshCatalog()
+            assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+            assertThat(repo.state.value.isAvailable).isFalse()
+            assertThat(repo.state.value.isPrepared).isFalse()
+            assertThat(repo.runScheduledDownload("SI")).isEqualTo(OfflineDownloadExecutionResult.RETRY_LATER)
+        }
+        assertMutationsWhileUnreadableChangeNothing(repo, pendingId = "SI", installedId = "DE")
+        assertThat(verifyCount).isEqualTo(0)
+        assertThat(harness.store.indexFile.readText()).isEqualTo(validIndexJson)
+        assertThat(harness.store.pendingFile.readText()).isEqualTo("{corrupt-pending")
+        assertThat(harness.store.fileFor(germany.files.first()).isFile).isTrue()
+        assertThat(harness.store.stagedFileFor(slovenia.files.first()).isFile).isTrue()
+        assertThat(harness.archives.readBasemapTile(deTileAddress)).isNull()
+
+        harness.store.pendingFile.writeText(validPendingJson)
+        // The square sources' passive reads never retry a failed read on their own.
+        repo.ensurePrepared()
+        assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+        assertThat(harness.archives.readBasemapTile(deTileAddress)).isNull()
+        repo.start()
+        repo.start()
+        repo.ensurePrepared()
+        assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+        assertThat(repo.state.value.isAvailable).isTrue()
+        assertThat(repo.state.value.isPrepared).isTrue()
+        assertThat(repo.state.value.installed.keys).containsExactly("DE", "SI")
+        assertThat(repo.state.value.downloads).isEmpty()
+        assertThat(verifyCount).isEqualTo(2) // Two files for SI (BASEMAP + DETAIL), verified in a single reconcile.
+        assertThat((harness.store.readPending() as OfflineStoreList.Holding).items).isEmpty()
+        assertThat(harness.archives.readBasemapTile(deTileAddress)).isEqualTo(deTilePayload)
+        assertThat(harness.archives.containsTile(deTileAddress)).isTrue()
+        harness.archives.close()
+    }
+
+    @Test
+    fun concurrentPreparationAfterUnreadableIndexReconcilesPendingWorkExactlyOnce() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val deTileAddress = TileAddress(z = 14, x = 8_776, y = 5_754)
+        val deTilePayload = "germany-z14-mvt".encodeToByteArray()
+        val deArchive = buildSampleArchive(deTileAddress.z, deTileAddress.x, deTileAddress.y, "germany-z14-mvt")
+        val siArchive = buildSampleArchive(z = 14, x = 8_852, y = 5_824, payload = "slovenia-z14")
+        val germany = buildCountry("DE", "20261117", deArchive, deArchive)
+        val slovenia = buildCountry("SI", "20261117", siArchive, siArchive)
+        val server = InMemoryCountryServer(OfflineCountryManifest(1, listOf(germany, slovenia)), emptyMap())
+        val harness = createHarness(server, dispatcher)
+        harness.installCountryWithStagedPending(
+            installed = germany,
+            pending = slovenia,
+            basemap = deArchive,
+            staged = siArchive
+        )
+        val validIndexJson = harness.store.indexFile.readText()
+
+        harness.store.indexFile.writeText("{corrupt-index")
+        val repo = harness.newRepository()
+        repo.start()
+        assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+
+        harness.store.indexFile.writeText(validIndexJson)
+        server.nextManifestError = IOException("No signal")
+        var verifyCount = 0
+        harness.executor.verifyFile = { file, staged ->
+            verifyCount += 1
+            OfflineCountryDigest.isWhole(file, staged)
+        }
+        coroutineScope {
+            listOf(
+                async { repo.start() },
+                async { repo.ensurePrepared() },
+                async { repo.start() },
+                async { repo.refreshCatalog() }
+            ).awaitAll()
+        }
+        assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.READY)
+        assertThat(repo.state.value.isAvailable).isTrue()
+        assertThat(repo.state.value.isPrepared).isTrue()
+        assertThat(repo.state.value.installed.keys).containsExactly("DE", "SI")
+        assertThat(repo.state.value.downloads).isEmpty()
+        assertThat(verifyCount).isEqualTo(2) // BASEMAP + DETAIL verified once across all 4 concurrent callers.
+        assertThat(harness.archives.readBasemapTile(deTileAddress)).isEqualTo(deTilePayload)
         harness.archives.close()
     }
 
@@ -464,6 +594,40 @@ class DefaultOfflineCountryRepositoryTest {
         harness.archives.close()
     }
 
+    /** Downloads, cancels and removals asked for while the lists are unreadable change nothing. */
+    private suspend fun assertMutationsWhileUnreadableChangeNothing(
+        repo: DefaultOfflineCountryRepository,
+        pendingId: String,
+        installedId: String
+    ) {
+        repo.downloadCountry(pendingId)
+        repo.cancelDownload(pendingId)
+        repo.deleteCountry(installedId)
+        repo.trimCountry(installedId)
+        assertThat(repo.state.value.downloads).isEmpty()
+        assertThat(repo.state.value.holdings).isEqualTo(OfflineHoldingsState.UNREADABLE)
+    }
+
+    private suspend fun assertBatterySaverWifiAndDamagedSha256Rejections(
+        harness: RepoHarness,
+        austria: OfflineCountry
+    ) {
+        val repo = harness.repository
+        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isPowerSaveMode = true))
+        repo.downloadCountry("AT")
+        assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.CONSERVING)
+        repo.cancelDownload("AT")
+
+        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = true))
+        repo.downloadCountry("AT")
+        assertThat(repo.state.value.downloads["AT"]?.phase).isEqualTo(OfflineDownloadPhase.WAITING_FOR_WIFI)
+
+        harness.networkPolicy.update(TileNetworkConditions(isOnline = true, isMetered = false))
+        assertThat(repo.runScheduledDownload("AT")).isEqualTo(OfflineDownloadExecutionResult.FAILED)
+        assertThat(repo.state.value.downloads["AT"]?.failure).isEqualTo(OfflineDownloadFailure.DAMAGED)
+        assertThat(harness.store.stagedFileFor(austria.files.first()).exists()).isFalse()
+    }
+
     private fun buildElevationArchive(square: app.openhikes.core.model.ElevationSquare, payload: ByteArray): ByteArray =
         PMTilesWriter.buildArchive(
             tiles = listOf(
@@ -503,6 +667,21 @@ class DefaultOfflineCountryRepositoryTest {
     ) {
         lateinit var executor: OfflineCountryDownloadExecutor
         val repository: DefaultOfflineCountryRepository = newRepository()
+
+        fun installCountryWithStagedPending(
+            installed: OfflineCountry,
+            pending: OfflineCountry,
+            basemap: ByteArray,
+            staged: ByteArray
+        ) {
+            store.prepare()
+            installed.files.forEach { store.fileFor(it).writeBytes(basemap) }
+            store.writeInstalled(
+                listOf(app.openhikes.core.model.InstalledCountryRecord(installed, installedAtEpochMillis = 1_000L))
+            )
+            pending.files.forEach { store.stagedFileFor(it).writeBytes(staged) }
+            store.writePending(listOf(PendingCountryDownload(pending, pending.files.map { it.role })))
+        }
 
         fun newRepository(): DefaultOfflineCountryRepository {
             val exec = OfflineCountryDownloadExecutor(store, server, networkPolicy, clock, dispatcher)
@@ -590,8 +769,11 @@ class DefaultOfflineCountryRepositoryTest {
         var transferGate: CompletableDeferred<Unit>? = null
         var transferCount = 0
             private set
+        var manifestFetchCount = 0
+            private set
 
         override suspend fun fetchManifest(): OfflineCountryManifest {
+            manifestFetchCount++
             nextManifestError?.let { error ->
                 nextManifestError = null
                 throw error

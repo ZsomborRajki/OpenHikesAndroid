@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Gesproken waarschuwingen zijn niet beschikbaar in deze taal.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Gesproken waarschuwingen zijn momenteel niet beschikbaar.</string>
     <string name="sheet_action_junction_warnings_retry">Probeer opnieuw</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Er zijn nog geen padgegevens voor dit pad, dus kruisingen worden niet aangekondigd.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Voor een deel van dit pad zijn nog geen padgegevens, dus kruisingen daar worden niet aangekondigd.</string>
 </resources>

@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Chargement des pays</string>
     <string name="offline_maps_unavailable_title">Cartes hors ligne indisponibles</string>
     <string name="offline_maps_unavailable_body">Cette version ne peut pas télécharger de pays pour le moment.</string>
+    <string name="offline_maps_holdings_error_title">Impossible d’ouvrir la liste locale des téléchargements</string>
+    <string name="offline_maps_holdings_error_body">La liste locale des téléchargements sur cet appareil n’a pas pu être lue pour le moment. Vos cartes téléchargées n’ont pas été modifiées. Réessayez.</string>
     <string name="offline_maps_error_title">Impossible de charger les pays</string>
     <string name="offline_maps_error_body">Vérifiez votre connexion et réessayez.</string>
     <string name="offline_maps_try_again">Réessayer</string>

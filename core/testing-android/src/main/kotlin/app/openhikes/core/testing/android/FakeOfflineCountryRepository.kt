@@ -7,6 +7,7 @@ import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineDownloadPhase
+import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,25 +32,59 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
     val trimmedIds = mutableListOf<String>()
     var refreshCount: Int = 0
         private set
+    var startCount: Int = 0
+        private set
 
     var nextCatalogRefreshOverride: List<OfflineCountry>? = null
     var failNextRefresh: Boolean = false
+    var failHoldingsRead: Boolean = initialState.holdings == OfflineHoldingsState.UNREADABLE
+    var recoveredHoldingsOverride: OfflineCountriesState? = null
     var startGate: CompletableDeferred<Unit>? = null
 
     fun setState(newState: OfflineCountriesState) {
+        failHoldingsRead = newState.holdings == OfflineHoldingsState.UNREADABLE
         stateFlow.value = newState
     }
 
     override suspend fun start() {
+        startCount += 1
         ensurePrepared()
     }
 
     override suspend fun ensurePrepared() {
         startGate?.await()
-        stateFlow.update { it.copy(isPrepared = true) }
+        if (failHoldingsRead) {
+            stateFlow.update {
+                it.copy(
+                    isAvailable = false,
+                    isPrepared = false,
+                    holdings = OfflineHoldingsState.UNREADABLE
+                )
+            }
+            return
+        }
+        val recovery = recoveredHoldingsOverride
+        if (recovery != null) {
+            recoveredHoldingsOverride = null
+            stateFlow.value = recovery.copy(
+                isAvailable = true,
+                isPrepared = true,
+                holdings = OfflineHoldingsState.READY
+            )
+        } else {
+            stateFlow.update {
+                it.copy(
+                    isAvailable = true,
+                    isPrepared = true,
+                    holdings = OfflineHoldingsState.READY
+                )
+            }
+        }
     }
 
     override suspend fun refreshCatalog() {
+        ensurePrepared()
+        if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return
         refreshCount += 1
         if (failNextRefresh) {
             stateFlow.update { it.copy(isPrepared = true, listPhase = OfflineListPhase.FAILED) }

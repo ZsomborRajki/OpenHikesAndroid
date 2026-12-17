@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">A hangos figyelmeztetések ezen a nyelven nem érhetők el.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">A hangos figyelmeztetések jelenleg nem érhetők el.</string>
     <string name="sheet_action_junction_warnings_retry">Újrapróbálkozás</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Ehhez az útvonalhoz még nincsenek ösvényadatok, ezért az elágazásokat nem jelzi az app.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Az útvonal egy részéhez még nincsenek ösvényadatok, ezért ott az elágazásokat nem jelzi az app.</string>
 </resources>

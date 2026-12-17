@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Se încarcă țările</string>
     <string name="offline_maps_unavailable_title">Hărțile offline nu sunt disponibile</string>
     <string name="offline_maps_unavailable_body">Această versiune nu poate descărca țări acum.</string>
+    <string name="offline_maps_holdings_error_title">Nu s-a putut deschide lista locală de descărcări</string>
+    <string name="offline_maps_holdings_error_body">Lista locală de descărcări de pe acest dispozitiv nu a putut fi citită acum. Hărțile descărcate au rămas neatinse. Reîncercați.</string>
     <string name="offline_maps_error_title">Nu s-au putut încărca țările</string>
     <string name="offline_maps_error_body">Verificați conexiunea și reîncercați.</string>
     <string name="offline_maps_try_again">Reîncercați</string>

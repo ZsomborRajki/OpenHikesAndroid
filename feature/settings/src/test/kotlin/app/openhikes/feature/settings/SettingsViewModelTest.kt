@@ -9,6 +9,7 @@ import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.LibraryBackupOperation
 import app.openhikes.core.model.LibraryBackupOutcome
 import app.openhikes.core.model.LibraryBackupState
@@ -521,6 +522,38 @@ class SettingsViewModelTest {
             assertThat(backup.restoreUris).containsExactly("content://picked/backup.zip")
             awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.RESTORE) }
 
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun surfacesBackupTooLargeFailureInSettingsStateUntilDismissed() = runTest {
+        val backup = FakeLibraryBackupRepository()
+        val viewModel = SettingsViewModel(
+            userSettingsRepository = FakeUserSettingsRepository(),
+            offlineCountryRepository = FakeOfflineCountryRepository(),
+            hikeRepository = FakeHikeRepository(
+                listOf(Hike(id = HikeId("ridge"), title = "Ridge", distanceMeters = 1_000.0, dateEpochMillis = 0L))
+            ),
+            libraryBackupRepository = backup,
+            mapCacheRepository = FakeMapCacheRepository(),
+            appBuildInfo = AppBuildInfo(versionName = "0.1.0", versionCode = 1),
+            healthConnectGateway = FakeHealthConnectGateway()
+        )
+
+        viewModel.uiState.test {
+            awaitState { it.isLoaded && it.hasHikes }
+            viewModel.onBackupDestinationPicked("content://picked/backup.zip")
+            awaitState { it.libraryBackup == LibraryBackupState.Running(LibraryBackupOperation.BACK_UP) }
+
+            val failure = LibraryBackupOutcome.Failed(LibraryBackupOperation.BACK_UP, LibraryBackupFailure.TOO_LARGE)
+            backup.finish(failure)
+            assertThat(awaitState { it.libraryBackup is LibraryBackupState.Finished }.libraryBackup)
+                .isEqualTo(LibraryBackupState.Finished(failure))
+
+            viewModel.onDismissLibraryBackupOutcome()
+            assertThat(awaitState { it.libraryBackup == LibraryBackupState.Idle }.libraryBackup)
+                .isEqualTo(LibraryBackupState.Idle)
             cancelAndIgnoreRemainingEvents()
         }
     }

@@ -13,6 +13,7 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
+import app.openhikes.core.model.TrailJunctionRead
 import app.openhikes.core.model.TrailWalkCoverage
 import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
@@ -221,7 +222,10 @@ class TrailWalkRemindersIntegrationTest {
             serviceBridge = serviceBridge,
             hikeReminderController = reminderController,
             junctionProvider = object : TrailJunctionProvider {
-                override suspend fun junctionsAlong(profile: RouteProfile): List<TrailJunction> = emptyList()
+                override suspend fun junctionsAlong(
+                    profile: RouteProfile,
+                    earlier: List<TrailJunction>
+                ): TrailJunctionRead = TrailJunctionRead(emptyList())
             },
             junctionVoice = object : JunctionVoice {
                 override val speechStatus = kotlinx.coroutines.flow.MutableStateFlow(

@@ -197,7 +197,7 @@ private fun LibraryBackupOutcomeMessage(outcome: LibraryBackupOutcome, onDismiss
 private fun outcomeMessage(outcome: LibraryBackupOutcome): String = when (outcome) {
     is LibraryBackupOutcome.BackedUp -> backedUpMessage(outcome)
     is LibraryBackupOutcome.Restored -> restoredMessage(outcome)
-    is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome.reason))
+    is LibraryBackupOutcome.Failed -> stringResource(failureMessage(outcome))
 }
 
 @Composable
@@ -234,11 +234,14 @@ private fun restoredMessage(outcome: LibraryBackupOutcome.Restored): String {
 private fun pluralOrNull(@PluralsRes id: Int, count: Int): String? =
     if (count > 0) pluralStringResource(id, count, count) else null
 
-private fun failureMessage(reason: LibraryBackupFailure): Int = when (reason) {
+private fun failureMessage(outcome: LibraryBackupOutcome.Failed): Int = when (outcome.reason) {
     LibraryBackupFailure.WRITE_FAILED -> R.string.settings_backup_error_write
     LibraryBackupFailure.NOT_A_BACKUP -> R.string.settings_restore_error_not_backup
     LibraryBackupFailure.NEWER_VERSION -> R.string.settings_restore_error_newer
-    LibraryBackupFailure.TOO_LARGE -> R.string.settings_restore_error_too_large
+    LibraryBackupFailure.TOO_LARGE -> when (outcome.operation) {
+        LibraryBackupOperation.BACK_UP -> R.string.settings_backup_error_too_large
+        LibraryBackupOperation.RESTORE -> R.string.settings_restore_error_too_large
+    }
     LibraryBackupFailure.UNREADABLE -> R.string.settings_restore_error_unreadable
     LibraryBackupFailure.SAVE_FAILED -> R.string.settings_restore_error_save
 }

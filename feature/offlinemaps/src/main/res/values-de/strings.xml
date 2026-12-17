@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Länder werden geladen</string>
     <string name="offline_maps_unavailable_title">Offlinekarten sind nicht verfügbar</string>
     <string name="offline_maps_unavailable_body">Mit dieser Version können gerade keine Länder heruntergeladen werden.</string>
+    <string name="offline_maps_holdings_error_title">Lokale Downloadliste konnte nicht geöffnet werden</string>
+    <string name="offline_maps_holdings_error_body">Die lokale Downloadliste auf diesem Gerät konnte gerade nicht gelesen werden. Deine heruntergeladenen Karten blieben unverändert. Versuche es erneut.</string>
     <string name="offline_maps_error_title">Länder konnten nicht geladen werden</string>
     <string name="offline_maps_error_body">Prüfe deine Verbindung und versuche es erneut.</string>
     <string name="offline_maps_try_again">Erneut versuchen</string>
