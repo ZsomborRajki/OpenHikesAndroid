@@ -218,7 +218,8 @@ class OpenHikesAreaEdgeComposerTest {
         val stretches = OpenHikesAreaEdgeComposer.stretches(ring, cut)
 
         // The sides along the cut's top and left are no edge; the one stretch between them is.
-        assertThat(stretches).containsExactly(listOf(MvtPoint(1_000, cutLow), MvtPoint(1_200, 2_000), MvtPoint(cutLow, 2_100)))
+        val edge = listOf(MvtPoint(1_000, cutLow), MvtPoint(1_200, 2_000), MvtPoint(cutLow, 2_100))
+        assertThat(stretches).containsExactly(edge)
         // A ring the cut leaves whole is one stretch back to its start.
         val whole = rectangle(10, 10, 20, 20)
         assertThat(OpenHikesAreaEdgeComposer.stretches(whole, cut)).containsExactly(whole + whole.first())

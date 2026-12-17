@@ -204,12 +204,11 @@ object OpenHikesAreaEdgeComposer {
             }
     }
 
-    private fun averaged(course: List<Pair<Double, Double>>): List<Pair<Double, Double>> =
-        course.indices.map { index ->
-            val reach = minOf(SMOOTHING_REACH, index, course.lastIndex - index)
-            val window = course.subList(index - reach, index + reach + 1)
-            window.sumOf { it.first } / window.size to window.sumOf { it.second } / window.size
-        }
+    private fun averaged(course: List<Pair<Double, Double>>): List<Pair<Double, Double>> = course.indices.map { index ->
+        val reach = minOf(SMOOTHING_REACH, index, course.lastIndex - index)
+        val window = course.subList(index - reach, index + reach + 1)
+        window.sumOf { it.first } / window.size to window.sumOf { it.second } / window.size
+    }
 
     /** The square, in a tile's own units, the archive cut its areas along. */
     internal data class Cut(val min: Int, val max: Int) {

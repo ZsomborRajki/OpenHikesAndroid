@@ -242,12 +242,19 @@ class OpenHikesLabelTileComposerTest {
             geometry = MvtGeometryCodec.encodePolygons(
                 listOf(
                     MvtPolygon(
-                        listOf(MvtPoint(-128, -128), MvtPoint(2_000, -128), MvtPoint(2_000, 4_224), MvtPoint(-128, 4_224))
+                        listOf(
+                            MvtPoint(-128, -128),
+                            MvtPoint(2_000, -128),
+                            MvtPoint(2_000, 4_224),
+                            MvtPoint(-128, 4_224)
+                        )
                     )
                 )
             )
         )
-        val basemap = tile("places" to listOf(point(100, 100, "kind" to "locality", "kind_detail" to "village", "name" to "Elend")))
+        val basemap = tile(
+            "places" to listOf(point(100, 100, "kind" to "locality", "kind_detail" to "village", "name" to "Elend"))
+        )
         val extras = tile("protected_areas" to listOf(reserve))
         val tileAddress = TileAddress(z = 14, x = 8676, y = 5382)
 

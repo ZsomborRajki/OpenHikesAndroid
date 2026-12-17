@@ -46,7 +46,8 @@ class OpenHikesProtectedAreaStyleTest {
         // further out than the band reaches in, so the cut is never drawn inside a tile.
         assertThat(bands.maxOf { it.second }).isLessThan(16f)
         assertThat(OpenHikesProtectedAreaStyle.LINE_WIDTHS.maxOf { it.second }).isLessThan(16f)
-        assertThat(OpenHikesProtectedAreaStyle.ABORIGINAL_LANDS).isEqualTo(OpenHikesProtectedAreaKind.ABORIGINAL_LANDS.key)
+        val aboriginalLands = OpenHikesProtectedAreaKind.ABORIGINAL_LANDS.key
+        assertThat(OpenHikesProtectedAreaStyle.ABORIGINAL_LANDS).isEqualTo(aboriginalLands)
     }
 
     @Test
