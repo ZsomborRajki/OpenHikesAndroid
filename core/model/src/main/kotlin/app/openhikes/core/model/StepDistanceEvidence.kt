@@ -21,7 +21,9 @@ package app.openhikes.core.model
  *   ([Verdict.TOO_FAST]);
  * - the steps reach at least the straight distance the fixes moved, less their accuracy. A car,
  *   a bike, or a phone in a bag counting too few steps fails here ([Verdict.TOO_SHORT_FOR_FIXES]);
- * - neither fix was marked as travel other than on foot ([Verdict.NOT_ON_FOOT]).
+ * - neither fix was marked as travel other than on foot ([Verdict.NOT_ON_FOOT]);
+ * - neither point was carried over from a trail walk: its time is shared out by length, not
+ *   measured, so no count can be read against it ([Verdict.NOT_COVERED]).
  *
  * There is no upper bound from the straight distance: an out-and-back to a viewpoint really is
  * much longer than the line between its fixes, and the time and cadence bounds already cap it.
@@ -83,7 +85,8 @@ object StepDistanceEvidence {
         val verdict = when {
             from.hasFlag(RecordingPointFlags.NON_PEDESTRIAN) || to.hasFlag(RecordingPointFlags.NON_PEDESTRIAN) ->
                 Verdict.NOT_ON_FOOT
-            span == null || seconds <= 0.0 -> Verdict.NOT_COVERED
+            span == null || seconds <= 0.0 || ((from.flags or to.flags) and RecordingPointFlags.CARRIED) != 0 ->
+                Verdict.NOT_COVERED
             else -> countVerdict(span, seconds) ?: when {
                 strideMeters == null -> Verdict.NO_STRIDE
                 distance / seconds > TrailMatcher.SPARSE_MAXIMUM_SPEED_MPS -> Verdict.TOO_FAST
@@ -172,7 +175,7 @@ object StepDistanceEvidence {
         val seconds = (to.timestampEpochMillis - from.timestampEpochMillis) / TrailMatcher.MILLIS_PER_SECOND
         val meters = RouteGeometry.distanceMeters(from.coordinate, to.coordinate)
         val offFoot = RecordingPointFlags.NON_PEDESTRIAN or RecordingPointFlags.WIDGET_SOURCED or
-            RecordingPointFlags.INFERRED
+            RecordingPointFlags.INFERRED or RecordingPointFlags.CARRIED
         return seconds > 0.0 &&
             !TrailMatcher.needsDistanceEvidence(from, to) &&
             !to.hasFlag(RecordingPointFlags.RESUMED) &&

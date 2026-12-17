@@ -88,6 +88,22 @@ class StepDistanceEvidenceTest {
     }
 
     @Test
+    fun aPointCarriedFromATrailWalkNeverGetsACount() {
+        val points = walk(lastFlags = RecordingPointFlags.CARRIED)
+        val trace = trace(points, sparseSteps = 340)
+
+        val assessment = StepDistanceEvidence.assess(
+            points[denseLegs],
+            points.last(),
+            trace,
+            StepDistanceEvidence.strideMeters(points, trace)
+        )
+
+        assertThat(assessment.verdict).isEqualTo(Verdict.NOT_COVERED)
+        assertThat(StepDistanceEvidence.gapDistances(points, trace, listOf(sparseLeg))).isEmpty()
+    }
+
+    @Test
     fun aCredibleCountBecomesTheLegDistance() {
         val points = walk()
         val trace = trace(points, sparseSteps = 340)

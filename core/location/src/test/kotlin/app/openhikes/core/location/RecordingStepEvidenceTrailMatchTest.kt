@@ -9,6 +9,9 @@ import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.PreparedRecording
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RouteCheck
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TrailGraph
@@ -87,6 +90,35 @@ class RecordingStepEvidenceTrailMatchTest {
             onRecording()
             crossTheGap(harness, stepsPerReading = EAST_STEPS_PER_READING)
             return stopAndPrepared(harness)
+        } finally {
+            harness.scope.cancel()
+        }
+    }
+
+    @Test
+    fun aRecordingCarryingAWalkStillResolvesTheForkFromItsOwnSteps() = runTest {
+        val harness = createHarness()
+        try {
+            val now = harness.clock.now().toEpochMilli()
+            // A trail walk's ground, handed over with its own clock: before any step was counted.
+            val carried = (0..3).map { index ->
+                RecordingPoint(
+                    latitude = 47.7100 + index * 0.0010,
+                    longitude = SOUTH.longitude,
+                    timestampEpochMillis = now - 20 * 60_000L + index * 120_000L,
+                    horizontalAccuracyMeters = RecordingSeed.CARRIED_ACCURACY_METERS,
+                    flags = RecordingPointFlags.CARRIED
+                )
+            }
+            val seed = RecordingSeed(startedAtEpochMillis = carried.first().timestampEpochMillis, points = carried)
+            walkApproach(harness, seed = seed)
+            crossTheGap(harness, stepsPerReading = EAST_STEPS_PER_READING)
+
+            val prepared = stopAndPrepared(harness)
+
+            assertThat(prepared.matchResult!!.ambiguousLegCount).isEqualTo(0)
+            assertThat(prepared.route.any { it.longitude > EAST_MID.longitude - 0.0001 }).isTrue()
+            assertThat(prepared.route.none { it.longitude < WEST_MID.longitude + 0.0001 }).isTrue()
         } finally {
             harness.scope.cancel()
         }
@@ -258,8 +290,8 @@ class RecordingStepEvidenceTrailMatchTest {
     }
 
     /** 26 fixes 10 s and 13.3 m apart, 18 steps between each: a 0.74 m stride. */
-    private suspend fun walkApproach(harness: Harness, emitSteps: Boolean = true) {
-        harness.controller.start()
+    private suspend fun walkApproach(harness: Harness, emitSteps: Boolean = true, seed: RecordingSeed? = null) {
+        harness.controller.start(carrying = seed)
         for (index in 0..APPROACH_LEGS) {
             if (index > 0) harness.clock.advanceBy(Duration.ofSeconds(10))
             val coordinate = GeoCoordinate(APPROACH_START.latitude + index * APPROACH_STEP_DEGREES, SOUTH.longitude)
