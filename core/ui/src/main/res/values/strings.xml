@@ -161,4 +161,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Spoken warnings aren’t available in this language.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Spoken warnings aren’t available right now.</string>
     <string name="sheet_action_junction_warnings_retry">Try Again</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">No trail data for this trail yet, so junctions won’t be announced.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Part of this trail has no trail data yet, so junctions there won’t be announced.</string>
 </resources>

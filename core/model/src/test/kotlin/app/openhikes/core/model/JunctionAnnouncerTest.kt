@@ -135,4 +135,32 @@ class JunctionAnnouncerTest {
         assertThat(announcer.direction).isEqualTo(TrailWalkDirection.TOWARDS_START)
         assertThat(announcer.hasPassed(0, TrailWalkDirection.TOWARDS_END, 410.0)).isTrue()
     }
+
+    @Test
+    fun replacingJunctionsKeepsWhatWasSaidSoALateReadNeverRepeatsAWarning() {
+        val announcer = JunctionAnnouncer(
+            listOf(TrailJunction(distanceMeters = 400.0, towardsEnd = JunctionManeuver.KEEP_LEFT, towardsStart = null))
+        )
+        assertThat(announcer.advance(250.0, isOnTrail = true)).isNull()
+        assertThat(announcer.advance(265.0, isOnTrail = true)?.isImminent).isFalse()
+
+        val updated = announcer.replacingJunctions(
+            listOf(
+                TrailJunction(distanceMeters = 400.4, towardsEnd = JunctionManeuver.KEEP_LEFT, towardsStart = null),
+                TrailJunction(distanceMeters = 1_000.0, towardsEnd = JunctionManeuver.STRAIGHT, towardsStart = null)
+            )
+        )
+
+        assertThat(updated.direction).isEqualTo(TrailWalkDirection.TOWARDS_END)
+        assertThat(updated.indexOfJunctionAt(400.0)).isEqualTo(0)
+        assertThat(updated.indexOfJunctionAt(398.0)).isNull()
+        assertThat(updated.advance(290.0, isOnTrail = true)).isNull()
+        val imminent = updated.advance(375.0, isOnTrail = true)
+        assertThat(imminent?.maneuver).isEqualTo(JunctionManeuver.KEEP_LEFT)
+        assertThat(imminent?.isImminent).isTrue()
+        assertThat(updated.advance(390.0, isOnTrail = true)).isNull()
+        val next = updated.advance(860.0, isOnTrail = true)
+        assertThat(next?.junctionIndex).isEqualTo(1)
+        assertThat(next?.maneuver).isEqualTo(JunctionManeuver.STRAIGHT)
+    }
 }

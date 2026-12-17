@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Gesprochene Hinweise sind in dieser Sprache nicht verfügbar.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Gesprochene Hinweise sind gerade nicht verfügbar.</string>
     <string name="sheet_action_junction_warnings_retry">Erneut versuchen</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Für diesen Weg gibt es noch keine Wegdaten, daher werden keine Abzweigungen angesagt.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Für einen Teil dieses Weges gibt es noch keine Wegdaten, daher werden Abzweigungen dort nicht angesagt.</string>
 </resources>
