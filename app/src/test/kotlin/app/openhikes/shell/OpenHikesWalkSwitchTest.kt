@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.window.core.layout.WindowSizeClass
 import androidx.window.core.layout.computeWindowSizeClass
+import app.openhikes.JOURNEY_WAIT_MILLIS
 import app.openhikes.core.common.DefaultOpenHikesDispatchers
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
@@ -238,7 +239,7 @@ class OpenHikesWalkSwitchTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.WALK_OFF_TRAIL_DIALOG))
         walkController.nextEndResult = TrailWalkEnd.Refused
         composeRule.onNodeWithText("Record Instead").performClick()
-        composeRule.waitUntil(5_000L) {
+        composeRule.waitUntil(JOURNEY_WAIT_MILLIS) {
             composeRule.onAllNodes(hasText("Try Again")).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Keep Following").performClick()

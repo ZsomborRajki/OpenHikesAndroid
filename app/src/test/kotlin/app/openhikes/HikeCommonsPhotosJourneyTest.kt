@@ -100,13 +100,19 @@ class HikeCommonsPhotosJourneyTest {
         runBlocking { hikeRepository.observeHike(hikeId).first()?.photos.orEmpty() }
 
     private fun openImportedHike() {
-        composeRule.waitUntilAtLeastOneExists(hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE), timeoutMillis = 5_000L)
+        composeRule.waitUntilAtLeastOneExists(
+            hasText(TestFixtures.THUMSEE_LOOP_FAST_TITLE),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
         composeRule.onNodeWithText(TestFixtures.THUMSEE_LOOP_FAST_TITLE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), timeoutMillis = 5_000L)
+        composeRule.waitUntilExactlyOneExists(
+            hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
+            timeoutMillis = JOURNEY_WAIT_MILLIS
+        )
     }
 
     private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = 5_000L) {
+        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
             ShadowLooper.idleMainLooper()
             condition()
         }

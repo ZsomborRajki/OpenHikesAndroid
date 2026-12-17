@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -98,6 +99,11 @@ class RecordingTrailMatchingJourneyTest {
                 composeRule.onAllNodes(hasTestTag(OpenHikesTestTags.ROUTE_CHECKS_CONFIRM)).fetchSemanticsNodes()
                     .isEmpty()
             }
+            // Save stays disabled while the GPS choice is put back together off the main thread.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.ROUTE_TRIM_SAVE) and isEnabled(),
+                WAIT_TIMEOUT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.ROUTE_TRIM_SAVE).performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
@@ -185,6 +191,6 @@ class RecordingTrailMatchingJourneyTest {
     }
 
     private companion object {
-        const val WAIT_TIMEOUT_MILLIS = 5_000L
+        const val WAIT_TIMEOUT_MILLIS = JOURNEY_WAIT_MILLIS
     }
 }

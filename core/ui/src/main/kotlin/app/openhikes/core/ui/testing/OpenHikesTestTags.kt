@@ -21,6 +21,8 @@ object OpenHikesTestTags {
     const val MAP_SEARCH_NEAR_HERE_HEADER = "map-search-near-here-header"
     const val MAP_ATTRIBUTION = "map-attribution"
     const val MAP_ATTRIBUTION_DIALOG = "map-attribution-dialog"
+    const val MAP_ATTRIBUTION_CREDIT = "map-attribution-credit"
+    const val MAP_ATTRIBUTION_CLOSE = "map-attribution-close"
     const val MAP_TIP = "map-tip"
     const val SHEET_DRAG_HANDLE = "sheet-drag-handle"
     const val MAP_MODES_BUTTON = "map-modes-button"
