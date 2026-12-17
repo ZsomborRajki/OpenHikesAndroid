@@ -47,6 +47,7 @@ import app.openhikes.core.data.LaunchAwareCuratedTrailSource
 import app.openhikes.core.data.LaunchAwareMapPlaceSearchSource
 import app.openhikes.core.data.LaunchAwareRouteElevationSource
 import app.openhikes.core.data.LaunchAwareWeatherReadingSource
+import app.openhikes.core.data.LocalTrailStopGround
 import app.openhikes.core.data.MapViewpointRepository
 import app.openhikes.core.data.MediaStorePhotoLibraryMirror
 import app.openhikes.core.data.OfflineCountryArchives
@@ -70,6 +71,7 @@ import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.StoredCommonsPhotosConsent
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailGraphRouteStretchRouter
+import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherAlertNotifier
 import app.openhikes.core.data.WeatherReadingStore
@@ -219,6 +221,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindStopPlaceSearchSource(impl: AndroidStopPlaceSearchSource): StopPlaceSearchSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindTrailStopGround(impl: LocalTrailStopGround): TrailStopGround
 
     @Binds
     @Singleton

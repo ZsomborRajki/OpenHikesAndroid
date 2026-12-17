@@ -50,7 +50,8 @@ data class TrailStopRowItem(
     val arrivingSnap: TrailLegSnap?,
     val pointNumber: Int?,
     val canMoveUp: Boolean,
-    val canMoveDown: Boolean
+    val canMoveDown: Boolean,
+    val heightMeters: Double? = null
 )
 
 /**
@@ -97,7 +98,8 @@ data class TrailPlaceCardState(
     val coordinate: GeoCoordinate,
     val coordinatesText: String,
     val address: String?,
-    val preferredLegEnds: TrailLegEnds?
+    val preferredLegEnds: TrailLegEnds?,
+    val heightMeters: Double? = null
 )
 
 /**

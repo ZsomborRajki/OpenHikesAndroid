@@ -307,7 +307,13 @@ class TrailDraftEngine {
 
     fun placeAt(index: Int, coordinate: GeoCoordinate, name: String): Boolean {
         val current = _waypoints.getOrNull(index)
-        val moved = current?.copy(latitude = coordinate.latitude, longitude = coordinate.longitude, name = name)
+        // A height describes where the stop stood, so a stop put somewhere else loses it.
+        val moved = current?.copy(
+            latitude = coordinate.latitude,
+            longitude = coordinate.longitude,
+            name = name,
+            heightMeters = current.heightMeters.takeIf { current.coordinate == coordinate }
+        )
         val changed = moved != null && moved != current
         if (changed) {
             val updated = _waypoints.toMutableList()
@@ -328,6 +334,24 @@ class TrailDraftEngine {
             _waypoints = updated
         }
         return canDescribe
+    }
+
+    /**
+     * Records how high a stop stands. Refused, like [describe], for a stop that has been deleted or
+     * moved since [expectedCoordinate] was asked about, and for a height that is not a number.
+     */
+    fun measure(waypointId: String, expectedCoordinate: GeoCoordinate, heightMeters: Double): Boolean {
+        val index = if (heightMeters.isFinite()) _waypoints.indexOfFirst { it.id == waypointId } else -1
+        val existing = _waypoints.getOrNull(index)
+        val canMeasure = existing != null &&
+            existing.coordinate == expectedCoordinate &&
+            existing.heightMeters != heightMeters
+        if (canMeasure) {
+            val updated = _waypoints.toMutableList()
+            updated[index] = existing.copy(heightMeters = heightMeters)
+            _waypoints = updated
+        }
+        return canMeasure
     }
 
     fun removeById(waypointId: String): Boolean {
