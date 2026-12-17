@@ -23,6 +23,7 @@ import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingEnergyProfile
 import app.openhikes.core.model.RecordingMotionState
 import app.openhikes.core.model.RecordingPhase
+import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteBorder
@@ -30,11 +31,13 @@ import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.SettledRecordingStop
+import app.openhikes.core.model.StepCountSample
 import app.openhikes.core.model.ThermalSeverity
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.testing.TestClock
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -127,8 +130,17 @@ internal class LocalFakeBarometerFeed @Inject constructor() : BarometerFeed {
 internal class LocalFakeDistanceEvidenceSource @Inject constructor() : RecordingDistanceEvidenceSource {
     var provider: (Long, Long) -> Double? = { _, _ -> null }
 
-    override suspend fun distanceMeters(fromEpochMillis: Long, toEpochMillis: Long): Double? =
-        provider(fromEpochMillis, toEpochMillis)
+    override fun track(sessionId: String?, collecting: Boolean) = Unit
+
+    override suspend fun gapDistances(
+        sessionId: String,
+        points: List<RecordingPoint>,
+        legs: List<Int>
+    ): Map<Int, Double> = buildMap {
+        for (leg in legs) {
+            provider(points[leg - 1].timestampEpochMillis, points[leg].timestampEpochMillis)?.let { put(leg, it) }
+        }
+    }
 }
 
 @Singleton
@@ -774,5 +786,42 @@ internal class FakeJunctionSpeechBackendFactory(
             created.completeInit(autoStatus)
         }
         return created
+    }
+}
+
+/**
+ * [StepCountSensor] fake playing cumulative counts stamped on the test clock; readings sent while
+ * it is not listening are lost, like a stopped hardware sensor's.
+ */
+internal class LocalFakeStepCountSensor(private val clock: TestClock) : StepCountSensor {
+    var isAvailable: Boolean = true
+    var startCount: Int = 0
+        private set
+    var stopCount: Int = 0
+        private set
+    var flushGate: CompletableDeferred<Unit>? = null
+    private var onReading: ((StepCountSample) -> Unit)? = null
+
+    val isListening: Boolean
+        get() = onReading != null
+
+    override fun start(onReading: (StepCountSample) -> Unit): Boolean {
+        if (!isAvailable) return false
+        startCount += 1
+        this.onReading = onReading
+        return true
+    }
+
+    override suspend fun flush() {
+        flushGate?.await()
+    }
+
+    override fun stop() {
+        stopCount += 1
+        onReading = null
+    }
+
+    fun emit(cumulativeSteps: Long, atEpochMillis: Long = clock.now().toEpochMilli()) {
+        onReading?.invoke(StepCountSample(epochMillis = atEpochMillis, cumulativeSteps = cumulativeSteps))
     }
 }
