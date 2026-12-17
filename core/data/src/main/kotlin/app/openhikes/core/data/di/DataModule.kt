@@ -25,6 +25,7 @@ import app.openhikes.core.data.DefaultFirstRunTipsRepository
 import app.openhikes.core.data.DefaultHikeCommonsPhotoSearch
 import app.openhikes.core.data.DefaultOfflineCountryRepository
 import app.openhikes.core.data.DefaultReliefSquaresSource
+import app.openhikes.core.data.DefaultSharedHikeRepository
 import app.openhikes.core.data.DefaultWeatherRepository
 import app.openhikes.core.data.DiskHikePhotoStore
 import app.openhikes.core.data.DownloadedElevationSquares
@@ -63,6 +64,7 @@ import app.openhikes.core.data.PhotoFileIo
 import app.openhikes.core.data.PhotoLibraryMirror
 import app.openhikes.core.data.PhotoLibrarySource
 import app.openhikes.core.data.ReliefSquaresSource
+import app.openhikes.core.data.SharedHikeRepository
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.StoredCommonsPhotosConsent
 import app.openhikes.core.data.TrailDraftRepository
@@ -113,6 +115,10 @@ abstract class DataModule {
     @Binds
     @Singleton
     internal abstract fun bindHikeRepository(impl: HealthConnectAwareHikeRepository): HikeRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindSharedHikeRepository(impl: DefaultSharedHikeRepository): SharedHikeRepository
 
     @Binds
     @Singleton
