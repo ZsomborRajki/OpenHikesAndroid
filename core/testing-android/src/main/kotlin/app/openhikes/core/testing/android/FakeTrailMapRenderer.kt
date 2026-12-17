@@ -213,7 +213,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestTrailPlacesHandlerProvider()?.onPlacementCoordinateChanged(coordinate)
     }
 
+    /** Like the production renderer, only a places overlay that takes drops has a long-press surface. */
     fun simulatePlaceLongPress(coordinate: GeoCoordinate) {
+        if (trailPlacesOverlayFlow.value?.allowLongPressDrop != true) return
         latestTrailPlacesHandlerProvider()?.onLongPressMap(coordinate)
     }
 
@@ -225,7 +227,9 @@ class FakeTrailMapRenderer @Inject constructor() : TrailMapRenderer {
         latestTrailPlacesHandlerProvider()?.onTapCandidatePin(placeId)
     }
 
+    /** Like the production renderer, the long-press surface is only there while a drawing is shown. */
     fun simulateTrailDraftLongPress(coordinate: GeoCoordinate, legEnds: TrailLegEnds? = null) {
+        if (trailDraftOverlayFlow.value == null) return
         latestTrailDraftHandlerProvider()?.onDropPin(coordinate, legEnds)
     }
 

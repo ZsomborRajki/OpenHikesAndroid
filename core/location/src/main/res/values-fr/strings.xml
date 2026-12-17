@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Dans %1$s, tournez fortement à droite à l’intersection</string>
     <string name="junction_cue_go_straight_at_junction">À l’intersection, continuez tout droit</string>
     <string name="junction_cue_go_straight_at_junction_in">Dans %1$s, continuez tout droit à l’intersection</string>
+
+    <string name="recording_title_morning">Randonnée du matin – %1$s</string>
+    <string name="recording_title_afternoon">Randonnée de l’après-midi – %1$s</string>
+    <string name="recording_title_evening">Randonnée du soir – %1$s</string>
+    <string name="recording_title_other">Randonnée – %1$s</string>
+    <string name="recording_title_loop">%1$s en boucle</string>
 </resources>

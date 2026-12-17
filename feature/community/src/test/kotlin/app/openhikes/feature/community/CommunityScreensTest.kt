@@ -1,20 +1,28 @@
 package app.openhikes.feature.community
 
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.CommonsAreaPhotoGroup
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ElevationCredit
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -58,6 +66,48 @@ class CommunityScreensTest {
         composeRule.onNodeWithText("by ", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(listing.id)).performClick()
         assertThat(tappedListingId).isEqualTo(listing.id)
+    }
+
+    @Test
+    fun aLandingLineRedrawsItsListingsTileAloneAndTheRowStillSaysOnlyItsText() {
+        val gorge = CommunityTestFixtures.almbachklammTrail().toListing()
+        val ridge = CommunityTestFixtures.gruensteinTrail().toListing()
+        val lineState = mutableStateOf(emptyMap<String, HikeLineSketch>())
+        val lines = HikeLineLookup<String> { lineState.value[it] }
+        var listCompositions = 0
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                SideEffect { listCompositions += 1 }
+                Surface {
+                    CommunityBrowseScreen(
+                        uiState = CommunityBrowseUiState(
+                            phase = CommunityBrowsePhase.LOADED,
+                            listings = listOf(gorge, ridge),
+                            distanceUnit = DistanceUnit.METRIC
+                        ),
+                        searchQuery = "",
+                        onSelectListing = {},
+                        onOpenActiveHike = {},
+                        onRetry = {},
+                        lines = lines
+                    )
+                }
+            }
+        }
+        lineAt(gorge.id).assertDoesNotExist()
+        val spokenBefore = spokenRow(gorge.id)
+
+        lineState.value = mapOf(gorge.id to requireNotNull(HikeLineSketch.fitRoute(gorge.route)))
+        composeRule.waitForIdle()
+
+        lineAt(gorge.id).assertExists()
+        lineAt(ridge.id).assertDoesNotExist()
+        assertThat(listCompositions).isEqualTo(1)
+        assertThat(spokenRow(gorge.id)).isEqualTo(spokenBefore)
+        assertThat(spokenBefore.first()).isEqualTo("Almbachklamm Trail")
+        val row = composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(gorge.id))
+        assertThat(row.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)).isNull()
+        row.assertHeightIsAtLeast(48.dp)
     }
 
     @Test
@@ -133,4 +183,15 @@ class CommunityScreensTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.commonsPhotoGroupTile(0)).performClick()
         assertThat(openedPhotoId).isEqualTo(photos.first().id)
     }
+
+    private fun lineAt(listingId: String) =
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityRowLine(listingId), useUnmergedTree = true)
+
+    private fun spokenRow(listingId: String): List<String> = composeRule
+        .onNodeWithTag(OpenHikesTestTags.communityHikeRow(listingId))
+        .fetchSemanticsNode()
+        .config
+        .getOrNull(SemanticsProperties.Text)
+        .orEmpty()
+        .map { it.text }
 }

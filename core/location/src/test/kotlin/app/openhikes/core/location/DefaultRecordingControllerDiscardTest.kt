@@ -9,6 +9,8 @@ import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingStopStep
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -254,6 +256,8 @@ class DefaultRecordingControllerDiscardTest {
                 scope
             ),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            titleWords = EnglishRecordingTitleWords,
+            startTownSource = FakeRecordingStartTownSource(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )

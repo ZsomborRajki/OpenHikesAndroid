@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.model.WeatherAlerts
+import app.openhikes.core.model.WeatherSnapshot
 import app.openhikes.core.testing.FakeWeatherAlertSource
 import app.openhikes.core.testing.FakeWeatherReadingSource
 import app.openhikes.core.testing.WeatherTestFixtures
@@ -49,6 +50,29 @@ class AlertingWeatherReadingSourceTest {
         val reading = pending.await()
         assertThat(reading.temperatureCelsius).isEqualTo(12.0)
         assertThat(reading.alerts).isNull()
+    }
+
+    @Test
+    fun theForecastIsHandedOnWithoutWaitingForWarningsStillOut() = runTest {
+        val warningGate = CompletableDeferred<WeatherAlerts>()
+        val forecast = FakeWeatherReadingSource { WeatherTestFixtures.snapshot(alerts = WeatherAlerts.Unavailable) }
+        val warnings = FakeWeatherAlertSource { warningGate.await() }
+        val handedOn = mutableListOf<WeatherSnapshot>()
+
+        val pending = async {
+            AlertingWeatherReadingSource(forecast, warnings).fetchReading(thumsee) { handedOn += it }
+        }
+        runCurrent()
+        // The forecast is out as soon as it is there, its warnings not checked yet, never "none".
+        assertThat(handedOn).hasSize(1)
+        assertThat(handedOn.single().temperatureCelsius).isEqualTo(12.0)
+        assertThat(handedOn.single().alerts).isNull()
+        assertThat(pending.isCompleted).isFalse()
+
+        val warning = WeatherTestFixtures.severeAlert()
+        warningGate.complete(WeatherAlerts.Active(listOf(warning)))
+        assertThat(pending.await().alerts).isEqualTo(WeatherAlerts.Active(listOf(warning)))
+        assertThat(handedOn).hasSize(1)
     }
 
     @Test

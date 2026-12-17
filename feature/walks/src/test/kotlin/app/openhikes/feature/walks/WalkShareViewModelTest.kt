@@ -83,7 +83,8 @@ class WalkShareViewModelTest {
             photos = listOf(earlierPhoto, walkPhoto, placeOnly, commonsPhoto),
             walkStart = walkStart
         ).apply { putPhotoBytesForTest(walkPhoto.id, sampleJpegBytes()) }
-        val viewModel = createViewModel(hikeId, "w1", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+        val exporter = FakeWalkShareExporter()
+        val viewModel = createViewModel(hikeId, "w1", repo, FakeUserSettingsRepository(), exporter)
 
         viewModel.uiState.test {
             awaitItem()
@@ -98,6 +99,64 @@ class WalkShareViewModelTest {
             assertThat(opened.isMapPicture).isFalse()
             assertThat(opened.isRouteShown).isTrue()
             assertThat(opened.canShare).isTrue()
+            // The trail has heights, so the profile is offered, the walked half marked on it.
+            assertThat(opened.availableBoxes).contains(WalkShareWidget.ELEVATION)
+            assertThat(opened.elevation.walked.single().endInclusive).isWithin(1e-6).of(0.5)
+            // The photo's brightness was read off the main thread, for the figures' backing.
+            assertThat(opened.ground).isNotNull()
+
+            viewModel.onAction(WalkShareAction.ShareCard)
+            advanceUntilIdle()
+            assertThat(exporter.lastRequest?.elevation).isEqualTo(opened.elevation)
+            assertThat(exporter.lastRequest?.ground).isEqualTo(opened.ground)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aTrailWithoutHeightsOffersNoProfile() = runTest {
+        val hikeId = HikeId("h-flat")
+        val route = sampleRoute().map { it.copy(elevationMeters = null) }
+        val repo = seedRepository(hikeId = hikeId, walkId = "w-flat", route = route)
+        val viewModel = createViewModel(hikeId, "w-flat", repo, FakeUserSettingsRepository(), FakeWalkShareExporter())
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val opened = expectMostRecentItem()
+            assertThat(opened.elevation.isEmpty).isTrue()
+            assertThat(opened.availableBoxes).doesNotContain(WalkShareWidget.ELEVATION)
+            assertThat(opened.isShown(WalkShareWidget.ELEVATION)).isFalse()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun hidingABoxShowingTheDateAndResettingAreRemembered() = runTest {
+        val hikeId = HikeId("h-hide")
+        val repo = seedRepository(hikeId = hikeId, walkId = "w-hide")
+        val settings = FakeUserSettingsRepository()
+        val viewModel = createViewModel(hikeId, "w-hide", repo, settings, FakeWalkShareExporter())
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            viewModel.onAction(WalkShareAction.SelectWidget(WalkShareWidget.STATS))
+            viewModel.onAction(WalkShareAction.SetBoxHidden(WalkShareWidget.STATS, hidden = true))
+            viewModel.onAction(WalkShareAction.SetBoxHidden(WalkShareWidget.ELEVATION, hidden = false))
+            viewModel.onAction(WalkShareAction.SetShowsDate(false))
+            advanceUntilIdle()
+            val edited = expectMostRecentItem()
+            assertThat(edited.selectedWidget).isNull()
+            assertThat(edited.layout.hidden).containsExactly(WalkShareWidget.STATS)
+            assertThat(edited.layout.showsDate).isFalse()
+            assertThat(settings.currentSettings.walkShareLayout.hidden).containsExactly(WalkShareWidget.STATS)
+
+            viewModel.onAction(WalkShareAction.ResetLayout)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().layout)
+                .isEqualTo(WalkShareLayout.Standard.copy(format = edited.layout.format))
+            assertThat(settings.currentSettings.walkShareLayout.showsDate).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -431,9 +490,9 @@ class WalkShareViewModelTest {
         photos: List<HikePhoto> = emptyList(),
         walkStart: Long = 1_800_000_000_000L,
         routeRevisionOverride: String? = null,
-        endReason: TrailWalkEndReason = TrailWalkEndReason.REACHED_END
+        endReason: TrailWalkEndReason = TrailWalkEndReason.REACHED_END,
+        route: List<RouteCoordinate> = sampleRoute()
     ): FakeHikeRepository {
-        val route = sampleRoute()
         val distance = RouteGeometry.routeLengthMeters(route)
         val hike = Hike(
             id = hikeId,
