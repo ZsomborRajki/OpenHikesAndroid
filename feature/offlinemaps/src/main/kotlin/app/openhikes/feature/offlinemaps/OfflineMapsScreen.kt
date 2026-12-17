@@ -81,7 +81,9 @@ fun OfflineMapsRoute(
         onRefresh = viewModel::onRefresh,
         modifier = modifier,
         onRetryFailedOptions = viewModel::onRetryFailedOptions,
-        onDismissFailedOptions = viewModel::onDismissFailedOptions
+        onDismissFailedOptions = viewModel::onDismissFailedOptions,
+        onRetryFailedRemovals = viewModel::onRetryFailedRemovals,
+        onDismissFailedRemovals = viewModel::onDismissFailedRemovals
     )
 }
 
@@ -111,12 +113,15 @@ fun OfflineMapsScreen(
     modifier: Modifier = Modifier,
     onSearchFocusChanged: (Boolean) -> Unit = {},
     onRetryFailedOptions: () -> Unit = {},
-    onDismissFailedOptions: () -> Unit = {}
+    onDismissFailedOptions: () -> Unit = {},
+    onRetryFailedRemovals: () -> Unit = {},
+    onDismissFailedRemovals: () -> Unit = {}
 ) {
     // A notice that comes or goes while a finger is on the screen would push the list under it,
     // so it waits for the finger to lift.
     val fingersDown = remember { mutableStateOf(false) }
     val failedOptions = heldWhileTouched(uiState.failedOptions, fingersDown)
+    val failedRemovals = heldWhileTouched(uiState.failedRemovals, fingersDown)
     Column(modifier = modifier.fillMaxSize().watchFingers(fingersDown)) {
         OfflineMapsTopBar(onBack = onBack)
 
@@ -135,11 +140,18 @@ fun OfflineMapsScreen(
         }
 
         // Above the list rather than in it, so the hiker sees it however little of the list shows.
-        if (failedOptions.isNotEmpty()) {
+        // One notice for every failure, so the list keeps its room however many there are.
+        if (failedOptions.isNotEmpty() || failedRemovals.isNotEmpty()) {
             OfflineMapsActionFailureBanner(
-                message = optionSaveFailureMessage(failedOptions),
-                onRetry = onRetryFailedOptions,
-                onDismiss = onDismissFailedOptions,
+                message = actionFailureMessage(failedOptions, failedRemovals),
+                onRetry = {
+                    if (failedOptions.isNotEmpty()) onRetryFailedOptions()
+                    if (failedRemovals.isNotEmpty()) onRetryFailedRemovals()
+                },
+                onDismiss = {
+                    if (failedOptions.isNotEmpty()) onDismissFailedOptions()
+                    if (failedRemovals.isNotEmpty()) onDismissFailedRemovals()
+                },
                 modifier = Modifier.padding(start = HorizontalPadding, end = HorizontalPadding, bottom = ItemSpacing)
             )
         }

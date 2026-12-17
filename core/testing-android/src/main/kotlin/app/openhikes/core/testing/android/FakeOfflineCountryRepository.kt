@@ -2,13 +2,19 @@ package app.openhikes.core.testing.android
 
 import app.openhikes.core.data.OfflineCountryRepository
 import app.openhikes.core.data.OfflineDownloadExecutionResult
+import app.openhikes.core.data.OfflineRemovalOutcome
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineDownloadPhase
+import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
+import app.openhikes.core.model.OfflineRemoval
+import app.openhikes.core.model.OfflineRemovalKind
+import app.openhikes.core.model.removalOf
+import app.openhikes.core.model.retryOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,6 +24,7 @@ import kotlinx.coroutines.flow.update
 /**
  * Deterministic in-memory [OfflineCountryRepository] fake for ViewModel and Compose unit tests.
  */
+@Suppress("TooManyFunctions")
 class FakeOfflineCountryRepository(initialState: OfflineCountriesState = OfflineCountriesState(isPrepared = true)) :
     OfflineCountryRepository {
     private val stateFlow = MutableStateFlow(initialState)
@@ -40,6 +47,13 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
     var failHoldingsRead: Boolean = initialState.holdings == OfflineHoldingsState.UNREADABLE
     var recoveredHoldingsOverride: OfflineCountriesState? = null
     var startGate: CompletableDeferred<Unit>? = null
+
+    /** While set, every cancel, delete and removal of extras fails and changes nothing. */
+    var refuseRemovals: Boolean = false
+
+    /** Each cancel, delete or removal of extras takes the first gate, if any, and waits for it. */
+    val removalGates = ArrayDeque<CompletableDeferred<Unit>>()
+    val retriedRemovals = mutableListOf<OfflineRemoval>()
 
     /** Values asked of `setIncludesDetail` / `setIncludesElevation`, in order. */
     val optionWrites = mutableListOf<Boolean>()
@@ -145,19 +159,52 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
         downloadCountry(countryId)
     }
 
-    override suspend fun cancelDownload(countryId: String) {
+    override suspend fun cancelDownload(countryId: String): OfflineRemovalOutcome {
         cancelledIds.add(countryId)
-        stateFlow.update { it.copy(downloads = it.downloads - countryId) }
+        return remove(stateFlow.value.removalOf(OfflineRemovalKind.CANCEL_DOWNLOAD, countryId))
     }
 
-    override suspend fun deleteCountry(countryId: String) {
+    override suspend fun deleteCountry(countryId: String): OfflineRemovalOutcome {
         deletedIds.add(countryId)
-        stateFlow.update {
-            it.copy(
-                installed = it.installed - countryId,
-                downloads = it.downloads - countryId,
-                unopenable = it.unopenable - countryId
-            )
+        return remove(stateFlow.value.removalOf(OfflineRemovalKind.DELETE_COUNTRY, countryId))
+    }
+
+    override suspend fun retryRemoval(removal: OfflineRemoval): OfflineRemovalOutcome {
+        retriedRemovals.add(removal)
+        return remove(stateFlow.value.retryOf(removal))
+    }
+
+    /**
+     * Like the real repository, a removal changes nothing while [refuseRemovals] is set, as when the
+     * list on disk cannot be written, and answers [OfflineRemovalOutcome.Failed]. Each removal first
+     * waits for the first gate in [removalGates], if any.
+     */
+    private suspend fun remove(removal: OfflineRemoval?): OfflineRemovalOutcome {
+        removalGates.removeFirstOrNull()?.await()
+        // Checked again after the gate: what was asked may be gone by then.
+        val live = removal?.let { stateFlow.value.retryOf(it) }
+        return when {
+            live == null -> OfflineRemovalOutcome.NothingToRemove
+            refuseRemovals -> OfflineRemovalOutcome.Failed(live)
+            else -> {
+                apply(live)
+                OfflineRemovalOutcome.Removed
+            }
+        }
+    }
+
+    private fun apply(live: OfflineRemoval) {
+        val id = live.countryId
+        when (live.kind) {
+            OfflineRemovalKind.CANCEL_DOWNLOAD -> stateFlow.update { it.copy(downloads = it.downloads - id) }
+            OfflineRemovalKind.DELETE_COUNTRY -> stateFlow.update {
+                it.copy(
+                    installed = it.installed - id,
+                    downloads = it.downloads - id,
+                    unopenable = it.unopenable - id
+                )
+            }
+            OfflineRemovalKind.REMOVE_EXTRAS -> strip(id, live.installed?.roles.orEmpty())
         }
     }
 
@@ -199,17 +246,18 @@ class FakeOfflineCountryRepository(initialState: OfflineCountriesState = Offline
         }
     }
 
-    override suspend fun trimCountry(countryId: String) {
+    override suspend fun trimCountry(countryId: String): OfflineRemovalOutcome {
         trimmedIds.add(countryId)
-        val current = stateFlow.value
-        val record = current.installed[countryId] ?: return
-        val offer = current.removal(countryId) ?: return
+        return remove(stateFlow.value.removalOf(OfflineRemovalKind.REMOVE_EXTRAS, countryId))
+    }
+
+    private fun strip(countryId: String, removedRoles: Set<OfflineFileRole>) {
+        val record = stateFlow.value.installed[countryId] ?: return
         val stripped = record.copy(
-            hasDetail = if (offer.files.any { it.role.isDetail }) false else record.hasDetail,
-            hasElevation = if (offer.files.any { it.role.isElevation }) false else record.hasElevation
+            hasDetail = if (removedRoles.any { it.isDetail }) false else record.hasDetail,
+            hasElevation = if (removedRoles.any { it.isElevation }) false else record.hasElevation
         )
-        val removedRoles = offer.files.map { it.role }.toSet()
-        val nextUnopenable = current.unopenable[countryId]?.minus(removedRoles)?.takeIf { it.isNotEmpty() }
+        val nextUnopenable = stateFlow.value.unopenable[countryId]?.minus(removedRoles)?.takeIf { it.isNotEmpty() }
         stateFlow.update {
             it.copy(
                 installed = it.installed + (countryId to stripped),

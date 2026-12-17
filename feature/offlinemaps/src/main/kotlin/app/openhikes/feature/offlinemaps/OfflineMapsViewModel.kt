@@ -24,7 +24,9 @@ import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountryDirectoryBuilder
 import app.openhikes.core.model.OfflineCountryGeometry
 import app.openhikes.core.model.OfflineCountrySort
+import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineHoldingsState
+import app.openhikes.core.model.OfflineRemoval
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import dagger.assisted.Assisted
@@ -63,6 +65,10 @@ import kotlinx.coroutines.launch
  * for the store: the download sizes and the add or remove offers follow the stored value, and a
  * download started meanwhile waits for the write (see [OfflineCountryRepository.setIncludesDetail]).
  * A refused write puts the switch back on the stored value.
+ *
+ * *Cancel Download*, *Delete* and *Remove …* go through [OfflineMapsRemovals], also in the
+ * application's scope; one that could not change the list on disk is kept in
+ * [OfflineMapsUiState.failedRemovals] for as long as what it was about is still there.
  */
 @Suppress("TooManyFunctions", "LongParameterList")
 @HiltViewModel(assistedFactory = OfflineMapsViewModel.Factory::class)
@@ -114,6 +120,16 @@ class OfflineMapsViewModel @AssistedInject constructor(
         )
     )
 
+    private val removals = OfflineMapsRemovals(scope = applicationScope, repository = offlineCountryRepository)
+
+    private val changesState = combine(
+        optionSaves.failedControls,
+        optionSaves.requestedValues,
+        removals.failed
+    ) { failedOptions, requestedOptions, failedRemovals ->
+        UnsavedChanges(failedOptions, requestedOptions, failedRemovals)
+    }
+
     private val retryState = combine(retryingHoldingsState, retryingCatalogState) { holdings, catalog ->
         holdings to catalog
     }
@@ -148,9 +164,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
         offlineCountryRepository.state,
         settingsState,
         controlsState,
-        optionSaves.failedControls,
-        optionSaves.requestedValues
-    ) { repoState, settings, controls, failedOptions, requestedOptions ->
+        changesState
+    ) { repoState, settings, controls, changes ->
         val stored = buildOfflineMapsUiState(
             repoState = repoState,
             settings = settings,
@@ -160,9 +175,10 @@ class OfflineMapsViewModel @AssistedInject constructor(
             availableSorts = availableSorts
         )
         stored.copy(
-            includesDetail = requestedOptions[OfflineMapsOption.EXTRA_DETAIL] ?: stored.includesDetail,
-            includesElevation = requestedOptions[OfflineMapsOption.ELEVATION_DATA] ?: stored.includesElevation,
-            failedOptions = failedOptions
+            includesDetail = changes.requestedOptions[OfflineMapsOption.EXTRA_DETAIL] ?: stored.includesDetail,
+            includesElevation = changes.requestedOptions[OfflineMapsOption.ELEVATION_DATA] ?: stored.includesElevation,
+            failedOptions = changes.failedOptions,
+            failedRemovals = changes.failedRemovals.map { repoState.noticeFor(it) }
         )
     }
         .flowOn(defaultDispatcher)
@@ -189,6 +205,9 @@ class OfflineMapsViewModel @AssistedInject constructor(
             startMapCoordination()
         }
         observeStoredOptions(mapProviderKeys)
+        viewModelScope.launch {
+            offlineCountryRepository.state.collect(removals::onHoldingsChanged)
+        }
     }
 
     override fun onCleared() {
@@ -261,9 +280,7 @@ class OfflineMapsViewModel @AssistedInject constructor(
     }
 
     fun onTrim(countryId: String) {
-        viewModelScope.launch {
-            offlineCountryRepository.trimCountry(countryId)
-        }
+        removals.trim(countryId)
     }
 
     fun onDownload(countryId: String) {
@@ -285,15 +302,20 @@ class OfflineMapsViewModel @AssistedInject constructor(
     }
 
     fun onCancel(countryId: String) {
-        viewModelScope.launch {
-            offlineCountryRepository.cancelDownload(countryId)
-        }
+        removals.cancel(countryId)
     }
 
     fun onDelete(countryId: String) {
-        viewModelScope.launch {
-            offlineCountryRepository.deleteCountry(countryId)
-        }
+        removals.delete(countryId)
+    }
+
+    /** Tries again each cancel or removal that failed, as far as what it was about is still there. */
+    fun onRetryFailedRemovals() {
+        removals.retryFailed()
+    }
+
+    fun onDismissFailedRemovals() {
+        removals.dismissFailures()
     }
 
     fun onRefresh() {
@@ -417,6 +439,24 @@ class OfflineMapsViewModel @AssistedInject constructor(
 
 private fun Boolean.toSaveOutcome(): ControlSaveOutcome =
     if (this) ControlSaveOutcome.SAVED else ControlSaveOutcome.FAILED
+
+private data class UnsavedChanges(
+    val failedOptions: Set<OfflineMapsOption>,
+    val requestedOptions: Map<OfflineMapsOption, Boolean>,
+    val failedRemovals: List<OfflineRemoval>
+)
+
+/** What the notice says about [removal]: the area by name, and whether its download goes on. */
+private fun OfflineCountriesState.noticeFor(removal: OfflineRemoval): OfflineRemovalNotice {
+    val id = removal.countryId
+    val country = installed[id]?.country ?: downloads[id]?.country ?: listedCountries.firstOrNull { it.id == id }
+    return OfflineRemovalNotice(
+        kind = removal.kind,
+        countryName = country?.fullName() ?: id,
+        extras = removal.extras,
+        downloadGoesOn = downloads[id]?.let { it.phase != OfflineDownloadPhase.FAILED } == true
+    )
+}
 
 private data class OfflineControlsSnapshot(
     val sort: OfflineCountrySort,
