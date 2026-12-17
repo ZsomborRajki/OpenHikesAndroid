@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Sdílet fotku</string>
     <string name="photos_share_failed">Tuto fotku se nepodařilo připravit ke sdílení.</string>
     <string name="photos_delete_failed">Tuto fotku se teď nepodařilo smazat.</string>
+    <string name="photos_downloading">Stahování…</string>
+    <string name="photos_download_offline">Jste offline. Chcete-li tuto fotku stáhnout z Wikimedia Commons, připojte se k internetu.</string>
+    <string name="photos_download_data_saver">Spořič dat je zapnutý, a tak se tato fotka nestáhla. Chcete-li ji stáhnout z Wikimedia Commons, vypněte Spořič dat.</string>
+    <string name="photos_download_failed">Wikimedia Commons teď není k dispozici. Zkuste to za chvíli znovu.</string>
     <string name="photo_discovery_title">Fotky z této túry</string>
     <string name="photo_discovery_add">Přidat</string>
     <string name="photo_discovery_add_count">Přidat %1$d</string>

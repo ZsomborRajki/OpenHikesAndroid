@@ -4,14 +4,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,6 +47,8 @@ private val OverlayControlTouchTarget = 48.dp
 private val BesideCreditMaxWidth = 128.dp
 private val UnavailableIconSize = 48.dp
 private val UnavailableMaxWidth = 320.dp
+private val RetryProgressSize = 18.dp
+private val RetryProgressStroke = 2.dp
 private const val SCRIM_ALPHA = 0.72f
 private const val DISABLED_ICON_ALPHA = 0.35f
 
@@ -273,7 +278,8 @@ internal fun PhotoUnavailableView(
     reason: PhotoUnavailableReason,
     onRetry: () -> Unit,
     onRemove: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isRetrying: Boolean = false
 ) {
     val descriptor = unavailableDescriptor(reason)
     Column(
@@ -303,14 +309,7 @@ internal fun PhotoUnavailableView(
             textAlign = TextAlign.Center
         )
         if (descriptor.showRetry) {
-            FilledTonalButton(
-                onClick = onRetry,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = OverlayControlTouchTarget)
-                    .testTag(OpenHikesTestTags.PHOTO_RETRY_BUTTON)
-            ) {
-                Text(text = stringResource(R.string.photos_action_try_again))
-            }
+            PhotoRetryButton(isRetrying = isRetrying, onRetry = onRetry)
         }
         if (descriptor.showRemove) {
             OutlinedButton(
@@ -322,6 +321,29 @@ internal fun PhotoUnavailableView(
             ) {
                 Text(text = stringResource(R.string.photos_action_remove))
             }
+        }
+    }
+}
+
+/** Try Again, disabled while a download is out so repeated taps start one request only. */
+@Composable
+private fun PhotoRetryButton(isRetrying: Boolean, onRetry: () -> Unit) {
+    FilledTonalButton(
+        onClick = onRetry,
+        enabled = !isRetrying,
+        modifier = Modifier
+            .defaultMinSize(minHeight = OverlayControlTouchTarget)
+            .testTag(OpenHikesTestTags.PHOTO_RETRY_BUTTON)
+    ) {
+        if (isRetrying) {
+            CircularProgressIndicator(
+                strokeWidth = RetryProgressStroke,
+                modifier = Modifier.size(RetryProgressSize)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(text = stringResource(R.string.photos_downloading))
+        } else {
+            Text(text = stringResource(R.string.photos_action_try_again))
         }
     }
 }

@@ -34,6 +34,10 @@
     <string name="photos_share_chooser_title">Поделиться фото</string>
     <string name="photos_share_failed">Не удалось подготовить это фото к отправке.</string>
     <string name="photos_delete_failed">Не удалось удалить это фото сейчас.</string>
+    <string name="photos_downloading">Загрузка…</string>
+    <string name="photos_download_offline">Нет подключения к интернету. Подключитесь, чтобы загрузить это фото из Wikimedia Commons.</string>
+    <string name="photos_download_data_saver">Включена экономия трафика, поэтому фото не загружено. Отключите экономию трафика, чтобы загрузить его из Wikimedia Commons.</string>
+    <string name="photos_download_failed">Сейчас не удалось связаться с Wikimedia Commons. Повторите попытку чуть позже.</string>
     <string name="photo_discovery_title">Фото этого похода</string>
     <string name="photo_discovery_add">Добавить</string>
     <string name="photo_discovery_add_count">Добавить %1$d</string>
