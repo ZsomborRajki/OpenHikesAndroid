@@ -330,12 +330,8 @@ private fun TrailMapCanvas(
                 interactionHandlerProvider = routeEditHandlerProvider,
                 onPanLockChanged = onPanLockChanged
             )
-            TrailDraftInteractiveOverlay(
-                mapState = mapState,
-                trailDraftOverlayState = trailDraftOverlayState,
-                interactionHandlerProvider = trailDraftHandlerProvider,
-                onPanLockChanged = onPanLockChanged
-            )
+            // The drop surface and line, under the place pins; the stop pins go over them below.
+            TrailDraftInteractiveOverlay(mapState, trailDraftOverlayState, trailDraftHandlerProvider)
             TrailPlacesInteractiveOverlay(
                 mapState = mapState,
                 viewportPadding = viewportPadding,
@@ -343,6 +339,12 @@ private fun TrailMapCanvas(
                 sheetTopProvider = sheetTopProvider,
                 trailPlacesOverlayState = trailPlacesOverlayState,
                 interactionHandlerProvider = trailPlacesHandlerProvider
+            )
+            TrailDraftStopPinsOverlay(
+                mapState = mapState,
+                trailDraftOverlayState = trailDraftOverlayState,
+                interactionHandlerProvider = trailDraftHandlerProvider,
+                onPanLockChanged = onPanLockChanged
             )
             TrailPhotosInteractiveOverlay(
                 trailPhotosOverlayState = trailPhotosOverlayState,

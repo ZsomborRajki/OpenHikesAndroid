@@ -147,6 +147,7 @@ class TrailMakerRouteColoringViewModelTest {
             mapClaimCoordinator = MapClaimCoordinator(),
             trailDraftOverlayState = overlayState,
             draftWriteCoordinator = TrailDraftWriteCoordinator(appScope),
+            placeSources = dormantPlaceSources(),
             defaultDispatcher = testDispatcher
         )
     }

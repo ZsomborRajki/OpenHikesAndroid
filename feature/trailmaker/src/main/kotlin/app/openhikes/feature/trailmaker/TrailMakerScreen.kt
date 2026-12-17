@@ -183,6 +183,8 @@ private fun TrailMakerContentList(uiState: TrailMakerUiState, onAction: (TrailMa
             }
         }
 
+        trailMakerPlacesItem(uiState, onAction)
+
         if (uiState.showsColoringSection) {
             item(key = "on_map") {
                 TrailMapColoringCard(
