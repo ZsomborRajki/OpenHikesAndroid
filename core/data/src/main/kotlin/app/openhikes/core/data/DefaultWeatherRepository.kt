@@ -231,7 +231,10 @@ class DefaultWeatherRepository internal constructor(
             ?: WeatherBadgeState.Loading(place)
         emit(PlaceForecastState(badgeState = initialBadgeState, refreshStatus = WeatherRefreshStatus.REFRESHING))
         val result = try {
-            Result.success(readingSource.fetchReading(place.coordinate))
+            Result.success(
+                readingSource.fetchReading(place.coordinate)
+                    .keepingStandingAlertsOf(cached?.snapshot, clock.nowEpochMillis())
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (@Suppress("TooGenericExceptionCaught") error: Throwable) {
@@ -450,7 +453,8 @@ class DefaultWeatherRepository internal constructor(
         val now = clock.nowEpochMillis()
         val inFront = focusState.subject
 
-        result.onSuccess { snapshot ->
+        result.onSuccess { answered ->
+            val snapshot = answered.keepingStandingAlertsOf(cache[key]?.snapshot, now)
             requestState.recordSuccess(key = key, nowEpochMillis = now, keepingInFront = inFront?.key)
             rememberReading(snapshot, subject, keepingInFront = inFront?.key)
             if (inFront?.key == key) {
@@ -535,11 +539,12 @@ class DefaultWeatherRepository internal constructor(
 
     private fun announceStandingAlerts(loopScope: CoroutineScope) {
         val current = badgeStateFlow.value as? WeatherBadgeState.Reading
-        val alerts = current?.snapshot?.alerts
+        val now = clock.nowEpochMillis()
+        val alerts = current?.snapshot?.alerts?.standingAt(now)
         val eligible = current != null &&
             alerts != null &&
             alertSession.covers(current.subject) &&
-            !current.snapshot.isStale(clock.nowEpochMillis(), policy)
+            !current.snapshot.isStale(now, policy)
         if (!eligible) return
 
         val key = current.subject.key

@@ -58,4 +58,41 @@ class WeatherAlertWatchTest {
         assertThat(walkingA.covers(trailB)).isFalse()
         assertThat(walkingA.covers(place)).isFalse()
     }
+
+    @Test
+    fun reissueAtTheSameGradeStaysQuietButAnUpgradeInterruptsAgain() {
+        val watch = WeatherAlertWatch()
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(severe)), passId = "p1").map { it.id })
+            .containsExactly("a3")
+
+        // The authority updates the same warning under a new identifier, same grade: not news.
+        val reissue = severe.copy(id = "a3-update", replacesIds = listOf("a3"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(reissue)), passId = "p2")).isEmpty()
+
+        // A further update chains on from the reissue, also quiet.
+        val secondReissue = severe.copy(id = "a3-update-2", replacesIds = listOf("a3-update"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(secondReissue)), passId = "p3")).isEmpty()
+
+        // Upgraded to extreme: the hiker hears about it.
+        val upgrade = severe.copy(
+            id = "a3-upgrade",
+            severity = WeatherAlertSeverity.EXTREME,
+            replacesIds = listOf("a3-update-2")
+        )
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(upgrade)), passId = "p4").map { it.id })
+            .containsExactly("a3-upgrade")
+    }
+
+    @Test
+    fun retractingTheAnnouncingPassAlsoForgetsItsQuietReissues() {
+        val watch = WeatherAlertWatch()
+        watch.observed(WeatherAlerts.Active(listOf(severe)), passId = "p1")
+        val reissue = severe.copy(id = "a3-update", replacesIds = listOf("a3"))
+        assertThat(watch.observed(WeatherAlerts.Active(listOf(reissue)), passId = "p2")).isEmpty()
+
+        // Posting the original failed: the reissue is still worth saying on the next pass.
+        watch.retract("p1")
+        assertThat(watch.unannounced(WeatherAlerts.Active(listOf(reissue))).map { it.id })
+            .containsExactly("a3-update")
+    }
 }

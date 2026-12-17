@@ -67,12 +67,27 @@ class WeatherReadingCodecTest {
                     summary = "Heavy Rain Warning",
                     severity = WeatherAlertSeverity.SEVERE,
                     detailsUrl = "https://open-meteo.com",
-                    source = "DWD"
+                    source = "DWD",
+                    endsAtEpochMillis = 1_750_020_000_000L,
+                    replacesIds = listOf("w-0")
                 )
             )
         ),
         forecastTimeZoneId = "Europe/Berlin"
     )
+
+    @Test
+    fun decodesWarningsCachedBeforeTheyCarriedAnEndOrEarlierIssues() {
+        val encoded = WeatherReadingCodec.encode(StoredWeatherReading(sampleSnapshot, WeatherSubject.Me(GeoCoordinate(47.674, 13.019))))
+        val older = encoded.replace(""","endsAtEpochMillis":1750020000000,"replacesIds":["w-0"]""", "")
+        assertThat(older).isNotEqualTo(encoded)
+
+        val alert = WeatherReadingCodec.decode(older)?.snapshot?.alerts?.summaries?.single()
+
+        assertThat(alert?.id).isEqualTo("w-1")
+        assertThat(alert?.endsAtEpochMillis).isNull()
+        assertThat(alert?.replacesIds).isEmpty()
+    }
 
     @Test
     fun roundTripsMePlaceAndTrailSubjectsAndAllAlertStates() {
