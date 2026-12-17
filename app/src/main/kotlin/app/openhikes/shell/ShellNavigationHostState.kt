@@ -71,6 +71,7 @@ internal data class ShellNavigationHostState(
     val onProceedToRecording: (RecordingSeed?) -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
+    val onOpenOfflineMaps: () -> Unit,
     val onDropPin: (MapPlaceSuggestion) -> Unit,
     val navigationContent: @Composable () -> Unit
 )
@@ -104,6 +105,7 @@ private data class ShellNavActions(
     val onProceedToRecording: (RecordingSeed?) -> Unit,
     val onOpenMapModes: () -> Unit,
     val onOpenWeather: () -> Unit,
+    val onOpenOfflineMaps: () -> Unit,
     val onHikeDeleted: (HikeId) -> Unit
 )
 
@@ -403,6 +405,7 @@ private fun buildShellNavigationHostState(
         onProceedToRecording = actions.onProceedToRecording,
         onOpenMapModes = actions.onOpenMapModes,
         onOpenWeather = actions.onOpenWeather,
+        onOpenOfflineMaps = actions.onOpenOfflineMaps,
         onDropPin = actions.onDropPin,
         navigationContent = navigationContent
     )
@@ -455,13 +458,7 @@ private fun rememberShellNavActions(
                 proceedToRecording(null)
             }
         },
-        onOpenActivity = { activity ->
-            val route = when (activity) {
-                MapActivity.Recording -> RecordingRoute
-                is MapActivity.Walk -> HikeDetailRoute(activity.hikeId)
-            }
-            controllers.openActiveActivityRoute(route, exitSearch, clearFocus)
-        },
+        onOpenActivity = { activity -> controllers.openActiveActivityRoute(activity.route(), exitSearch, clearFocus) },
         onOpenTrailMaker = { controllers.openTrailMaker(exitSearch, clearFocus) },
         onAddPlace = {
             clearFocus()
@@ -474,8 +471,14 @@ private fun rememberShellNavActions(
         onProceedToRecording = proceedToRecording,
         onOpenMapModes = { controllers.toggleMapModesRoute(exitSearch, clearFocus) },
         onOpenWeather = { controllers.toggleWeatherDetailRoute(exitSearch, clearFocus) },
+        onOpenOfflineMaps = { controllers.openOfflineMaps(exitSearch, clearFocus) },
         onHikeDeleted = { hikeId -> controllers.navigator.removeRoutesForHike(hikeId) }
     )
+}
+
+private fun MapActivity.route(): OpenHikesRoute = when (this) {
+    MapActivity.Recording -> RecordingRoute
+    is MapActivity.Walk -> HikeDetailRoute(hikeId)
 }
 
 internal fun ShellNavControllers.updateSearchFocus(focused: Boolean, currentSearchQuery: String) {

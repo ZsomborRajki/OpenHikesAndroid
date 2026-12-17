@@ -49,6 +49,10 @@
     <string name="walk_share_line_color_white">Fehér</string>
     <string name="walk_share_line_color_trail">Útvonal</string>
     <string name="walk_share_figures_label">Adatok</string>
+    <string name="walk_share_box_elevation_label">Magasság</string>
+    <string name="walk_share_hide">Elrejtés</string>
+    <string name="walk_share_layout">Elrendezés</string>
+    <string name="walk_share_reset_layout">Elrendezés alaphelyzetbe állítása</string>
     <string name="walk_share_stat_distance">Távolság</string>
     <string name="walk_share_stat_ascent">Emelkedés</string>
     <string name="walk_share_stat_time">Idő</string>

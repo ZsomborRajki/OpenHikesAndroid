@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">%1$s múlva az elágazásnál forduljon élesen jobbra</string>
     <string name="junction_cue_go_straight_at_junction">Az elágazásnál menjen egyenesen tovább</string>
     <string name="junction_cue_go_straight_at_junction_in">%1$s múlva az elágazásnál menjen egyenesen tovább</string>
+
+    <string name="recording_title_morning">Reggeli túra – %1$s</string>
+    <string name="recording_title_afternoon">Délutáni túra – %1$s</string>
+    <string name="recording_title_evening">Esti túra – %1$s</string>
+    <string name="recording_title_other">Túra – %1$s</string>
+    <string name="recording_title_loop">%1$s körtúra</string>
 </resources>

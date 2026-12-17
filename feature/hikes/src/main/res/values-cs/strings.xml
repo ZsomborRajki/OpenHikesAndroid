@@ -257,6 +257,7 @@
     <string name="hike_detail_share_gpx">Sdílet soubor GPX</string>
     <string name="hike_detail_save_gpx">Uložit GPX do souborů</string>
     <string name="hike_detail_save_with_photos">Uložit túru s fotkami do souborů</string>
+    <string name="hike_detail_share_picture">Sdílet obrázek</string>
     <string name="hike_detail_share_sheet_title">Sdílet túru</string>
     <string name="hike_detail_offline_paused_conserving">Stahování je pozastaveno, dokud se nevypne spořič baterie a zařízení nevychladne. Pak bude pokračovat samo.</string>
     <string name="hike_detail_community_photos_try_again">Zkusit znovu</string>

@@ -3,10 +3,12 @@ package app.openhikes.core.data
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceForecastState
+import app.openhikes.core.model.PlacedWeatherBadge
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
 import app.openhikes.core.model.WeatherPlaceDescription
+import app.openhikes.core.model.WeatherPlaceQuestion
 import app.openhikes.core.model.WeatherRefreshState
 import app.openhikes.core.model.WeatherRefreshStatus
 import app.openhikes.core.model.WeatherSubject
@@ -19,6 +21,8 @@ import kotlinx.coroutines.flow.flowOf
 private val IdleRefreshState: StateFlow<WeatherRefreshState> =
     MutableStateFlow(WeatherRefreshState()).asStateFlow()
 
+private val NoPlaceQuestion: StateFlow<WeatherPlaceQuestion?> = MutableStateFlow(null).asStateFlow()
+
 /**
  * Single source of truth for the floating weather badge, cached forecasts, reverse-geocoded
  * forecast locations, and active severe-weather alert deduplication.
@@ -30,8 +34,19 @@ interface WeatherRepository {
     /** The badge forecast's refresh status, keyed by the subject it belongs to. */
     val refreshState: StateFlow<WeatherRefreshState>
         get() = IdleRefreshState
-    val resolvedCityName: StateFlow<String?>
-    val forecastTimeZoneId: StateFlow<String?>
+
+    /**
+     * [badgeState] with the town and time zone of the place its reading was fetched, in one value,
+     * for the forecast sheet: a reading is never paired with another place's town.
+     */
+    val placedBadge: StateFlow<PlacedWeatherBadge>
+
+    /**
+     * What the badge's town answers; an open forecast sheet calls [resolvePlaceForCurrentSubject]
+     * again whenever it moves. `null` while the badge is idle or about the hiker, who has no town.
+     */
+    val placeQuestion: StateFlow<WeatherPlaceQuestion?>
+        get() = NoPlaceQuestion
 
     fun start()
 
@@ -53,6 +68,11 @@ interface WeatherRepository {
 
     fun refreshNow()
 
+    /**
+     * Looks up the town of the place the badge's reading was fetched, for an open forecast sheet.
+     * Cheap to repeat: a known town is published without a round trip, and a call made while the
+     * same place is being looked up waits for that answer instead of asking again.
+     */
     suspend fun resolvePlaceForCurrentSubject()
 
     fun daylightForWalk(hikeId: HikeId, coordinate: GeoCoordinate?): WalkDaylight?

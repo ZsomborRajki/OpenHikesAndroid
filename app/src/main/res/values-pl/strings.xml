@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Zapisz ponownie</string>
     <string name="qs_tile_subtitle_save_failed">Nie zapisano</string>
     <string name="qs_tile_retry_save_description">Wędrówka nie została zapisana. Otwórz nagrywanie, aby spróbować ponownie.</string>
+    <string name="map_basemap_offer_title">%1$s wymaga połączenia</string>
+    <string name="map_basemap_offer_action">Użyj pobranej mapy</string>
+    <string name="map_basemap_unreadable_title">Nie można otworzyć pobranych map</string>
+    <string name="map_basemap_unreadable_action">Otwórz Mapy offline</string>
+    <string name="map_basemap_notice_dismiss_description">Zamknij informację mapy</string>
 </resources>

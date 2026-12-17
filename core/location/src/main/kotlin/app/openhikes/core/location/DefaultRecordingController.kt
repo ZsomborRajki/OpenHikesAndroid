@@ -4,6 +4,7 @@ import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.EmptySessionDiscardResult
@@ -14,6 +15,7 @@ import app.openhikes.core.model.RecordingFailure
 import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingSeed
+import app.openhikes.core.model.RecordingStartTownSource
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -55,6 +57,8 @@ internal class DefaultRecordingController @Inject constructor(
     serviceBridge: RecordingServiceBridge,
     private val hikeReminderController: HikeReminderController,
     launchConfigHolder: LaunchConfigHolder,
+    titleWords: RecordingTitleWords,
+    startTownSource: RecordingStartTownSource,
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : RecordingController {
@@ -75,8 +79,10 @@ internal class DefaultRecordingController @Inject constructor(
         trailGraphProvider = trailGraphProvider,
         distanceEvidenceSource = distanceEvidenceSource,
         scope = applicationScope,
-        defaultDispatcher = defaultDispatcher
+        defaultDispatcher = defaultDispatcher,
+        titleWords = titleWords
     )
+    private val startTownNamer = RecordingStartTownNamer(source = startTownSource, scope = applicationScope)
     private val autoPauseSupport: RecordingAutoPauseSupport = RecordingAutoPauseSupport(
         runtime = runtime,
         engineMutex = engineMutex,
@@ -95,6 +101,8 @@ internal class DefaultRecordingController @Inject constructor(
         runtime = runtime,
         autoPauseSupport = autoPauseSupport,
         liveTrailMatcher = liveTrailMatcher,
+        startTownNamer = startTownNamer,
+        titleWords = titleWords,
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
@@ -109,6 +117,8 @@ internal class DefaultRecordingController @Inject constructor(
     private val recoverySupport: RecordingRecoverySupport = RecordingRecoverySupport(
         runtime = runtime,
         liveTrailMatcher = liveTrailMatcher,
+        startTownNamer = startTownNamer,
+        titleWords = titleWords,
         clock = clock,
         hikeRepository = hikeRepository,
         locationFeed = locationFeed,
@@ -128,7 +138,10 @@ internal class DefaultRecordingController @Inject constructor(
 
     init {
         runtime.displayedRouteProvider = { liveTrailMatcher.displayedRoute(runtime.tracePoints) }
-        runtime.onReset = { liveTrailMatcher.reset() }
+        runtime.onReset = {
+            liveTrailMatcher.reset()
+            startTownNamer.forget()
+        }
         runtime.onRecordingEnded = { hikeReminderController.recordingDidEnd() }
         hikeReminderController.hasActiveRecording = { runtime.stateFlow.value.isActive }
         hikeReminderController.onPausedRecordingWatchEnded = {
@@ -301,6 +314,7 @@ internal class DefaultRecordingController @Inject constructor(
             liveTrailMatcher.captureTitleSnapshot(
                 startedAtEpochMillis = runtime.stateFlow.value.sessionStartedAtEpochMillis
                     ?: clock.now().toEpochMilli(),
+                town = startTownNamer.town(runtime.stateFlow.value.sessionId),
                 distanceMeters = runtime.accumulator.distanceMeters,
                 route = runtime.tracePoints
             )
@@ -316,6 +330,7 @@ internal class DefaultRecordingController @Inject constructor(
             } else {
                 liveTrailMatcher.captureTitleSnapshot(
                     startedAtEpochMillis = current.sessionStartedAtEpochMillis ?: clock.now().toEpochMilli(),
+                    town = startTownNamer.town(expectedSessionId),
                     distanceMeters = runtime.accumulator.distanceMeters,
                     route = runtime.tracePoints
                 )

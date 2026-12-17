@@ -244,6 +244,7 @@
     <string name="hike_detail_share_gpx">Distribuie fișierul GPX</string>
     <string name="hike_detail_save_gpx">Salvează GPX în Fișiere</string>
     <string name="hike_detail_save_with_photos">Salvează drumeția cu fotografii în Fișiere</string>
+    <string name="hike_detail_share_picture">Partajați o imagine</string>
     <string name="hike_detail_share_sheet_title">Distribuie drumeția</string>
     <string name="hike_detail_offline_paused_conserving">Descărcarea este întreruptă până se dezactivează Economisirea bateriei și dispozitivul se răcește, apoi continuă singură.</string>
     <string name="hike_detail_community_photos_try_again">Încearcă din nou</string>

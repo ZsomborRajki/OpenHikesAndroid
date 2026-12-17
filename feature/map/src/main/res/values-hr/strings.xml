@@ -37,4 +37,5 @@
     <string name="searched_place_weather">Vrijeme</string>
     <string name="searched_place_trails_nearby">Staze u blizini</string>
     <string name="searched_place_coordinates_label">Koordinate</string>
+    <string name="map_modes_downloaded_map_note">%1$s trenutačno se ne može učitati pa karta prikazuje vašu preuzetu OpenHikes kartu dok to ne bude moguće.</string>
 </resources>
