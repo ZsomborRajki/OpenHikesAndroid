@@ -6,7 +6,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalResources
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailStopRole
+import app.openhikes.core.ui.R as CoreUiR
+import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import dagger.Binds
 import dagger.Module
@@ -29,6 +32,9 @@ interface TrailStopWords {
 
     /** How far along the route a stop is: *2.4 km along the route*. */
     fun alongRoute(distance: String): String
+
+    /** A kind of place a search finds, *Viewpoint*, or *Place* for one of no known kind. */
+    fun placeKind(symbol: TrailPlaceSymbol?): String
 }
 
 internal class ResourceTrailStopWords(private val resources: Resources) : TrailStopWords {
@@ -41,6 +47,9 @@ internal class ResourceTrailStopWords(private val resources: Resources) : TrailS
     override fun pointAt(elevation: String): String = resources.getString(R.string.trail_stop_point_at, elevation)
 
     override fun alongRoute(distance: String): String = resources.getString(R.string.trail_stop_along_route, distance)
+
+    override fun placeKind(symbol: TrailPlaceSymbol?): String =
+        resources.getString(symbol?.labelRes() ?: CoreUiR.string.place_unnamed_fallback)
 }
 
 /** The application's words, read at each call so a change of the app's language is followed. */
@@ -51,6 +60,9 @@ internal class ApplicationTrailStopWords @Inject constructor(@ApplicationContext
     override fun pointAt(elevation: String): String = ResourceTrailStopWords(context.resources).pointAt(elevation)
 
     override fun alongRoute(distance: String): String = ResourceTrailStopWords(context.resources).alongRoute(distance)
+
+    override fun placeKind(symbol: TrailPlaceSymbol?): String =
+        ResourceTrailStopWords(context.resources).placeKind(symbol)
 }
 
 @Module

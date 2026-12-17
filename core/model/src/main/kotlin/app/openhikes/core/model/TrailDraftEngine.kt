@@ -17,6 +17,7 @@ class TrailDraftEngine {
     private var _distancesAlongLine: List<Double> = emptyList()
     private var _slots: List<TrailStopSlot> = TrailStopSlot.rows(emptyList(), startIsOpen = false)
     private var _drag: TrailWaypointDrag? = null
+    private var _places: List<TrailPoint> = emptyList()
     private val memo = TrailLegMemo()
     private val choices = LinkedHashMap<TrailLegEnds, TrailLegChoice>()
 
@@ -55,6 +56,14 @@ class TrailDraftEngine {
         get() = _slots
     val drag: TrailWaypointDrag?
         get() = _drag
+
+    /**
+     * The places *Search This Area* found near the drawing, each once, in the order they were
+     * found. Offers to plan toward rather than part of the route: a save keeps only the ones the
+     * line passes ([placesOnTheLine]), and they never count towards the two points a trail needs.
+     */
+    val places: List<TrailPoint>
+        get() = _places
 
     val chosenLegs: List<TrailLegChoice>
         get() = _legs.mapNotNull { choices[it.ends] }
@@ -123,7 +132,8 @@ class TrailDraftEngine {
         travelMode = _travelMode,
         startIsOpen = _startIsOpen,
         chosenLegs = chosenLegs,
-        returnsToStart = _returnsToStart
+        returnsToStart = _returnsToStart,
+        places = _places.map(TrailDraftPlace::of)
     )
 
     fun replace(stored: StoredTrailDraft) {
@@ -132,6 +142,7 @@ class TrailDraftEngine {
         _travelMode = stored.travelMode
         _startIsOpen = stored.waypoints.size == 1 && stored.startIsOpen
         _returnsToStart = stored.returnsToStart
+        _places = stored.places.map(TrailDraftPlace::toTrailPoint)
         memo.clear()
         choices.clear()
         for (choice in stored.chosenLegs) choices[choice.ends] = choice
@@ -142,6 +153,7 @@ class TrailDraftEngine {
 
     fun clear() {
         _drag = null
+        _places = emptyList()
         memo.clear()
         choices.clear()
         if (isEmpty) return
@@ -246,22 +258,12 @@ class TrailDraftEngine {
     ): TrailDraftStopPromise? = when (selection) {
         null -> null
         TrailDraftSelection.DroppedPin -> droppedPin?.let { spot ->
-            val resolvedPlacement = placement(
-                coordinate = spot.coordinate,
-                preferredLegEnds = spot.legEnds,
-                onLineWithinMeters = onLineWithinMeters
-            )
-            val closes = closesLoop(spot.coordinate)
-            TrailDraftStopPromise(
-                placement = resolvedPlacement,
-                hint = placementHint(resolvedPlacement),
-                offersClosingLoop = closes,
-                previewCoordinates = if (closes) {
-                    returnPreviewCoordinates
-                } else {
-                    previewCoordinates(resolvedPlacement, spot.coordinate)
-                }
-            )
+            spotPromise(spot.coordinate, spot.legEnds, onLineWithinMeters)
+        }
+        // A place is split into the leg it stands beside, as iOS does: one within reach of the line
+        // is a stop on the way rather than a new end.
+        is TrailDraftSelection.Place -> foundPlace(selection.placeId)?.let { place ->
+            spotPromise(place.coordinate, legEnds = null, onLineWithinMeters = PLACE_ON_LINE_METERS)
         }
         is TrailDraftSelection.Stop -> _waypoints.indexOfFirst { it.id == selection.waypointId }
             .takeIf { it >= 0 }
@@ -275,6 +277,89 @@ class TrailDraftEngine {
                 )
             }
     }
+
+    private fun spotPromise(
+        coordinate: GeoCoordinate,
+        legEnds: TrailLegEnds?,
+        onLineWithinMeters: Double?
+    ): TrailDraftStopPromise {
+        val resolvedPlacement = placement(
+            coordinate = coordinate,
+            preferredLegEnds = legEnds,
+            onLineWithinMeters = onLineWithinMeters
+        )
+        val closes = closesLoop(coordinate)
+        return TrailDraftStopPromise(
+            placement = resolvedPlacement,
+            hint = placementHint(resolvedPlacement),
+            offersClosingLoop = closes,
+            previewCoordinates = if (closes) {
+                returnPreviewCoordinates
+            } else {
+                previewCoordinates(resolvedPlacement, coordinate)
+            }
+        )
+    }
+
+    /** The found place [placeId], or `null` for one the drawing does not hold. */
+    fun foundPlace(placeId: String): TrailPoint? = _places.firstOrNull { it.id == placeId }
+
+    /**
+     * Adds what one search found, keeping each place once: a place already held, by its id or by
+     * its OpenStreetMap element, is not added again, so a second search over the same ground, or
+     * a stand-in answer from the device after a live one, adds nothing twice. Answers the places
+     * that were new.
+     */
+    fun addPlaces(found: List<TrailPoint>): List<TrailPoint> {
+        val ids = _places.mapTo(HashSet()) { it.id }
+        val elements = _places.mapNotNullTo(HashSet()) { it.osm?.elementKey }
+        val added = ArrayList<TrailPoint>()
+        for (place in found) {
+            val element = place.osm?.elementKey
+            val known = place.id in ids || (element != null && element in elements)
+            if (!known) {
+                added.add(place)
+                ids.add(place.id)
+                if (element != null) elements.add(element)
+            }
+        }
+        if (added.isNotEmpty()) _places = _places + added
+        return added
+    }
+
+    /**
+     * The found places the line passes, as it is drawn now: within
+     * [TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS] of [routeCoordinates], each once, and only of
+     * the kinds in [shownSymbols] when given: a kind switched off is left out of the saved trail. A leg still
+     * routing, or one that found no path, is measured as the straight line it is drawn and saved
+     * as, and the way back of a loop counts like any other leg. Two found places that mark the same
+     * spot (within [TrailPlaceHolding.ALREADY_MARKED_METERS]) are kept once, the first found.
+     */
+    fun placesOnTheLine(shownSymbols: Set<TrailPlaceSymbol>? = null): List<TrailPoint> {
+        val shown = if (shownSymbols == null) _places else _places.filter { it.isShownAmong(shownSymbols) }
+        val touched = TrailPlaceOrder.touched(shown, routeCoordinates)
+        val kept = ArrayList<TrailPoint>(touched.size)
+        for (place in touched) {
+            if (!TrailPlaceHolding.holds(place, kept)) kept.add(place)
+        }
+        return kept
+    }
+
+    /**
+     * The found places the map draws a pin for: of a kind switched on in [shownSymbols], and not
+     * where a stop already stands (within [TrailPlaceHolding.ALREADY_MARKED_METERS]), whose pin
+     * would otherwise sit under the stop's. Removing that stop brings the place's pin back.
+     */
+    fun placesShown(shownSymbols: Set<TrailPlaceSymbol>): List<TrailPoint> = _places.filter { place ->
+        place.isShownAmong(shownSymbols) &&
+            _waypoints.none { stop ->
+                RouteGeometry.distanceMeters(stop.coordinate, place.coordinate) <=
+                    TrailPlaceHolding.ALREADY_MARKED_METERS
+            }
+    }
+
+    private fun TrailPoint.isShownAmong(symbols: Set<TrailPlaceSymbol>): Boolean =
+        symbolKind?.let { it in symbols } ?: true
 
     fun addStop(
         coordinate: GeoCoordinate,
@@ -679,5 +764,11 @@ class TrailDraftEngine {
     companion object {
         /** See [returnsToStart]. */
         const val FEWEST_POINTS_IN_A_LOOP = 3
+
+        /**
+         * How near a leg a found place stands and is a stop on it rather than a new end: the reach
+         * at which the line is said to pass the place, as on iOS.
+         */
+        const val PLACE_ON_LINE_METERS = TrailPlaceAnchor.TOUCHED_OFF_ROUTE_METERS
     }
 }

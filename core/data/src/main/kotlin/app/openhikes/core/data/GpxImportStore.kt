@@ -1,8 +1,10 @@
 package app.openhikes.core.data
 
 import androidx.room.withTransaction
+import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.HikeTitle
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.common.TextBound
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.gpx.GpxTrackPicker
@@ -25,6 +27,7 @@ import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.Hike
+import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.HikeSummary
@@ -35,6 +38,8 @@ import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.SharedHike
+import app.openhikes.core.model.TrailPlaceHolding
+import app.openhikes.core.model.TrailPoint
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -156,9 +161,22 @@ internal class GpxImportStore(
         val title: String,
         val distanceMeters: Double,
         val route: List<RouteCoordinate>,
-        val madeOnEpochMillis: Long
+        val madeOnEpochMillis: Long,
+        val places: List<TrailPoint> = emptyList()
     )
 
+    private data class PreparedDrawnRecord(
+        val hike: HikeEntity,
+        val routeChunks: List<HikeRouteChunkEntity>,
+        val localState: HikeLocalStateEntity,
+        val places: List<TrailPointEntity>
+    )
+
+    /**
+     * Writes each drawn trail with the places kept along it in one transaction, so a refused write
+     * leaves neither the hike nor its places, and a save tried again makes one hike with each place
+     * once rather than adding to a hike half written.
+     */
     suspend fun persistDrawnTrails(trails: List<DrawnTrailDraft>): List<Hike> = withContext(ioDispatcher) {
         if (trails.isEmpty()) return@withContext emptyList()
         val baseCount = hikeDao.getHikeCount()
@@ -166,29 +184,55 @@ internal class GpxImportStore(
             trails.mapIndexed { offset, trail -> prepareDrawnRecord(trail, baseCount + offset) }
         }
         database.withTransaction {
-            for ((entity, chunks, _) in prepared) {
-                hikeDao.insertHikeWithRoute(entity, chunks)
+            for (record in prepared) {
+                hikeDao.insertHikeWithRoute(record.hike, record.routeChunks)
+                if (record.places.isNotEmpty()) trailPointDao.insertAll(record.places)
             }
         }
-        for ((_, _, local) in prepared) {
-            localStateRepairer.upsertBestEffort(local)
+        for (record in prepared) {
+            localStateRepairer.upsertBestEffort(record.localState)
         }
-        prepared.map { (entity, chunks, _) -> entity.toDomain(chunks, emptyList()) }
+        prepared.map { record -> record.hike.toDomain(record.routeChunks, record.places) }
     }
 
     suspend fun persistDrawnTrail(
         title: String,
         distanceMeters: Double,
         route: List<RouteCoordinate>,
-        madeOnEpochMillis: Long
+        madeOnEpochMillis: Long,
+        places: List<TrailPoint> = emptyList()
     ): Hike = persistDrawnTrails(
-        listOf(DrawnTrailDraft(title, distanceMeters, route, madeOnEpochMillis))
+        listOf(DrawnTrailDraft(title, distanceMeters, route, madeOnEpochMillis, places))
     ).single()
 
-    private fun prepareDrawnRecord(
-        trail: DrawnTrailDraft,
-        tintIndex: Int
-    ): Triple<HikeEntity, List<HikeRouteChunkEntity>, HikeLocalStateEntity> {
+    /**
+     * The places a drawn trail keeps, as rows of the new hike: each once (by OpenStreetMap element,
+     * or by standing where one already kept stands), with the id a place added on a hike's own
+     * screen gets, so adding the same place there later finds it held.
+     */
+    private fun drawnPlaceEntities(hikeId: String, places: List<TrailPoint>, madeOnEpochMillis: Long) =
+        buildList<TrailPoint> {
+            for (place in places) {
+                if (!TrailPlaceHolding.holds(place, this)) add(place)
+            }
+        }.mapIndexed { index, place ->
+            val osm = place.osm
+            place.copy(
+                id = if (osm !=
+                    null
+                ) {
+                    "$hikeId:osm-${osm.elementType}-${osm.elementId}"
+                } else {
+                    UUID.randomUUID().toString()
+                },
+                hikeId = HikeId(hikeId),
+                name = BoundedText.boundedOrEmpty(place.name, TextBound.TITLE),
+                note = BoundedText.boundedOrEmpty(place.note, TextBound.NOTES),
+                createdAtEpochMillis = madeOnEpochMillis
+            ).toEntity(hikeIdValue = hikeId, sortOrder = index)
+        }
+
+    private fun prepareDrawnRecord(trail: DrawnTrailDraft, tintIndex: Int): PreparedDrawnRecord {
         val hikeId = UUID.randomUUID().toString()
         val boundedTitle = HikeTitle.drawn(trail.title, trail.madeOnEpochMillis)
         val stats = HikeRouteStatistics.from(trail.distanceMeters, trail.route)
@@ -222,7 +266,8 @@ internal class GpxImportStore(
             ownsRecordingDraft = false,
             autoSavedTileKeysJson = "[]"
         )
-        return Triple(entity, chunks, local)
+        val places = drawnPlaceEntities(hikeId, trail.places, trail.madeOnEpochMillis)
+        return PreparedDrawnRecord(hike = entity, routeChunks = chunks, localState = local, places = places)
     }
 
     /**

@@ -323,8 +323,7 @@ private fun TrailMapCanvas(
             TrailDraftInteractiveOverlay(
                 mapState = mapState,
                 trailDraftOverlayState = trailDraftOverlayState,
-                interactionHandlerProvider = trailDraftHandlerProvider,
-                onPanLockChanged = onPanLockChanged
+                interactionHandlerProvider = trailDraftHandlerProvider
             )
             TrailPlacesInteractiveOverlay(
                 mapState = mapState,
@@ -333,6 +332,12 @@ private fun TrailMapCanvas(
                 sheetTopProvider = sheetTopProvider,
                 trailPlacesOverlayState = trailPlacesOverlayState,
                 interactionHandlerProvider = trailPlacesHandlerProvider
+            )
+            TrailDraftStopPinsOverlay(
+                mapState = mapState,
+                trailDraftOverlayState = trailDraftOverlayState,
+                interactionHandlerProvider = trailDraftHandlerProvider,
+                onPanLockChanged = onPanLockChanged
             )
             TrailPhotosInteractiveOverlay(
                 trailPhotosOverlayState = trailPhotosOverlayState,

@@ -84,4 +84,11 @@
     <string name="trail_place_before_return">Ultima tappa prima del ritorno</string>
     <string name="trail_place_between">Tra %1$s e %2$s</string>
     <string name="trail_place_add_stop_hint">Aggiungi tappa: %1$s</string>
+
+    <string name="trail_places_title">Cerca in questa zona</string>
+    <string name="trail_places_footer">Scegli quali luoghi trova la ricerca sulla mappa vicino al tuo sentiero. Se ne disattivi uno, ne nascondi anche i segnaposto.</string>
+    <string name="trail_places_searching">Ricerca nei dintorni…</string>
+    <string name="trail_places_nothing_here">Niente di mappato qui – prova un’altra zona</string>
+    <string name="trail_places_on_trail">Sul sentiero</string>
+    <string name="trail_places_zoom_in">La mappa mostra una zona troppo ampia per la ricerca. Ingrandisci, poi tocca «Cerca in questa zona».</string>
 </resources>

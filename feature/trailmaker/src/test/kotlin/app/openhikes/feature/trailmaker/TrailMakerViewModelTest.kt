@@ -27,6 +27,7 @@ import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegPath
 import app.openhikes.core.model.TrailLegRoute
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.model.TrailTravelMode
@@ -101,6 +102,7 @@ class TrailMakerViewModelTest {
         mapClaimCoordinator = claimCoordinator,
         trailDraftOverlayState = overlayState,
         draftWriteCoordinator = writeCoordinator,
+        placeSources = dormantPlaceSources(),
         defaultDispatcher = testDispatcher
     )
 
@@ -252,11 +254,12 @@ class TrailMakerViewModelTest {
                 title: String,
                 distanceMeters: Double,
                 route: List<RouteCoordinate>,
-                madeOnEpochMillis: Long
+                madeOnEpochMillis: Long,
+                places: List<TrailPoint>
             ): Result<Hike> {
                 saveStarted.complete(Unit)
                 saveGate.await()
-                return backingHikes.saveDrawnTrail(title, distanceMeters, route, madeOnEpochMillis)
+                return backingHikes.saveDrawnTrail(title, distanceMeters, route, madeOnEpochMillis, places)
             }
         }
         val overlayState = TrailDraftOverlayState()

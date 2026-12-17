@@ -9,6 +9,8 @@ import app.openhikes.core.model.TrailDraftDroppedPin
 import app.openhikes.core.model.TrailDraftEngine
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailDraftSelection
+import app.openhikes.core.model.TrailPlaceOrder
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailStopSlot
 import app.openhikes.core.model.TrailTravelMode
 
@@ -39,7 +41,8 @@ internal data class TrailMakerUiProjectionInput(
     val selection: TrailDraftSelection?,
     val placeCardAddress: String?,
     val currentMakerTip: FirstRunTip?,
-    val followsPathsFromOfflineMaps: Boolean = false
+    val followsPathsFromOfflineMaps: Boolean = false,
+    val places: TrailMakerPlacesState = TrailMakerPlacesState()
 )
 
 /**
@@ -82,7 +85,8 @@ internal object TrailMakerUiStateMapper {
             stopSearch = input.stopSearch,
             placeCard = buildPlaceCard(engine, input.droppedPin, input.selection, input.placeCardAddress),
             activeTip = resolveActiveTip(engine, input.currentMakerTip),
-            followsPathsFromOfflineMaps = input.followsPathsFromOfflineMaps
+            followsPathsFromOfflineMaps = input.followsPathsFromOfflineMaps,
+            places = input.places
         )
     }
 
@@ -170,6 +174,25 @@ internal object TrailMakerUiStateMapper {
                     preferredLegEnds = spot.legEnds
                 )
             }
+            is TrailDraftSelection.Place -> engine.foundPlace(selection.placeId)?.let { place ->
+                TrailPlaceCardState(
+                    isDroppedPin = false,
+                    waypointId = null,
+                    role = null,
+                    title = place.name,
+                    offersClosingLoop = promise.offersClosingLoop,
+                    placementHint = promise.hint,
+                    nameForStop = place.name,
+                    distanceAlongRouteMeters = null,
+                    coordinate = place.coordinate,
+                    coordinatesText = TrailMakerOverlayBuilder.formatCoordinates(place.coordinate),
+                    address = placeCardAddress,
+                    preferredLegEnds = null,
+                    heightMeters = place.elevationMeters,
+                    placeId = place.id,
+                    placeSymbol = place.symbolKind
+                )
+            }
             is TrailDraftSelection.Stop -> {
                 val index = engine.waypoints.indexOfFirst { it.id == selection.waypointId }
                 if (index < 0) {
@@ -196,5 +219,23 @@ internal object TrailMakerUiStateMapper {
                 }
             }
         }
+    }
+}
+
+/**
+ * The found places the sheet lists, as the map shows them ([TrailDraftEngine.placesShown]), in the
+ * order a hiker walking the line meets them, each saying whether the line passes it now.
+ */
+internal fun foundPlaceRows(engine: TrailDraftEngine, shownSymbols: Set<TrailPlaceSymbol>): List<TrailFoundPlaceRow> {
+    val shown = engine.placesShown(shownSymbols)
+    if (shown.isEmpty()) return emptyList()
+    val passed = engine.placesOnTheLine(shownSymbols).mapTo(HashSet()) { it.id }
+    return TrailPlaceOrder.ordered(shown, engine.routeCoordinates).map { row ->
+        TrailFoundPlaceRow(
+            id = row.id,
+            name = row.place.name,
+            symbol = row.place.symbolKind,
+            isOnTheLine = row.id in passed
+        )
     }
 }
