@@ -65,7 +65,7 @@ class CommunityBrowseViewModelTest {
             stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
-            applicationScope = sessionScope.backgroundScope,
+            applicationScope = sessionScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         val viewModel = CommunityBrowseViewModel(
@@ -120,7 +120,7 @@ class CommunityBrowseViewModelTest {
             stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
             mapCameraTracker = cameraTracker,
             communityOverlayState = overlayState,
-            applicationScope = sessionScope.backgroundScope,
+            applicationScope = sessionScope,
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         val viewModel = CommunityBrowseViewModel(
@@ -336,8 +336,6 @@ class CommunityBrowseViewModelTest {
         viewModel.onStartBrowsing()
         advanceUntilIdle()
         sessionScope.advanceUntilIdle()
-        // The store works in the session's background scope, which advancing until idle leaves be.
-        sessionScope.runCurrent()
 
         val first = viewModel.rowLines.value
         assertThat(first.keys).containsExactly(almbach.listingId)
@@ -350,8 +348,6 @@ class CommunityBrowseViewModelTest {
         viewModel.onRetry()
         advanceUntilIdle()
         sessionScope.advanceUntilIdle()
-        // The store works in the session's background scope, which advancing until idle leaves be.
-        sessionScope.runCurrent()
 
         val second = viewModel.rowLines.value
         assertThat(second.keys).containsExactly(almbach.listingId, refused.listingId).inOrder()
@@ -371,6 +367,11 @@ class CommunityBrowseViewModelTest {
         assertThat(routes).containsExactly(withRoute.id, withRoute.route)
     }
 
+    /**
+     * The store works in [sessionScope] itself, never its `backgroundScope`: advancing until idle
+     * leaves background work queued, so a test reading the store after it would read whatever its
+     * searches, photos and lines had reached by then, not where they settle.
+     */
     private fun createSessionStore(
         context: Context,
         curatedSource: FakeCuratedTrailSource,
@@ -386,7 +387,7 @@ class CommunityBrowseViewModelTest {
         stagingManager = CommunityStagingManager(context, TestClock(), mainDispatcherRule.testDispatcher),
         mapCameraTracker = cameraTracker,
         communityOverlayState = overlayState,
-        applicationScope = sessionScope.backgroundScope,
+        applicationScope = sessionScope,
         defaultDispatcher = mainDispatcherRule.testDispatcher
     )
 
