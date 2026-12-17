@@ -261,6 +261,12 @@
     </plurals>
     <string name="hike_detail_commons_searching">A procurar fotos ao longo do trilho…</string>
     <string name="hike_detail_commons_attribution">Fotos do Wikimedia Commons, cada uma com a sua própria licença. Abra uma para ver quem a tirou.</string>
+    <string name="hike_detail_send_to_watch">Enviar para o relógio</string>
+    <string name="hike_detail_send_to_watch_sending">A enviar para o relógio…</string>
+    <string name="hike_detail_send_to_watch_sent">Enviado para o seu relógio. Siga-o lá, mesmo sem o seu telemóvel.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Não foi possível contactar o seu relógio. Abra o OpenHikes nele e tente novamente.</string>
+    <string name="hike_detail_send_to_watch_too_long">Este percurso é demasiado longo para o seu relógio.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Esta caminhada não tem um percurso para seguir.</string>
 
     <!-- A hike opened from an openhikes.app link -->
     <string name="shared_hike_heading">Caminhada partilhada</string>

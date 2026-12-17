@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
@@ -127,8 +124,9 @@ fun HikeRow(
                 lines = lines
             )
             if (onRequestReorder != null) {
-                HikeRowReorderMenu(
+                RowReorderMenu(
                     expanded = showContextMenu,
+                    label = stringResource(R.string.hike_row_reorder_action),
                     onDismiss = { showContextMenu = false },
                     onReorder = {
                         showContextMenu = false
@@ -197,25 +195,6 @@ private fun HikeRowContent(
     }
 }
 
-@Composable
-private fun HikeRowReorderMenu(expanded: Boolean, onDismiss: () -> Unit, onReorder: () -> Unit) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss
-    ) {
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.hike_row_reorder_action)) },
-            leadingIcon = {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.SwapVert),
-                    contentDescription = null
-                )
-            },
-            onClick = onReorder
-        )
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun HikeRowSummaryButton(
@@ -254,24 +233,14 @@ private fun HikeRowSummaryButton(
             .semantics(mergeDescendants = true) {
                 selected = isSelected
                 if (isReordering && !isPinned) {
-                    val actions = buildList {
-                        if (canMoveUp) {
-                            add(
-                                CustomAccessibilityAction(moveUpLabel) {
-                                    onMoveUp()
-                                    true
-                                }
-                            )
-                        }
-                        if (canMoveDown) {
-                            add(
-                                CustomAccessibilityAction(moveDownLabel) {
-                                    onMoveDown()
-                                    true
-                                }
-                            )
-                        }
-                    }
+                    val actions = rowMoveAccessibilityActions(
+                        moveUpLabel = moveUpLabel,
+                        moveDownLabel = moveDownLabel,
+                        canMoveUp = canMoveUp,
+                        canMoveDown = canMoveDown,
+                        onMoveUp = onMoveUp,
+                        onMoveDown = onMoveDown
+                    )
                     if (actions.isNotEmpty()) customActions = actions
                 }
             }
@@ -368,35 +337,15 @@ private fun HikeRowTrailingControls(
             HikeRowDeleteButton(title = hike.displayTitle, hikeId = hike.id.value, onClick = onDeleteClick)
         }
     } else if (!isPinned) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(end = 4.dp)
-        ) {
-            IconButton(
-                onClick = onMoveUp,
-                enabled = canMoveUp,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.hikeRowMoveUp(hike.id.value))
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.ArrowUpward),
-                    contentDescription = stringResource(R.string.hike_row_move_up_description, hike.displayTitle)
-                )
-            }
-            IconButton(
-                onClick = onMoveDown,
-                enabled = canMoveDown,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = TouchTargetMinSize, minHeight = TouchTargetMinSize)
-                    .testTag(OpenHikesTestTags.hikeRowMoveDown(hike.id.value))
-            ) {
-                Icon(
-                    painter = painterResource(OpenHikesIcons.ArrowDownward),
-                    contentDescription = stringResource(R.string.hike_row_move_down_description, hike.displayTitle)
-                )
-            }
-        }
+        RowMoveButtons(
+            title = hike.displayTitle,
+            canMoveUp = canMoveUp,
+            canMoveDown = canMoveDown,
+            onMoveUp = onMoveUp,
+            onMoveDown = onMoveDown,
+            moveUpTestTag = OpenHikesTestTags.hikeRowMoveUp(hike.id.value),
+            moveDownTestTag = OpenHikesTestTags.hikeRowMoveDown(hike.id.value)
+        )
     }
 }
 

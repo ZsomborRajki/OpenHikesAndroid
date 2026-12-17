@@ -276,6 +276,12 @@
     </plurals>
     <string name="hike_detail_commons_searching">Hledání fotek podél trasy…</string>
     <string name="hike_detail_commons_attribution">Fotky z Wikimedia Commons, každá pod vlastní licencí. Otevřením zjistíte, kdo ji pořídil.</string>
+    <string name="hike_detail_send_to_watch">Poslat do hodinek</string>
+    <string name="hike_detail_send_to_watch_sending">Posílání do hodinek…</string>
+    <string name="hike_detail_send_to_watch_sent">Posláno do hodinek. Sledujte trasu na nich, i bez telefonu.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Hodinky se nepodařilo zastihnout. Otevřete na nich OpenHikes a zkuste to znovu.</string>
+    <string name="hike_detail_send_to_watch_too_long">Tato trasa je na hodinky příliš dlouhá.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Tento výlet nemá trasu, kterou by šlo sledovat.</string>
 
     <!-- A hike opened from an openhikes.app link -->
     <string name="shared_hike_heading">Sdílená túra</string>

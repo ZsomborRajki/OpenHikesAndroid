@@ -246,6 +246,12 @@
     </plurals>
     <string name="hike_detail_commons_searching">Αναζήτηση φωτογραφιών κατά μήκος της διαδρομής…</string>
     <string name="hike_detail_commons_attribution">Φωτογραφίες από το Wikimedia Commons, καθεμία με τη δική της άδεια. Ανοίξτε μία για να δείτε ποιος την τράβηξε.</string>
+    <string name="hike_detail_send_to_watch">Αποστολή στο ρολόι</string>
+    <string name="hike_detail_send_to_watch_sending">Αποστολή στο ρολόι…</string>
+    <string name="hike_detail_send_to_watch_sent">Στάλθηκε στο ρολόι σας. Ακολουθήστε τη διαδρομή εκεί, ακόμη και χωρίς το τηλέφωνό σας.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Δεν ήταν δυνατή η σύνδεση με το ρολόι σας. Ανοίξτε το OpenHikes σε αυτό και δοκιμάστε ξανά.</string>
+    <string name="hike_detail_send_to_watch_too_long">Αυτή η διαδρομή είναι πολύ μεγάλη για το ρολόι σας.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Αυτή η πεζοπορία δεν έχει διαδρομή για να ακολουθήσετε.</string>
 
     <!-- A hike opened from an openhikes.app link -->
     <string name="shared_hike_heading">Κοινόχρηστη πεζοπορία</string>

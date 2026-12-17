@@ -42,4 +42,40 @@
     <string name="distance_miles">%1$s mi</string>
     <string name="elapsed_minutes">%1$d min</string>
     <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+
+    <string name="trails_header">Rute s telefona</string>
+    <string name="trails_empty">Pošaljite rutu sa zaslona izleta u OpenHikesu na telefonu kako biste je pratili ovdje.</string>
+    <string name="follow_action">Prati</string>
+    <string name="following_label">Pratite</string>
+    <string name="remove_action">Ukloni sa sata</string>
+    <string name="remove_confirm_title">Ukloniti ovu rutu sa sata?</string>
+    <string name="remove_confirm_body">Možete je ponovno poslati s telefona.</string>
+    <string name="follow_stop">Prestani pratiti</string>
+    <string name="follow_left">Još %1$s</string>
+    <string name="follow_walked">Prijeđeno %1$s rute</string>
+    <string name="follow_finding">Traženje vaše lokacije…</string>
+    <string name="follow_on_trail">Na ruti</string>
+    <string name="follow_off_trail">Izvan rute</string>
+    <string name="follow_reached_end">Stigli ste do kraja rute.</string>
+    <string name="follow_notification_title">Pratite %1$s</string>
+    <string name="follow_channel_name">Praćenje rute</string>
+    <string name="follow_channel_description">Prikazuje rutu koju pratite dok niste u aplikaciji.</string>
+    <string name="follow_permission_needed">Dopustite preciznu lokaciju kako biste pratili rutu sa satom.</string>
+    <string name="follow_permission_allow">Dopusti</string>
+
+    <!-- The phone’s spoken junction warnings, shown on the watch in the same words. -->
+    <string name="junction_cue_keep_left_at_fork">Na račvanju držite se lijevo</string>
+    <string name="junction_cue_keep_left_at_fork_in">Za %1$s na račvanju držite se lijevo</string>
+    <string name="junction_cue_keep_right_at_fork">Na račvanju držite se desno</string>
+    <string name="junction_cue_keep_right_at_fork_in">Za %1$s na račvanju držite se desno</string>
+    <string name="junction_cue_turn_left_at_junction">Na raskrižju skrenite lijevo</string>
+    <string name="junction_cue_turn_left_at_junction_in">Za %1$s na raskrižju skrenite lijevo</string>
+    <string name="junction_cue_turn_right_at_junction">Na raskrižju skrenite desno</string>
+    <string name="junction_cue_turn_right_at_junction_in">Za %1$s na raskrižju skrenite desno</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Na raskrižju skrenite oštro lijevo</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Za %1$s na raskrižju skrenite oštro lijevo</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Na raskrižju skrenite oštro desno</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Za %1$s na raskrižju skrenite oštro desno</string>
+    <string name="junction_cue_go_straight_at_junction">Na raskrižju nastavite ravno</string>
+    <string name="junction_cue_go_straight_at_junction_in">Za %1$s na raskrižju nastavite ravno</string>
 </resources>

@@ -12,9 +12,15 @@ import java.util.Locale
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.compose.sources.VectorTileProvider
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class OpenHikesLabelTileProviderTest {
     private val basemap = MapboxVectorTile.encode(
         MapboxVectorTile(
@@ -56,9 +62,10 @@ class OpenHikesLabelTileProviderTest {
             return layer.features.single().string(OpenHikesLabelTileComposer.PROP_LABEL)!!
         }
 
-        // Russian groups thousands with a no-break space, whichever one the JDK's locale data uses.
+        // Russian groups thousands with a no-break space, whichever one the locale data uses, and writes
+        // meters in its own script.
         val russian = label(OpenHikesLabelSpec("ru", DistanceUnit.METRIC, Locale.forLanguageTag("ru")))
-        assertThat(russian.replace('\u202F', ' ').replace('\u00A0', ' ')).isEqualTo("Юнгфрау\n4 158 m")
+        assertThat(russian.replace('\u202F', ' ').replace('\u00A0', ' ')).isEqualTo("Юнгфрау\n4 158 м")
         assertThat(label(OpenHikesLabelSpec("en", DistanceUnit.IMPERIAL, Locale.US)))
             .isEqualTo("Jungfrau\n13,642 ft")
         assertThat(label(OpenHikesLabelSpec("de", DistanceUnit.METRIC, Locale.GERMAN)))

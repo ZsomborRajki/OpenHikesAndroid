@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.RecordingTitle
 import app.openhikes.core.common.RecordingTitleWords
+import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPhase
@@ -200,9 +201,9 @@ internal class RecordingLiveTrailMatcher(
     /**
      * Asks the distance evidence source about every sparse leg in [points] of the current session,
      * within [DISTANCE_EVIDENCE_BUDGET_MILLIS]. A slow, failing or absent source gives no evidence,
-     * never a failed save; only finite, non-negative distances for those legs come back.
+     * never a failed save; only evidence for those legs comes back.
      */
-    suspend fun collectGapDistances(points: List<RecordingPoint>): Map<Int, Double> {
+    suspend fun collectGapDistances(points: List<RecordingPoint>): Map<Int, GapDistanceEvidence> {
         val sessionId = runtime.stateFlow.value.sessionId
         val sparseLegs = if (points.size <= 1) {
             emptyList()
@@ -221,9 +222,7 @@ internal class RecordingLiveTrailMatcher(
         } catch (_: Exception) {
             null
         }
-        return distances.orEmpty().filter { (index, distance) ->
-            index in sparseLegs && distance.isFinite() && distance >= 0.0
-        }
+        return distances.orEmpty().filterKeys { index -> index in sparseLegs }
     }
 
     private fun scheduleLiveMatching() {

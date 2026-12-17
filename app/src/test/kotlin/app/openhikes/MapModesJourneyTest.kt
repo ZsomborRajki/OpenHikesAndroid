@@ -80,7 +80,9 @@ class MapModesJourneyTest {
                 hasTestTag(OpenHikesTestTags.HIKING_ROUTES_OFF) and isSelected(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            assertThat(renderer.lastOverlayState.value?.showsHikingRoutes).isFalse()
+            // The map's chrome follows the setting through its own pipeline, which may land after the
+            // card shows it, so the live map is waited for rather than read once.
+            composeRule.waitUntilMainLooperShows { renderer.lastOverlayState.value?.showsHikingRoutes == false }
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover").assertIsDisplayed()
 
             // Switch to OpenFreeMap and OpenStreetMap raster styles.
@@ -91,7 +93,9 @@ class MapModesJourneyTest {
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENFREEMAP)) and isSelected(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENFREEMAP)
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OPENFREEMAP
+            }
             composeRule.onNodeWithText("© OpenFreeMap, OpenMapTiles, OpenStreetMap").assertIsDisplayed()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.OSM_RASTER)
@@ -100,7 +104,9 @@ class MapModesJourneyTest {
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OSM_RASTER)) and isSelected(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OSM_RASTER)
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastOverlayState.value?.mapStyleId == MapStyleId.OSM_RASTER
+            }
             composeRule.onNodeWithText("© OpenStreetMap").assertIsDisplayed()
 
             // Missing-key commercial card is disabled and footer explains why.
@@ -137,7 +143,10 @@ class MapModesJourneyTest {
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_DARK)) and isSelected(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_DARK)
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastOverlayState.value?.mapStyleId ==
+                    MapStyleId.OPENHIKES_DARK
+            }
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Waymarked Trails").assertIsDisplayed()
 
             composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN)).performClick()
@@ -145,7 +154,10 @@ class MapModesJourneyTest {
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN)) and isSelected(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_TERRAIN)
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastOverlayState.value?.mapStyleId ==
+                    MapStyleId.OPENHIKES_TERRAIN
+            }
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Copernicus, Waymarked Trails")
                 .assertIsDisplayed()
 
@@ -156,7 +168,10 @@ class MapModesJourneyTest {
                 hasTestTag(OpenHikesTestTags.mapStyleCard(MapStyleId.OPENHIKES_TERRAIN_DARK)) and isSelected(),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            assertThat(renderer.lastOverlayState.value?.mapStyleId).isEqualTo(MapStyleId.OPENHIKES_TERRAIN_DARK)
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastOverlayState.value?.mapStyleId ==
+                    MapStyleId.OPENHIKES_TERRAIN_DARK
+            }
             composeRule.onNodeWithText("© OpenStreetMap, ESA WorldCover, Copernicus, Waymarked Trails")
                 .assertIsDisplayed()
 
@@ -217,7 +232,10 @@ class MapModesJourneyTest {
             // Open Map Modes over Hike Detail: the hike's route stays selected on the live map.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_MODES_TITLE))
-            assertThat(renderer.lastOverlayState.value?.routes?.any { it.isSelected }).isTrue()
+            composeRule.waitUntilMainLooperShows {
+                renderer.lastOverlayState.value?.routes?.any { it.isSelected } ==
+                    true
+            }
 
             // Closing returns straight to Hike Detail.
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_CLOSE).performClick()

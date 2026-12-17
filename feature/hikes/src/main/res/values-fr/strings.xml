@@ -261,6 +261,12 @@
     </plurals>
     <string name="hike_detail_commons_searching">Recherche de photos le long du sentier…</string>
     <string name="hike_detail_commons_attribution">Photos de Wikimedia Commons, chacune sous sa propre licence. Ouvrez-en une pour voir qui l’a prise.</string>
+    <string name="hike_detail_send_to_watch">Envoyer à la montre</string>
+    <string name="hike_detail_send_to_watch_sending">Envoi à la montre…</string>
+    <string name="hike_detail_send_to_watch_sent">Envoyée à votre montre. Suivez-la sur votre montre, même sans votre téléphone.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Impossible de joindre votre montre. Ouvrez OpenHikes sur celle-ci et réessayez.</string>
+    <string name="hike_detail_send_to_watch_too_long">Cet itinéraire est trop long pour votre montre.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Cette randonnée n’a pas d’itinéraire à suivre.</string>
 
     <!-- A hike opened from an openhikes.app link -->
     <string name="shared_hike_heading">Randonnée partagée</string>

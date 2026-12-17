@@ -261,6 +261,12 @@
     </plurals>
     <string name="hike_detail_commons_searching">Traženje fotografija duž staze…</string>
     <string name="hike_detail_commons_attribution">Fotografije s Wikimedia Commonsa, svaka pod vlastitom licencom. Otvorite jednu da vidite tko ju je snimio.</string>
+    <string name="hike_detail_send_to_watch">Pošalji na sat</string>
+    <string name="hike_detail_send_to_watch_sending">Slanje na sat…</string>
+    <string name="hike_detail_send_to_watch_sent">Poslano na vaš sat. Pratite rutu na njemu, čak i bez telefona.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Sat nije dostupan. Otvorite OpenHikes na njemu i pokušajte ponovno.</string>
+    <string name="hike_detail_send_to_watch_too_long">Ova je ruta preduga za vaš sat.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Ovaj izlet nema rutu koju biste mogli pratiti.</string>
 
     <!-- A hike opened from an openhikes.app link -->
     <string name="shared_hike_heading">Dijeljena tura</string>

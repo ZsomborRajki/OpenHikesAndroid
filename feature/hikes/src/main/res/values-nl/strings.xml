@@ -246,6 +246,12 @@
     </plurals>
     <string name="hike_detail_commons_searching">Foto’s langs de route zoeken…</string>
     <string name="hike_detail_commons_attribution">Foto’s van Wikimedia Commons, elk onder een eigen licentie. Open er een om te zien wie hem heeft gemaakt.</string>
+    <string name="hike_detail_send_to_watch">Stuur naar horloge</string>
+    <string name="hike_detail_send_to_watch_sending">Wordt naar horloge gestuurd…</string>
+    <string name="hike_detail_send_to_watch_sent">Naar je horloge gestuurd. Volg de route daar, ook zonder je telefoon.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Je horloge is niet bereikbaar. Open OpenHikes erop en probeer het opnieuw.</string>
+    <string name="hike_detail_send_to_watch_too_long">Deze route is te lang voor je horloge.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Deze wandeling heeft geen route om te volgen.</string>
 
     <!-- A hike opened from an openhikes.app link -->
     <string name="shared_hike_heading">Gedeelde wandeling</string>

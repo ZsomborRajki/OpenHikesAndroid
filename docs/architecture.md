@@ -346,9 +346,9 @@ decision diverges them:
 The watch is a second application module (`openhikes.android.wear.application`)
 with the phone's SDK floor (`minSdk 35`, Wear OS 5.1+), the same package name
 (the Data Layer only connects apps that share one and a signing key), and no
-Gradle Managed Devices. It is built in slices; the first mirrors and drives the
-phone's recording. Following a sent trail with junction haptics, and recording
-on the watch alone with its own journal, are later slices.
+Gradle Managed Devices. It is built in slices: the first mirrors and drives the
+phone's recording, the second follows a trail sent from the phone with junction
+haptics. Recording on the watch alone with its own journal is a later slice.
 
 - **Transport:** `WearableMessageLink` (`:core:common`) over `MessageClient`
   (`:core:wearable`), to `Node.isNearby` peers found by capability
@@ -359,7 +359,10 @@ on the watch alone with its own journal, are later slices.
   `recording` (phone push, latest wins, dropped when out of reach),
   `recording/request` (watch asks and opens a watching lease), `command` and
   `command/outcome` (a press and its answer, matched on the command id, never
-  retried).
+  retried), `trail` (phone sends one hike's `WatchTrail`, ≤ 96 KiB),
+  `trail/received` (the watch's receipt, before the phone says "Sent"),
+  `trail/check` (the watch names its kept trails and revisions) answered by a
+  refreshed `trail` or `trail/gone`.
 - **Phone half (`:app` `WatchRecordingMirror`):** a live listener while the
   process runs (always, while a recording does), no exported component. Pause
   and resume go to `RecordingController` against the session; Stop goes through
@@ -370,14 +373,32 @@ on the watch alone with its own journal, are later slices.
   figures at the 20 s floor only while the watch is looking (a 90 s lease the
   app renews every 60 s and a tile glance opens); an unchanged walk every
   5 minutes as a keepalive. A command forgets the baseline.
-- **Watch half:** `PhoneLinkListenerService` (Play services' bound listener)
-  feeds `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
+- **Watch half:** `:core:wearable`'s `DataLayerListenerService` (Play services'
+  bound listener) hands messages to `PhoneLinkReceiver`, which feeds
+  `PhoneRecordingRepository`, whose `WatchPhoneLinkState` is the one value
   the app screen, the tile, and the ongoing activity draw from. A reading
   expires after two missed keepalives; silence after a request means nothing is
   recording; an unanswered press ends as `PHONE_UNREACHABLE` and keeps the
   running hike on screen.
-- **Surfaces:** the ongoing activity is a plain local-only ongoing notification
-  (no foreground service: the watch holds no sensor) whose stopwatch runs from
+- **Sent trails:** `WatchTrailPackaging` (`:core:model`) simplifies the
+  route per walked piece (Douglas–Peucker at 2, 4, 8, then 16 m, pause ends
+  always kept, coordinates rounded to 5 decimals) to at most 2,000 points, and
+  refuses a trail that still doesn't fit rather than splitting it across
+  messages. Junctions are mapped from the full route onto the simplified line.
+  `WatchTrailShelf` decides on the watch: newest send wins, doubles and older
+  copies change nothing, a refresh never brings back a trail the hiker
+  removed (removals are remembered for a day), at most 10 trails.
+  `FileWatchTrailStore` keeps it in one file in `noBackupFilesDir`, deleted when
+  empty. The phone's library stays the authority: it keeps no list of what it
+  sent.
+- **Following on the watch:** `WatchTrailFollower` (`:core:model`) applies the
+  phone's own rules (`LocationFixPolicy`, `RouteProfile`, `TrailWalkCoverage`,
+  `JunctionAnnouncer`) to fixes from the platform fused provider every 5 s,
+  inside a `location` foreground service (`TrailFollowService`, not exported)
+  that runs only while following and stops at the trail's end. Following
+  records nothing. Its ongoing activity steps aside while the phone records.
+- **Surfaces:** the recording's ongoing activity is a plain local-only ongoing notification
+  (no foreground service: mirroring holds no sensor) whose stopwatch runs from
   the reading's `elapsedRealtime` anchor. The tile shows minute-precision time,
   distance, and trail, and offers Pause or Resume through one-use clickable ids
   (`TileClickTokens`); Stop asks for confirmation in the app.

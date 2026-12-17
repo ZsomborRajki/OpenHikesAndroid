@@ -154,4 +154,44 @@
     <string name="sheet_action_junction_warnings_retry">Újrapróbálkozás</string>
     <string name="sheet_action_junction_warnings_no_trail_data">Ehhez az útvonalhoz még nincsenek ösvényadatok, ezért az elágazásokat nem jelzi az app.</string>
     <string name="sheet_action_junction_warnings_partial_trail_data">Az útvonal egy részéhez még nincsenek ösvényadatok, ezért ott az elágazásokat nem jelzi az app.</string>
+    <!-- Weather and widget words the formatters put around their figures. -->
+    <string name="compass_n">É</string>
+    <string name="compass_nne">ÉÉK</string>
+    <string name="compass_ne">ÉK</string>
+    <string name="compass_ene">KÉK</string>
+    <string name="compass_e">K</string>
+    <string name="compass_ese">KDK</string>
+    <string name="compass_se">DK</string>
+    <string name="compass_sse">DDK</string>
+    <string name="compass_s">D</string>
+    <string name="compass_ssw">DDNy</string>
+    <string name="compass_sw">DNy</string>
+    <string name="compass_wsw">NyDNy</string>
+    <string name="compass_w">Ny</string>
+    <string name="compass_wnw">NyÉNy</string>
+    <string name="compass_nw">ÉNy</string>
+    <string name="compass_nnw">ÉÉNy</string>
+    <string name="weather_uv_low">Alacsony</string>
+    <string name="weather_uv_moderate">Közepes</string>
+    <string name="weather_uv_high">Magas</string>
+    <string name="weather_uv_very_high">Nagyon magas</string>
+    <string name="weather_uv_extreme">Extrém</string>
+    <string name="weather_wind_gusting">%1$s, széllökés: %2$s</string>
+    <string name="weather_wind_gusts_only">Széllökések: %1$s</string>
+    <string name="trail_widget_metric_ascent">Emelkedés</string>
+    <string name="trail_widget_metric_average_speed">Átlagsebesség</string>
+    <string name="trail_widget_metric_elevation">Magasság</string>
+    <string name="trail_widget_metric_hiked">Bejárva</string>
+    <string name="trail_widget_metric_length">Hossz</string>
+    <string name="trail_widget_walk">Bejárva: %1$s</string>
+    <string name="trail_widget_walk_paused">Szüneteltetve · Bejárva: %1$s</string>
+    <string name="trail_widget_walk_left">Bejárva: %1$s · még %2$s</string>
+    <string name="trail_widget_walk_paused_left">Szüneteltetve · Bejárva: %1$s · még %2$s</string>
+    <string name="trail_widget_trail_left">%1$s · még %2$s</string>
+    <string name="trail_widget_recording">Túra rögzítése folyamatban</string>
+    <string name="trail_widget_recording_paused">Rögzítés szüneteltetve</string>
+    <plurals name="trail_widget_point_count">
+        <item quantity="one">%1$s pt</item>
+        <item quantity="other">%1$s pt</item>
+    </plurals>
 </resources>
