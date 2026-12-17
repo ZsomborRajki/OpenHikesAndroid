@@ -47,9 +47,9 @@ interface HikeHealthExport {
  * Stop files the hike as owed *before* its save commits: a process ended between the two would
  * otherwise leave a saved hike that owes nothing, and no later pass would ever write it. A filing
  * whose save never landed finds its hike still a draft (left owed) or gone (forgotten) when its
- * turn comes. Only a recording finished with the switch on is filed. A route edit, a revert, and
- * a deletion are filed only for a hike that already has a filing, so an imported GPX or a drawn
- * trail never reaches Health Connect.
+ * turn comes. Only a recording finished with the switch on is filed. A route edit, a revert,
+ * heights filled in from map data, and a deletion are filed only for a hike that already has a
+ * filing, so an imported GPX or a drawn trail never reaches Health Connect.
  *
  * ## Written from the hike as it is now
  *
@@ -105,14 +105,23 @@ internal class HealthConnectHikeExport @Inject constructor(
      * Files an edit or a deletion of [hikeId] as owed, when the hike already has a filing, around
      * [change], the local mutation it is for: no turn settles the hike until [change] returns, and
      * one is queued afterwards when [committed] says the change landed.
+     *
+     * When [unchanged] says for certain that [change] left the hike as it was, a filing that was
+     * settled before is settled again, so a change that turned out to be nothing writes nothing.
+     * Its version stays spent: the next filing is newer still.
      */
-    suspend fun <T> fileChange(hikeId: HikeId, change: suspend () -> T, committed: (T) -> Boolean): T {
-        changingLock.withLock {
+    suspend fun <T> fileChange(
+        hikeId: HikeId,
+        change: suspend () -> T,
+        committed: (T) -> Boolean,
+        unchanged: (T) -> Boolean = { false }
+    ): T {
+        val settledVersion = changingLock.withLock {
             changing[hikeId.value] = (changing[hikeId.value] ?: 0) + 1
             storage {
-                if (exportDao.getByHikeId(hikeId.value) != null) {
-                    exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
-                }
+                val before = exportDao.getByHikeId(hikeId.value) ?: return@storage null
+                val version = exportDao.fileOwed(hikeId.value, clock.nowEpochMillis())
+                version.takeUnless { before.isOwed }
             }
         }
         val result = try {
@@ -125,7 +134,11 @@ internal class HealthConnectHikeExport @Inject constructor(
                 }
             }
         }
-        if (committed(result)) settleLater(hikeId)
+        if (committed(result)) {
+            settleLater(hikeId)
+        } else if (settledVersion != null && unchanged(result)) {
+            storage { exportDao.settle(hikeId.value, settledVersion) }
+        }
         return result
     }
 

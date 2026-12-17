@@ -16,7 +16,9 @@ import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteGeometry
+import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteTrim
+import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
@@ -24,6 +26,7 @@ import app.openhikes.core.testing.android.FakeHealthConnectGateway
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.time.Duration
+import kotlinx.coroutines.CompletableJob
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -314,6 +317,118 @@ class HikeHealthExportTest {
         assertThat(gateway.deleteCount).isEqualTo(0)
     }
 
+    @Test
+    fun heightsFilledInFromMapDataReplaceTheSessionWithTheirAltitudesAndClimb() = runTest {
+        val (repository, _) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE, withHeights = false)
+        awaitHealthConnect()
+        val first = gateway.sessions.value.getValue(HIKE)
+        assertThat(first.session.route.map { it.altitudeMeters }.toSet()).containsExactly(null)
+        assertThat(first.session.elevationGainMeters).isNull()
+
+        clock.advanceBy(Duration.ofMinutes(5))
+        assertThat(repository.fillHikeElevation(HIKE, heightsFor(route)).getOrThrow()).isTrue()
+        awaitHealthConnect()
+
+        val filled = gateway.sessions.value.getValue(HIKE)
+        val climb = repository.observeLocalState(HIKE).first()!!.climbMeters
+        assertThat(gateway.sessions.value).hasSize(1)
+        assertThat(filled.version).isGreaterThan(first.version)
+        assertThat(filled.session.route.map { it.altitudeMeters }).isEqualTo(HEIGHTS)
+        assertThat(climb).isGreaterThan(0.0)
+        assertThat(filled.session.elevationGainMeters).isEqualTo(climb)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
+    }
+
+    @Test
+    fun aFillThatChangesNothingWritesNothingAndOwesNothing() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE, withHeights = false)
+        awaitHealthConnect()
+        assertThat(repository.fillHikeElevation(HIKE, heightsFor(route)).getOrThrow()).isTrue()
+        awaitHealthConnect()
+        val written = gateway.writeCount
+
+        // The line has heights now, so a second answer for it changes nothing.
+        clock.advanceBy(Duration.ofMinutes(5))
+        assertThat(repository.fillHikeElevation(HIKE, heightsFor(route)).getOrThrow()).isFalse()
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.writeCount).isEqualTo(written)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
+    }
+
+    @Test
+    fun heightsFilledWithTheSwitchOffWaitForTheSwitch() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE, withHeights = false)
+        awaitHealthConnect()
+        settings.setSavesHikesToHealthConnect(false)
+
+        repository.fillHikeElevation(HIKE, heightsFor(route)).getOrThrow()
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.writeCount).isEqualTo(1)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        settings.setSavesHikesToHealthConnect(true)
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.writeCount).isEqualTo(2)
+        assertThat(gateway.sessions.value.getValue(HIKE).session.route.map { it.altitudeMeters }).isEqualTo(HEIGHTS)
+    }
+
+    @Test
+    fun heightsFilledJustBeforeTheProcessEndsAreWrittenAtTheNextStart() = runTest {
+        val (repository, _) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val route = recordHike(repository, HIKE, withHeights = false)
+        awaitHealthConnect()
+
+        // The process ends once the heights are saved, before Health Connect hears of them.
+        applicationJob.cancel()
+        repository.fillHikeElevation(HIKE, heightsFor(route)).getOrThrow()
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isTrue()
+
+        val (_, restarted) = createRepository(SupervisorJob())
+        restarted.onAppForegrounded().join()
+
+        assertThat(gateway.sessions.value.getValue(HIKE).session.route.map { it.altitudeMeters }).isEqualTo(HEIGHTS)
+        assertThat(exportDao().getByHikeId(HIKE.value)!!.isOwed).isFalse()
+    }
+
+    @Test
+    fun heightsFilledOnADrawnTrailNeverReachHealthConnect() = runTest {
+        val (repository, export) = createRepository()
+        switchOn(grant = HealthConnectDataType.entries.toSet())
+        val line = List(3) { index -> RouteCoordinate(47.71 + index * 0.002, 12.83) }
+        val drawn = repository.saveDrawnTrail(
+            title = "Ridge Path",
+            distanceMeters = RouteGeometry.routeLengthMeters(line),
+            route = line,
+            madeOnEpochMillis = clock.nowEpochMillis()
+        ).getOrThrow()
+        val samples = RouteHeightSamples(
+            routePointCount = line.size,
+            indexes = line.indices.toList(),
+            coordinates = line,
+            heights = listOf(500.0, 550.0, 600.0),
+            routeRevision = TrailWalkRecord.routeRevision(line)
+        )
+
+        assertThat(repository.fillHikeElevation(drawn.id, samples).getOrThrow()).isTrue()
+        awaitHealthConnect()
+        export.onAppForegrounded().join()
+
+        assertThat(gateway.writeCount).isEqualTo(0)
+        assertThat(exportDao().getByHikeId(drawn.id.value)).isNull()
+    }
+
     private suspend fun switchOn(grant: Set<HealthConnectDataType>) {
         settings.setSavesHikesToHealthConnect(true)
         gateway.grantedTypes = grant
@@ -334,13 +449,17 @@ class HikeHealthExportTest {
      * Records a walk with two pauses: a ten-minute stop in the middle of the line, and the minute
      * between the last fix and Stop.
      */
-    private suspend fun recordHike(repository: HikeRepository, hikeId: HikeId): List<RouteCoordinate> {
+    private suspend fun recordHike(
+        repository: HikeRepository,
+        hikeId: HikeId,
+        withHeights: Boolean = true
+    ): List<RouteCoordinate> {
         val startMillis = clock.nowEpochMillis()
         val route = List(8) { index ->
             RouteCoordinate(
                 latitude = 47.71842 + index * 0.0009,
                 longitude = 12.83177,
-                elevationMeters = 500.0 + index * 10.0,
+                elevationMeters = HEIGHTS[index].takeIf { withHeights },
                 timestampEpochMillis = startMillis + index * 60_000L + if (index >= 4) 600_000L else 0L,
                 boundary = if (index == 4) RouteBoundary.PAUSED else null
             )
@@ -358,15 +477,26 @@ class HikeHealthExportTest {
                 distanceMeters = length,
                 routeLengthMeters = length,
                 recordedSeconds = RouteTrim.recordedSeconds(route),
-                elevationGainMeters = CLIMB_METERS,
-                elevationLossMeters = 0.0,
+                elevationGainMeters = CLIMB_METERS.takeIf { withHeights },
+                elevationLossMeters = 0.0.takeIf { withHeights },
                 startedAtEpochMillis = startMillis
             )
         ).getOrThrow()
         return route
     }
 
-    private fun TestScope.createRepository(): Wiring {
+    /** Map heights for every point of a recorded [route], as the hike's screen asks for them. */
+    private fun heightsFor(route: List<RouteCoordinate>) = RouteHeightSamples(
+        routePointCount = route.size,
+        indexes = route.indices.toList(),
+        coordinates = route,
+        heights = HEIGHTS,
+        routeRevision = TrailWalkRecord.routeRevision(route)
+    )
+
+    private fun TestScope.createRepository(
+        applicationJob: CompletableJob = this@HikeHealthExportTest.applicationJob
+    ): Wiring {
         val dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
         val context = ApplicationProvider.getApplicationContext<Context>()
         val (_, photoStore) = createTestPhotoStore(dispatcher, context)
@@ -420,6 +550,7 @@ class HikeHealthExportTest {
         val HIKE = HikeId("recorded-hike")
         val OTHER_HIKE = HikeId("other-recorded-hike")
         const val CLIMB_METERS = 70.0
+        val HEIGHTS = List(8) { index -> 500.0 + index * 10.0 }
         const val STOP_AFTER_MILLIS = 60_000L
     }
 }

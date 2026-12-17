@@ -107,12 +107,12 @@ For **Share**, OpenHikes writes the file to a folder in its app cache that only 
 While it is on, each hike you record on this device is saved to Health Connect as one hiking exercise session containing:
 
 - when the hike started and ended, and the stretches it was paused;
-- its route: the timestamped GPS points of the line, with their altitude;
+- its route: the timestamped points of the line, each with its altitude when it has one. These are the GPS points this phone recorded, with two exceptions: if you chose to record after leaving a trail you were following, the stretch you had already walked is carried over as points along that trail’s line, timed from your walk and with the trail’s heights; and if the phone recorded no altitude at all, the points carry the heights OpenHikes later fills in from map elevation data;
 - its distance;
 - its elevation gain, when the hike has one;
 - that it was actively recorded on a phone, and an identifier derived from the hike’s own identifier, so OpenHikes can replace or delete the session later without reading it.
 
-The hike’s title, notes, places, and photos are not written. Hikes you import, draw, or save from the community are never written. If you edit the route of a hike saved there, OpenHikes replaces its session with the edited one (an edit made while the switch is off is written once you turn it back on). If you delete the hike, OpenHikes deletes its session from Health Connect, even if the switch is off by then. Turning the switch off writes nothing more and leaves sessions already saved in Health Connect, where you can review or delete them and revoke OpenHikes’s access at any time.
+The hike’s title, notes, places, and photos are not written. Hikes you import, draw, or save from the community are never written. If you edit the route of a hike saved there, or OpenHikes fills in its missing heights, OpenHikes replaces its session with the updated one (a change made while the switch is off is written once you turn it back on). If you delete the hike, OpenHikes deletes its session from Health Connect, even if the switch is off by then. Turning the switch off writes nothing more and leaves sessions already saved in Health Connect, where you can review or delete them and revoke OpenHikes’s access at any time.
 
 Health Connect stores this data on your device under its own privacy controls. OpenHikes sends nothing to the developer or any server to do this. To know which hikes it still owes Health Connect, OpenHikes keeps a small record on this device, excluded from backups and device transfers.
 
