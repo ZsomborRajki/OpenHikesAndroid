@@ -123,7 +123,7 @@ fun HikeDetailRoute(
         onDismissMessages = viewModel::onDismissMessages,
         onControlSaveAction = viewModel::onControlSaveAction,
         onOfflineAction = viewModel::onOfflineAction,
-        onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkSummary) },
+        onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkShare, onOpenWalkSummary) },
         onPlaceAction = { action ->
             when (action) {
                 is HikePlaceAction.OpenPlace -> onOpenPlace(hikeId, action.placeId)
@@ -141,8 +141,7 @@ fun HikeDetailRoute(
                 HikePhotoAction.RetryMissingCommunityPhotos -> viewModel.onRetryMissingCommunityPhotos()
             }
         },
-        loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes,
-        onSharePicture = { walkId -> onOpenWalkShare(hikeId, walkId) }
+        loadPhotoThumbnailBytes = viewModel::loadPhotoThumbnailBytes
     )
 }
 
@@ -157,7 +156,7 @@ private fun buildDetailEffectCallbacks(
     onArchiveExportDestinationPicked = viewModel::onArchiveExportDestinationPicked,
     onShareSheetOpened = viewModel::onShareSheetOpened,
     onPermissionResult = { fine, coarse ->
-        viewModel.onWalkAction(HikeWalkAction.PermissionResult(fine, coarse), onOpenWalkSummary)
+        viewModel.onWalkAction(HikeWalkAction.PermissionResult(fine, coarse), onOpenWalkSummary = onOpenWalkSummary)
     },
     onConsumeEndedWalk = viewModel::onConsumeEndedWalk,
     onConsumePendingOpenPlace = viewModel::consumePendingOpenPlace,
@@ -261,8 +260,7 @@ fun HikeDetailScreen(
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
     onPhotoAction: (HikePhotoAction) -> Unit = {},
-    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null },
-    onSharePicture: (walkId: String) -> Unit = {}
+    loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray? = { null }
 ) {
     val hike = uiState.hike
     val listState = rememberLazyListState()
@@ -310,7 +308,6 @@ fun HikeDetailScreen(
                     onWalkAction = onWalkAction,
                     onPlaceAction = onPlaceAction,
                     onPhotoAction = onPhotoAction,
-                    onSharePicture = onSharePicture,
                     loadPhotoThumbnailBytes = loadPhotoThumbnailBytes
                 ),
                 modifier = Modifier.weight(1f)
@@ -388,8 +385,7 @@ private data class DetailListCallbacks(
     val onWalkAction: (HikeWalkAction) -> Unit,
     val onPlaceAction: (HikePlaceAction) -> Unit,
     val onPhotoAction: (HikePhotoAction) -> Unit,
-    val loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray?,
-    val onSharePicture: (walkId: String) -> Unit
+    val loadPhotoThumbnailBytes: suspend (HikePhoto) -> ByteArray?
 )
 
 @Composable
@@ -483,7 +479,7 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
             offlineCoverage = uiState.offlineCoverage,
             onOpenOfflineDialog = callbacks.onOpenOfflineDialog,
             canSharePicture = uiState.latestWalkId != null,
-            onSharePicture = { uiState.latestWalkId?.let(callbacks.onSharePicture) }
+            onSharePicture = { uiState.latestWalkId?.let { callbacks.onWalkAction(HikeWalkAction.OpenWalkShare(it)) } }
         )
     }
     item(key = "follow_trail") {

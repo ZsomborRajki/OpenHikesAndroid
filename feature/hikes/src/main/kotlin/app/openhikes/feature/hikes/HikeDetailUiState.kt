@@ -169,6 +169,9 @@ sealed interface HikeWalkAction {
     data class SetAutoFollow(val enabled: Boolean) : HikeWalkAction
     data class SelectTab(val tab: HikeDetailTab) : HikeWalkAction
     data class OpenWalkSummary(val walkId: String) : HikeWalkAction
+
+    /** *Share Picture*: the card of [walkId], the hike's latest walk. */
+    data class OpenWalkShare(val walkId: String) : HikeWalkAction
     data object ToggleJunctionWarnings : HikeWalkAction
     data object RetryJunctionSpeech : HikeWalkAction
 }
