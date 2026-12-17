@@ -122,11 +122,12 @@ data class OpenHikesPathTraits(
 /**
  * Builds the OpenHikes map's one `paths` layer per tile, and the [OpenHikesCliffLines] beside it,
  * the way iOS's `VectorTilePainter+Roads` chooses its paths: from the hiking extras' `paths` layer
- * where the tile has extras, and from the basemap's `roads` of kind `path` where it does not. The basemap merges a path's ways into one
- * line and keeps none of a track's grade or a path's surface, and its `access` only at zoom 15, so
- * the extras are the better source wherever they arrived; drawing only one of the two keeps a path
- * from being painted twice. An extras tile with no `paths` layer has no path for the basemap to
- * stand in for: the extras hold every path from the zoom the map first draws one.
+ * where the tile has extras, and from the basemap's `roads` of kind `path` where it does not. The
+ * basemap merges a path's ways into one line and keeps none of a track's grade or a path's
+ * surface, and its `access` only at zoom 15, so the extras are the better source wherever they
+ * arrived; drawing only one of the two keeps a path from being painted twice. An extras tile with
+ * no `paths` layer has no path for the basemap to stand in for: the extras hold every path from
+ * the zoom the map first draws one.
  *
  * The cliffs follow the same rule: the extras' where the tile has extras, with their direction, and
  * the basemap's plain `earth` cliffs only where it does not, so a drop is never drawn twice.
