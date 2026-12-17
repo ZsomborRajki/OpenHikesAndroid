@@ -184,11 +184,25 @@ class OpenHikesAreaEdgeComposerTest {
 
         assertThat(names).isNotEmpty()
         assertThat(names.all { it.minZoom >= 18L }).isTrue()
-        // Every piece lies on the ring, running round it the ring's own way.
+        // Every piece follows the ring, its corners smoothed, inside the reserve.
         for (name in names) {
-            assertThat(name.points.all { onRectangle(it, 1_000, 2_500) }).isTrue()
+            assertThat(name.points.all { it.x in 1_000..2_500 && it.y in 1_000..2_500 }).isTrue()
             assertThat(length(name.points)).isGreaterThan(0.0)
         }
+    }
+
+    @Test
+    fun smoothsAZigzagEdgeIntoACourseANameCanFollow() {
+        // A ridge's boundary turning 90 degrees every 40 units, as field and ridge edges do.
+        val zigzag = (0..40).map { step -> MvtPoint(step * 40, if (step % 2 == 0) 0 else 40) }
+
+        val course = OpenHikesAreaEdgeComposer.smoothed(zigzag, step = 64.0)
+
+        assertThat(course.first()).isEqualTo(zigzag.first())
+        assertThat(course.last()).isEqualTo(zigzag.last())
+        assertThat(course.zipWithNext().zipWithNext().maxOf { (a, b) -> turn(a.first, a.second, b.second) })
+            .isLessThan(30.0)
+        assertThat(course.all { it.y in 0..40 }).isTrue()
     }
 
     @Test
@@ -210,10 +224,11 @@ class OpenHikesAreaEdgeComposerTest {
         assertThat(OpenHikesAreaEdgeComposer.stretches(whole, cut)).containsExactly(whole + whole.first())
     }
 
-    private fun onRectangle(point: MvtPoint, low: Int, high: Int): Boolean {
-        val onSide = { value: Int -> abs(value - low) <= 1 || abs(value - high) <= 1 }
-        val within = { value: Int -> value in low - 1..high + 1 }
-        return within(point.x) && within(point.y) && (onSide(point.x) || onSide(point.y))
+    private fun turn(a: MvtPoint, b: MvtPoint, c: MvtPoint): Double {
+        val first = Math.atan2((b.y - a.y).toDouble(), (b.x - a.x).toDouble())
+        val second = Math.atan2((c.y - b.y).toDouble(), (c.x - b.x).toDouble())
+        val delta = Math.toDegrees(second - first)
+        return abs(((delta + 540.0) % 360.0) - 180.0)
     }
 
     private fun length(points: List<MvtPoint>): Double =

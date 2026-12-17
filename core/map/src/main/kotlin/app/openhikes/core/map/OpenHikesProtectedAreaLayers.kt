@@ -69,9 +69,13 @@ internal object OpenHikesProtectedAreaStyle {
     const val NAME_SIZE_ZOOM_LOW = 13
     const val NAME_SIZE_ZOOM_HIGH = 17
 
-    /** How far inside the edge a name stands, past the band: Carto's 10 pixels. */
+    /**
+     * How far inside the edge a name stands, past the band: Carto's 10 pixels. The sharpest turn
+     * a name follows is a little wider than a street's: its course is smoothed already
+     * ([OpenHikesAreaEdgeComposer.smoothed]), and what is left is the edge's real bend.
+     */
     const val NAME_OFFSET_EM = 1.1f
-    const val NAME_MAX_ANGLE_DEGREES = 30f
+    const val NAME_MAX_ANGLE_DEGREES = 40f
     const val NAME_PADDING_DP = 2f
 
     val ABORIGINAL_LANDS = OpenHikesProtectedAreaKind.ABORIGINAL_LANDS.key

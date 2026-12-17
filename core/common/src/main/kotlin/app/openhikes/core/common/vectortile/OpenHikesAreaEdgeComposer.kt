@@ -95,6 +95,15 @@ object OpenHikesAreaEdgeComposer {
     private const val CLEARANCE_SHARE = 0.75
 
     /**
+     * How a name's course is smoothed ([smoothed]): points every 8 `dp` as the map draws the
+     * piece, each averaged with its 3 neighbors either side, twice. Along Berchtesgaden's ridges
+     * that keeps the turn from one point to the next under 20 degrees, within 9 `dp` of the edge.
+     */
+    private const val SMOOTHING_STEP_DP = 8.0
+    private const val SMOOTHING_REACH = 3
+    private const val SMOOTHING_PASSES = 2
+
+    /**
      * The first zoom an area of [area] square pixels of a 256-pixel tile at zoom 0 is named at: the
      * first from [FIRST_ZOOM] at which it covers more than [NAMED_SIZE], or `null` for none worth
      * naming at any zoom the map draws.
@@ -128,7 +137,8 @@ object OpenHikesAreaEdgeComposer {
                 for (stretch in stretches(ring, cut)) {
                     val line = Polyline(stretch.map { it.x * scale to it.y * scale })
                     for (mark in grid.marks(line)) {
-                        val piece = line.piece(mark.distance - mark.reach, mark.distance + mark.reach)
+                        val step = SMOOTHING_STEP_DP * extent / MAPLIBRE_TILE_DP / (1 shl mark.level)
+                        val piece = smoothed(line.piece(mark.distance - mark.reach, mark.distance + mark.reach), step)
                         if (piece.size < 2) continue
                         features += edgeName(
                             name = name,
@@ -173,6 +183,33 @@ object OpenHikesAreaEdgeComposer {
         }
         return out
     }
+
+    /**
+     * [points] smoothed into the course a name can follow: laid out again every [step] units, then
+     * each point moved to the mean of its [SMOOTHING_REACH] neighbors either side, twice, the ends
+     * kept where they are. A boundary along a ridge or round fields turns sharper from letter to
+     * letter than a name may bend; smoothed, it strays only a few `dp` from the edge, less than
+     * the name stands inside it.
+     */
+    internal fun smoothed(points: List<MvtPoint>, step: Double): List<MvtPoint> {
+        val line = Polyline(points.map { it.x.toDouble() to it.y.toDouble() })
+        if (line.size < 3 || line.length <= 0.0 || step <= 0.0) return points
+        val count = maxOf(2, (line.length / step).toInt() + 1)
+        var course = (0 until count).map { index -> line.at(line.length * index / (count - 1)) }
+        repeat(SMOOTHING_PASSES) { course = averaged(course) }
+        return course.map { (x, y) -> MvtPoint(Math.round(x).toInt(), Math.round(y).toInt()) }
+            .fold(ArrayList()) { out, point ->
+                if (out.lastOrNull() != point) out += point
+                out
+            }
+    }
+
+    private fun averaged(course: List<Pair<Double, Double>>): List<Pair<Double, Double>> =
+        course.indices.map { index ->
+            val reach = minOf(SMOOTHING_REACH, index, course.lastIndex - index)
+            val window = course.subList(index - reach, index + reach + 1)
+            window.sumOf { it.first } / window.size to window.sumOf { it.second } / window.size
+        }
 
     /** The square, in a tile's own units, the archive cut its areas along. */
     internal data class Cut(val min: Int, val max: Int) {
@@ -306,16 +343,21 @@ object OpenHikesAreaEdgeComposer {
             }
         }
 
+        /** The place [distance] along the stretch. */
+        fun at(distance: Double): Pair<Double, Double> {
+            val index = lengths.indexOfFirst { it >= distance }.coerceIn(1, points.size - 1)
+            val span = lengths[index] - lengths[index - 1]
+            val t = if (span <= 0.0) 0.0 else ((distance - lengths[index - 1]) / span).coerceIn(0.0, 1.0)
+            val (ax, ay) = points[index - 1]
+            val (bx, by) = points[index]
+            return ax + (bx - ax) * t to ay + (by - ay) * t
+        }
+
         private fun point(distance: Double): MvtPoint {
             val total = length
             val along = if (isClosed) ((distance % total) + total) % total else distance.coerceIn(0.0, total)
-            var index = lengths.indexOfFirst { it >= along }.coerceAtLeast(1)
-            if (index >= points.size) index = points.size - 1
-            val span = lengths[index] - lengths[index - 1]
-            val t = if (span <= 0.0) 0.0 else (along - lengths[index - 1]) / span
-            val (ax, ay) = points[index - 1]
-            val (bx, by) = points[index]
-            return MvtPoint(Math.round(ax + (bx - ax) * t).toInt(), Math.round(ay + (by - ay) * t).toInt())
+            val (x, y) = at(along)
+            return MvtPoint(Math.round(x).toInt(), Math.round(y).toInt())
         }
     }
 }
