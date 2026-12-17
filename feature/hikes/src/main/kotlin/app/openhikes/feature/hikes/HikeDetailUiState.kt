@@ -86,6 +86,8 @@ data class HikeDetailUiState(
     val titleDraft: String = "",
     val showDeleteDialog: Boolean = false,
     val actionError: HikeDetailError? = null,
+    /** Switches whose latest change failed to save: each still shows what is stored. */
+    val failedControlSaves: Set<HikeControl> = emptySet(),
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
     val exportSuccess: Boolean = false,

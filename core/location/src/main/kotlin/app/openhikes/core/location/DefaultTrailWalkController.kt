@@ -18,6 +18,7 @@ import app.openhikes.core.model.TrailWalkPhase
 import app.openhikes.core.model.TrailWalkRecord
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -53,6 +54,7 @@ internal class DefaultTrailWalkController @Inject constructor(
     @ApplicationScope private val applicationScope: CoroutineScope
 ) : TrailWalkController {
     private val mutex = Mutex()
+    private val junctionWarningsWriteMutex = Mutex()
 
     /** Guarded by [mutex]. */
     private var hasRestoredAtLaunch = false
@@ -451,14 +453,23 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
-    override suspend fun toggleJunctionWarnings() = withContext(engineContext) {
-        val next = mutex.withLock { !runtime.isJunctionWarningsEnabled }
-        userSettingsRepository.setJunctionWarningsEnabled(next)
-        mutex.withLock {
-            runtime.isJunctionWarningsEnabled = next
-            if (next) junctionSupport.onWarningsEnabledLocked()
-            junctionSupport.syncLocked()
-            publishFlowsLocked(clock.now().toEpochMilli())
+    override suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean = withContext(engineContext) {
+        // One write at a time, so the walk applies settings in the order they were stored.
+        junctionWarningsWriteMutex.withLock {
+            try {
+                userSettingsRepository.setJunctionWarningsEnabled(enabled)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                return@withLock false
+            }
+            mutex.withLock {
+                runtime.isJunctionWarningsEnabled = enabled
+                if (enabled) junctionSupport.onWarningsEnabledLocked()
+                junctionSupport.syncLocked()
+                publishFlowsLocked(clock.now().toEpochMilli())
+            }
+            true
         }
     }
 

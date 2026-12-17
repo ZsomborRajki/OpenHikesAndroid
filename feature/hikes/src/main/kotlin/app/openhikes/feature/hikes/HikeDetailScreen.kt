@@ -120,6 +120,7 @@ fun HikeDetailRoute(
         walkProgressFlow = viewModel.walkProgress,
         activeSecondsProvider = viewModel::walkActiveSeconds,
         onDismissMessages = viewModel::onDismissMessages,
+        onRetryControlSaves = viewModel::onRetryControlSaves,
         onOfflineAction = viewModel::onOfflineAction,
         onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkSummary) },
         onPlaceAction = { action ->
@@ -253,6 +254,7 @@ fun HikeDetailScreen(
     walkProgressFlow: StateFlow<TrailWalkProgressState> = EmptyWalkProgressFlow,
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},
+    onRetryControlSaves: () -> Unit = {},
     onOfflineAction: (HikeOfflineAction) -> Unit = {},
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
@@ -271,6 +273,13 @@ fun HikeDetailScreen(
             onToggleWalk = { onWalkAction(HikeWalkAction.ToggleWalk) }
         )
         DetailStatusBanners(uiState = uiState, onDismiss = onDismissMessages)
+        if (uiState.failedControlSaves.isNotEmpty()) {
+            HikeControlSaveBanner(
+                failedControls = uiState.failedControlSaves,
+                onRetry = onRetryControlSaves,
+                onDismiss = onDismissMessages
+            )
+        }
         if (hike == null && uiState.isLoaded) {
             MissingHikeState(modifier = Modifier.weight(1f))
         } else if (hike != null) {

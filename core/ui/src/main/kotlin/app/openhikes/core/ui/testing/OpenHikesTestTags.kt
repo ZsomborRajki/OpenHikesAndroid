@@ -107,6 +107,8 @@ object OpenHikesTestTags {
     const val GPX_TRACK_CHOICE_CANCEL = "gpx-track-choice-cancel"
     const val GPX_TRACK_CHOICE_NOTE = "gpx-track-choice-note"
     const val HIKE_ACTION_ERROR = "hike-action-error"
+    const val HIKE_CONTROL_SAVE_ERROR = "hike-control-save-error"
+    const val HIKE_CONTROL_SAVE_RETRY = "hike-control-save-retry"
     const val ELEVATION_CHART = "elevation-chart"
     const val ELEVATION_READOUT = "elevation-readout"
     const val ELEVATION_PLACEHOLDER = "elevation-placeholder"

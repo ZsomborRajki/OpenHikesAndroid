@@ -59,6 +59,8 @@
     <string name="hikes_delete_cancel">Anulați</string>
     <string name="hikes_delete_failed_error">Această drumeție nu a putut fi ștearsă. Reîncercați.</string>
     <string name="hikes_save_failed_error">Modificările nu au putut fi salvate. Reîncercați.</string>
+    <string name="hikes_control_save_failed_error">„%1$s” nu a putut fi salvat. Verifică spațiul disponibil și încearcă din nou.</string>
+    <string name="hikes_control_save_try_again">Reîncercați</string>
     <string name="hikes_export_failed_error">Acest fișier GPX nu a putut fi exportat. Reîncercați.</string>
     <string name="hikes_export_success_message">Fișierul GPX a fost salvat.</string>
     <string name="hike_detail_not_found">Această drumeție nu mai este în biblioteca dvs.</string>

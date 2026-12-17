@@ -112,6 +112,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextTotalsFailure: Throwable? = null
     var nextOrderFailure: Throwable? = null
     var nextElevationFillFailure: Throwable? = null
+
+    /** Returned, once, as the next Follow write's failed result. */
+    var nextAutoFollowFailure: Throwable? = null
+
+    /** Thrown, once, by the next Follow write, as a Room error escaping the repository would be. */
+    var nextAutoFollowException: Exception? = null
+
+    /** Holds Follow writes until completed, like a slow disk. */
+    var autoFollowGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     /** Holds every route edit write (apply, revert, checks looked) until completed, like a slow disk. */
@@ -712,6 +721,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> {
+        autoFollowGate?.await()
+        nextAutoFollowException?.let { exception ->
+            nextAutoFollowException = null
+            throw exception
+        }
+        nextAutoFollowFailure?.let { failure ->
+            nextAutoFollowFailure = null
+            return Result.failure(failure)
+        }
         var found = false
         hikesState.update { list ->
             list.map { hike ->

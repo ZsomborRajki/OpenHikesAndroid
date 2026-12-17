@@ -58,6 +58,8 @@
     <string name="hikes_delete_cancel">Annuleer</string>
     <string name="hikes_delete_failed_error">Kon deze wandeling niet verwijderen. Probeer het opnieuw.</string>
     <string name="hikes_save_failed_error">Kon je wijzigingen niet bewaren. Probeer het opnieuw.</string>
+    <string name="hikes_control_save_failed_error">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
+    <string name="hikes_control_save_try_again">Probeer opnieuw</string>
     <string name="hikes_export_failed_error">Kon dit GPX-bestand niet exporteren. Probeer het opnieuw.</string>
     <string name="hikes_export_success_message">GPX-bestand bewaard.</string>
     <string name="hike_detail_not_found">Deze wandeling staat niet meer in je bibliotheek.</string>

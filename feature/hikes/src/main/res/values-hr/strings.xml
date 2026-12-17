@@ -59,6 +59,8 @@
     <string name="hikes_delete_cancel">Poništi</string>
     <string name="hikes_delete_failed_error">Ovu turu nije moguće obrisati. Pokušajte ponovno.</string>
     <string name="hikes_save_failed_error">Promjene nije moguće spremiti. Pokušajte ponovno.</string>
+    <string name="hikes_control_save_failed_error">Nije moguće spremiti „%1$s”. Provjerite slobodnu pohranu i pokušajte ponovno.</string>
+    <string name="hikes_control_save_try_again">Pokušaj ponovno</string>
     <string name="hikes_export_failed_error">Ovu GPX datoteku nije moguće izvesti. Pokušajte ponovno.</string>
     <string name="hikes_export_success_message">GPX datoteka spremljena.</string>
     <string name="hike_detail_not_found">Ova tura više nije u vašoj biblioteci.</string>

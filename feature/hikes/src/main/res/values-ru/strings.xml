@@ -60,6 +60,8 @@
     <string name="hikes_delete_cancel">Отменить</string>
     <string name="hikes_delete_failed_error">Не удалось удалить этот поход. Повторите попытку.</string>
     <string name="hikes_save_failed_error">Не удалось сохранить изменения. Повторите попытку.</string>
+    <string name="hikes_control_save_failed_error">Не удалось сохранить «%1$s». Проверьте свободное место и попробуйте снова.</string>
+    <string name="hikes_control_save_try_again">Повторить</string>
     <string name="hikes_export_failed_error">Не удалось экспортировать этот файл GPX. Повторите попытку.</string>
     <string name="hikes_export_success_message">Файл GPX сохранен.</string>
     <string name="hike_detail_not_found">Этого похода больше нет в вашей библиотеке.</string>

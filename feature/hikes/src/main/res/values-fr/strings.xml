@@ -59,6 +59,8 @@
     <string name="hikes_delete_cancel">Annuler</string>
     <string name="hikes_delete_failed_error">Impossible de supprimer cette randonnée. Veuillez réessayer.</string>
     <string name="hikes_save_failed_error">Impossible d’enregistrer vos modifications. Veuillez réessayer.</string>
+    <string name="hikes_control_save_failed_error">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
+    <string name="hikes_control_save_try_again">Réessayer</string>
     <string name="hikes_export_failed_error">Impossible d’exporter ce fichier GPX. Veuillez réessayer.</string>
     <string name="hikes_export_success_message">Fichier GPX enregistré.</string>
     <string name="hike_detail_not_found">Cette randonnée n’est plus dans votre bibliothèque.</string>

@@ -58,6 +58,8 @@
     <string name="hikes_delete_cancel">Vazgeç</string>
     <string name="hikes_delete_failed_error">Bu yürüyüş silinemedi. Lütfen yeniden deneyin.</string>
     <string name="hikes_save_failed_error">Değişiklikleriniz kaydedilemedi. Lütfen yeniden deneyin.</string>
+    <string name="hikes_control_save_failed_error">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
+    <string name="hikes_control_save_try_again">Yeniden Dene</string>
     <string name="hikes_export_failed_error">Bu GPX dosyası dışa aktarılamadı. Lütfen yeniden deneyin.</string>
     <string name="hikes_export_success_message">GPX dosyası kaydedildi.</string>
     <string name="hike_detail_not_found">Bu yürüyüş artık kitaplığınızda değil.</string>

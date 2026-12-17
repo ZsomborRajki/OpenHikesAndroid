@@ -97,7 +97,7 @@ class JunctionSpeechRecoveryIntegrationTest {
         assertThat(controller.startByHand(hike.id)).isTrue()
 
         // First initialization fails -> FAILED and engine shut down.
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         assertThat(controller.sessionState.value.junctionSpeechStatus).isEqualTo(JunctionSpeechStatus.INITIALIZING)
         val backend0 = factory.createdBackends[0]
@@ -155,7 +155,7 @@ class JunctionSpeechRecoveryIntegrationTest {
         }
         val (controller, _) = createController()
         assertThat(controller.startByHand(hike.id)).isTrue()
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         val backend = factory.createdBackends.single()
 
@@ -175,7 +175,7 @@ class JunctionSpeechRecoveryIntegrationTest {
         }
         val (controller, _) = createController()
         assertThat(controller.startByHand(hike.id)).isTrue()
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         val backend = factory.createdBackends.single()
 
@@ -196,7 +196,7 @@ class JunctionSpeechRecoveryIntegrationTest {
         }
         val (controller, _) = createController()
         assertThat(controller.startByHand(hike.id)).isTrue()
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         val backend = factory.createdBackends.single()
 
@@ -217,7 +217,7 @@ class JunctionSpeechRecoveryIntegrationTest {
         }
         val (controller, _) = createController()
         assertThat(controller.startByHand(hike.id)).isTrue()
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         val backend = factory.createdBackends.single()
 

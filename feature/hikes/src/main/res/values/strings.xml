@@ -104,6 +104,8 @@
     <string name="hikes_delete_cancel">Cancel</string>
     <string name="hikes_delete_failed_error">Couldn’t delete this hike. Please try again.</string>
     <string name="hikes_save_failed_error">Couldn’t save your changes. Please try again.</string>
+    <string name="hikes_control_save_failed_error">Couldn’t save “%1$s”. Check available storage and try again.</string>
+    <string name="hikes_control_save_try_again">Try Again</string>
     <string name="hikes_export_failed_error">Couldn’t export this GPX file. Please try again.</string>
     <string name="hikes_export_success_message">Saved GPX file.</string>
     <string name="hikes_share_failed_error">Couldn’t prepare this hike to share. Please try again.</string>

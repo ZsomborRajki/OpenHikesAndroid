@@ -60,6 +60,18 @@ class FakeTrailWalkController(
     var nextRetryJunctionSpeechStatus: JunctionSpeechStatus = JunctionSpeechStatus.READY
     var lastAutoFollowChange: Pair<HikeId, Boolean>? = null
         private set
+
+    /** Every Follow change the engine was told about, in order. */
+    val autoFollowChanges: MutableList<Pair<HikeId, Boolean>> = mutableListOf()
+
+    /** When set, the next junction warnings change fails to save and leaves the session as it was. */
+    var nextJunctionWarningsSaveFails: Boolean = false
+
+    /** When set, junction warnings saves wait here, as a slow write would. */
+    var junctionWarningsGate: CompletableDeferred<Unit>? = null
+
+    /** Every junction warnings value the fake stored, in order. */
+    val junctionWarningsSaves: MutableList<Boolean> = mutableListOf()
     val routeChangedHikeIds: MutableList<HikeId> = mutableListOf()
 
     fun setSession(state: TrailWalkSessionState) {
@@ -214,6 +226,7 @@ class FakeTrailWalkController(
 
     override fun onAutoFollowChanged(hikeId: HikeId, enabled: Boolean) {
         lastAutoFollowChange = hikeId to enabled
+        autoFollowChanges += hikeId to enabled
     }
 
     override fun onHikeDeleted(hikeId: HikeId) {
@@ -269,8 +282,15 @@ class FakeTrailWalkController(
         sessionFlow.update { it.copy(permissionIssue = null) }
     }
 
-    override suspend fun toggleJunctionWarnings() {
-        sessionFlow.update { it.copy(isJunctionWarningsEnabled = !it.isJunctionWarningsEnabled) }
+    override suspend fun setJunctionWarningsEnabled(enabled: Boolean): Boolean {
+        junctionWarningsGate?.await()
+        if (nextJunctionWarningsSaveFails) {
+            nextJunctionWarningsSaveFails = false
+            return false
+        }
+        junctionWarningsSaves += enabled
+        sessionFlow.update { it.copy(isJunctionWarningsEnabled = enabled) }
+        return true
     }
 
     override fun retryJunctionSpeech() {
