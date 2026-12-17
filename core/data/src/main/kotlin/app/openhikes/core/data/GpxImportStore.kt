@@ -45,6 +45,7 @@ import kotlinx.serialization.json.Json
 /**
  * Helper persisting parsed GPX tracks and their initial local elevation cache off the main thread.
  */
+@Suppress("LongParameterList") // The DAOs, dispatchers and clock each stay a separate test seam.
 internal class GpxImportStore(
     private val titleWords: HikeTitleWords,
     private val database: OpenHikesDatabase,

@@ -459,8 +459,7 @@ class HikePhotoViewerViewModelTest {
             coordinate = GeoCoordinate(47.7200, 12.8320)
         )
         val repo = TestPhotoHikeRepository(sampleHike(hikeId, listOf(p1, p2)))
-        val gate = CompletableDeferred<Unit>()
-        repo.removeGate = gate
+        val gate = CompletableDeferred<Unit>().also { repo.removeGate = it }
         repo.delegate.nextPhotoRemoveFailure = IOException("Disk busy")
         val coordinator = MapClaimCoordinator()
         val highlight = RouteHighlightState()

@@ -108,6 +108,7 @@ interface TrailWidgetWords {
  * [context] is in at the moment a phrase is made. Built cheaply and read only when a phrase is: the
  * widget renders it, a card composes, or a screen's photo pins change.
  */
+@Suppress("TooManyFunctions") // One resource reader for every formatter seam the app hands out.
 class ResourceFormatterWords(private val context: Context) :
     WeatherWords,
     TrailWidgetWords,

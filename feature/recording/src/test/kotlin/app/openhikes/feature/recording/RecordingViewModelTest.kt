@@ -377,7 +377,7 @@ class RecordingViewModelTest {
         val controller = FakeRecordingController(externalScope = backgroundScope).apply {
             stopGate = gate
         }
-        val firstVm = RecordingViewModel(
+        fun newViewModel() = RecordingViewModel(
             recordingController = controller,
             photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
@@ -391,6 +391,7 @@ class RecordingViewModelTest {
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
+        val firstVm = newViewModel()
         val firstStore = ViewModelStore().apply { put("first", firstVm) }
         firstVm.onAction(RecordingAction.Start)
         advanceUntilIdle()
@@ -412,20 +413,7 @@ class RecordingViewModelTest {
         // Pressing Back clears the first ViewModel while finalization is suspended on applicationScope.
         firstStore.clear()
 
-        val secondVm = RecordingViewModel(
-            recordingController = controller,
-            photoPinWords = EnglishPhotoPinWords,
-            recordingEntryCoordinator = RecordingEntryCoordinator(),
-            hikeRepository = FakeHikeRepository(),
-            userSettingsRepository = FakeUserSettingsRepository(),
-            firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            trailPlacesOverlayState = TrailPlacesOverlayState(),
-            trailPhotosOverlayState = TrailPhotosOverlayState(),
-            photoCaptureController = PhotoCaptureController(),
-            addPlaceRequestRelay = AddPlaceRequestRelay(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
-        )
+        val secondVm = newViewModel()
         val secondStore = ViewModelStore().apply { put("second", secondVm) }
         secondVm.uiState.test {
             assertThat(expectMostRecentItem().session.phase).isEqualTo(RecordingPhase.SAVING)
