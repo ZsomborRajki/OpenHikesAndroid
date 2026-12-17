@@ -9,6 +9,7 @@ import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailStopSearchResult
@@ -90,6 +91,7 @@ data class TrailPlaceCardState(
     val role: TrailStopRole?,
     val title: String,
     val offersClosingLoop: Boolean = false,
+    val placementHint: TrailStopPlacementHint? = null,
     val nameForStop: String,
     val distanceAlongRouteMeters: Double?,
     val coordinate: GeoCoordinate,

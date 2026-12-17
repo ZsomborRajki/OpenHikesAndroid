@@ -61,13 +61,16 @@ class LibraryTotalsTest {
         footprint = footprint
     )
 
-    private fun totals(hikes: List<LibraryHikeFacts>, walks: List<LibraryWalkFacts> = emptyList()): LibraryTotals =
-        LibraryTotals.compute(
-            hikes = hikes,
-            walks = walks,
-            asOfEpochMillis = dateMillis(2026, 6),
-            zoneId = utc
-        )
+    private fun totals(
+        hikes: List<LibraryHikeFacts>,
+        walks: List<LibraryWalkFacts> = emptyList(),
+        asOfEpochMillis: Long = dateMillis(2026, 6)
+    ): LibraryTotals = LibraryTotals.compute(
+        hikes = hikes,
+        walks = walks,
+        asOfEpochMillis = asOfEpochMillis,
+        zoneId = utc
+    )
 
     @Test
     fun countsOnlyClockedNonCommunityHikesAndEachFollowedWalkCoverage() {
@@ -99,6 +102,7 @@ class LibraryTotalsTest {
         val start = dateMillis(2026, 7, 10, 12)
         val fourHours = 4L * 3_600_000L
         val tenMinutes = 600_000L
+        val afterwards = dateMillis(2026, 8)
 
         val interiorOverlap = totals(
             hikes = listOf(
@@ -107,7 +111,8 @@ class LibraryTotalsTest {
             ),
             walks = listOf(
                 walk(trail, start, covered = 10_000.0, climb = 800.0, durationMillis = fourHours, footprint = alps)
-            )
+            ),
+            asOfEpochMillis = afterwards
         )
         val share = 230.0 / 240.0
         assertThat(interiorOverlap.allTime.distanceMeters).isWithin(1e-6).of(500.0 + 10_000.0 * share)
@@ -121,7 +126,8 @@ class LibraryTotalsTest {
             ),
             walks = listOf(
                 walk(trail, start, covered = 10_000.0, climb = 800.0, durationMillis = fourHours, footprint = alps)
-            )
+            ),
+            asOfEpochMillis = afterwards
         )
         assertThat(otherValley.allTime.distanceMeters).isWithin(1e-6).of(12_000.0)
         assertThat(otherValley.allTime.outings).isEqualTo(2)
@@ -133,7 +139,8 @@ class LibraryTotalsTest {
             ),
             walks = listOf(
                 walk(trail, start, covered = 10_000.0, climb = 800.0, durationMillis = fourHours, footprint = null)
-            )
+            ),
+            asOfEpochMillis = afterwards
         )
         assertThat(unknownWalkGround.allTime.distanceMeters).isWithin(1e-6).of(2_000.0)
         assertThat(unknownWalkGround.allTime.outings).isEqualTo(1)

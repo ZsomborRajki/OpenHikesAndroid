@@ -8,6 +8,7 @@ import app.openhikes.core.map.AddPlaceRequestRelay
 import app.openhikes.core.map.MapCameraTracker
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.map.PhotoCaptureController
+import app.openhikes.core.map.PhotoCaptureSubject
 import app.openhikes.core.map.RouteEditOverlayState
 import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailDraftOverlayState
@@ -18,6 +19,8 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.TrailPoint
+import app.openhikes.core.model.UserSettings
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestClock
@@ -99,6 +102,62 @@ class MapShellPhotoCaptureTest {
         assertThat(secondPhoto.coordinate).isEqualTo(fallbackPoint)
     }
 
+    @Test
+    fun cameraCaptureSavesToOriginalHikeAndPlaceWithLibraryOptInAfterOpeningAnotherHike() = runTest {
+        val hikeA = HikeId("hike-original")
+        val hikeB = HikeId("hike-other")
+        val placeA = TrailPoint(
+            id = "place-original",
+            hikeId = hikeA,
+            coordinate = GeoCoordinate(47.721, 12.833),
+            name = "Lookout"
+        )
+        val placeB = TrailPoint(
+            id = "place-other",
+            hikeId = hikeB,
+            coordinate = GeoCoordinate(47.730, 12.840),
+            name = "Summit"
+        )
+        val repo = FakeHikeRepository(
+            listOf(
+                recordingDraftHike(hikeA).copy(isRecording = false, places = listOf(placeA)),
+                recordingDraftHike(hikeB).copy(isRecording = false, places = listOf(placeB))
+            )
+        )
+        val settings = FakeUserSettingsRepository(UserSettings(savePhotosToLibrary = true))
+        val photoController = PhotoCaptureController()
+        val viewModel = createShellViewModel(repo, FakeRecordingController(), settings, photoController)
+        val fallbackMillis = 1_781_520_000_000L
+
+        // Simulate hiker opening Hike B before Hike A's capture is handed off and saved.
+        viewModel.syncBackStack(listOf("home", "hike-b"))
+        photoController.registerSubject(
+            PhotoCaptureSubject(routeKey = "hike-b", depth = 1, hikeId = hikeB, placeId = placeB.id)
+        )
+
+        viewModel.onCameraCaptureBusyChanged(true)
+        assertThat(photoController.isBusy.value).isTrue()
+
+        viewModel.onCameraPhotoCaptured(
+            hikeId = hikeA,
+            placeId = placeA.id,
+            bytes = SeededPhotoGenerator.generateJpeg(3),
+            fallbackCapturedAtMillis = fallbackMillis
+        )
+        viewModel.onCameraCaptureBusyChanged(false)
+        assertThat(photoController.isBusy.value).isTrue()
+
+        advanceUntilIdle()
+
+        val savedOnA = repo.observeHike(hikeA).first()!!.photos.single()
+        assertThat(savedOnA.placeId).isEqualTo(placeA.id)
+        assertThat(savedOnA.coordinate).isEqualTo(placeA.coordinate)
+        assertThat(savedOnA.capturedAtEpochMillis).isEqualTo(fallbackMillis)
+        assertThat(repo.mirroredCameraPhotoIds).containsExactly(savedOnA.id)
+        assertThat(repo.observeHike(hikeB).first()!!.photos).isEmpty()
+        assertThat(photoController.isBusy.value).isFalse()
+    }
+
     private fun createExifStampedJpeg(capturedAtEpochMillis: Long): ByteArray {
         val stampedFile = File.createTempFile("shell-camera-exif-", ".jpg")
         return try {
@@ -127,9 +186,11 @@ class MapShellPhotoCaptureTest {
 
     private fun createShellViewModel(
         repo: FakeHikeRepository,
-        recordingController: FakeRecordingController
+        recordingController: FakeRecordingController,
+        userSettingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
+        photoCaptureController: PhotoCaptureController = PhotoCaptureController()
     ): MapShellViewModel = MapShellViewModel(
-        userSettingsRepository = FakeUserSettingsRepository(),
+        userSettingsRepository = userSettingsRepository,
         hikeRepository = repo,
         offlineCountryRepository = FakeOfflineCountryRepository(),
         firstRunTipsRepository = FakeFirstRunTipsRepository(),
@@ -144,7 +205,7 @@ class MapShellPhotoCaptureTest {
         trailPlacesOverlayState = TrailPlacesOverlayState(),
         trailPhotosOverlayState = TrailPhotosOverlayState(),
         communityOverlayState = app.openhikes.core.map.CommunityOverlayState(),
-        photoCaptureController = PhotoCaptureController(),
+        photoCaptureController = photoCaptureController,
         addPlaceRequestRelay = AddPlaceRequestRelay(),
         trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
         mapProviderKeys = MapProviderKeys.Empty,

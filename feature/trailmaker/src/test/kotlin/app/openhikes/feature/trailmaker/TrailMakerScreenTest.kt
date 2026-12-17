@@ -10,6 +10,9 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -19,6 +22,7 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailStopPlacementHint
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailTravelMode
@@ -245,9 +249,71 @@ class TrailMakerScreenTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_SHEET).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT).assertDoesNotExist()
         composeRule.onNodeWithText("Thumsee, Bavaria").assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
         assertThat(actions).contains(TrailMakerAction.AddStopFromPlaceCard)
+    }
+
+    @Test
+    fun placeCardShowsPlacementHintAndMatchingTalkBackStateForAllPlacementTypes() {
+        var cardHint by mutableStateOf<TrailStopPlacementHint?>(
+            TrailStopPlacementHint.End(beforeReturnLeg = false)
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = sampleFilledUiState().copy(
+                        placeCard = TrailPlaceCardState(
+                            isDroppedPin = true,
+                            waypointId = null,
+                            role = null,
+                            title = "Dropped Pin",
+                            placementHint = cardHint,
+                            nameForStop = "",
+                            distanceAlongRouteMeters = null,
+                            coordinate = GeoCoordinate(47.721, 12.825),
+                            coordinatesText = "47.72100° N, 12.82500° E",
+                            address = null,
+                            preferredLegEnds = null
+                        )
+                    ),
+                    onBack = {},
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onRetryClose = {},
+                    onSharePlace = { _, _ -> },
+                    onAction = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertIsDisplayed()
+            .assertTextEquals("New end of the route")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assert(hasText("Add Stop"))
+            .assert(hasStateDescription("New end of the route"))
+
+        cardHint = TrailStopPlacementHint.Between(TrailStopRole.Start, TrailStopRole.End)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertTextEquals("Between Start and Destination")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assert(hasStateDescription("Between Start and Destination"))
+
+        cardHint = TrailStopPlacementHint.End(beforeReturnLeg = true)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertTextEquals("Last stop before the way back")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assert(hasStateDescription("Last stop before the way back"))
+
+        cardHint = TrailStopPlacementHint.Between(TrailStopRole.Stop(2), TrailStopRole.Start)
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PLACEMENT)
+            .assertTextEquals("Between Stop 2 and Start")
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP)
+            .assert(hasStateDescription("Between Stop 2 and Start"))
     }
 
     @Test

@@ -74,6 +74,11 @@
         <item quantity="one">%d fotoğraf eklenemeyecek kadar büyüktü.</item>
         <item quantity="other">%d fotoğraf eklenemeyecek kadar büyüktü.</item>
     </plurals>
+    <plurals name="settings_backup_photos_unavailable">
+        <item quantity="one">%d fotoğrafın özgün dosyası bu telefonda değildi veya okunamadı.</item>
+        <item quantity="other">%d fotoğrafın özgün dosyaları bu telefonda değildi veya okunamadı.</item>
+    </plurals>
+    <string name="settings_backup_incomplete_guidance">Yürüyüş ayrıntıları ve fotoğraf konumları yine de kaydedildi. Bu telefonu değiştirmeden önce yürüyüşlerinizi veya fotoğraf arşivinizi denetleyip dahil edilmeyen fotoğrafların ayrı kopyalarını saklayın.</string>
     <plurals name="settings_restore_done">
         <item quantity="one">%d yürüyüş geri yüklendi.</item>
         <item quantity="other">%d yürüyüş geri yüklendi.</item>
@@ -87,6 +92,15 @@
         <item quantity="one">%d tanesi okunamadı.</item>
         <item quantity="other">%d tanesi okunamadı.</item>
     </plurals>
+    <plurals name="settings_restore_photos_missing">
+        <item quantity="one">%d fotoğrafın bu yedekte görüntüsü yoktu.</item>
+        <item quantity="other">%d fotoğrafın bu yedekte görüntüsü yoktu.</item>
+    </plurals>
+    <plurals name="settings_restore_photos_invalid">
+        <item quantity="one">Bu yedekteki %d fotoğraf geçerli bir görüntü değildi.</item>
+        <item quantity="other">Bu yedekteki %d fotoğraf geçerli birer görüntü değildi.</item>
+    </plurals>
+    <string name="settings_restore_photos_incomplete_guidance">Yürüyüş ayrıntıları ve fotoğraf konumları bu görüntü dosyaları olmadan kaydedildi. Eski telefonunuzu değiştirmeden önce eksik veya okunamayan fotoğrafların kopyalarını oradan kaydedin — önce silmediğiniz sürece yeniden geri yükleme bu telefonda zaten olan yürüyüşleri atlar.</string>
     <string name="settings_backup_error_write">Yedek kaydedilemedi. Seçtiğiniz yerde boş alan olduğundan emin olup yeniden deneyin.</string>
     <string name="settings_restore_error_not_backup">Bu dosya bir OpenHikes kitaplık yedeği değil.</string>
     <string name="settings_restore_error_newer">Bu yedek OpenHikes’ın daha yeni bir sürümünden. Uygulamayı güncelleyip yeniden deneyin.</string>

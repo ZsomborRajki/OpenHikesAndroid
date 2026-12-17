@@ -47,8 +47,12 @@
     <string name="walk_recording_confirm_body">Зараз ви йдете маршрутом %1$s. Після завершення ваш поступ збережеться перед початком запису.</string>
     <string name="walk_recording_confirm_action">Завершити похід і почати запис</string>
     <string name="walk_recording_confirm_cancel">Скасувати</string>
+    <string name="walk_recording_refused_title">Не вдалося завершити цей похід</string>
+    <string name="walk_recording_refused_body">Не вдалося зберегти дані походу, тому він ще триває. Спробуйте завершити його ще раз.</string>
+    <string name="walk_recording_retry">Ще раз</string>
     <string name="walk_off_trail_title">Зійшли зі стежки?</string>
     <string name="walk_off_trail_body">Ви відійшли від маршруту %1$s. Іти далі цією стежкою чи записувати власний трек?</string>
+    <string name="walk_off_trail_failed_body">Не вдалося завершити маршрут %1$s, щоб почати запис, тому ви й далі йдете ним. Спробуйте ще раз або йдіть далі.</string>
     <string name="walk_off_trail_keep">Іти стежкою далі</string>
     <string name="walk_off_trail_record">Натомість почати запис</string>
     <string name="home_search_placeholder">Шукати на карті</string>

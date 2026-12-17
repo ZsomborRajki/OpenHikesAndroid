@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.res.Configuration as ResourcesConfiguration
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import app.openhikes.core.location.JunctionVoice
 import app.openhikes.core.location.NotificationChannelLocalizer
 import app.openhikes.core.map.MapRuntimeConfigurator
 import app.openhikes.watch.WatchRecordingMirror
@@ -34,6 +35,9 @@ class OpenHikesApplication :
     @Inject
     lateinit var notificationChannelLocalizer: NotificationChannelLocalizer
 
+    @Inject
+    lateinit var junctionVoice: JunctionVoice
+
     override fun onCreate() {
         super.onCreate()
         mapRuntimeConfigurator.ensureConfigured()
@@ -43,12 +47,14 @@ class OpenHikesApplication :
 
     /**
      * A language picked for OpenHikes alone, or for the whole system, while the app runs: the
-     * channels Android lists in its settings take the new language's names. See
-     * [LocaleChangedReceiver] for a change made while the app was not running.
+     * channels Android lists in its settings take the new language's names, and spoken junction
+     * guidance switches voice and phrasing to match. See [LocaleChangedReceiver] for a change
+     * made while the app was not running.
      */
     override fun onConfigurationChanged(newConfig: ResourcesConfiguration) {
         super.onConfigurationChanged(newConfig)
         notificationChannelLocalizer.refreshExistingChannels()
+        junctionVoice.onLocaleChanged()
     }
 
     override val workManagerConfiguration: Configuration

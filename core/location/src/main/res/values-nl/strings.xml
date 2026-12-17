@@ -32,4 +32,19 @@
     <string name="reminder_long_auto_pause_body">Je opname is al %1$s automatisch gepauzeerd en gebruikt nog steeds je locatie. Als je wandeling voorbij is, stop dan de opname.</string>
     <string name="reminder_pause_recording_title">Even pauze?</string>
     <string name="reminder_pause_recording_body">Je hebt al %1$s niet bewogen. Pauzeer de opname om deze stop buiten je beweegtijd te houden.</string>
+    <string name="junction_warnings_enabled_announcement">Kruisingswaarschuwingen aan</string>
+    <string name="junction_cue_keep_left_at_fork">Houd bij de splitsing links aan</string>
+    <string name="junction_cue_keep_left_at_fork_in">Houd over %1$s bij de splitsing links aan</string>
+    <string name="junction_cue_keep_right_at_fork">Houd bij de splitsing rechts aan</string>
+    <string name="junction_cue_keep_right_at_fork_in">Houd over %1$s bij de splitsing rechts aan</string>
+    <string name="junction_cue_turn_left_at_junction">Sla bij de kruising linksaf</string>
+    <string name="junction_cue_turn_left_at_junction_in">Sla over %1$s bij de kruising linksaf</string>
+    <string name="junction_cue_turn_right_at_junction">Sla bij de kruising rechtsaf</string>
+    <string name="junction_cue_turn_right_at_junction_in">Sla over %1$s bij de kruising rechtsaf</string>
+    <string name="junction_cue_turn_sharp_left_at_junction">Sla bij de kruising scherp linksaf</string>
+    <string name="junction_cue_turn_sharp_left_at_junction_in">Sla over %1$s bij de kruising scherp linksaf</string>
+    <string name="junction_cue_turn_sharp_right_at_junction">Sla bij de kruising scherp rechtsaf</string>
+    <string name="junction_cue_turn_sharp_right_at_junction_in">Sla over %1$s bij de kruising scherp rechtsaf</string>
+    <string name="junction_cue_go_straight_at_junction">Ga bij de kruising rechtdoor</string>
+    <string name="junction_cue_go_straight_at_junction_in">Ga over %1$s bij de kruising rechtdoor</string>
 </resources>
