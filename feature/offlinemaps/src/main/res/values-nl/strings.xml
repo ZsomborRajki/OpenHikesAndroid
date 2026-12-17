@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Kon landen niet laden</string>
     <string name="offline_maps_error_body">Controleer je verbinding en probeer het opnieuw.</string>
     <string name="offline_maps_try_again">Probeer opnieuw</string>
+    <string name="offline_maps_dismiss">Sluit</string>
+    <string name="offline_maps_option_save_failed">Kan ‘%1$s’ niet bewaren. Controleer de beschikbare opslag en probeer het opnieuw.</string>
+    <string name="offline_maps_options_save_failed">Kon je wijzigingen niet bewaren. Probeer het opnieuw.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Kan niet overschakelen naar de OpenHikes-kaart. Controleer de beschikbare opslag en probeer het opnieuw.</string>
     <string name="offline_maps_search_empty_title">Geen resultaten voor ‘%1$s’</string>
     <string name="offline_maps_search_empty_body">Zoek op de naam van een land of regio.</string>
     <string name="offline_maps_status_waiting_wifi">Wachten op wifi</string>

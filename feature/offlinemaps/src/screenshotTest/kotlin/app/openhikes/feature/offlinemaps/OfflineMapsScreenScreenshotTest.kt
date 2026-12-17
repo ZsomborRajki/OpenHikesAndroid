@@ -91,6 +91,32 @@ fun OfflineMapsLargeFontPreview() {
     OfflineMapsPreviewHost(darkTheme = false, uiState = sampleOffersUiState())
 }
 
+@PreviewTest
+@Preview(name = "Offline Maps Option Save Failed Light", showBackground = true, widthDp = 411, heightDp = 760)
+@Composable
+fun OfflineMapsOptionSaveFailedLightPreview() {
+    OfflineMapsPreviewHost(
+        darkTheme = false,
+        uiState = sampleCatalogUiState().copy(failedOptions = setOf(OfflineMapsOption.EXTRA_DETAIL))
+    )
+}
+
+@PreviewTest
+@Preview(
+    name = "Offline Maps Option Save Failed Side Panel Font Scale 200 Dark",
+    showBackground = true,
+    widthDp = 360,
+    heightDp = 400,
+    fontScale = 2.0f
+)
+@Composable
+fun OfflineMapsOptionSaveFailedSidePanelPreview() {
+    OfflineMapsPreviewHost(
+        darkTheme = true,
+        uiState = sampleCatalogUiState().copy(failedOptions = setOf(OfflineMapsOption.OPENHIKES_MAP))
+    )
+}
+
 @Composable
 private fun OfflineMapsPreviewHost(darkTheme: Boolean, uiState: OfflineMapsUiState) {
     OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {

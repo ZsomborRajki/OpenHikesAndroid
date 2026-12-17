@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Nu s-au putut încărca țările</string>
     <string name="offline_maps_error_body">Verificați conexiunea și reîncercați.</string>
     <string name="offline_maps_try_again">Reîncercați</string>
+    <string name="offline_maps_dismiss">Închideți</string>
+    <string name="offline_maps_option_save_failed">„%1$s” nu a putut fi salvat. Verificați spațiul disponibil și reîncercați.</string>
+    <string name="offline_maps_options_save_failed">Modificările nu au putut fi salvate. Reîncercați.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Nu s-a putut trece la harta OpenHikes. Verificați spațiul disponibil și reîncercați.</string>
     <string name="offline_maps_search_empty_title">Niciun rezultat pentru „%1$s”</string>
     <string name="offline_maps_search_empty_body">Încercați să căutați după numele țării sau al regiunii.</string>
     <string name="offline_maps_status_waiting_wifi">Se așteaptă rețeaua Wi‑Fi</string>

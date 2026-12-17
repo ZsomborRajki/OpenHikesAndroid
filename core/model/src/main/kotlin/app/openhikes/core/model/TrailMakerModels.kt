@@ -367,6 +367,10 @@ class TrailLegMemo {
 
     fun leg(ends: TrailLegEnds, arrivingAtId: String): TrailLeg? = shapes[ends]?.copy(id = arrivingAtId)
 
+    fun forget(predicate: (TrailLeg) -> Boolean) {
+        shapes.values.removeAll(predicate)
+    }
+
     fun clear() {
         shapes.clear()
     }

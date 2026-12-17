@@ -20,6 +20,10 @@ data class GpxTrackChoiceState(val question: GpxTrackChoiceQuestion, val chosen:
     val placesPastLimit: Int
         get() = question.placesPastLimit(chosen)
 
+    /** Photo markers on the ticked tracks their own cap would leave out. */
+    val photoMarkersPastLimit: Int
+        get() = question.photoMarkersPastLimit(chosen)
+
     fun toggling(index: Int): GpxTrackChoiceState = when {
         question.tracks.none { it.index == index } -> this
         index in chosen -> copy(chosen = chosen - index)

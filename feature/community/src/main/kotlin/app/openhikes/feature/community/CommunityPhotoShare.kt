@@ -24,20 +24,26 @@ import kotlinx.coroutines.launch
 
 private val ShareDialogTouchTarget = 48.dp
 
-/** What a Community photo's Share hands to the share sheet. */
+/**
+ * What a Community photo's Share hands to the share sheet.
+ *
+ * [text] is the message: the photo's Commons credit (who took it, its license, its page and the
+ * license's link, built by [PhotoShareRepository.creditText]), or its page alone should the credit
+ * hold nothing else. It is the same with the picture or without it, and the same a saved hike's
+ * gallery sends for the photo.
+ */
 sealed interface CommunityPhotoShare {
-    /** The Commons source page, sent as the message. */
-    val sourceUrl: String
+    val text: String
 
     /** A copy of the picture of its own, readable after the Community screens close. */
-    data class Picture(val prepared: PreparedSharePhoto, override val sourceUrl: String) : CommunityPhotoShare
+    data class Picture(val prepared: PreparedSharePhoto, override val text: String) : CommunityPhotoShare
 
     /**
-     * Only the source page, for a picture that is not on the device and could not be fetched, such
-     * as out of signal. The share sheet's preview says it is a link, so the hiker is not left to
-     * think the photo went.
+     * Only the credit and its links, for a picture that is not on the device and could not be
+     * fetched, such as out of signal. The share sheet's preview says it is a link, so the hiker is
+     * not left to think the photo went.
      */
-    data class Link(override val sourceUrl: String) : CommunityPhotoShare
+    data class Link(override val text: String) : CommunityPhotoShare
 }
 
 /**
@@ -74,16 +80,16 @@ internal class CommunityPhotoSharer(
         stateFlow.value = current.copy(isPreparing = true, hasFailed = false)
         scope.launch {
             val resolved = sessionStore.ensureUsableAreaPhoto(photo) ?: photo
-            val sourceUrl = photo.credit.license.sourceUrl
+            val text = photoShareRepository.creditText(photo.credit) ?: photo.credit.license.sourceUrl
             val result = photoShareRepository.prepareCommonsPhoto(resolved)
             stateFlow.update { state ->
                 result.fold(
                     onSuccess = { prepared ->
-                        state.copy(isPreparing = false, pending = CommunityPhotoShare.Picture(prepared, sourceUrl))
+                        state.copy(isPreparing = false, pending = CommunityPhotoShare.Picture(prepared, text))
                     },
                     onFailure = { error ->
                         if (error is FileNotFoundException) {
-                            state.copy(isPreparing = false, pending = CommunityPhotoShare.Link(sourceUrl))
+                            state.copy(isPreparing = false, pending = CommunityPhotoShare.Link(text))
                         } else {
                             state.copy(isPreparing = false, hasFailed = true)
                         }
@@ -125,12 +131,12 @@ internal fun CommunityPhotoShareEffects(
                 displayName = pending.prepared.displayName,
                 mimeType = pending.prepared.mimeType,
                 chooserTitle = title,
-                text = pending.sourceUrl
+                text = pending.text
             )
 
             is CommunityPhotoShare.Link -> PhotoShareSheet.openText(
                 context = context,
-                text = pending.sourceUrl,
+                text = pending.text,
                 chooserTitle = title,
                 previewTitle = linkTitle
             )

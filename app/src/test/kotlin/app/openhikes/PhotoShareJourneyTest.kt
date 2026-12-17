@@ -19,17 +19,19 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.data.CommunityScenarios
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.TrailMapRenderer
+import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommunityIdentity
+import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.testing.android.FileProviderRootsRule
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.feature.community.CommunitySessionStore
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
@@ -52,7 +54,7 @@ import org.robolectric.shadows.ShadowLooper
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class PhotoShareJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
@@ -123,7 +125,7 @@ class PhotoShareJourneyTest {
             for (shared in listOf(first, second)) {
                 assertThat(shared.send.type).isEqualTo(JPEG_MIME)
                 assertThat(context.contentResolver.getType(shared.uri)).isEqualTo(JPEG_MIME)
-                assertThat(shared.send.getStringExtra(Intent.EXTRA_TEXT)).isEqualTo(photo.credit.license.sourceUrl)
+                assertThat(shared.text).isEqualTo(creditOf(photo.credit))
                 assertThat(displayName(shared.uri)).endsWith(".jpeg")
                 assertThat(shared.uri.lastPathSegment).isEqualTo(displayName(shared.uri))
             }
@@ -166,13 +168,78 @@ class PhotoShareJourneyTest {
             assertThat(shared.send.type).isEqualTo(JPEG_MIME)
             assertThat(context.contentResolver.getType(shared.uri)).isEqualTo(JPEG_MIME)
             assertThat(displayName(shared.uri)).isEqualTo("${TestFixtures.THUMSEE_LOOP_FAST_TITLE}-1.jpeg")
+            // The hiker's own photo goes with no credit and no Commons text.
+            assertThat(shared.text).isNull()
             runBlocking { hikeRepository.removePhoto(hike.id, photo.id).getOrThrow() }
             assertThat(runBlocking { hikeRepository.hasPhotoFile(photo) }).isFalse()
             assertThat(read(shared.uri)).isEqualTo(original)
         }
     }
 
-    private class SharedPhoto(val send: Intent, val uri: Uri)
+    @Test
+    fun aCommunityPhotoSavedWithItsHikeGoesWithTheSameCreditFromTheHikesGallery() {
+        ActivityScenario.launch<MainActivity>(communityIntent()).use { scenario ->
+            val loopId = CommunityIdentity.curated(4_811_001L)
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY),
+                JOURNEY_WAIT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)),
+                JOURNEY_WAIT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.communityPhotoTile(0)),
+                JOURNEY_WAIT_MILLIS
+            )
+            waitUntilCondition { communitySessionStore.photosForOwner(loopId).size == 3 }
+            val photo = communitySessionStore.photosForOwner(loopId).first()
+            composeRule.onNodeWithTag(OpenHikesTestTags.communityPhotoTile(0)).performScrollTo().performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER),
+                JOURNEY_WAIT_MILLIS
+            )
+            val fromCommunity = shareFromViewer(scenario)
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_PHOTO_VIEWER_BACK).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON),
+                JOURNEY_WAIT_MILLIS
+            )
+
+            composeRule.onNodeWithTag(OpenHikesTestTags.COMMUNITY_IMPORT_TOOLBAR_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), JOURNEY_WAIT_MILLIS)
+            var saved: HikePhoto? = null
+            waitUntilCondition {
+                saved = runBlocking {
+                    hikeRepository.hikes.first().firstNotNullOfOrNull { summary ->
+                        hikeRepository.observeHike(summary.id).first()?.photos
+                            ?.firstOrNull { it.license?.sourceUrl == photo.credit.license.sourceUrl }
+                    }
+                }
+                saved != null
+            }
+            val savedPhoto = checkNotNull(saved)
+            composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("photos")
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.hikePhotoTile(savedPhoto.id)),
+                JOURNEY_WAIT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.hikePhotoTile(savedPhoto.id)).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_SHARE_BUTTON), JOURNEY_WAIT_MILLIS)
+            val fromGallery = shareFromViewer(scenario)
+
+            // Both viewers describe the same picture in the same words.
+            assertThat(fromCommunity.text).isEqualTo(creditOf(photo.credit))
+            assertThat(fromGallery.text).isEqualTo(fromCommunity.text)
+        }
+    }
+
+    private class SharedPhoto(val send: Intent, val uri: Uri) {
+        /** The message beside the picture, checked to be the same on the intent and its clip. */
+        val text: String? = send.getStringExtra(Intent.EXTRA_TEXT)
+    }
 
     /** Taps Share and returns what reached the share sheet: a `content:` URI granted read-only. */
     private fun shareFromViewer(scenario: ActivityScenario<MainActivity>): SharedPhoto {
@@ -193,6 +260,7 @@ class PhotoShareJourneyTest {
         assertThat(uri.authority).isEqualTo(authority)
         assertThat(uri.pathSegments.first()).isEqualTo(SHARED_PHOTOS_DIR)
         assertThat(send.clipData?.getItemAt(0)?.uri).isEqualTo(uri)
+        assertThat(send.clipData?.getItemAt(0)?.text?.toString()).isEqualTo(send.getStringExtra(Intent.EXTRA_TEXT))
         assertThat(send.clipData?.description?.getMimeType(0)).isEqualTo(send.type)
         for (intent in listOf(send, started)) {
             assertThat(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION).isNotEqualTo(0)
@@ -201,6 +269,13 @@ class PhotoShareJourneyTest {
         }
         return SharedPhoto(send = send, uri = uri)
     }
+
+    /** The English credit a Commons photo goes out with: its words, its page, its license's link. */
+    private fun creditOf(credit: CommonsPhotoCredit): String = listOfNotNull(
+        "Photo by ${credit.author} · ${credit.license.name}",
+        credit.license.sourceUrl,
+        credit.license.url
+    ).joinToString("\n")
 
     private fun read(uri: Uri): ByteArray = checkNotNull(context.contentResolver.openInputStream(uri)).use {
         it.readBytes()

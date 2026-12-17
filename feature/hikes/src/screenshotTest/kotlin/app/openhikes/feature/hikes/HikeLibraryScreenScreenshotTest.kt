@@ -66,7 +66,12 @@ fun HikeLibraryReorderingLightPreview() {
 fun HikeLibraryImportReportLightPreview() {
     HikeLibraryPreviewSurface(
         uiState = samplePopulatedLibraryState().copy(
-            importReport = GpxImportReport(importedCount = 2, offeredTrackCount = 3, waypointsOffTrack = 1)
+            importReport = GpxImportReport(
+                importedCount = 1,
+                offeredTrackCount = 1,
+                placesPastLimit = 1,
+                photoMarkersPastLimit = 3
+            )
         ),
         darkTheme = false
     )

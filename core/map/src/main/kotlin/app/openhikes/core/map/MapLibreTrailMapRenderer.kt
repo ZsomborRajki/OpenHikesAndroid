@@ -140,6 +140,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     private val waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
     private val labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
+    private val pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     private val offlineTileArchives: OfflineTileArchiveSource,
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val mapProviderKeys: MapProviderKeys,
@@ -209,6 +210,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             contourTileProviderFactory = contourTileProviderFactory,
             waterTileProviderFactory = waterTileProviderFactory,
             labelTileProviderFactory = labelTileProviderFactory,
+            pathTileProviderFactory = pathTileProviderFactory,
             hikingRoutesTileProvider = hikingRoutesTileProvider,
             sourceSpec = sourceSpec,
             highlightState = highlightState,
@@ -410,6 +412,7 @@ private fun rememberTrailMapState(
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
     labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
+    pathTileProviderFactory: OpenHikesPathTileProviderFactory,
     hikingRoutesTileProvider: HikingRoutesTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     highlightState: StateFlow<MapRouteHighlight?>,
@@ -435,6 +438,7 @@ private fun rememberTrailMapState(
             contourTileProviderFactory = contourTileProviderFactory,
             waterTileProviderFactory = waterTileProviderFactory,
             labelTileProviderFactory = labelTileProviderFactory,
+            pathTileProviderFactory = pathTileProviderFactory,
             sourceSpec = sourceSpec,
             hikingRoutes = hikingRoutesTileProvider.takeIf { stylePlan.showsHikingRoutes }
         )

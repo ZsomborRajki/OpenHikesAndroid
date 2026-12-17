@@ -1,8 +1,11 @@
 package app.openhikes.core.testing.android
 
+import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.data.PreparedSharePhoto
+import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
+import app.openhikes.core.testing.TestPhotoCreditWording
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -12,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  * [PhotoShareRepository] fake that copies each picture into a folder of its own under [shareRoot],
  * the way the share cache does, or fails with [failure] when one is set (an [IOException] such as
  * a full disk). A Community photo whose picture is not on the device fails with
- * [FileNotFoundException], as the real repository does.
+ * [FileNotFoundException], as the real repository does. Credits are worded in English.
  */
 class FakePhotoShareRepository(private val shareRoot: File) : PhotoShareRepository {
     @Volatile
@@ -28,7 +31,11 @@ class FakePhotoShareRepository(private val shareRoot: File) : PhotoShareReposito
         val source = photo.localFilePath?.let(::File)?.takeIf(File::isFile)
             ?: return Result.failure(FileNotFoundException("Photo is not on this device"))
         return write("Commons-${photo.pageId}.jpeg", "image/jpeg", source.readBytes())
+            .map { prepared -> prepared.copy(creditText = creditText(photo.credit)) }
     }
+
+    override fun creditText(credit: CommonsPhotoCredit): String? =
+        PhotoCreditNotice.of(credit, TestPhotoCreditWording)?.text
 
     override suspend fun prepareImage(
         fileName: String,

@@ -27,6 +27,10 @@
     <string name="offline_maps_error_title">Не удалось получить список стран</string>
     <string name="offline_maps_error_body">Проверьте подключение и повторите попытку.</string>
     <string name="offline_maps_try_again">Повторить</string>
+    <string name="offline_maps_dismiss">Закрыть</string>
+    <string name="offline_maps_option_save_failed">Не удалось сохранить «%1$s». Проверьте свободное место и попробуйте снова.</string>
+    <string name="offline_maps_options_save_failed">Не удалось сохранить изменения. Повторите попытку.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Не удалось переключиться на карту OpenHikes. Проверьте свободное место и попробуйте снова.</string>
     <string name="offline_maps_search_empty_title">Нет результатов по запросу «%1$s»</string>
     <string name="offline_maps_search_empty_body">Попробуйте искать по названию страны или региона.</string>
     <string name="offline_maps_status_waiting_wifi">Ожидание Wi-Fi</string>
