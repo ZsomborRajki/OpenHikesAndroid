@@ -9,6 +9,7 @@ import app.openhikes.core.model.RouteElevationSummary
 import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
+import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailStopRole
 import app.openhikes.core.model.TrailTravelMode
 import com.android.tools.screenshot.PreviewTest
@@ -325,4 +326,44 @@ private fun TrailMakerPreviewHost(darkTheme: Boolean, uiState: TrailMakerUiState
             )
         }
     }
+}
+
+private fun foundPlacesState(notice: TrailPlaceSearchNotice?): TrailMakerPlacesState = TrailMakerPlacesState(
+    isAvailable = true,
+    shownSymbols = setOf(TrailPlaceSymbol.SHELTER, TrailPlaceSymbol.WATER, TrailPlaceSymbol.SUMMIT),
+    canSearchArea = true,
+    notice = notice,
+    rows = listOf(
+        TrailFoundPlaceRow(id = "hut", name = "Lakeshore Hut", symbol = TrailPlaceSymbol.SHELTER, isOnTheLine = true),
+        TrailFoundPlaceRow(id = "spring", name = "", symbol = TrailPlaceSymbol.WATER, isOnTheLine = false),
+        TrailFoundPlaceRow(id = "summit", name = "Thumsee Kopf", symbol = TrailPlaceSymbol.SUMMIT, isOnTheLine = false)
+    )
+)
+
+@Composable
+private fun TrailMakerPlacesPreviewHost(darkTheme: Boolean, places: TrailMakerPlacesState) {
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
+        Surface {
+            TrailMakerPlacesCard(places = places, enabled = true, onAction = {})
+        }
+    }
+}
+
+@PreviewTest
+@Preview(name = "Trail Maker Light Found Places", showBackground = true, widthDp = 411)
+@Composable
+fun TrailMakerLightFoundPlacesPreview() {
+    TrailMakerPlacesPreviewHost(darkTheme = false, places = foundPlacesState(notice = null))
+}
+
+@PreviewTest
+@Preview(
+    name = "Trail Maker Dark Found Places Offline Large Font",
+    showBackground = true,
+    widthDp = 411,
+    fontScale = 2.0f
+)
+@Composable
+fun TrailMakerDarkFoundPlacesOfflineLargeFontPreview() {
+    TrailMakerPlacesPreviewHost(darkTheme = true, places = foundPlacesState(notice = TrailPlaceSearchNotice.OFFLINE))
 }

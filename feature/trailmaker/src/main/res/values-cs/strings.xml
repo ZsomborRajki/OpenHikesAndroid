@@ -84,4 +84,12 @@
     <string name="trail_place_before_return">Poslední zastávka před cestou zpět</string>
     <string name="trail_place_between">Mezi body %1$s a %2$s</string>
     <string name="trail_place_add_stop_hint">Přidat zastávku: %1$s</string>
+
+    <string name="trail_places_title">Hledat v této oblasti</string>
+    <string name="trail_places_footer">Vyberte, která místa najde hledání na mapě poblíž vaší trasy. Vypnutím některého druhu skryjete i jeho špendlíky.</string>
+    <string name="trail_places_searching">Hledá se v okolí…</string>
+    <string name="trail_places_nothing_here">Tady není nic zmapováno – zkuste jinou oblast</string>
+    <string name="trail_places_everything_held">Všechna místa zmapovaná tady už na trase jsou</string>
+    <string name="trail_places_on_trail">Na trase</string>
+    <string name="trail_places_zoom_in">Mapa ukazuje příliš velkou oblast na hledání. Přibližte ji a klepněte na Hledat v této oblasti.</string>
 </resources>

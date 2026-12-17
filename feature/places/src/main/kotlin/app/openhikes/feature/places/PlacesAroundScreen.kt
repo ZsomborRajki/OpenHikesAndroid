@@ -47,6 +47,7 @@ import app.openhikes.core.model.TrailPlaceReach
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.TrailPlaceKindChips
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -240,7 +241,7 @@ private fun PlacesAroundFiltersHeader(
     onSelectReach: (TrailPlaceReach) -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        TrailPlaceKindChipsRow(shownSymbols = shownSymbols, onToggleSymbol = onToggleSymbol)
+        TrailPlaceKindChips(shownSymbols = shownSymbols, onToggleSymbol = onToggleSymbol)
         PlacesReachSelector(selected = reach, distanceUnit = distanceUnit, onSelect = onSelectReach)
     }
 }

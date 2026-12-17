@@ -55,6 +55,8 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.ui.components.iconRes
+import app.openhikes.core.ui.components.tintColor
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SheetCornerRadius = 24.dp
@@ -395,16 +397,17 @@ internal fun TrailPlaceCardDialog(
 ) {
     val stopLine = rememberTrailStopLine(distanceUnit)
     val role = card.role
-    // A placed stop's card says it as its row and its pin do; a dropped pin is no stop yet.
-    val title = if (card.isDroppedPin || role == null) {
-        card.title
-    } else {
-        stopLine.heading(card.nameForStop, card.heightMeters, role)
+    // A placed stop's card says it as its row and its pin do; a dropped pin is no stop yet, and a
+    // found place is named as its row in the sheet names it.
+    val title = when {
+        card.isFoundPlace -> foundPlaceTitle(card.title, card.placeSymbol)
+        card.isDroppedPin || role == null -> card.title
+        else -> stopLine.heading(card.nameForStop, card.heightMeters, role)
     }
-    val subtitle = if (card.isDroppedPin || role == null) {
-        null
-    } else {
-        stopLine.detail(card.nameForStop, card.heightMeters, role, card.distanceAlongRouteMeters ?: 0.0)
+    val subtitle = when {
+        card.isFoundPlace -> foundPlaceSubtitle(card.title, card.placeSymbol, isOnTheLine = false)
+        card.isDroppedPin || role == null -> null
+        else -> stopLine.detail(card.nameForStop, card.heightMeters, role, card.distanceAlongRouteMeters ?: 0.0)
     }
     val barePlacementHint = card.placementHint?.let { placeCardPlacementHintText(it) }
     val headerPlacementHint = card.placementHint?.let { placeCardHeaderPlacementText(it, card.offersClosingLoop) }
@@ -460,12 +463,12 @@ private fun TrailPlaceCardHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            painter = painterResource(OpenHikesIcons.Place),
+            painter = painterResource(if (card.isFoundPlace) card.placeSymbol.iconRes() else OpenHikesIcons.Place),
             contentDescription = null,
-            tint = if (card.isDroppedPin) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.primary
+            tint = when {
+                card.isFoundPlace -> card.placeSymbol.tintColor()
+                card.isDroppedPin -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.primary
             }
         )
         Spacer(modifier = Modifier.width(SheetSpacing))
@@ -484,7 +487,8 @@ private fun TrailPlaceCardHeader(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_SUBTITLE)
                 )
             }
             if (placementHint != null) {
@@ -522,7 +526,7 @@ private fun TrailPlaceCardActions(
         horizontalArrangement = Arrangement.spacedBy(ActionSpacing),
         verticalArrangement = Arrangement.spacedBy(ActionSpacing)
     ) {
-        if (card.isDroppedPin) {
+        if (card.isDroppedPin || card.isFoundPlace) {
             if (card.offersClosingLoop) CloseLoopButton(isProminent = true, onAction = onAction)
             PlaceCardPrimaryActionButton(
                 label = stringResource(R.string.trail_place_add_stop),
@@ -533,13 +537,15 @@ private fun TrailPlaceCardActions(
                 spokenStateDescription = addStopStateDescription,
                 onClick = { onAction(TrailMakerAction.AddStopFromPlaceCard) }
             )
-            FilledTonalButton(
-                onClick = { onAction(TrailMakerAction.RemoveDroppedPin) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = SheetTouchTarget)
-                    .testTag(OpenHikesTestTags.TRAIL_PLACE_REMOVE)
-            ) {
-                Text(text = stringResource(R.string.trail_place_remove_pin))
+            if (card.isDroppedPin) {
+                FilledTonalButton(
+                    onClick = { onAction(TrailMakerAction.RemoveDroppedPin) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = SheetTouchTarget)
+                        .testTag(OpenHikesTestTags.TRAIL_PLACE_REMOVE)
+                ) {
+                    Text(text = stringResource(R.string.trail_place_remove_pin))
+                }
             }
         } else if (card.waypointId != null) {
             PlaceCardPrimaryActionButton(
