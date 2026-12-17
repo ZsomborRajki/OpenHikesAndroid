@@ -5,6 +5,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
+import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -99,6 +100,11 @@ internal class DefaultTrailWalkController @Inject constructor(
     private val recoverySupport = TrailWalkRecoverySupport(
         clock = clock,
         hikeRepository = hikeRepository,
+        runtime = runtime,
+        syncJunctionGuide = { junctionSupport.syncLocked() },
+        publishFlows = { now -> publishFlowsLocked(now) }
+    )
+    private val phaseSupport = TrailWalkPhaseSupport(
         runtime = runtime,
         syncJunctionGuide = { junctionSupport.syncLocked() },
         publishFlows = { now -> publishFlowsLocked(now) }
@@ -280,7 +286,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 routeRevision = TrailWalkRecord.routeRevision(hike.route),
                 walkId = TrailWalkRecord.newWalkId()
             )
-            activateFollowingWalkLocked(started, hike, profile, startNotice = null, now = now)
+            activateFollowingWalkLocked(started, hike, profile, startNotice = null, byHand = true, now = now)
         }
     }
 
@@ -291,7 +297,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             if (current == null || current.phase != TrailWalkPhase.FOLLOWING) {
                 false
             } else {
-                executePauseLocked(current, now)
+                phaseSupport.pauseLocked(current, now)
             }
         }
     }
@@ -303,22 +309,10 @@ internal class DefaultTrailWalkController @Inject constructor(
             when {
                 current == null || !current.matches(expectedWalk) || current.phase != TrailWalkPhase.FOLLOWING ->
                     TrailWalkPhaseChange.STALE
-                executePauseLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                phaseSupport.pauseLocked(current, now) -> TrailWalkPhaseChange.CHANGED
                 else -> TrailWalkPhaseChange.REFUSED
             }
         }
-    }
-
-    private suspend fun executePauseLocked(current: TrailWalkRecord, now: Long): Boolean {
-        val paused = current.pausedAt(now)
-        if (!runtime.persistMilestone(paused, now)) return false
-        runtime.activeRecord = paused
-        runtime.syncWalkPauseReminder(paused, runtime.walkedHike)
-        runtime.publishLiveUpdate(now)
-        runtime.syncLocationFeed()
-        junctionSupport.syncLocked()
-        publishFlowsLocked(now)
-        return true
     }
 
     override suspend fun resume(): Boolean = withContext(engineContext) {
@@ -332,7 +326,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                     publishFlowsLocked(now)
                     false
                 }
-                else -> executeResumeLocked(current, now)
+                else -> phaseSupport.resumeLocked(current, now)
             }
         }
     }
@@ -348,31 +342,9 @@ internal class DefaultTrailWalkController @Inject constructor(
                     publishFlowsLocked(now)
                     TrailWalkPhaseChange.PERMISSION_DENIED
                 }
-                executeResumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
+                phaseSupport.resumeLocked(current, now) -> TrailWalkPhaseChange.CHANGED
                 else -> TrailWalkPhaseChange.REFUSED
             }
-        }
-    }
-
-    private suspend fun executeResumeLocked(current: TrailWalkRecord, now: Long): Boolean {
-        val resumed = current.resumedAt(now)
-        if (!runtime.persistMilestone(resumed, now)) return false
-        runtime.activeRecord = resumed
-        runtime.syncWalkPauseReminder(resumed, runtime.walkedHike)
-        publishFlowsLocked(now)
-        runtime.publishLiveUpdate(now)
-        return if (runtime.tryEnsureServiceStarted()) {
-            runtime.syncLocationFeed()
-            junctionSupport.syncLocked()
-            true
-        } else {
-            runtime.activeRecord = current
-            runtime.persistMilestone(current, now)
-            runtime.disarmPausedWalkWatch()
-            runtime.publishLiveUpdate(now)
-            runtime.syncLocationFeed()
-            publishFlowsLocked(now)
-            false
         }
     }
 
@@ -653,6 +625,7 @@ internal class DefaultTrailWalkController @Inject constructor(
                 hike = hike,
                 profile = profile,
                 startNotice = TrailWalkStartNotice(hikeId = hike.id, title = hike.displayTitle),
+                byHand = false,
                 now = now
             )
         }
@@ -662,16 +635,20 @@ internal class DefaultTrailWalkController @Inject constructor(
      * Starts [record] only once its first checkpoint is on disk, the way pause and resume treat
      * their milestones, so a walk the hiker sees is always one a relaunch can restore. A refused
      * write leaves nothing shown, posted, or running; a foreground service that then cannot start
-     * takes the checkpoint back off disk.
+     * takes the checkpoint back off disk. The start is felt only once the service runs; a start
+     * [byHand] that could not happen is felt as refused, while an automatic one the hiker never
+     * asked for stays silent.
      */
     private suspend fun activateFollowingWalkLocked(
         record: TrailWalkRecord,
         hike: Hike,
         profile: RouteProfile,
         startNotice: TrailWalkStartNotice?,
+        byHand: Boolean,
         now: Long
     ): Boolean {
         if (!runtime.persistMilestone(record, now)) {
+            if (byHand) runtime.signal(ActivityHaptic.FAILED)
             publishFlowsLocked(now)
             return false
         }
@@ -686,6 +663,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             serviceStarted -> {
                 runtime.syncLocationFeed()
                 junctionSupport.syncLocked()
+                feelLocked(ActivityHaptic.BEGAN, now)
             }
             hikeRepository.saveWalkInProgress(hike.id, null).isSuccess -> {
                 runtime.clearActiveWalkState()
@@ -700,6 +678,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             // never began.
             else -> recoverySupport.pauseWalkWithoutServiceLocked(record, hike, profile, now)
         }
+        if (!serviceStarted && byHand) feelLocked(ActivityHaptic.FAILED, now)
         return serviceStarted || runtime.activeRecord?.hikeId == hike.id.value
     }
 
@@ -717,6 +696,12 @@ internal class DefaultTrailWalkController @Inject constructor(
     private fun resolveProfileLocked(hike: Hike): RouteProfile =
         runtime.foregroundProfile?.takeIf { runtime.foregroundHike?.id == hike.id }
             ?: RouteProfile.from(hike.route)
+
+    /** Numbers [haptic] for the phone to feel once, and publishes it. */
+    private fun feelLocked(haptic: ActivityHaptic, now: Long) {
+        runtime.signal(haptic)
+        publishFlowsLocked(now)
+    }
 
     private fun publishFlowsLocked(nowEpochMillis: Long) {
         sessionStateFlow.value = runtime.currentSessionState()

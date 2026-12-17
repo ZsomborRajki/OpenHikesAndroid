@@ -187,6 +187,7 @@ fun OpenHikesApp(
     val searchViewModel: HomeSearchViewModel? = if (homeContent == null) hiltViewModel() else null
     val resolvedHomeContent = homeContent ?: defaultHomeContent(tipChrome, checkNotNull(searchViewModel))
 
+    ActivityHapticsEffect(shellViewModel.confirmedActivityHaptics)
     PhotoCaptureHost(state.pendingPhotoRequest, state.photoAlert, shellViewModel.createPhotoCaptureCallbacks())
     MyLocationPermissionHost(
         permissionRequestToken = state.myLocationPermissionRequest,
