@@ -62,6 +62,7 @@ import app.openhikes.core.model.MyLocationPolicy
 import app.openhikes.core.model.RouteTrimHandle
 import app.openhikes.core.model.TrailLegEnds
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -810,7 +811,11 @@ private fun FakeTrailDraftPhotoPin(
     photo: MapCommonsPhotoPinItem,
     handlerProvider: () -> TrailDraftMapInteractionHandler?
 ) {
-    val tag = if (photo.isGroup) OpenHikesTestTags.TRAIL_DRAFT_PHOTO_GROUP else OpenHikesTestTags.TRAIL_DRAFT_PHOTO_PIN
+    val tag = if (photo.isGroup) {
+        TrailPhotoTestTags.TRAIL_DRAFT_PHOTO_GROUP
+    } else {
+        TrailPhotoTestTags.TRAIL_DRAFT_PHOTO_PIN
+    }
     Box(
         modifier = Modifier
             .size(48.dp)

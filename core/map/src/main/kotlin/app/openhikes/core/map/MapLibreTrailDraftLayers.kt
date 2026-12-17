@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import kotlinx.coroutines.flow.StateFlow
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.convertToColor
@@ -322,9 +323,9 @@ internal fun MapOverlayScope.TrailDraftPhotoPinsOverlay(
             CommonsPhotoPinMarker(
                 item = pin,
                 testTag = if (pin.isGroup) {
-                    OpenHikesTestTags.TRAIL_DRAFT_PHOTO_GROUP
+                    TrailPhotoTestTags.TRAIL_DRAFT_PHOTO_GROUP
                 } else {
-                    OpenHikesTestTags.TRAIL_DRAFT_PHOTO_PIN
+                    TrailPhotoTestTags.TRAIL_DRAFT_PHOTO_PIN
                 },
                 onClick = { currentHandlerProvider()?.onTapPhotoPin(pin.groupId) }
             )

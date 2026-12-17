@@ -40,6 +40,7 @@ import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.components.tintColor
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.TrailPhotoTestTags
 
 private val PlacesCardCornerRadius = 20.dp
 private val PlacesCardPadding = 16.dp
@@ -160,7 +161,7 @@ private fun PhotosChip(selected: Boolean, enabled: Boolean, onToggle: (Boolean) 
         },
         modifier = Modifier
             .defaultMinSize(minHeight = PlaceRowMinHeight)
-            .testTag(OpenHikesTestTags.TRAIL_MAKER_PHOTOS_CHIP)
+            .testTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP)
     )
 }
 

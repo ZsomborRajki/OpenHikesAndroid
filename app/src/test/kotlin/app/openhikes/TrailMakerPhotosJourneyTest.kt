@@ -25,6 +25,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.network.TrailPointsScenarios
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import app.openhikes.launch.LaunchConfigReader
 import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
@@ -77,7 +78,7 @@ class TrailMakerPhotosJourneyTest {
 
             // Nothing is asked before the tap.
             assertThat(renderer.lastTrailDraftOverlay.value?.photoPins.orEmpty()).isEmpty()
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_PHOTOS_CHIP).performScrollTo().assertIsSelected()
+            composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP).performScrollTo().assertIsSelected()
             composeRule.runOnIdle {
                 renderer.simulateCameraMove(MapCameraState(center = GeoCoordinate(47.7215, 12.8300), zoom = 14.0))
             }
@@ -92,7 +93,7 @@ class TrailMakerPhotosJourneyTest {
             assertThat(pins.map { it.count }).containsExactly(1, 3)
             val group = pins.single { it.count == 3 }
             // Every pin has a row TalkBack can reach.
-            composeRule.onNodeWithTag(OpenHikesTestTags.trailMakerFoundPhoto(group.groupId))
+            composeRule.onNodeWithTag(TrailPhotoTestTags.trailMakerFoundPhoto(group.groupId))
                 .performScrollTo()
                 .assertIsDisplayed()
 
@@ -100,10 +101,10 @@ class TrailMakerPhotosJourneyTest {
             composeRule.runOnIdle { renderer.simulateTrailDraftPhotoPinTap(group.groupId) }
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_TITLE).assertTextEquals("Photo")
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PHOTO_CREDIT, useUnmergedTree = true)
+            composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_CREDIT, useUnmergedTree = true)
                 .assertIsDisplayed()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_PHOTO))
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_PHOTO_NEXT).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO))
+            composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_NEXT).performClick()
             composeRule.waitUntilExactlyOneExists(hasText("Photo 2 of 3"))
 
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performScrollTo().performClick()
@@ -113,16 +114,16 @@ class TrailMakerPhotosJourneyTest {
             assertThat(renderer.lastTrailDraftOverlay.value?.photoPins).hasSize(2)
 
             // The chip takes them off the map.
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_PHOTOS_CHIP).performScrollTo().performClick()
+            composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP).performScrollTo().performClick()
             composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.TRAIL_MAKER_PHOTOS_CHIP) and isNotSelected()
+                hasTestTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP) and isNotSelected()
             )
             composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailDraftOverlay.value?.photoPins.isNullOrEmpty()
             }
-            composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_PHOTOS_CHIP).performClick()
+            composeRule.onNodeWithTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP).performClick()
             composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.TRAIL_MAKER_PHOTOS_CHIP) and isSelected()
+                hasTestTag(TrailPhotoTestTags.TRAIL_MAKER_PHOTOS_CHIP) and isSelected()
             )
             composeRule.onNodeWithTag(
                 OpenHikesTestTags.MAP_SEARCH_AREA_BUTTON

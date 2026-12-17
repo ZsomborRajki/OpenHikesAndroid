@@ -45,7 +45,7 @@ import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.ui.components.PhotoBitmapDecoder
 import app.openhikes.core.ui.format.HikeMetricsFormatter
-import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.testing.TrailPhotoTestTags
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -95,7 +95,7 @@ internal fun TrailPhotoCardImage(photo: TrailPlaceCardPhoto, onOpenPhoto: (Strin
             TrailPhotoPicture(
                 bitmap = rememberDecodedPhoto(photo.filePath, maxEdgePx),
                 description = pictureDescription,
-                modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_PHOTO)
+                modifier = Modifier.testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO)
             )
             notice?.line?.let { line ->
                 TrailPhotoCreditPill(
@@ -158,7 +158,7 @@ private fun TrailPhotoCreditPill(line: String, sourceUrl: String?, modifier: Mod
                     Modifier
                 }
             )
-            .testTag(OpenHikesTestTags.TRAIL_PLACE_PHOTO_CREDIT)
+            .testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_CREDIT)
     ) {
         Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(CreditPadding)) {
             Text(
@@ -180,7 +180,7 @@ private fun TrailPhotoPager(photo: TrailPlaceCardPhoto, onOpenPhoto: (String) ->
             enabled = photo.previousPhotoId != null,
             modifier = Modifier
                 .size(PhotoTouchTarget)
-                .testTag(OpenHikesTestTags.TRAIL_PLACE_PHOTO_PREVIOUS)
+                .testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_PREVIOUS)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ChevronLeft),
@@ -201,7 +201,7 @@ private fun TrailPhotoPager(photo: TrailPlaceCardPhoto, onOpenPhoto: (String) ->
             enabled = photo.nextPhotoId != null,
             modifier = Modifier
                 .size(PhotoTouchTarget)
-                .testTag(OpenHikesTestTags.TRAIL_PLACE_PHOTO_NEXT)
+                .testTag(TrailPhotoTestTags.TRAIL_PLACE_PHOTO_NEXT)
         ) {
             Icon(
                 painter = painterResource(OpenHikesIcons.ChevronRight),
@@ -236,7 +236,7 @@ internal fun FoundPhotoRow(row: TrailFoundPhotoRow, enabled: Boolean, onOpen: ()
             .defaultMinSize(minHeight = PhotoTouchTarget)
             .clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
             .semantics(mergeDescendants = true) { contentDescription = "$title, $subtitle" }
-            .testTag(OpenHikesTestTags.trailMakerFoundPhoto(row.groupId))
+            .testTag(TrailPhotoTestTags.trailMakerFoundPhoto(row.groupId))
     ) {
         Surface(
             shape = RoundedCornerShape(CreditCornerRadius),
