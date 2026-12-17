@@ -254,4 +254,29 @@
     </plurals>
     <string name="hike_detail_commons_searching">Traženje fotografija duž staze…</string>
     <string name="hike_detail_commons_attribution">Fotografije s Wikimedia Commonsa, svaka pod vlastitom licencom. Otvorite jednu da vidite tko ju je snimio.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Dijeljena tura</string>
+    <string name="shared_hike_loading">Otvaranje dijeljene ture…</string>
+    <string name="shared_hike_offline_title">Nema veze</string>
+    <string name="shared_hike_offline_body">Za otvaranje dijeljene ture potrebna je veza. Provjerite vezu i pokušajte ponovno.</string>
+    <string name="shared_hike_data_saver_title">Štednja podatkovnog prometa je uključena</string>
+    <string name="shared_hike_data_saver_body">Štednja podatkovnog prometa je uključena pa ova tura nije preuzeta. Isključite je kako biste otvorili turu.</string>
+    <string name="shared_hike_not_found_title">Poveznica nije pronađena</string>
+    <string name="shared_hike_not_found_body">Nijedna tura nema ovu poveznicu. Osoba koja ju je dijelila možda ju je prestala dijeliti.</string>
+    <string name="shared_hike_newer_title">Ažurirajte OpenHikes</string>
+    <string name="shared_hike_newer_body">Ova je tura dijeljena iz novije verzije OpenHikesa. Ažurirajte aplikaciju kako biste je otvorili.</string>
+    <string name="shared_hike_unreadable_title">Turu nije moguće pročitati</string>
+    <string name="shared_hike_unreadable_body">Odgovor za ovu poveznicu nije tura koju OpenHikes može pročitati.</string>
+    <string name="shared_hike_unavailable_title">Turu nije moguće otvoriti</string>
+    <string name="shared_hike_unavailable_body">openhikes.app nije odgovorio. Pokušajte ponovno za trenutak.</string>
+    <string name="shared_hike_try_again">Pokušaj ponovno</string>
+    <string name="shared_hike_add">Dodaj u Moje ture</string>
+    <string name="shared_hike_open_saved">Otvori u Mojim turama</string>
+    <string name="shared_hike_add_failed">Turu nije moguće dodati. Provjerite ima li uređaj slobodnog prostora za pohranu, a zatim pokušajte ponovno.</string>
+    <string name="shared_hike_shared_by">Autor: %1$s</string>
+    <string name="shared_hike_not_saved">Ništa se ne sprema na ovaj telefon dok je ne dodate.</string>
+    <string name="shared_hike_already_saved">Ovu ste turu već dodali.</string>
+    <string name="shared_hike_notes_heading">Bilješke</string>
+    <string name="shared_hike_adding">Dodavanje u Moje ture…</string>
 </resources>

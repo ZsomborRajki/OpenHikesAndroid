@@ -783,13 +783,14 @@ class MapShellViewModel internal constructor(
                     route.toMapRouteOverlay(isSelected = true, shadedStretches = stretches)
                 }
         }
+        val previewOverlays = listOfNotNull(activeClaim?.previewRoute?.takeUnless { isDrawingTrail })
         val visibleLibraryLines = if (isDrawingTrail) {
             emptyList()
         } else {
             libraryLines.filterNot { it.hikeId == selectedHikeId || it.hikeId == hiddenHikeId }
         }
         latestVisibleLibraryLines = visibleLibraryLines
-        latestSelectedRouteLines = selectedOverlays.map { overlay ->
+        latestSelectedRouteLines = (selectedOverlays + previewOverlays).map { overlay ->
             LibraryLine(
                 hikeId = overlay.hikeId,
                 tintHex = overlay.tintHex,
@@ -797,7 +798,7 @@ class MapShellViewModel internal constructor(
             )
         }
         ResolvedRouteLayers(
-            selectedRoutes = selectedOverlays,
+            selectedRoutes = selectedOverlays + previewOverlays,
             libraryLines = visibleLibraryLines.map { it.toMapLibraryLineOverlay() }
         )
     }.flowOn(defaultDispatcher)

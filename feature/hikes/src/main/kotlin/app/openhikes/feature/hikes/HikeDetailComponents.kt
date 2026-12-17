@@ -268,13 +268,24 @@ internal fun HikeHeadlineStatsStrip(hike: Hike, statistics: HikeRouteStatistics?
         HikeMetricsFormatter.formatDuration(it)
     }
 
-    val isLargeFont = LocalDensity.current.fontScale >= ACCESSIBILITY_FONT_SCALE_THRESHOLD
     val items = buildList {
-        add(stringResource(R.string.hike_detail_stat_distance) to distanceText)
-        if (gainText != null) add(stringResource(R.string.hike_detail_stat_gain) to gainText)
-        if (durationText != null) add(stringResource(R.string.hike_detail_stat_duration) to durationText)
+        add(HeadlineStat(stringResource(R.string.hike_detail_stat_distance), distanceText))
+        if (gainText != null) add(HeadlineStat(stringResource(R.string.hike_detail_stat_gain), gainText))
+        if (durationText != null) add(HeadlineStat(stringResource(R.string.hike_detail_stat_duration), durationText))
     }
+    HeadlineStatsStrip(items)
+}
 
+/** One figure of a [HeadlineStatsStrip], with an optional test tag on its merged item. */
+internal data class HeadlineStat(val label: String, val value: String, val testTag: String? = null)
+
+/**
+ * A hike's headline figures side by side, or one under another at large font scales so no value
+ * is cut short.
+ */
+@Composable
+internal fun HeadlineStatsStrip(items: List<HeadlineStat>) {
+    val isLargeFont = LocalDensity.current.fontScale >= ACCESSIBILITY_FONT_SCALE_THRESHOLD
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(CardCornerRadius),
@@ -285,7 +296,7 @@ internal fun HikeHeadlineStatsStrip(hike: Hike, statistics: HikeRouteStatistics?
                 modifier = Modifier.padding(RowHorizontalPadding),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items.forEach { (label, value) -> HeadlineStatItem(label = label, value = value) }
+                items.forEach { stat -> HeadlineStatItem(stat = stat) }
             }
         } else {
             Row(
@@ -294,8 +305,8 @@ internal fun HikeHeadlineStatsStrip(hike: Hike, statistics: HikeRouteStatistics?
                     .padding(RowHorizontalPadding),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items.forEach { (label, value) ->
-                    HeadlineStatItem(label = label, value = value, modifier = Modifier.weight(1f))
+                items.forEach { stat ->
+                    HeadlineStatItem(stat = stat, modifier = Modifier.weight(1f))
                 }
             }
         }
@@ -303,20 +314,22 @@ internal fun HikeHeadlineStatsStrip(hike: Hike, statistics: HikeRouteStatistics?
 }
 
 @Composable
-private fun HeadlineStatItem(label: String, value: String, modifier: Modifier = Modifier) {
+private fun HeadlineStatItem(stat: HeadlineStat, modifier: Modifier = Modifier) {
     Column(
-        modifier = modifier.semantics(mergeDescendants = true) {},
+        modifier = modifier
+            .semantics(mergeDescendants = true) {}
+            .then(if (stat.testTag != null) Modifier.testTag(stat.testTag) else Modifier),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = label.uppercaseForLabel(LocalConfiguration.current.locales[0]),
+            text = stat.label.uppercaseForLabel(LocalConfiguration.current.locales[0]),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
-            text = value,
+            text = stat.value,
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface
         )

@@ -2,7 +2,6 @@ package app.openhikes.core.network.di
 
 import android.content.Context
 import app.openhikes.core.model.AppBuildInfo
-import app.openhikes.core.model.SharedHikeLinkSource
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.model.WikidataPlaceSource
@@ -122,10 +121,6 @@ abstract class NetworkBindingsModule {
     @Binds
     @Singleton
     internal abstract fun bindTrailPointSource(impl: LaunchAwareTrailPointSource): TrailPointSource
-
-    @Binds
-    @Singleton
-    internal abstract fun bindSharedHikeLinkSource(impl: HttpSharedHikeLinkSource): SharedHikeLinkSource
 
     @Binds
     @Singleton

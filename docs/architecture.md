@@ -332,6 +332,12 @@ decision diverges them:
   dynamic shortcuts over `openhikes://hike/<id>`, follows renames, and
   disables pins of deleted hikes. It uses only `androidx.core`, so shortcuts
   never leave the device.
+- **Shared hike links:** `MainActivity` also claims `https://openhikes.app/<id>`
+  (22 letters and digits, one trailing slash at most; `android:autoVerify`,
+  verified once the site serves a matching `assetlinks.json`).
+  `IncomingSharedHikeLink` passes only what `SharedHikeLinkId.fromLink` accepts
+  to `SharedHikeRoute`, which shows the hike over the map through its map claim's
+  `previewRoute` and saves nothing until the hiker taps *Add to My Hikes*.
 
 ---
 

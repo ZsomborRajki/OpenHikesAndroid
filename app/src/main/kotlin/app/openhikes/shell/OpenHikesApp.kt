@@ -46,6 +46,7 @@ import app.openhikes.core.model.HikerPosition
 import app.openhikes.core.model.HikerTrackingMode
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
+import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.model.WalkTimeLeftMark
 import app.openhikes.core.ui.navigation.EntryProviderInstaller
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -172,6 +173,7 @@ fun OpenHikesApp(
     openWalkHikeRequest: Pair<Int, HikeId>? = null,
     openWalkConflictRequestCount: Int = 0,
     openTrailMakerRequestCount: Int = 0,
+    openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     onRequestAutoStartRecording: (RecordingSeed?) -> Unit = {},
     windowSizeClass: WindowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass,
     shellViewModel: MapShellViewModel = hiltViewModel(),
@@ -224,6 +226,7 @@ fun OpenHikesApp(
             openWalkHikeRequest,
             openWalkConflictRequestCount,
             openTrailMakerRequestCount,
+            openSharedHikeRequest,
             state,
             shellViewModel
         ),
@@ -476,6 +479,7 @@ private fun createExternalNavRequests(
     openWalkHikeRequest: Pair<Int, HikeId>?,
     openWalkConflictRequestCount: Int,
     openTrailMakerRequestCount: Int,
+    openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     state: CollectedShellAppState,
     shellViewModel: MapShellViewModel
 ): ShellExternalNavRequests = ShellExternalNavRequests(
@@ -483,6 +487,7 @@ private fun createExternalNavRequests(
     openWalkHikeRequest = openWalkHikeRequest,
     openWalkConflictRequestCount = openWalkConflictRequestCount,
     openTrailMakerRequestCount = openTrailMakerRequestCount,
+    openSharedHikeRequest = openSharedHikeRequest,
     openLibraryLineHikeRequest = state.openLibraryLineHikeRequest,
     communityMapNavigationEvent = state.communityMapNavigationEvent,
     activityEndingEvent = state.activityEndingEvent,

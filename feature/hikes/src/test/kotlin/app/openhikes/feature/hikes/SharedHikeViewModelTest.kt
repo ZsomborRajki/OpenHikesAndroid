@@ -1,0 +1,324 @@
+package app.openhikes.feature.hikes
+
+import androidx.lifecycle.ViewModelStore
+import app.cash.turbine.test
+import app.openhikes.core.common.links.SharedHikeDocument
+import app.openhikes.core.common.links.SharedHikeDocumentRead
+import app.openhikes.core.data.SharedHikeRepository
+import app.openhikes.core.map.MapCameraCommand
+import app.openhikes.core.map.MapClaim
+import app.openhikes.core.map.MapClaimCoordinator
+import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.SharedHike
+import app.openhikes.core.model.SharedHikeAddOutcome
+import app.openhikes.core.model.SharedHikeCopies
+import app.openhikes.core.model.SharedHikeLinkId
+import app.openhikes.core.model.SharedHikeLoad
+import app.openhikes.core.model.UserSettings
+import app.openhikes.core.testing.FakeSharedHikeLinkSource
+import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.SharedHikeFixtures
+import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.ui.navigation.RecordingRoute
+import app.openhikes.core.ui.navigation.SharedHikeRoute
+import com.google.common.truth.Truth.assertThat
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Rule
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SharedHikeViewModelTest {
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    private val id = SharedHikeFixtures.MADE_UP_ID
+    private val walk: SharedHike = read(SharedHikeFixtures.THUMSEE_WALK)
+    private val trail: SharedHike = read(SharedHikeFixtures.DRAWN_TRAIL)
+    private val source = FakeSharedHikeLinkSource()
+    private val repository = RecordingSharedHikeRepository(source)
+    private val coordinator = MapClaimCoordinator()
+    private val store = ViewModelStore()
+
+    private fun TestScope.viewModel(
+        linkId: String = id.value,
+        settings: FakeUserSettingsRepository = FakeUserSettingsRepository()
+    ): SharedHikeViewModel = SharedHikeViewModel(
+        linkIdText = linkId,
+        sharedHikeRepository = repository,
+        userSettingsRepository = settings,
+        mapClaimCoordinator = coordinator,
+        defaultDispatcher = StandardTestDispatcher(testScheduler)
+    ).also { store.put("shared-$linkId", it) }
+
+    @Test
+    fun showsTheSendersTitleDayAndFiguresAndDrawsTheLineWithoutSavingAnything() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            val summary = checkNotNull(state.summary)
+            assertThat(summary.title).isEqualTo("Thumsee Loop")
+            assertThat(summary.day).isEqualTo(LocalDate.of(2026, 6, 12))
+            assertThat(summary.distanceMeters).isEqualTo(5257.0)
+            assertThat(summary.ascentMeters).isEqualTo(202.0)
+            assertThat(summary.sharedBy).isEqualTo("Anna")
+            assertThat(summary.notes).startsWith("Clear water")
+            assertThat(state.savedCopyId).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        assertThat(source.requests).containsExactly(id)
+        assertThat(repository.added).isEmpty()
+        val claim = checkNotNull(coordinator.activeClaim.value)
+        assertThat(claim.routeKey).isEqualTo(SharedHikeRoute(id.value))
+        assertThat(claim.selectedHikeId).isNull()
+        val line = checkNotNull(claim.previewRoute)
+        assertThat(line.tintHex).isEqualTo("#1B7F3B")
+        // The walk's pause stays a break: two walked runs, never one line across it.
+        assertThat(line.walkedSegments).hasSize(2)
+        assertThat(coordinator.pendingCameraCommand.value).isInstanceOf(MapCameraCommand.FitBounds::class.java)
+    }
+
+    @Test
+    fun aTrailWithoutTimesShowsItsDistanceAndClimbInTheHikersUnits() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(trail))
+        val settings = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL))
+        val viewModel = viewModel(settings = settings)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            assertThat(state.distanceUnit).isEqualTo(DistanceUnit.IMPERIAL)
+            assertThat(state.summary?.sharedBy).isNull()
+            assertThat(state.summary?.notes).isNull()
+            assertThat(state.summary?.ascentMeters).isEqualTo(817.0)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun staysLoadingWhileTheSiteIsSlow() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        source.gate = gate
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().phase).isEqualTo(SharedHikePhase.Loading)
+            assertThat(coordinator.activeClaim.value?.previewRoute).isNull()
+
+            gate.complete(Unit)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().phase).isInstanceOf(SharedHikePhase.Loaded::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun everyFailureIsWordedAndOnlyThoseThatMayPassOfferTryAgain() = runTest {
+        val expected = mapOf(
+            SharedHikeLoad.Offline to SharedHikeProblem.OFFLINE,
+            SharedHikeLoad.DataSaver to SharedHikeProblem.DATA_SAVER,
+            SharedHikeLoad.NotFound to SharedHikeProblem.NOT_FOUND,
+            SharedHikeLoad.NewerVersion to SharedHikeProblem.NEWER_VERSION,
+            SharedHikeLoad.Unreadable to SharedHikeProblem.UNREADABLE,
+            SharedHikeLoad.Unavailable to SharedHikeProblem.UNAVAILABLE
+        )
+        expected.forEach { (load, problem) ->
+            val linkId = "Fail" + problem.ordinal.toString().padStart(18, '0')
+            source.answer(checkNotNull(SharedHikeLinkId.parse(linkId)), load)
+            val viewModel = viewModel(linkId = linkId)
+            viewModel.uiState.test {
+                advanceUntilIdle()
+                assertThat(expectMostRecentItem().phase).isEqualTo(SharedHikePhase.Failed(problem))
+                cancelAndIgnoreRemainingEvents()
+            }
+        }
+        assertThat(SharedHikeProblem.entries.filter { it.canTryAgain })
+            .containsExactly(SharedHikeProblem.OFFLINE, SharedHikeProblem.DATA_SAVER, SharedHikeProblem.UNAVAILABLE)
+    }
+
+    @Test
+    fun tryAgainAsksOnceMoreOnlyAfterAnAnswerThatMayChange() = runTest {
+        source.answer(id, SharedHikeLoad.Offline)
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().phase).isEqualTo(SharedHikePhase.Failed(SharedHikeProblem.OFFLINE))
+
+            source.answer(id, SharedHikeLoad.Loaded(walk))
+            viewModel.onTryAgain()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().summary?.title).isEqualTo("Thumsee Loop")
+
+            // A loaded hike is not asked for again.
+            viewModel.onTryAgain()
+            advanceUntilIdle()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(source.requests).containsExactly(id, id)
+    }
+
+    @Test
+    fun aLinkThatIsGoneIsNotAskedForAgain() = runTest {
+        source.answer(id, SharedHikeLoad.NotFound)
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            viewModel.onTryAgain()
+            advanceUntilIdle()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(source.requests).containsExactly(id)
+    }
+
+    @Test
+    fun aKeyThatIsNoIdNeverReachesTheNetwork() = runTest {
+        val viewModel = viewModel(linkId = "../api/hikes/x")
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().phase).isEqualTo(SharedHikePhase.Failed(SharedHikeProblem.NOT_FOUND))
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(source.requests).isEmpty()
+        assertThat(repository.added).isEmpty()
+    }
+
+    @Test
+    fun addingSavesOnceOnTheTapAndOpensTheCopy() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(repository.added).isEmpty()
+
+            viewModel.onAddOrOpen()
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            val copy = SharedHikeCopies.firstCopyId(id)
+            assertThat(state.pendingOpenHikeId).isEqualTo(copy)
+            assertThat(state.savedCopyId).isEqualTo(copy)
+            assertThat(repository.added).containsExactly(id)
+
+            viewModel.onConsumePendingOpenHike()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pendingOpenHikeId).isNull()
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun aHikeAddedBeforeOpensItsCopyInsteadOfBeingAddedTwice() = runTest {
+        val copy = SharedHikeCopies.firstCopyId(id)
+        repository.savedCopies.value = mapOf(id to copy)
+        source.answer(id, SharedHikeLoad.Offline)
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            // Offline, the copy is still there to open.
+            assertThat(state.savedCopyId).isEqualTo(copy)
+
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().pendingOpenHikeId).isEqualTo(copy)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(repository.added).isEmpty()
+    }
+
+    @Test
+    fun aFailedAddSaysSoAndCanBeTriedAgain() = runTest {
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        repository.nextOutcome = SharedHikeAddOutcome.Failed
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            val failed = expectMostRecentItem()
+            assertThat(failed.addFailed).isTrue()
+            assertThat(failed.isAdding).isFalse()
+            assertThat(failed.pendingOpenHikeId).isNull()
+
+            viewModel.onAddOrOpen()
+            advanceUntilIdle()
+            val added = expectMostRecentItem()
+            assertThat(added.addFailed).isFalse()
+            assertThat(added.pendingOpenHikeId).isEqualTo(SharedHikeCopies.firstCopyId(id))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun leavingTheScreenGivesTheMapBackToTheRecordingUnderneath() = runTest {
+        coordinator.syncBackStack(listOf("home", RecordingRoute, SharedHikeRoute(id.value)))
+        coordinator.registerClaim(MapClaim(routeKey = RecordingRoute, depth = 1))
+        source.answer(id, SharedHikeLoad.Loaded(walk))
+        viewModel()
+        advanceUntilIdle()
+        assertThat(coordinator.activeClaim.value?.routeKey).isEqualTo(SharedHikeRoute(id.value))
+
+        store.clear()
+
+        assertThat(coordinator.activeClaim.value?.routeKey).isEqualTo(RecordingRoute)
+        assertThat(coordinator.activeClaim.value?.previewRoute).isNull()
+    }
+
+    private fun read(name: String): SharedHike =
+        (SharedHikeDocument.read(SharedHikeFixtures.goldenText(name)) as SharedHikeDocumentRead.Read).hike
+
+    /**
+     * The repository's two halves as the app's own: the seeded source for the document, and a
+     * library of copies that only an add writes to.
+     */
+    private class RecordingSharedHikeRepository(private val source: FakeSharedHikeLinkSource) : SharedHikeRepository {
+        val savedCopies = MutableStateFlow<Map<SharedHikeLinkId, HikeId>>(emptyMap())
+        val added = mutableListOf<SharedHikeLinkId>()
+        var nextOutcome: SharedHikeAddOutcome? = null
+
+        override suspend fun load(id: SharedHikeLinkId): SharedHikeLoad = source.load(id)
+
+        override fun observeSavedCopy(id: SharedHikeLinkId): Flow<HikeId?> = savedCopies.map { it[id] }
+
+        override suspend fun addToMyHikes(
+            id: SharedHikeLinkId,
+            hike: SharedHike,
+            asAnotherCopy: Boolean,
+            zoneId: ZoneId
+        ): SharedHikeAddOutcome {
+            nextOutcome?.let { outcome ->
+                nextOutcome = null
+                return outcome
+            }
+            savedCopies.value[id]?.let { return SharedHikeAddOutcome.AlreadyInMyHikes(it) }
+            val copy = SharedHikeCopies.firstCopyId(id)
+            added += id
+            savedCopies.value = savedCopies.value + (id to copy)
+            return SharedHikeAddOutcome.Added(copy)
+        }
+    }
+}

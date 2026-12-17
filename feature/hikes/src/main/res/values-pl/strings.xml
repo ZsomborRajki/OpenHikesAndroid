@@ -268,4 +268,29 @@
     </plurals>
     <string name="hike_detail_commons_searching">Szukanie zdjęć wzdłuż szlaku…</string>
     <string name="hike_detail_commons_attribution">Zdjęcia z Wikimedia Commons, każde na własnej licencji. Otwórz jedno, aby zobaczyć autora.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Udostępniona wędrówka</string>
+    <string name="shared_hike_loading">Otwieranie udostępnionej wędrówki…</string>
+    <string name="shared_hike_offline_title">Brak połączenia</string>
+    <string name="shared_hike_offline_body">Do otwarcia udostępnionej wędrówki potrzebne jest połączenie. Sprawdź połączenie i spróbuj ponownie.</string>
+    <string name="shared_hike_data_saver_title">Oszczędzanie danych jest włączone</string>
+    <string name="shared_hike_data_saver_body">Oszczędzanie danych jest włączone, więc ta wędrówka nie została pobrana. Wyłącz Oszczędzanie danych, aby ją otworzyć.</string>
+    <string name="shared_hike_not_found_title">Nie znaleziono linku</string>
+    <string name="shared_hike_not_found_body">Żadna wędrówka nie ma tego linku. Osoba, która ją udostępniła, mogła przestać ją udostępniać.</string>
+    <string name="shared_hike_newer_title">Zaktualizuj OpenHikes</string>
+    <string name="shared_hike_newer_body">Tę wędrówkę udostępniono z nowszej wersji OpenHikes. Zaktualizuj aplikację, aby ją otworzyć.</string>
+    <string name="shared_hike_unreadable_title">Nie można odczytać tej wędrówki</string>
+    <string name="shared_hike_unreadable_body">Odpowiedź dla tego linku nie jest wędrówką, którą OpenHikes potrafi odczytać.</string>
+    <string name="shared_hike_unavailable_title">Nie udało się otworzyć tej wędrówki</string>
+    <string name="shared_hike_unavailable_body">openhikes.app nie odpowiada. Spróbuj ponownie za chwilę.</string>
+    <string name="shared_hike_try_again">Spróbuj ponownie</string>
+    <string name="shared_hike_add">Dodaj do moich wędrówek</string>
+    <string name="shared_hike_open_saved">Otwórz na liście „Moje wędrówki”</string>
+    <string name="shared_hike_add_failed">Nie udało się dodać tej wędrówki. Sprawdź, czy na urządzeniu jest wolne miejsce, i spróbuj ponownie.</string>
+    <string name="shared_hike_shared_by">Udostępniono przez: %1$s</string>
+    <string name="shared_hike_not_saved">Nic nie zostanie zapisane na tym telefonie, dopóki jej nie dodasz.</string>
+    <string name="shared_hike_already_saved">Ta wędrówka jest już dodana.</string>
+    <string name="shared_hike_notes_heading">Notatki</string>
+    <string name="shared_hike_adding">Dodawanie do moich wędrówek…</string>
 </resources>

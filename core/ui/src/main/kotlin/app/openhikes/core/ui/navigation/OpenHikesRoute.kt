@@ -154,6 +154,14 @@ data class OfflineMapsRoute(val overMap: Boolean = true) : OpenHikesRoute
 data class CommunityTrailPreviewRoute(val listingId: String) : OpenHikesRoute
 
 /**
+ * A hike someone shared as an `openhikes.app` link, shown over the map with *Add to My Hikes*.
+ * [linkId] is the link's 22-symbol id, already checked by `SharedHikeLinkId.parse`; the key
+ * carries it so the screen opens again after the process is recreated. Opening it saves nothing.
+ */
+@Serializable
+data class SharedHikeRoute(val linkId: String) : OpenHikesRoute
+
+/**
  * Full-screen dark swipeable viewer for Wikimedia Commons photographs from a curated trail
  * preview (`ownerKey = listingId`) or an area photo search (`ownerKey = "area"`).
  */

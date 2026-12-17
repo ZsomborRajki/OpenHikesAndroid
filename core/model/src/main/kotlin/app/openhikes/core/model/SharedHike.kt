@@ -25,6 +25,12 @@ value class SharedHikeLinkId private constructor(val value: String) {
         /** The site a link names, and the only host it is fetched from. */
         const val HOST = "openhikes.app"
 
+        /**
+         * The longest address [fromLink] reads. A shared hike's address is 44 characters; the
+         * rest leaves room for a query a messenger adds, and nothing longer is parsed at all.
+         */
+        const val MAX_LINK_LENGTH = 2_048
+
         /** [text] as an id, or `null` for anything that is not exactly one. */
         fun parse(text: String?): SharedHikeLinkId? =
             text?.takeIf { it.length == LENGTH && it.all(::isIdSymbol) }?.let(::SharedHikeLinkId)
@@ -34,10 +40,10 @@ value class SharedHikeLinkId private constructor(val value: String) {
          * other address: another scheme or host, a port, user info, a deeper path (the web
          * editor at `/<id>/edit` included), or a path that is not an id. The single trailing
          * slash the site itself redirects away is accepted; a query or fragment is ignored, as
-         * the site ignores one.
+         * the site ignores one. An address longer than [MAX_LINK_LENGTH] is not read.
          */
         fun fromLink(link: String?): SharedHikeLinkId? {
-            val uri = link?.let(::parseUri) ?: return null
+            val uri = link?.takeIf { it.length <= MAX_LINK_LENGTH }?.let(::parseUri) ?: return null
             val isSiteAddress = uri.scheme.equals("https", ignoreCase = true) &&
                 uri.rawUserInfo == null &&
                 uri.port == -1 &&

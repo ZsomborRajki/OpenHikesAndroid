@@ -30,6 +30,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.MapActivity
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.RecordingSeed
+import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommunityPhotoViewerRoute
 import app.openhikes.core.ui.navigation.CommunityTrailPreviewRoute
@@ -241,6 +242,7 @@ internal data class ShellExternalNavRequests(
     val openWalkHikeRequest: Pair<Int, HikeId>? = null,
     val openWalkConflictRequestCount: Int = 0,
     val openTrailMakerRequestCount: Int = 0,
+    val openSharedHikeRequest: Pair<Int, SharedHikeLinkId>? = null,
     val openLibraryLineHikeRequest: Pair<Int, HikeId>? = null,
     val communityMapNavigationEvent: CommunityMapNavigationEvent? = null,
     val activityEndingEvent: ActivityEndingEvent? = null,
@@ -301,6 +303,7 @@ internal fun rememberShellNavigationHost(
         shellLayout = shellLayout,
         openRecordingRequestCount = externalRequests.openRecordingRequestCount,
         openWalkHikeRequest = externalRequests.openWalkHikeRequest,
+        openSharedHikeRequest = externalRequests.openSharedHikeRequest,
         openLibraryLineHikeRequest = externalRequests.openLibraryLineHikeRequest,
         communityMapNavigationEvent = externalRequests.communityMapNavigationEvent,
         activityEndingEvent = externalRequests.activityEndingEvent,
@@ -535,6 +538,7 @@ private fun CoordinateShellNavigation(
     shellLayout: ShellLayout,
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
+    openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
     activityEndingEvent: ActivityEndingEvent?,
@@ -552,6 +556,7 @@ private fun CoordinateShellNavigation(
         controllers = controllers,
         openRecordingRequestCount = openRecordingRequestCount,
         openWalkHikeRequest = openWalkHikeRequest,
+        openSharedHikeRequest = openSharedHikeRequest,
         openLibraryLineHikeRequest = openLibraryLineHikeRequest,
         communityMapNavigationEvent = communityMapNavigationEvent,
         activityEndingEvent = activityEndingEvent,

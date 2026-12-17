@@ -254,4 +254,29 @@
     </plurals>
     <string name="hike_detail_commons_searching">Recherche de photos le long du sentier…</string>
     <string name="hike_detail_commons_attribution">Photos de Wikimedia Commons, chacune sous sa propre licence. Ouvrez-en une pour voir qui l’a prise.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Randonnée partagée</string>
+    <string name="shared_hike_loading">Ouverture de la randonnée partagée…</string>
+    <string name="shared_hike_offline_title">Aucune connexion</string>
+    <string name="shared_hike_offline_body">Une connexion est nécessaire pour ouvrir une randonnée partagée. Vérifiez votre connexion et réessayez.</string>
+    <string name="shared_hike_data_saver_title">L’Économiseur de données est activé</string>
+    <string name="shared_hike_data_saver_body">L’Économiseur de données est activé, cette randonnée n’a donc pas été téléchargée. Désactivez l’Économiseur de données pour l’ouvrir.</string>
+    <string name="shared_hike_not_found_title">Lien introuvable</string>
+    <string name="shared_hike_not_found_body">Aucune randonnée ne correspond à ce lien. La personne qui l’a partagée a peut-être cessé de la partager.</string>
+    <string name="shared_hike_newer_title">Mettez à jour OpenHikes</string>
+    <string name="shared_hike_newer_body">Cette randonnée a été partagée depuis une version plus récente d’OpenHikes. Mettez l’app à jour pour l’ouvrir.</string>
+    <string name="shared_hike_unreadable_title">Impossible de lire cette randonnée</string>
+    <string name="shared_hike_unreadable_body">La réponse à ce lien n’est pas une randonnée qu’OpenHikes peut lire.</string>
+    <string name="shared_hike_unavailable_title">Impossible d’ouvrir cette randonnée</string>
+    <string name="shared_hike_unavailable_body">openhikes.app n’a pas répondu. Réessayez dans un instant.</string>
+    <string name="shared_hike_try_again">Réessayer</string>
+    <string name="shared_hike_add">Ajouter à Mes randonnées</string>
+    <string name="shared_hike_open_saved">Ouvrir dans « Mes randonnées »</string>
+    <string name="shared_hike_add_failed">Impossible d’ajouter cette randonnée. Vérifiez que l’appareil dispose d’espace de stockage, puis réessayez.</string>
+    <string name="shared_hike_shared_by">Partagée par %1$s</string>
+    <string name="shared_hike_not_saved">Rien n’est enregistré sur ce téléphone tant que vous ne l’ajoutez pas.</string>
+    <string name="shared_hike_already_saved">Vous avez déjà ajouté cette randonnée.</string>
+    <string name="shared_hike_notes_heading">Notes</string>
+    <string name="shared_hike_adding">Ajout à Mes randonnées…</string>
 </resources>

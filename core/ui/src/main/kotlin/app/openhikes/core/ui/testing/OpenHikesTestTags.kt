@@ -443,6 +443,20 @@ object OpenHikesTestTags {
     const val COMMUNITY_COMMONS_PHOTO_PIN = "community-commons-photo-pin"
     const val COMMUNITY_COMMONS_PHOTO_GROUP = "community-commons-photo-group"
     const val COMMUNITY_PREVIEW_SCREEN = "community-preview-screen"
+
+    // A hike opened from an openhikes.app link.
+    const val SHARED_HIKE_CLOSE = "shared-hike-close"
+    const val SHARED_HIKE_TITLE = "shared-hike-title"
+    const val SHARED_HIKE_LOADING = "shared-hike-loading"
+    const val SHARED_HIKE_DATE = "shared-hike-date"
+    const val SHARED_HIKE_DISTANCE = "shared-hike-distance"
+    const val SHARED_HIKE_CLIMB = "shared-hike-climb"
+    const val SHARED_HIKE_SHARED_BY = "shared-hike-shared-by"
+    const val SHARED_HIKE_NOTES = "shared-hike-notes"
+    const val SHARED_HIKE_TRY_AGAIN = "shared-hike-try-again"
+    const val SHARED_HIKE_ADD = "shared-hike-add"
+    const val SHARED_HIKE_OPEN_SAVED = "shared-hike-open-saved"
+    const val SHARED_HIKE_ADD_FAILED = "shared-hike-add-failed"
     const val COMMUNITY_PREVIEW_BACK = "community-preview-back"
     const val COMMUNITY_HIKE_LOADING = "community-hike-loading"
     const val COMMUNITY_HIKE_FAILURE = "community-hike-failure"
@@ -594,4 +608,7 @@ object OpenHikesTestTags {
     fun firstRunTipClose(tipId: String): String = "first-run-tip-close-$tipId"
 
     fun widgetConfigHikeOption(hikeId: String): String = "widget-config-hike-$hikeId"
+
+    /** The heading of a shared hike that could not be shown, by its problem's name. */
+    fun sharedHikeProblem(problem: String): String = "shared-hike-problem-$problem"
 }

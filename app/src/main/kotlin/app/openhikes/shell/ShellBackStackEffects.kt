@@ -10,6 +10,7 @@ import app.openhikes.core.model.ActivityEndingEvent
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.RecordingSeed
+import app.openhikes.core.model.SharedHikeLinkId
 import app.openhikes.core.ui.navigation.AddHikePlaceRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.navigation.CommonsPhotoGroupRoute
@@ -26,6 +27,7 @@ import app.openhikes.core.ui.navigation.PlacesNearbyRoute
 import app.openhikes.core.ui.navigation.RecordingAddPlaceRoute
 import app.openhikes.core.ui.navigation.RecordingRoute
 import app.openhikes.core.ui.navigation.SettingsRoute
+import app.openhikes.core.ui.navigation.SharedHikeRoute
 import app.openhikes.core.ui.navigation.WalkSummaryRoute
 import app.openhikes.core.ui.navigation.WeatherDetailRoute
 
@@ -34,6 +36,7 @@ internal fun HandleExternalNavigationRequests(
     controllers: ShellNavControllers,
     openRecordingRequestCount: Int,
     openWalkHikeRequest: Pair<Int, HikeId>?,
+    openSharedHikeRequest: Pair<Int, SharedHikeLinkId>?,
     openLibraryLineHikeRequest: Pair<Int, HikeId>?,
     communityMapNavigationEvent: CommunityMapNavigationEvent?,
     activityEndingEvent: ActivityEndingEvent?,
@@ -54,6 +57,10 @@ internal fun HandleExternalNavigationRequests(
     LaunchedEffect(openWalkHikeRequest) {
         val targetHikeId = openWalkHikeRequest?.second ?: return@LaunchedEffect
         openHikeFromExternalRequest(controllers, targetHikeId, onExitSearch)
+    }
+    LaunchedEffect(openSharedHikeRequest) {
+        val linkId = openSharedHikeRequest?.second ?: return@LaunchedEffect
+        openSharedHikeFromLink(controllers, linkId, onExitSearch)
     }
     LaunchedEffect(openLibraryLineHikeRequest) {
         val (requestToken, targetHikeId) = openLibraryLineHikeRequest ?: return@LaunchedEffect
@@ -157,6 +164,30 @@ private fun openHikeFromExternalRequest(
     val targetRoute = HikeDetailRoute(targetHikeId)
     if (controllers.backStack.lastOrNull() != targetRoute) {
         controllers.navigator.navigate(targetRoute)
+    }
+}
+
+/**
+ * Shows a hike opened from its `openhikes.app` link over whatever is open, a recording or a walk
+ * included, so Back returns to it. A second link replaces a shared hike already on top rather than
+ * piling up, the same link again leaves it as it is, and a link already open deeper down is brought
+ * to the top instead of being opened twice.
+ */
+private fun openSharedHikeFromLink(
+    controllers: ShellNavControllers,
+    linkId: SharedHikeLinkId,
+    onExitSearch: () -> Unit
+) {
+    if (controllers.isSearchActive) onExitSearch()
+    if (controllers.sheetDetent == SheetDetent.PEEK) controllers.sheetDetent = SheetDetent.HALF
+    val target = SharedHikeRoute(linkId.value)
+    if (controllers.backStack.lastOrNull() == target) return
+    // The same link deeper in the stack moves up rather than appearing twice.
+    controllers.navigator.removeRoutesMatching { it == target }
+    if (controllers.backStack.lastOrNull() is SharedHikeRoute) {
+        controllers.navigator.replaceTop(target)
+    } else {
+        controllers.navigator.navigate(target)
     }
 }
 

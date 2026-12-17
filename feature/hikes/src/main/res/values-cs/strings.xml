@@ -268,4 +268,29 @@
     </plurals>
     <string name="hike_detail_commons_searching">Hledání fotek podél trasy…</string>
     <string name="hike_detail_commons_attribution">Fotky z Wikimedia Commons, každá pod vlastní licencí. Otevřením zjistíte, kdo ji pořídil.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Sdílená túra</string>
+    <string name="shared_hike_loading">Otevírání sdílené túry…</string>
+    <string name="shared_hike_offline_title">Bez připojení</string>
+    <string name="shared_hike_offline_body">K otevření sdílené túry je potřeba připojení. Zkontrolujte připojení a zkuste to znovu.</string>
+    <string name="shared_hike_data_saver_title">Spořič dat je zapnutý</string>
+    <string name="shared_hike_data_saver_body">Spořič dat je zapnutý, a tak se tato túra nestáhla. Chcete-li ji otevřít, vypněte Spořič dat.</string>
+    <string name="shared_hike_not_found_title">Odkaz nenalezen</string>
+    <string name="shared_hike_not_found_body">Pod tímto odkazem není žádná túra. Ten, kdo ji sdílel, ji možná přestal sdílet.</string>
+    <string name="shared_hike_newer_title">Aktualizujte OpenHikes</string>
+    <string name="shared_hike_newer_body">Tato túra byla sdílena z novější verze OpenHikes. Chcete-li ji otevřít, aktualizujte aplikaci.</string>
+    <string name="shared_hike_unreadable_title">Túru nelze přečíst</string>
+    <string name="shared_hike_unreadable_body">Odpověď pro tento odkaz není túra, kterou OpenHikes umí přečíst.</string>
+    <string name="shared_hike_unavailable_title">Túru se nepodařilo otevřít</string>
+    <string name="shared_hike_unavailable_body">openhikes.app neodpověděl. Zkuste to za chvíli znovu.</string>
+    <string name="shared_hike_try_again">Zkusit znovu</string>
+    <string name="shared_hike_add">Přidat do Mých túr</string>
+    <string name="shared_hike_open_saved">Otevřít v Mých túrách</string>
+    <string name="shared_hike_add_failed">Túru se nepodařilo přidat. Zkontrolujte, zda má zařízení volné úložiště, a zkuste to znovu.</string>
+    <string name="shared_hike_shared_by">Sdíleno uživatelem %1$s</string>
+    <string name="shared_hike_not_saved">Dokud ji nepřidáte, nic se do tohoto telefonu neuloží.</string>
+    <string name="shared_hike_already_saved">Tuto túru jste už přidali.</string>
+    <string name="shared_hike_notes_heading">Poznámky</string>
+    <string name="shared_hike_adding">Přidávání do Mých túr…</string>
 </resources>
