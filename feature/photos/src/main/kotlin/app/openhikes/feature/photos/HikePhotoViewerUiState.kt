@@ -112,6 +112,9 @@ sealed interface HikePhotoViewerAction {
 
     data object ConsumeShareFile : HikePhotoViewerAction
 
+    /** The prepared copy could not be handed to the share sheet. */
+    data object ShareSheetFailed : HikePhotoViewerAction
+
     /** Try Again on a Commons copy whose picture is not on this device. */
     data class RetryDownload(val photoId: String) : HikePhotoViewerAction
 }
