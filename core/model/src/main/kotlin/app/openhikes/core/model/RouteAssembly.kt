@@ -147,7 +147,7 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
                 is Piece.Kept -> slice(saved, piece.range)
                 is Piece.Check -> checksById[piece.id]?.let { stretch(it, saved = saved, raw = raw) }.orEmpty()
             }
-            val startIndex = appendStretch(stretch, route)
+            val startIndex = route.appendJoiningRoute(stretch)
             val drawn = startIndex?.let { RouteIndexRange(it, route.lastIndex) }
             pieceRanges.add(drawn)
             if (piece is Piece.Check && drawn != null) {
@@ -172,7 +172,7 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
             val lower = if (joins) count - 1 else count
             count += points.size - if (joins) 1 else 0
             val range = RouteIndexRange(lower, count - 1)
-            last = end
+            last = if (prev != null && joins) joinedTail(prev, points) else end
 
             if (sectionPosition == null) {
                 kept = kept?.let { RouteIndexRange(it.start, range.endInclusive) } ?: range
@@ -193,6 +193,9 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
             pieces.add(Piece.Kept(open))
             kept = null
         }
+
+        private fun joinedTail(prev: RecordingPoint, points: List<RecordingPoint>): RecordingPoint =
+            if (points.size > 1 || isResumedAt(prev, points.first())) points.last() else prev
     }
 
     companion object {
@@ -349,21 +352,22 @@ data class RouteAssembly(val pieces: List<Piece>, val checks: List<RouteCheck>) 
             return kept to remaining
         }
 
+        /**
+         * Returns true when [last] and [next] meet at the resumed fix after a pause so the
+         * post-pause stretch draws it instead of the preceding paused leg.
+         */
+        fun isResumedAt(last: RouteCoordinate, next: RouteCoordinate): Boolean =
+            last.isPauseBoundary && next.isPauseBoundary
+
+        /**
+         * Recording-point overload of [isResumedAt] matching [RecordingPointFlags.RESUMED].
+         */
+        fun isResumedAt(last: RecordingPoint, next: RecordingPoint): Boolean =
+            last.hasFlag(RecordingPointFlags.RESUMED) && next.hasFlag(RecordingPointFlags.RESUMED)
+
         private fun slice(points: List<RouteCoordinate>, range: RouteIndexRange): List<RouteCoordinate> {
             if (!range.isValidFor(points.size)) return emptyList()
             return points.subList(range.start, range.endInclusive + 1)
-        }
-
-        private fun appendStretch(stretch: List<RouteCoordinate>, route: MutableList<RouteCoordinate>): Int? {
-            val first = stretch.firstOrNull() ?: return null
-            val last = route.lastOrNull()
-            val joins = last != null && sharesBoundaryFix(last, first)
-            if (joins) {
-                for (i in 1 until stretch.size) route.add(stretch[i])
-            } else {
-                route.addAll(stretch)
-            }
-            return route.size - stretch.size
         }
     }
 }
