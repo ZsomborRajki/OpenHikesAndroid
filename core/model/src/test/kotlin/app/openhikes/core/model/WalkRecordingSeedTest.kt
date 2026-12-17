@@ -155,6 +155,12 @@ class WalkRecordingSeedTest {
         ) as RecordingPreparationResult.Success
         assertThat(prepared.prepared.route.count { it.boundary == RouteBoundary.PAUSED }).isEqualTo(1)
         assertThat(prepared.prepared.routeLengthMeters).isWithin(1.0).of(coveredMeters)
+        // Undoing trail matching goes back to the raw line, which keeps the seed's break and clock.
+        val raw = prepared.prepared.rawRoute
+        assertThat(raw.count { it.boundary == RouteBoundary.PAUSED }).isEqualTo(1)
+        assertThat(raw.first().timestampEpochMillis).isEqualTo(gappedSeed.startedAtEpochMillis)
+        assertThat(raw.last().timestampEpochMillis).isEqualTo(gappedSeed.points.last().timestampEpochMillis)
+        assertThat(RouteGeometry.routeLengthMeters(raw)).isWithin(1.0).of(coveredMeters)
 
         // Explicit 10-minute pause across separated stretches puts pause duration into the break.
         var paused = walk((0..4).toList())
