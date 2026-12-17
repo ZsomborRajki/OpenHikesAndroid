@@ -109,7 +109,9 @@ fun HikePhotoViewerRoute(
             file = prepared.file,
             displayName = prepared.displayName,
             mimeType = prepared.mimeType,
-            chooserTitle = shareChooserTitle
+            chooserTitle = shareChooserTitle,
+            // A Commons copy's credit goes as the message too; the hiker's own photo goes alone.
+            text = prepared.creditText
         )
         viewModel.onAction(
             if (opened) HikePhotoViewerAction.ConsumeShareFile else HikePhotoViewerAction.ShareSheetFailed

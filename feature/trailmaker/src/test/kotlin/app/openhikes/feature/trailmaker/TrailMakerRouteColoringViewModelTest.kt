@@ -24,6 +24,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
 import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeTrailGraphCoverage
 import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
@@ -130,6 +131,7 @@ class TrailMakerRouteColoringViewModelTest {
                 TrailLegRoute(listOf(ends.start, ends.end), distanceMeters = 1_200.0, snap = TrailLegSnap.Snapped)
             },
             trailGraphProvider = FakeTrailGraphProvider(graph = graph, cachedGraph = graph),
+            trailGraphCoverage = FakeTrailGraphCoverage(),
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             stopPlaceSearchSource = FakeStopPlaceSearchSource(),
             trailStopGround = FakeTrailStopGround(),

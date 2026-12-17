@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">A térképen</string>
     <string name="trail_notice_routing">Út keresése…</string>
     <string name="trail_notice_no_path">Itt nincs feltérképezett út</string>
+    <string name="trail_notice_offline_paths">Mostantól az offline térképek útjait követi</string>
     <string name="trail_notice_too_far">Túl messze vannak egymástól egy út követéséhez</string>
     <string name="trail_notice_mode_unsupported">Ehhez a közlekedési módhoz nem érhetők el útvonalak, ezért a megállókat egyenes vonalak kötik össze</string>
     <string name="trail_notice_off_network">Ellenőrizze a megközelítést a megállók és az útvonal között</string>

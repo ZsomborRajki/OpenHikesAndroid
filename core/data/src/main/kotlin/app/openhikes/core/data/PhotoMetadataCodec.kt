@@ -2,8 +2,9 @@ package app.openhikes.core.data
 
 import androidx.exifinterface.media.ExifInterface
 import app.openhikes.core.common.photos.PhotoCaptureDate
+import app.openhikes.core.common.photos.PhotoCreditNotice
+import app.openhikes.core.common.photos.PhotoCreditXmp
 import app.openhikes.core.model.GeoCoordinate
-import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PickedPhotoMetadata
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -76,27 +77,28 @@ object PhotoMetadataCodec {
     }.getOrDefault(false)
 
     /**
-     * Losslessly writes Wikimedia Commons / author attribution tags into an exported copy [file].
+     * Losslessly writes a Wikimedia Commons copy's [credit] into an exported copy [file], never
+     * into an original, and returns false when it could not be written.
+     *
+     * EXIF's artist, copyright and user comment fields hold ASCII only, and anything else written
+     * there turns into question marks. So they get the credit's ASCII form
+     * ([PhotoCreditNotice.asciiText], [PhotoCreditNotice.asciiAuthor]), and an artist that can't
+     * be written whole is cleared rather than left to contradict the credit. The whole notice, in
+     * any script, goes into the file's XMP ([PhotoCreditXmp]), which replaces any XMP the copy had:
+     * the Commons file page is the authority on its license.
      */
-    fun stampCreditMetadata(file: File, photo: HikePhoto): Boolean {
-        val license = photo.license ?: return true
-        return runCatching {
-            val exif = ExifInterface(file)
-            val author = photo.importedAuthorName?.trim()?.takeIf { it.isNotEmpty() }
-            if (author != null) {
-                exif.setAttribute(ExifInterface.TAG_ARTIST, author)
-            }
-            val copyrightText = if (author != null) {
-                "Photo by $author · ${license.name} · ${license.sourceUrl}"
-            } else {
-                "Photo · ${license.name} · ${license.sourceUrl}"
-            }
-            exif.setAttribute(ExifInterface.TAG_COPYRIGHT, copyrightText)
-            exif.setAttribute(ExifInterface.TAG_USER_COMMENT, copyrightText)
-            exif.saveAttributes()
-            true
-        }.getOrDefault(false)
-    }
+    fun stampCreditMetadata(file: File, credit: PhotoCreditNotice): Boolean = runCatching {
+        val exif = ExifInterface(file)
+        if (credit.author != null) {
+            exif.setAttribute(ExifInterface.TAG_ARTIST, credit.asciiAuthor)
+        }
+        val asciiText = credit.asciiText.ifEmpty { null }
+        exif.setAttribute(ExifInterface.TAG_COPYRIGHT, asciiText)
+        exif.setAttribute(ExifInterface.TAG_USER_COMMENT, asciiText)
+        exif.setAttribute(ExifInterface.TAG_XMP, PhotoCreditXmp.packet(credit))
+        exif.saveAttributes()
+        true
+    }.getOrDefault(false)
 
     private fun formatDms(absDegrees: Double): String {
         val degrees = absDegrees.toInt()

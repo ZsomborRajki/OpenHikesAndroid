@@ -70,6 +70,31 @@ class PhotoShareRepositoryTest {
     }
 
     @Test
+    fun aCommunityPhotoGoesAsCommonsServedItWithItsCreditAsTheMessage() = runTest {
+        val repository = repository()
+        val staged = stage(pageId = 111, bytes = JPEG_BYTES)
+        val credited = photo(111, staged, "File:Thumsee_in_autumn.jpg")
+        val unnamed = credited.copy(
+            credit = credited.credit.copy(
+                author = null,
+                license = credited.credit.license.copy(url = null)
+            )
+        )
+
+        val prepared = repository.prepareCommonsPhoto(credited).getOrThrow()
+
+        assertThat(prepared.file.readBytes()).isEqualTo(JPEG_BYTES)
+        assertThat(prepared.creditText).isEqualTo(
+            "Photo by Clara Berg · CC BY-SA 4.0\n" +
+                "https://commons.wikimedia.org/wiki/File:Thumsee_in_autumn.jpg\n" +
+                "https://creativecommons.org/licenses/by-sa/4.0/"
+        )
+        assertThat(repository.creditText(credited.credit)).isEqualTo(prepared.creditText)
+        assertThat(repository.creditText(unnamed.credit))
+            .isEqualTo("Photo · CC BY-SA 4.0\nhttps://commons.wikimedia.org/wiki/File:Thumsee_in_autumn.jpg")
+    }
+
+    @Test
     fun theNameAndTypeFollowThePictureNotTheDownloadsName() = runTest {
         val repository = repository()
         // Commons hands a PNG thumbnail of an SVG; it was downloaded as commons_202.jpg.
@@ -156,6 +181,26 @@ class PhotoShareRepositoryTest {
     }
 
     @Test
+    fun aWalkCardOutlivesTheNextShareAndTheStartupSweepForItsDay() = runTest {
+        val repository = repository()
+        val cache = shareCache()
+        val staged = stage(pageId = 808, bytes = JPEG_BYTES)
+
+        val card = repository.prepareImage("Thumsee Loop-2026-06-12.jpeg", "image/jpeg", JPEG_BYTES).getOrThrow()
+        // A card goes into a folder of its own, never loose in the share folder the sweep clears.
+        assertThat(card.file.parentFile?.parentFile).isEqualTo(sharedPhotos)
+        clock.advanceBy(Duration.ofMillis(ShareFileStore.RETENTION_MILLIS).minusMinutes(1))
+        repository.prepareCommonsPhoto(photo(808, staged, "File:Next.jpg")).getOrThrow()
+        cache.sweepExpired()
+
+        assertThat(card.file.readBytes()).isEqualTo(JPEG_BYTES)
+
+        clock.advanceBy(Duration.ofMinutes(1))
+        cache.sweepExpired()
+        assertThat(card.file.exists()).isFalse()
+    }
+
+    @Test
     fun copiesLiveForTheirRetentionThenTheSweepRetiresThemWithoutTouchingTheirSources() = runTest {
         val repository = repository()
         val cache = shareCache()
@@ -185,6 +230,7 @@ class PhotoShareRepositoryTest {
 
     private fun TestScope.repository() = DefaultPhotoShareRepository(
         shareCache = shareCache(),
+        creditWording = ResourcePhotoCreditWording(context),
         ioDispatcher = StandardTestDispatcher(testScheduler)
     )
 
@@ -201,6 +247,7 @@ class PhotoShareRepositoryTest {
             author = "Clara Berg",
             license = CommonsPhotoLicense(
                 name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
                 sourceUrl = if (source.startsWith("https://")) {
                     source
                 } else {

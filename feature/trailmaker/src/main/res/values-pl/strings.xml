@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">Na mapie</string>
     <string name="trail_notice_routing">Szukanie ścieżki…</string>
     <string name="trail_notice_no_path">Nie ma tu ścieżki naniesionej na mapę</string>
+    <string name="trail_notice_offline_paths">Teraz prowadzi ścieżkami z map offline</string>
     <string name="trail_notice_too_far">Zbyt daleko od siebie, aby poprowadzić trasę ścieżką</string>
     <string name="trail_notice_mode_unsupported">Trasy dla tego sposobu poruszania się nie są dostępne, więc przystanki łączą proste linie</string>
     <string name="trail_notice_off_network">Sprawdź dostęp między przystankami a trasą</string>
