@@ -109,6 +109,12 @@ interface HikeRepository {
         chooser: GpxTrackChooser = GpxTrackChooser.EveryTrack
     ): GpxImportResult = importGpxUri(uriString, chooser)
 
+    /**
+     * The name the document at [uriString] is shown under, such as `day-3.gpx`, read from its
+     * provider without opening its contents; `null` when it has none or cannot be asked.
+     */
+    suspend fun documentDisplayName(uriString: String): String? = null
+
     suspend fun exportHike(hikeId: HikeId): Result<ExportedGpx>
 
     suspend fun exportHikeToUri(hikeId: HikeId, uriString: String): Result<Unit>

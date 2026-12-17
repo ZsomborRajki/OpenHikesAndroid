@@ -118,6 +118,25 @@
         <item quantity="one">%1$d photo by someone else wasn’t imported, because its author and license couldn’t be read.</item>
         <item quantity="other">%1$d photos by someone else weren’t imported, because their authors and licenses couldn’t be read.</item>
     </plurals>
+    <string name="hikes_import_landed">Imported “%1$s”.</string>
+    <string name="hikes_import_landed_open">Open</string>
+    <string name="hikes_importing_file_of">Importing file %1$d of %2$d…</string>
+    <string name="hikes_import_stop">Stop</string>
+    <string name="hikes_import_batch_none">No hikes were imported.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">%1$d file couldn’t be imported.</item>
+        <item quantity="other">%1$d files couldn’t be imported.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">%1$d more file wasn’t imported, because the import was stopped.</item>
+        <item quantity="other">%1$d more files weren’t imported, because the import was stopped.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">%1$d more file wasn’t imported, because only %2$d can be imported at once.</item>
+        <item quantity="other">%1$d more files weren’t imported, because only %2$d can be imported at once.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">File %1$d</string>
+    <string name="hikes_import_batch_file_line" translatable="false">%1$s: %2$s</string>
 
     <string name="hikes_delete_dialog_title">Delete Hike?</string>
     <string name="hikes_delete_dialog_body">Remove “%1$s” from your library? This removes its saved route and places from this device.</string>
