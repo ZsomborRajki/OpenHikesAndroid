@@ -101,6 +101,7 @@ object WalkShareCardMetrics {
  * @property showsRoute false when the picture is the trail's map, which already draws the trail.
  * @property ground how bright [photo] is, which the figures' card backing is darkened for, or `null`
  *   for a picture that was not read.
+ * @property mapCredit the credit a real map picture carries, printed over everything, or `null`.
  */
 data class WalkShareRenderInput(
     val photo: Bitmap,
@@ -116,6 +117,7 @@ data class WalkShareRenderInput(
     val showsRoute: Boolean = true,
     val elevation: WalkShareElevationShape = WalkShareElevationShape.Empty,
     val ground: WalkShareGround? = null,
+    val mapCredit: String? = null,
     val locale: Locale = Locale.getDefault(),
     val zoneId: ZoneId = ZoneId.systemDefault()
 )
@@ -154,6 +156,7 @@ object WalkShareCardRenderer {
         canvas.withScale(pixelScale, pixelScale) {
             drawOverPicture(this, input, card)
             WalkShareWordmarkPainter.draw(this, input.wordmarkIcon, input.wordmarkText, card, pixelScale)
+            input.mapCredit?.let { credit -> WalkShareMapCreditPainter.draw(this, credit, card) }
         }
         return bitmap
     }
