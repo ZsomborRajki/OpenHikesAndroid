@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Avertizările vocale nu sunt disponibile în această limbă.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Avertizările vocale nu sunt disponibile momentan.</string>
     <string name="sheet_action_junction_warnings_retry">Reîncercați</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Încă nu există date de potecă pentru acest traseu, așa că intersecțiile nu vor fi anunțate.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">O parte din acest traseu nu are încă date de potecă, așa că intersecțiile de acolo nu vor fi anunțate.</string>
 </resources>

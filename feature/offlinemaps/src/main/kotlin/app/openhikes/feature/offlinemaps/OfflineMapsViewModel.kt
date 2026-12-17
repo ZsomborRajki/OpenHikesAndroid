@@ -21,6 +21,7 @@ import app.openhikes.core.model.OfflineCountriesState
 import app.openhikes.core.model.OfflineCountryDirectoryBuilder
 import app.openhikes.core.model.OfflineCountryGeometry
 import app.openhikes.core.model.OfflineCountrySort
+import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.ui.navigation.OfflineMapsRoute
 import dagger.assisted.Assisted
@@ -80,10 +81,14 @@ class OfflineMapsViewModel @AssistedInject constructor(
     private val selectedCountryIdState = MutableStateFlow<String?>(null)
     private val expandedGroupsState = MutableStateFlow<Set<String>>(emptySet())
     private val scrollRevealState = MutableStateFlow<Pair<String?, Long>>(null to 0L)
+    private val retryingHoldingsState = MutableStateFlow(false)
     private val retryingCatalogState = MutableStateFlow(false)
 
-    private val revealAndRetryState = combine(scrollRevealState, retryingCatalogState) { reveal, retrying ->
-        Triple(reveal.first, reveal.second, retrying)
+    private val retryState = combine(retryingHoldingsState, retryingCatalogState) { holdings, catalog ->
+        holdings to catalog
+    }
+    private val revealAndRetryState = combine(scrollRevealState, retryState) { reveal, retry ->
+        Triple(reveal.first, reveal.second, retry)
     }
 
     private val controlsState = combine(
@@ -100,7 +105,8 @@ class OfflineMapsViewModel @AssistedInject constructor(
             expandedGroups = expanded,
             scrollRevealCountryId = revealAndRetry.first,
             scrollRevealTick = revealAndRetry.second,
-            isRetryingCatalogRefresh = revealAndRetry.third
+            isRetryingHoldingsRead = revealAndRetry.third.first,
+            isRetryingCatalogRefresh = revealAndRetry.third.second
         )
     }
 
@@ -133,7 +139,12 @@ class OfflineMapsViewModel @AssistedInject constructor(
     init {
         firstRunTipsRepository.markUsed(FirstRunTip.OFFLINE_MAPS)
         viewModelScope.launch {
-            offlineCountryRepository.refreshCatalog()
+            if (offlineCountryRepository.state.value.holdings == OfflineHoldingsState.UNREADABLE) {
+                offlineCountryRepository.start()
+            }
+            if (offlineCountryRepository.state.value.holdings == OfflineHoldingsState.READY) {
+                offlineCountryRepository.refreshCatalog()
+            }
         }
         if (overMap) {
             startMapCoordination()
@@ -239,12 +250,30 @@ class OfflineMapsViewModel @AssistedInject constructor(
     }
 
     fun onRefresh() {
-        if (retryingCatalogState.value) return
-        retryingCatalogState.value = true
+        if (retryingHoldingsState.value || retryingCatalogState.value) return
+        val wasUnreadable = offlineCountryRepository.state.value.holdings == OfflineHoldingsState.UNREADABLE
+        if (wasUnreadable) {
+            retryingHoldingsState.value = true
+        } else {
+            retryingCatalogState.value = true
+        }
         viewModelScope.launch {
             try {
-                offlineCountryRepository.refreshCatalog()
+                if (wasUnreadable) {
+                    try {
+                        offlineCountryRepository.start()
+                    } finally {
+                        retryingHoldingsState.value = false
+                    }
+                    if (offlineCountryRepository.state.value.holdings == OfflineHoldingsState.READY) {
+                        retryingCatalogState.value = true
+                        offlineCountryRepository.refreshCatalog()
+                    }
+                } else {
+                    offlineCountryRepository.refreshCatalog()
+                }
             } finally {
+                retryingHoldingsState.value = false
                 retryingCatalogState.value = false
             }
         }
@@ -308,6 +337,7 @@ private data class OfflineControlsSnapshot(
     val expandedGroups: Set<String>,
     val scrollRevealCountryId: String?,
     val scrollRevealTick: Long,
+    val isRetryingHoldingsRead: Boolean,
     val isRetryingCatalogRefresh: Boolean
 )
 
@@ -344,7 +374,9 @@ private fun buildOfflineMapsUiState(
     return OfflineMapsUiState(
         isAvailable = repoState.isAvailable,
         isPrepared = repoState.isPrepared,
+        holdings = repoState.holdings,
         listPhase = repoState.listPhase,
+        isRetryingHoldingsRead = controls.isRetryingHoldingsRead,
         isRetryingCatalogRefresh = controls.isRetryingCatalogRefresh,
         sort = controls.sort,
         availableSorts = availableSorts,

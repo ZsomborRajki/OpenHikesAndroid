@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Голосові підказки недоступні цією мовою.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Голосові підказки зараз недоступні.</string>
     <string name="sheet_action_junction_warnings_retry">Ще раз</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Для цієї стежки ще немає даних про стежки, тому розвилки не оголошуватимуться.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Для частини цієї стежки ще немає даних про стежки, тому розвилки там не оголошуватимуться.</string>
 </resources>

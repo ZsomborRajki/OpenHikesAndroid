@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Gli avvisi vocali non sono disponibili in questa lingua.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Gli avvisi vocali non sono disponibili in questo momento.</string>
     <string name="sheet_action_junction_warnings_retry">Riprova</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Non ci sono ancora dati dei sentieri per questo sentiero, quindi i bivi non verranno annunciati.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Una parte di questo sentiero non ha ancora dati dei sentieri, quindi lì i bivi non verranno annunciati.</string>
 </resources>
