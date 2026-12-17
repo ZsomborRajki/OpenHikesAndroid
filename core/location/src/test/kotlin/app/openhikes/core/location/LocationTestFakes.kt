@@ -37,6 +37,7 @@ import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WalkDaylight
 import app.openhikes.core.model.WeatherAlertSession
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.testing.EnglishRecordingTitleWords
 import app.openhikes.core.testing.TestClock
 import java.io.IOException
 import java.util.Collections
@@ -618,7 +619,7 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
             phase = RecordingPhase.WAITING_FOR_FIX,
             sessionId = "service-test-1",
             sessionStartedAtEpochMillis = 1_781_510_400_000L,
-            draftTitle = RecordingTitle.defaultTitle(1_781_510_400_000L)
+            draftTitle = RecordingTitle.defaultTitle(1_781_510_400_000L, EnglishRecordingTitleWords)
         )
     }
 

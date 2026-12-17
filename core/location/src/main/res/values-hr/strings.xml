@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Za %1$s na raskrižju skrenite oštro desno</string>
     <string name="junction_cue_go_straight_at_junction">Na raskrižju nastavite ravno</string>
     <string name="junction_cue_go_straight_at_junction_in">Za %1$s na raskrižju nastavite ravno</string>
+
+    <string name="recording_title_morning">Jutarnja tura – %1$s</string>
+    <string name="recording_title_afternoon">Popodnevna tura – %1$s</string>
+    <string name="recording_title_evening">Večernja tura – %1$s</string>
+    <string name="recording_title_other">Tura – %1$s</string>
+    <string name="recording_title_loop">Kružna tura %1$s</string>
 </resources>

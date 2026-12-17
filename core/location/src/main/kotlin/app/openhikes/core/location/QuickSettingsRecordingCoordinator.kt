@@ -157,23 +157,25 @@ class QuickSettingsRecordingCoordinator @Inject constructor(
         RecordingStopStep.CONFIRM_DISCARD -> QuickSettingsToggleOutcome.NeedsDiscardConfirmation
     }
 
-    private suspend fun saveSessionFromTile(sessionId: String): QuickSettingsToggleOutcome {
-        val offered = recordingController.suggestedTitleForSession(sessionId)
-        return recordingController.stop(
-            customName = null,
-            offeredTitle = offered,
-            expectedSessionId = sessionId
-        ).fold(
-            onSuccess = { hike -> QuickSettingsToggleOutcome.StoppedSaved(hike.id) },
-            onFailure = { error ->
-                if (needsSaveRetry(sessionId)) {
-                    QuickSettingsToggleOutcome.NeedsSaveRetry
-                } else {
-                    QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike")
-                }
+    /**
+     * The tile and the watch show the hiker no name, so none is offered: the save takes the best it
+     * has by then, the start's town and a trail the save matches included, rather than whatever the
+     * live walk said a moment before.
+     */
+    private suspend fun saveSessionFromTile(sessionId: String): QuickSettingsToggleOutcome = recordingController.stop(
+        customName = null,
+        offeredTitle = null,
+        expectedSessionId = sessionId
+    ).fold(
+        onSuccess = { hike -> QuickSettingsToggleOutcome.StoppedSaved(hike.id) },
+        onFailure = { error ->
+            if (needsSaveRetry(sessionId)) {
+                QuickSettingsToggleOutcome.NeedsSaveRetry
+            } else {
+                QuickSettingsToggleOutcome.Failed(error.message ?: "Unable to save hike")
             }
-        )
-    }
+        }
+    )
 
     private fun needsSaveRetry(sessionId: String): Boolean {
         val state = recordingController.state.value

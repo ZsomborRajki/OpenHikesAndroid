@@ -18,6 +18,8 @@ import app.openhikes.core.model.TrailGraph
 import app.openhikes.core.model.TrailGraphEdge
 import app.openhikes.core.model.TrailGraphEdgeId
 import app.openhikes.core.model.TrailGraphNode
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -353,6 +355,8 @@ class RecordingStepEvidenceTrailMatchTest {
                 applicationScope = scope
             ),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            titleWords = EnglishRecordingTitleWords,
+            startTownSource = FakeRecordingStartTownSource(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )

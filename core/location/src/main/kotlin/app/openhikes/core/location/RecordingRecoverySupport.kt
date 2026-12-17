@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingTitle
+import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -22,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 internal class RecordingRecoverySupport(
     private val runtime: RecordingSessionRuntime,
     private val liveTrailMatcher: RecordingLiveTrailMatcher,
+    private val startTownNamer: RecordingStartTownNamer,
+    private val titleWords: RecordingTitleWords,
     private val clock: OpenHikesClock,
     private val hikeRepository: HikeRepository,
     private val locationFeed: LocationFeed,
@@ -52,8 +55,18 @@ internal class RecordingRecoverySupport(
                 val normalized = RecordingPreparation.normalizedPoints(loadedSession.points)
                 liveTrailMatcher.rebuildFromNormalized(normalized)
                 runtime.rebuildLiveState(normalized)
+                // The answer was held only by the launch that asked, so this one asks again about
+                // the same first point. A walk already stopped is saved below, likely before the
+                // answer is back, and is then named as one the lookup found nothing for.
+                normalized.firstOrNull()?.let { first ->
+                    startTownNamer.nameStart(loadedSession.metadata.sessionId, first.coordinate)
+                }
                 if (loadedSession.metadata.endedAtEpochMillis != null) {
-                    runtime.lastOfferedTitle = loadedSession.metadata.title
+                    // Stop wrote the name its sheet showed into the journal; a stop that showed none
+                    // wrote the draft's own time-of-day name, which the save may still improve on.
+                    runtime.lastOfferedTitle = loadedSession.metadata.title?.takeUnless { title ->
+                        title == RecordingTitle.defaultTitle(loadedSession.metadata.startedAtEpochMillis, titleWords)
+                    }
                     finalizeSession(
                         loadedSession.copy(points = normalized),
                         loadedSession.metadata.customName
@@ -69,7 +82,7 @@ internal class RecordingRecoverySupport(
         val sessionId = session.metadata.sessionId
         runCatching { hikeRepository.deleteOwnedOrphanedRecordingDrafts(exceptHikeId = HikeId(sessionId)) }
         val draftTitle = session.metadata.title
-            ?: RecordingTitle.defaultTitle(session.metadata.startedAtEpochMillis)
+            ?: RecordingTitle.defaultTitle(session.metadata.startedAtEpochMillis, titleWords)
         val draftClaim = hikeRepository.createOrClaimRecordingDraft(
             hikeId = HikeId(sessionId),
             startedAtEpochMillis = session.metadata.startedAtEpochMillis,

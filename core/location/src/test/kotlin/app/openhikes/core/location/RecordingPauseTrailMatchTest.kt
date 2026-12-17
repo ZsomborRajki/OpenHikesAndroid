@@ -22,6 +22,8 @@ import app.openhikes.core.model.TrailGraphProvider
 import app.openhikes.core.model.TrailGraphRegion
 import app.openhikes.core.model.TrailGraphSquareGrid
 import app.openhikes.core.model.TrailLegEnds
+import app.openhikes.core.testing.EnglishRecordingTitleWords
+import app.openhikes.core.testing.FakeRecordingStartTownSource
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
 import java.io.File
@@ -544,6 +546,8 @@ class RecordingPauseTrailMatchTest {
             serviceBridge = LocalFakeServiceBridge(),
             hikeReminderController = reminderController,
             launchConfigHolder = LaunchConfigHolder(LaunchConfig.Production),
+            titleWords = EnglishRecordingTitleWords,
+            startTownSource = FakeRecordingStartTownSource(),
             defaultDispatcher = dispatcher,
             applicationScope = scope
         )
