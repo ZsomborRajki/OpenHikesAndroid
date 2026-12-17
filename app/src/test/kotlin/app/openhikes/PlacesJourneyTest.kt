@@ -132,12 +132,8 @@ class PlacesJourneyTest {
 
             // Open hiker's own place ("Boathouse"): editable, note shown, no OSM link.
             composeRule.onNodeWithText("Boathouse").performClick()
-            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
-            // The screen opens before the hike is read; its body comes a moment later.
-            composeRule.waitUntilExactlyOneExists(
-                hasTestTag(OpenHikesTestTags.HIKE_PLACE_NOTE),
-                timeoutMillis = JOURNEY_WAIT_MILLIS
-            )
+            // The place screen opens first; its body comes once the hike is read.
+            awaitTag(OpenHikesTestTags.HIKE_PLACE_NOTE)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_NOTE).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_OSM_LINK).assertDoesNotExist()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_EDIT).performClick()
