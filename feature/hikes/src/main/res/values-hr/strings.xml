@@ -20,6 +20,13 @@
     <string name="library_totals_title">Ukupno</string>
     <string name="library_totals_all_time">Cijelo vrijeme</string>
     <string name="library_totals_records">Rekordi</string>
+    <string name="library_totals_highlights">Evidencija</string>
+    <string name="library_totals_highlight_ahead">Ove ste godine dosad prepješačili više nego do ovog dana prošle godine.</string>
+    <string name="library_totals_highlight_behind">Ove ste godine dosad prepješačili manje nego do ovog dana prošle godine.</string>
+    <string name="library_totals_highlight_level">Ove ste godine dosad prepješačili otprilike jednako kao do ovog dana prošle godine.</string>
+    <string name="library_totals_highlight_ahead_description">Ove ste godine dosad prepješačili %1$s, više nego do ovog dana prošle godine (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Ove ste godine dosad prepješačili %1$s, manje nego do ovog dana prošle godine (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Ove ste godine dosad prepješačili %1$s, otprilike jednako kao do ovog dana prošle godine (%2$s).</string>
     <string name="library_totals_stat_distance">Udaljenost</string>
     <string name="library_totals_stat_climb">Uspon</string>
     <string name="library_totals_stat_moving_time">Vrijeme kretanja</string>

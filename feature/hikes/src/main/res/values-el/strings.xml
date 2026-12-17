@@ -20,6 +20,13 @@
     <string name="library_totals_title">Σύνολα</string>
     <string name="library_totals_all_time">Συνολικά</string>
     <string name="library_totals_records">Ρεκόρ</string>
+    <string name="library_totals_highlights">Επισημάνσεις</string>
+    <string name="library_totals_highlight_ahead">Φέτος μέχρι στιγμής έχετε περπατήσει περισσότερο από όσο μέχρι αυτήν την ημέρα πέρυσι.</string>
+    <string name="library_totals_highlight_behind">Φέτος μέχρι στιγμής δεν έχετε περπατήσει όσο μέχρι αυτήν την ημέρα πέρυσι.</string>
+    <string name="library_totals_highlight_level">Φέτος μέχρι στιγμής έχετε περπατήσει περίπου όσο μέχρι αυτήν την ημέρα πέρυσι.</string>
+    <string name="library_totals_highlight_ahead_description">Φέτος μέχρι στιγμής έχετε περπατήσει %1$s, περισσότερο από όσο μέχρι αυτήν την ημέρα πέρυσι (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Φέτος μέχρι στιγμής έχετε περπατήσει %1$s, λιγότερο από όσο μέχρι αυτήν την ημέρα πέρυσι (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Φέτος μέχρι στιγμής έχετε περπατήσει %1$s, περίπου όσο μέχρι αυτήν την ημέρα πέρυσι (%2$s).</string>
     <string name="library_totals_stat_distance">Απόσταση</string>
     <string name="library_totals_stat_climb">Ανάβαση</string>
     <string name="library_totals_stat_moving_time">Χρόνος σε κίνηση</string>

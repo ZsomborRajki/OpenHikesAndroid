@@ -20,6 +20,13 @@
     <string name="library_totals_title">Totaluri</string>
     <string name="library_totals_all_time">Tot timpul</string>
     <string name="library_totals_records">Recorduri</string>
+    <string name="library_totals_highlights">Bilanțuri</string>
+    <string name="library_totals_highlight_ahead">Până acum, anul acesta ați parcurs o distanță mai mare decât până în această zi a anului trecut.</string>
+    <string name="library_totals_highlight_behind">Până acum, anul acesta ați parcurs o distanță mai mică decât până în această zi a anului trecut.</string>
+    <string name="library_totals_highlight_level">Până acum, anul acesta ați parcurs aproximativ aceeași distanță ca până în această zi a anului trecut.</string>
+    <string name="library_totals_highlight_ahead_description">Până acum, anul acesta ați parcurs %1$s, mai mult decât până în această zi a anului trecut (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Până acum, anul acesta ați parcurs %1$s, mai puțin decât până în această zi a anului trecut (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Până acum, anul acesta ați parcurs %1$s, aproximativ cât până în această zi a anului trecut (%2$s).</string>
     <string name="library_totals_stat_distance">Distanță</string>
     <string name="library_totals_stat_climb">Urcare</string>
     <string name="library_totals_stat_moving_time">Timp în mișcare</string>

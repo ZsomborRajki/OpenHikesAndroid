@@ -80,6 +80,7 @@ object OpenHikesTestTags {
     const val LIBRARY_TOTALS_BACK = "library-totals-back"
     const val LIBRARY_TOTALS_RETRY = "library-totals-retry"
     const val LIBRARY_MONTH_CHART = "library-month-chart"
+    const val LIBRARY_TOTALS_HIGHLIGHT = "library-totals-highlight"
     const val LIBRARY_MONTH_CHART_PLOT = "library-month-chart-plot"
     const val LIBRARY_MONTH_CHART_READOUT = "library-month-chart-readout"
     const val LIBRARY_MONTH_CHART_SHOW_YEAR = "library-month-chart-show-year"

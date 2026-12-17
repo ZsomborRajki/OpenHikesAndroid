@@ -20,6 +20,13 @@
     <string name="library_totals_title">Totali</string>
     <string name="library_totals_all_time">Da sempre</string>
     <string name="library_totals_records">Record</string>
+    <string name="library_totals_highlights">Dati in evidenza</string>
+    <string name="library_totals_highlight_ahead">Finora quest’anno hai percorso più distanza rispetto allo stesso periodo dell’anno scorso.</string>
+    <string name="library_totals_highlight_behind">Finora quest’anno hai percorso meno distanza rispetto allo stesso periodo dell’anno scorso.</string>
+    <string name="library_totals_highlight_level">Finora quest’anno hai percorso più o meno la stessa distanza dello stesso periodo dell’anno scorso.</string>
+    <string name="library_totals_highlight_ahead_description">Finora quest’anno hai percorso %1$s, più che nello stesso periodo dell’anno scorso (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">Finora quest’anno hai percorso %1$s, meno che nello stesso periodo dell’anno scorso (%2$s).</string>
+    <string name="library_totals_highlight_level_description">Finora quest’anno hai percorso %1$s, più o meno quanto nello stesso periodo dell’anno scorso (%2$s).</string>
     <string name="library_totals_stat_distance">Distanza</string>
     <string name="library_totals_stat_climb">Dislivello positivo</string>
     <string name="library_totals_stat_moving_time">Tempo in movimento</string>
