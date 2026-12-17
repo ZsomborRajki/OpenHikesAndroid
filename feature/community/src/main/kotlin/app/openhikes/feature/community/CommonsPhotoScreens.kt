@@ -159,10 +159,9 @@ class CommonsPhotoDetailViewModel @AssistedInject constructor(
 
     fun onPlanTrailHere(onNavigateToTrailMaker: () -> Unit) {
         val photo = uiState.value.photo ?: return
-        trailDraftOverlayState.requestPlanDestination(
-            coordinate = photo.coordinate,
-            name = placeNameState.value.orEmpty()
-        )
+        // No name, as on iOS: the header's address is a geocoder's guess, and Trail Maker names an
+        // unnamed stop from the hut or summit standing there before it asks for an address.
+        trailDraftOverlayState.requestPlanDestination(coordinate = photo.coordinate)
         onNavigateToTrailMaker()
     }
 

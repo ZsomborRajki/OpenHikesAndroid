@@ -23,6 +23,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeLocationFeed
 import app.openhikes.core.testing.android.FakeStopPlaceSearchSource
 import app.openhikes.core.testing.android.FakeTrailDraftRepository
+import app.openhikes.core.testing.android.FakeTrailStopGround
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
@@ -74,6 +75,8 @@ class TrailMakerLoopViewModelTest {
             trailGraphProvider = FakeTrailGraphProvider(isAvailable = false),
             routeElevationSource = FakeRouteElevationSource(isAvailable = false),
             stopPlaceSearchSource = FakeStopPlaceSearchSource(),
+            trailStopGround = FakeTrailStopGround(),
+            stopWords = EnglishTrailStopWords,
             locationFeed = FakeLocationFeed(),
             clock = TestClock(1_780_000_000_000L),
             mapClaimCoordinator = MapClaimCoordinator(),

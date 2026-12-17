@@ -27,6 +27,7 @@ internal object TrailMakerOverlayBuilder {
 
     fun build(
         engine: TrailDraftEngine,
+        stopLine: TrailStopLine,
         droppedPin: TrailDraftDroppedPin?,
         selection: TrailDraftSelection? = null,
         shadedStretches: List<RouteShadeStretch> = emptyList(),
@@ -36,7 +37,7 @@ internal object TrailMakerOverlayBuilder {
         val climbFactor = engine.climbFactor(climb)
         val tripTimeSeconds = engine.travelTimeSeconds(climb)
         val mapLegs = buildMapLegs(engine, legs, engine.travelTimeSeconds, climbFactor)
-        val pins = buildMapPins(engine)
+        val pins = buildMapPins(engine, stopLine)
         val previewCoordinates = engine.stopPromise(selection, droppedPin)?.previewCoordinates.orEmpty()
         val routeBubble = if (legs.isNotEmpty() && !engine.isRouting) {
             routeTimeAnchor(legs)?.let { anchor ->
@@ -98,16 +99,16 @@ internal object TrailMakerOverlayBuilder {
         }
     }
 
-    private fun buildMapPins(engine: TrailDraftEngine): List<MapTrailDraftPin> =
+    /** Each pin says to TalkBack what the stop's row and card say: see [TrailStopLine]. */
+    private fun buildMapPins(engine: TrailDraftEngine, stopLine: TrailStopLine): List<MapTrailDraftPin> =
         engine.waypoints.mapIndexed { index, wp ->
             val role = engine.roleOfWaypointAt(index)
-            val roleLabel = roleFallbackLabel(role)
             MapTrailDraftPin(
                 id = wp.id,
                 index = index,
                 coordinate = wp.coordinate,
                 role = role,
-                label = wp.name.ifBlank { roleLabel },
+                label = stopLine.pinLabel(wp.name, wp.heightMeters, role),
                 badgeText = when (role) {
                     TrailStopRole.Start, TrailStopRole.End -> ""
                     is TrailStopRole.Stop -> role.number.toString()
@@ -117,12 +118,6 @@ internal object TrailMakerOverlayBuilder {
 
     fun formatCoordinates(coordinate: GeoCoordinate, locale: Locale = Locale.getDefault()): String =
         CoordinateFormatter.toDisplayText(coordinate, locale)
-
-    fun roleFallbackLabel(role: TrailStopRole): String = when (role) {
-        TrailStopRole.Start -> "Start"
-        TrailStopRole.End -> "Destination"
-        is TrailStopRole.Stop -> "Stop ${role.number}"
-    }
 
     internal fun routeTimeAnchor(legs: List<TrailLeg>): GeoCoordinate? {
         val longest = legs.maxByOrNull { it.distanceMeters } ?: return null
