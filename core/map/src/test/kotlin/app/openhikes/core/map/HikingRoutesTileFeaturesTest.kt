@@ -63,7 +63,7 @@ class HikingRoutesTileFeaturesTest {
         val texts = tilesWithSigns(square, tile.z).flatMap { signed ->
             HikingRoutesTileFeatures.build(signed, listOf(square), measure).features
                 .filter { it.geometry is Point }
-                .map { HikingRouteSignImage.sign(it.properties.getValue(HikingRoutesRenderPlan.SIGN_PROPERTY).jsonPrimitive.content)?.text }
+                .map { signOf(it)?.text }
         }
         assertThat(texts.toSet()).containsExactly("E4", "T1")
     }
@@ -84,7 +84,7 @@ class HikingRoutesTileFeaturesTest {
         val signs = tilesWithSigns(square, 9)
             .flatMap { HikingRoutesTileFeatures.build(it, listOf(square), measure).features }
             .filter { it.geometry is Point }
-            .map { HikingRouteSignImage.sign(it.properties.getValue(HikingRoutesRenderPlan.SIGN_PROPERTY).jsonPrimitive.content)?.network }
+            .map { signOf(it)?.network }
         assertThat(signs).isNotEmpty()
         assertThat(signs.toSet()).containsExactly(RouteNetwork.INTERNATIONAL)
     }
@@ -95,7 +95,7 @@ class HikingRoutesTileFeaturesTest {
         val square = DrawnRouteSquare.from(file(RouteNetwork.NATIONAL, "nwn", longLine))
         val tile = tileAt(latitude = 47.70, longitude = 12.84, zoom = 13)
 
-        val pieces = HikingRoutesTileFeatures.build(tile, listOf(square), measure).features.lines().map { it.coordinates }
+        val pieces = build(tile, square).lines().map { it.coordinates }
 
         assertThat(pieces).hasSize(1)
         val longitudes = pieces.single().map { it.longitude }
@@ -124,8 +124,8 @@ class HikingRoutesTileFeaturesTest {
         val westEdge = tileAt(latitude = -16.8, longitude = -179.95, zoom = 9)
         val eastEdge = tileAt(latitude = -16.8, longitude = 179.95, zoom = 9)
 
-        val west = HikingRoutesTileFeatures.build(westEdge, listOf(square), measure).features.lines().single().coordinates
-        val east = HikingRoutesTileFeatures.build(eastEdge, listOf(square), measure).features.lines().single().coordinates
+        val west = build(westEdge, square).lines().single().coordinates
+        val east = build(eastEdge, square).lines().single().coordinates
 
         assertThat(
             west.map {
@@ -142,7 +142,7 @@ class HikingRoutesTileFeaturesTest {
     @Test
     fun linesThatDoNotReachTheTileAreNotWritten() {
         val far = tileAt(latitude = 46.0, longitude = 7.0, zoom = 13)
-        assertThat(HikingRoutesTileFeatures.build(far, listOf(DrawnRouteSquare.from(thumsee)), measure).features).isEmpty()
+        assertThat(build(far, DrawnRouteSquare.from(thumsee))).isEmpty()
     }
 
     /** Every tile of [zoom] one of [square]'s signs stands in. */
@@ -153,7 +153,15 @@ class HikingRoutesTileFeaturesTest {
             .toSet()
     }
 
-    private fun List<Feature<Geometry, JsonObject>>.lines(): List<LineString> = mapNotNull { it.geometry as? LineString }
+    private fun build(tile: TileAddress, square: DrawnRouteSquare): List<Feature<Geometry, JsonObject>> =
+        HikingRoutesTileFeatures.build(tile, listOf(square), measure).features
+
+    private fun signOf(feature: Feature<Geometry, JsonObject>) = HikingRouteSignImage.sign(
+        feature.properties.getValue(HikingRoutesRenderPlan.SIGN_PROPERTY).jsonPrimitive.content
+    )
+
+    private fun List<Feature<Geometry, JsonObject>>.lines(): List<LineString> =
+        mapNotNull { it.geometry as? LineString }
 
     private fun tileAt(latitude: Double, longitude: Double, zoom: Int): TileAddress {
         val n = (1 shl zoom).toDouble()

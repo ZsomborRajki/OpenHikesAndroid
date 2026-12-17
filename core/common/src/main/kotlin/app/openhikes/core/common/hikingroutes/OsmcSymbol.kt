@@ -142,9 +142,8 @@ data class OsmcSymbol(
 
         /** The symbol [tag] describes, or `null` when it names no background the layer can draw. */
         fun parse(tag: String?): OsmcSymbol? {
-            if (tag == null || tag.length > MAXIMUM_TAG_LENGTH) return null
-            val fields = tag.split(SEPARATOR).map { it.trim() }
-            val background = fields.getOrNull(1)?.let(::background) ?: return null
+            val fields = tag?.takeIf { it.length <= MAXIMUM_TAG_LENGTH }?.split(SEPARATOR)?.map { it.trim() }
+            val background = fields?.getOrNull(1)?.let(::background) ?: return null
             val rest = fields.drop(FIRST_EXTRA_FIELD)
             val marks = fields.drop(2).take(1).toMutableList()
             var words: String? = null
@@ -186,18 +185,20 @@ data class OsmcSymbol(
 
         private fun background(field: String): Background? {
             val parts = field.split(PART_SEPARATOR, limit = 2)
-            val paint = Paint.fromTag(parts[0]) ?: return null
-            if (parts.size == 1) return Background(paint, Ground.PLAIN)
-            val ground = Ground.entries.firstOrNull { it.tag == parts[1] && it != Ground.PLAIN } ?: return null
-            return Background(paint, ground)
+            val paint = Paint.fromTag(parts[0])
+            val ground = if (parts.size == 1) {
+                Ground.PLAIN
+            } else {
+                Ground.entries.firstOrNull { it.tag == parts[1] && it != Ground.PLAIN }
+            }
+            return if (paint != null && ground != null) Background(paint, ground) else null
         }
 
         private fun foreground(field: String): Foreground? {
             val parts = field.split(PART_SEPARATOR, limit = 2)
-            if (parts.size != 2) return null
-            val paint = Paint.fromTag(parts[0]) ?: return null
-            val shape = Shape.fromTag(parts[1]) ?: return null
-            return Foreground(paint, shape)
+            val paint = Paint.fromTag(parts[0])
+            val shape = parts.getOrNull(1)?.let(Shape::fromTag)
+            return if (paint != null && shape != null) Foreground(paint, shape) else null
         }
     }
 }

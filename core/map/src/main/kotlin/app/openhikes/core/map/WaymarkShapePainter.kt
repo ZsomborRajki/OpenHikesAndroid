@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import androidx.core.graphics.withClip
 import app.openhikes.core.common.hikingroutes.OsmcSymbol.Shape
 
 /**
@@ -36,10 +37,14 @@ internal object WaymarkShapePainter {
             strokeJoin = Paint.Join.MITER
             strokeCap = Paint.Cap.BUTT
         }
+        canvas.withClip(frame) {
+            drawShape(this, shape, frame, paint)
+        }
+    }
+
+    private fun drawShape(canvas: Canvas, shape: Shape, frame: RectF, paint: Paint) {
         val side = frame.height()
         val box = square(frame)
-        canvas.save()
-        canvas.clipRect(frame)
         when (shape) {
             Shape.BAR, Shape.STRIPE, Shape.CROSS, Shape.LOWER, Shape.RIGHT -> fillBands(canvas, shape, frame, paint)
             Shape.SLASH, Shape.BACKSLASH, Shape.X_SHAPE -> strokeDiagonals(canvas, shape, frame, paint)
@@ -53,7 +58,6 @@ internal object WaymarkShapePainter {
                 drawTriangle(canvas, shape, box, paint)
             Shape.L_SHAPE, Shape.TURNED_T, Shape.FORK, Shape.ARCH -> strokeFigure(canvas, shape, box, paint)
         }
-        canvas.restore()
     }
 
     private fun fillBands(canvas: Canvas, shape: Shape, frame: RectF, paint: Paint) {
@@ -177,7 +181,8 @@ internal object WaymarkShapePainter {
         canvas.drawPath(path, paint)
     }
 
-    private fun RectF.insetBy(amount: Float): RectF = RectF(left + amount, top + amount, right - amount, bottom - amount)
+    private fun RectF.insetBy(amount: Float): RectF =
+        RectF(left + amount, top + amount, right - amount, bottom - amount)
 
     private fun Paint.stroked(width: Float): Paint = apply {
         style = Paint.Style.STROKE

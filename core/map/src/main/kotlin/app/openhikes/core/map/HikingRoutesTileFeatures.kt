@@ -68,7 +68,9 @@ internal object HikingRoutesTileFeatures {
                 for (shift in WORLD_SHIFTS) {
                     if (!reach.overlaps(line, shift)) continue
                     val props = properties.getOrPut(line.networks.bits) {
-                        buildJsonObject { put(HikingRoutesRenderPlan.NETWORKS_PROPERTY, JsonPrimitive(line.networks.bits)) }
+                        buildJsonObject {
+                            put(HikingRoutesRenderPlan.NETWORKS_PROPERTY, JsonPrimitive(line.networks.bits))
+                        }
                     }
                     for (piece in reach.pieces(line, shift)) {
                         features.add(Feature(geometry = LineString(piece), properties = props))
@@ -96,9 +98,11 @@ internal object HikingRoutesTileFeatures {
                 if (!reach.holds(x, placed.y(index))) continue
                 val sign = placed.sign(index)
                 val props = properties[sign] ?: buildJsonObject {
-                    put(HikingRoutesRenderPlan.SIGN_PROPERTY, JsonPrimitive(HikingRouteSignImage.id(square.signs[sign])))
+                    val id = HikingRouteSignImage.id(square.signs[sign])
+                    put(HikingRoutesRenderPlan.SIGN_PROPERTY, JsonPrimitive(id))
                 }.also { properties[sign] = it }
-                val position = Position(longitude = Mercator.longitude(x), latitude = Mercator.latitude(placed.y(index)))
+                val latitude = Mercator.latitude(placed.y(index))
+                val position = Position(longitude = Mercator.longitude(x), latitude = latitude)
                 features.add(Feature(geometry = Point(position), properties = props))
             }
         }

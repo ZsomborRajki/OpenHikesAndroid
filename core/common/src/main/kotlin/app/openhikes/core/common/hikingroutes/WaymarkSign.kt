@@ -53,9 +53,9 @@ data class WaymarkSign(val network: RouteNetwork, val content: Content) {
          */
         fun from(tags: Map<String, String>): WaymarkSign? {
             val network = maxOf(RouteNetwork.fromTag(tags[NETWORK_TAG]), RouteNetwork.LOCAL)
-            OsmcSymbol.parse(tags[OSMC_SYMBOL_TAG])?.let { return WaymarkSign(network, Content.Symbol(it)) }
-            val text = reference(tags)?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS } ?: return null
-            return WaymarkSign(network = network, content = Content.Reference(text))
+            val content = OsmcSymbol.parse(tags[OSMC_SYMBOL_TAG])?.let(Content::Symbol)
+                ?: reference(tags)?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS }?.let(Content::Reference)
+            return content?.let { WaymarkSign(network = network, content = it) }
         }
 
         /**

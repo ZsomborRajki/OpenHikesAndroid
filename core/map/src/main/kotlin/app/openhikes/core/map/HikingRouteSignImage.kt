@@ -34,21 +34,20 @@ internal object HikingRouteSignImage {
 
     /** The sign [imageId] names, or `null` for an id that is not one of the layer's. */
     fun sign(imageId: String): WaymarkSign? {
-        if (!imageId.startsWith(PREFIX) || imageId.length > MAXIMUM_ID_LENGTH) return null
-        val entry = imageId.removePrefix(PREFIX)
-        val network = entry.firstOrNull()?.digitToIntOrNull()
+        val entry = imageId.takeIf { it.startsWith(PREFIX) && it.length <= MAXIMUM_ID_LENGTH }?.removePrefix(PREFIX)
+        val network = entry?.firstOrNull()?.digitToIntOrNull()
             ?.let(RouteNetwork::fromRank)
             ?.takeIf { it != RouteNetwork.OTHER }
-            ?: return null
-        val text = runCatching { URLDecoder.decode(entry.drop(2), Charsets.UTF_8) }.getOrNull()
+        val text = entry?.let { runCatching { URLDecoder.decode(it.drop(2), Charsets.UTF_8) }.getOrNull() }
             ?.takeIf { it.isNotEmpty() }
-            ?: return null
-        val content = when (entry.getOrNull(1)) {
-            REFERENCE -> WaymarkSign.Content.Reference(text)
-            SYMBOL -> OsmcSymbol.parse(text)?.let(WaymarkSign.Content::Symbol)
-            else -> null
+        val content = text?.let {
+            when (entry.getOrNull(1)) {
+                REFERENCE -> WaymarkSign.Content.Reference(it)
+                SYMBOL -> OsmcSymbol.parse(it)?.let(WaymarkSign.Content::Symbol)
+                else -> null
+            }
         }
-        return content?.let { WaymarkSign(network, it) }
+        return if (network != null && content != null) WaymarkSign(network, content) else null
     }
 
     private fun encode(text: String): String = URLEncoder.encode(text, Charsets.UTF_8)

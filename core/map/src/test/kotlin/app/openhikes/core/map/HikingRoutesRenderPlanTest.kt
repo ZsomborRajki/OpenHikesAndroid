@@ -86,7 +86,8 @@ class HikingRoutesRenderPlanTest {
     @Test
     fun aSignIsPaddedByHalfTheMarginTheSquaresKeepLessItsRim() {
         for (layer in HikingRoutesRenderPlan.signLayers) {
-            val margin = HikingRoutesStyle.waymarkRule(layer.minZoom.toInt() + HikingRoutesRenderPlan.SLIPPY_ZOOM_OFFSET).margin
+            val slippy = layer.minZoom.toInt() + HikingRoutesRenderPlan.SLIPPY_ZOOM_OFFSET
+            val margin = HikingRoutesStyle.waymarkRule(slippy).margin
             val rim = HikingRouteSignRenderer.EDGE_DP
             assertThat(2 * (layer.paddingDp + rim)).isWithin(1e-6f).of(margin.toFloat())
         }

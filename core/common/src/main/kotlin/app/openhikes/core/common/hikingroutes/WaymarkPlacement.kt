@@ -68,11 +68,7 @@ internal class WaymarkPlacements {
  * ground, so two squares never both place one; along a square's edge, two may crowd, and MapLibre's
  * own collision settles those.
  */
-internal class WaymarkPlacer(
-    private val square: DrawnRouteSquare,
-    zoom: Int,
-    private val measure: WaymarkSignMeasure
-) {
+internal class WaymarkPlacer(private val square: DrawnRouteSquare, zoom: Int, measure: WaymarkSignMeasure) {
     private val rule = HikingRoutesStyle.waymarkRule(zoom)
 
     /** Tile pixels in a Web Mercator unit. */
@@ -106,15 +102,16 @@ internal class WaymarkPlacer(
         val count = max(1, (length / rule.spacing).toInt())
         for (position in 0 until count) {
             val wanted = (position + HALF) * length / count
-            for (shift in SHIFTS) {
-                val along = wanted + shift
-                if (along < 0 || along > length) continue
-                val x = Mercator.wrappedUnitX(track.x(along / scale))
-                val y = track.y(along / scale)
-                if (!square.ownsGround(x, y)) continue
-                if (take(sign, x * scale, y * scale)) break
-            }
+            SHIFTS.any { shift -> tryAt(sign, track, wanted + shift, length) }
         }
+    }
+
+    /** Stands [sign] [along] tile pixels into [track] if that is on the line, the square's ground, and clear. */
+    private fun tryAt(sign: Int, track: Track, along: Double, length: Double): Boolean {
+        if (along < 0 || along > length) return false
+        val x = Mercator.wrappedUnitX(track.x(along / scale))
+        val y = track.y(along / scale)
+        return square.ownsGround(x, y) && take(sign, x * scale, y * scale)
     }
 
     /** Stands [sign] at the tile pixel ([x], [y]) unless it would crowd one already placed. */

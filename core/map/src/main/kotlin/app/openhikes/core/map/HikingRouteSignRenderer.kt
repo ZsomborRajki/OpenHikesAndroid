@@ -83,7 +83,8 @@ internal class HikingRouteSignRenderer(private val density: Float) : WaymarkSign
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         val color = paintColor(background.paint)
         // A ring, a border or a disc stands on white, or on black where it is white itself.
-        val field = paintColor(if (background.paint == OsmcSymbol.Paint.WHITE) OsmcSymbol.Paint.BLACK else OsmcSymbol.Paint.WHITE)
+        val isWhite = background.paint == OsmcSymbol.Paint.WHITE
+        val field = paintColor(if (isWhite) OsmcSymbol.Paint.BLACK else OsmcSymbol.Paint.WHITE)
         val eighth = frame.height() / EIGHTHS
         val disc = WaymarkShapePainter.square(frame).apply { inset(eighth, eighth) }
         paint.style = Paint.Style.FILL
@@ -135,6 +136,16 @@ internal class HikingRouteSignRenderer(private val density: Float) : WaymarkSign
         /** The pale rim around every sign, outside its frame. */
         const val EDGE_DP = 1f
         private const val EDGE_COLOR = 0xD9FFFFFF.toInt()
+        private const val PAINT_BLACK = 0xFF000000.toInt()
+        private const val PAINT_BLUE = 0xFF0833FF.toInt()
+        private const val PAINT_BROWN = 0xFF96521C.toInt()
+        private const val PAINT_GRAY = 0xFF808080.toInt()
+        private const val PAINT_GREEN = 0xFF57AD00.toInt()
+        private const val PAINT_ORANGE = 0xFFFFA305.toInt()
+        private const val PAINT_PURPLE = 0xFFB30FBD.toInt()
+        private const val PAINT_RED = 0xFFE0260D.toInt()
+        private const val PAINT_WHITE = 0xFFFFFFFF.toInt()
+        private const val PAINT_YELLOW = 0xFFE8E029.toInt()
         private const val TEXT_PADDING_DP = 2.5f
         private const val FONT_SIZE_DP = 7.5f
         private const val CAP_HEIGHT_OF_ASCENT = 0.7f
@@ -151,16 +162,16 @@ internal class HikingRouteSignRenderer(private val density: Float) : WaymarkSign
 
         /** The paints as Waymarked Trails mixes them, so a red-white-red here is the one hikers know. */
         fun paintColor(paint: OsmcSymbol.Paint): Int = when (paint) {
-            OsmcSymbol.Paint.BLACK -> 0xFF000000
-            OsmcSymbol.Paint.BLUE -> 0xFF0833FF
-            OsmcSymbol.Paint.BROWN -> 0xFF96521C
-            OsmcSymbol.Paint.GRAY -> 0xFF808080
-            OsmcSymbol.Paint.GREEN -> 0xFF57AD00
-            OsmcSymbol.Paint.ORANGE -> 0xFFFFA305
-            OsmcSymbol.Paint.PURPLE -> 0xFFB30FBD
-            OsmcSymbol.Paint.RED -> 0xFFE0260D
-            OsmcSymbol.Paint.WHITE -> 0xFFFFFFFF
-            OsmcSymbol.Paint.YELLOW -> 0xFFE8E029
-        }.toInt()
+            OsmcSymbol.Paint.BLACK -> PAINT_BLACK
+            OsmcSymbol.Paint.BLUE -> PAINT_BLUE
+            OsmcSymbol.Paint.BROWN -> PAINT_BROWN
+            OsmcSymbol.Paint.GRAY -> PAINT_GRAY
+            OsmcSymbol.Paint.GREEN -> PAINT_GREEN
+            OsmcSymbol.Paint.ORANGE -> PAINT_ORANGE
+            OsmcSymbol.Paint.PURPLE -> PAINT_PURPLE
+            OsmcSymbol.Paint.RED -> PAINT_RED
+            OsmcSymbol.Paint.WHITE -> PAINT_WHITE
+            OsmcSymbol.Paint.YELLOW -> PAINT_YELLOW
+        }
     }
 }

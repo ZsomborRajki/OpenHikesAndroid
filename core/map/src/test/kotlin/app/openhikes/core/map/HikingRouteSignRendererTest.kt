@@ -118,7 +118,8 @@ class HikingRouteSignRendererTest {
         return pixels.toSet()
     }
 
-    private fun reference(network: RouteNetwork, text: String) = WaymarkSign(network, WaymarkSign.Content.Reference(text))
+    private fun reference(network: RouteNetwork, text: String) =
+        WaymarkSign(network, WaymarkSign.Content.Reference(text))
 
     private fun symbol(network: RouteNetwork, tag: String) =
         WaymarkSign(network, WaymarkSign.Content.Symbol(OsmcSymbol.parse(tag)!!))
