@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Οι φωνητικές προειδοποιήσεις δεν είναι διαθέσιμες σε αυτή τη γλώσσα.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Οι φωνητικές προειδοποιήσεις δεν είναι διαθέσιμες αυτή τη στιγμή.</string>
     <string name="sheet_action_junction_warnings_retry">Νέα δοκιμή</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Δεν υπάρχουν ακόμη δεδομένα μονοπατιών για αυτό το μονοπάτι, οπότε οι διασταυρώσεις δεν θα ανακοινώνονται.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Για ένα μέρος αυτού του μονοπατιού δεν υπάρχουν ακόμη δεδομένα μονοπατιών, οπότε οι διασταυρώσεις εκεί δεν θα ανακοινώνονται.</string>
 </resources>

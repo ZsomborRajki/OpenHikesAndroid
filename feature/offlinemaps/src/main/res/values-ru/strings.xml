@@ -22,6 +22,8 @@
     <string name="offline_maps_loading_description">Получение списка стран</string>
     <string name="offline_maps_unavailable_title">Офлайн-карты недоступны</string>
     <string name="offline_maps_unavailable_body">Эта сборка сейчас не может загружать страны.</string>
+    <string name="offline_maps_holdings_error_title">Не удалось открыть локальный список загрузок</string>
+    <string name="offline_maps_holdings_error_body">Не удалось прочитать локальный список загрузок на этом устройстве. Загруженные карты не тронуты. Повторите попытку.</string>
     <string name="offline_maps_error_title">Не удалось получить список стран</string>
     <string name="offline_maps_error_body">Проверьте подключение и повторите попытку.</string>
     <string name="offline_maps_try_again">Повторить</string>

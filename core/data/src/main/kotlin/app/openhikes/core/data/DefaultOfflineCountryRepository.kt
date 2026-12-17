@@ -57,6 +57,8 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     private val stateFlow = MutableStateFlow(OfflineCountriesState())
     private var pendingReadyToFinishIds: List<String> = emptyList()
     private val unpersistedDownloadIds = mutableSetOf<String>()
+    private var hadUnreadableHoldings: Boolean = false
+    private var recoveredFromUnreadable: Boolean = false
 
     override val state: StateFlow<OfflineCountriesState> = stateFlow.asStateFlow()
 
@@ -253,8 +255,15 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 
     override suspend fun start() {
-        ensurePrepared()
+        prepare(rereadUnreadable = true)
+        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
+        finishPendingReadyDownloads()
+        bringGainedFiles()
+    }
+
+    private suspend fun finishPendingReadyDownloads() {
         val readyIds = prepareMutex.withLock {
+            recoveredFromUnreadable = false
             val ids = pendingReadyToFinishIds
             pendingReadyToFinishIds = emptyList()
             ids
@@ -276,11 +285,19 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                 }
             }
         }
-        bringGainedFiles()
     }
 
     override suspend fun refreshCatalog() {
-        ensurePrepared()
+        prepare(rereadUnreadable = true)
+        if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return
+        val shouldFinishPending = prepareMutex.withLock {
+            val recovered = recoveredFromUnreadable
+            recoveredFromUnreadable = false
+            recovered
+        }
+        if (shouldFinishPending) {
+            finishPendingReadyDownloads()
+        }
         var loaded = false
         refreshMutex.withLock {
             if (stateFlow.value.holdings == OfflineHoldingsState.UNREADABLE) return
@@ -371,6 +388,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
 
     override suspend fun cancelDownload(countryId: String) {
         ensurePrepared()
+        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
         mutationMutex.withLock {
             withContext(NonCancellable) {
                 cancelDownloadLocked(countryId)
@@ -380,6 +398,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
 
     override suspend fun deleteCountry(countryId: String) {
         ensurePrepared()
+        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
         mutationMutex.withLock {
             withContext(NonCancellable) {
                 val existing = stateFlow.value.installed[countryId]
@@ -438,6 +457,7 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
 
     override suspend fun trimCountry(countryId: String) {
         ensurePrepared()
+        if (stateFlow.value.holdings != OfflineHoldingsState.READY) return
         mutationMutex.withLock {
             withContext(NonCancellable) {
                 val current = stateFlow.value
@@ -468,14 +488,26 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
     }
 
     override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult {
-        ensurePrepared()
+        prepare(rereadUnreadable = true)
+        if (stateFlow.value.holdings != OfflineHoldingsState.READY) {
+            return OfflineDownloadExecutionResult.RETRY_LATER
+        }
         return executor.execute(countryId, executorCallbacks)
     }
 
-    override suspend fun ensurePrepared() {
-        if (stateFlow.value.isPrepared) return
+    override suspend fun ensurePrepared() = prepare(rereadUnreadable = false)
+
+    /**
+     * Reads both lists from disk once they have been read. Where either could not be read, only
+     * [start], [refreshCatalog] and a scheduled download read them again: the map's square sources
+     * call [ensurePrepared] on every lookup, and a failed read repeated there would put disk I/O
+     * and the prepare lock on every elevation, place and routing request until the hiker taps
+     * Try Again.
+     */
+    private suspend fun prepare(rereadUnreadable: Boolean) {
+        if (stateFlow.value.hasReadHoldings(rereadUnreadable)) return
         prepareMutex.withLock {
-            if (stateFlow.value.isPrepared) return
+            if (stateFlow.value.hasReadHoldings(rereadUnreadable)) return
             val settings = runCatching { userSettingsRepository.userSettings.first() }.getOrDefault(UserSettings())
             val snapshot = reconciler.loadInitialSnapshot(server)
             mutationMutex.withLock {
@@ -484,13 +516,15 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                     stateFlow.update { current ->
                         current.copy(
                             isAvailable = false,
-                            isPrepared = true,
+                            isPrepared = false,
                             holdings = OfflineHoldingsState.UNREADABLE,
                             includesDetail = settings.offlineCountriesExtraDetail,
                             includesElevation = settings.offlineCountriesElevationData
                         )
                     }
                     pendingReadyToFinishIds = emptyList()
+                    hadUnreadableHoldings = true
+                    recoveredFromUnreadable = false
                 } else {
                     val recoveredWithIds = snapshot.recoveredDownloads.mapValues { (_, download) ->
                         download.copy(attemptId = attemptIdCounter.incrementAndGet())
@@ -510,6 +544,10 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
                         )
                     }
                     pendingReadyToFinishIds = snapshot.readyToFinishIds
+                    if (hadUnreadableHoldings) {
+                        recoveredFromUnreadable = true
+                        hadUnreadableHoldings = false
+                    }
                 }
             }
         }
@@ -714,6 +752,11 @@ private fun OfflineCountryDownload.withPhaseSnapshot(
     stagedRoles = stagedRoles ?: this.stagedRoles,
     inFlightRoles = emptySet()
 )
+
+private fun OfflineCountriesState.hasReadHoldings(rereadUnreadable: Boolean): Boolean = when (holdings) {
+    OfflineHoldingsState.READY -> isPrepared
+    OfflineHoldingsState.UNREADABLE -> !rereadUnreadable
+}
 
 private fun isConservingReason(reason: TileNetworkDenialReason): Boolean =
     reason == TileNetworkDenialReason.LOW_POWER_MODE || reason == TileNetworkDenialReason.THERMAL

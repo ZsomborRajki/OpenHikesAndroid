@@ -1,7 +1,6 @@
 package app.openhikes.feature.offlinemaps
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -13,18 +12,15 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -36,7 +32,6 @@ import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectoryItem
 import app.openhikes.core.model.OfflineDirectorySection
 import app.openhikes.core.model.OfflineDirectorySectionKind
-import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalPadding = 16.dp
@@ -115,7 +110,7 @@ fun OfflineMapsScreen(
     Column(modifier = modifier.fillMaxSize()) {
         OfflineMapsTopBar(onBack = onBack)
 
-        if (uiState.isAvailable && (uiState.hasAnyEntries || uiState.isSearching)) {
+        if (uiState.showsSearchAndSortBar) {
             OfflineMapsSearchAndSortBar(
                 searchQuery = uiState.searchQuery,
                 sort = uiState.sort,
@@ -167,49 +162,8 @@ private fun OfflineMapsBody(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    when {
-        !uiState.isAvailable -> Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(HorizontalPadding)
-        ) {
-            OfflineMapsStatusCard(
-                iconRes = OpenHikesIcons.Map,
-                title = stringResource(R.string.offline_maps_unavailable_title),
-                body = stringResource(R.string.offline_maps_unavailable_body),
-                testTag = OpenHikesTestTags.OFFLINE_MAPS_UNAVAILABLE
-            )
-        }
-
-        !uiState.hasAnyEntries && uiState.listPhase == OfflineListPhase.FAILED -> Box(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(HorizontalPadding)
-        ) {
-            OfflineMapsStatusCard(
-                iconRes = OpenHikesIcons.WifiOff,
-                title = stringResource(R.string.offline_maps_error_title),
-                body = stringResource(R.string.offline_maps_error_body),
-                testTag = OpenHikesTestTags.OFFLINE_MAPS_LOAD_ERROR,
-                actionLabel = stringResource(R.string.offline_maps_try_again),
-                actionTag = OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN,
-                onAction = onRefresh
-            )
-        }
-
-        !uiState.isPrepared || (!uiState.hasAnyEntries && uiState.listPhase != OfflineListPhase.LOADED) -> {
-            val loadingDescription = stringResource(R.string.offline_maps_loading_description)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = modifier.fillMaxSize()
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.semantics { contentDescription = loadingDescription }
-                )
-            }
-        }
-
-        else -> OfflineCountriesLazyList(
+    if (uiState.showsCountriesList) {
+        OfflineCountriesLazyList(
             uiState = uiState,
             onToggleGroup = onToggleGroup,
             onSelectCountry = onSelectCountry,
@@ -226,6 +180,8 @@ private fun OfflineMapsBody(
             onRefresh = onRefresh,
             modifier = modifier
         )
+    } else {
+        OfflineMapsEmptyStatusBody(uiState = uiState, onRefresh = onRefresh, modifier = modifier)
     }
 }
 

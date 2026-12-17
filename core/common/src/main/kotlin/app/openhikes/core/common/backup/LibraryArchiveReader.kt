@@ -167,17 +167,19 @@ object LibraryArchiveReader {
             if (manifestRoot != null) return LibraryBackupFailure.NOT_A_BACKUP
             val out = ByteArrayOutputStream()
             val copied = copyBounded(zip, out, minOf(limits.maxManifestBytes, remainingBytes()))
-            val decoded = copied?.let {
-                totalBytes += it
-                LibraryArchiveCodec.decodeManifest(out.toByteArray())
-            }
-            manifestRoot = segments.dropLast(1).joinToString("/")
-            manifest = decoded
-            return when {
-                decoded == null || decoded.format != LibraryArchiveLayout.FORMAT_ID || decoded.version < 1 ->
-                    LibraryBackupFailure.NOT_A_BACKUP
-                decoded.version > LibraryArchiveLayout.CURRENT_VERSION -> LibraryBackupFailure.NEWER_VERSION
-                else -> null
+            return if (copied == null) {
+                LibraryBackupFailure.TOO_LARGE
+            } else {
+                totalBytes += copied
+                val decoded = LibraryArchiveCodec.decodeManifest(out.toByteArray())
+                manifestRoot = segments.dropLast(1).joinToString("/")
+                manifest = decoded
+                when {
+                    decoded == null || decoded.format != LibraryArchiveLayout.FORMAT_ID || decoded.version < 1 ->
+                        LibraryBackupFailure.NOT_A_BACKUP
+                    decoded.version > LibraryArchiveLayout.CURRENT_VERSION -> LibraryBackupFailure.NEWER_VERSION
+                    else -> null
+                }
             }
         }
 

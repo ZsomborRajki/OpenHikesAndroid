@@ -152,4 +152,6 @@
     <string name="sheet_action_junction_warnings_unavailable_language">Голосовые подсказки недоступны на этом языке.</string>
     <string name="sheet_action_junction_warnings_unavailable_failed">Голосовые подсказки сейчас недоступны.</string>
     <string name="sheet_action_junction_warnings_retry">Повторить</string>
+    <string name="sheet_action_junction_warnings_no_trail_data">Для этой тропы пока нет данных о тропах, поэтому развилки не будут объявляться.</string>
+    <string name="sheet_action_junction_warnings_partial_trail_data">Для части этой тропы пока нет данных о тропах, поэтому развилки там не будут объявляться.</string>
 </resources>

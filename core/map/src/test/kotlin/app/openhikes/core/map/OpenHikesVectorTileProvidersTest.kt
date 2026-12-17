@@ -1,6 +1,15 @@
 package app.openhikes.core.map
 
+import app.openhikes.core.common.offline.OfflineCountryDigest
+import app.openhikes.core.common.offline.OfflineCountryStore
+import app.openhikes.core.common.pmtiles.PMTilesWriter
+import app.openhikes.core.data.OfflineCountryArchives
 import app.openhikes.core.data.OfflineTileArchiveSource
+import app.openhikes.core.model.InstalledCountryRecord
+import app.openhikes.core.model.OfflineBounds
+import app.openhikes.core.model.OfflineCountry
+import app.openhikes.core.model.OfflineCountryFile
+import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.TileAddress
 import app.openhikes.core.model.TileNetworkConditions
 import app.openhikes.core.model.TileNetworkDecision
@@ -43,6 +52,49 @@ class OpenHikesVectorTileProvidersTest {
         assertThat(provider.loadTile(TileCoordinate(5, 17L, 11L))).isEqualTo(offlineBytes)
         val error = runCatching { provider.loadTile(TileCoordinate(5, 0L, 0L)) }.exceptionOrNull()
         assertThat(error).isInstanceOf(TileUnavailableException::class.java)
+    }
+
+    @Test
+    fun offlineBasemapProviderServesOriginalArchiveTileAfterArchivesReopenOffline() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val tileAddress = TileAddress(z = 14, x = 8_587, y = 5_548)
+        val tileBytes = "reopened-offline-mvt".encodeToByteArray()
+        val archiveBytes = PMTilesWriter.buildArchive(
+            tiles = listOf(PMTilesWriter.TileSpec(tileAddress.z, tileAddress.x, tileAddress.y, tileBytes))
+        )
+        val store = OfflineCountryStore(File(tempFolder.root, "OfflineCountries"))
+        val file = OfflineCountryFile(
+            role = OfflineFileRole.BASEMAP,
+            path = "countries/DE-20261117.pmtiles",
+            byteCount = archiveBytes.size.toLong(),
+            sha256 = OfflineCountryDigest.sha256Hex(archiveBytes),
+            minimumZoom = 0,
+            maximumZoom = 14
+        )
+        val country = OfflineCountry(
+            id = "DE",
+            build = "20261117",
+            schema = 4,
+            bounds = OfflineBounds(west = 5.8, south = 47.2, east = 15.1, north = 55.1),
+            files = listOf(file)
+        )
+        store.prepare()
+        store.fileFor(file).writeBytes(archiveBytes)
+        val archives = OfflineCountryArchives()
+        val provider = createBasemapProvider(
+            offlineSource = archives,
+            policy = stubPolicy(isOnline = false),
+            serverBaseUrl = "https://tiles.openhikes.app",
+            dispatcher = dispatcher
+        )
+
+        val beforeReopen = runCatching { provider.loadTile(TileCoordinate(14, 8_587L, 5_548L)) }.exceptionOrNull()
+        assertThat(beforeReopen).isInstanceOf(TileUnavailableException::class.java)
+
+        val unopenable = archives.reopen(listOf(InstalledCountryRecord(country, installedAtEpochMillis = 1L)), store)
+        assertThat(unopenable).isEmpty()
+        assertThat(provider.loadTile(TileCoordinate(14, 8_587L, 5_548L))).isEqualTo(tileBytes)
+        archives.close()
     }
 
     @Test
