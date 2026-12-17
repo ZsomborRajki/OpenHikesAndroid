@@ -248,13 +248,11 @@ internal class LocalFakeHikeReminderNotifier(var isAuthorized: Boolean = true) :
 
 internal class LocalFakeWeatherRepository : WeatherRepository {
     val badgeFlow = MutableStateFlow<WeatherBadgeState>(WeatherBadgeState.Idle)
-    val cityFlow = MutableStateFlow<String?>(null)
-    val timeZoneFlow = MutableStateFlow<String?>(null)
     var walkDaylightProvider: (HikeId, GeoCoordinate?) -> WalkDaylight? = { _, _ -> null }
 
     override val badgeState: StateFlow<WeatherBadgeState> = badgeFlow.asStateFlow()
-    override val resolvedCityName: StateFlow<String?> = cityFlow.asStateFlow()
-    override val forecastTimeZoneId: StateFlow<String?> = timeZoneFlow.asStateFlow()
+    val placedFlow = MutableStateFlow(app.openhikes.core.model.PlacedWeatherBadge())
+    override val placedBadge: StateFlow<app.openhikes.core.model.PlacedWeatherBadge> = placedFlow.asStateFlow()
 
     override fun start() = Unit
     override fun pinToHiker(coordinate: GeoCoordinate?) = Unit

@@ -484,6 +484,7 @@ object OpenHikesTestTags {
     const val WEATHER_MARK = "weather-mark"
     const val WEATHER_LEGAL_LINK_TOP = "weather-legal-link-top"
     const val WEATHER_DETAIL_CONDITIONS = "weather-detail-conditions"
+    const val WEATHER_DETAIL_TOWN_ANNOUNCEMENT = "weather-detail-town-announcement"
     const val WEATHER_DETAIL_UNAVAILABLE = "weather-detail-unavailable"
     const val WEATHER_DETAIL_RETRY = "weather-detail-retry"
     const val WEATHER_DETAIL_REFRESH_STATUS = "weather-detail-refresh-status"

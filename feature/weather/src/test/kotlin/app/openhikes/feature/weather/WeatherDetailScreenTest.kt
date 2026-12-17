@@ -5,6 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -12,8 +17,10 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onChildren
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -60,6 +67,83 @@ class WeatherDetailScreenTest {
     val composeRule = createComposeRule()
 
     private val juneau = GeoCoordinate(latitude = 58.3019, longitude = -134.4197)
+
+    @Test
+    fun talkBackHearsAChangedTownOnceAndNotForOtherUpdatesOrRotation() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val trail = WeatherSubject.Trail(WeatherTestFixtures.THUMSEE_COORDINATE, HikeId("h1"), "Thumsee Loop")
+        fun sheet(town: String?, temperatureCelsius: Double = 12.0) = WeatherDetailUiState(
+            badgeState = WeatherBadgeState.Reading(
+                WeatherTestFixtures.snapshot(nowEpochMillis = now, temperatureCelsius = temperatureCelsius),
+                trail
+            ),
+            resolvedCityName = town,
+            nowEpochMillis = now
+        )
+        var uiState by mutableStateOf(sheet(town = "Bad Reichenhall"))
+        // The announcement is held for a while; the test moves the clock itself.
+        composeRule.mainClock.autoAdvance = false
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(uiState = uiState, onClose = {}, onRetry = {}, onOpenUrl = {})
+            }
+        }
+        fun settle() {
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        fun show(next: WeatherDetailUiState) {
+            uiState = next
+            settle()
+        }
+        fun announcement(): String? {
+            val config = composeRule
+                .onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_TOWN_ANNOUNCEMENT, useUnmergedTree = true)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+                .fetchSemanticsNode()
+                .config
+            // Words only while an announcement is held: an empty description would still make the
+            // region a silent stop of its own for TalkBack.
+            assertThat(config.getOrNull(SemanticsProperties.Text)).isNull()
+            return config.getOrNull(SemanticsProperties.ContentDescription)?.also {
+                assertThat(it.joinToString()).isNotEmpty()
+            }?.joinToString()
+        }
+        settle()
+
+        // The town the sheet opened with is not news.
+        assertThat(announcement()).isNull()
+        // The forecast moved: the trail's title stands in while the next town is looked up, unspoken.
+        show(sheet(town = null, temperatureCelsius = 4.0))
+        assertThat(announcement()).isNull()
+        assertThat(composeRule.onAllNodesWithText("Thumsee Loop").fetchSemanticsNodes()).isNotEmpty()
+        show(sheet(town = "Piding", temperatureCelsius = 4.0))
+        assertThat(announcement()).isEqualTo("Conditions in Piding")
+
+        // Later readings for the same town leave what is being said alone.
+        show(sheet(town = "Piding", temperatureCelsius = 5.0))
+        assertThat(announcement()).isEqualTo("Conditions in Piding")
+        // Once heard, the region falls silent again rather than repeating the header as a stop.
+        composeRule.mainClock.advanceTimeBy(TOWN_ANNOUNCEMENT_HOLD_MILLIS)
+        settle()
+        assertThat(announcement()).isNull()
+
+        // Rotation repeats nothing.
+        show(sheet(town = "Piding", temperatureCelsius = 5.0))
+        restoration.emulateSavedInstanceStateRestore()
+        settle()
+        assertThat(announcement()).isNull()
+        show(sheet(town = null, temperatureCelsius = 5.0))
+        show(sheet(town = "Piding", temperatureCelsius = 6.0))
+        assertThat(announcement()).isNull()
+
+        show(sheet(town = "Bad Reichenhall", temperatureCelsius = 7.0))
+        assertThat(announcement()).isEqualTo("Conditions in Bad Reichenhall")
+    }
 
     @Test
     fun rendersAllForecastPanelsAttributionAlertsAndSevenDaysInOrder() {
