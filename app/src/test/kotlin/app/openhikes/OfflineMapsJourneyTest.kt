@@ -10,6 +10,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -90,6 +91,11 @@ class OfflineMapsJourneyTest {
 
             // Selecting Austria highlights its row and frames the map camera.
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).performClick()
+            // The list is rebuilt off the main thread, so the selection lands a frame after the click.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.offlineCountry("AT")) and isSelected(),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsSelected()
             composeRule.waitUntilMainLooperShows {
                 renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
@@ -309,6 +315,11 @@ class OfflineMapsJourneyTest {
             // Installed Slovenia remains visible and selectable while catalog refresh is failed.
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsDisplayed().performClick()
+            // The list is rebuilt off the main thread, so the selection lands a frame after the click.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.offlineCountry("SI")) and isSelected(),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsSelected()
 
             // The notice sits above the list, so its Retry stays on screen however the list scrolls.

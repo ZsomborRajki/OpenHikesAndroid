@@ -256,6 +256,11 @@ class PhotoJourneyTest {
             composeRule.onNodeWithText("Boathouse").performClick()
 
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_PLACE_SCREEN))
+            // The screen opens before the hike is read; its body comes a moment later.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.HIKE_PLACE_CAMERA),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_CAMERA).assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_LIBRARY).assertIsDisplayed()
 
