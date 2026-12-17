@@ -220,6 +220,13 @@
         <item quantity="many">Na těchto stopách leží ještě %1$d místa, ale nebudou importována, protože jeden soubor jich může přinést jen omezený počet.</item>
         <item quantity="other">Na těchto stopách leží ještě %1$d míst, ale nebudou importována, protože jeden soubor jich může přinést jen omezený počet.</item>
     </plurals>
+    <plurals name="hikes_track_choice_photo_markers_past_limit">
+        <item quantity="one">Na těchto stopách leží ještě %1$d fotobod, ale nebude importován, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="few">Na těchto stopách leží ještě %1$d fotobody, ale nebudou importovány, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="many">Na těchto stopách leží ještě %1$d fotobodu, ale nebudou importovány, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="other">Na těchto stopách leží ještě %1$d fotobodů, ale nebudou importovány, protože jeden soubor jich může přinést jen omezený počet.</item>
+    </plurals>
+    <string name="hikes_import_report_title">Nebylo importováno vše</string>
     <plurals name="hikes_import_report_imported">
         <item quantity="one">Importována %1$d túra.</item>
         <item quantity="few">Importovány %1$d túry.</item>
@@ -232,17 +239,17 @@
         <item quantity="many">Importováno %1$d z %2$d stopy.</item>
         <item quantity="other">Importováno %1$d z %2$d stop.</item>
     </plurals>
-    <plurals name="hikes_import_report_off_track">
-        <item quantity="one">%1$d trasový bod neležel na žádné stopě a nebyl importován.</item>
-        <item quantity="few">%1$d trasové body neležely na žádné stopě a nebyly importovány.</item>
-        <item quantity="many">%1$d trasového bodu neleželo na žádné stopě a nebylo importováno.</item>
-        <item quantity="other">%1$d trasových bodů neleželo na žádné stopě a nebylo importováno.</item>
-    </plurals>
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d další místo nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
         <item quantity="few">%1$d další místa nebyla importována, protože jeden soubor jich může přinést jen omezený počet.</item>
         <item quantity="many">%1$d dalšího místa nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
         <item quantity="other">%1$d dalších míst nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photo_markers_past_limit">
+        <item quantity="one">%1$d další fotobod nebyl importován, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="few">%1$d další fotobody nebyly importovány, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="many">%1$d dalšího fotobodu nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
+        <item quantity="other">%1$d dalších fotobodů nebylo importováno, protože jeden soubor jich může přinést jen omezený počet.</item>
     </plurals>
     <plurals name="hikes_import_report_photos_left_out">
         <item quantity="one">%1$d fotka jiného autora nebyla importována, protože se nepodařilo přečíst autora a licenci.</item>

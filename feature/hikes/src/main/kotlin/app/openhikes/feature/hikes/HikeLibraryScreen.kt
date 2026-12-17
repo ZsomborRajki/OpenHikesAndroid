@@ -49,7 +49,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -683,7 +685,10 @@ internal fun LibraryBanner(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = contentColor,
-                modifier = Modifier.weight(1f)
+                // Arrives after an import or a failed action, wherever focus is: TalkBack reads it out.
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             )
             TextButton(
                 onClick = onDismiss,
