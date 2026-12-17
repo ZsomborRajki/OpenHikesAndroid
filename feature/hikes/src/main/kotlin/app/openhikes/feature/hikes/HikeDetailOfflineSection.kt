@@ -1,26 +1,37 @@
 package app.openhikes.feature.hikes
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DividerDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -36,13 +47,33 @@ import kotlin.math.roundToInt
 private val TouchTargetMinSize = 48.dp
 private val SpinnerSize = 18.dp
 private val SpinnerStrokeWidth = 2.dp
+private val StatusHorizontalPadding = 16.dp
+private val StatusVerticalPadding = 8.dp
+private val StatusIconSpacing = 12.dp
+private val StatusIconSize = 24.dp
 private const val PERCENT_MULTIPLIER = 100
 
 /**
- * Hike Detail action button offering offline country downloads for the countries crossed by this trail.
+ * Hike Detail offline maps action for the countries crossed by this trail. While a crossed country is
+ * missing, downloading or failed it is a button opening [HikeOfflineCountryDialog]; once nothing is
+ * left to download it is a status saying the route is saved, or only partly saved where part of it
+ * lies outside every downloadable area, so it never offers a button that does nothing.
  */
 @Composable
 internal fun HikeOfflineCountryButton(
+    coverage: HikeOfflineCoverageState,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (coverage.canOpenDialog) {
+        HikeOfflineCountryActionButton(coverage = coverage, onClick = onClick, modifier = modifier)
+    } else {
+        HikeOfflineSavedStatus(saving = coverage.saving, modifier = modifier)
+    }
+}
+
+@Composable
+private fun HikeOfflineCountryActionButton(
     coverage: HikeOfflineCoverageState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -51,12 +82,10 @@ internal fun HikeOfflineCountryButton(
     val label = resolveButtonLabel(coverage)
     val stateText = resolveStateDescription(coverage)
     val accessibilityLabel = stringResource(R.string.hike_detail_offline_content_description)
-    val isEnabled = coverage.crossed.isNotEmpty() &&
-        (coverage.canOpenDialog || coverage.saving == OfflineRouteSaving.WHOLE)
 
     OutlinedButton(
-        onClick = { if (coverage.canOpenDialog) onClick() },
-        enabled = isEnabled,
+        onClick = onClick,
+        enabled = coverage.crossed.isNotEmpty(),
         modifier = modifier
             .defaultMinSize(minHeight = TouchTargetMinSize)
             .semantics {
@@ -71,24 +100,67 @@ internal fun HikeOfflineCountryButton(
                 modifier = Modifier.size(SpinnerSize)
             )
         } else {
-            val iconRes = when {
-                activeDownload?.phase == OfflineDownloadPhase.FAILED -> OpenHikesIcons.Warning
-                coverage.saving == OfflineRouteSaving.WHOLE -> OpenHikesIcons.CheckCircle
-                else -> OpenHikesIcons.Download
-            }
+            val isFailed = activeDownload?.phase == OfflineDownloadPhase.FAILED
             Icon(
-                painter = painterResource(iconRes),
+                painter = painterResource(if (isFailed) OpenHikesIcons.Warning else OpenHikesIcons.Download),
                 contentDescription = null,
-                tint = when {
-                    activeDownload?.phase == OfflineDownloadPhase.FAILED -> MaterialTheme.colorScheme.error
-                    coverage.saving == OfflineRouteSaving.WHOLE -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.onSurface
-                },
+                tint = if (isFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(ButtonDefaults.IconSize)
             )
         }
         Spacer(modifier = Modifier.width(ButtonDefaults.IconSpacing))
         Text(text = label, maxLines = 1)
+    }
+}
+
+/**
+ * Read-only status for a route with nothing left to download. TalkBack reads it as one element,
+ * "Offline Maps" with the saving as its state, and offers no action on it.
+ */
+@Composable
+private fun HikeOfflineSavedStatus(saving: OfflineRouteSaving, modifier: Modifier = Modifier) {
+    val isWhole = saving == OfflineRouteSaving.WHOLE
+    val title = stringResource(R.string.hike_detail_offline_dialog_title)
+    val stateText = stringResource(
+        if (isWhole) R.string.hike_detail_offline_saved else R.string.hike_detail_offline_partly_saved
+    )
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = MaterialTheme.shapes.large,
+        modifier = modifier
+            .defaultMinSize(minHeight = TouchTargetMinSize)
+            // Tagged ahead of clearAndSetSemantics, which would otherwise clear the tag with the texts.
+            .testTag(OpenHikesTestTags.OFFLINE_COUNTRY_STATUS)
+            .clearAndSetSemantics {
+                contentDescription = title
+                stateDescription = stateText
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = StatusHorizontalPadding, vertical = StatusVerticalPadding)
+        ) {
+            Icon(
+                painter = painterResource(if (isWhole) OpenHikesIcons.CheckCircle else OpenHikesIcons.Info),
+                contentDescription = null,
+                tint = if (isWhole) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(StatusIconSize)
+            )
+            Spacer(modifier = Modifier.width(StatusIconSpacing))
+            // Stacked rather than side by side, so long translations at large text wrap in place.
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = stateText,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
     }
 }
 
@@ -116,23 +188,43 @@ internal fun HikeOfflineCountryDialog(
         modifier = Modifier.testTag(OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG),
         title = { Text(text = stringResource(R.string.hike_detail_offline_dialog_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(text = message, style = MaterialTheme.typography.bodyMedium)
-                if (active != null) {
-                    ActiveDownloadDialogActions(
-                        countryId = active.country.id,
-                        isFailed = active.phase == OfflineDownloadPhase.FAILED,
-                        onRetryCountry = onRetryCountry,
-                        onCancelCountry = onCancelCountry,
-                        onDismiss = onDismiss
-                    )
-                } else {
-                    MissingCountriesDialogActions(
-                        coverage = coverage,
-                        onDownloadCountry = onDownloadCountry,
-                        onDismiss = onDismiss
-                    )
+            // The title and Close stay put while the message and every country, retry and cancel
+            // action scroll, so a short window or large text never leaves one out of reach. A divider
+            // shows at each edge with more beyond it, as Material's scrolling dialogs do, so a row cut
+            // exactly at the edge still reads as more to scroll to.
+            val scrollState = rememberScrollState()
+            Column {
+                ScrollEdgeDivider(
+                    isShown = scrollState.canScrollBackward,
+                    tag = OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_ABOVE
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(scrollState)
+                ) {
+                    Text(text = message, style = MaterialTheme.typography.bodyMedium)
+                    if (active != null) {
+                        ActiveDownloadDialogActions(
+                            countryId = active.country.id,
+                            isFailed = active.phase == OfflineDownloadPhase.FAILED,
+                            onRetryCountry = onRetryCountry,
+                            onCancelCountry = onCancelCountry,
+                            onDismiss = onDismiss
+                        )
+                    } else {
+                        MissingCountriesDialogActions(
+                            coverage = coverage,
+                            onDownloadCountry = onDownloadCountry,
+                            onDismiss = onDismiss
+                        )
+                    }
                 }
+                ScrollEdgeDivider(
+                    isShown = scrollState.canScrollForward,
+                    tag = OpenHikesTestTags.OFFLINE_COUNTRY_DIALOG_MORE_BELOW
+                )
             }
         },
         confirmButton = {
@@ -144,6 +236,18 @@ internal fun HikeOfflineCountryDialog(
             }
         }
     )
+}
+
+/** Keeps its line's height whether shown or not, so the content never shifts as a divider comes and goes. */
+@Composable
+private fun ScrollEdgeDivider(isShown: Boolean, tag: String, modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(DividerDefaults.Thickness)
+    ) {
+        if (isShown) HorizontalDivider(modifier = Modifier.testTag(tag))
+    }
 }
 
 @Composable
@@ -219,11 +323,6 @@ private fun resolveButtonLabel(coverage: HikeOfflineCoverageState): String {
     return when {
         active != null && active.phase != OfflineDownloadPhase.FAILED ->
             "${(active.progressFraction * PERCENT_MULTIPLIER).roundToInt()}%"
-
-        coverage.saving == OfflineRouteSaving.WHOLE -> stringResource(R.string.hike_detail_offline_saved)
-        active?.phase == OfflineDownloadPhase.FAILED -> stringResource(R.string.hike_detail_offline_action_label)
-        coverage.saving == OfflineRouteSaving.PART && coverage.missing.isEmpty() ->
-            stringResource(R.string.hike_detail_offline_partly_saved)
 
         else -> stringResource(R.string.hike_detail_offline_action_label)
     }

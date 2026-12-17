@@ -68,9 +68,9 @@
     <string name="hike_detail_not_found">Esta excursión ya no está en tu biblioteca.</string>
     <string name="hike_detail_zoom_to_route">Ampliar a la ruta</string>
     <string name="hike_detail_offline_action_label">Sin conexión</string>
-    <string name="hike_detail_offline_saved">Guardado</string>
-    <string name="hike_detail_offline_partly_saved">Guardado en parte</string>
-    <string name="hike_detail_offline_not_saved">No guardado</string>
+    <string name="hike_detail_offline_saved">Guardados</string>
+    <string name="hike_detail_offline_partly_saved">Guardados en parte</string>
+    <string name="hike_detail_offline_not_saved">No guardados</string>
     <string name="hike_detail_offline_content_description">Guardar mapas para usarlos sin conexión</string>
     <string name="hike_detail_offline_dialog_title">Mapas sin conexión</string>
     <string name="hike_detail_offline_dialog_body">El mapa de OpenHikes muestra un país descargado aunque no haya cobertura. Las descargas usan la red Wi-Fi.</string>
