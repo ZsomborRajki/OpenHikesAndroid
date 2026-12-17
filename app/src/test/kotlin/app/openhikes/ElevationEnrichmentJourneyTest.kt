@@ -91,7 +91,7 @@ class ElevationEnrichmentJourneyTest {
                 .assertIsEnabled()
                 .performClick()
 
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastTrailDraftOverlay.value?.shadedStretches?.isNotEmpty() == true
             }
 
@@ -109,7 +109,7 @@ class ElevationEnrichmentJourneyTest {
                 hasTestTag(OpenHikesTestTags.ELEVATION_CHART),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastOverlayState.value?.routes?.firstOrNull { it.isSelected }
                     ?.shadedStretches?.isNotEmpty() == true
             }
@@ -143,7 +143,7 @@ class ElevationEnrichmentJourneyTest {
                 hasTestTag(OpenHikesTestTags.ELEVATION_CHART),
                 timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 val stretches = renderer.lastOverlayState.value?.routes
                     ?.firstOrNull { it.isSelected }
                     ?.shadedStretches

@@ -49,7 +49,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -116,7 +115,7 @@ class OfflineMapsLocalRecoveryJourneyTest {
             offlineCountryStore.indexFile.writeText(validIndexJson)
             recoverAndVerifyInstalledCountriesAndTiles()
             val renderer = trailMapRenderer as FakeTrailMapRenderer
-            waitUntilCondition {
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
                 val outlines = renderer.lastOverlayState.value?.countryOutlines.orEmpty()
                 outlines.any { it.countryId == "DE" && it.isInstalled } &&
                     outlines.any { it.countryId == "AT" && it.isInstalled }
@@ -153,7 +152,7 @@ class OfflineMapsLocalRecoveryJourneyTest {
 
     private fun retryWhileUnreadable() {
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_TRY_AGAIN).performClick()
-        waitUntilCondition {
+        composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
             offlineCountryRepository.state.value.holdings == OfflineHoldingsState.UNREADABLE
         }
         composeRule.waitUntilExactlyOneExists(
@@ -168,7 +167,7 @@ class OfflineMapsLocalRecoveryJourneyTest {
             hasTestTag(OpenHikesTestTags.OFFLINE_MAPS_HOLDINGS_ERROR),
             timeoutMillis = WAIT_MILLIS
         )
-        waitUntilCondition {
+        composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
             offlineCountryRepository.state.value.installed.keys.containsAll(setOf("DE", "AT"))
         }
         composeRule.waitUntilAtLeastOneExists(
@@ -178,18 +177,11 @@ class OfflineMapsLocalRecoveryJourneyTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-DE")
         composeRule.waitUntilAtLeastOneExists(hasText("Germany"), timeoutMillis = WAIT_MILLIS)
         // The pending list is written after the installed state is published: wait for the file.
-        waitUntilCondition {
+        composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
             (offlineCountryStore.readPending() as? OfflineStoreList.Holding)?.items?.isEmpty() == true
         }
         assertThat(offlineTileArchiveSource.readBasemapTile(DE_TILE_ADDRESS)).isEqualTo(DE_TILE_PAYLOAD)
         assertThat(offlineTileArchiveSource.readBasemapTile(AT_TILE_ADDRESS)).isEqualTo(AT_TILE_PAYLOAD)
-    }
-
-    private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
-        }
     }
 
     private fun openOfflineMapsFromHomeChip() {

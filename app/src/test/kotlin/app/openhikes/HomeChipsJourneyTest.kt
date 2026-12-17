@@ -32,7 +32,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
@@ -101,14 +100,14 @@ class HomeChipsJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.communityHikeRow(loopId)), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertIsSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE).assertDoesNotExist()
-            waitUntilCondition { renderer.lastCommunityOverlay.value != null }
+            composeRule.waitUntilMainLooperShows { renderer.lastCommunityOverlay.value != null }
 
             // Turning the chip off returns to the hiker's own library and clears the map.
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIBRARY_TITLE), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertIsNotSelected()
             composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(loopId)).assertDoesNotExist()
-            waitUntilCondition { renderer.lastCommunityOverlay.value == null }
+            composeRule.waitUntilMainLooperShows { renderer.lastCommunityOverlay.value == null }
         }
     }
 
@@ -214,13 +213,6 @@ class HomeChipsJourneyTest {
     private fun chipBounds(tag: String) = composeRule.onNodeWithTag(tag)
         .assertIsDisplayed()
         .getUnclippedBoundsInRoot()
-
-    private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
-        }
-    }
 
     private fun baseIntent(expandedSheet: Boolean): Intent =
         Intent(ApplicationProvider.getApplicationContext<Context>(), MainActivity::class.java).apply {
