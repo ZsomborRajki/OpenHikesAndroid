@@ -32,11 +32,11 @@ import app.openhikes.core.testing.SharedHikeFixtures
 import app.openhikes.core.testing.android.FakeTrailMapRenderer
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import app.openhikes.launch.LaunchConfigReader
+import app.openhikes.testing.JourneyApplication_Application
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
-import dagger.hilt.android.testing.HiltTestApplication
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.CompletableDeferred
@@ -59,7 +59,7 @@ import org.robolectric.annotation.Config
 @OptIn(ExperimentalTestApi::class)
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], application = HiltTestApplication::class, qualifiers = "w411dp-h891dp-port")
+@Config(sdk = [36], application = JourneyApplication_Application::class, qualifiers = "w411dp-h891dp-port")
 class SharedHikeLinkJourneyTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
