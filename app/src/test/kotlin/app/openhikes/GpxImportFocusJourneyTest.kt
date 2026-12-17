@@ -92,9 +92,19 @@ class GpxImportFocusJourneyTest {
 
     @Test
     fun turningThePhoneWhileAFileIsReadStillOpensItsHike() {
-        // Phones run in touch mode, where the side panel's docked search field takes no focus on
-        // its own. Robolectric starts outside it, which would open a search the hiker never asked for.
         InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        turningThePhoneWhileAFileIsReadStillOpensItsHikeTest()
+    }
+
+    @Test
+    fun turningAPhoneWithAKeyboardWhileAFileIsReadStillOpensItsHike() {
+        // Outside touch mode, as with a keyboard attached, Android focuses the side panel's docked
+        // search field by itself once the turned window takes focus: the hiker searched for nothing.
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        turningThePhoneWhileAFileIsReadStillOpensItsHikeTest()
+    }
+
+    private fun turningThePhoneWhileAFileIsReadStillOpensItsHikeTest() {
         ActivityScenario.launch<MainActivity>(launchIntent(seedFixture = true)).use { scenario ->
             waitForLibraryRow(TestFixtures.THUMSEE_LOOP_FAST_TITLE)
             val release = holdFile(CROWDED_URI, CrowdedTrailFixture.gpxBytes(placeCount = 0, photoMarkerCount = 0))

@@ -6,8 +6,8 @@ import javax.inject.Singleton
 
 /**
  * What the hiker has in front of them, as far as work finishing in the background is concerned:
- * the shell's back stack from the root up ([screens]), whether Search is open, and whether the home
- * sheet lists community trails.
+ * the shell's back stack from the root up ([screens]), whether the hiker is searching for something
+ * (Search holding a query), and whether the home sheet lists community trails.
  *
  * Sheet height, the camera and the window's size are left out on purpose: panning the map, raising
  * the sheet or turning the phone is the hiker looking at the same thing, not choosing another.
@@ -26,15 +26,17 @@ data class MapFocusToken(val revision: Long, val underWay: MapActivity?)
  * choice of theirs has taken it since.
  *
  * Every change of [MapFocus] the shell reports is a newer choice: opening another hike, a searched
- * place or a dropped pin, a community trail or Trail Maker, entering Search, Back. So is each new
+ * place or a dropped pin, a community trail or Trail Maker, searching, Back. So is each new
  * [claim], which makes a second import newer than the first, and a link opened from outside
  * ([noteChoice]) before the shell has drawn it. A token stays good only while nothing newer has
  * happened, so at most one token is ever current.
  *
- * A recording or a walk that starts or ends is a newer choice too. It is compared from the
- * controllers' own state, which callers pass to [claim] and [holds], rather than reported by the
- * shell: the shell learns of it only once it draws again, which may be after a file opened while
- * OpenHikes was out of sight has already been claimed.
+ * A recording or a walk that starts, or one that takes the place of another, is a newer choice
+ * too. It is compared from the controllers' own state, which callers pass to [claim] and [holds],
+ * rather than reported by the shell: the shell learns of it only once it draws again, which may be
+ * after a file opened while OpenHikes was out of sight has already been claimed. One that ends is
+ * not: a walk ends by itself when it reaches its end or has been left too long, and an end the
+ * hiker asks for moves the back stack anyway (to the saved hike or the walk's summary).
  *
  * This decides nothing about who owns the map: work allowed to take it still navigates the usual
  * way, and the deepest screen claims the map through [MapClaimCoordinator] as any other would.
@@ -83,9 +85,10 @@ class MapFocusGate @Inject constructor() {
 
     /**
      * Whether nothing newer than [token] has happened, with [underWay] recording or walking now, so
-     * its work may still take the map.
+     * its work may still take the map: no recording or walk has started since, though one may have
+     * ended.
      */
     @Synchronized
     fun holds(token: MapFocusToken, underWay: MapActivity?): Boolean =
-        token.revision == revision && token.underWay == underWay
+        token.revision == revision && (underWay == null || underWay == token.underWay)
 }

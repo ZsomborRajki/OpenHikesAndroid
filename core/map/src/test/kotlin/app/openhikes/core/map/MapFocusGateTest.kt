@@ -35,7 +35,7 @@ class MapFocusGateTest {
     }
 
     @Test
-    fun aRecordingOrAWalkStartingOrEndingIsANewerChoice() {
+    fun aRecordingOrAWalkStartingIsANewerChoiceButOneEndingIsNot() {
         val gate = MapFocusGate()
         gate.observe(home)
         val walking = MapActivity.Walk(HikeId("walked"))
@@ -45,14 +45,17 @@ class MapFocusGateTest {
         assertThat(gate.holds(whileIdle, underWay = walking)).isFalse()
         assertThat(gate.holds(whileIdle, underWay = null)).isTrue()
 
-        // A file opened during a walk that goes on may still take the map.
+        // A file opened during a walk that goes on may still take the map, and so may one whose
+        // walk ended by itself meanwhile; another walk taking its place is a newer choice.
         val whileWalking = gate.claim(underWay = walking)
         assertThat(gate.holds(whileWalking, underWay = walking)).isTrue()
-        assertThat(gate.holds(whileWalking, underWay = null)).isFalse()
+        assertThat(gate.holds(whileWalking, underWay = null)).isTrue()
+        assertThat(gate.holds(whileWalking, underWay = MapActivity.Walk(HikeId("other")))).isFalse()
+        assertThat(gate.holds(whileWalking, underWay = MapActivity.Recording)).isFalse()
     }
 
     @Test
-    fun searchAndCommunityTrailsAreEachNewerChoices() {
+    fun searchingAndCommunityTrailsAreEachNewerChoices() {
         listOf(
             home.copy(isSearching = true),
             home.copy(isBrowsingCommunity = true)

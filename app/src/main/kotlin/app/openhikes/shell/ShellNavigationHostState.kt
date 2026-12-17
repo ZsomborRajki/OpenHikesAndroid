@@ -298,7 +298,7 @@ internal fun rememberShellNavigationHost(
         onClearSearch = onClearSearch
     )
     OpenTrailMakerOnRequest(externalRequests.openTrailMakerRequestCount, actions.onOpenTrailMaker)
-    ReportMapFocusEffect(controllers, onMapFocusChanged)
+    ReportMapFocusEffect(controllers, searchQueryState, onMapFocusChanged)
     CoordinateShellNavigation(
         controllers = controllers,
         showAttributionDialog = showAttributionDialog,
