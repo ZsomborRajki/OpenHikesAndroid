@@ -53,6 +53,10 @@ class TrailMakerRestoreDropViewModelTest {
         val vm = createViewModel(draft)
         advanceUntilIdle()
         assertThat(vm.uiState.value.isRestoring).isTrue()
+        // The map lays its long-press surface only over a drawing it has, so one is shown, empty.
+        val shownWhileRestoring = requireNotNull(overlayState.overlay.value)
+        assertThat(shownWhileRestoring.pins).isEmpty()
+        assertThat(shownWhileRestoring.legs).isEmpty()
 
         val dropped = GeoCoordinate(47.7250, 12.8310)
         requireNotNull(overlayState.interactionHandler).onDropPin(dropped, legEnds = null)

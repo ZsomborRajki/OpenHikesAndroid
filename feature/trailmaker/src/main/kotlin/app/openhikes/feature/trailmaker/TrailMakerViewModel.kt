@@ -244,6 +244,9 @@ class TrailMakerViewModel @Inject constructor(
             )
         )
         trailDraftOverlayState.bindHandler(mapInteractionHandler)
+        // The map lays its long-press surface over a drawing it has, so an empty one is shown while
+        // the stored drawing is read: a pin dropped meanwhile is held and opens once it is back.
+        publishOverlay()
         publishUiState()
         observeSettingsAndRecents()
         restoreInitialDraft()
