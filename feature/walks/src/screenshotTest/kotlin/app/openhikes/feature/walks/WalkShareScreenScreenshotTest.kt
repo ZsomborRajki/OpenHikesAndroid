@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Shader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -237,6 +238,8 @@ private fun WalkSharePreviewHost(
     }
 }
 
+private const val PREVIEW_ROAD_WIDTH = 14
+
 /** The look of a stand-in map: no map is drawn in a screenshot test. */
 private enum class PreviewMapLook(val ground: Int, val water: Int, val road: Int) {
     LIGHT(ground = 0xFFEEEBE3.toInt(), water = 0xFFAAD3DF.toInt(), road = 0xFFFFFFFF.toInt()),
@@ -267,22 +270,21 @@ private val PreviewTrack = WalkShareMapTrack(
     )
 )
 
-/** A flat stand-in map the export's size: ground, a lake and two roads. */
+/**
+ * A flat stand-in map the export's size: ground, a lake and two roads. Every edge is upright or
+ * level, since macOS and Linux smooth a slanted one differently, enough to fail the comparison.
+ */
 private fun createPreviewMap(format: WalkShareFormat, look: PreviewMapLook): Bitmap {
     val width = WalkShareFormat.PIXEL_WIDTH
     val height = format.pixelHeight
     val bitmap = createBitmap(width, height, Bitmap.Config.RGB_565)
     val canvas = Canvas(bitmap)
     canvas.drawColor(look.ground)
-    val water = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = look.water }
-    canvas.drawOval(width * 0.35f, height * 0.38f, width * 0.7f, height * 0.5f, water)
-    val road = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = look.road
-        style = Paint.Style.STROKE
-        strokeWidth = 14f
-    }
-    canvas.drawLine(0f, height * 0.2f, width.toFloat(), height * 0.3f, road)
-    canvas.drawLine(width * 0.15f, 0f, width * 0.3f, height.toFloat(), road)
+    val water = Paint().apply { color = look.water }
+    canvas.drawRect(Rect(width * 7 / 20, height * 19 / 50, width * 7 / 10, height / 2), water)
+    val road = Paint().apply { color = look.road }
+    canvas.drawRect(Rect(0, height / 4, width, height / 4 + PREVIEW_ROAD_WIDTH), road)
+    canvas.drawRect(Rect(width / 5, 0, width / 5 + PREVIEW_ROAD_WIDTH, height), road)
     return bitmap
 }
 
