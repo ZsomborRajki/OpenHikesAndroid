@@ -177,17 +177,14 @@ class PhotoCreditNoticeTest {
         assertThat(packet).contains("<xmpRights:WebStatement>$LICENSE_LINK</xmpRights:WebStatement>")
     }
 
-    private fun notice(
-        author: String?,
-        licenseUrl: String?,
-        licenseName: String = "CC BY-SA 4.0"
-    ): PhotoCreditNotice = PhotoCreditNotice.of(
-        author = author,
-        licenseName = licenseName,
-        licenseUrl = licenseUrl,
-        sourceUrl = SOURCE_PAGE,
-        wording = EnglishWording
-    )!!
+    private fun notice(author: String?, licenseUrl: String?, licenseName: String = "CC BY-SA 4.0"): PhotoCreditNotice =
+        PhotoCreditNotice.of(
+            author = author,
+            licenseName = licenseName,
+            licenseUrl = licenseUrl,
+            sourceUrl = SOURCE_PAGE,
+            wording = EnglishWording
+        )!!
 
     /** The English wording of `values/strings.xml`. */
     private object EnglishWording : PhotoCreditWording {

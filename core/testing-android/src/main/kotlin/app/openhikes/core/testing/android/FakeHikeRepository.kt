@@ -10,8 +10,8 @@ import app.openhikes.core.common.gpx.GpxParser
 import app.openhikes.core.common.gpx.GpxTrackPicker
 import app.openhikes.core.common.gpx.PickedGpxTrack
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
-import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.common.photos.ImageDataFormat
+import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedShareFile
 import app.openhikes.core.model.CommonsTrailPhoto
