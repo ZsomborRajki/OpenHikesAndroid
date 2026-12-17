@@ -536,8 +536,11 @@ internal class RecordingLifecycleSupport(
         runtime.accumulator = RecordingDistanceAccumulator()
         runtime.tracePoints.clear()
         synchronized(runtime.recentAcceptedPoints) { runtime.recentAcceptedPoints.clear() }
+        // A start carrying a walk's ground is drawing from its first second, so it is published as
+        // recording at once: passing through waiting for a fix would read as a first fix it never had.
+        val carriesPoints = seed?.points?.isNotEmpty() == true
         runtime.stateFlow.value = RecordingSessionState(
-            phase = RecordingPhase.WAITING_FOR_FIX,
+            phase = if (carriesPoints) RecordingPhase.RECORDING else RecordingPhase.WAITING_FOR_FIX,
             sessionId = sessionId,
             sessionStartedAtEpochMillis = startedAtMillis,
             draftTitle = draftTitle
@@ -563,9 +566,9 @@ internal class RecordingLifecycleSupport(
     private fun adoptCarriedSeed(seed: RecordingSeed) {
         val points = seed.points
         if (points.isEmpty()) return
-        // Recording before the rebuild publishes, so the first notification, widget and watch
-        // update already say so rather than *Finding GPS* for a session that has its line.
-        runtime.stateFlow.value = runtime.stateFlow.value.copy(phase = RecordingPhase.RECORDING)
+        // The session was published as recording already (see the start), so the first
+        // notification, widget and watch update say so rather than *Finding GPS* for a session that
+        // has its line.
         liveTrailMatcher.rebuildFromNormalized(points)
         runtime.rebuildLiveState(points)
         // The town is the one the hike started in, not the one where recording took it on.

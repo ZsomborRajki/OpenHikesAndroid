@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.LaunchConfig
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.gpx.GpxExporter
+import app.openhikes.core.model.ActivityHaptic
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingFailure
@@ -64,6 +65,8 @@ class DefaultRecordingControllerSeedTest {
 
             val state = harness.controller.state.value
             assertThat(state.phase).isEqualTo(RecordingPhase.RECORDING)
+            // Felt as a start, never as a first fix the carried ground did not need.
+            assertThat(state.hapticCue?.haptic).isEqualTo(ActivityHaptic.BEGAN)
             assertThat(state.sessionStartedAtEpochMillis).isEqualTo(walkStartMillis)
             assertThat(harness.controller.stats.value.distanceMeters).isWithin(1.0).of(COVERED_METERS)
             assertThat(harness.controller.trace.value.points).hasSize(seed.points.size)
@@ -90,6 +93,7 @@ class DefaultRecordingControllerSeedTest {
 
             val saved = harness.controller.stop(customName = null, offeredTitle = null).getOrThrow()
             assertThat(saved.dateEpochMillis).isEqualTo(walkStartMillis)
+            assertThat(harness.controller.state.value.hapticCue?.haptic).isEqualTo(ActivityHaptic.SAVED)
             assertThat(saved.distanceMeters).isWithin(2.0).of(COVERED_METERS + 30.0)
             val route = checkNotNull(harness.hikeRepository.lastFinalizedPrepared).route
             assertThat(route.first().timestampEpochMillis).isEqualTo(walkStartMillis)
@@ -118,6 +122,8 @@ class DefaultRecordingControllerSeedTest {
 
             val state = relaunched.controller.state.value
             assertThat(state.isActive).isTrue()
+            // Restored, not started: nothing for the phone to feel.
+            assertThat(state.hapticCue).isNull()
             assertThat(state.sessionStartedAtEpochMillis).isEqualTo(walkStartMillis)
             assertThat(relaunched.controller.stats.value.distanceMeters).isWithin(1.0).of(COVERED_METERS)
             assertThat(relaunched.controller.trace.value.points).hasSize(seed.points.size)
