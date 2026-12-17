@@ -2,12 +2,10 @@ package app.openhikes.feature.walks
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.core.content.ContextCompat
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.data.PreparedSharePhoto
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WalkShareElevationShape
 import app.openhikes.core.model.WalkShareFigures
@@ -58,7 +56,7 @@ internal class DefaultWalkShareCardExporter @Inject constructor(
     override suspend fun export(request: WalkShareExportRequest): Result<PreparedSharePhoto> = try {
         val captions = WalkShareFormatting.captionMap(context)
         val wordmark = context.getString(R.string.walk_share_wordmark)
-        val icon = ContextCompat.getDrawable(context, OpenHikesIcons.AppMark)
+        val icon = WalkShareAppMark.create(context)
         val jpegBytes = withContext(defaultDispatcher) {
             WalkShareCardRenderer.renderJpeg(
                 WalkShareRenderInput(

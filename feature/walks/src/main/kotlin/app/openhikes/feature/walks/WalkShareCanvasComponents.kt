@@ -29,9 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.withScale
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareMapPoster
 import app.openhikes.core.model.WalkSharePhotoFrame
@@ -163,7 +161,7 @@ internal fun WalkSharePlainLayer(tint: Color, modifier: Modifier = Modifier) {
 @Composable
 internal fun WalkShareWordmark(format: WalkShareFormat, unitDp: Float, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val icon = remember(context) { ContextCompat.getDrawable(context, OpenHikesIcons.AppMark)?.mutate() }
+    val icon = remember(context) { WalkShareAppMark.create(context) }
     val name = stringResource(R.string.walk_share_wordmark)
     Spacer(
         modifier = modifier

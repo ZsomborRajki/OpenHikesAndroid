@@ -6,12 +6,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.Drawable
-import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.openhikes.core.common.gpx.GpxParseResult
 import app.openhikes.core.common.gpx.GpxParser
-import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
@@ -273,7 +271,7 @@ class WalkShareCardRendererTest {
     @Test
     fun theSignatureIsTheAppsIconBesideItsName() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val icon = requireNotNull(ContextCompat.getDrawable(context, OpenHikesIcons.AppMark))
+        val icon = requireNotNull(WalkShareAppMark.create(context))
         val photo = solidPhoto(Color.BLACK)
         val rendered = WalkShareCardRenderer.renderBitmap(renderInput(photo, showsRoute = false, icon = icon))
         photo.recycle()

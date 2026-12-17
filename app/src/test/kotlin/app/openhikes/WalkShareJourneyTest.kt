@@ -110,6 +110,15 @@ class WalkShareJourneyTest {
                 WAIT_TIMEOUT_MILLIS
             )
 
+            // A box with room beside it still moves sideways: the route, from its corner toward the middle.
+            val routeBefore = composeRule.onNodeWithTag(routeTag).getUnclippedBoundsInRoot()
+            composeRule.onNodeWithTag(routeTag).performTouchInput {
+                swipe(start = center, end = Offset(x = center.x - 80.dp.toPx(), y = center.y), durationMillis = 250L)
+            }
+            composeRule.waitForIdle()
+            val routeAfter = composeRule.onNodeWithTag(routeTag).getUnclippedBoundsInRoot()
+            assertThat(routeBefore.left.value - routeAfter.left.value).isGreaterThan(50f)
+
             // A square card on the trail's map: the map draws the trail, so the route box goes.
             composeRule.onNodeWithTag(OpenHikesTestTags.walkShareFormat(WalkShareFormat.SQUARE.rawValue))
                 .performClick()

@@ -82,7 +82,10 @@ private constructor(
     /** Draws the box's text with its top left corner at the canvas's origin, in reference units. */
     fun draw(canvas: Canvas) {
         var top = padding
-        canvas.withTranslation(padding, top) { title.draw(this) }
+        // A name in a right-to-left script stands at the far end of the width it was laid out in,
+        // which is the card's, not the box's: drawn from its own left edge, it stays in the box.
+        val titleLeft = (0 until title.lineCount).minOfOrNull { title.getLineLeft(it) } ?: 0f
+        canvas.withTranslation(padding - titleLeft, top) { title.draw(this) }
         top += title.height
         if (date != null) {
             top += WalkShareCardMetrics.STATS_DATE_SPACING * metric
