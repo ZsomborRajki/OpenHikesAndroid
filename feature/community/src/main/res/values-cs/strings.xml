@@ -120,4 +120,7 @@
     <string name="commons_photo_pin_label_plain">Fotka · %1$s</string>
     <string name="commons_photo_group_tile_cd">%1$s, pořízeno %2$s</string>
     <string name="commons_photo_group_attribution">Fotky z Wikimedia Commons, každá pod vlastní licencí. Otevřením kterékoli zjistíte, kdo ji pořídil.</string>
+    <string name="community_reorder_action">Změnit pořadí seznamu</string>
+    <string name="community_reorder_done">Hotovo</string>
+    <string name="community_row_position">%1$d z %2$d</string>
 </resources>

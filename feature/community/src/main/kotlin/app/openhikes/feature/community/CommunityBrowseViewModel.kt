@@ -3,6 +3,7 @@ package app.openhikes.feature.community
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.RecordingController
@@ -18,11 +19,13 @@ import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -52,7 +55,8 @@ data class CommunityBrowseUiState(
     val isZoomTooWide: Boolean = false,
     val failureOutage: CuratedTrailOutage? = null,
     val distanceUnit: DistanceUnit = DistanceUnit.METRIC,
-    val activeHike: ActiveCommunityHikeBanner? = null
+    val activeHike: ActiveCommunityHikeBanner? = null,
+    val isReordering: Boolean = false
 ) {
     val hasCuratedListings: Boolean
         get() = listings.any { it.isCurated }
@@ -72,7 +76,8 @@ class CommunityBrowseViewModel @Inject constructor(
     userSettingsRepository: UserSettingsRepository,
     recordingController: RecordingController,
     trailWalkController: TrailWalkController,
-    private val mapCameraTracker: MapCameraTracker
+    private val mapCameraTracker: MapCameraTracker,
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : ViewModel() {
     private val importedMapFlow = hikeRepository.hikes
         .map { hikes ->
@@ -100,29 +105,46 @@ class CommunityBrowseViewModel @Inject constructor(
         .map { it.distanceUnit }
         .distinctUntilChanged()
 
-    val uiState: StateFlow<CommunityBrowseUiState> = combine(
+    /**
+     * The nearby listings in the order the hiker put them, beside the snapshot they were arranged
+     * from, so a phase and the rows it describes always reach the screen together.
+     */
+    private val arrangedFlow = combine(
         sessionStore.snapshot,
+        sessionStore.handOrder,
+        sessionStore.isReordering
+    ) { snapshot, order, isReordering ->
+        ArrangedBrowse(snapshot, order.arranged(snapshot.listings), isReordering)
+    }
+
+    val uiState: StateFlow<CommunityBrowseUiState> = combine(
+        arrangedFlow,
         sessionStore.matchingListings,
         importedMapFlow,
         distanceUnitFlow,
         activeHikeFlow
-    ) { snapshot, matches, importedMap, distanceUnit, activeHike ->
+    ) { arranged, matches, importedMap, distanceUnit, activeHike ->
+        val snapshot = arranged.snapshot
         CommunityBrowseUiState(
             phase = snapshot.phase,
-            listings = snapshot.listings,
+            listings = arranged.listings,
             matchingListings = matches,
             importedHikesByListingId = importedMap,
             areaName = snapshot.areaName,
             isZoomTooWide = snapshot.isZoomTooWide,
             failureOutage = snapshot.failureOutage,
             distanceUnit = distanceUnit,
-            activeHike = activeHike
+            activeHike = activeHike,
+            isReordering = arranged.isReordering
         )
-    }.stateIn(
-        scope = viewModelScope,
-        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-        initialValue = CommunityBrowseUiState()
-    )
+    }
+        // Arranging a long list, and the rest of this state, stay off the main thread.
+        .flowOn(defaultDispatcher)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+            initialValue = CommunityBrowseUiState()
+        )
 
     /**
      * The line each listing's row leads with, keyed by listing id, fitted where the listings are
@@ -164,6 +186,19 @@ class CommunityBrowseViewModel @Inject constructor(
         sessionStore.searchCurrentRegion()
     }
 
+    fun onEnterReorderMode() {
+        sessionStore.enterReorderMode()
+    }
+
+    fun onExitReorderMode() {
+        sessionStore.exitReorderMode()
+    }
+
+    /** Moves a nearby row one place up (`-1`) or down (`1`) in the list as shown. */
+    fun onMoveListing(listingId: String, offset: Int) {
+        sessionStore.moveListing(listingId, offset)
+    }
+
     private fun resolveActiveBanner(
         recording: app.openhikes.core.location.RecordingSessionState,
         walk: app.openhikes.core.location.TrailWalkSessionState,
@@ -192,6 +227,12 @@ class CommunityBrowseViewModel @Inject constructor(
         }
         else -> null
     }
+
+    private class ArrangedBrowse(
+        val snapshot: CommunityBrowseSnapshot,
+        val listings: List<CommunityListing>,
+        val isReordering: Boolean
+    )
 
     private companion object {
         const val STOP_TIMEOUT_MILLIS = 5_000L
