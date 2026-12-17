@@ -27,6 +27,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
@@ -54,34 +55,54 @@ class TrailFollowService : Service() {
     lateinit var mainDispatcher: CoroutineDispatcher
 
     private var serviceScope: CoroutineScope? = null
+    private var notificationJob: Job? = null
+    private var lastStartId = 0
 
     override fun onCreate() {
         super.onCreate()
         serviceScope = CoroutineScope(SupervisorJob() + mainDispatcher)
     }
 
+    /**
+     * Every start enters the foreground before anything else, even when the follow already ended:
+     * a service started with `startForegroundService` that stops before `startForeground` takes
+     * the app down. That is also why the app never stops it from outside
+     * ([SystemFollowServiceStarter.stop]): it stops itself once the follow is over, with the id of
+     * its latest start, so a follow started meanwhile keeps it.
+     */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val state = controller.state.value
-        if (state != null && enterForeground(state)) {
-            serviceScope?.launch { keepNotificationCurrent() }
-        } else {
-            if (state != null) controller.stop()
-            stopSelf()
+        lastStartId = startId
+        val state = controller.state.value?.takeUnless { it.reading.hasReachedEnd }
+        if (!enterForeground(state)) {
+            controller.stop()
+            stopSelf(startId)
+        } else if (state == null) {
+            stopFollowService()
+        } else if (notificationJob?.isActive != true) {
+            notificationJob = serviceScope?.launch { keepNotificationCurrent() }
         }
         return START_NOT_STICKY
     }
 
     /** `false` when Android refuses, such as when location permission was taken back meanwhile. */
-    private fun enterForeground(state: TrailFollowState): Boolean = try {
+    private fun enterForeground(state: TrailFollowState?): Boolean = try {
         ServiceCompat.startForeground(
             this,
             NOTIFICATION_ID,
-            notification(state, phoneRecords = false),
+            state?.let { notification(it, phoneRecords = false) } ?: endingNotification(),
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         )
         true
     } catch (_: SecurityException) {
         false
+    } catch (_: IllegalStateException) {
+        // ForegroundServiceStartNotAllowedException: started while the app was not in front.
+        false
+    }
+
+    private fun stopFollowService() {
+        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        stopSelf(lastStartId)
     }
 
     private suspend fun keepNotificationCurrent() {
@@ -91,7 +112,7 @@ class TrailFollowService : Service() {
             .distinctUntilChanged { old, new -> old?.let { notificationKey(it) } == new?.let { notificationKey(it) } }
             .collect { current ->
                 if (current == null || current.first.reading.hasReachedEnd) {
-                    stopSelf()
+                    stopFollowService()
                 } else if (ContextCompat.checkSelfPermission(
                         this@TrailFollowService,
                         Manifest.permission.POST_NOTIFICATIONS
@@ -106,6 +127,7 @@ class TrailFollowService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        notificationJob = null
         serviceScope?.cancel()
         serviceScope = null
         super.onDestroy()
@@ -121,6 +143,18 @@ class TrailFollowService : Service() {
         R.string.follow_left,
         WatchFigureFormatter.distance(resources, state.reading.metersLeft, state.distanceUnit)
     )
+
+    /** Shown for the moment a start that came after the follow ended takes to stop again. */
+    private fun endingNotification(): Notification {
+        ensureChannel(this)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_hiking_24)
+            .setContentTitle(getString(R.string.follow_channel_name))
+            .setCategory(NotificationCompat.CATEGORY_NAVIGATION)
+            .setSilent(true)
+            .setLocalOnly(true)
+            .build()
+    }
 
     private fun notification(state: TrailFollowState, phoneRecords: Boolean): Notification {
         ensureChannel(this)
@@ -173,14 +207,16 @@ class TrailFollowService : Service() {
     }
 }
 
-/** Starts and stops [TrailFollowService]. */
+/**
+ * Starts [TrailFollowService]. It is never stopped from outside: stopping it before it has entered
+ * the foreground would take the app down, so it stops itself once [TrailFollowController.state]
+ * says the follow is over.
+ */
 class SystemFollowServiceStarter @Inject constructor(@ApplicationContext private val context: Context) :
     FollowServiceStarter {
     override fun start() {
         ContextCompat.startForegroundService(context, Intent(context, TrailFollowService::class.java))
     }
 
-    override fun stop() {
-        context.stopService(Intent(context, TrailFollowService::class.java))
-    }
+    override fun stop() = Unit
 }

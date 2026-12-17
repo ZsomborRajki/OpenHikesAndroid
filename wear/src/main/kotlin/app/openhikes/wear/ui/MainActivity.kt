@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.wear.compose.material3.AppScaffold
+import androidx.wear.compose.material3.SwipeToDismissBox
 import app.openhikes.core.model.WatchTrail
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -73,6 +74,7 @@ private const val HOME = "home"
 private const val PHONE = "phone"
 private const val FOLLOW = "follow"
 private const val TRAIL_PREFIX = "trail:"
+private const val NO_SCREEN = "none"
 
 @Composable
 private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel: TrailsViewModel = hiltViewModel()) {
@@ -88,42 +90,61 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
             onOpenHandled()
         }
     }
-    BackHandler(enabled = stack.size > 1) { stack = stack.dropLast(1) }
+    val pop: () -> Unit = { stack = stack.dropLast(1) }
+    BackHandler(enabled = stack.size > 1, onBack = pop)
     val push: (String) -> Unit = { screen -> stack = stack + screen }
-    when (val top = stack.last()) {
-        HOME -> WatchHomeScreen(
-            phone = phone.display,
-            trails = shelf?.trails,
-            following = following,
-            onOpenPhone = { push(PHONE) },
-            onOpenFollow = { push(FOLLOW) },
-            onOpenTrail = { push(TRAIL_PREFIX + it) }
-        )
-        PHONE -> PhoneRecordingRoute()
-        FOLLOW -> {
-            val state = following
-            if (state == null) {
-                LaunchedEffect(Unit) { stack = stack.dropLast(1) }
-            } else {
-                TrailFollowScreen(
-                    state = state,
-                    onStop = viewModel::stopFollowing,
-                    onDismissCue = viewModel::dismissCue
+    val screen: @Composable (String) -> Unit = { key ->
+        when (key) {
+            HOME -> WatchHomeScreen(
+                phone = phone.display,
+                trails = shelf?.trails,
+                following = following,
+                onOpenPhone = { push(PHONE) },
+                onOpenFollow = { push(FOLLOW) },
+                onOpenTrail = { push(TRAIL_PREFIX + it) }
+            )
+            PHONE -> PhoneRecordingRoute()
+            FOLLOW -> {
+                val state = following
+                if (state == null) {
+                    LaunchedEffect(Unit) { if (stack.last() == FOLLOW) pop() }
+                } else {
+                    TrailFollowScreen(
+                        state = state,
+                        onStop = viewModel::stopFollowing,
+                        onDismissCue = viewModel::dismissCue
+                    )
+                }
+            }
+            else -> {
+                val hikeId = key.removePrefix(TRAIL_PREFIX)
+                TrailRoute(
+                    trail = shelf?.trail(hikeId),
+                    isShelfLoaded = shelf != null,
+                    isFollowing = following?.hikeId == hikeId,
+                    hasPreciseLocation = viewModel::hasPreciseLocation,
+                    onFollow = { viewModel.follow(hikeId) },
+                    onRemove = { viewModel.remove(hikeId) },
+                    onFollowing = { stack = stack.dropLast(1) + FOLLOW },
+                    onGone = { if (stack.last() == key) pop() }
                 )
             }
         }
-        else -> {
-            val hikeId = top.removePrefix(TRAIL_PREFIX)
-            TrailRoute(
-                trail = shelf?.trail(hikeId),
-                isShelfLoaded = shelf != null,
-                isFollowing = following?.hikeId == hikeId,
-                hasPreciseLocation = viewModel::hasPreciseLocation,
-                onFollow = { viewModel.follow(hikeId) },
-                onRemove = { viewModel.remove(hikeId) },
-                onFollowing = { stack = stack.dropLast(1) + FOLLOW },
-                onGone = { stack = stack.dropLast(1) }
-            )
+    }
+    // The watch's swipe from the left edge goes back one screen, with the screen below drawn
+    // underneath as it is dragged; on the home screen it is the system's, and leaves the app.
+    val top = stack.last()
+    val below = stack.getOrNull(stack.lastIndex - 1)
+    SwipeToDismissBox(
+        onDismissed = pop,
+        backgroundKey = below ?: NO_SCREEN,
+        contentKey = top,
+        userSwipeEnabled = below != null
+    ) { isBackground ->
+        if (!isBackground) {
+            screen(top)
+        } else if (below != null) {
+            screen(below)
         }
     }
 }

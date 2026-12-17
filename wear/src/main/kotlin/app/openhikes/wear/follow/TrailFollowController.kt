@@ -62,44 +62,51 @@ class TrailFollowController @Inject constructor(
     private val lock = Any()
     private val mutableState = MutableStateFlow<TrailFollowState?>(null)
     private val watchingShelf = AtomicBoolean(false)
-    private var follower: WatchTrailFollower? = null
 
-    @Volatile
-    private var fixesJob: Job? = null
+    /** The follow under way; read and replaced only under [lock]. */
+    private var session: Session? = null
     private var cueCount = 0
+
+    /** One follow: its rules and the collection of its fixes, which ends with it. */
+    private class Session(val follower: WatchTrailFollower) {
+        var fixes: Job? = null
+    }
 
     val state: StateFlow<TrailFollowState?> = mutableState.asStateFlow()
 
     /**
      * Follows [hikeId], ending any other follow. `false` when the watch does not keep that trail
      * or precise location is not allowed, in which case nothing starts.
+     *
+     * Everything that starts or ends a follow (this, [stop], the trail's removal, the end of the
+     * trail, the fixes ending for good) happens under one lock, so a removal that crosses a start
+     * can never leave location running for a follow no longer shown.
      */
     fun start(hikeId: String): Boolean {
         val trail = trails.shelf.value?.trail(hikeId)
             ?.takeIf { it.isFollowable && location.hasPreciseLocation() }
             ?: return false
-        stop()
         watchShelf()
-        val started = WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli())
+        val started = Session(WatchTrailFollower(trail, startedAtEpochMillis = clock.now().toEpochMilli()))
         synchronized(lock) {
-            follower = started
-            mutableState.value = TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.reading)
+            endLocked()
+            session = started
+            mutableState.value =
+                TrailFollowState(trail.hikeId, trail.title, trail.distanceUnit, started.follower.reading)
+            trails.followingHikeId = hikeId
+            service.start()
+            started.fixes = scope.launch {
+                location.fixes().collect { fix -> onFix(started, fix) }
+                // The fixes ended by themselves (no location provider, or permission gone): a
+                // follow that can no longer move is over rather than left on screen.
+                synchronized(lock) { if (session === started) endLocked() }
+            }
         }
-        trails.followingHikeId = hikeId
-        service.start()
-        fixesJob = scope.launch { location.fixes().collect { fix -> onFix(started, fix) } }
         return true
     }
 
     fun stop() {
-        fixesJob?.cancel()
-        fixesJob = null
-        synchronized(lock) {
-            follower = null
-            mutableState.value = null
-        }
-        trails.followingHikeId = null
-        service.stop()
+        synchronized(lock) { endLocked() }
     }
 
     /**
@@ -107,30 +114,42 @@ class TrailFollowController @Inject constructor(
      * position, as the phone does, so the next fix is matched afresh.
      */
     fun resumeAfterGap() {
-        synchronized(lock) { follower?.resumeAfterGap() }
+        synchronized(lock) { session?.follower?.resumeAfterGap() }
     }
 
     fun dismissCue(id: Int) {
         mutableState.update { current -> if (current?.cue?.id == id) current.copy(cue = null) else current }
     }
 
-    private fun onFix(following: WatchTrailFollower, fix: LocationFix) {
+    private fun endLocked() {
+        session?.fixes?.cancel()
+        session = null
+        mutableState.value = null
+        trails.followingHikeId = null
+        service.stop()
+    }
+
+    private fun onFix(following: Session, fix: LocationFix) {
         val cue = synchronized(lock) {
-            if (follower !== following) return
-            val cue = following.onFix(fix, clock.now().toEpochMilli(), junctionWarningsEnabled = true)
+            if (session !== following) return
+            val follower = following.follower
+            val cue = follower.onFix(fix, clock.now().toEpochMilli(), junctionWarningsEnabled = true)
             val shown = cue?.let { ShownJunctionCue(++cueCount, it) }
             mutableState.update { current ->
-                current?.copy(reading = following.reading, cue = shown ?: current.cue)
+                current?.copy(reading = follower.reading, cue = shown ?: current.cue)
+            }
+            if (follower.reading.hasReachedEnd) {
+                // The end of the trail: nothing more to match, so the location and the service go.
+                following.fixes?.cancel()
+                service.stop()
             }
             cue
         }
         cue?.let(tapper::tap)
-        if (following.reading.hasReachedEnd) {
-            // The end of the trail: nothing more to match, so the location and the service go.
-            fixesJob?.cancel()
-            fixesJob = null
-            service.stop()
-        }
+    }
+
+    private fun stopIfFollowing(hikeId: String) {
+        synchronized(lock) { if (session?.follower?.trail?.hikeId == hikeId) endLocked() }
     }
 
     private fun watchShelf() {
@@ -138,7 +157,7 @@ class TrailFollowController @Inject constructor(
         scope.launch {
             trails.shelf.collect { shelf ->
                 val followed = mutableState.value?.hikeId ?: return@collect
-                if (shelf != null && shelf.trail(followed) == null) stop()
+                if (shelf != null && shelf.trail(followed) == null) stopIfFollowing(followed)
             }
         }
     }

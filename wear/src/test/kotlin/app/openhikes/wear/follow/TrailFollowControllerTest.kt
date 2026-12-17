@@ -16,6 +16,7 @@ import java.time.Instant
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -33,11 +34,12 @@ class TrailFollowControllerTest {
 
     private class FakeLocation : WatchLocationSource {
         var precise = true
+        var hasProvider = true
         val fixes = MutableSharedFlow<LocationFix>(extraBufferCapacity = 64)
 
         override fun hasPreciseLocation(): Boolean = precise
 
-        override fun fixes(): Flow<LocationFix> = fixes
+        override fun fixes(): Flow<LocationFix> = if (hasProvider) fixes else emptyFlow()
     }
 
     private class FakeService : FollowServiceStarter {
@@ -52,11 +54,12 @@ class TrailFollowControllerTest {
         }
     }
 
-    private fun TestScope.keptTrails(): WatchTrailRepository {
+    private fun TestScope.keptTrails(vararg hikeIds: String = arrayOf("hike-1")): WatchTrailRepository {
         val repository = WatchTrailRepository(link, InMemoryWatchTrailStore(), clock, backgroundScope)
-        repository.receive(
-            WearableMessage("phone", WatchLinkPaths.TRAIL, checkNotNull(WatchLinkCodec.encodeTrail(watchTrail())))
-        )
+        hikeIds.forEach { hikeId ->
+            val payload = checkNotNull(WatchLinkCodec.encodeTrail(watchTrail(hikeId = hikeId)))
+            repository.receive(WearableMessage("phone", WatchLinkPaths.TRAIL, payload))
+        }
         runCurrent()
         return repository
     }
@@ -169,6 +172,38 @@ class TrailFollowControllerTest {
 
         assertThat(location.fixes.subscriptionCount.value).isEqualTo(0)
         assertThat(service.running).isFalse()
+    }
+
+    @Test
+    fun removingAnEarlierTrailLeavesTheFollowThatReplacedItRunning() = runTest {
+        val trails = keptTrails("hike-1", "hike-2")
+        val controller = controller(trails)
+        controller.start("hike-1")
+        runCurrent()
+        controller.start("hike-2")
+        runCurrent()
+
+        trails.remove("hike-1")
+        runCurrent()
+
+        assertThat(controller.state.value?.hikeId).isEqualTo("hike-2")
+        assertThat(service.running).isTrue()
+        assertThat(trails.followingHikeId).isEqualTo("hike-2")
+        assertThat(location.fixes.subscriptionCount.value).isEqualTo(1)
+    }
+
+    @Test
+    fun fixesThatEndByThemselvesEndTheFollow() = runTest {
+        val trails = keptTrails()
+        val controller = controller(trails)
+        location.hasProvider = false
+
+        assertThat(controller.start("hike-1")).isTrue()
+        runCurrent()
+
+        assertThat(controller.state.value).isNull()
+        assertThat(service.running).isFalse()
+        assertThat(trails.followingHikeId).isNull()
     }
 
     private companion object {
