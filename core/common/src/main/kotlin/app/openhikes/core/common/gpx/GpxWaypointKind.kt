@@ -1,13 +1,11 @@
 package app.openhikes.core.common.gpx
 
 import app.openhikes.core.model.TrailPlaceSymbol
-import java.text.Normalizer
-import java.util.Locale
 
 /**
  * Whether a `<wpt>` is one of our photo markers or a marked place, decided by the file's structure
- * before its words (#191). Both apps write a photo marker as `<sym>Photo</sym>` beside a `<time>`
- * and a `<name>`, and a place with no `<time>` at all, its own `<sym>` if it has one.
+ * before its words (#191). Every version of both apps writes a photo marker as `<sym>Photo</sym>`
+ * beside a `<time>` and a `<name>`, and a place with no `<time>` at all, its own `<sym>` if it has one.
  *
  * **The symbol decides first**, because it is the file saying what the waypoint is: *Photo* there is
  * a photo, and one of the eight [TrailPlaceSymbol]s is a place, whatever it is called. A hiker may
@@ -19,28 +17,15 @@ import java.util.Locale
  * timeless waypoint called *Photo* is a place: far likelier one our exporter wrote than a photo
  * another reader stripped of both its symbol and its time.
  *
- * The name may be any language's word for a photo, because the iOS app writes its device's word
- * (`GPXExport.photographName`); this app always writes the English one.
+ * That fallback only ever applies to a file another app has rewritten, where most timed waypoints
+ * are the hiker's own places (Garmin, OsmAnd and others stamp every waypoint with a time). It reads
+ * the English word only, the one this app writes, as the iOS app reads only its own device's word:
+ * a timed place another app's hiker called *Foto* or *Bild* stays a place with its name and note,
+ * instead of becoming a photo marker with no picture.
  */
 internal object GpxWaypointKind {
     /** The `<sym>` both apps write on a photo marker, and the `<name>` this app writes. */
-    private const val PHOTOGRAPH_SYMBOL = "Photo"
-
-    /** The iOS app's word for a photo in each language it ships, as its exporter writes it. */
-    private val PHOTOGRAPH_NAMES: Set<String> = setOf(
-        PHOTOGRAPH_SYMBOL,
-        "Bild",
-        "Fotka",
-        "Foto",
-        "Fotó",
-        "Fotoğraf",
-        "Fotografia",
-        "Fotografija",
-        "Poză",
-        "Zdjęcie",
-        "Φωτογραφία",
-        "Фото"
-    ).mapTo(HashSet(), ::folded)
+    private const val PHOTOGRAPH_MARKER = "Photo"
 
     fun isPhotograph(raw: RawGpxPoint): Boolean =
         isPhotograph(symbol = raw.symbol, name = raw.name, isTimed = raw.timestampEpochMillis != null)
@@ -48,16 +33,12 @@ internal object GpxWaypointKind {
     fun isPhotograph(symbol: String?, name: String?, isTimed: Boolean): Boolean {
         val trimmedSymbol = symbol?.trim().orEmpty()
         return when {
-            trimmedSymbol.equals(PHOTOGRAPH_SYMBOL, ignoreCase = true) -> true
+            trimmedSymbol.equals(PHOTOGRAPH_MARKER, ignoreCase = true) -> true
             isPlaceSymbol(trimmedSymbol) -> false
-            else -> isTimed && name != null && folded(name) in PHOTOGRAPH_NAMES
+            else -> isTimed && name?.trim().equals(PHOTOGRAPH_MARKER, ignoreCase = true)
         }
     }
 
     private fun isPlaceSymbol(symbol: String): Boolean =
         TrailPlaceSymbol.entries.any { it.rawValue.equals(symbol, ignoreCase = true) }
-
-    /** Trimmed, composed and case-folded, so `Fotó` matches however a reader encoded its accent. */
-    private fun folded(word: String): String =
-        Normalizer.normalize(word.trim(), Normalizer.Form.NFC).uppercase(Locale.ROOT).lowercase(Locale.ROOT)
 }

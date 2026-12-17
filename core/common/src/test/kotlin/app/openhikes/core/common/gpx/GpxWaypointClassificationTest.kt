@@ -98,21 +98,51 @@ class GpxWaypointClassificationTest {
     }
 
     @Test
-    fun theIosAppsTranslatedPhotoNameIsReadLikeTheEnglishOne() {
-        val decomposedHungarian = "Fotó"
+    fun anotherLanguagesWordForPhotoIsAPlaceKeepingItsNameAndNote() {
+        val decomposedHungarian = "Fot\u006F\u0301"
         val track = parse(
             waypoints(
-                wpt(47.7186, """$TIMED<name>Foto</name>"""),
+                wpt(47.7186, """$TIMED<name>Foto</name><desc>Wasserfall</desc>"""),
                 wpt(47.7187, """$TIMED<name>$decomposedHungarian</name>"""),
                 wpt(47.7188, """$TIMED<name>Фото</name><sym>Camera</sym>"""),
-                wpt(47.7189, """$TIMED<name>Zdjęcie</name><sym>Water</sym>"""),
-                wpt(47.7190, """<name>Foto</name>"""),
-                wpt(47.7191, """$TIMED<name>Fotostopp</name>""")
+                wpt(47.7189, """$TIMED<name>Fotostopp</name>""")
             )
         )
 
-        assertThat(track.photos.map { it.coordinate.latitude }).containsExactly(47.7186, 47.7187, 47.7188).inOrder()
-        assertThat(track.places.map { it.name }).containsExactly("Zdjęcie", "Foto", "Fotostopp").inOrder()
+        assertThat(track.places.map { it.name })
+            .containsExactly("Foto", decomposedHungarian, "Фото", "Fotostopp").inOrder()
+        assertThat(track.places[0].note).isEqualTo("Wasserfall")
+        assertThat(track.photos).isEmpty()
+    }
+
+    @Test
+    fun timedPlacesFromOtherAppsStayPlacesWhateverTheirSymbol() {
+        val track = parse(
+            waypoints(
+                wpt(
+                    47.7186,
+                    "$TIMED<name>Quelle</name><cmt>Trinkwasser</cmt><desc>Trinkwasser</desc>" +
+                        "<sym>Flag, Blue</sym><extensions><gpxx:WaypointExtension/></extensions>"
+                ),
+                wpt(
+                    47.7187,
+                    "$TIMED<name>Bild</name><desc>Aussicht</desc><type>Viewpoint</type>" +
+                        "<extensions><osmand:icon>special_photo_camera</osmand:icon></extensions>"
+                ),
+                wpt(47.7188, """$TIMED<name>Hut</name><sym>Lodging</sym>"""),
+                wpt(47.7189, """$TIMED<name>Spring</name><sym></sym>"""),
+                wpt(47.7190, """<name>Photo stop</name>""")
+            )
+        )
+
+        assertThat(track.places.map { it.name to it.note }).containsExactly(
+            "Quelle" to "Trinkwasser",
+            "Bild" to "Aussicht",
+            "Hut" to "",
+            "Spring" to "",
+            "Photo stop" to ""
+        ).inOrder()
+        assertThat(track.photos).isEmpty()
     }
 
     @Test
@@ -141,7 +171,9 @@ class GpxWaypointClassificationTest {
 
     private fun waypoints(vararg wpts: String): String = buildString {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
-        append("<gpx version=\"1.1\" creator=\"OtherApp\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
+        append("<gpx version=\"1.1\" creator=\"OtherApp\" xmlns=\"http://www.topografix.com/GPX/1/1\"")
+        append(" xmlns:gpxx=\"http://www.garmin.com/xmlschemas/GpxExtensions/v3\"")
+        append(" xmlns:osmand=\"https://osmand.net\">\n")
         wpts.forEach { append(it).append('\n') }
         append("<trk><trkseg>\n")
         append("<trkpt lat=\"47.7184\" lon=\"12.8317\"><time>2026-07-10T08:00:00Z</time></trkpt>\n")
