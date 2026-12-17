@@ -2,6 +2,8 @@ package app.openhikes.feature.weather
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
@@ -56,6 +58,8 @@ import org.robolectric.RobolectricTestRunner
 class WeatherDetailScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    private val juneau = GeoCoordinate(latitude = 58.3019, longitude = -134.4197)
 
     @Test
     fun rendersAllForecastPanelsAttributionAlertsAndSevenDaysInOrder() {
@@ -128,6 +132,59 @@ class WeatherDetailScreenTest {
             )
         )
     )
+
+    @Test
+    fun warningsNameTheirThreatLevelDropOnceEndedAndAnUncheckedReadingSaysSo() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val ended = WeatherTestFixtures.severeAlert(id = "ended", summary = "Flood Watch", endsAtEpochMillis = now)
+        val standing = WeatherTestFixtures.severeAlert(
+            id = "standing",
+            summary = "Winter Storm Warning",
+            source = "NWS Juneau AK",
+            endsAtEpochMillis = now + 3_600_000L
+        )
+        var snapshot by mutableStateOf(
+            WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = WeatherAlerts.Active(listOf(ended, standing)))
+        )
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherDetailScreen(
+                    uiState = WeatherDetailUiState(
+                        badgeState = WeatherBadgeState.Reading(snapshot, WeatherSubject.Me(juneau)),
+                        forecastTimeZoneId = "America/Juneau",
+                        distanceUnit = DistanceUnit.IMPERIAL,
+                        nowEpochMillis = now
+                    ),
+                    onClose = {},
+                    onRetry = {},
+                    onOpenUrl = {},
+                    locale = Locale.US,
+                    readerZoneId = ZoneId.of("America/Juneau")
+                )
+            }
+        }
+
+        composeRule.onAllNodesWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertCountEquals(1)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT)
+            .performScrollTo()
+            .assertTextContains("Winter Storm Warning")
+            .assertTextContains("Severe threat")
+            .assertTextContains("Issued by NWS Juneau AK")
+        composeRule.onNodeWithText("Flood Watch").assertDoesNotExist()
+
+        // Every warning ended: the area was watched with nothing else standing.
+        snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = WeatherAlerts.Active(listOf(ended)))
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERT).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).performScrollTo().assertIsDisplayed()
+
+        // The warning check failed: neither clear nor unwatched.
+        snapshot = WeatherTestFixtures.snapshot(nowEpochMillis = now, alerts = null)
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_NOT_CHECKED)
+            .performScrollTo()
+            .assertTextContains("Couldn’t check")
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_CLEAR).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_DETAIL_ALERTS_UNAVAILABLE).assertDoesNotExist()
+    }
 
     @Test
     fun arcticDayOmitsDaylightCardAndUnavailableShowsRetryNotice() {

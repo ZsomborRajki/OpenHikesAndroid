@@ -235,14 +235,21 @@ class DefaultWeatherRepositoryWarningsTest {
         assertThat(notifier.attempts).hasSize(1)
         assertThat(notifier.delivered).isEmpty()
 
+        // Still denied: the next poll tries again rather than treating the warning as said.
         poll(repo)
-        assertThat(notifier.attempts).hasSize(2)
+        val deniedAttempts = notifier.attempts.size
+        assertThat(deniedAttempts).isGreaterThan(1)
+        assertThat(notifier.delivered).isEmpty()
 
         notifier.permitted = true
         poll(repo)
         assertThat(notifier.delivered.map { it.id }).containsExactly("storm-1")
 
+        // Delivered once: later polls stay quiet.
+        val attemptsAfterDelivery = notifier.attempts.size
         poll(repo)
-        assertThat(notifier.attempts).hasSize(3)
+        poll(repo)
+        assertThat(notifier.attempts).hasSize(attemptsAfterDelivery)
+        assertThat(notifier.delivered).hasSize(1)
     }
 }
