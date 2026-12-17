@@ -219,10 +219,7 @@ fun OpenHikesApp(
         activityCapsuleDialogCallbacks = shellViewModel.createActivityCapsuleDialogCallbacks(),
         walkSession = state.walkSession,
         walkTimeLeftMarkFlow = shellViewModel.walkTimeLeftMark,
-        walkDialogs = shellViewModel.createWalkDialogs(
-            endWalkForRecordingPrompt = state.endWalkForRecordingPrompt,
-            offTrailQuestion = state.offTrailQuestion
-        ),
+        walkDialogs = shellViewModel.createWalkDialogs(state.endWalkForRecordingPrompt, state.offTrailQuestion),
         onDismissWalkStartNotice = shellViewModel::onDismissWalkStartNotice,
         externalRequests = createExternalNavRequests(
             openRecordingRequestCount,
