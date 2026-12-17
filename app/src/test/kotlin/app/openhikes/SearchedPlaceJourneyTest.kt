@@ -139,7 +139,7 @@ class SearchedPlaceJourneyTest {
         ActivityScenario.launch<MainActivity>(searchIntent(communityScenario = CommunityScenarios.CURATED)).use { _ ->
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).performClick()
-            composeRule.waitUntil(WAIT_MILLIS) { searchedLatitude() != null }
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) { searchedLatitude() != null }
             val firstLatitude = checkNotNull(searchedLatitude())
             assertThat(firstLatitude).isNotWithin(LATITUDE_TOLERANCE).of(KOENIGSSEE_LATITUDE)
 
@@ -148,7 +148,7 @@ class SearchedPlaceJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.SEARCHED_PLACE_TRAILS_NEARBY).performClick()
 
             composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
-            composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
                 searchedLatitude()?.let { abs(it - KOENIGSSEE_LATITUDE) < LATITUDE_TOLERANCE } == true
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_LIST_TAB_COMMUNITY).assertIsSelected()

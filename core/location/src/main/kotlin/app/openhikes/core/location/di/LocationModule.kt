@@ -14,11 +14,11 @@ import app.openhikes.core.location.AndroidLocationFeed
 import app.openhikes.core.location.AndroidNotificationPoster
 import app.openhikes.core.location.AndroidRecordingServiceBridge
 import app.openhikes.core.location.AndroidRecordingTitleWords
+import app.openhikes.core.location.AndroidStepCountSensor
 import app.openhikes.core.location.BarometerFeed
 import app.openhikes.core.location.DefaultHikeReminderController
 import app.openhikes.core.location.DefaultMotionFeed
 import app.openhikes.core.location.DefaultRecordingController
-import app.openhikes.core.location.DefaultRecordingDistanceEvidenceSource
 import app.openhikes.core.location.DefaultTrailJunctionProvider
 import app.openhikes.core.location.DefaultTrailWalkController
 import app.openhikes.core.location.DevicePowerMonitor
@@ -32,6 +32,8 @@ import app.openhikes.core.location.NotificationPoster
 import app.openhikes.core.location.RecordingController
 import app.openhikes.core.location.RecordingDistanceEvidenceSource
 import app.openhikes.core.location.RecordingServiceBridge
+import app.openhikes.core.location.StepCountSensor
+import app.openhikes.core.location.StepCounterDistanceEvidenceSource
 import app.openhikes.core.location.TrackJournal
 import app.openhikes.core.location.TrailJunctionProvider
 import app.openhikes.core.location.TrailWalkController
@@ -119,8 +121,12 @@ abstract class LocationHardwareModule {
     @Binds
     @Singleton
     internal abstract fun bindDistanceEvidenceSource(
-        impl: DefaultRecordingDistanceEvidenceSource
+        impl: StepCounterDistanceEvidenceSource
     ): RecordingDistanceEvidenceSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindStepCountSensor(impl: AndroidStepCountSensor): StepCountSensor
 
     @Binds
     @Singleton
