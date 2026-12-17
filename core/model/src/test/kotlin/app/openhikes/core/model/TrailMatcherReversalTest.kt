@@ -120,7 +120,7 @@ class TrailMatcherReversalTest {
             val index = TrailGraphIndex(deadEndWay(), TrailGraphIndex.Network.TRAILS)
             val northern = fixShortOfTheEnd(side = 1.0, atSeconds = 0, accuracy = accuracy)
             val southern = fixShortOfTheEnd(side = -1.0, atSeconds = 10, accuracy = accuracy)
-            val parameters = TrailMatcher.transitionParameters(northern, southern, evidenceDistance = null)
+            val parameters = TrailMatcher.transitionParameters(northern, southern, evidence = null)
             assertThat(parameters.expectedDistance).isWithin(0.1).of(15.0)
 
             val transition = TrailMatcherRouting.transition(
@@ -146,7 +146,7 @@ class TrailMatcherReversalTest {
             val southern = fixShortOfTheEnd(side = -1.0, atSeconds = 10)
             val twinId = if (backAlongTheWay) TrailGraphEdgeId(WAY, 2) else TrailGraphEdgeId(TWIN_WAY, 0)
             val from = candidate(northern, TrailGraphEdgeId(WAY, 1), index)
-            val parameters = TrailMatcher.transitionParameters(northern, southern, evidenceDistance = null)
+            val parameters = TrailMatcher.transitionParameters(northern, southern, evidence = null)
 
             val across = TrailMatcherRouting.transition(index, from, candidate(southern, twinId, index), parameters)
             val along = TrailMatcherRouting.transition(
@@ -228,7 +228,7 @@ class TrailMatcherReversalTest {
             val onTheFirst = point(LATITUDE + north(7.5), 12.8620 - east(2.0), if (eastbound) 0 else 10)
             val onTheSecond = point(LATITUDE - north(7.5), nodeThreeLongitude - east(8.0), if (eastbound) 10 else 0)
             val (first, second) = if (eastbound) onTheFirst to onTheSecond else onTheSecond to onTheFirst
-            val parameters = TrailMatcher.transitionParameters(first, second, evidenceDistance = null)
+            val parameters = TrailMatcher.transitionParameters(first, second, evidence = null)
             assertThat(parameters.expectedDistance).isWithin(0.1).of(17.0)
 
             val transition = TrailMatcherRouting.transition(
@@ -279,7 +279,11 @@ class TrailMatcherReversalTest {
         assertThat(counted).isWithin(0.01).of(77.84)
 
         for (graph in graphs) {
-            val result = TrailMatcher.match(points, graph, gapDistances = mapOf(1 to counted))
+            val result = TrailMatcher.match(
+                points,
+                graph,
+                gapDistances = mapOf(1 to GapDistanceEvidence.exact(counted))
+            )
 
             assertThat(result.matchedLegCount).isEqualTo(1)
             assertThat(result.ambiguousLegCount).isEqualTo(0)

@@ -39,12 +39,13 @@ internal object TrailMatcherLegs {
     fun assemble(
         points: List<RecordingPoint>,
         selection: TrailMatcher.ViterbiSelection,
-        gapDistances: Map<Int, Double>,
-        index: TrailGraphIndex
+        gapDistances: Map<Int, GapDistanceEvidence>,
+        index: TrailGraphIndex,
+        candidates: List<List<TrailMatcherCandidate>>
     ): TrailMatchResult {
         val stats = LegStats()
         val legs = List(points.size - 1) { legIndex ->
-            matchLeg(points, legIndex + 1, selection, gapDistances[legIndex + 1], index, stats)
+            matchLeg(points, legIndex + 1, selection, gapDistances[legIndex + 1], index, candidates, stats)
         }
         val anchors = buildAnchoredPoints(points, legs, selection.selected)
         val segments = buildOutputSegments(points, legs, anchors)
@@ -104,15 +105,16 @@ internal object TrailMatcherLegs {
         points: List<RecordingPoint>,
         pointIndex: Int,
         selection: TrailMatcher.ViterbiSelection,
-        evidenceDistance: Double?,
+        evidence: GapDistanceEvidence?,
         index: TrailGraphIndex,
+        candidates: List<List<TrailMatcherCandidate>>,
         stats: LegStats
     ): MatchLeg {
         val previousIndex = pointIndex - 1
         val gap = TrailMatcher.isGap(points[previousIndex], points[pointIndex])
         val pair = connectablePair(points, previousIndex, pointIndex, selection)
         val parameters = pair?.let {
-            TrailMatcher.transitionParameters(points[previousIndex], points[pointIndex], evidenceDistance)
+            TrailMatcher.transitionParameters(points[previousIndex], points[pointIndex], evidence)
         }
         val transition = if (pair != null && parameters != null) {
             TrailMatcherRouting.transition(index, pair.first, pair.second, parameters)
@@ -120,9 +122,29 @@ internal object TrailMatcherLegs {
             null
         }
         return if (pair != null && parameters != null && transition != null) {
-            val confident = isConfidentLeg(selection, previousIndex, pointIndex, parameters, transition)
+            val settled = isConfidentLeg(selection, previousIndex, pointIndex, parameters, transition) &&
+                parameters.fitsUncertainEvidence(transition.distanceMeters)
+            val rival = if (settled && parameters.hasUncertainEvidence) {
+                TrailMatcherRivals.rivalWithinEvidence(
+                    index = index,
+                    leg = TrailMatcherRivals.Leg(
+                        from = points[previousIndex],
+                        to = points[pointIndex],
+                        starts = candidates[previousIndex],
+                        ends = candidates[pointIndex],
+                        chosenStart = pair.first,
+                        chosenEnd = pair.second
+                    ),
+                    parameters = parameters,
+                    chosen = transition
+                )
+            } else {
+                null
+            }
+            val confident = settled && rival == null
             if (confident) recordConfidentLegStats(pair.first, pair.second, transition, stats)
-            MatchLeg(transition = transition, isConfident = confident, isGap = gap)
+            val reviewed = rival?.let { TrailMatcherRivals.reviewedBeside(transition, it) } ?: transition
+            MatchLeg(transition = reviewed, isConfident = confident, isGap = gap)
         } else {
             MatchLeg(transition = null, isConfident = false, isGap = gap)
         }

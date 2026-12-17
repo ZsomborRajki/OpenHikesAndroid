@@ -10,6 +10,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.workDataOf
 import app.openhikes.core.model.OfflineCountriesState
+import app.openhikes.core.model.OfflineRemoval
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -92,12 +93,13 @@ class OfflineCountryDownloadWorkerTest {
         override suspend fun downloadCountry(countryId: String) = Unit
         override suspend fun retryDownload(countryId: String) = Unit
         override suspend fun repairCountry(countryId: String) = Unit
-        override suspend fun cancelDownload(countryId: String) = Unit
-        override suspend fun deleteCountry(countryId: String) = Unit
+        override suspend fun cancelDownload(countryId: String) = OfflineRemovalOutcome.NothingToRemove
+        override suspend fun deleteCountry(countryId: String) = OfflineRemovalOutcome.NothingToRemove
         override suspend fun setIncludesDetail(enabled: Boolean) = true
         override suspend fun setIncludesElevation(enabled: Boolean) = true
         override suspend fun extendCountry(countryId: String) = Unit
-        override suspend fun trimCountry(countryId: String) = Unit
+        override suspend fun trimCountry(countryId: String) = OfflineRemovalOutcome.NothingToRemove
+        override suspend fun retryRemoval(removal: OfflineRemoval) = OfflineRemovalOutcome.NothingToRemove
         override suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult {
             executedIds.add(countryId)
             return nextResult

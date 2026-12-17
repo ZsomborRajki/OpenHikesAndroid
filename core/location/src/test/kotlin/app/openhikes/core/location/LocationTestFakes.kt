@@ -8,6 +8,7 @@ import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.data.WeatherRepository
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.ExportedGpx
+import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChooser
@@ -138,9 +139,11 @@ internal class LocalFakeDistanceEvidenceSource @Inject constructor() : Recording
         sessionId: String,
         points: List<RecordingPoint>,
         legs: List<Int>
-    ): Map<Int, Double> = buildMap {
+    ): Map<Int, GapDistanceEvidence> = buildMap {
         for (leg in legs) {
-            provider(points[leg - 1].timestampEpochMillis, points[leg].timestampEpochMillis)?.let { put(leg, it) }
+            provider(points[leg - 1].timestampEpochMillis, points[leg].timestampEpochMillis)?.let {
+                put(leg, GapDistanceEvidence.exact(it))
+            }
         }
     }
 }

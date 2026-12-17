@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
@@ -179,9 +180,13 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
         hikerTrackingModeState: StateFlow<HikerTrackingMode>,
         cameraFocusPadding: PaddingValues,
         placeMarkerState: StateFlow<MapPlaceMarker?>,
-        sheetTopProvider: () -> Float
+        sheetTopProvider: () -> Float,
+        walkTimeLeftState: StateFlow<MapWalkTimeLeft?>
     ) {
         val currentInteractions by rememberUpdatedState(interactions)
+        val walkTimeLeft = remember(walkTimeLeftState) {
+            WalkTimeLeftMapInputs(state = walkTimeLeftState, placement = WalkTimeLeftPlacement())
+        }
         val allowRemoteRequests by mapNetworkPolicy.allowsInteractiveMapRequests.collectAsStateWithLifecycle()
         val basemapSession by basemapCoordinator.session.collectAsStateWithLifecycle()
         var isPanLocked by remember { mutableStateOf(false) }
@@ -215,6 +220,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             trailDraftOverlayState = trailDraftOverlayState,
             communityOverlayState = communityOverlayState,
             hikerPositionState = hikerPositionState,
+            walkTimeLeft = walkTimeLeft,
             initialCameraState = cameraState
         )
         HikingRouteSignImagesEffect(mapState = mapState, provider = hikingRoutesTileProvider)
@@ -268,6 +274,8 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             communityOverlayState = communityOverlayState,
             communityHandlerProvider = communityHandlerProvider,
             placeMarkerState = placeMarkerState,
+            hikerPositionState = hikerPositionState,
+            walkTimeLeft = walkTimeLeft,
             onPanLockChanged = { locked -> isPanLocked = locked },
             modifier = modifier
         )
@@ -293,6 +301,8 @@ private fun TrailMapCanvas(
     communityOverlayState: StateFlow<MapCommunityOverlay?>,
     communityHandlerProvider: () -> CommunityMapInteractionHandler?,
     placeMarkerState: StateFlow<MapPlaceMarker?>,
+    hikerPositionState: StateFlow<HikerPosition?>,
+    walkTimeLeft: WalkTimeLeftMapInputs,
     onPanLockChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -342,6 +352,15 @@ private fun TrailMapCanvas(
             TrailPhotosInteractiveOverlay(
                 trailPhotosOverlayState = trailPhotosOverlayState,
                 interactionHandlerProvider = trailPhotosHandlerProvider
+            )
+            WalkTimeLeftOverlay(
+                mapState = mapState,
+                walkTimeLeftState = walkTimeLeft.state,
+                hikerPositionState = hikerPositionState,
+                placement = walkTimeLeft.placement,
+                viewportPadding = viewportPadding,
+                cameraFocusPadding = cameraFocusPadding,
+                sheetTopProvider = sheetTopProvider
             )
             PlaceMarkerOverlay(placeMarkerState = placeMarkerState)
         }
@@ -408,6 +427,7 @@ private fun rememberTrailMapState(
     trailDraftOverlayState: StateFlow<MapTrailDraftOverlay?>,
     communityOverlayState: StateFlow<MapCommunityOverlay?>,
     hikerPositionState: StateFlow<HikerPosition?>,
+    walkTimeLeft: WalkTimeLeftMapInputs,
     initialCameraState: MapCameraState
 ) = rememberMapState(
     baseStyle = stylePlan.baseStyle,
@@ -460,7 +480,12 @@ private fun rememberTrailMapState(
     LiveRecordingRouteLayers(liveOverlayState = liveRecordingOverlayState)
     HighlightMarkerLayers(highlightState = highlightState)
     HikerPositionLayers(hikerPositionState = hikerPositionState)
+    WalkTimeLeftShieldLayer(walkTimeLeftState = walkTimeLeft.state, placement = walkTimeLeft.placement)
 }
+
+/** The walk's time left as the map draws it, and what its capsule and its shield layer share. */
+@Stable
+private class WalkTimeLeftMapInputs(val state: StateFlow<MapWalkTimeLeft?>, val placement: WalkTimeLeftPlacement)
 
 @Composable
 private fun BindTrailMapEffects(

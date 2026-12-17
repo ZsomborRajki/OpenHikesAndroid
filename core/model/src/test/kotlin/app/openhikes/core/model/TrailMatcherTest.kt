@@ -125,7 +125,7 @@ class TrailMatcherTest {
         val resolved = TrailMatcher.match(
             points = sparsePoints,
             graph = diamond,
-            gapDistances = mapOf(1 to eastLength + 40.0)
+            gapDistances = mapOf(1 to GapDistanceEvidence.exact(eastLength + 40.0))
         )
         assertThat(resolved.legs).hasSize(1)
         assertThat(resolved.points.size).isAtLeast(2)

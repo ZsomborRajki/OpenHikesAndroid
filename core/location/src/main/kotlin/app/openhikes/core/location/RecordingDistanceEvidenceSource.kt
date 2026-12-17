@@ -2,6 +2,7 @@ package app.openhikes.core.location
 
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.OpenHikesClock
+import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.StepCountLog
 import app.openhikes.core.model.StepCountSample
@@ -24,8 +25,15 @@ interface RecordingDistanceEvidenceSource {
      */
     fun track(sessionId: String?, collecting: Boolean)
 
-    /** Distances for [legs] (each the index of a leg's end point in [points]) of [sessionId]. */
-    suspend fun gapDistances(sessionId: String, points: List<RecordingPoint>, legs: List<Int>): Map<Int, Double>
+    /**
+     * Distances, each with the error the source knows it has, for [legs] (each the index of a
+     * leg's end point in [points]) of [sessionId].
+     */
+    suspend fun gapDistances(
+        sessionId: String,
+        points: List<RecordingPoint>,
+        legs: List<Int>
+    ): Map<Int, GapDistanceEvidence>
 }
 
 /**
@@ -80,7 +88,7 @@ internal class StepCounterDistanceEvidenceSource @Inject constructor(
         sessionId: String,
         points: List<RecordingPoint>,
         legs: List<Int>
-    ): Map<Int, Double> {
+    ): Map<Int, GapDistanceEvidence> {
         if (legs.isNotEmpty() && synchronized(lock) { this.sessionId == sessionId }) sensor.flush()
         val trace = synchronized(lock) {
             log.snapshot(clock.nowEpochMillis()).takeIf { this.sessionId == sessionId && legs.isNotEmpty() }
