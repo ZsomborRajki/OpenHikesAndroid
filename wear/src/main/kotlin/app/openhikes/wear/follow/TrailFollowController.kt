@@ -36,8 +36,10 @@ data class TrailFollowState(
  * taps go on with the screen off.
  */
 interface FollowServiceStarter {
+    /** Called only from the app on screen: Android starts a `location` service only from there. */
     fun start()
 
+    /** The follow is over. The system's service stops itself on [TrailFollowController.state]. */
     fun stop()
 }
 
