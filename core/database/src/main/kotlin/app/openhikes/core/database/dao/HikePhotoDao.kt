@@ -41,6 +41,9 @@ interface HikePhotoDao {
     @Query("UPDATE hike_photos SET place_id = :placeId WHERE hike_id = :hikeId AND id = :photoId")
     suspend fun updatePlaceId(hikeId: String, photoId: String, placeId: String?): Int
 
+    @Query("UPDATE hike_photos SET path_extension = :pathExtension WHERE hike_id = :hikeId AND id = :photoId")
+    suspend fun updatePathExtension(hikeId: String, photoId: String, pathExtension: String): Int
+
     @Query("UPDATE hike_photos SET place_id = NULL WHERE hike_id = :hikeId AND place_id = :placeId")
     suspend fun unfileFromPlace(hikeId: String, placeId: String): Int
 

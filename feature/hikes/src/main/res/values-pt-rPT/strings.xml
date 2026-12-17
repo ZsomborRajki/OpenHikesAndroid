@@ -70,9 +70,9 @@
     <string name="hike_detail_not_found">Esta caminhada já não está na sua biblioteca.</string>
     <string name="hike_detail_zoom_to_route">Ampliar no percurso</string>
     <string name="hike_detail_offline_action_label">Offline</string>
-    <string name="hike_detail_offline_saved">Guardado</string>
-    <string name="hike_detail_offline_partly_saved">Guardado em parte</string>
-    <string name="hike_detail_offline_not_saved">Não guardado</string>
+    <string name="hike_detail_offline_saved">Guardados</string>
+    <string name="hike_detail_offline_partly_saved">Guardados em parte</string>
+    <string name="hike_detail_offline_not_saved">Não guardados</string>
     <string name="hike_detail_offline_content_description">Guardar mapas para uso offline</string>
     <string name="hike_detail_offline_dialog_title">Mapas offline</string>
     <string name="hike_detail_offline_dialog_body">O mapa do OpenHikes desenha um país descarregado sem rede. As descargas usam Wi-Fi.</string>

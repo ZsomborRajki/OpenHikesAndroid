@@ -70,9 +70,9 @@
     <string name="hike_detail_not_found">Această drumeție nu mai este în biblioteca dvs.</string>
     <string name="hike_detail_zoom_to_route">Zoom pe rută</string>
     <string name="hike_detail_offline_action_label">Offline</string>
-    <string name="hike_detail_offline_saved">Salvat</string>
-    <string name="hike_detail_offline_partly_saved">Salvat parțial</string>
-    <string name="hike_detail_offline_not_saved">Nesalvat</string>
+    <string name="hike_detail_offline_saved">Salvate</string>
+    <string name="hike_detail_offline_partly_saved">Salvate parțial</string>
+    <string name="hike_detail_offline_not_saved">Nesalvate</string>
     <string name="hike_detail_offline_content_description">Salvați hărțile pentru utilizare offline</string>
     <string name="hike_detail_offline_dialog_title">Hărți offline</string>
     <string name="hike_detail_offline_dialog_body">Harta OpenHikes afișează și fără semnal o țară descărcată. Descărcările folosesc Wi‑Fi.</string>
