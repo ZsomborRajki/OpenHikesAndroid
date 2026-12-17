@@ -225,6 +225,43 @@ class TrailMatcherTest {
         assertThat(rebuiltGps.route.map { it.coordinate }).isEqualTo(prepared.rawRoute.map { it.coordinate })
     }
 
+    @Test
+    fun pauseJoinMatchesStopResolutionAndLetsPostPauseStretchOwnResumedFlags() {
+        val baseMillis = 1_780_000_000_000L
+        val fixes = listOf(
+            RecordingPoint(
+                47.71840,
+                12.83180,
+                baseMillis,
+                5.0,
+                540.0,
+                flags = RecordingPointFlags.NON_PEDESTRIAN
+            ),
+            RecordingPoint(
+                47.71850,
+                12.83180,
+                baseMillis + 10_000L,
+                5.0,
+                542.0,
+                flags = RecordingPointFlags.NON_PEDESTRIAN
+            ),
+            RecordingPoint(47.71875, 12.83180, baseMillis + 120_000L, 5.0, 546.0, flags = RecordingPointFlags.RESUMED),
+            RecordingPoint(47.71885, 12.83180, baseMillis + 130_000L, 5.0, 548.0)
+        )
+
+        val match = TrailMatcher.match(points = fixes, graph = ridgeGraph)
+        val defaults = RouteReviewSection.defaultLegChoices(RouteReviewSection.sections(match))
+        assertThat(match.points).isEqualTo(match.points(resolving = defaults))
+        assertThat(match.points[2].hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+        assertThat(match.points[2].hasFlag(RecordingPointFlags.NON_PEDESTRIAN)).isFalse()
+
+        val gpsAfter = match.points(resolving = defaults + (2 to TrailRouteChoice.Gps))
+        assertThat(gpsAfter.map { it.longitude }).containsExactly(12.8317, 12.8317, 12.8318, 12.8318).inOrder()
+        assertThat(gpsAfter.count { it.hasFlag(RecordingPointFlags.RESUMED) }).isEqualTo(1)
+        assertThat(gpsAfter[2].hasFlag(RecordingPointFlags.RESUMED)).isTrue()
+        assertThat(gpsAfter[2].hasFlag(RecordingPointFlags.NON_PEDESTRIAN)).isFalse()
+    }
+
     private fun buildConnectedGapGraph(): TrailGraph = TrailGraph(
         nodes = listOf(
             TrailGraphNode(1, 47.71800, 12.83170),
