@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Wybierz, które miejsca wyszukiwanie na mapie znajduje w pobliżu Twojego szlaku. Wyłączenie któregoś rodzaju ukrywa też jego pinezki.</string>
     <string name="trail_places_searching">Szukanie w pobliżu…</string>
     <string name="trail_places_nothing_here">Na mapie nic tu nie ma – spróbuj na innym obszarze</string>
+    <string name="trail_places_everything_held">Wszystkie miejsca zaznaczone tu na mapie są już na szlaku</string>
     <string name="trail_places_on_trail">Na szlaku</string>
     <string name="trail_places_zoom_in">Mapa pokazuje zbyt duży obszar, aby go przeszukać. Przybliż ją, a potem stuknij „Szukaj tutaj”.</string>
 </resources>

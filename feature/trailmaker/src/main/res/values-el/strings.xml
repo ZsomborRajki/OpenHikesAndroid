@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Επιλέξτε ποια μέρη βρίσκει η αναζήτηση στον χάρτη κοντά στο μονοπάτι σας. Αν απενεργοποιήσετε κάποιο, κρύβονται και οι πινέζες του.</string>
     <string name="trail_places_searching">Αναζήτηση εδώ γύρω…</string>
     <string name="trail_places_nothing_here">Τίποτα χαρτογραφημένο εδώ – δοκιμάστε άλλη περιοχή</string>
+    <string name="trail_places_everything_held">Κάθε μέρος που έχει χαρτογραφηθεί εδώ βρίσκεται ήδη στο μονοπάτι</string>
     <string name="trail_places_on_trail">Στο μονοπάτι</string>
     <string name="trail_places_zoom_in">Ο χάρτης δείχνει πολύ μεγάλη περιοχή για αναζήτηση. Κάντε μεγέθυνση και πατήστε «Αναζήτηση σε αυτήν την περιοχή».</string>
 </resources>

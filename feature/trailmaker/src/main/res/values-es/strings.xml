@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Elige qué lugares encuentra la búsqueda del mapa cerca de tu sendero. Al desactivar uno, también se ocultan sus chinchetas.</string>
     <string name="trail_places_searching">Buscando por aquí…</string>
     <string name="trail_places_nothing_here">Aquí no hay nada cartografiado: prueba en otra zona</string>
+    <string name="trail_places_everything_held">Todos los lugares cartografiados aquí ya están en el sendero</string>
     <string name="trail_places_on_trail">En el sendero</string>
     <string name="trail_places_zoom_in">El mapa muestra una zona demasiado amplia para buscar. Acerca la vista y toca «Buscar en esta zona».</string>
 </resources>

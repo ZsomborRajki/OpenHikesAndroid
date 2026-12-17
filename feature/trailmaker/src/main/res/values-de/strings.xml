@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Wähle, welche Orte die Suche auf der Karte nahe deinem Weg findet. Wenn du etwas deaktivierst, werden auch seine Stecknadeln ausgeblendet.</string>
     <string name="trail_places_searching">Hier in der Umgebung wird gesucht …</string>
     <string name="trail_places_nothing_here">Hier ist nichts kartiert – versuche einen anderen Bereich</string>
+    <string name="trail_places_everything_held">Jeder hier kartierte Ort ist bereits auf dem Weg</string>
     <string name="trail_places_on_trail">Auf dem Weg</string>
     <string name="trail_places_zoom_in">Die Karte zeigt einen zu großen Bereich für die Suche. Zoome hinein und tippe dann auf „In diesem Bereich suchen“.</string>
 </resources>

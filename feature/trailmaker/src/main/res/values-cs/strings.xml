@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Vyberte, která místa najde hledání na mapě poblíž vaší trasy. Vypnutím některého druhu skryjete i jeho špendlíky.</string>
     <string name="trail_places_searching">Hledá se v okolí…</string>
     <string name="trail_places_nothing_here">Tady není nic zmapováno – zkuste jinou oblast</string>
+    <string name="trail_places_everything_held">Všechna místa zmapovaná tady už na trase jsou</string>
     <string name="trail_places_on_trail">Na trase</string>
     <string name="trail_places_zoom_in">Mapa ukazuje příliš velkou oblast na hledání. Přibližte ji a klepněte na Hledat v této oblasti.</string>
 </resources>

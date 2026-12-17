@@ -126,6 +126,7 @@ private fun placesStatusText(places: TrailMakerPlacesState): String? = when {
 @Composable
 private fun placeSearchNoticeText(notice: TrailPlaceSearchNotice): String = when (notice) {
     TrailPlaceSearchNotice.NOTHING_HERE -> stringResource(R.string.trail_places_nothing_here)
+    TrailPlaceSearchNotice.EVERYTHING_HELD -> stringResource(R.string.trail_places_everything_held)
     TrailPlaceSearchNotice.OFFLINE -> stringResource(R.string.trail_notice_offline)
     TrailPlaceSearchNotice.RATE_LIMITED -> stringResource(R.string.trail_notice_rate_limited)
     TrailPlaceSearchNotice.UNAVAILABLE -> stringResource(R.string.trail_notice_unavailable)

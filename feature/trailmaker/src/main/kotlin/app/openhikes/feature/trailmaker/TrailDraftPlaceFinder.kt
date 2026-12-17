@@ -35,6 +35,12 @@ class TrailMakerPlaceSources @Inject constructor(
  */
 enum class TrailPlaceSearchNotice {
     NOTHING_HERE,
+
+    /**
+     * OpenStreetMap answered, and every place it named is one the drawing already holds: not
+     * [NOTHING_HERE], which would send the hiker elsewhere for places whose pins are on the map.
+     */
+    EVERYTHING_HELD,
     OFFLINE,
     RATE_LIMITED,
     UNAVAILABLE
@@ -98,7 +104,11 @@ internal class TrailDraftPlaceFinder(
                     TrailPointRanking.offered(found = found, route = route, area = area, excluding = held)
                 }
                 isSearching = false
-                notice = outage?.toNotice() ?: TrailPlaceSearchNotice.NOTHING_HERE.takeIf { found.isEmpty() }
+                notice = outage?.toNotice() ?: when {
+                    found.isEmpty() -> TrailPlaceSearchNotice.NOTHING_HERE
+                    offered.isEmpty() -> TrailPlaceSearchNotice.EVERYTHING_HELD
+                    else -> null
+                }
                 onFound(offered)
                 onStateChanged()
             }

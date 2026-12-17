@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Odaberite koja mjesta pretraživanje na karti pronalazi u blizini vaše staze. Isključivanjem neke stavke skrivaju se i njezine igle.</string>
     <string name="trail_places_searching">Traženje u blizini…</string>
     <string name="trail_places_nothing_here">Ovdje ništa nije ucrtano – pokušajte drugo područje</string>
+    <string name="trail_places_everything_held">Sva ovdje ucrtana mjesta već su na stazi</string>
     <string name="trail_places_on_trail">Na stazi</string>
     <string name="trail_places_zoom_in">Karta prikazuje preširoko područje za pretraživanje. Povećajte prikaz, a zatim dodirnite “Pretraži ovo područje”.</string>
 </resources>

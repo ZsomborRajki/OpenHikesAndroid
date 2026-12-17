@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Escolha quais lugares a busca no mapa encontra perto da sua trilha. Desativar um também oculta seus marcadores.</string>
     <string name="trail_places_searching">Procurando por aqui…</string>
     <string name="trail_places_nothing_here">Nada mapeado aqui — tente outra área</string>
+    <string name="trail_places_everything_held">Todos os lugares mapeados aqui já estão na trilha</string>
     <string name="trail_places_on_trail">Na Trilha</string>
     <string name="trail_places_zoom_in">O mapa mostra uma área ampla demais para buscar. Amplie e toque em Buscar Nesta Área.</string>
 </resources>

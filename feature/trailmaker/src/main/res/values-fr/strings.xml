@@ -89,6 +89,7 @@
     <string name="trail_places_footer">Choisissez les lieux que la recherche sur la carte trouve près de votre sentier. En désactiver un masque aussi ses épingles.</string>
     <string name="trail_places_searching">Recherche aux alentours…</string>
     <string name="trail_places_nothing_here">Rien de cartographié ici – essayez une autre zone</string>
+    <string name="trail_places_everything_held">Tous les lieux cartographiés ici sont déjà sur le sentier</string>
     <string name="trail_places_on_trail">Sur le sentier</string>
     <string name="trail_places_zoom_in">La carte affiche une zone trop étendue pour la recherche. Zoomez, puis touchez « Rechercher dans cette zone ».</string>
 </resources>

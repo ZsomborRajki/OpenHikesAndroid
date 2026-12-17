@@ -850,11 +850,12 @@ class TrailMakerViewModel @Inject constructor(
 
     private fun addStopFromPlaceCard() {
         if (!canMutateDraft) return
-        val chosen = selection
-        if (chosen is TrailDraftSelection.Place) {
-            addStopFromFoundPlace(chosen.placeId)
-        } else {
-            droppedPin?.let(::addStopFromDroppedPin)
+        // Only the card shown: a second tap after a place's card closed must not add the pin
+        // dropped before it was opened, which stays on the map under a found place's card.
+        when (val chosen = selection) {
+            is TrailDraftSelection.Place -> addStopFromFoundPlace(chosen.placeId)
+            TrailDraftSelection.DroppedPin -> droppedPin?.let(::addStopFromDroppedPin)
+            is TrailDraftSelection.Stop, null -> Unit
         }
     }
 

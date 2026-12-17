@@ -79,6 +79,7 @@ class TrailMakerPlacesViewModelTest {
     )
     private val hikeRepository = FakeHikeRepository()
     private val placesOverlay = TrailPlacesOverlayState()
+    private val draftOverlay = TrailDraftOverlayState()
     private val camera = MapCameraTracker().apply {
         update(MapCameraState(center = GeoCoordinate(47.7200, 12.8320), zoom = SEARCHABLE_ZOOM))
     }
@@ -102,7 +103,7 @@ class TrailMakerPlacesViewModelTest {
             locationFeed = FakeLocationFeed(),
             clock = TestClock(1_780_000_000_000L),
             mapClaimCoordinator = MapClaimCoordinator(),
-            trailDraftOverlayState = TrailDraftOverlayState(),
+            trailDraftOverlayState = draftOverlay,
             draftWriteCoordinator = TrailDraftWriteCoordinator(CoroutineScope(SupervisorJob() + testDispatcher)),
             placeSources = TrailMakerPlaceSources(source, placesOverlay, camera),
             defaultDispatcher = testDispatcher
@@ -255,6 +256,40 @@ class TrailMakerPlacesViewModelTest {
         assertThat(viewModel.uiState.value.rows.map { it.name })
             .containsExactly("Thumsee", "Lakeshore Hut", "Bench", "Viewpoint")
             .inOrder()
+    }
+
+    @Test
+    fun anAnswerOfOnlyPlacesAlreadyFoundSaysSoRatherThanNothingHere() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+        assertThat(viewModel.uiState.value.places.notice).isNull()
+
+        tapSearchThisArea()
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.EVERYTHING_HELD)
+        assertThat(claim.overlay.candidates.map { it.id }).containsExactly("hut", "spring", "summit")
+    }
+
+    @Test
+    fun aSecondTapOnAddStopAfterAPlaceCardClosedLeavesThePinDroppedBeforeItAlone() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val dropped = GeoCoordinate(47.7350, 12.8500)
+        requireNotNull(draftOverlay.interactionHandler).onDropPin(dropped, legEnds = null)
+        requireNotNull(claim.handler).onTapCandidatePin("summit")
+        advanceUntilIdle()
+
+        // A double tap: both land before the card is gone from the screen.
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        viewModel.onAction(TrailMakerAction.AddStopFromPlaceCard)
+        advanceUntilIdle()
+
+        val rows = viewModel.uiState.value.rows
+        assertThat(rows.map { it.name }).containsExactly("Thumsee", "Bench", "Viewpoint", "Kopf").inOrder()
+        assertThat(draftOverlay.overlay.value?.droppedPin?.coordinate).isEqualTo(dropped)
     }
 
     @Test
