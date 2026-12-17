@@ -41,30 +41,30 @@ class OpenHikesTerrainLineStyleTest {
     }
 
     @Test
-    fun everyToothStandsBelowItsLineInsideItsPicture() {
+    fun everyToothStandsAboveItsLineInsideItsPicture() {
         for (look in CliffTeeth.entries) {
-            val lineBottom = look.centerDp + look.lineDp / 2
+            val lineTop = look.centerDp - look.lineDp / 2
             for ((x, y) in look.toothCorners) {
-                assertThat(y).isAtLeast(lineBottom)
-                assertThat(y).isAtMost(look.imageHeightDp)
+                assertThat(y).isAtMost(lineTop)
+                assertThat(y).isAtLeast(0f)
                 assertThat(x).isIn(com.google.common.collect.Range.closed(0f, look.spacingDp))
             }
-            assertThat(look.toothCorners.maxOf { it.second }).isGreaterThan(lineBottom)
+            assertThat(look.toothCorners.minOf { it.second }).isLessThan(lineTop)
         }
     }
 
     @Test
     fun theDrawnTeethFallOnTheRightOfTheLineAtEveryScreenDensity() {
-        // MapLibre lays a pattern's bottom on the right of the line's direction: OpenStreetMap's
-        // lower side. Nothing may be inked above the line, at any density.
+        // MapLibre lays a pattern's top on the right of the line's direction: OpenStreetMap's
+        // lower side. Nothing may be inked below the line, at any density.
         for (look in CliffTeeth.entries) {
             for (density in densities) {
                 val bitmap = render(CliffTeethPainter(look, Color.Black), look.spacingDp, look.imageHeightDp, density)
                 val rows = inkedRows(bitmap)
                 val lineTop = floor((look.centerDp - look.lineDp / 2) * density).toInt()
                 val lineBottom = ceil((look.centerDp + look.lineDp / 2) * density).toInt()
-                assertThat(rows.first()).isAtLeast(lineTop)
-                assertThat(rows.last()).isGreaterThan(lineBottom)
+                assertThat(rows.last()).isAtMost(lineBottom)
+                assertThat(rows.first()).isLessThan(lineTop)
             }
         }
     }

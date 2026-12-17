@@ -37,13 +37,15 @@ import org.maplibre.compose.util.MaplibreComposable
  * A cliff's or an embankment's line as Carto draws one (`cliff.svg`, `cliff2.svg`,
  * `embankment.svg`, after iOS's `VectorTilePatterns.Teeth`): a thin line with a tooth every
  * [spacingDp] on the side that falls away. Sizes are in `dp` on a picture [imageHeightDp] tall,
- * the line across its middle and the teeth below it.
+ * the line across its middle and the teeth above it.
  *
- * MapLibre lays a line's pattern along the line as its points run, the picture's top on the line's
- * left and its bottom on its right ([OpenHikesTerrainLineStyle]); OpenStreetMap maps a drop with
- * the lower ground on the right. So the teeth, drawn under the middle, point down the slope
- * whichever way the map is turned, and every look of a layer shares its picture's height, which
- * MapLibre takes as the line's width.
+ * MapLibre lays a line's pattern along the line as its points run, with the picture's top on the
+ * line's right and its bottom on its left: the vertex on the right of the way's direction gets the
+ * picture's first row (`polyline_generator.cpp` and the `line-pattern` shaders; the style
+ * specification says nothing of it). OpenStreetMap maps a drop with the lower ground on the right,
+ * so the teeth, drawn above the middle, point down the slope whichever way the map is turned or
+ * tilted. `CliffTeethSideInstrumentedTest` checks this in MapLibre's own renderer. Every look of a
+ * layer shares its picture's height, which MapLibre takes as the line's width.
  */
 internal enum class CliffTeeth(
     val imageHeightDp: Float,
@@ -67,13 +69,13 @@ internal enum class CliffTeeth(
 
     /**
      * A tooth's corners on the picture, `x` along the line and `y` down across it: from the line's
-     * lower edge in the middle of the picture to its tip, below the line.
+     * upper edge in the middle of the picture to its tip, above the line.
      */
     val toothCorners: List<Pair<Float, Float>>
         get() {
             val middle = spacingDp / 2
-            val root = centerDp + lineDp / 2
-            val end = root + heightDp
+            val root = centerDp - lineDp / 2
+            val end = root - heightDp
             return listOf(
                 middle - baseDp / 2 to root,
                 middle - tipDp / 2 to end,
