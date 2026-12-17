@@ -108,4 +108,9 @@
     <string name="qs_tile_retry_save">Guardar de novo</string>
     <string name="qs_tile_subtitle_save_failed">Falha ao guardar</string>
     <string name="qs_tile_retry_save_description">A caminhada não foi guardada. Abra a gravação para tentar guardar novamente.</string>
+    <string name="map_basemap_offer_title">%1$s precisa de ligação</string>
+    <string name="map_basemap_offer_action">Usar o mapa descarregado</string>
+    <string name="map_basemap_unreadable_title">Não é possível abrir os mapas descarregados</string>
+    <string name="map_basemap_unreadable_action">Abrir Mapas offline</string>
+    <string name="map_basemap_notice_dismiss_description">Fechar aviso do mapa</string>
 </resources>
