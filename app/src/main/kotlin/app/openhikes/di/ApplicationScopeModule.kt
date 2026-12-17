@@ -3,6 +3,7 @@ package app.openhikes.di
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.DefaultDispatcher
 import dagger.Module
+import dagger.hilt.EntryPoint
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
@@ -28,4 +29,15 @@ object ApplicationScopeModule {
     @ApplicationScope
     fun provideApplicationScope(@DefaultDispatcher defaultDispatcher: CoroutineDispatcher): CoroutineScope =
         CoroutineScope(SupervisorJob() + defaultDispatcher)
+}
+
+/**
+ * The application scope for code Hilt does not inject. A Robolectric test of the real
+ * [app.openhikes.OpenHikesApplication] uses it to end the collectors the application starts.
+ */
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+internal interface ApplicationScopeEntryPoint {
+    @ApplicationScope
+    fun applicationScope(): CoroutineScope
 }

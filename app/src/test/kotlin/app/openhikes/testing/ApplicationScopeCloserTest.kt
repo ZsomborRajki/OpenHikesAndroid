@@ -1,6 +1,8 @@
 package app.openhikes.testing
 
 import com.google.common.truth.Truth.assertThat
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -89,6 +91,25 @@ class ApplicationScopeCloserTest {
     }
 
     @Test
+    fun closeFailureShowsWhereABlockedChildIsStuck() {
+        val closer = ApplicationScopeCloser(timeoutMillis = SHORT_TIMEOUT_MILLIS, idleMainLooper = {})
+        val scope = newScope().also(closer::track)
+        val release = CountDownLatch(1)
+        val started = CompletableDeferred<Unit>()
+        scope.launch {
+            started.complete(Unit)
+            blockUntil(release)
+        }
+        runBlocking { withTimeout(WAIT_MILLIS) { started.await() } }
+
+        val failure = assertThrows(AssertionError::class.java) { closer.close() }
+
+        release.countDown()
+        assertThat(failure).hasMessageThat().contains("DefaultDispatcher-worker")
+        assertThat(failure).hasMessageThat().contains("blockUntil")
+    }
+
+    @Test
     fun closeForgetsScopesItHasAlreadyEnded() {
         var idles = 0
         val closer = ApplicationScopeCloser(idleMainLooper = { idles++ })
@@ -99,6 +120,10 @@ class ApplicationScopeCloserTest {
         closer.close()
 
         assertThat(idles).isEqualTo(idlesAfterFirstClose)
+    }
+
+    private fun blockUntil(release: CountDownLatch) {
+        release.await(WAIT_MILLIS, TimeUnit.MILLISECONDS)
     }
 
     /** A real thread pool, like the application scope's: the closer must wait for work it cannot run itself. */

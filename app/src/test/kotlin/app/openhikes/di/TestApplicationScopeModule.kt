@@ -33,8 +33,9 @@ object TestApplicationScopeModule {
         @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
     ): CoroutineScope {
         val application = checkNotNull(context.applicationContext as? ScopeClosingApplication) {
-            "Run Hilt tests on JourneyApplication_Application, not ${context.applicationContext::class.java.name}: " +
-                "its application scope must end with the test"
+            "This Hilt test runs on ${context.applicationContext::class.java.name}, whose application scope " +
+                "outlives the test. Name @Config(application = JourneyApplication_Application::class), " +
+                "imported from app.openhikes.testing, in place of HiltTestApplication."
         }
         return CoroutineScope(SupervisorJob() + defaultDispatcher).also(application::closeOnTerminate)
     }
