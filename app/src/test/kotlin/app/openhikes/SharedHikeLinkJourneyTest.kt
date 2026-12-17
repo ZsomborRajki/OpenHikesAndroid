@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -129,6 +130,10 @@ class SharedHikeLinkJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SHARED_HIKE_ADD), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.SHARED_HIKE_TITLE).assertTextEquals("Thumsee Loop")
             composeRule.waitUntilExactlyOneExists(hasText("Shared by Anna"), WAIT_MILLIS)
+            // Raised from its peek in the very first frame, and staying raised, so the hike shows.
+            composeRule.waitUntil(timeoutMillis = WAIT_MILLIS) { sheetTop() < rootBottom() * HALF_SHEET_TOP_AT_MOST }
+            composeRule.waitForIdle()
+            assertThat(sheetTop()).isLessThan(rootBottom() * HALF_SHEET_TOP_AT_MOST)
             composeRule.waitUntilMainLooperShows {
                 renderer.lastOverlayState.value?.routes.orEmpty().any { it.tintHex == "#1B7F3B" }
             }
@@ -140,6 +145,25 @@ class SharedHikeLinkJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE), WAIT_MILLIS)
             val saved = runBlocking { hikeRepository.hikes.first { hikes -> hikes.isNotEmpty() } }
             assertThat(saved.map { hike -> hike.id }).containsExactly(SharedHikeCopies.firstCopyId(id))
+        }
+    }
+
+    @Test
+    fun recreatingTheActivityAfterAddingNeitherReopensTheLinkNorAsksAgain() {
+        site.answer(id, SharedHikeLoad.Loaded(walk))
+
+        ActivityScenario.launch<MainActivity>(linkIntent("https://openhikes.app/${id.value}")).use { scenario ->
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SHARED_HIKE_ADD), WAIT_MILLIS)
+            composeRule.onNodeWithTag(OpenHikesTestTags.SHARED_HIKE_ADD).performClick()
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE), WAIT_MILLIS)
+
+            scenario.recreate()
+
+            composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_TITLE), WAIT_MILLIS)
+            composeRule.waitForIdle()
+            assertThat(composeRule.onAllNodesWithTagCount(OpenHikesTestTags.SHARED_HIKE_TITLE)).isEqualTo(0)
+            assertThat(site.requests).containsExactly(id)
+            assertThat(runBlocking { hikeRepository.hikes.first() }).hasSize(1)
         }
     }
 
@@ -337,10 +361,19 @@ class SharedHikeLinkJourneyTest {
         putExtra(LaunchConfigReader.EXTRA_DISABLE_AUTO_RECOVERY, "true")
     }
 
+    private fun sheetTop(): Float = composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SHEET, useUnmergedTree = true)
+        .getUnclippedBoundsInRoot().top.value
+
+    private fun rootBottom(): Float =
+        composeRule.onNodeWithTag(OpenHikesTestTags.APP_ROOT).getUnclippedBoundsInRoot().bottom.value
+
     private fun ComposeTestRule.onAllNodesWithTagCount(tag: String): Int =
         onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().size
 
     private companion object {
         const val WAIT_MILLIS = JOURNEY_WAIT_MILLIS
+
+        /** The half-height sheet's top sits at 48% of the window; its peek far lower. */
+        const val HALF_SHEET_TOP_AT_MOST = 0.6f
     }
 }

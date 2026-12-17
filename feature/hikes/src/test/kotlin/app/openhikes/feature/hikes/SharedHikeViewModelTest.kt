@@ -93,6 +93,26 @@ class SharedHikeViewModelTest {
     }
 
     @Test
+    fun theSendersTextsCannotReorderTheScreenOrSpreadOverLines() = runTest {
+        val hostile = walk.copy(
+            title = "‮Thumsee\n\nLoop",
+            sharedBy = "An⁦na\n\n\n",
+            notes = "Clear water.\r\n‮Swim‬ at noon."
+        )
+        source.answer(id, SharedHikeLoad.Loaded(hostile))
+        val viewModel = viewModel()
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val summary = checkNotNull(expectMostRecentItem().summary)
+            assertThat(summary.title).isEqualTo("Thumsee Loop")
+            assertThat(summary.sharedBy).isEqualTo("Anna")
+            assertThat(summary.notes).isEqualTo("Clear water.\nSwim at noon.")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun aTrailWithoutTimesShowsItsDistanceAndClimbInTheHikersUnits() = runTest {
         source.answer(id, SharedHikeLoad.Loaded(trail))
         val settings = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL))

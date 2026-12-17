@@ -1,5 +1,6 @@
 package app.openhikes.feature.hikes
 
+import android.text.BidiFormatter
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -105,7 +106,7 @@ fun SharedHikeScreen(
     val summary = uiState.summary
     Column(modifier = modifier.fillMaxSize()) {
         SheetHeader(
-            title = summary?.title ?: stringResource(R.string.shared_hike_heading),
+            title = summary?.title?.ifBlank { null } ?: stringResource(R.string.shared_hike_heading),
             navigation = SheetHeaderNavigation.CLOSE,
             onNavigate = onClose,
             navigationTestTag = OpenHikesTestTags.SHARED_HIKE_CLOSE,
@@ -148,8 +149,10 @@ private fun SharedHikeDetails(summary: SharedHikeSummary, distanceUnit: Distance
             modifier = Modifier.testTag(OpenHikesTestTags.SHARED_HIKE_DATE)
         )
         summary.sharedBy?.let { sender ->
+            // Isolated, so a name written right to left keeps its own order inside the sentence.
+            val isolatedSender = remember(sender) { BidiFormatter.getInstance().unicodeWrap(sender) }
             Text(
-                text = stringResource(R.string.shared_hike_shared_by, sender),
+                text = stringResource(R.string.shared_hike_shared_by, isolatedSender),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag(OpenHikesTestTags.SHARED_HIKE_SHARED_BY)

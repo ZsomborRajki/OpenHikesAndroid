@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.DefaultDispatcher
+import app.openhikes.core.common.links.SharedHikeText
 import app.openhikes.core.data.SharedHikeRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
@@ -72,7 +73,8 @@ enum class SharedHikeProblem(val canTryAgain: Boolean) {
 
 /**
  * What the screen shows of a shared hike: the sender's own figures where the document has them,
- * and only texts the reader already bounded. [distanceMeters] falls back to the line's own length,
+ * and only texts the reader already bounded, made safe to draw by [SharedHikeText]. [title] is
+ * empty when nothing visible is left of it. [distanceMeters] falls back to the line's own length,
  * which never bridges a pause.
  */
 data class SharedHikeSummary(
@@ -250,12 +252,12 @@ class SharedHikeViewModel @AssistedInject constructor(
         val prepared = withContext(defaultDispatcher) {
             PreparedSharedHike(
                 summary = SharedHikeSummary(
-                    title = hike.title,
+                    title = SharedHikeText.line(hike.title).orEmpty(),
                     day = hike.day,
                     distanceMeters = hike.figures.distanceMeters ?: RouteGeometry.routeLengthMeters(hike.route),
                     ascentMeters = hike.figures.ascentMeters,
-                    sharedBy = hike.sharedBy,
-                    notes = hike.notes
+                    sharedBy = SharedHikeText.line(hike.sharedBy),
+                    notes = SharedHikeText.paragraphs(hike.notes)
                 ),
                 overlay = HikeMapRoute(
                     hikeId = previewHikeId,
