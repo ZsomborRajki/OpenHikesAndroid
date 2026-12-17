@@ -1,5 +1,7 @@
 package app.openhikes.core.common.vectortile
 
+import app.openhikes.core.common.BoundedText
+
 /**
  * What a name written along a line names, in order of importance: where two would overlap, the one
  * earlier here keeps its room. The order and first zooms are iOS's `VectorTileLabelStyle.LineCategory`,
@@ -47,8 +49,12 @@ enum class OpenHikesLineLabelCategory(val key: String, val firstZoom: Int) {
             else -> null
         }
 
-        /** The basemap's `path` details that are no way a hiker walks along: a platform, a corridor. */
-        private val UNNAMED_PATH_DETAILS = setOf("platform", "corridor")
+        /**
+         * The basemap's `path` details whose name is not written: a platform and a corridor, no way
+         * a hiker walks along, and a sidewalk and a crossing, which OpenStreetMap names after the
+         * street they belong to, so the street's own name would be written up to three times over.
+         */
+        private val UNNAMED_PATH_DETAILS = setOf("platform", "corridor", "sidewalk", "crossing")
     }
 }
 
@@ -114,13 +120,38 @@ object OpenHikesLineLabelComposer {
      * [LONGEST_NUMBER] characters.
      */
     fun roadNumbers(ref: String?): List<String> {
-        val numbers = ref.orEmpty().split(';').map(String::trim).filter(String::isNotEmpty)
+        val numbers = ref.orEmpty().split(';').map(::oneLine).filter(String::isNotEmpty)
         val drawable = numbers.size <= MOST_NUMBERS && numbers.all { it.codePointCount(0, it.length) <= LONGEST_NUMBER }
         return if (drawable) numbers else emptyList()
     }
 
-    /** The first of a road's numbers, written along a minor road or a track. */
-    fun firstRoadNumber(ref: String?): String? = ref?.split(';')?.map(String::trim)?.firstOrNull(String::isNotEmpty)
+    /**
+     * The first of a road's numbers, written along a minor road or a track, cut as a name is cut
+     * ([OpenHikesLabelTileComposer.MAX_NAME_CHARACTERS]).
+     */
+    fun firstRoadNumber(ref: String?): String? = ref?.split(';')?.map(::oneLine)?.firstOrNull(String::isNotEmpty)
+        ?.let { BoundedText.bounded(it, MAX_LABEL_CHARACTERS, MAX_LABEL_CHARACTERS * UTF8_BYTES_PER_CHARACTER) }
+
+    /**
+     * [text] on one line: a line break, a tab or another control character the archive's data
+     * carries becomes a space, and runs of spaces one. MapLibre breaks a name at a line break, which
+     * along a line would stack it over the street; a direction mark or a joiner is kept.
+     */
+    fun oneLine(text: String): String = buildString(text.length) {
+        var pendingSpace = false
+        for (char in text) {
+            if (char.isISOControl() || char.isWhitespace()) {
+                pendingSpace = isNotEmpty()
+            } else {
+                if (pendingSpace) append(' ')
+                pendingSpace = false
+                append(char)
+            }
+        }
+    }
+
+    private const val MAX_LABEL_CHARACTERS = OpenHikesLabelTileComposer.MAX_NAME_CHARACTERS
+    private const val UTF8_BYTES_PER_CHARACTER = 4
 
     /** The output layers built from [roads], a basemap tile's `roads` layer; empty where it has none. */
     fun layers(roads: MvtLayer?, language: String): List<MvtLayer> {
@@ -133,9 +164,8 @@ object OpenHikesLineLabelComposer {
             val detail = feature.string(KEY_DETAIL)
             val ref = feature.string(KEY_REF)
             OpenHikesLineLabelCategory.name(kind, detail)?.let { category ->
-                OpenHikesLabelTileComposer.name(feature, language)?.let { name ->
-                    labels += lineLabel(name, category, feature.geometry)
-                }
+                val name = OpenHikesLabelTileComposer.name(feature, language)?.let(::oneLine)
+                if (!name.isNullOrEmpty()) labels += lineLabel(name, category, feature.geometry)
             }
             OpenHikesLineLabelCategory.number(kind, detail)?.let { category ->
                 firstRoadNumber(ref)?.let { number -> labels += lineLabel(number, category, feature.geometry) }

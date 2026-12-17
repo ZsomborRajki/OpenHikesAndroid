@@ -1,5 +1,6 @@
 package app.openhikes.core.model
 
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 
@@ -155,6 +156,7 @@ object WalkTimeLeft {
     const val MIN_PACE_FACTOR = 0.5
     const val MAX_PACE_FACTOR = 2.0
     private const val HALF_FACTOR = 2.0
+    private const val SECONDS_PER_MINUTE = 60.0
 
     fun seconds(
         profile: RouteProfile,
@@ -233,6 +235,17 @@ object WalkTimeLeft {
         } else {
             positionMeters > routeMeters / HALF_FACTOR
         }
+    }
+
+    /**
+     * The whole minutes a time left reads as, wherever it is shown: the estimate rounded up to the
+     * minute, and never under one minute while there is any time left, as a planned route writes a
+     * time still to come (iOS `WidgetFormat.timeLeft`). One rule, so the figure on the map and the
+     * one on the hike's screen cannot disagree.
+     */
+    fun minutesLeft(estimateSeconds: Double): Int {
+        val minutes = if (estimateSeconds.isFinite()) ceil(max(0.0, estimateSeconds) / SECONDS_PER_MINUTE) else 0.0
+        return max(1, minutes.toInt())
     }
 
     private fun signpostSeconds(meters: Double, climb: RouteClimb?): Double = WalkingTimeEstimate.seconds(

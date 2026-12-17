@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">Impossible d’enregistrer « %1$s ». Vérifiez l’espace disponible et réessayez.</string>
     <string name="offline_maps_options_save_failed">Impossible d’enregistrer vos modifications. Veuillez réessayer.</string>
     <string name="offline_maps_use_openhikes_map_failed">Impossible de passer à la carte OpenHikes. Vérifiez l’espace disponible et réessayez.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s : impossible d’annuler le téléchargement. Il se poursuit.</string>
+    <string name="offline_maps_cancel_failed">%1$s : impossible d’annuler le téléchargement.</string>
+    <string name="offline_maps_delete_failed">%1$s : impossible de supprimer la carte. Elle est toujours sur cet appareil.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s : impossible de retirer les détails supplémentaires. Ils sont toujours sur cet appareil.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s : impossible de retirer les données d’altitude. Elles sont toujours sur cet appareil.</string>
+    <string name="offline_maps_remove_both_failed">%1$s : impossible de retirer les détails supplémentaires et les données d’altitude. Ils sont toujours sur cet appareil.</string>
+    <string name="offline_maps_removal_failed_advice">Vérifiez l’espace disponible et réessayez.</string>
     <string name="offline_maps_search_empty_title">Aucun résultat pour « %1$s »</string>
     <string name="offline_maps_search_empty_body">Essayez de chercher par nom de pays ou de région.</string>
     <string name="offline_maps_status_waiting_wifi">En attente du Wi-Fi</string>

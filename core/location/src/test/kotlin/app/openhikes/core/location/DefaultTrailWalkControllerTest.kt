@@ -25,6 +25,8 @@ import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import java.time.Instant
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -632,10 +634,66 @@ class DefaultTrailWalkControllerTest {
         assertThat(carried.distanceMeters).isWithin(1.0).of(kept.walk.coverage.walkedMeters)
     }
 
-    private fun TestScope.createController(): DefaultTrailWalkController {
-        val scope = kotlinx.coroutines.CoroutineScope(
-            backgroundScope.coroutineContext + UnconfinedTestDispatcher(testScheduler)
-        )
+    @Test
+    fun twoQuickFollowChangesApplyTheNewestEvenWhenTheirCoroutinesRunOutOfOrder() = runTest {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+        controller.attachForegroundHike(hike, profile)
+        dispatcher.runInOrder()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        // Off, then straight back on: the application scope is multi-threaded, so the second
+        // change's coroutine can reach the engine's lock before the first one's.
+        controller.onAutoFollowChanged(hike.id, false)
+        controller.onAutoFollowChanged(hike.id, true)
+        dispatcher.runNewestFirst()
+
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        for (coord in TestFixtures.TRAIL_POINTS.take(4)) {
+            emitCoordinate(coord, stepMillis = 2_000L)
+            dispatcher.runInOrder()
+        }
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+    }
+
+    @Test
+    fun hikeScreenClosedRightAfterItOpenedStaysClosedEvenWhenTheirCoroutinesRunOutOfOrder() = runTest {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+
+        // Opened, then straight away closed: the close's coroutine can reach the lock first.
+        controller.attachForegroundHike(hike, profile)
+        controller.detachForegroundHike(hike.id)
+        dispatcher.runNewestFirst()
+
+        assertThat(locationFeed.activeProfile.value).isNull()
+    }
+
+    @Test
+    fun hikeScreenOpenedRightAfterItClosedStaysOpenEvenWhenTheirCoroutinesRunOutOfOrder() = runTest {
+        val dispatcher = HeldDispatcher()
+        val controller = createController(dispatcher)
+        controller.attachForegroundHike(hike, profile)
+        dispatcher.runInOrder()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        // Closed, then straight back open: the open's coroutine can reach the lock first.
+        controller.detachForegroundHike(hike.id)
+        controller.attachForegroundHike(hike, profile)
+        dispatcher.runNewestFirst()
+
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+        for (coord in TestFixtures.TRAIL_POINTS.take(4)) {
+            emitCoordinate(coord, stepMillis = 2_000L)
+            dispatcher.runInOrder()
+        }
+        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
+    }
+
+    private fun TestScope.createController(
+        dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)
+    ): DefaultTrailWalkController {
+        val scope = kotlinx.coroutines.CoroutineScope(backgroundScope.coroutineContext + dispatcher)
         val reminderController = DefaultHikeReminderController(
             notifier = reminderNotifier,
             userSettingsRepository = settingsRepository,
@@ -677,6 +735,26 @@ class DefaultTrailWalkControllerTest {
                 speedMps = 1.4
             )
         )
+    }
+
+    /** Holds every dispatched coroutine until the test runs them, in order or newest first. */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        private val held = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            held.addLast(block)
+        }
+
+        fun runInOrder() {
+            while (held.isNotEmpty()) held.removeFirst().run()
+        }
+
+        fun runNewestFirst() {
+            val waiting = held.toList().asReversed()
+            held.clear()
+            waiting.forEach { it.run() }
+            runInOrder()
+        }
     }
 
     private class RecordingJunctionVoice : JunctionVoice {

@@ -69,7 +69,10 @@ class OpenHikesLineLabelComposerTest {
                 way("kind" to "rail", "kind_detail" to "rail", "name" to "Bergbahn"),
                 way("kind" to "path", "kind_detail" to "platform", "name" to "Gleis 1"),
                 way("kind" to "aerialway", "kind_detail" to "cable_car", "name" to "Schilthornbahn"),
-                way("kind" to "other", "kind_detail" to "platform", "name" to "Perron")
+                way("kind" to "other", "kind_detail" to "platform", "name" to "Perron"),
+                // A sidewalk and a crossing carry their street's name, which the street writes.
+                way("kind" to "path", "kind_detail" to "sidewalk", "name" to "Bundesgasse"),
+                way("kind" to "path", "kind_detail" to "crossing", "name" to "Bundesgasse")
             ),
             language = "en"
         )
@@ -138,6 +141,27 @@ class OpenHikesLineLabelComposerTest {
         assertThat(long).startsWith(label)
         // MapLibre places a name across a tile's edge from the line in the buffer, so it is kept whole.
         assertThat(MvtGeometryCodec.decodeLines(feature.geometry)).containsExactly(crossingEdge)
+    }
+
+    @Test
+    fun writesANameOrNumberWithLineBreaksAndControlCharactersOnOneLine() {
+        val layers = OpenHikesLineLabelComposer.layers(
+            roads(
+                way("kind" to "minor_road", "kind_detail" to "residential", "name" to "Rue\n de\t\u0007la  Gare"),
+                way("kind" to "path", "kind_detail" to "path", "name" to "\u0000\n"),
+                way("kind" to "path", "kind_detail" to "track", "ref" to "FW\r\n3;" + "9".repeat(500)),
+                way("kind" to "major_road", "kind_detail" to "primary", "ref" to "1\n2\n3\n4\n5;12"),
+                // A right-to-left name keeps its direction marks.
+                way("kind" to "minor_road", "kind_detail" to "residential", "name" to "\u200Fשדרות רוטשילד")
+            ),
+            language = "en"
+        )
+
+        assertThat(names(layers).map { it.label })
+            .containsExactly("Rue de la Gare", "FW 3", "\u200Fשדרות רוטשילד")
+        assertThat(plates(layers).map { it.label }).containsExactly("1 2 3 4 5\n12")
+        val longFirst = OpenHikesLineLabelComposer.firstRoadNumber("9".repeat(500))!!
+        assertThat(longFirst.length).isEqualTo(OpenHikesLabelTileComposer.MAX_NAME_CHARACTERS)
     }
 
     @Test

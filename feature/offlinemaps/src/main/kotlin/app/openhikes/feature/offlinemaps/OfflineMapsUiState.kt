@@ -4,12 +4,14 @@ import androidx.compose.runtime.Immutable
 import app.openhikes.core.model.InstalledCountryRecord
 import app.openhikes.core.model.OfflineCountryDownload
 import app.openhikes.core.model.OfflineCountryEntry
+import app.openhikes.core.model.OfflineCountryExtra
 import app.openhikes.core.model.OfflineCountryOffer
 import app.openhikes.core.model.OfflineCountrySort
 import app.openhikes.core.model.OfflineDirectorySection
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineHoldingsState
 import app.openhikes.core.model.OfflineListPhase
+import app.openhikes.core.model.OfflineRemovalKind
 
 /** A choice on the Offline Maps screen that is saved before it takes effect. */
 enum class OfflineMapsOption {
@@ -19,6 +21,19 @@ enum class OfflineMapsOption {
     /** *Use the OpenHikes Map*, which switches the active map style. */
     OPENHIKES_MAP
 }
+
+/**
+ * A cancel or removal that could not be done, as the failure notice tells it: [countryName] is the
+ * area, [extras] what [OfflineRemovalKind.REMOVE_EXTRAS] was to remove, and [downloadGoesOn]
+ * whether the download a cancel failed to stop is still under way (not failed).
+ */
+@Immutable
+data class OfflineRemovalNotice(
+    val kind: OfflineRemovalKind,
+    val countryName: String,
+    val extras: Set<OfflineCountryExtra> = emptySet(),
+    val downloadGoesOn: Boolean = false
+)
 
 /**
  * Immutable UI state rendered by [OfflineMapsScreen].
@@ -58,7 +73,12 @@ data class OfflineMapsUiState(
     val scrollRevealCountryId: String? = null,
     val scrollRevealTick: Long = 0L,
     /** The options whose latest change did not save; they show the stored value again. */
-    val failedOptions: Set<OfflineMapsOption> = emptySet()
+    val failedOptions: Set<OfflineMapsOption> = emptySet(),
+    /**
+     * Cancels and removals whose latest try could not change the list on disk; what they were
+     * about is still there. Oldest first.
+     */
+    val failedRemovals: List<OfflineRemovalNotice> = emptyList()
 ) {
     val isSearching: Boolean
         get() = searchQuery.trim().isNotEmpty()

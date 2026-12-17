@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">„%1$s” nu a putut fi salvat. Verificați spațiul disponibil și reîncercați.</string>
     <string name="offline_maps_options_save_failed">Modificările nu au putut fi salvate. Reîncercați.</string>
     <string name="offline_maps_use_openhikes_map_failed">Nu s-a putut trece la harta OpenHikes. Verificați spațiul disponibil și reîncercați.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: descărcarea nu a putut fi anulată. Descărcarea continuă.</string>
+    <string name="offline_maps_cancel_failed">%1$s: descărcarea nu a putut fi anulată.</string>
+    <string name="offline_maps_delete_failed">%1$s: harta nu a putut fi ștearsă. Este încă pe acest dispozitiv.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: detaliile suplimentare nu au putut fi eliminate. Sunt încă pe acest dispozitiv.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: datele de altitudine nu au putut fi eliminate. Sunt încă pe acest dispozitiv.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: detaliile suplimentare și datele de altitudine nu au putut fi eliminate. Sunt încă pe acest dispozitiv.</string>
+    <string name="offline_maps_removal_failed_advice">Verificați spațiul disponibil și reîncercați.</string>
     <string name="offline_maps_search_empty_title">Niciun rezultat pentru „%1$s”</string>
     <string name="offline_maps_search_empty_body">Încercați să căutați după numele țării sau al regiunii.</string>
     <string name="offline_maps_status_waiting_wifi">Se așteaptă rețeaua Wi‑Fi</string>
