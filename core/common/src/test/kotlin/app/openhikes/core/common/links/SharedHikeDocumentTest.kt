@@ -375,7 +375,8 @@ class SharedHikeDocumentTest {
         val nested = "[".repeat(depth) + "]".repeat(depth)
         assertThat(read(nested)).isInstanceOf(SharedHikeDocumentRead.Refused::class.java)
         assertRefused("[".repeat(SharedHikeDocument.MAXIMUM_BYTES), "not JSON")
-        val buried = walk.toString().dropLast(1) + ",\"comingLater\":" + nested.substring(depth / 2, depth + depth / 2) + "}"
+        val halfway = nested.substring(depth / 2, depth + depth / 2)
+        val buried = walk.toString().dropLast(1) + ",\"comingLater\":$halfway}"
         assertThat(read(buried)).isInstanceOf(SharedHikeDocumentRead.Refused::class.java)
     }
 

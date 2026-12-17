@@ -43,7 +43,7 @@ import okhttp3.ResponseBody
  */
 @Singleton
 class HttpSharedHikeLinkSource @Inject constructor(
-    @TileOkHttpClient private val httpClient: OkHttpClient,
+    @TileOkHttpClient httpClient: OkHttpClient,
     private val tileNetworkPolicy: TileNetworkPolicy,
     @SharedHikeLinkBaseUrl baseUrl: String,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
