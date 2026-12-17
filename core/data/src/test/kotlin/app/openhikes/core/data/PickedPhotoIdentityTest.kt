@@ -248,6 +248,66 @@ class PickedPhotoIdentityTest {
         assertThat(sharedArchivePhotoEntries(repo, hikeId)).hasSize(1)
     }
 
+    @Test
+    fun hikePhotoWhoseFileIsThereKeepsItsOwnBytesWhenPickedAgain() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        val jpeg = registerMediaStorePicture(42L)
+        val onHike = repo.addPickedPhotoUri(hikeId, MEDIA_42_URI, fallbackCoordinate = ALPS_SPOT).getOrThrow()
+        // The library row now serves other bytes, an edit made in the gallery after the hike took it.
+        val edited = createSizedJpeg(32, 48)
+        File(providerDir, "media42.jpeg").writeBytes(edited)
+
+        val refiled = repo.addPickedPhotoUri(hikeId, PICKER_42_URI, placeId = LAKES_PLACE).getOrThrow()
+
+        assertThat(refiled.id).isEqualTo(onHike.id)
+        val photo = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(photo.pathExtension).isEqualTo(onHike.pathExtension)
+        assertThat(repo.readPhotoBytes(photo)).isEqualTo(jpeg)
+    }
+
+    @Test
+    fun hikePhotoWhoseFileIsGoneTakesAPictureInAnotherFormatUnderItsOwnId() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        registerMediaStorePicture(42L)
+        val onHike = repo.addPickedPhotoUri(hikeId, MEDIA_42_URI, fallbackCoordinate = ALPS_SPOT).getOrThrow()
+        photosDir.listFiles()!!.filter { it.isFile }.forEach { it.delete() }
+        val png = createSizedPicture(96, 64, Bitmap.CompressFormat.PNG)
+        File(providerDir, "media42.jpeg").writeBytes(png)
+
+        repo.addPickedPhotoUri(hikeId, PICKER_42_URI, placeId = LAKES_PLACE).getOrThrow()
+
+        val photo = repo.observeHike(hikeId).first()!!.photos.single()
+        assertThat(photo).isEqualTo(onHike.copy(placeId = LAKES_PLACE, pathExtension = "png"))
+        assertThat(repo.readPhotoBytes(photo)).isEqualTo(png)
+        assertThat(photosDir.listFiles()!!.filter { it.isFile }.map { it.name }).containsExactly("${onHike.id}.png")
+        assertThat(sharedArchivePhotoEntries(repo, hikeId)).hasSize(1)
+        assertThat(sharedArchivePhotoEntries(repo, hikeId).single()).endsWith(".png")
+    }
+
+    @Test
+    fun bytesThatAreNoPictureNeitherMendNorMoveTheHikePhoto() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val repo = createRepository(dispatcher)
+        val hikeId = importFixtureHike(repo)
+        addTwoPlaces(repo, hikeId)
+        registerMediaStorePicture(42L)
+        val onHike = repo.addPickedPhotoUri(hikeId, MEDIA_42_URI, fallbackCoordinate = ALPS_SPOT).getOrThrow()
+        photosDir.listFiles()!!.filter { it.isFile }.forEach { it.delete() }
+        File(providerDir, "media42.jpeg").writeText("not a picture")
+
+        val result = repo.addPickedPhotoUri(hikeId, PICKER_42_URI, placeId = LAKES_PLACE)
+
+        assertThat(result.isFailure).isTrue()
+        assertThat(repo.observeHike(hikeId).first()!!.photos).containsExactly(onHike)
+        assertThat(photosDir.listFiles()!!.filter { it.isFile }).isEmpty()
+    }
+
     /** Serves MediaStore row [rowId] under both its own URI and the local photo picker's. */
     private fun registerMediaStorePicture(rowId: Long): ByteArray {
         val jpeg = createSizedJpeg(96, 64)
@@ -305,10 +365,13 @@ class PickedPhotoIdentityTest {
         return alpsBytes to lakesBytes
     }
 
-    private fun createSizedJpeg(width: Int, height: Int): ByteArray {
+    private fun createSizedJpeg(width: Int, height: Int): ByteArray =
+        createSizedPicture(width, height, Bitmap.CompressFormat.JPEG)
+
+    private fun createSizedPicture(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray {
         val bitmap = createBitmap(width, height)
         val out = ByteArrayOutputStream()
-        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        bitmap.compress(format, 85, out)
         bitmap.recycle()
         return out.toByteArray()
     }
