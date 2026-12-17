@@ -443,15 +443,24 @@ internal class DefaultOfflineCountryRepository @Inject constructor(
      */
     private suspend fun deleteCountryLocked(removal: OfflineRemoval): OfflineRemoval? {
         val countryId = removal.countryId
-        val existing = stateFlow.value.installed[countryId] ?: return null
-        if (!cancelDownloadLocked(countryId)) return removal
-        val outcome = reconciler.deleteInstalledCountry(
-            countryId = countryId,
-            currentInstalled = stateFlow.value.installed,
-            removedFiles = existing.files
-        ) ?: return removal.copy(download = null)
-        stateFlow.update { latest -> latest.copy(installed = outcome.first, unopenable = outcome.second) }
-        return null
+        val existing = stateFlow.value.installed[countryId]
+        return when {
+            existing == null -> null
+
+            !cancelDownloadLocked(countryId) -> removal
+
+            else -> {
+                val outcome = reconciler.deleteInstalledCountry(
+                    countryId = countryId,
+                    currentInstalled = stateFlow.value.installed,
+                    removedFiles = existing.files
+                )
+                outcome?.let { (installed, unopenable) ->
+                    stateFlow.update { latest -> latest.copy(installed = installed, unopenable = unopenable) }
+                }
+                if (outcome == null) removal.copy(download = null) else null
+            }
+        }
     }
 
     private suspend fun trimCountryLocked(removal: OfflineRemoval): Boolean {
