@@ -41,6 +41,17 @@ class WeatherReadingFormatterTest {
         val calm = WeatherWind(speedMetersPerSecond = 2.0, directionDegrees = 90.0, gustMetersPerSecond = null)
         assertThat(WeatherReadingFormatter.formatWindSpoken(calm, DistanceUnit.IMPERIAL, Locale.US))
             .isEqualTo("4 mph E")
+
+        val speedOnly = WeatherWind(speedMetersPerSecond = 0.0, directionDegrees = null, gustMetersPerSecond = null)
+        assertThat(WeatherReadingFormatter.formatWindSpoken(speedOnly, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("0 km/h")
+
+        val gustOnly = WeatherWind(speedMetersPerSecond = null, directionDegrees = null, gustMetersPerSecond = 6.11)
+        assertThat(WeatherReadingFormatter.formatWindSpoken(gustOnly, DistanceUnit.METRIC, Locale.US))
+            .isEqualTo("Gusts 22 km/h")
+
+        assertThat(WeatherReadingFormatter.formatWindSpoken(WeatherWind(), DistanceUnit.METRIC, Locale.US)).isNull()
+        assertThat(WeatherReadingFormatter.formatWindSpoken(null, DistanceUnit.METRIC, Locale.US)).isNull()
     }
 
     @Test
@@ -60,7 +71,12 @@ class WeatherReadingFormatterTest {
         assertThat(WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(3, WeatherUvCategory.MODERATE), Locale.US))
             .isEqualTo("3 Moderate")
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.04, Locale.US)).isNull()
+        assertThat(WeatherReadingFormatter.formatPrecipitationChance(null, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.05, Locale.US)).isEqualTo("5%")
+        assertThat(WeatherReadingFormatter.formatPressure(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
+        assertThat(WeatherReadingFormatter.formatVisibility(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
+        assertThat(WeatherReadingFormatter.formatPrecipitation(null, DistanceUnit.METRIC, Locale.US)).isEqualTo("—")
+        assertThat(WeatherReadingFormatter.formatPercentage(null, Locale.US)).isEqualTo("—")
     }
 
     @Test

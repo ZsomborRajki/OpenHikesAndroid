@@ -53,9 +53,9 @@ private fun StoredWeatherReading.toPayload(): StoredReadingPayload {
         is WeatherSubject.Trail -> SUBJECT_KIND_TRAIL to subj.hikeId.value
     }
     return StoredReadingPayload(
-        iconKey = snapshot.icon.storageKey,
+        iconKey = snapshot.icon?.storageKey,
         temperatureCelsius = snapshot.temperatureCelsius,
-        conditionKey = snapshot.conditionCode.storageKey,
+        conditionKey = snapshot.conditionCode?.storageKey,
         isDaylight = snapshot.isDaylight,
         capturedAtEpochMillis = snapshot.capturedAtEpochMillis,
         latitude = subject.coordinate.latitude,
@@ -78,25 +78,25 @@ private fun WeatherConditions.toPayload(): ConditionsPayload = ConditionsPayload
     humidityFraction = humidityFraction,
     cloudCoverFraction = cloudCoverFraction,
     pressureHpa = pressureHpa,
-    uvIndexValue = uvIndex.value,
-    uvCategoryKey = uvIndex.category.storageKey,
+    uvIndexValue = uvIndex?.value,
+    uvCategoryKey = uvIndex?.category?.storageKey,
     visibilityMeters = visibilityMeters,
     precipitationMmPerHour = precipitationMmPerHour,
-    windSpeedMps = wind.speedMetersPerSecond,
-    windDirectionDegrees = wind.directionDegrees,
-    windGustMps = wind.gustMetersPerSecond
+    windSpeedMps = wind?.speedMetersPerSecond,
+    windDirectionDegrees = wind?.directionDegrees,
+    windGustMps = wind?.gustMetersPerSecond
 )
 
 private fun WeatherHourSummary.toPayload(): HourPayload = HourPayload(
     epochMillis = epochMillis,
-    iconKey = icon.storageKey,
+    iconKey = icon?.storageKey,
     temperatureCelsius = temperatureCelsius,
     precipitationChance = precipitationChance
 )
 
 private fun WeatherDaySummary.toPayload(): DayPayload = DayPayload(
     epochMillis = epochMillis,
-    iconKey = icon.storageKey,
+    iconKey = icon?.storageKey,
     highCelsius = highTemperatureCelsius,
     lowCelsius = lowTemperatureCelsius,
     precipitationChance = precipitationChance,
@@ -134,31 +134,47 @@ private fun WeatherAlerts.toPayload(): AlertsPayload = when (this) {
 
 private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherReading? {
     val coordinate = runCatching { GeoCoordinate(payload.latitude, payload.longitude) }.getOrNull()
-    val icon = WeatherIcon.fromStorageKey(payload.iconKey)
-    val condition = WeatherConditionCode.fromStorageKey(payload.conditionKey)
+    val icon = decodeOptional(payload.iconKey, WeatherIcon::fromStorageKey)
+    val condition = decodeOptional(payload.conditionKey, WeatherConditionCode::fromStorageKey)
     val decodedConditions = payload.conditions.toDomainOrNull()
     val decodedHours = payload.hourly.mapNotNull { it.toDomainOrNull() }.takeIf { it.size == payload.hourly.size }
     val decodedDays = payload.days.mapNotNull { it.toDomainOrNull() }.takeIf { it.size == payload.days.size }
     val decodedSubject = coordinate?.let { payload.decodeSubject(it) }
-    val allValid = icon != null &&
+    val decodedAlerts = if (payload.alerts == null) {
+        DecodedOptional(null)
+    } else {
+        payload.alerts.toDomainOrNull()?.let(::DecodedOptional)
+    }
+    val hasCoreFields = payload.temperatureCelsius.isFinite() && payload.capturedAtEpochMillis > 0L
+    val allValid = hasCoreFields &&
+        icon != null &&
         condition != null &&
         decodedConditions != null &&
         decodedHours != null &&
         decodedDays != null &&
-        decodedSubject != null
+        decodedSubject != null &&
+        decodedAlerts != null
     return if (allValid) {
         StoredWeatherReading(
             snapshot = WeatherSnapshot(
-                icon = icon,
+                icon = icon.value,
                 temperatureCelsius = payload.temperatureCelsius,
-                conditionCode = condition,
+                conditionCode = condition.value,
                 isDaylight = payload.isDaylight,
                 capturedAtEpochMillis = payload.capturedAtEpochMillis,
                 conditions = decodedConditions,
                 hourly = decodedHours,
                 days = decodedDays,
-                daylight = payload.daylight?.toDomain(),
-                alerts = payload.alerts?.toDomainOrNull(),
+                daylight = payload.daylight?.let {
+                    WeatherDaylight(
+                        sunriseEpochMillis = it.sunriseEpochMillis,
+                        sunsetEpochMillis = it.sunsetEpochMillis,
+                        civilDuskEpochMillis = it.civilDuskEpochMillis,
+                        highTemperatureCelsius = it.highCelsius,
+                        lowTemperatureCelsius = it.lowCelsius
+                    )
+                },
+                alerts = decodedAlerts.value,
                 forecastTimeZoneId = payload.forecastTimeZoneId
             ),
             subject = decodedSubject
@@ -167,6 +183,11 @@ private fun decodeStoredReading(payload: StoredReadingPayload): StoredWeatherRea
         null
     }
 }
+
+private data class DecodedOptional<T>(val value: T?)
+
+private fun <T> decodeOptional(key: String?, mapper: (String) -> T?): DecodedOptional<T>? =
+    if (key == null) DecodedOptional(null) else mapper(key)?.let(::DecodedOptional)
 
 private fun StoredReadingPayload.decodeSubject(coordinate: GeoCoordinate): WeatherSubject? = when (subjectKind) {
     SUBJECT_KIND_ME -> WeatherSubject.Me(coordinate)
@@ -179,54 +200,87 @@ private fun StoredReadingPayload.decodeSubject(coordinate: GeoCoordinate): Weath
     else -> null
 }
 
-private fun ConditionsPayload.toDomainOrNull(): WeatherConditions? =
-    WeatherUvCategory.fromStorageKey(uvCategoryKey)?.let { category ->
+private fun ConditionsPayload.hasValidNumbers(): Boolean {
+    val unbounded = listOf(apparentCelsius, dewPointCelsius, windDirectionDegrees)
+    val fractions = listOf(humidityFraction, cloudCoverFraction)
+    val nonNegative = listOf(visibilityMeters, precipitationMmPerHour, windSpeedMps, windGustMps)
+    val checks = listOf(
+        unbounded.all { it == null || it.isFinite() },
+        fractions.all { it == null || (it.isFinite() && it in 0.0..1.0) },
+        nonNegative.all { it == null || (it.isFinite() && it >= 0.0) },
+        pressureHpa == null || (pressureHpa.isFinite() && pressureHpa > 0.0)
+    )
+    return checks.all { it }
+}
+
+private fun ConditionsPayload.toDomainOrNull(): WeatherConditions? {
+    val uv = when {
+        uvIndexValue == null && uvCategoryKey == null -> DecodedOptional(null)
+        uvIndexValue != null && uvCategoryKey != null && uvIndexValue >= 0 ->
+            WeatherUvCategory.fromStorageKey(uvCategoryKey)?.let { category ->
+                DecodedOptional(WeatherUvIndex(value = uvIndexValue, category = category))
+            }
+        else -> null
+    }
+    val wind = WeatherWind(
+        speedMetersPerSecond = windSpeedMps,
+        directionDegrees = windDirectionDegrees,
+        gustMetersPerSecond = windGustMps
+    ).takeIf { it.hasAnyMeasurement }
+
+    return if (hasValidNumbers() && uv != null) {
         WeatherConditions(
             apparentTemperatureCelsius = apparentCelsius,
             dewPointCelsius = dewPointCelsius,
             humidityFraction = humidityFraction,
             cloudCoverFraction = cloudCoverFraction,
             pressureHpa = pressureHpa,
-            uvIndex = WeatherUvIndex(value = uvIndexValue, category = category),
+            uvIndex = uv.value,
             visibilityMeters = visibilityMeters,
             precipitationMmPerHour = precipitationMmPerHour,
-            wind = WeatherWind(
-                speedMetersPerSecond = windSpeedMps,
-                directionDegrees = windDirectionDegrees,
-                gustMetersPerSecond = windGustMps
-            )
+            wind = wind
         )
+    } else {
+        null
     }
-
-private fun HourPayload.toDomainOrNull(): WeatherHourSummary? = WeatherIcon.fromStorageKey(iconKey)?.let { icon ->
-    WeatherHourSummary(
-        epochMillis = epochMillis,
-        icon = icon,
-        temperatureCelsius = temperatureCelsius,
-        precipitationChance = precipitationChance
-    )
 }
 
-private fun DayPayload.toDomainOrNull(): WeatherDaySummary? = WeatherIcon.fromStorageKey(iconKey)?.let { icon ->
-    WeatherDaySummary(
-        epochMillis = epochMillis,
-        icon = icon,
-        highTemperatureCelsius = highCelsius,
-        lowTemperatureCelsius = lowCelsius,
-        precipitationChance = precipitationChance,
-        sunriseEpochMillis = sun.sunriseEpochMillis,
-        sunsetEpochMillis = sun.sunsetEpochMillis,
-        civilDuskEpochMillis = sun.civilDuskEpochMillis
-    )
+private fun HourPayload.toDomainOrNull(): WeatherHourSummary? {
+    val validPrecip = precipitationChance == null || (precipitationChance.isFinite() && precipitationChance in 0.0..1.0)
+    val icon = decodeOptional(iconKey, WeatherIcon::fromStorageKey)
+    val valid = epochMillis > 0L && temperatureCelsius.isFinite() && validPrecip && icon != null
+    return if (valid) {
+        WeatherHourSummary(
+            epochMillis = epochMillis,
+            icon = icon.value,
+            temperatureCelsius = temperatureCelsius,
+            precipitationChance = precipitationChance
+        )
+    } else {
+        null
+    }
 }
 
-private fun DaylightPayload.toDomain(): WeatherDaylight = WeatherDaylight(
-    sunriseEpochMillis = sunriseEpochMillis,
-    sunsetEpochMillis = sunsetEpochMillis,
-    civilDuskEpochMillis = civilDuskEpochMillis,
-    highTemperatureCelsius = highCelsius,
-    lowTemperatureCelsius = lowCelsius
-)
+private fun DayPayload.toDomainOrNull(): WeatherDaySummary? {
+    val validTemps = highCelsius.isFinite() && lowCelsius.isFinite() && highCelsius >= lowCelsius
+    val validPrecip = precipitationChance == null || (precipitationChance.isFinite() && precipitationChance in 0.0..1.0)
+    val icon = decodeOptional(iconKey, WeatherIcon::fromStorageKey)
+    val valid = epochMillis > 0L && validTemps && validPrecip && icon != null
+    return if (valid) {
+        WeatherDaySummary(
+            epochMillis = epochMillis,
+            icon = icon.value,
+            highTemperatureCelsius = highCelsius,
+            lowTemperatureCelsius = lowCelsius,
+            precipitationChance = precipitationChance,
+            sunriseEpochMillis = sun.sunriseEpochMillis,
+            sunsetEpochMillis = sun.sunsetEpochMillis,
+            civilDuskEpochMillis = sun.civilDuskEpochMillis
+        )
+    } else {
+        null
+    }
+}
 
 private fun AlertsPayload.toDomainOrNull(): WeatherAlerts? = when {
     !isWatched -> WeatherAlerts.Unavailable
@@ -249,10 +303,10 @@ private fun AlertsPayload.toDomainOrNull(): WeatherAlerts? = when {
 
 @Serializable
 private data class StoredReadingPayload(
-    val iconKey: String,
+    val iconKey: String? = null,
     val temperatureCelsius: Double,
-    val conditionKey: String,
-    val isDaylight: Boolean,
+    val conditionKey: String? = null,
+    val isDaylight: Boolean? = null,
     val capturedAtEpochMillis: Long,
     val latitude: Double,
     val longitude: Double,
@@ -269,35 +323,35 @@ private data class StoredReadingPayload(
 
 @Serializable
 private data class ConditionsPayload(
-    val apparentCelsius: Double,
-    val dewPointCelsius: Double,
-    val humidityFraction: Double,
-    val cloudCoverFraction: Double,
-    val pressureHpa: Double,
-    val uvIndexValue: Int,
-    val uvCategoryKey: String,
-    val visibilityMeters: Double,
-    val precipitationMmPerHour: Double,
-    val windSpeedMps: Double,
-    val windDirectionDegrees: Double,
+    val apparentCelsius: Double? = null,
+    val dewPointCelsius: Double? = null,
+    val humidityFraction: Double? = null,
+    val cloudCoverFraction: Double? = null,
+    val pressureHpa: Double? = null,
+    val uvIndexValue: Int? = null,
+    val uvCategoryKey: String? = null,
+    val visibilityMeters: Double? = null,
+    val precipitationMmPerHour: Double? = null,
+    val windSpeedMps: Double? = null,
+    val windDirectionDegrees: Double? = null,
     val windGustMps: Double? = null
 )
 
 @Serializable
 private data class HourPayload(
     val epochMillis: Long,
-    val iconKey: String,
+    val iconKey: String? = null,
     val temperatureCelsius: Double,
-    val precipitationChance: Double
+    val precipitationChance: Double? = null
 )
 
 @Serializable
 private data class DayPayload(
     val epochMillis: Long,
-    val iconKey: String,
+    val iconKey: String? = null,
     val highCelsius: Double,
     val lowCelsius: Double,
-    val precipitationChance: Double,
+    val precipitationChance: Double? = null,
     val sun: SunPayload
 )
 

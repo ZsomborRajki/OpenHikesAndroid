@@ -280,13 +280,20 @@ private fun WeatherReadingPanels(
     val nowEpochMillis = uiState.nowEpochMillis
     val distanceUnit = uiState.distanceUnit
     val upcomingDays = remember(snapshot.days, nowEpochMillis, clock.zoneId) {
-        WeatherDaySummary.upcoming(snapshot.days, nowEpochMillis, clock.zoneId)
+        WeatherDaySummary.upcoming(
+            snapshot.days.filter { it.highTemperatureCelsius.isFinite() && it.lowTemperatureCelsius.isFinite() },
+            nowEpochMillis,
+            clock.zoneId
+        )
     }
     val today = remember(upcomingDays, nowEpochMillis, snapshot.capturedAtEpochMillis, clock.zoneId) {
         WeatherToday.resolve(upcomingDays, nowEpochMillis, snapshot.capturedAtEpochMillis, clock.zoneId)
     }
     val upcomingHours = remember(snapshot.hourly, nowEpochMillis) {
-        WeatherHourSummary.upcoming(snapshot.hourly, nowEpochMillis)
+        WeatherHourSummary.upcoming(
+            snapshot.hourly.filter { it.temperatureCelsius.isFinite() },
+            nowEpochMillis
+        )
     }
 
     WeatherHero(
@@ -384,7 +391,9 @@ private fun WeatherConditionsPanels(
         distanceUnit = distanceUnit,
         palette = palette
     )
-    WeatherWindCard(wind = snapshot.conditions.wind, distanceUnit = distanceUnit, palette = palette)
+    snapshot.conditions.wind?.takeIf { it.hasAnyMeasurement }?.let { wind ->
+        WeatherWindCard(wind = wind, distanceUnit = distanceUnit, palette = palette)
+    }
     val activeDaylight = if (snapshot.days.isNotEmpty()) today?.daylight else snapshot.daylight
     if (activeDaylight != null && activeDaylight.hasDaylightTimes) {
         WeatherDaylightCard(

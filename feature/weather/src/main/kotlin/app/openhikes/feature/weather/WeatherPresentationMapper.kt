@@ -52,5 +52,6 @@ object WeatherPresentationMapper {
     }
 
     @StringRes
-    fun conditionStringRes(code: WeatherConditionCode): Int = CONDITION_STRINGS[code] ?: R.string.weather_cond_overcast
+    fun conditionStringRes(code: WeatherConditionCode?): Int =
+        code?.let { CONDITION_STRINGS[it] } ?: R.string.weather_cond_unavailable
 }

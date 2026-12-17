@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performClick
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WeatherBadgeState
+import app.openhikes.core.model.WeatherConditionCode
+import app.openhikes.core.model.WeatherConditions
+import app.openhikes.core.model.WeatherIcon
 import app.openhikes.core.model.WeatherSubject
 import app.openhikes.core.testing.WeatherTestFixtures
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -118,5 +121,78 @@ class WeatherBadgeTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
             .assertIsDisplayed()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not available"))
+    }
+
+    @Test
+    fun missingConditionKeepsTemperatureAndSpeaksConditionsUnavailableInsteadOfClearOrOvercast() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now,
+            temperatureCelsius = 12.4,
+            icon = null,
+            conditionCode = null,
+            isDaylight = null,
+            conditions = WeatherConditions()
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherBadge(
+                    state = WeatherBadgeState.Reading(
+                        snapshot,
+                        WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
+                    ),
+                    distanceUnit = DistanceUnit.METRIC,
+                    onClick = {},
+                    nowEpochMillisProvider = { now }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("12°").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    "12 degrees Celsius, Conditions unavailable"
+                )
+            )
+    }
+
+    @Test
+    fun genuineClearReadingSpeaksClearCondition() {
+        val now = WeatherTestFixtures.DEFAULT_NOW_MILLIS
+        val snapshot = WeatherTestFixtures.snapshot(
+            nowEpochMillis = now,
+            temperatureCelsius = 18.0,
+            icon = WeatherIcon.CLEAR_DAY,
+            conditionCode = WeatherConditionCode.CLEAR_SKY,
+            isDaylight = true
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                WeatherBadge(
+                    state = WeatherBadgeState.Reading(
+                        snapshot,
+                        WeatherSubject.Me(WeatherTestFixtures.THUMSEE_COORDINATE)
+                    ),
+                    distanceUnit = DistanceUnit.METRIC,
+                    onClick = {},
+                    nowEpochMillisProvider = { now }
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("18°").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.WEATHER_BADGE)
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.StateDescription,
+                    "18 degrees Celsius, Clear"
+                )
+            )
     }
 }

@@ -77,6 +77,7 @@
     <string name="weather_cond_snow_showers">Averse de ninsoare</string>
     <string name="weather_cond_thunderstorm">Furtună</string>
     <string name="weather_cond_thunderstorm_hail">Furtună cu grindină</string>
+    <string name="weather_cond_unavailable">Condiții indisponibile</string>
     <string name="weather_refresh_button">Reîmprospătează</string>
     <string name="weather_refreshing_button">Se reîmprospătează…</string>
     <string name="weather_refresh_failed_title">Prognoza nu a putut fi reîmprospătată</string>
