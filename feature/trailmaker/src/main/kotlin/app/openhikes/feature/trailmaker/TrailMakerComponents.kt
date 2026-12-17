@@ -520,11 +520,7 @@ private fun TrailAddStopRow(enabled: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TrailRouteFooter(
-    canBeSaved: Boolean,
-    worstLegSnap: TrailLegSnap?,
-    followsPathsFromOfflineMaps: Boolean
-) {
+private fun TrailRouteFooter(canBeSaved: Boolean, worstLegSnap: TrailLegSnap?, followsPathsFromOfflineMaps: Boolean) {
     val noticeText = worstLegSnap?.let { legNoticeText(it) }
     if (canBeSaved && noticeText == null && !followsPathsFromOfflineMaps) return
     Column(

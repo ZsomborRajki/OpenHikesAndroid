@@ -542,9 +542,8 @@ class TrailDraftEngine {
         memo.forget { it.snap == TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) }
     }
 
-    private fun TrailLeg.isDrawnWithoutGraph(): Boolean =
-        !choices.containsKey(ends) &&
-            (snap == TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) || snap is TrailLegSnap.Refused)
+    private fun TrailLeg.isDrawnWithoutGraph(): Boolean = !choices.containsKey(ends) &&
+        (snap == TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN) || snap is TrailLegSnap.Refused)
 
     fun abandonRouting(ends: TrailLegEnds) {
         publish(

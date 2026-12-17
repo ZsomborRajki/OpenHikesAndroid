@@ -49,83 +49,89 @@ class OfflineCountryArchives @Inject constructor() :
      * closes replaced handles, and returns any unopenable roles keyed by country id.
      */
     fun reopen(records: List<InstalledCountryRecord>, store: OfflineCountryStore): Map<String, Set<OfflineFileRole>> =
-        // One reopen at a time, so each takes the next revision and the routing files it kept.
-        synchronized(reopenLock) { reopenNow(records, store) }
+        synchronized(reopenLock) {
+            // One reopen at a time, so each takes the next revision and the routing files it kept.
+            val nextOpened = ArrayList<OpenedCountry>(records.size)
+            val unopenable = LinkedHashMap<String, Set<OfflineFileRole>>()
+            val nextRevision = revisionCounter.get() + 1L
+            val routingSince = synchronized(lock) {
+                openedCountries.mapNotNull { country ->
+                    country.routingFile?.let { it to country.routingSince }
+                }.toMap()
+            }
 
-    private fun reopenNow(
-        records: List<InstalledCountryRecord>,
-        store: OfflineCountryStore
-    ): Map<String, Set<OfflineFileRole>> {
-        val nextOpened = ArrayList<OpenedCountry>(records.size)
-        val unopenable = LinkedHashMap<String, Set<OfflineFileRole>>()
-        val nextRevision = revisionCounter.get() + 1L
-        val routingSince = synchronized(lock) {
-            openedCountries.mapNotNull { country -> country.routingFile?.let { it to country.routingSince } }.toMap()
+            for (record in records) {
+                openCountry(record, store, unopenable, firstOpenedAt = { file -> routingSince[file] ?: nextRevision })
+                    ?.let(nextOpened::add)
+            }
+
+            val nextMaxBasemapZoom = nextOpened.maxOfOrNull { country ->
+                maxOf(country.basemap.header.maximumZoom, country.detail?.header?.maximumZoom ?: 0)
+            } ?: 0
+            val nextMaxExtrasZoom = nextOpened.maxOfOrNull { country ->
+                maxOf(country.extras?.header?.maximumZoom ?: 0, country.detailExtras?.header?.maximumZoom ?: 0)
+            } ?: 0
+
+            val previous = synchronized(lock) {
+                val old = openedCountries
+                openedCountries = nextOpened
+                old
+            }
+            previous.forEach { it.close() }
+            maxBasemapZoomState.value = nextMaxBasemapZoom
+            maxExtrasZoomState.value = nextMaxExtrasZoom
+            revisionCounter.set(nextRevision)
+            revisionState.value = nextRevision
+            unopenable
         }
 
-        for (record in records) {
-            val failedRoles = LinkedHashSet<OfflineFileRole>()
-            val archivesByRole = HashMap<OfflineFileRole, PMTilesArchive>()
-            for (file in record.files) {
-                val opened = runCatching {
-                    val diskFile = store.fileFor(file)
-                    PMTilesArchive.open(diskFile)
-                }.getOrNull()
-                if (opened != null) {
-                    archivesByRole[file.role] = opened
-                } else {
-                    failedRoles.add(file.role)
-                }
-            }
-            if (failedRoles.isNotEmpty()) {
-                unopenable[record.country.id] = failedRoles
-            }
-            val basemap = archivesByRole[OfflineFileRole.BASEMAP]
-            if (basemap != null) {
-                val routingFile = record.files
-                    .firstOrNull { it.role == OfflineFileRole.ROUTING }
-                    ?.takeIf { archivesByRole[OfflineFileRole.ROUTING] != null }
-                    ?.let { "${it.path}#${it.sha256}" }
-                nextOpened.add(
-                    OpenedCountry(
-                        id = record.country.id,
-                        build = record.country.build,
-                        bounds = record.country.bounds,
-                        basemap = basemap,
-                        extras = archivesByRole[OfflineFileRole.EXTRAS],
-                        detail = archivesByRole[OfflineFileRole.DETAIL],
-                        detailExtras = archivesByRole[OfflineFileRole.DETAIL_EXTRAS],
-                        elevation = archivesByRole[OfflineFileRole.ELEVATION],
-                        trails = archivesByRole[OfflineFileRole.TRAILS],
-                        routing = archivesByRole[OfflineFileRole.ROUTING],
-                        places = archivesByRole[OfflineFileRole.PLACES],
-                        routingFile = routingFile,
-                        routingSince = routingFile?.let(routingSince::get) ?: nextRevision
-                    )
-                )
+    /**
+     * Opens [record]'s files, or `null` without a basemap, noting roles that would not open in
+     * [unopenable]. [firstOpenedAt] says when its routing file was first opened.
+     */
+    private fun openCountry(
+        record: InstalledCountryRecord,
+        store: OfflineCountryStore,
+        unopenable: MutableMap<String, Set<OfflineFileRole>>,
+        firstOpenedAt: (String) -> Long
+    ): OpenedCountry? {
+        val failedRoles = LinkedHashSet<OfflineFileRole>()
+        val archivesByRole = HashMap<OfflineFileRole, PMTilesArchive>()
+        for (file in record.files) {
+            val opened = runCatching { PMTilesArchive.open(store.fileFor(file)) }.getOrNull()
+            if (opened != null) {
+                archivesByRole[file.role] = opened
             } else {
-                archivesByRole.values.forEach { runCatching { it.close() } }
+                failedRoles.add(file.role)
             }
         }
-
-        val nextMaxBasemapZoom = nextOpened.maxOfOrNull { country ->
-            maxOf(country.basemap.header.maximumZoom, country.detail?.header?.maximumZoom ?: 0)
-        } ?: 0
-        val nextMaxExtrasZoom = nextOpened.maxOfOrNull { country ->
-            maxOf(country.extras?.header?.maximumZoom ?: 0, country.detailExtras?.header?.maximumZoom ?: 0)
-        } ?: 0
-
-        val previous = synchronized(lock) {
-            val old = openedCountries
-            openedCountries = nextOpened
-            old
+        if (failedRoles.isNotEmpty()) {
+            unopenable[record.country.id] = failedRoles
         }
-        previous.forEach { it.close() }
-        maxBasemapZoomState.value = nextMaxBasemapZoom
-        maxExtrasZoomState.value = nextMaxExtrasZoom
-        revisionCounter.set(nextRevision)
-        revisionState.value = nextRevision
-        return unopenable
+        val basemap = archivesByRole[OfflineFileRole.BASEMAP]
+        if (basemap == null) {
+            archivesByRole.values.forEach { runCatching { it.close() } }
+            return null
+        }
+        val routingFile = record.files
+            .firstOrNull { it.role == OfflineFileRole.ROUTING }
+            ?.takeIf { archivesByRole[OfflineFileRole.ROUTING] != null }
+            ?.let { "${it.path}#${it.sha256}" }
+        return OpenedCountry(
+            id = record.country.id,
+            build = record.country.build,
+            bounds = record.country.bounds,
+            basemap = basemap,
+            extras = archivesByRole[OfflineFileRole.EXTRAS],
+            detail = archivesByRole[OfflineFileRole.DETAIL],
+            detailExtras = archivesByRole[OfflineFileRole.DETAIL_EXTRAS],
+            elevation = archivesByRole[OfflineFileRole.ELEVATION],
+            trails = archivesByRole[OfflineFileRole.TRAILS],
+            routing = archivesByRole[OfflineFileRole.ROUTING],
+            places = archivesByRole[OfflineFileRole.PLACES],
+            routingFile = routingFile,
+            routingSince = routingFile?.let(firstOpenedAt) ?: 0L
+        )
     }
 
     override fun readBasemapTile(address: TileAddress): ByteArray? =
