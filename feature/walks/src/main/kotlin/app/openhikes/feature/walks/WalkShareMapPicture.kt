@@ -51,14 +51,20 @@ internal object WalkShareMapPictureComposer {
  * Prints a real map's credit across the top of a share card, over everything else on it, so no box
  * moved there can hide it: the picture leaves the app, and its credit has to go with it. White on a
  * dark band, which reads on a light map and a dark one.
+ *
+ * The text is the card's smallest, the figures' captions' size ([WalkShareCardMetrics.STATS_LABEL_SIZE]):
+ * measured on the 1080-pixel picture shrunk to a 260 dp chat bubble on a 2.625x phone and sent as a
+ * JPEG at quality 70, it keeps every letter apart, where 7 units ran "rn" into "m". The band is three
+ * lines and 47 units deep on every shape (402 units across), within [WalkShareMapView.CREDIT_DEPTH],
+ * which the trail on the map stays below.
  */
 internal object WalkShareMapCreditPainter {
-    private const val TEXT_SIZE = 7f
+    const val TEXT_SIZE = WalkShareCardMetrics.STATS_LABEL_SIZE
     private const val MARGIN = 8f
     private const val PADDING_X = 6f
     private const val PADDING_Y = 3f
     private const val CORNER = 5f
-    private const val BAND_OPACITY = 0.55f
+    private const val BAND_OPACITY = 0.65f
     private const val TEXT_OPACITY = 0.95f
     private const val HALF = 2f
 

@@ -50,8 +50,8 @@ data class WalkShareMapTrack(val lines: List<List<GeoCoordinate>>, val walked: L
  *
  * Positions are Web Mercator, as a MapLibre map draws them: the world is one unit square, [originX]
  * and [originY] are where the card's top-left corner falls on it, and [scale] is world per card unit.
- * The trail fills [WalkShareMapPoster.trailFrame] along its tighter side and is centered in it, as
- * the drawn poster has it, so the figures and the wordmark keep their room.
+ * The trail fills [trailFrame] along its tighter side and is centered in it, as the drawn poster has
+ * it, so the figures and the wordmark keep their room, and the map's credit too.
  *
  * The map shows no more ground than that frame needs, or [MINIMUM_SPAN_METERS] across it for a
  * short walk: never a wider view round the trail than the card has room for.
@@ -126,6 +126,12 @@ data class WalkShareMapView(
         /** The equator's length on the Web Mercator sphere. */
         const val EQUATOR_METERS = 40_075_016.686
 
+        /**
+         * How far down the card a real map's credit reaches, in card units: three lines of the
+         * figures' caption size on a dark band. The trail stays below it.
+         */
+        const val CREDIT_DEPTH = 52.0
+
         /** The most map squares [squares] lists. */
         const val MAXIMUM_SQUARES = 64
 
@@ -154,7 +160,7 @@ data class WalkShareMapView(
             val west = (box.westLon + HALF_TURN) / FULL_TURN
             val width = box.lonSpan / FULL_TURN
             val height = south - north
-            val frame = WalkShareMapPoster.trailFrame(card)
+            val frame = trailFrame(card)
             val middleLatitude = (box.southLat + box.northLat) / HALF
             val cosine = max(cos(middleLatitude * PI / HALF_TURN), MINIMUM_COSINE)
             val minimumSpan = MINIMUM_SPAN_METERS / (EQUATOR_METERS * cosine)
@@ -172,6 +178,20 @@ data class WalkShareMapView(
         }
 
         private const val MINIMUM_COSINE = 0.01
+
+        /**
+         * Where on [card] the trail is fitted under a real map: the poster's frame
+         * ([WalkShareMapPoster.trailFrame]), its top lowered to clear the credit ([CREDIT_DEPTH])
+         * where the card is too short for the two to miss each other (a square or 4:5 card).
+         */
+        fun trailFrame(card: WalkShareSize): WalkShareRect {
+            val poster = WalkShareMapPoster.trailFrame(card)
+            return if (poster.y >= CREDIT_DEPTH) {
+                poster
+            } else {
+                poster.copy(y = CREDIT_DEPTH, height = poster.maxY - CREDIT_DEPTH)
+            }
+        }
 
         /** [latitude] on the Web Mercator world square, 0 at its top. */
         fun mercatorY(latitude: Double): Double {
@@ -216,16 +236,9 @@ enum class WalkShareMapLook {
 
 /**
  * The credit a share card on a real map prints on itself, because the picture leaves the app with
- * no link beside it: OpenStreetMap's guidelines ask a printed map for the copyright page's address,
- * and ESA WorldCover's CC BY 4.0 terms for their own wording. Provider names, never translated.
+ * no link beside it: each source of [attribution] in the wording its terms ask for a picture with no
+ * link ([MapAttributionCredit.printedText]), one to a line. Provider names, never translated.
  */
 object WalkShareMapCredit {
-    val lines: List<String> = listOf(
-        "Map data © OpenStreetMap contributors, openstreetmap.org/copyright",
-        "© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) " +
-            "processed by ESA WorldCover consortium"
-    )
-
-    val text: String
-        get() = lines.joinToString(separator = "\n")
+    fun text(attribution: MapAttribution): String = attribution.printedLines.joinToString(separator = "\n")
 }

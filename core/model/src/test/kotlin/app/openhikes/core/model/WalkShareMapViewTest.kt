@@ -16,11 +16,26 @@ class WalkShareMapViewTest {
     )
 
     @Test
+    fun theTrailStaysBelowTheMapsCreditOnEveryShape() {
+        for (format in WalkShareFormat.entries) {
+            val view = WalkShareMapView.around(WalkShareMapTrack(lines = listOf(tall), walked = emptyList()), format)!!
+            val top = tall.minOf { view.project(it).y }
+
+            assertThat(top).isAtLeast(WalkShareMapView.CREDIT_DEPTH - 1e-6)
+            // Where the card is tall enough, the frame is the poster's own.
+            val poster = WalkShareMapPoster.trailFrame(view.card)
+            if (poster.y >= WalkShareMapView.CREDIT_DEPTH) {
+                assertThat(WalkShareMapView.trailFrame(view.card)).isEqualTo(poster)
+            }
+        }
+    }
+
+    @Test
     fun theTrailFillsTheFramesTighterSideAndIsCenteredInIt() {
         for (format in WalkShareFormat.entries) {
             val view = WalkShareMapView.around(WalkShareMapTrack(lines = listOf(tall), walked = emptyList()), format)!!
             val placed = tall.map(view::project)
-            val frame = WalkShareMapPoster.trailFrame(view.card)
+            val frame = WalkShareMapView.trailFrame(view.card)
             val top = placed.minOf { it.y }
             val bottom = placed.maxOf { it.y }
             val left = placed.minOf { it.x }
@@ -62,7 +77,7 @@ class WalkShareMapViewTest {
             WalkShareMapTrack(lines = listOf(short), walked = emptyList()),
             WalkShareFormat.SQUARE
         )!!
-        val frame = WalkShareMapPoster.trailFrame(view.card)
+        val frame = WalkShareMapView.trailFrame(view.card)
         val metersAcrossFrame = minOf(frame.width, frame.height) * view.scale *
             WalkShareMapView.EQUATOR_METERS * cos(Math.toRadians(47.40005))
 
@@ -80,7 +95,7 @@ class WalkShareMapViewTest {
             WalkShareFormat.PORTRAIT
         )!!
         val placed = crossing.map(view::project)
-        val frame = WalkShareMapPoster.trailFrame(view.card)
+        val frame = WalkShareMapView.trailFrame(view.card)
 
         // East of the start, inside the frame, not across the whole world.
         assertThat(placed[1].x).isGreaterThan(placed[0].x)

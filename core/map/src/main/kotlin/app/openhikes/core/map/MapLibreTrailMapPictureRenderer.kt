@@ -17,7 +17,10 @@ import androidx.core.graphics.createBitmap
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.data.OfflineTileArchiveSource
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.MapAttribution
+import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.OpenHikesVectorPaletteId
+import app.openhikes.core.model.VectorTileSource
 import app.openhikes.core.model.WalkShareMapLook
 import app.openhikes.core.model.WalkShareMapView
 import app.openhikes.core.network.TileNetworkPolicy
@@ -29,9 +32,14 @@ import javax.inject.Singleton
 import kotlin.math.floor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.map.DefaultMapRuntime
+import org.maplibre.compose.map.MapCleanupException
 import org.maplibre.compose.map.MapSnapshotException
 import org.maplibre.compose.map.MapSnapshotter
 import org.maplibre.compose.sources.TileCoordinate
@@ -44,12 +52,15 @@ import org.maplibre.spatialk.geojson.Position
  *
  * The map is only drawn when all of it can be had. With no connection allowed (offline, or Data
  * Saver on a metered network) every square the picture needs must be in a downloaded map before
- * anything starts. While drawing, a base map square that cannot be had fails the picture rather than
- * leaving a hole in it.
+ * anything starts ([trailMapPictureSourceSpec]). While drawing, any map square that cannot be had
+ * fails the picture rather than leaving a hole in it.
  *
  * MapLibre runs the drawing on its own threads; here only the finished picture is copied, on
  * [defaultDispatcher], into an opaque bitmap of the size asked for (RGB 565: a map has no
- * transparency, and half the memory of a full-color bitmap on a large card).
+ * transparency, and half the memory of a full-color bitmap on a large card). One drawing runs at a
+ * time, and each snapshotter is closed and waited for before the next starts, also when its caller
+ * was cancelled (leaving the editor, another shape), so its native map and textures are let go. A
+ * device with no off-screen renderer fails the capture, and the card keeps the line alone.
  */
 @Singleton
 @Suppress("LongParameterList")
@@ -67,30 +78,24 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
     private val mapRuntimeConfigurator: MapRuntimeConfigurator,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : TrailMapPictureRenderer {
-    override suspend fun render(request: TrailMapPictureRequest): Bitmap? {
-        val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) sourceSpecFor(request.view) else null
-        return sourceSpec?.let { draw(request, it) }
-    }
+    /** The OpenHikes map's credits: [draw] draws its base layers, with no relief and no hiking routes. */
+    override val attribution: MapAttribution = MapAttribution.forStyle(MapStyleId.OPENHIKES, showsHikingRoutes = false)
 
-    /** Where the map squares come from, or `null` when the map may not be drawn now. */
-    private fun sourceSpecFor(view: WalkShareMapView): OpenHikesVectorSourceSpec? {
-        val online = tileNetworkPolicy.allowsInteractiveRequests.value
-        val active = vectorTileArchivesManager.activeSource.value
-        val (basemapMaxZoom, extrasMaxZoom) = resolveOpenHikesVectorZooms(
-            allowRemoteRequests = online,
-            onlineMaxZoom = active?.maximumZoom,
-            offlineBasemapMaxZoom = offlineTileArchives.maximumBasemapZoom.value,
-            offlineExtrasMaxZoom = offlineTileArchives.maximumExtrasZoom.value
-        )
-        val spec = OpenHikesVectorSourceSpec(
-            archiveRevision = offlineTileArchives.archiveRevision.value,
-            onlineRecoveryGeneration = 0L,
-            activeBasemapArchive = active?.basemapArchiveName,
-            activeExtrasArchive = active?.extras?.archiveName,
-            basemapMaxZoom = basemapMaxZoom,
-            extrasMaxZoom = extrasMaxZoom
-        )
-        return spec.takeIf { online || isDownloaded(view, basemapMaxZoom) }
+    /** One snapshotter at a time: a new one waits until the last has let its native map go. */
+    private val drawing = Mutex()
+
+    override suspend fun render(request: TrailMapPictureRequest): Bitmap? {
+        val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) {
+            trailMapPictureSourceSpec(
+                view = request.view,
+                allowsNetwork = tileNetworkPolicy.allowsInteractiveRequests.value,
+                active = vectorTileArchivesManager.activeSource.value,
+                offline = offlineTileArchives
+            )
+        } else {
+            null
+        }
+        return sourceSpec?.let { spec -> drawing.withLock { draw(request, spec) } }
     }
 
     private suspend fun draw(request: TrailMapPictureRequest, sourceSpec: OpenHikesVectorSourceSpec): Bitmap? {
@@ -115,11 +120,32 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: MapSnapshotException) {
+            // No offscreen renderer on this device, or a map square or resource that failed.
+            null
+        } catch (_: IllegalArgumentException) {
+            // A request this device's renderer cannot draw, such as a picture past its texture size.
             null
         } catch (_: IllegalStateException) {
             null
         } finally {
-            snapshotter.close()
+            release(snapshotter)
+        }
+    }
+
+    /**
+     * Closes [snapshotter] and waits, even for a caller that was cancelled, until its native map is
+     * gone, so rapid shape changes never hold several off-screen maps at once.
+     */
+    private suspend fun release(snapshotter: MapSnapshotter) {
+        snapshotter.close()
+        withContext(NonCancellable) {
+            withTimeoutOrNull(RELEASE_LIMIT_MILLIS) {
+                try {
+                    snapshotter.awaitClosed()
+                } catch (_: MapCleanupException) {
+                    // Nothing more to release.
+                }
+            }
         }
     }
 
@@ -159,16 +185,6 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
         }
     }
 
-    /** Whether every base map square the picture needs is in a downloaded map. */
-    private fun isDownloaded(view: WalkShareMapView, basemapMaxZoom: Int): Boolean {
-        val squares = if (offlineTileArchives.maximumBasemapZoom.value > 0) {
-            view.squares(floor(view.zoom).toInt().coerceIn(0, basemapMaxZoom))
-        } else {
-            null
-        }
-        return squares != null && squares.all(offlineTileArchives::containsTile)
-    }
-
     private fun opaqueCopy(source: Bitmap, request: TrailMapPictureRequest): Bitmap {
         val readable = if (source.config == Bitmap.Config.HARDWARE) {
             source.copy(Bitmap.Config.ARGB_8888, false)
@@ -182,7 +198,9 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
             Rect(0, 0, request.pixelWidth, request.pixelHeight),
             Paint(Paint.FILTER_BITMAP_FLAG)
         )
+        // The snapshot is this renderer's alone: its memory goes now, not at the next collection.
         if (readable !== source) readable.recycle()
+        source.recycle()
         return copy
     }
 
@@ -200,4 +218,43 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
             throw unavailable
         }
     }
+
+    private companion object {
+        /** How long a cancelled or finished drawing waits for MapLibre to let its native map go. */
+        const val RELEASE_LIMIT_MILLIS = 5_000L
+    }
+}
+
+/**
+ * Where a share card's map squares come from, or `null` when the map may not be drawn now.
+ *
+ * With [allowsNetwork] false (no connection, or Data Saver on a metered network) every base map
+ * square the picture needs must be in a downloaded map, read at the zoom MapLibre draws it at, so
+ * nothing is asked of the network the hiker has not allowed. A trail too long for its squares to be
+ * listed ([WalkShareMapView.MAXIMUM_SQUARES]) is then not drawn.
+ */
+internal fun trailMapPictureSourceSpec(
+    view: WalkShareMapView,
+    allowsNetwork: Boolean,
+    active: VectorTileSource?,
+    offline: OfflineTileArchiveSource
+): OpenHikesVectorSourceSpec? {
+    val (basemapMaxZoom, extrasMaxZoom) = resolveOpenHikesVectorZooms(
+        allowRemoteRequests = allowsNetwork,
+        onlineMaxZoom = active?.maximumZoom,
+        offlineBasemapMaxZoom = offline.maximumBasemapZoom.value,
+        offlineExtrasMaxZoom = offline.maximumExtrasZoom.value
+    )
+    val spec = OpenHikesVectorSourceSpec(
+        archiveRevision = offline.archiveRevision.value,
+        onlineRecoveryGeneration = 0L,
+        activeBasemapArchive = active?.basemapArchiveName,
+        activeExtrasArchive = active?.extras?.archiveName,
+        basemapMaxZoom = basemapMaxZoom,
+        extrasMaxZoom = extrasMaxZoom
+    )
+    val isDownloaded = !allowsNetwork &&
+        offline.maximumBasemapZoom.value > 0 &&
+        view.squares(floor(view.zoom).toInt().coerceIn(0, basemapMaxZoom))?.all(offline::containsTile) == true
+    return spec.takeIf { allowsNetwork || isDownloaded }
 }

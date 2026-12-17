@@ -1,6 +1,7 @@
 package app.openhikes.core.map
 
 import android.graphics.Bitmap
+import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.WalkShareMapLook
 import app.openhikes.core.model.WalkShareMapView
 
@@ -29,5 +30,11 @@ data class TrailMapPictureRequest(
  * hikes, no places or photos.
  */
 interface TrailMapPictureRenderer {
+    /**
+     * The sources of everything [render] draws, which a picture of the map has to credit: taken
+     * from the map style it draws, so a source added to that style is credited on the picture too.
+     */
+    val attribution: MapAttribution
+
     suspend fun render(request: TrailMapPictureRequest): Bitmap?
 }

@@ -48,6 +48,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -72,9 +74,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * shape for a hike with none, so there is always a card to look at, and a different picture is one
  * tap on the strip beside it. The card keeps the picture it has until a newly chosen one lands.
  *
- * The trail's map is a real OpenHikes map under the line when one can be had within
- * [MAP_TIME_LIMIT_MILLIS], and the line on the hike's own color otherwise, with no error: a hiker
- * with no signal still gets a card. A map once drawn is kept for its shape while the editor is open,
+ * The trail's map is a real OpenHikes map under the line when one can be had, and the line on the
+ * hike's own color otherwise, with no error: a hiker with no signal still gets a card (see [showMap]
+ * for a map that is slow to come). A map once drawn is kept for its shape while the editor is open,
  * so going back to it from a photograph, or changing anything but the shape, draws no map again.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -324,32 +326,54 @@ class WalkShareViewModel @AssistedInject constructor(
 
     /**
      * Puts the card on the trail's map, drawn to the card's [format]: a real map under the line
-     * when one can be had in time, and the line on the hike's own color when not.
+     * when one can be had, and the line on the hike's own color when not.
+     *
+     * A map not there within [MAP_TIME_LIMIT_MILLIS] (a first drawing on a slow connection) puts
+     * the line on the card meanwhile, with the strip still turning, and replaces it if the map
+     * comes within [MAP_LATE_LIMIT_MILLIS]. A card shared meanwhile goes out as the one shown.
+     * Choosing *Map* again tries once more.
      */
     private fun showMap(subject: MapSubject, format: WalkShareFormat) {
         val tintArgb = tintArgb(subject.tintHex)
-        showPicture(WalkSharePictureSource.Map, mapFormat = format) {
+        val poster = suspend {
+            LoadedPicture(
+                withContext(defaultDispatcher) { WalkShareMapPosterRenderer.render(subject.shape, tintArgb, format) }
+            )
+        }
+        showPicture(WalkSharePictureSource.Map, mapFormat = format) { showMeanwhile ->
             val view = WalkShareMapView.around(subject.track, format)
-            val map = view?.let { drawnMap(it, subject.look, format) }
-            if (view != null && map != null) {
-                val picture = withContext(defaultDispatcher) {
-                    WalkShareMapPictureComposer.compose(map, view, subject.track, tintArgb)
+            var isLineShown = false
+            val map = view?.let {
+                awaitMap(it, subject.look, format) {
+                    showMeanwhile(poster())
+                    isLineShown = true
                 }
-                LoadedPicture(picture, mapCredit = WalkShareMapCredit.text)
-            } else {
-                val poster = withContext(defaultDispatcher) {
-                    WalkShareMapPosterRenderer.render(subject.shape, tintArgb, format)
+            }
+            when {
+                view != null && map != null -> {
+                    val picture = withContext(defaultDispatcher) {
+                        WalkShareMapPictureComposer.compose(map, view, subject.track, tintArgb)
+                    }
+                    LoadedPicture(picture, mapCredit = WalkShareMapCredit.text(mapPictureRenderer.attribution))
                 }
-                LoadedPicture(poster)
+                // The line is on the card already, and stays.
+                isLineShown -> null
+                else -> poster()
             }
         }
     }
 
     /**
-     * The map [view] shows in [look], drawn once while the editor is open: `null` when none could
-     * be had within [MAP_TIME_LIMIT_MILLIS], which is tried again the next time the map is shown.
+     * The map [view] shows in [look], drawn once while the editor is open, calling [meanwhile] once
+     * it has not come within [MAP_TIME_LIMIT_MILLIS]: `null` when none could be had within
+     * [MAP_LATE_LIMIT_MILLIS], which is tried again the next time the map is shown.
      */
-    private suspend fun drawnMap(view: WalkShareMapView, look: WalkShareMapLook, format: WalkShareFormat): Bitmap? {
+    private suspend fun awaitMap(
+        view: WalkShareMapView,
+        look: WalkShareMapLook,
+        format: WalkShareFormat,
+        meanwhile: suspend () -> Unit
+    ): Bitmap? {
         val key = DrawnMapKey(view, look)
         drawnMaps[key]?.let { return it }
         val request = TrailMapPictureRequest(
@@ -358,8 +382,16 @@ class WalkShareViewModel @AssistedInject constructor(
             pixelWidth = WalkShareFormat.PIXEL_WIDTH,
             pixelHeight = format.pixelHeight
         )
-        return withTimeoutOrNull(MAP_TIME_LIMIT_MILLIS) { mapPictureRenderer.render(request) }
-            ?.also { drawnMaps[key] = it }
+        return coroutineScope {
+            val drawing = async {
+                withTimeoutOrNull(MAP_LATE_LIMIT_MILLIS) { mapPictureRenderer.render(request) }
+                    ?.also { drawnMaps[key] = it }
+            }
+            withTimeoutOrNull(MAP_TIME_LIMIT_MILLIS) { drawing.await() } ?: run {
+                if (!drawing.isCompleted) meanwhile()
+                drawing.await()
+            }
+        }
     }
 
     /**
@@ -386,7 +418,7 @@ class WalkShareViewModel @AssistedInject constructor(
         source: WalkSharePictureSource,
         mapFormat: WalkShareFormat? = null,
         reportsFailure: Boolean = true,
-        load: suspend () -> LoadedPicture?
+        load: suspend (showMeanwhile: suspend (LoadedPicture) -> Unit) -> LoadedPicture?
     ): Job {
         val generation = ++loadGeneration
         loadJob?.cancel()
@@ -394,7 +426,18 @@ class WalkShareViewModel @AssistedInject constructor(
             it.copy(loadingSource = source, pendingMapFormat = mapFormat, photoLoadFailed = false)
         }
         val job = viewModelScope.launch {
-            val loaded = load()
+            var hasShownMeanwhile = false
+            val loaded = load { meanwhile ->
+                val ground = readGround(meanwhile.bitmap)
+                if (generation != loadGeneration) {
+                    meanwhile.bitmap.recycle()
+                } else {
+                    // On the card, and still on its way: the strip keeps turning.
+                    install(meanwhile.bitmap, ground, source, mapFormat, meanwhile.mapCredit)
+                    sessionState.update { it.copy(loadingSource = source, pendingMapFormat = mapFormat) }
+                    hasShownMeanwhile = true
+                }
+            }
             val bitmap = loaded?.bitmap
             val ground = bitmap?.let { readGround(it) }
             if (generation != loadGeneration) {
@@ -403,7 +446,11 @@ class WalkShareViewModel @AssistedInject constructor(
             }
             if (loaded == null || bitmap == null) {
                 sessionState.update {
-                    it.copy(loadingSource = null, pendingMapFormat = null, photoLoadFailed = reportsFailure)
+                    it.copy(
+                        loadingSource = null,
+                        pendingMapFormat = null,
+                        photoLoadFailed = reportsFailure && !hasShownMeanwhile
+                    )
                 }
                 // The card keeps the picture it had, which can be a map of a shape changed meanwhile.
                 if (mapFormat == null) redrawMapIfShown(currentLayout.format)
@@ -480,7 +527,8 @@ class WalkShareViewModel @AssistedInject constructor(
             showsRoute = snapshot.isRouteShown,
             elevation = snapshot.elevation,
             ground = snapshot.ground,
-            mapCredit = snapshot.mapCredit
+            // Set with the picture itself, which the shared UI state may not have caught up with.
+            mapCredit = sessionState.value.mapCredit
         )
         val generation = ++exportGeneration
         exportJob?.cancel()
@@ -579,8 +627,11 @@ class WalkShareViewModel @AssistedInject constructor(
         const val ASSISTED_WALK_ID = "walkId"
         private const val STOP_TIMEOUT_MILLIS = 5_000L
 
-        /** How long the card waits for a real map before it settles for the line on its own. */
+        /** How long the card waits for a real map before it shows the line on its own meanwhile. */
         const val MAP_TIME_LIMIT_MILLIS = 10_000L
+
+        /** How long a real map is waited for at all; the line alone stays on the card after it. */
+        const val MAP_LATE_LIMIT_MILLIS = 30_000L
         private const val FALLBACK_HIKE_TITLE = "Hike"
     }
 }

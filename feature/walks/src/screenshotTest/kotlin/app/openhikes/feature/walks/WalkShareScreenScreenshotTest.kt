@@ -22,6 +22,7 @@ import app.openhikes.core.model.WalkShareFigures
 import app.openhikes.core.model.WalkShareFormat
 import app.openhikes.core.model.WalkShareLayout
 import app.openhikes.core.model.WalkShareLineColor
+import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.WalkShareMapCredit
 import app.openhikes.core.model.WalkShareMapTrack
 import app.openhikes.core.model.WalkShareMapView
@@ -210,7 +211,9 @@ private fun WalkSharePreviewHost(
                 pictureSize = WalkShareSize(width = picture.width.toDouble(), height = picture.height.toDouble()),
                 pictureSource = if (onMap) WalkSharePictureSource.Map else WalkSharePictureSource.Photo("p1"),
                 mapFormat = if (onMap) layout.format else null,
-                mapCredit = if (realMap != null) WalkShareMapCredit.text else null,
+                mapCredit = realMap?.let {
+                    WalkShareMapCredit.text(MapAttribution.forOpenHikes(showsHikingRoutes = false))
+                },
                 figures = WalkShareFigures(
                     title = title,
                     walkedMeters = 5_420.0,

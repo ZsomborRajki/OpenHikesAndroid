@@ -5,6 +5,7 @@ import android.graphics.Color
 import androidx.core.graphics.createBitmap
 import app.openhikes.core.map.TrailMapPictureRenderer
 import app.openhikes.core.map.TrailMapPictureRequest
+import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.WalkShareMapLook
 import java.util.concurrent.CopyOnWriteArrayList
 import javax.inject.Inject
@@ -24,6 +25,9 @@ import kotlinx.coroutines.awaitCancellation
 @Singleton
 class FakeTrailMapPictureRenderer @Inject constructor() : TrailMapPictureRenderer {
     private val recorded = CopyOnWriteArrayList<TrailMapPictureRequest>()
+
+    @Volatile
+    override var attribution: MapAttribution = MapAttribution.forOpenHikes(showsHikingRoutes = false)
 
     @Volatile
     var drawsMaps: Boolean = false
