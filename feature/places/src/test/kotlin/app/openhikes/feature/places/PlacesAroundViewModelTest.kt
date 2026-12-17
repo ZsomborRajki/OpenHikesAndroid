@@ -10,6 +10,7 @@ import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.TrailPlaceReach
 import app.openhikes.core.model.TrailPlaceSymbol
@@ -170,25 +171,89 @@ class PlacesAroundViewModelTest {
         }
     }
 
+    @Test
+    fun refusedStretchesAndAreaSearchStandInWithTheShownKindsAndTheListAndMapAgree() = runTest {
+        val valley = GeoCoordinate(47.62, 12.97)
+        val places = FakeTrailPointSource.crowdedValley(center = valley, summitNorthMeters = 800.0)
+        val summit = places.last()
+        val pointSource = FakeTrailPointSource(
+            placesList = emptyList(),
+            cachedList = places,
+            nextOutage = PlaceSearchOutage.OFFLINE
+        )
+        val settings = FakeUserSettingsRepository()
+        TrailPointQuery.searchableSymbols.filter { it != TrailPlaceSymbol.SUMMIT }.forEach { symbol ->
+            settings.setPlaceSymbolVisible(symbol, visible = false)
+        }
+        val overlayState = TrailPlacesOverlayState()
+        val viewModel = createViewModel(
+            pointSource = pointSource,
+            settingsRepository = settings,
+            cameraTracker = MapCameraTracker().apply { update(MapCameraState(center = valley, zoom = 14.0)) },
+            overlayState = overlayState,
+            route = listOf(
+                RouteCoordinate(valley.latitude, valley.longitude),
+                RouteCoordinate(summit.coordinate.latitude, summit.coordinate.longitude)
+            )
+        )
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val corridor = expectMostRecentItem()
+            assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(corridor.phase).isEqualTo(PlacesAroundPhase.FOUND)
+            assertThat(corridor.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(listedNames(corridor)).containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(listedIds(corridor))
+
+            // The area holds the same summit, so the answer leaves the state as it was.
+            viewModel.onSearchVisibleArea()
+            advanceUntilIdle()
+            val area = viewModel.uiState.value
+            assertThat(pointSource.lastCachedSymbols).containsExactly(TrailPlaceSymbol.SUMMIT)
+            assertThat(listedNames(area)).containsExactly(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(area.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+
+            // Switching car parks on asks the trail's stretches and the searched area again.
+            val readsBefore = pointSource.cachedReadCount
+            settings.setPlaceSymbolVisible(TrailPlaceSymbol.PARKING, visible = true)
+            advanceUntilIdle()
+            val widened = expectMostRecentItem()
+            assertThat(pointSource.cachedReadCount).isGreaterThan(readsBefore + 1)
+            assertThat(pointSource.lastCachedSymbols)
+                .containsExactly(TrailPlaceSymbol.SUMMIT, TrailPlaceSymbol.PARKING)
+            assertThat(listedNames(widened)).contains(FakeTrailPointSource.CROWDED_VALLEY_SUMMIT_NAME)
+            assertThat(listedNames(widened).size).isGreaterThan(1)
+            assertThat(widened.outage).isEqualTo(PlaceSearchOutage.OFFLINE)
+            assertThat(candidatePinIds(overlayState)).containsExactlyElementsIn(listedIds(widened))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun listedIds(state: PlacesAroundUiState): List<String> =
+        (state.listing.onTrail + state.listing.nearby).map { it.id }
+
+    private fun listedNames(state: PlacesAroundUiState): List<String> =
+        (state.listing.onTrail + state.listing.nearby).map { it.row.place.name }
+
+    private fun candidatePinIds(overlayState: TrailPlacesOverlayState): List<String> =
+        overlayState.claims.value.values.single().overlay.candidates.map { it.id }
+
     private fun createViewModel(
         pointSource: FakeTrailPointSource,
         settingsRepository: FakeUserSettingsRepository = FakeUserSettingsRepository(),
         cameraTracker: MapCameraTracker = MapCameraTracker(),
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState(),
-        initialPlaces: List<TrailPoint> = emptyList()
+        initialPlaces: List<TrailPoint> = emptyList(),
+        route: List<RouteCoordinate> = THUMSEE_LOOP
     ): PlacesAroundViewModel {
         val hike = Hike(
             id = HikeId("h-thumsee"),
             title = "Thumsee Loop",
             distanceMeters = 2_000.0,
             dateEpochMillis = 10_000L,
-            route = listOf(
-                RouteCoordinate(47.71842, 12.831774),
-                RouteCoordinate(47.719219, 12.830877),
-                RouteCoordinate(47.724008, 12.829098),
-                RouteCoordinate(47.721500, 12.835700),
-                RouteCoordinate(47.71842, 12.831774)
-            ),
+            route = route,
             places = initialPlaces
         )
         return PlacesAroundViewModel(
@@ -202,6 +267,16 @@ class PlacesAroundViewModelTest {
             trailPlacesOverlayState = overlayState,
             photoCaptureController = PhotoCaptureController(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
+        )
+    }
+
+    private companion object {
+        val THUMSEE_LOOP = listOf(
+            RouteCoordinate(47.71842, 12.831774),
+            RouteCoordinate(47.719219, 12.830877),
+            RouteCoordinate(47.724008, 12.829098),
+            RouteCoordinate(47.721500, 12.835700),
+            RouteCoordinate(47.71842, 12.831774)
         )
     }
 }

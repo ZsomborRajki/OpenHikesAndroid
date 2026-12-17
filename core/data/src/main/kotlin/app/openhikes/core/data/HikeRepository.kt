@@ -279,10 +279,7 @@ interface HikeRepository {
 
     suspend fun validateElevationMetrics(hikeIds: List<HikeId>): Result<Boolean>
 
-    suspend fun computeLibraryTotals(
-        asOfEpochMillis: Long,
-        zoneId: ZoneId = ZoneId.systemDefault()
-    ): Result<LibraryTotals>
+    suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals>
 
     suspend fun seedFixtureIfConfigured(): HikeId?
 }

@@ -7,6 +7,7 @@ import app.openhikes.core.model.GeoBoundingBox
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.LineForks
 import app.openhikes.core.model.RouteAssembly
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteCarriedEnds
@@ -128,6 +129,13 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         private set
     var junctionMeters: List<Double> = emptyList()
         private set
+
+    /**
+     * The trail forks the current [line] passes, or `null` until they are read, and where no trail
+     * graph can be had: a pull is then bounded by [junctionMeters] and the map's reach.
+     */
+    var lineForks: LineForks? = null
+        private set
     var activePull: PullState? = null
         private set
     private var cachedBaseOverlay: MapRouteEditOverlay? = null
@@ -218,6 +226,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         trimStepIsOnlyForTheStretch = false
         activePull = null
         junctionMeters = junctions
+        lineForks = null
         val storedTrim = loadedSources.edit?.trimRange
         startMeters = (storedTrim?.start ?: 0.0).coerceIn(0.0, measured.totalMeters)
         endMeters = (storedTrim?.endInclusive ?: measured.totalMeters).coerceIn(startMeters, measured.totalMeters)
@@ -253,6 +262,7 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         activePull = null
         line = measured
         junctionMeters = junctions
+        lineForks = null
         startMeters = (cuts.range?.start ?: 0.0).coerceIn(0.0, measured.totalMeters)
         endMeters = (cuts.range?.endInclusive ?: measured.totalMeters).coerceIn(startMeters, measured.totalMeters)
         pausesTakenOff = if (cuts.range == null) RouteTrim.EndPauses.NONE else cuts.takingOff
@@ -301,12 +311,23 @@ internal class RouteEditSession(private val hikeId: HikeId) {
         checks = nextChecks
         line = measured
         junctionMeters = junctions
+        lineForks = null
         startMeters = rawStart.coerceIn(0.0, max(total - gap, 0.0))
         endMeters = rawEnd.coerceIn(min(startMeters + gap, total), total)
         focusedCheckId = focusedId
         lineRevision += 1
         cachedBaseOverlay = null
         return GeoBoundingBox.from(measured.coordinatesOfCheck(focusedId))
+    }
+
+    /**
+     * Takes the forks read for the line at [revision]. Refused for any other: an undo, a new step, or
+     * a changed check has measured a new line since they were asked for.
+     */
+    fun applyForks(revision: Int, forks: LineForks?): Boolean {
+        val isCurrent = revision == lineRevision && line != null
+        if (isCurrent) lineForks = forks
+        return isCurrent
     }
 
     fun cuts(handle: RouteTrimHandle): Boolean = when {
@@ -389,7 +410,8 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             reachMeters = reachMeters,
             keptRange = startMeters..max(startMeters, endMeters),
             junctionMeters = junctionMeters,
-            runDistanceRange = runDistanceRange
+            runDistanceRange = runDistanceRange,
+            forks = lineForks
         )
     }
 
@@ -401,7 +423,8 @@ internal class RouteEditSession(private val hikeId: HikeId) {
             reachMeters = reachMeters,
             keptRange = startMeters..max(startMeters, endMeters),
             junctionMeters = junctionMeters,
-            ground = stepGround
+            ground = stepGround,
+            forks = lineForks
         )
         if (pull != null) activePull = pull
         return pull != null
