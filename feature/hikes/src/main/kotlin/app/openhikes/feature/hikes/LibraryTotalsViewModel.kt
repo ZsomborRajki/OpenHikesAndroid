@@ -31,8 +31,10 @@ import kotlinx.coroutines.launch
  * Totals are summed as of the injected clock's now in the injected zone, so an outing that
  * begins later is not counted yet. When the screen is shown again after the moment the
  * figures name ([app.openhikes.core.model.LibraryTotals.refreshAtEpochMillis]: an outing
- * ahead beginning, or a new year), or after the hiker's zone has changed (which moves every
- * year and month edge), they are summed again without a loading state.
+ * ahead beginning, or a new month or year), after the hiker's zone has changed (which moves
+ * every year and month edge), or after the clock has been set back before the moment they were
+ * summed at (which would leave outings and months counted that have not begun by the new now),
+ * they are summed again without a loading state.
  */
 @HiltViewModel
 class LibraryTotalsViewModel internal constructor(
@@ -117,8 +119,10 @@ class LibraryTotalsViewModel internal constructor(
 
     private fun refreshIfTimeHasMovedOn() {
         val loaded = loadState.value as? LibraryTotalsLoadState.Loaded ?: return
-        val timeHasPassed = clock.nowEpochMillis() >= loaded.totals.refreshAtEpochMillis
-        if (timeHasPassed || zoneIdProvider() != summedZoneId) {
+        val now = clock.nowEpochMillis()
+        val timeHasPassed = now >= loaded.totals.refreshAtEpochMillis
+        val clockWentBack = now < loaded.totals.asOfEpochMillis
+        if (timeHasPassed || clockWentBack || zoneIdProvider() != summedZoneId) {
             timeTrigger.value += 1
         }
     }

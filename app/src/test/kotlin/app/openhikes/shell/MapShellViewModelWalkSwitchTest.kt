@@ -17,6 +17,9 @@ import app.openhikes.core.map.WalkOverlayState
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.RecordingPoint
+import app.openhikes.core.model.RecordingPointFlags
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.MainDispatcherRule
@@ -437,6 +440,41 @@ class MapShellViewModelWalkSwitchTest {
         assertThat(walkController.sessionState.value.activeWalkKey).isEqualTo(walkBKey)
         assertThat(shellVm.offTrailQuestion.value?.walkKey).isEqualTo(walkBKey)
         assertThat(proceedCount).isEqualTo(0)
+    }
+
+    @Test
+    fun recordInsteadCarriesTheWalksSeedWithItsOwnRequestAndEndHikeAndRecordCarriesNone() = runTest {
+        val walkController = FakeTrailWalkController()
+        val shellVm = createViewModel(walkController)
+        val seed = RecordingSeed(
+            startedAtEpochMillis = 1_000L,
+            points = listOf(
+                RecordingPoint(47.0, 12.0, 1_000L, 10.0, flags = RecordingPointFlags.CARRIED),
+                RecordingPoint(47.001, 12.0, 60_000L, 10.0, flags = RecordingPointFlags.CARRIED)
+            )
+        )
+        walkController.nextHandOffSeed = seed
+
+        walkController.startByHand(trailA)
+        walkController.emitOffTrailQuestion(trailA, "Ridge Loop")
+        advanceUntilIdle()
+        shellVm.onRecordInsteadFromOffTrail()
+        advanceUntilIdle()
+
+        val request = checkNotNull(shellVm.proceedToRecordingRequest.value)
+        assertThat(walkController.handOffCalls).isEqualTo(1)
+        assertThat(request.seed).isEqualTo(seed)
+        shellVm.onConsumeProceedToRecordingRequest(request.token)
+        assertThat(shellVm.proceedToRecordingRequest.value).isNull()
+
+        // End Hike and Record ends the walk into History and starts a recording of its own.
+        walkController.startByHand(trailB)
+        shellVm.onRequestEndWalkForRecording()
+        val carried = mutableListOf<RecordingSeed?>()
+        shellVm.onConfirmEndWalkForRecording { carried += it }
+        advanceUntilIdle()
+        assertThat(carried).containsExactly(null)
+        assertThat(walkController.handOffCalls).isEqualTo(1)
     }
 
     private fun sampleWalk(hikeId: HikeId, walkId: String): HikeWalk = HikeWalk(

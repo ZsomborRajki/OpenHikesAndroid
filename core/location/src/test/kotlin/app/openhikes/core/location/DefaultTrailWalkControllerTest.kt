@@ -10,6 +10,8 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.JunctionManeuver
 import app.openhikes.core.model.LocationFix
+import app.openhikes.core.model.RecordingDistanceAccumulator
+import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.TrailJunction
 import app.openhikes.core.model.TrailJunctionRead
@@ -589,6 +591,45 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.sessionState.value.lastEndedWalk?.id).isEqualTo(endedSecond.walk.id)
         controller.consumeLastEndedWalk(endedSecond.walk.id)
         assertThat(controller.sessionState.value.lastEndedWalk).isNull()
+    }
+
+    @Test
+    fun handOffToRecordingCarriesWhatTheWalkCoveredAndEndsItAtItsLastMatch() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(recordingController.letGoOfUnclaimedWalkCount).isEqualTo(1)
+        val walkKey = checkNotNull(controller.sessionState.value.activeWalkKey)
+        for (coord in TestFixtures.TRAIL_POINTS) {
+            emitCoordinate(coord, stepMillis = 15_000L)
+        }
+        val lastMatchMillis = clock.now().toEpochMilli()
+        // Off the trail for a while before the hiker answers.
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 2_000L)
+        emitCoordinate(TestFixtures.OFF_TRAIL_COORDINATE, stepMillis = 125_000L)
+
+        // Another walk's key ends nothing and carries nothing.
+        val stale = controller.handOffToRecording(walkKey.copy(startedAtEpochMillis = 1L))
+        assertThat(stale).isEqualTo(TrailWalkHandOff(end = TrailWalkEnd.Stale, seed = null))
+
+        // A refused end leaves the walk under way and hands nothing over.
+        hikeRepository.nextFinishFailure = IOException("Disk full")
+        assertThat(controller.handOffToRecording(walkKey)).isEqualTo(
+            TrailWalkHandOff(end = TrailWalkEnd.Refused, seed = null)
+        )
+        assertThat(controller.sessionState.value.activeWalkKey).isEqualTo(walkKey)
+
+        val handOff = controller.handOffToRecording(walkKey)
+        val kept = handOff.end as TrailWalkEnd.Kept
+        val seed = checkNotNull(handOff.seed)
+        assertThat(controller.sessionState.value.isWalkActive).isFalse()
+        assertThat(kept.walk.endedAtEpochMillis).isEqualTo(lastMatchMillis)
+        assertThat(seed.startedAtEpochMillis).isEqualTo(walkKey.startedAtEpochMillis)
+        assertThat(seed.points.first().timestampEpochMillis).isEqualTo(walkKey.startedAtEpochMillis)
+        assertThat(seed.points.last().timestampEpochMillis).isEqualTo(lastMatchMillis)
+        assertThat(seed.points.all { it.hasFlag(RecordingPointFlags.CARRIED) }).isTrue()
+        val carried = RecordingDistanceAccumulator().apply { seed.points.forEach(::append) }
+        assertThat(carried.distanceMeters).isWithin(1.0).of(kept.walk.coverage.walkedMeters)
     }
 
     private fun TestScope.createController(): DefaultTrailWalkController {

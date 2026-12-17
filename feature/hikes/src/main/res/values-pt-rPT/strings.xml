@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Não foi possível ler a sua biblioteca neste momento.</string>
     <string name="library_totals_retry">Voltar a tentar</string>
     <string name="library_totals_chart_description">Distância mensal de caminhada, a comparar %1$s e %2$s</string>
+    <string name="library_totals_month_not_yet">Ainda não</string>
+    <string name="library_totals_show_year">Mostrar o ano inteiro</string>
+    <string name="library_totals_next_month">Mês seguinte</string>
+    <string name="library_totals_previous_month">Mês anterior</string>
     <string name="hikes_library_title">As minhas caminhadas</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d caminhada guardada</item>
@@ -220,6 +224,11 @@
         <item quantity="one">Mais %1$d local não foi importado, porque um ficheiro só pode trazer um número limitado.</item>
         <item quantity="many">Mais %1$d de locais não foram importados, porque um ficheiro só pode trazer um número limitado.</item>
         <item quantity="other">Mais %1$d locais não foram importados, porque um ficheiro só pode trazer um número limitado.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d fotografia de outra pessoa não foi importada, porque não foi possível ler o autor e a licença.</item>
+        <item quantity="many">%1$d de fotografias de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
+        <item quantity="other">%1$d fotografias de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
     </plurals>
     <string name="hikes_share_failed_error">Não foi possível preparar esta caminhada para partilhar. Tente novamente.</string>
     <string name="hikes_archive_too_large_error">Esta caminhada com fotografias é demasiado grande para exportar num único arquivo. Em alternativa, exporte o ficheiro GPX ou partilhe as fotografias em separado.</string>

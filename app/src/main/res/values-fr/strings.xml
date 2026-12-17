@@ -51,8 +51,8 @@
     <string name="walk_recording_refused_body">Ses données n’ont pas pu être sauvegardées, la randonnée est donc toujours en cours. Essayez à nouveau de la terminer.</string>
     <string name="walk_recording_retry">Réessayer</string>
     <string name="walk_off_trail_title">Hors du sentier ?</string>
-    <string name="walk_off_trail_body">Vous vous êtes éloigné de %1$s. Continuer à suivre ce sentier ou enregistrer plutôt votre propre trace ?</string>
-    <string name="walk_off_trail_failed_body">OpenHikes n’a pas pu terminer %1$s pour lancer un enregistrement, vous continuez donc à le suivre. Réessayez ou continuez à suivre ce sentier.</string>
+    <string name="walk_off_trail_body">Vous avez quitté %1$s. Continuer à suivre ce sentier ou enregistrer plutôt votre propre randonnée ? L’enregistrement commence par ce que vous avez parcouru jusqu’ici.</string>
+    <string name="walk_off_trail_failed_body">OpenHikes n’a pas pu commencer l’enregistrement avec ce que vous avez parcouru jusqu’ici, vous suivez donc toujours %1$s. Réessayez ou continuez à suivre ce sentier.</string>
     <string name="walk_off_trail_keep">Continuer à suivre</string>
     <string name="walk_off_trail_record">Enregistrer plutôt</string>
     <string name="home_search_placeholder">Rechercher sur la carte</string>

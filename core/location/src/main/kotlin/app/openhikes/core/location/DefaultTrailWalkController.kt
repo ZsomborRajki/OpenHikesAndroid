@@ -351,6 +351,17 @@ internal class DefaultTrailWalkController @Inject constructor(
         }
     }
 
+    override suspend fun handOffToRecording(expectedWalk: AskedWalkKey): TrailWalkHandOff = withContext(engineContext) {
+        mutex.withLock {
+            if (!runtime.activeRecord.matches(expectedWalk)) return@withLock TrailWalkHandOff(TrailWalkEnd.Stale, null)
+            val now = clock.now().toEpochMilli()
+            val handOff = runtime.handOffToRecording(now)
+            if (handOff.end !is TrailWalkEnd.Refused) junctionSupport.cancelLocked()
+            publishFlowsLocked(now)
+            handOff
+        }
+    }
+
     private fun TrailWalkRecord?.matches(expectedWalk: AskedWalkKey): Boolean = this != null &&
         HikeId(hikeId) == expectedWalk.hikeId &&
         startedAtEpochMillis == expectedWalk.startedAtEpochMillis
@@ -629,6 +640,7 @@ internal class DefaultTrailWalkController @Inject constructor(
             return false
         }
         runtime.adoptWalk(record, hike, profile)
+        recordingController.letGoOfUnclaimedWalk()
         runtime.syncWalkPauseReminder(record, hike)
         runtime.startNotice = startNotice
         publishFlowsLocked(now)

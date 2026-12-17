@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Vaša se medijateka trenutačno nije mogla pročitati.</string>
     <string name="library_totals_retry">Pokušaj ponovno</string>
     <string name="library_totals_chart_description">Mjesečna udaljenost tura, usporedba %1$s i %2$s</string>
+    <string name="library_totals_month_not_yet">Još ne</string>
+    <string name="library_totals_show_year">Prikaži cijelu godinu</string>
+    <string name="library_totals_next_month">Sljedeći mjesec</string>
+    <string name="library_totals_previous_month">Prethodni mjesec</string>
     <string name="hikes_library_title">Moje ture</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d spremljena tura</item>
@@ -220,6 +224,11 @@
         <item quantity="one">Još %1$d mjesto nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
         <item quantity="few">Još %1$d mjesta nisu uvezena jer jedna datoteka može donijeti samo ograničen broj.</item>
         <item quantity="other">Još %1$d mjesta nije uvezeno jer jedna datoteka može donijeti samo ograničen broj.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d fotografija druge osobe nije uvezena jer se autor i licencija nisu mogli pročitati.</item>
+        <item quantity="few">%1$d fotografije drugih osoba nisu uvezene jer se autori i licencije nisu mogli pročitati.</item>
+        <item quantity="other">%1$d fotografija drugih osoba nije uvezeno jer se autori i licencije nisu mogli pročitati.</item>
     </plurals>
     <string name="hikes_share_failed_error">Turu nije moguće pripremiti za dijeljenje. Pokušajte ponovno.</string>
     <string name="hikes_archive_too_large_error">Ova tura s fotografijama prevelika je za izvoz u jednu arhivu. Umjesto toga izvezite GPX datoteku ili podijelite fotografije zasebno.</string>

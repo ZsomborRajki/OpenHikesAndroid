@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Não foi possível ler sua biblioteca agora.</string>
     <string name="library_totals_retry">Tentar Novamente</string>
     <string name="library_totals_chart_description">Distância mensal de trilhas comparando %1$s e %2$s</string>
+    <string name="library_totals_month_not_yet">Ainda não</string>
+    <string name="library_totals_show_year">Mostrar o Ano Inteiro</string>
+    <string name="library_totals_next_month">Próximo Mês</string>
+    <string name="library_totals_previous_month">Mês Anterior</string>
     <string name="hikes_library_title">Minhas Trilhas</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d trilha salva</item>
@@ -220,6 +224,11 @@
         <item quantity="one">Mais %1$d lugar não foi importado, porque um arquivo só pode trazer um número limitado.</item>
         <item quantity="many">Mais %1$d de lugares não foram importados, porque um arquivo só pode trazer um número limitado.</item>
         <item quantity="other">Mais %1$d lugares não foram importados, porque um arquivo só pode trazer um número limitado.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d foto de outra pessoa não foi importada, porque não foi possível ler o autor e a licença.</item>
+        <item quantity="many">%1$d de fotos de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
+        <item quantity="other">%1$d fotos de outras pessoas não foram importadas, porque não foi possível ler os autores e as licenças.</item>
     </plurals>
     <string name="hikes_share_failed_error">Não foi possível preparar esta trilha para compartilhar. Tente de novo.</string>
     <string name="hikes_archive_too_large_error">Esta trilha com fotos é grande demais para exportar em um único arquivo. Exporte o arquivo GPX ou compartilhe as fotos separadamente.</string>

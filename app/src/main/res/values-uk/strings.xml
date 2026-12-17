@@ -51,8 +51,8 @@
     <string name="walk_recording_refused_body">Не вдалося зберегти дані походу, тому він ще триває. Спробуйте завершити його ще раз.</string>
     <string name="walk_recording_retry">Ще раз</string>
     <string name="walk_off_trail_title">Зійшли зі стежки?</string>
-    <string name="walk_off_trail_body">Ви відійшли від маршруту %1$s. Іти далі цією стежкою чи записувати власний трек?</string>
-    <string name="walk_off_trail_failed_body">Не вдалося завершити маршрут %1$s, щоб почати запис, тому ви й далі йдете ним. Спробуйте ще раз або йдіть далі.</string>
+    <string name="walk_off_trail_body">Ви зійшли зі стежки «%1$s». Іти нею далі чи натомість почати запис власного походу? Запис почнеться з уже пройденого.</string>
+    <string name="walk_off_trail_failed_body">Не вдалося почати запис з уже пройденого, тому ви й далі йдете стежкою «%1$s». Спробуйте ще раз або йдіть нею далі.</string>
     <string name="walk_off_trail_keep">Іти стежкою далі</string>
     <string name="walk_off_trail_record">Натомість почати запис</string>
     <string name="home_search_placeholder">Шукати на карті</string>

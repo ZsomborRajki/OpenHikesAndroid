@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Deine Wanderungen konnten gerade nicht gelesen werden.</string>
     <string name="library_totals_retry">Erneut versuchen</string>
     <string name="library_totals_chart_description">Monatliche Wanderdistanz, %1$s im Vergleich zu %2$s</string>
+    <string name="library_totals_month_not_yet">Noch nicht</string>
+    <string name="library_totals_show_year">Ganzes Jahr anzeigen</string>
+    <string name="library_totals_next_month">Nächster Monat</string>
+    <string name="library_totals_previous_month">Vorheriger Monat</string>
     <string name="hikes_library_title">Meine Wanderungen</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d gespeicherte Wanderung</item>
@@ -208,6 +212,10 @@
     <plurals name="hikes_import_report_past_limit">
         <item quantity="one">%1$d weiterer Ort wurde nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
         <item quantity="other">%1$d weitere Orte wurden nicht importiert, weil eine Datei nur begrenzt viele mitbringen kann.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d Foto einer anderen Person wurde nicht importiert, weil Urheber und Lizenz nicht lesbar waren.</item>
+        <item quantity="other">%1$d Fotos anderer Personen wurden nicht importiert, weil Urheber und Lizenz nicht lesbar waren.</item>
     </plurals>
     <string name="hikes_share_failed_error">Diese Wanderung konnte nicht zum Teilen vorbereitet werden. Bitte versuche es erneut.</string>
     <string name="hikes_archive_too_large_error">Diese Wanderung ist zu groß, um sie mit Fotos als einzelnes Archiv zu exportieren. Exportiere stattdessen die GPX-Datei oder teile Fotos einzeln.</string>

@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Сейчас не удалось прочитать ваши походы.</string>
     <string name="library_totals_retry">Повторить</string>
     <string name="library_totals_chart_description">Расстояние походов по месяцам: %1$s в сравнении с %2$s</string>
+    <string name="library_totals_month_not_yet">Ещё нет</string>
+    <string name="library_totals_show_year">Показать весь год</string>
+    <string name="library_totals_next_month">Следующий месяц</string>
+    <string name="library_totals_previous_month">Предыдущий месяц</string>
     <string name="hikes_library_title">Мои походы</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d сохраненный поход</item>
@@ -232,6 +236,12 @@
         <item quantity="few">Ещё %1$d места не импортированы: один файл может принести лишь ограниченное число.</item>
         <item quantity="many">Ещё %1$d мест не импортированы: один файл может принести лишь ограниченное число.</item>
         <item quantity="other">Ещё %1$d места не импортированы: один файл может принести лишь ограниченное число.</item>
+    </plurals>
+    <plurals name="hikes_import_report_photos_left_out">
+        <item quantity="one">%1$d фото другого автора не импортировано: не удалось прочитать автора и лицензию.</item>
+        <item quantity="few">%1$d фото других авторов не импортированы: не удалось прочитать авторов и лицензии.</item>
+        <item quantity="many">%1$d фото других авторов не импортированы: не удалось прочитать авторов и лицензии.</item>
+        <item quantity="other">%1$d фото других авторов не импортированы: не удалось прочитать авторов и лицензии.</item>
     </plurals>
     <string name="hikes_share_failed_error">Не удалось подготовить поход к отправке. Попробуйте снова.</string>
     <string name="hikes_archive_too_large_error">Этот поход с фото слишком велик для экспорта в один архив. Экспортируйте файл GPX или отправьте фото по отдельности.</string>

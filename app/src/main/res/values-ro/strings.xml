@@ -51,8 +51,8 @@
     <string name="walk_recording_refused_body">Datele sale nu au putut fi salvate, așa că drumeția este încă în curs. Încercați din nou să o încheiați.</string>
     <string name="walk_recording_retry">Reîncercați</string>
     <string name="walk_off_trail_title">În afara traseului?</string>
-    <string name="walk_off_trail_body">V-ați îndepărtat de %1$s. Continuați pe acest traseu sau înregistrați în schimb propriul traseu?</string>
-    <string name="walk_off_trail_failed_body">OpenHikes nu a putut încheia %1$s pentru a începe o înregistrare, așa că îl urmați în continuare. Reîncercați sau continuați să urmați traseul.</string>
+    <string name="walk_off_trail_body">Ați părăsit %1$s. Continuați pe traseu sau înregistrați în schimb propria drumeție? Înregistrarea va începe cu porțiunea parcursă până acum.</string>
+    <string name="walk_off_trail_failed_body">OpenHikes nu a putut începe o înregistrare cu ce ați parcurs până acum, deci urmați în continuare %1$s. Reîncercați sau continuați să urmați traseul.</string>
     <string name="walk_off_trail_keep">Continuați pe traseu</string>
     <string name="walk_off_trail_record">Treceți la înregistrare</string>
     <string name="home_search_placeholder">Caută pe hartă</string>
