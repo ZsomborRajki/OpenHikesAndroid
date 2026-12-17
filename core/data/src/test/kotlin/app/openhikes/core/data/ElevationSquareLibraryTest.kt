@@ -16,6 +16,7 @@ import app.openhikes.core.model.OfflineBounds
 import app.openhikes.core.model.OfflineCountry
 import app.openhikes.core.model.OfflineCountryFile
 import app.openhikes.core.model.OfflineFileRole
+import app.openhikes.core.model.OfflineRemoval
 import app.openhikes.core.network.ElevationSquareDataSource
 import app.openhikes.core.network.ElevationSquaresBatchAnswer
 import com.google.common.truth.Truth.assertThat
@@ -267,12 +268,13 @@ class ElevationSquareLibraryTest {
         override suspend fun downloadCountry(countryId: String) = Unit
         override suspend fun retryDownload(countryId: String) = Unit
         override suspend fun repairCountry(countryId: String) = Unit
-        override suspend fun cancelDownload(countryId: String) = Unit
-        override suspend fun deleteCountry(countryId: String) = Unit
+        override suspend fun cancelDownload(countryId: String) = OfflineRemovalOutcome.NothingToRemove
+        override suspend fun deleteCountry(countryId: String) = OfflineRemovalOutcome.NothingToRemove
         override suspend fun setIncludesDetail(enabled: Boolean) = true
         override suspend fun setIncludesElevation(enabled: Boolean) = true
         override suspend fun extendCountry(countryId: String) = Unit
-        override suspend fun trimCountry(countryId: String) = Unit
+        override suspend fun trimCountry(countryId: String) = OfflineRemovalOutcome.NothingToRemove
+        override suspend fun retryRemoval(removal: OfflineRemoval) = OfflineRemovalOutcome.NothingToRemove
         override suspend fun runScheduledDownload(countryId: String) = OfflineDownloadExecutionResult.COMPLETED
     }
 

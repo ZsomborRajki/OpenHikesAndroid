@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import app.openhikes.core.model.OfflineCountriesState
+import app.openhikes.core.model.OfflineRemoval
 import kotlinx.coroutines.flow.StateFlow
 
 /**
@@ -12,6 +13,26 @@ enum class OfflineDownloadExecutionResult {
     FAILED,
     CANCELLED,
     RETRY_LATER
+}
+
+/**
+ * How a removal the hiker asked for ([OfflineCountryRepository.cancelDownload],
+ * [OfflineCountryRepository.deleteCountry], [OfflineCountryRepository.trimCountry] or
+ * [OfflineCountryRepository.retryRemoval]) ended.
+ */
+sealed interface OfflineRemovalOutcome {
+    /** Done: the download is stopped, or the files are no longer the area's. */
+    data object Removed : OfflineRemovalOutcome
+
+    /** There was nothing left that it was asked to remove, so nothing was touched. */
+    data object NothingToRemove : OfflineRemovalOutcome
+
+    /**
+     * The list on disk that says what the device holds could not be written, so nothing changed:
+     * the download goes on, and the files stay, counted, opened and offered as before. Pass
+     * [removal] to [OfflineCountryRepository.retryRemoval] to try again.
+     */
+    data class Failed(val removal: OfflineRemoval) : OfflineRemovalOutcome
 }
 
 /**
@@ -40,9 +61,19 @@ interface OfflineCountryRepository {
 
     suspend fun repairCountry(countryId: String)
 
-    suspend fun cancelDownload(countryId: String)
+    /**
+     * Stops [countryId]'s download and deletes what it brought so far, once the list of downloads
+     * under way no longer names it. When that list cannot be written, nothing is stopped or
+     * deleted, and the outcome says so.
+     */
+    suspend fun cancelDownload(countryId: String): OfflineRemovalOutcome
 
-    suspend fun deleteCountry(countryId: String)
+    /**
+     * Deletes the downloaded area [countryId], after first canceling any download for it. Its files
+     * are deleted only once the index no longer names them; when the index cannot be written, the
+     * area stays as it was, and the outcome says so.
+     */
+    suspend fun deleteCountry(countryId: String): OfflineRemovalOutcome
 
     /**
      * Stores *Extra Detail* and, only once it is stored, makes the download sizes and the files of
@@ -65,7 +96,14 @@ interface OfflineCountryRepository {
      * Deletes the optional files currently offered by [OfflineCountriesState.removal] from an
      * already-installed country without deleting the country itself.
      */
-    suspend fun trimCountry(countryId: String)
+    suspend fun trimCountry(countryId: String): OfflineRemovalOutcome
+
+    /**
+     * Tries a [OfflineRemovalOutcome.Failed] removal again, rechecked against what the device holds
+     * now (see `OfflineCountriesState.retryOf`): it removes the same files or fewer, never a newer
+     * build, a download started since, or extras the switches ask for again.
+     */
+    suspend fun retryRemoval(removal: OfflineRemoval): OfflineRemovalOutcome
 
     suspend fun runScheduledDownload(countryId: String): OfflineDownloadExecutionResult
 }

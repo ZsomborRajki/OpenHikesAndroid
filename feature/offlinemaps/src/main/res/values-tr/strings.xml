@@ -31,6 +31,13 @@
     <string name="offline_maps_option_save_failed">“%1$s” kaydedilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
     <string name="offline_maps_options_save_failed">Değişiklikleriniz kaydedilemedi. Lütfen yeniden deneyin.</string>
     <string name="offline_maps_use_openhikes_map_failed">OpenHikes haritasına geçilemedi. Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
+    <string name="offline_maps_cancel_failed_running">%1$s: İndirme iptal edilemedi. İndirme sürüyor.</string>
+    <string name="offline_maps_cancel_failed">%1$s: İndirme iptal edilemedi.</string>
+    <string name="offline_maps_delete_failed">%1$s: Harita silinemedi. Hâlâ bu aygıtta.</string>
+    <string name="offline_maps_remove_detail_failed">%1$s: Ek Ayrıntı kaldırılamadı. Hâlâ bu aygıtta.</string>
+    <string name="offline_maps_remove_elevation_failed">%1$s: Yükseklik Verileri kaldırılamadı. Hâlâ bu aygıtta.</string>
+    <string name="offline_maps_remove_both_failed">%1$s: Ek Ayrıntı ve Yükseklik Verileri kaldırılamadı. Hâlâ bu aygıtta.</string>
+    <string name="offline_maps_removal_failed_advice">Kullanılabilir depolamayı kontrol edip yeniden deneyin.</string>
     <string name="offline_maps_search_empty_title">“%1$s” için Sonuç Yok</string>
     <string name="offline_maps_search_empty_body">Ülke veya bölge adıyla aramayı deneyin.</string>
     <string name="offline_maps_status_waiting_wifi">Wi-Fi bekleniyor</string>
