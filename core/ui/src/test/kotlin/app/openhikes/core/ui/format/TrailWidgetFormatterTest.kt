@@ -159,4 +159,3 @@ class TrailWidgetFormatterTest {
         assertThat(TrailWidgetFormatter.pointCountText(120, russianWords, russian)).isEqualTo("120 точек")
     }
 }
-

@@ -58,7 +58,8 @@ class WeatherReadingFormatterTest {
         assertThat(WeatherReadingFormatter.formatWindSpoken(gustOnly, DistanceUnit.METRIC, words, Locale.US))
             .isEqualTo("Gusts 22 km/h")
 
-        assertThat(WeatherReadingFormatter.formatWindSpoken(WeatherWind(), DistanceUnit.METRIC, words, Locale.US)).isNull()
+        assertThat(WeatherReadingFormatter.formatWindSpoken(WeatherWind(), DistanceUnit.METRIC, words, Locale.US))
+            .isNull()
         assertThat(WeatherReadingFormatter.formatWindSpoken(null, DistanceUnit.METRIC, words, Locale.US)).isNull()
     }
 
@@ -76,7 +77,8 @@ class WeatherReadingFormatterTest {
             .isEqualTo("2.5 mm/h")
         assertThat(WeatherReadingFormatter.formatPrecipitation(25.4, DistanceUnit.IMPERIAL, Locale.US))
             .isEqualTo("1 in/h")
-        assertThat(WeatherReadingFormatter.formatUvIndex(WeatherUvIndex(3, WeatherUvCategory.MODERATE), words, Locale.US))
+        val moderate = WeatherUvIndex(3, WeatherUvCategory.MODERATE)
+        assertThat(WeatherReadingFormatter.formatUvIndex(moderate, words, Locale.US))
             .isEqualTo("3 Moderate")
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(0.04, Locale.US)).isNull()
         assertThat(WeatherReadingFormatter.formatPrecipitationChance(null, Locale.US)).isNull()
@@ -128,12 +130,13 @@ class WeatherReadingFormatterTest {
         ).isEqualTo("8 Sehr hoch")
         assertThat(WeatherReadingFormatter.formatTemperatureSpoken(12.4, DistanceUnit.METRIC, german))
             .isEqualTo("12 Grad Celsius")
-        assertThat(WeatherReadingFormatter.formatAge(2L * 3_600L + 10L * 60L, german)).isEqualTo("2 Stunden, 10 Minuten")
+        assertThat(WeatherReadingFormatter.formatAge(2L * 3_600L + 10L * 60L, german))
+            .isEqualTo("2 Stunden, 10 Minuten")
 
         val russian = Locale.forLanguageTag("ru")
-        assertThat(WeatherReadingFormatter.formatRemainingLight(2L * 3_600L + 40L * 60L, russian)).isEqualTo("2 ч 40 мин")
+        assertThat(WeatherReadingFormatter.formatRemainingLight(2L * 3_600L + 40L * 60L, russian))
+            .isEqualTo("2 ч 40 мин")
         assertThat(WeatherReadingFormatter.windSpeedParts(3.89, DistanceUnit.METRIC, russian))
             .isEqualTo(WindSpeedParts(figure = "14", unit = "км/ч"))
     }
 }
-

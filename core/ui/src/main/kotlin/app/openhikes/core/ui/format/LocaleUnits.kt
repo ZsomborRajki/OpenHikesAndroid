@@ -89,10 +89,10 @@ internal class LocaleUnits private constructor(locale: Locale) {
     inner class UpTo(unit: MeasureUnit, perUnit: MeasureUnit? = null) {
         private val withUnit = base.unit(unit).unitWidth(UnitWidth.SHORT)
             .let { if (perUnit != null) it.perUnit(perUnit) else it }
-        private val upTo = Array(MAX_FRACTION_DIGITS + 1) { withUnit.precision(Precision.maxFraction(it)) }
+        private val byDigits = Array(MAX_FRACTION_DIGITS + 1) { withUnit.precision(Precision.maxFraction(it)) }
 
         fun format(value: Double, maxFractionDigits: Int): String =
-            upTo[maxFractionDigits.coerceIn(0, MAX_FRACTION_DIGITS)].format(value).toString()
+            byDigits[maxFractionDigits.coerceIn(0, MAX_FRACTION_DIGITS)].format(value).toString()
     }
 
     /** Whole days, hours, minutes and seconds at one width, each with the plural its number takes. */

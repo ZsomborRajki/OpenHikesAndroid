@@ -62,9 +62,10 @@ class OpenHikesLabelTileProviderTest {
             return layer.features.single().string(OpenHikesLabelTileComposer.PROP_LABEL)!!
         }
 
-        // Russian groups thousands with a no-break space, whichever one the JDK's locale data uses.
+        // Russian groups thousands with a no-break space, whichever one the locale data uses, and writes
+        // meters in its own script.
         val russian = label(OpenHikesLabelSpec("ru", DistanceUnit.METRIC, Locale.forLanguageTag("ru")))
-        assertThat(russian.replace('\u202F', ' ').replace('\u00A0', ' ')).isEqualTo("Юнгфрау\n4 158 m")
+        assertThat(russian.replace('\u202F', ' ').replace('\u00A0', ' ')).isEqualTo("Юнгфрау\n4 158 м")
         assertThat(label(OpenHikesLabelSpec("en", DistanceUnit.IMPERIAL, Locale.US)))
             .isEqualTo("Jungfrau\n13,642 ft")
         assertThat(label(OpenHikesLabelSpec("de", DistanceUnit.METRIC, Locale.GERMAN)))

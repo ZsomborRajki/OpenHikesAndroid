@@ -28,12 +28,18 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * The map takes a long press as soon as Trail Maker opens. A pin dropped while the stored drawing is
  * still being read opens its card once the drawing is back, over the drawing as it was stored.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
+// Formats with ICU, which a plain JVM test does not have.
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class TrailMakerRestoreDropViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
 
