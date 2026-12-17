@@ -261,4 +261,10 @@
     </plurals>
     <string name="hike_detail_commons_searching">Se caută fotografii de-a lungul traseului…</string>
     <string name="hike_detail_commons_attribution">Fotografii din Wikimedia Commons, fiecare sub propria licență. Deschide una ca să vezi cine a făcut-o.</string>
+    <string name="hike_detail_send_to_watch">Trimiteți pe ceas</string>
+    <string name="hike_detail_send_to_watch_sending">Se trimite pe ceas…</string>
+    <string name="hike_detail_send_to_watch_sent">Trimisă pe ceas. Urmați-o acolo, chiar și fără telefon.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Ceasul nu a putut fi contactat. Deschideți OpenHikes pe el și încercați din nou.</string>
+    <string name="hike_detail_send_to_watch_too_long">Acest traseu este prea lung pentru ceas.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Această drumeție nu are un traseu de urmat.</string>
 </resources>

@@ -246,4 +246,10 @@
     </plurals>
     <string name="hike_detail_commons_searching">Fotók keresése az útvonal mentén…</string>
     <string name="hike_detail_commons_attribution">Fotók a Wikimedia Commonsról, mindegyik saját licenccel. Nyiss meg egyet, hogy lásd, ki készítette.</string>
+    <string name="hike_detail_send_to_watch">Küldés az órára</string>
+    <string name="hike_detail_send_to_watch_sending">Küldés az órára…</string>
+    <string name="hike_detail_send_to_watch_sent">Elküldve az órájára. Kövesse rajta az útvonalat, akár telefon nélkül is.</string>
+    <string name="hike_detail_send_to_watch_unreachable">Nem sikerült elérni az óráját. Nyissa meg rajta az OpenHikes alkalmazást, és próbálja újra.</string>
+    <string name="hike_detail_send_to_watch_too_long">Ez az útvonal túl hosszú az órájához.</string>
+    <string name="hike_detail_send_to_watch_no_trail">Ennek a túrának nincs követhető útvonala.</string>
 </resources>

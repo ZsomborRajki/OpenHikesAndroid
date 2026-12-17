@@ -206,6 +206,51 @@ fun CommunityBrowseLargeFontPreview() {
     }
 }
 
+/** Reorder mode at 200% font scale: the longest titles beside Move up and Move down. */
+@PreviewTest
+@Preview(
+    name = "Community Browse Reordering 200% Font Scale",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 1100,
+    fontScale = 2.0f
+)
+@Composable
+fun CommunityBrowseReorderingLargeFontPreview() {
+    CommunityBrowseReorderingContent()
+}
+
+/** Reorder mode in the docked side panel an 800 × 400 dp landscape phone gives the list. */
+@PreviewTest
+@Preview(name = "Community Browse Reordering Side Panel", showBackground = true, widthDp = 336, heightDp = 376)
+@Composable
+fun CommunityBrowseReorderingSidePanelPreview() {
+    CommunityBrowseReorderingContent()
+}
+
+@Composable
+private fun CommunityBrowseReorderingContent() {
+    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+        Surface {
+            CommunityBrowseScreen(
+                uiState = CommunityBrowseUiState(
+                    phase = CommunityBrowsePhase.LOADED,
+                    listings = PreviewBrowseListings,
+                    importedHikesByListingId = mapOf(PreviewSecondListing.id to HikeId("saved-1")),
+                    areaName = "Berchtesgaden",
+                    distanceUnit = DistanceUnit.METRIC,
+                    isReordering = true
+                ),
+                searchQuery = "",
+                onSelectListing = {},
+                onOpenActiveHike = {},
+                onRetry = {},
+                lines = PreviewBrowseLines
+            )
+        }
+    }
+}
+
 @PreviewTest
 @Preview(name = "Community Preview Light", showBackground = true, widthDp = 411, heightDp = 960)
 @Composable

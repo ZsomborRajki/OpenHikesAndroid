@@ -28,6 +28,7 @@ import app.openhikes.core.testing.android.FakeOfflineCountryRepository
 import app.openhikes.core.testing.android.FakeRecordingController
 import app.openhikes.core.testing.android.FakeTrailWalkController
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
+import app.openhikes.core.testing.android.FakeWatchTrailSender
 import app.openhikes.core.ui.navigation.HikeDetailRoute
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -130,7 +131,8 @@ class HikeDetailPlacesClaimViewModelTest {
         mapProviderKeys = MapProviderKeys.Empty,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
         defaultDispatcher = mainDispatcherRule.testDispatcher,
-        applicationScope = TestScope(mainDispatcherRule.testDispatcher)
+        applicationScope = TestScope(mainDispatcherRule.testDispatcher),
+        watchTrailSender = FakeWatchTrailSender()
     )
 
     private fun sampleHikeWithPlace(): Hike {
