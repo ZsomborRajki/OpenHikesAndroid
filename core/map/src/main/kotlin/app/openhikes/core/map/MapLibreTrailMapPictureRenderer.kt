@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.map.DefaultMapRuntime
 import org.maplibre.compose.map.MapSnapshotException
+import org.maplibre.compose.map.MapSnapshotter
 import org.maplibre.compose.sources.TileCoordinate
 import org.maplibre.compose.sources.VectorTileProvider
 import org.maplibre.spatialk.geojson.Position
@@ -51,6 +52,7 @@ import org.maplibre.spatialk.geojson.Position
  * transparency, and half the memory of a full-color bitmap on a large card).
  */
 @Singleton
+@Suppress("LongParameterList")
 internal class MapLibreTrailMapPictureRenderer @Inject constructor(
     @ApplicationContext private val context: Context,
     private val tileNetworkPolicy: TileNetworkPolicy,
@@ -66,20 +68,21 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
 ) : TrailMapPictureRenderer {
     override suspend fun render(request: TrailMapPictureRequest): Bitmap? {
-        if (request.pixelWidth <= 0 || request.pixelHeight <= 0) return null
+        val sourceSpec = if (request.pixelWidth > 0 && request.pixelHeight > 0) sourceSpecFor(request.view) else null
+        return sourceSpec?.let { draw(request, it) }
+    }
+
+    /** Where the map squares come from, or `null` when the map may not be drawn now. */
+    private fun sourceSpecFor(view: WalkShareMapView): OpenHikesVectorSourceSpec? {
         val online = tileNetworkPolicy.allowsInteractiveRequests.value
+        val active = vectorTileArchivesManager.activeSource.value
         val (basemapMaxZoom, extrasMaxZoom) = resolveOpenHikesVectorZooms(
             allowRemoteRequests = online,
-            onlineMaxZoom = vectorTileArchivesManager.activeSource.value?.maximumZoom,
+            onlineMaxZoom = active?.maximumZoom,
             offlineBasemapMaxZoom = offlineTileArchives.maximumBasemapZoom.value,
             offlineExtrasMaxZoom = offlineTileArchives.maximumExtrasZoom.value
         )
-        if (!online && !isDownloaded(request.view, basemapMaxZoom)) return null
-        mapRuntimeConfigurator.ensureConfigured()
-        val failed = AtomicBoolean(false)
-        val basemap = FailureWatchingTileProvider(basemapTileProvider, failed)
-        val active = vectorTileArchivesManager.activeSource.value
-        val sourceSpec = OpenHikesVectorSourceSpec(
+        val spec = OpenHikesVectorSourceSpec(
             archiveRevision = offlineTileArchives.archiveRevision.value,
             onlineRecoveryGeneration = 0L,
             activeBasemapArchive = active?.basemapArchiveName,
@@ -87,30 +90,13 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
             basemapMaxZoom = basemapMaxZoom,
             extrasMaxZoom = extrasMaxZoom
         )
-        val palette = when (request.look) {
-            WalkShareMapLook.LIGHT -> OpenHikesVectorPaletteId.CARTO_LIGHT
-            WalkShareMapLook.DARK -> OpenHikesVectorPaletteId.DARK
-        }
-        val snapshotter = DefaultMapRuntime.instance.createSnapshotter(OpenHikesGlyphs.baseStyle) {
-            CompositionLocalProvider(
-                LocalContext provides context,
-                LocalConfiguration provides context.resources.configuration,
-                LocalResources provides context.resources
-            ) {
-                OpenHikesVectorBaseLayers(
-                    paletteId = palette,
-                    reliefStyle = null,
-                    distanceUnit = DistanceUnit.METRIC,
-                    basemapProvider = basemap,
-                    extrasProvider = extrasTileProvider,
-                    contourTileProviderFactory = contourTileProviderFactory,
-                    waterTileProviderFactory = waterTileProviderFactory,
-                    labelTileProviderFactory = labelTileProviderFactory,
-                    pathTileProviderFactory = pathTileProviderFactory,
-                    sourceSpec = sourceSpec
-                )
-            }
-        }
+        return spec.takeIf { online || isDownloaded(view, basemapMaxZoom) }
+    }
+
+    private suspend fun draw(request: TrailMapPictureRequest, sourceSpec: OpenHikesVectorSourceSpec): Bitmap? {
+        mapRuntimeConfigurator.ensureConfigured()
+        val failed = AtomicBoolean(false)
+        val snapshotter = createSnapshotter(request.look, sourceSpec, failed)
         return try {
             val view = request.view
             val center = view.center
@@ -137,11 +123,50 @@ internal class MapLibreTrailMapPictureRenderer @Inject constructor(
         }
     }
 
+    /**
+     * The visible map's base layers, without relief or hiking routes, with the locals a map on screen
+     * would get from its window.
+     */
+    private fun createSnapshotter(
+        look: WalkShareMapLook,
+        sourceSpec: OpenHikesVectorSourceSpec,
+        failed: AtomicBoolean
+    ): MapSnapshotter {
+        val palette = when (look) {
+            WalkShareMapLook.LIGHT -> OpenHikesVectorPaletteId.CARTO_LIGHT
+            WalkShareMapLook.DARK -> OpenHikesVectorPaletteId.DARK
+        }
+        val basemap = FailureWatchingTileProvider(basemapTileProvider, failed)
+        return DefaultMapRuntime.instance.createSnapshotter(OpenHikesGlyphs.baseStyle) {
+            CompositionLocalProvider(
+                LocalContext provides context,
+                LocalConfiguration provides context.resources.configuration,
+                LocalResources provides context.resources
+            ) {
+                OpenHikesVectorBaseLayers(
+                    paletteId = palette,
+                    reliefStyle = null,
+                    distanceUnit = DistanceUnit.METRIC,
+                    basemapProvider = basemap,
+                    extrasProvider = extrasTileProvider,
+                    contourTileProviderFactory = contourTileProviderFactory,
+                    waterTileProviderFactory = waterTileProviderFactory,
+                    labelTileProviderFactory = labelTileProviderFactory,
+                    pathTileProviderFactory = pathTileProviderFactory,
+                    sourceSpec = sourceSpec
+                )
+            }
+        }
+    }
+
     /** Whether every base map square the picture needs is in a downloaded map. */
     private fun isDownloaded(view: WalkShareMapView, basemapMaxZoom: Int): Boolean {
-        if (offlineTileArchives.maximumBasemapZoom.value <= 0) return false
-        val squares = view.squares(floor(view.zoom).toInt().coerceIn(0, basemapMaxZoom)) ?: return false
-        return squares.all(offlineTileArchives::containsTile)
+        val squares = if (offlineTileArchives.maximumBasemapZoom.value > 0) {
+            view.squares(floor(view.zoom).toInt().coerceIn(0, basemapMaxZoom))
+        } else {
+            null
+        }
+        return squares != null && squares.all(offlineTileArchives::containsTile)
     }
 
     private fun opaqueCopy(source: Bitmap, request: TrailMapPictureRequest): Bitmap {

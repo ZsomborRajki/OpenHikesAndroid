@@ -358,9 +358,8 @@ class WalkShareViewModel @AssistedInject constructor(
             pixelWidth = WalkShareFormat.PIXEL_WIDTH,
             pixelHeight = format.pixelHeight
         )
-        val map = withTimeoutOrNull(MAP_TIME_LIMIT_MILLIS) { mapPictureRenderer.render(request) } ?: return null
-        drawnMaps[key] = map
-        return map
+        return withTimeoutOrNull(MAP_TIME_LIMIT_MILLIS) { mapPictureRenderer.render(request) }
+            ?.also { drawnMaps[key] = it }
     }
 
     /**
