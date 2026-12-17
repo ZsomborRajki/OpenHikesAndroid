@@ -86,8 +86,13 @@ data class HikeDetailUiState(
     val titleDraft: String = "",
     val showDeleteDialog: Boolean = false,
     val actionError: HikeDetailError? = null,
-    /** Switches whose latest change failed to save: each still shows what is stored. */
+    /** Switches whose latest change failed to save: each is back on what is stored. */
     val failedControlSaves: Set<HikeControl> = emptySet(),
+    /**
+     * Switches being saved, with the value the hiker asked for: the switch shows it until the save
+     * fails or the store catches up, while the walk and the map follow only the stored value.
+     */
+    val requestedControlValues: Map<HikeControl, Boolean> = emptyMap(),
     val pendingExport: ExportedGpx? = null,
     val pendingArchiveFileName: String? = null,
     val exportSuccess: Boolean = false,
@@ -196,7 +201,8 @@ internal fun HikeDetailUiState.sheetContextActions(
     onAddPlace = { onPlaceAction(HikePlaceAction.AddPlaceOnMap) },
     junctionWarnings = if (isWalkingThisHike && walkSession.isJunctionWarningsOffered) {
         JunctionWarningsAction(
-            isEnabled = walkSession.isJunctionWarningsEnabled,
+            isEnabled = requestedControlValues[HikeControl.JUNCTION_WARNINGS]
+                ?: walkSession.isJunctionWarningsEnabled,
             onToggle = { onWalkAction(HikeWalkAction.ToggleJunctionWarnings) },
             speechStatus = walkSession.junctionSpeechStatus,
             coverage = walkSession.junctionCoverage,

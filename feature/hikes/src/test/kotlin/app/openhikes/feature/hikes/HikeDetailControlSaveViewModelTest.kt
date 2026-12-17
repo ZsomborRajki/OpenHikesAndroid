@@ -73,6 +73,7 @@ class HikeDetailControlSaveViewModelTest {
 
             val failed = expectMostRecentItem()
             assertThat(failed.hike?.autoFollowEnabled).isTrue()
+            assertThat(failed.followSwitchShows()).isTrue()
             assertThat(walkController.autoFollowChanges).isEmpty()
             assertThat(failed.walkSession.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
             assertThat(failed.failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
@@ -82,6 +83,7 @@ class HikeDetailControlSaveViewModelTest {
 
             val retried = expectMostRecentItem()
             assertThat(retried.hike?.autoFollowEnabled).isFalse()
+            assertThat(retried.followSwitchShows()).isFalse()
             assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false)
             assertThat(retried.failedControlSaves).isEmpty()
             cancelAndIgnoreRemainingEvents()
@@ -103,7 +105,7 @@ class HikeDetailControlSaveViewModelTest {
             assertThat(failed.failedControlSaves).containsExactly(HikeControl.FOLLOW_TRAIL)
             assertThat(walkController.autoFollowChanges).isEmpty()
 
-            viewModel.onDismissMessages()
+            viewModel.onDismissControlSaves()
             advanceUntilIdle()
             assertThat(expectMostRecentItem().failedControlSaves).isEmpty()
             cancelAndIgnoreRemainingEvents()
@@ -140,16 +142,44 @@ class HikeDetailControlSaveViewModelTest {
 
             viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
             advanceUntilIdle()
-            // The switch still shows what is stored while the first write runs.
-            assertThat(expectMostRecentItem().hike?.autoFollowEnabled).isTrue()
-            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(true)) { _, _ -> }
+            // The switch moves under the finger while the write runs; the store and engine wait for it.
+            val saving = expectMostRecentItem()
+            assertThat(saving.followSwitchShows()).isFalse()
+            assertThat(saving.hike?.autoFollowEnabled).isTrue()
+            assertThat(walkController.autoFollowChanges).isEmpty()
+            // The second tap asks for the opposite of what the switch now shows.
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(!saving.followSwitchShows())) { _, _ -> }
             gate.complete(Unit)
             advanceUntilIdle()
 
-            assertThat(expectMostRecentItem().hike?.autoFollowEnabled).isTrue()
-            assertThat(walkController.autoFollowChanges.last()).isEqualTo(hike.id to true)
+            val settled = expectMostRecentItem()
+            assertThat(settled.hike?.autoFollowEnabled).isTrue()
+            assertThat(settled.followSwitchShows()).isTrue()
+            assertThat(settled.requestedControlValues).isEmpty()
+            assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun aFollowChangeQueuedWhenTheSheetClosesIsStillTheOneThatIsStored() = runTest {
+        val viewModel = createViewModel()
+        val store = ViewModelStore().apply { put("detail", viewModel) }
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            val gate = CompletableDeferred<Unit>()
+            repo.autoFollowGate = gate
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(false)) { _, _ -> }
+            advanceUntilIdle()
+            viewModel.onWalkAction(HikeWalkAction.SetAutoFollow(true)) { _, _ -> }
+            cancelAndIgnoreRemainingEvents()
+            store.clear()
+            gate.complete(Unit)
+            advanceUntilIdle()
+        }
+
+        assertThat(repo.observeHike(hike.id).first()?.autoFollowEnabled).isTrue()
+        assertThat(walkController.autoFollowChanges).containsExactly(hike.id to false, hike.id to true).inOrder()
     }
 
     @Test
@@ -227,7 +257,7 @@ class HikeDetailControlSaveViewModelTest {
     }
 
     @Test
-    fun aSecondWarningsTapWhileTheFirstSavesAsksForWhatTheChipShowed() = runTest {
+    fun turningWarningsOnAndStraightBackOffDuringASlowSaveEndsWithThemOff() = runTest {
         val viewModel = createViewModel()
         viewModel.uiState.test {
             startWalk(viewModel)
@@ -236,14 +266,19 @@ class HikeDetailControlSaveViewModelTest {
 
             viewModel.onWalkAction(HikeWalkAction.ToggleJunctionWarnings) { _, _ -> }
             advanceUntilIdle()
-            assertThat(checkNotNull(expectMostRecentItem().junctionWarningsChip(viewModel)).isEnabled).isFalse()
+            val saving = expectMostRecentItem()
+            assertThat(checkNotNull(saving.junctionWarningsChip(viewModel)).isEnabled).isTrue()
+            assertThat(saving.walkSession.isJunctionWarningsEnabled).isFalse()
             viewModel.onWalkAction(HikeWalkAction.ToggleJunctionWarnings) { _, _ -> }
+            advanceUntilIdle()
+            assertThat(checkNotNull(expectMostRecentItem().junctionWarningsChip(viewModel)).isEnabled).isFalse()
             gate.complete(Unit)
             advanceUntilIdle()
 
             val settled = expectMostRecentItem()
-            assertThat(checkNotNull(settled.junctionWarningsChip(viewModel)).isEnabled).isTrue()
-            assertThat(walkController.junctionWarningsSaves.toSet()).containsExactly(true)
+            assertThat(checkNotNull(settled.junctionWarningsChip(viewModel)).isEnabled).isFalse()
+            assertThat(settled.walkSession.isJunctionWarningsEnabled).isFalse()
+            assertThat(walkController.junctionWarningsSaves).containsExactly(true, false).inOrder()
             assertThat(settled.failedControlSaves).isEmpty()
             cancelAndIgnoreRemainingEvents()
         }
@@ -298,6 +333,9 @@ class HikeDetailControlSaveViewModelTest {
         }
     }
 
+    private fun HikeDetailUiState.followSwitchShows(): Boolean =
+        requestedControlValues[HikeControl.FOLLOW_TRAIL] ?: checkNotNull(hike).autoFollowEnabled
+
     private fun TestScope.startWalk(viewModel: HikeDetailViewModel) {
         advanceUntilIdle()
         viewModel.onWalkAction(HikeWalkAction.ToggleWalk) { _, _ -> }
@@ -329,6 +367,7 @@ class HikeDetailControlSaveViewModelTest {
         hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false),
         mapProviderKeys = MapProviderKeys.Empty,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        applicationScope = TestScope(mainDispatcherRule.testDispatcher)
     )
 }

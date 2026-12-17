@@ -10,6 +10,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -566,6 +567,41 @@ class HikeDetailScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText("Dismiss").performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertDoesNotExist()
+    }
+
+    @Test
+    fun followSwitchShowsTheValueBeingSavedSoASecondTapAsksForTheOpposite() {
+        val requested = mutableListOf<HikeWalkAction>()
+        val uiState = sampleDetailUiState().copy(
+            requestedControlValues = mapOf(HikeControl.FOLLOW_TRAIL to false)
+        )
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                HikeDetailScreen(
+                    uiState = uiState,
+                    scrubDistanceProvider = { 0.0 },
+                    onScrubDistance = {},
+                    onBack = {},
+                    onZoomToRoute = {},
+                    onShareAction = {},
+                    onOpenRouteStyle = {},
+                    onStartRename = {},
+                    onTitleDraftChange = {},
+                    onCommitRename = {},
+                    onCancelRename = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onWalkAction = { requested += it }
+                )
+            }
+        }
+
+        // Stored on, being turned off: the switch already shows off.
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("follow_trail")
+        composeRule.onNodeWithTag(OpenHikesTestTags.FOLLOW_TRAIL_SWITCH).assertIsOff().performClick()
+        assertThat(requested).containsExactly(HikeWalkAction.SetAutoFollow(true))
     }
 
     private fun sampleWalkProgress(): TrailWalkProgressState = TrailWalkProgressState(

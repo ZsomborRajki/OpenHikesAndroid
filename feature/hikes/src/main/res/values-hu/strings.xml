@@ -58,7 +58,7 @@
     <string name="hikes_delete_cancel">Mégsem</string>
     <string name="hikes_delete_failed_error">Nem sikerült törölni ezt a túrát. Próbálja újra.</string>
     <string name="hikes_save_failed_error">Nem sikerült menteni a módosításokat. Próbálja újra.</string>
-    <string name="hikes_control_save_failed_error">Nem sikerült menteni: „%1$s”. Ellenőrizd a szabad tárhelyet, és próbáld újra.</string>
+    <string name="hikes_control_save_failed_error">Nem sikerült menteni: „%1$s”. Ellenőrizze a szabad tárhelyet, és próbálja újra.</string>
     <string name="hikes_control_save_try_again">Újrapróbálkozás</string>
     <string name="hikes_export_failed_error">Nem sikerült exportálni ezt a GPX-fájlt. Próbálja újra.</string>
     <string name="hikes_export_success_message">GPX-fájl mentve.</string>

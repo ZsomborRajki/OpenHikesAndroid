@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
@@ -52,8 +53,9 @@ class HikeControlSaveBannerTest {
                     onRequestDelete = {},
                     onConfirmDelete = {},
                     onCancelDelete = {},
-                    onDismissMessages = { uiState = uiState.copy(failedControlSaves = emptySet()) },
-                    onRetryControlSaves = { retries += 1 }
+                    onDismissMessages = { uiState = uiState.copy(actionError = null) },
+                    onRetryControlSaves = { retries += 1 },
+                    onDismissControlSaves = { uiState = uiState.copy(failedControlSaves = emptySet()) }
                 )
             }
         }
@@ -84,8 +86,11 @@ class HikeControlSaveBannerTest {
             )
         )
 
-        uiState = uiState.copy(failedControlSaves = emptySet())
+        // Dismiss hides this banner alone: the rename error shown above it stays.
+        uiState = uiState.copy(actionError = HikeDetailError.RENAME_FAILED)
+        composeRule.onAllNodesWithText("Dismiss")[1].performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_ACTION_ERROR).assertIsDisplayed()
         assertThat(
             composeRule.onAllNodes(hasTestTag(OpenHikesTestTags.HIKE_CONTROL_SAVE_ERROR)).fetchSemanticsNodes()
         ).isEmpty()

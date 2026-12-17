@@ -121,6 +121,7 @@ fun HikeDetailRoute(
         activeSecondsProvider = viewModel::walkActiveSeconds,
         onDismissMessages = viewModel::onDismissMessages,
         onRetryControlSaves = viewModel::onRetryControlSaves,
+        onDismissControlSaves = viewModel::onDismissControlSaves,
         onOfflineAction = viewModel::onOfflineAction,
         onWalkAction = { action -> viewModel.onWalkAction(action, onOpenWalkSummary) },
         onPlaceAction = { action ->
@@ -255,6 +256,7 @@ fun HikeDetailScreen(
     activeSecondsProvider: () -> Double = { 0.0 },
     onDismissMessages: () -> Unit = {},
     onRetryControlSaves: () -> Unit = {},
+    onDismissControlSaves: () -> Unit = {},
     onOfflineAction: (HikeOfflineAction) -> Unit = {},
     onWalkAction: (HikeWalkAction) -> Unit = {},
     onPlaceAction: (HikePlaceAction) -> Unit = {},
@@ -277,7 +279,7 @@ fun HikeDetailScreen(
             HikeControlSaveBanner(
                 failedControls = uiState.failedControlSaves,
                 onRetry = onRetryControlSaves,
-                onDismiss = onDismissMessages
+                onDismiss = onDismissControlSaves
             )
         }
         if (hike == null && uiState.isLoaded) {
@@ -481,7 +483,7 @@ private fun LazyListScope.addDetailTabItems(uiState: HikeDetailUiState, callback
     }
     item(key = "follow_trail") {
         HikeFollowTrailCard(
-            enabled = hike.autoFollowEnabled,
+            enabled = uiState.requestedControlValues[HikeControl.FOLLOW_TRAIL] ?: hike.autoFollowEnabled,
             onToggle = { enabled -> callbacks.onWalkAction(HikeWalkAction.SetAutoFollow(enabled)) }
         )
     }
