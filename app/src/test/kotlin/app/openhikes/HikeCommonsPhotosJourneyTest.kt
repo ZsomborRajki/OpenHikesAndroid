@@ -33,7 +33,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * A hike with no photos is given seeded Wikimedia Commons photos the first time it opens, credited,
@@ -64,7 +63,7 @@ class HikeCommonsPhotosJourneyTest {
             openImportedHike()
             val hikeId = runBlocking { hikeRepository.hikes.first().single().id }
 
-            waitUntilCondition { photosOf(hikeId).size == SEEDED_PHOTO_COUNT }
+            composeRule.waitUntilMainLooperShows { photosOf(hikeId).size == SEEDED_PHOTO_COUNT }
             val photos = photosOf(hikeId)
             assertThat(photos.map { it.license?.name }.distinct()).containsExactly("CC BY-SA 4.0")
             assertThat(photos.none { it.isOwn }).isTrue()
@@ -81,7 +80,7 @@ class HikeCommonsPhotosJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.PHOTO_DELETE_DIALOG))
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_DELETE_CONFIRM).performClick()
-            waitUntilCondition { photosOf(hikeId).size == SEEDED_PHOTO_COUNT - 1 }
+            composeRule.waitUntilMainLooperShows { photosOf(hikeId).size == SEEDED_PHOTO_COUNT - 1 }
 
             // Leave the hike and open it again: it was answered, so nothing is asked or added.
             composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_VIEWER_BACK).performClick()
@@ -109,13 +108,6 @@ class HikeCommonsPhotosJourneyTest {
             hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
             timeoutMillis = JOURNEY_WAIT_MILLIS
         )
-    }
-
-    private fun waitUntilCondition(condition: () -> Boolean) {
-        composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
-            ShadowLooper.idleMainLooper()
-            condition()
-        }
     }
 
     private fun hikeCommonsIntent(): Intent {

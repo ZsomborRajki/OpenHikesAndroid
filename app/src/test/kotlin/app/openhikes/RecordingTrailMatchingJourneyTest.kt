@@ -134,7 +134,7 @@ class RecordingTrailMatchingJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
             recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX
         }
 

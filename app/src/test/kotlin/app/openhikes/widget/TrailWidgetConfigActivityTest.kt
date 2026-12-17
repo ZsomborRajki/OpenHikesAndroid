@@ -21,6 +21,7 @@ import app.openhikes.core.model.HikeId
 import app.openhikes.core.testing.TestFixtures
 import app.openhikes.core.testing.android.FakeTrailWidgetPins
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.waitUntilMainLooperShows
 import com.google.common.truth.Truth.assertThat
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -82,7 +83,7 @@ class TrailWidgetConfigActivityTest {
             pins.failSaves = false
             composeRule.onNodeWithTag(OpenHikesTestTags.WIDGET_CONFIG_TRY_AGAIN).performClick()
 
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
             assertThat(scenario.result.resultCode).isEqualTo(Activity.RESULT_OK)
             assertThat(scenario.result.resultData.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1))
                 .isEqualTo(WIDGET_ID)
@@ -104,7 +105,7 @@ class TrailWidgetConfigActivityTest {
 
             composeRule.onNodeWithContentDescription(CLOSE_DESCRIPTION).performClick()
 
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) { isFinishing(scenario) }
             assertThat(scenario.result.resultCode).isEqualTo(Activity.RESULT_CANCELED)
             assertThat(runBlocking { pins.pinnedHikeId(WIDGET_ID) }).isNull()
         }

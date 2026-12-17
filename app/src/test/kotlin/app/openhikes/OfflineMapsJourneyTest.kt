@@ -10,6 +10,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -90,8 +91,13 @@ class OfflineMapsJourneyTest {
 
             // Selecting Austria highlights its row and frames the map camera.
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).performClick()
+            // The list is rebuilt off the main thread, so the selection lands a frame after the click.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.offlineCountry("AT")) and isSelected(),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("AT")).assertIsSelected()
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.handledCommands.value.any { it is MapCameraCommand.FitBounds }
             }
 
@@ -164,7 +170,7 @@ class OfflineMapsJourneyTest {
 
             // Map tap inside Germany selects DE directly.
             renderer.simulateMapTap(GeoCoordinate(latitude = 50.0, longitude = 10.5))
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.lastOverlayState.value?.countryOutlines?.any { it.countryId == "DE" && it.isSelected } == true
             }
         }
@@ -291,7 +297,7 @@ class OfflineMapsJourneyTest {
     @Test
     fun downloadedCountryWithRefusedRefreshShowsRetryAndRecoversWhenRestored() {
         ActivityScenario.launch<MainActivity>(seededIntent(scenario = "downloaded")).use { _ ->
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 "SI" in offlineCountryRepository.state.value.installed
             }
 
@@ -309,6 +315,11 @@ class OfflineMapsJourneyTest {
             // Installed Slovenia remains visible and selectable while catalog refresh is failed.
             composeRule.onNodeWithTag(OpenHikesTestTags.OFFLINE_MAPS_SCREEN).performScrollToKey("downloaded-SI")
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsDisplayed().performClick()
+            // The list is rebuilt off the main thread, so the selection lands a frame after the click.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.offlineCountry("SI")) and isSelected(),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
             composeRule.onNodeWithTag(OpenHikesTestTags.offlineCountry("SI")).assertIsSelected()
 
             // The notice sits above the list, so its Retry stays on screen however the list scrolls.
