@@ -48,6 +48,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * A hiker who downloaded the area around the Thumsee has no signal: the tile server refuses the
@@ -135,6 +136,42 @@ class OfflineAreaNoSignalJourneyTest {
             composeRule.waitUntilAtLeastOneExists(hasText("Lakeshore Hut"))
             assertThat(renderer.lastTrailPlacesOverlay.value?.candidates?.map { it.title })
                 .containsAtLeast("Lakeshore Hut", "Thumsee Kopf")
+        }
+    }
+
+    @Test
+    fun namesStopsAfterTheDownloadedHutAndPathWithNoSignal() {
+        ActivityScenario.launch<MainActivity>(noSignalIntent()).use { _ ->
+            val renderer = trailMapRenderer as FakeTrailMapRenderer
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+
+            // The start stands on the shore path, far from any place; the end beside the hut.
+            addStopViaMapDrop(renderer, SHORE_PATH.first())
+            addStopViaMapDrop(renderer, SHORE_PATH[2])
+
+            // The geocoder is refused with no signal, so the names come from the downloaded area.
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.trailDraftPoint(2)) and hasText("Lakeshore Hut", substring = true),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            composeRule.waitUntilExactlyOneExists(
+                hasTestTag(OpenHikesTestTags.trailDraftPoint(1)) and hasText("Thumsee Shore Path", substring = true),
+                timeoutMillis = JOURNEY_WAIT_MILLIS
+            )
+            // The numbered pins say what the rows say.
+            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+                ShadowLooper.idleMainLooper()
+                renderer.lastTrailDraftOverlay.value?.pins?.map { it.label } ==
+                    listOf("Thumsee Shore Path, Start", "Lakeshore Hut, Destination")
+            }
         }
     }
 

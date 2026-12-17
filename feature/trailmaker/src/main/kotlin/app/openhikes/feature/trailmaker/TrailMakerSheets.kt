@@ -55,7 +55,6 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
-import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SheetCornerRadius = 24.dp
@@ -394,21 +393,25 @@ internal fun TrailPlaceCardDialog(
     onShare: (String, String) -> Unit,
     onAction: (TrailMakerAction) -> Unit
 ) {
-    val roleLabel = card.role?.let { stopRoleLabel(it) }
-    val distanceAlong = card.distanceAlongRouteMeters?.let { meters ->
-        stringResource(R.string.trail_stop_along_route, HikeMetricsFormatter.formatDistance(meters, distanceUnit))
+    val stopLine = rememberTrailStopLine(distanceUnit)
+    val role = card.role
+    // A placed stop's card says it as its row and its pin do; a dropped pin is no stop yet.
+    val title = if (card.isDroppedPin || role == null) {
+        card.title
+    } else {
+        stopLine.heading(card.nameForStop, card.heightMeters, role)
     }
-    val subtitleParts = listOfNotNull(
-        if (card.nameForStop.isNotBlank()) roleLabel else null,
-        distanceAlong
-    )
-    val subtitle = if (subtitleParts.isEmpty()) null else subtitleParts.joinToString(" · ")
+    val subtitle = if (card.isDroppedPin || role == null) {
+        null
+    } else {
+        stopLine.detail(card.nameForStop, card.heightMeters, role, card.distanceAlongRouteMeters ?: 0.0)
+    }
     val barePlacementHint = card.placementHint?.let { placeCardPlacementHintText(it) }
     val headerPlacementHint = card.placementHint?.let { placeCardHeaderPlacementText(it, card.offersClosingLoop) }
     val lat = card.coordinate.latitude
     val lon = card.coordinate.longitude
     val osmLink = "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=15/$lat/$lon"
-    val shareText = listOfNotNull(card.title, card.address, card.coordinatesText, osmLink).joinToString("\n")
+    val shareText = listOfNotNull(title, card.address, card.coordinatesText, osmLink).joinToString("\n")
 
     Dialog(onDismissRequest = { onAction(TrailMakerAction.ClosePlaceCard) }) {
         Surface(
@@ -426,6 +429,7 @@ internal fun TrailPlaceCardDialog(
             ) {
                 TrailPlaceCardHeader(
                     card = card,
+                    title = title,
                     subtitle = subtitle,
                     placementHint = headerPlacementHint,
                     onClose = { onAction(TrailMakerAction.ClosePlaceCard) }
@@ -433,7 +437,7 @@ internal fun TrailPlaceCardDialog(
                 TrailPlaceCardActions(
                     card = card,
                     addStopStateDescription = barePlacementHint,
-                    onShare = { onShare(card.title, shareText) },
+                    onShare = { onShare(title, shareText) },
                     onAction = onAction
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -446,6 +450,7 @@ internal fun TrailPlaceCardDialog(
 @Composable
 private fun TrailPlaceCardHeader(
     card: TrailPlaceCardState,
+    title: String,
     subtitle: String?,
     placementHint: String?,
     onClose: () -> Unit
@@ -466,7 +471,7 @@ private fun TrailPlaceCardHeader(
         Spacer(modifier = Modifier.width(SheetSpacing))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = card.title,
+                text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,

@@ -30,6 +30,7 @@ import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Rule
@@ -220,7 +221,8 @@ class HikeDetailShareViewModelTest {
         hikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(),
         mapProviderKeys = MapProviderKeys.Empty,
         launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
-        defaultDispatcher = mainDispatcherRule.testDispatcher
+        defaultDispatcher = mainDispatcherRule.testDispatcher,
+        applicationScope = TestScope(mainDispatcherRule.testDispatcher)
     )
 
     private fun sampleDetailHike(): Hike = Hike(

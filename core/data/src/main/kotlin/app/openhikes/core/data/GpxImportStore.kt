@@ -23,6 +23,7 @@ import app.openhikes.core.model.GpxImportLimits
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrack
 import app.openhikes.core.model.GpxTrackChooser
+import app.openhikes.core.model.GpxWaypoint
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.HikeRouteStatistics
@@ -30,8 +31,10 @@ import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.model.RouteElevationRevision
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteTint
+import app.openhikes.core.model.SharedHike
 import java.util.UUID
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
@@ -222,8 +225,73 @@ internal class GpxImportStore(
         return Triple(entity, chunks, local)
     }
 
-    private fun prepareRecord(track: GpxTrack, importedTitle: String, tintIndex: Int): PreparedImportRecord {
-        val hikeId = UUID.randomUUID().toString()
+    /**
+     * Keeps a hike someone shared by link as [hikeId], dated [dateEpochMillis], with its own tint,
+     * its pauses as pauses, its places, and the sender's duration. Its line keeps no times, as a
+     * GPX file without them is kept, because the document has no time of day
+     * ([SharedHike.savedDateEpochMillis]); so the copy is never counted in Totals or matched to
+     * photos by the clock. Answers `null`, with nothing written, when a hike with [hikeId] is
+     * already in the library: the check and the write are one transaction, so two quick taps
+     * never make two copies, and an insert never replaces (and so never cascades away) a hike
+     * that is there.
+     */
+    suspend fun persistSharedHike(hike: SharedHike, hikeId: String, dateEpochMillis: Long): Hike? =
+        withContext(ioDispatcher) {
+            val record = withContext(defaultDispatcher) {
+                val route = hike.route
+                val track = GpxTrack(
+                    name = hike.title,
+                    trackDescription = hike.notes,
+                    author = hike.sharedBy,
+                    keywords = null,
+                    startTimeEpochMillis = dateEpochMillis,
+                    route = route,
+                    distanceMeters = RouteGeometry.routeLengthMeters(route),
+                    places = hike.places.map { place ->
+                        GpxWaypoint(
+                            coordinate = place.coordinate,
+                            name = place.name,
+                            symbol = place.symbol?.rawValue,
+                            note = place.note.orEmpty()
+                        )
+                    }
+                )
+                prepareRecord(
+                    track,
+                    hike.title,
+                    tintIndex = 0,
+                    hikeId = hikeId,
+                    tintHex = hike.tintHex,
+                    sentDurationSeconds = hike.figures.durationSeconds
+                )
+            }
+            val written = withContext(NonCancellable) {
+                database.withTransaction {
+                    if (hikeDao.getHikeById(hikeId) != null) {
+                        false
+                    } else {
+                        hikeDao.insertHikeWithRoute(record.hike, record.routeChunks)
+                        if (record.places.isNotEmpty()) trailPointDao.insertAll(record.places)
+                        true
+                    }
+                }
+            }
+            if (written) {
+                localStateRepairer.upsertBestEffort(record.localState)
+                record.hike.toDomain(record.routeChunks, record.places)
+            } else {
+                null
+            }
+        }
+
+    private fun prepareRecord(
+        track: GpxTrack,
+        importedTitle: String,
+        tintIndex: Int,
+        hikeId: String = UUID.randomUUID().toString(),
+        tintHex: String = RouteTint.forIndex(tintIndex),
+        sentDurationSeconds: Double? = null
+    ): PreparedImportRecord {
         val title = importedTitle.ifBlank { DEFAULT_IMPORTED_TITLE }
         val stats = HikeRouteStatistics.from(track.distanceMeters, track.route)
         val dateMillis = track.startTimeEpochMillis ?: clock.now().toEpochMilli()
@@ -232,9 +300,9 @@ internal class GpxImportStore(
             title = title,
             customName = null,
             distanceMeters = track.distanceMeters,
-            durationSeconds = stats.durationSeconds,
+            durationSeconds = stats.durationSeconds ?: sentDurationSeconds,
             dateEpochMillis = dateMillis,
-            tintHex = RouteTint.forIndex(tintIndex),
+            tintHex = tintHex,
             routeWidthDp = HikeSummary.DEFAULT_ROUTE_WIDTH_DP,
             routeLinePatternId = RouteLinePattern.Default.id,
             routeBorderHex = RouteBorder.NONE_HEX,

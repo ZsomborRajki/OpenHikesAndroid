@@ -105,6 +105,8 @@
     <string name="community_photo_view_on_commons">Zobrazit na Wikimedia Commons</string>
     <string name="community_photo_view_license">Zobrazit licenci (%1$s)</string>
     <string name="community_photo_close">Zavřít</string>
+    <string name="community_photo_share_failed">Tuto fotku se nepodařilo připravit ke sdílení.</string>
+    <string name="community_photo_share_link_title">Odkaz na tuto fotku na Wikimedia Commons</string>
     <string name="commons_photo_title">Fotka</string>
     <string name="commons_photo_group_title">Fotky</string>
     <string name="commons_photo_source_name">Wikimedia Commons</string>

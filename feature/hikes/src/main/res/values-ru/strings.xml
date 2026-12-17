@@ -20,6 +20,13 @@
     <string name="library_totals_title">Итоги</string>
     <string name="library_totals_all_time">За все время</string>
     <string name="library_totals_records">Рекорды</string>
+    <string name="library_totals_highlights">Подборки</string>
+    <string name="library_totals_highlight_ahead">С начала года вы прошли больше, чем к этому дню в прошлом году.</string>
+    <string name="library_totals_highlight_behind">С начала года вы прошли меньше, чем к этому дню в прошлом году.</string>
+    <string name="library_totals_highlight_level">С начала года вы прошли примерно столько же, сколько к этому дню в прошлом году.</string>
+    <string name="library_totals_highlight_ahead_description">С начала года вы прошли %1$s — больше, чем к этому дню в прошлом году (%2$s).</string>
+    <string name="library_totals_highlight_behind_description">С начала года вы прошли %1$s — меньше, чем к этому дню в прошлом году (%2$s).</string>
+    <string name="library_totals_highlight_level_description">С начала года вы прошли %1$s — примерно столько же, сколько к этому дню в прошлом году (%2$s).</string>
     <string name="library_totals_stat_distance">Расстояние</string>
     <string name="library_totals_stat_climb">Подъем</string>
     <string name="library_totals_stat_moving_time">Время в движении</string>
@@ -64,6 +71,8 @@
     <string name="hikes_delete_cancel">Отменить</string>
     <string name="hikes_delete_failed_error">Не удалось удалить этот поход. Повторите попытку.</string>
     <string name="hikes_save_failed_error">Не удалось сохранить изменения. Повторите попытку.</string>
+    <string name="hikes_control_save_failed_error">Не удалось сохранить «%1$s». Проверьте свободное место и попробуйте снова.</string>
+    <string name="hikes_control_save_try_again">Повторить</string>
     <string name="hikes_export_failed_error">Не удалось экспортировать этот файл GPX. Повторите попытку.</string>
     <string name="hikes_export_success_message">Файл GPX сохранен.</string>
     <string name="hike_detail_not_found">Этого похода больше нет в вашей библиотеке.</string>

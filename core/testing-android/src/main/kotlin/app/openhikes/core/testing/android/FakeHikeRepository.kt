@@ -53,11 +53,13 @@ import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditRefusal
 import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteElevationRevision
+import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteProfile
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.model.RouteTint
+import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceHolding
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
@@ -104,6 +106,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextExportFailure: Throwable? = null
     var nextFinalizeFailure: Throwable? = null
     var nextDrawnTrailSaveFailure: Throwable? = null
+
+    /** Fails the next [saveSharedHike] with this, once. */
+    var nextSharedHikeSaveFailure: Throwable? = null
     var nextWalkPersistFailure: Throwable? = null
     var nextWalkFinishFailure: Throwable? = null
     var nextPlaceSaveFailure: Throwable? = null
@@ -112,6 +117,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var nextTotalsFailure: Throwable? = null
     var nextOrderFailure: Throwable? = null
     var nextElevationFillFailure: Throwable? = null
+
+    /** Returned, once, as the next Follow write's failed result. */
+    var nextAutoFollowFailure: Throwable? = null
+
+    /** Thrown, once, by the next Follow write, as a Room error escaping the repository would be. */
+    var nextAutoFollowException: Exception? = null
+
+    /** Holds Follow writes until completed, like a slow disk. */
+    var autoFollowGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
     /** Holds every route edit write (apply, revert, checks looked) until completed, like a slow disk. */
@@ -712,6 +726,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> {
+        autoFollowGate?.await()
+        nextAutoFollowException?.let { exception ->
+            nextAutoFollowException = null
+            throw exception
+        }
+        nextAutoFollowFailure?.let { failure ->
+            nextAutoFollowFailure = null
+            return Result.failure(failure)
+        }
         var found = false
         hikesState.update { list ->
             list.map { hike ->
@@ -921,6 +944,44 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
             route.size < 2 -> Result.failure(IllegalArgumentException("A drawn trail needs at least two points"))
             else -> Result.success(commitFakeDrawnTrail(title, distanceMeters, route, madeOnEpochMillis))
         }
+    }
+
+    override suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?> {
+        val failure = nextSharedHikeSaveFailure?.also { nextSharedHikeSaveFailure = null }
+        return when {
+            failure != null -> Result.failure(failure)
+            hikesState.value.any { it.id == hikeId } -> Result.success(null)
+            else -> Result.success(commitFakeSharedHike(hike, hikeId, dateEpochMillis))
+        }
+    }
+
+    private fun commitFakeSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Hike {
+        val route = hike.route
+        val distance = RouteGeometry.routeLengthMeters(route)
+        val saved = Hike(
+            id = hikeId,
+            title = hike.title,
+            distanceMeters = distance,
+            durationSeconds = HikeRouteStatistics.from(distance, route).durationSeconds
+                ?: hike.figures.durationSeconds,
+            dateEpochMillis = dateEpochMillis,
+            tintHex = hike.tintHex,
+            trackDescription = hike.notes,
+            author = hike.sharedBy,
+            route = route,
+            places = hike.places.mapIndexed { index, place ->
+                TrailPoint(
+                    id = "${hikeId.value}-place-$index",
+                    hikeId = hikeId,
+                    coordinate = place.coordinate,
+                    name = place.name,
+                    symbol = place.symbol?.rawValue,
+                    note = place.note.orEmpty()
+                )
+            }
+        )
+        hikesState.update { current -> listOf(saved) + current }
+        return saved
     }
 
     private fun commitFakeDrawnTrail(
@@ -1267,11 +1328,16 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override suspend fun hasPhotoFile(photo: HikePhoto): Boolean =
         !photo.recordsPlaceOnly && photoBytesById.containsKey(photo.id)
 
+    /** How many times a photo copy for the share sheet was asked for. */
+    var sharePhotoPreparations: Int = 0
+        private set
+
     override suspend fun prepareSharePhotoFile(
         hikeTitle: String,
         positionOneBased: Int,
         photo: HikePhoto
     ): Result<app.openhikes.core.data.PreparedSharePhoto> {
+        sharePhotoPreparations += 1
         val bytes = readPhotoBytes(photo)
             ?: return Result.failure(IOException("Photo file is not on this device"))
         val temp = File.createTempFile("share-${UUID.randomUUID()}-", ".${photo.pathExtension}")
@@ -1280,7 +1346,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return Result.success(
             app.openhikes.core.data.PreparedSharePhoto(
                 file = temp,
-                displayName = "$stem-$positionOneBased.${photo.pathExtension}"
+                displayName = "$stem-$positionOneBased.${photo.pathExtension}",
+                mimeType = "image/${photo.pathExtension}"
             )
         )
     }

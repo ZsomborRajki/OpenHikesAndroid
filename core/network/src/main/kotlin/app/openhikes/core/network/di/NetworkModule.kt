@@ -2,6 +2,7 @@ package app.openhikes.core.network.di
 
 import android.content.Context
 import app.openhikes.core.model.AppBuildInfo
+import app.openhikes.core.model.SharedHikeLinkSource
 import app.openhikes.core.model.TrailPointSource
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.model.WikidataPlaceSource
@@ -15,11 +16,13 @@ import app.openhikes.core.network.HikingRouteSquaresDir
 import app.openhikes.core.network.HttpCommonsPhotoSource
 import app.openhikes.core.network.HttpElevationSquareDataSource
 import app.openhikes.core.network.HttpHikingRouteSquareDataSource
+import app.openhikes.core.network.HttpNwsWeatherAlertSource
 import app.openhikes.core.network.HttpOpenMeteoWeatherDataSource
 import app.openhikes.core.network.HttpOverpassCuratedTrailDataSource
 import app.openhikes.core.network.HttpOverpassPlaceDataSource
 import app.openhikes.core.network.HttpPlaceSquareDataSource
 import app.openhikes.core.network.HttpRoutingGraphSquareDataSource
+import app.openhikes.core.network.HttpSharedHikeLinkSource
 import app.openhikes.core.network.HttpTrailCellDataSource
 import app.openhikes.core.network.HttpVectorTileManifestDataSource
 import app.openhikes.core.network.LaunchAwareOfflineCountryServer
@@ -38,6 +41,7 @@ import app.openhikes.core.network.PlaceSquaresDir
 import app.openhikes.core.network.PreviewTileOkHttpClient
 import app.openhikes.core.network.RoutingGraphSquareDataSource
 import app.openhikes.core.network.RoutingSquaresDir
+import app.openhikes.core.network.SharedHikeLinkBaseUrl
 import app.openhikes.core.network.TileNetworkPolicy
 import app.openhikes.core.network.TileOkHttpClient
 import app.openhikes.core.network.TileServerBaseUrl
@@ -46,6 +50,7 @@ import app.openhikes.core.network.TrailCellsDir
 import app.openhikes.core.network.VectorArchivesFile
 import app.openhikes.core.network.VectorTileArchivesManager
 import app.openhikes.core.network.VectorTileManifestDataSource
+import app.openhikes.core.network.WeatherAlertsEndpointUrl
 import app.openhikes.core.network.WeatherEndpointUrl
 import dagger.Binds
 import dagger.Module
@@ -117,6 +122,10 @@ abstract class NetworkBindingsModule {
     @Binds
     @Singleton
     internal abstract fun bindTrailPointSource(impl: LaunchAwareTrailPointSource): TrailPointSource
+
+    @Binds
+    @Singleton
+    internal abstract fun bindSharedHikeLinkSource(impl: HttpSharedHikeLinkSource): SharedHikeLinkSource
 
     @Binds
     @Singleton
@@ -202,8 +211,18 @@ object NetworkProvidesModule {
 
     @Provides
     @Singleton
+    @SharedHikeLinkBaseUrl
+    fun provideSharedHikeLinkBaseUrl(): String = HttpSharedHikeLinkSource.DEFAULT_BASE_URL
+
+    @Provides
+    @Singleton
     @WeatherEndpointUrl
     fun provideWeatherEndpointUrl(): String = HttpOpenMeteoWeatherDataSource.DEFAULT_ENDPOINT
+
+    @Provides
+    @Singleton
+    @WeatherAlertsEndpointUrl
+    fun provideWeatherAlertsEndpointUrl(): String = HttpNwsWeatherAlertSource.DEFAULT_ENDPOINT
 
     @Provides
     @Singleton

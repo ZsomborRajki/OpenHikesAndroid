@@ -29,6 +29,7 @@ import app.openhikes.core.model.RouteEditOutcome
 import app.openhikes.core.model.RouteEditSources
 import app.openhikes.core.model.RouteHeightSamples
 import app.openhikes.core.model.RouteStyleUpdate
+import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailWalkEndReason
@@ -38,10 +39,11 @@ import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
 
 /**
- * Immutable cached photo copy prepared for Android's share sheet, paired with its user-facing
- * display name for `FileProvider.getUriForFile(context, authority, file, displayName)`.
+ * Read-only photo copy prepared for Android's share sheet in a share-cache folder of its own, so
+ * [file] is already named [displayName] and the URI the app's `FileProvider` gives it ends in that
+ * name. [mimeType] is the type the share intent hands it over with.
  */
-data class PreparedSharePhoto(val file: File, val displayName: String)
+data class PreparedSharePhoto(val file: File, val displayName: String, val mimeType: String)
 
 /**
  * Main-safe repository owning the local hike library, GPX import/export, and route styling.
@@ -176,6 +178,12 @@ interface HikeRepository {
         route: List<RouteCoordinate>,
         madeOnEpochMillis: Long
     ): Result<Hike>
+
+    /**
+     * Keeps a hike someone shared by link as [hikeId], dated [dateEpochMillis], its line without
+     * times. Answers `null`, with nothing written, when [hikeId] is already in the library.
+     */
+    suspend fun saveSharedHike(hike: SharedHike, hikeId: HikeId, dateEpochMillis: Long): Result<Hike?>
 
     suspend fun importCommunityTrail(
         listing: CommunityListing,

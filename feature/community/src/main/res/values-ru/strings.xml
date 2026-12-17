@@ -105,6 +105,8 @@
     <string name="community_photo_view_on_commons">Посмотреть на Wikimedia Commons</string>
     <string name="community_photo_view_license">Посмотреть лицензию (%1$s)</string>
     <string name="community_photo_close">Закрыть</string>
+    <string name="community_photo_share_failed">Не удалось подготовить это фото к отправке.</string>
+    <string name="community_photo_share_link_title">Ссылка на это фото в Wikimedia Commons</string>
     <string name="commons_photo_title">Фото</string>
     <string name="commons_photo_group_title">Фото</string>
     <string name="commons_photo_source_name">Wikimedia Commons</string>

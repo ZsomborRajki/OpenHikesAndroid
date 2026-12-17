@@ -285,7 +285,7 @@ class DefaultTrailWalkControllerTest {
         controller.attachForegroundHike(hike, profile)
         assertThat(controller.startByHand(hike.id)).isTrue()
 
-        controller.toggleJunctionWarnings()
+        assertThat(controller.setJunctionWarningsEnabled(true)).isTrue()
         testScheduler.advanceUntilIdle()
         assertThat(controller.sessionState.value.isJunctionWarningsEnabled).isTrue()
         assertThat(voice.messages).contains(JunctionCueFormatter.WARNINGS_ENABLED_ANNOUNCEMENT)
@@ -822,6 +822,11 @@ class DefaultTrailWalkControllerTest {
         }
 
         override suspend fun deleteHike(hikeId: HikeId) = error("Unused")
+        override suspend fun saveSharedHike(
+            hike: app.openhikes.core.model.SharedHike,
+            hikeId: HikeId,
+            dateEpochMillis: Long
+        ): Result<Hike?> = error("Unused")
         override suspend fun saveDrawnTrail(
             title: String,
             distanceMeters: Double,

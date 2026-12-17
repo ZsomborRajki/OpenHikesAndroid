@@ -3,6 +3,7 @@ package app.openhikes.feature.hikes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -92,6 +93,59 @@ class LibraryTotalsScreenTest {
     }
 
     @Test
+    fun highlightSaysEachStandingInItsOwnSentenceAndReadsAsOneWithBothDistances() {
+        var totals by mutableStateOf(sampleHighlightTotals(lastYearByNowMeters = 22_000.0))
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                LibraryTotalsScreen(
+                    uiState = LibraryTotalsUiState(loadState = LibraryTotalsLoadState.Loaded(totals)),
+                    onBack = {},
+                    onRetry = {},
+                    onOpenHike = {}
+                )
+            }
+        }
+        val list = composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_SCREEN)
+
+        list.performScrollToKey("highlight")
+        composeRule.onNodeWithText("Highlights").assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT)
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(
+                "So far this year, you’ve hiked 62.5 km, farther than by this day last year (22.0 km)."
+            )
+        composeRule.onNodeWithText("farther than by this day last year", substring = true, useUnmergedTree = true)
+            .assertExists()
+
+        totals = sampleHighlightTotals(lastYearByNowMeters = 64_000.0)
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertContentDescriptionEquals(
+            "So far this year, you’ve hiked 62.5 km, about as far as by this day last year (64.0 km)."
+        )
+
+        totals = sampleHighlightTotals(lastYearByNowMeters = 80_000.0)
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertContentDescriptionEquals(
+            "So far this year, you’ve hiked 62.5 km, not as far as by this day last year (80.0 km)."
+        )
+        composeRule.onNodeWithText("haven’t hiked as far", substring = true, useUnmergedTree = true).assertExists()
+
+        totals = sampleHighlightTotals(lastYearByNowMeters = 0.0, lastYearOutings = 0)
+        composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_TOTALS_HIGHLIGHT).assertDoesNotExist()
+        composeRule.onNodeWithText("Highlights").assertDoesNotExist()
+    }
+
+    private fun sampleHighlightTotals(lastYearByNowMeters: Double, lastYearOutings: Int = 4) = sampleTotals(
+        longestId = HikeId("h-longest"),
+        highestId = HikeId("h-highest"),
+        steepestId = HikeId("h-steepest"),
+        outingsWithoutClimb = 0,
+        lastYearByNow = LibraryTotals.Figures(
+            distanceMeters = lastYearByNowMeters,
+            outings = if (lastYearByNowMeters > 0.0) 2 else 0
+        ),
+        lastYearOutings = lastYearOutings
+    )
+
+    @Test
     fun niceChartCeilingRoundsCleanlyForZeroAndPositivePeaks() {
         assertThat(niceChartCeiling(0.0)).isEqualTo(10.0)
         assertThat(niceChartCeiling(14.5)).isEqualTo(20.0)
@@ -103,7 +157,13 @@ class LibraryTotalsScreenTest {
         longestId: HikeId,
         highestId: HikeId,
         steepestId: HikeId,
-        outingsWithoutClimb: Int
+        outingsWithoutClimb: Int,
+        lastYearByNow: LibraryTotals.Figures = LibraryTotals.Figures(
+            distanceMeters = 22_000.0,
+            outings = 3,
+            trails = 2
+        ),
+        lastYearOutings: Int = 4
     ): LibraryTotals {
         val monthsThisYear = List(12) { idx ->
             LibraryTotals.MonthDistance(
@@ -136,9 +196,10 @@ class LibraryTotalsScreenTest {
                 distanceMeters = 34_000.0,
                 climbMeters = 1_200.0,
                 movingSeconds = 28_800.0,
-                outings = 4,
+                outings = lastYearOutings,
                 trails = 3
             ),
+            lastYearByNow = lastYearByNow,
             allTime = LibraryTotals.Figures(
                 distanceMeters = 96_500.0,
                 climbMeters = 3_680.0,

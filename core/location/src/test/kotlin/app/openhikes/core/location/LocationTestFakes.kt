@@ -302,7 +302,15 @@ internal class LocalFakeUserSettingsRepository(initial: UserSettings = UserSetti
     override suspend fun setMapStyleId(styleId: String) = Unit
     override suspend fun setOfflineCountriesExtraDetail(enabled: Boolean) = Unit
     override suspend fun setOfflineCountriesElevationData(enabled: Boolean) = Unit
+
+    /** Thrown, once, by the next junction warnings write instead of storing it. */
+    var nextJunctionWarningsWriteFailure: Exception? = null
+
     override suspend fun setJunctionWarningsEnabled(enabled: Boolean) {
+        nextJunctionWarningsWriteFailure?.let { failure ->
+            nextJunctionWarningsWriteFailure = null
+            throw failure
+        }
         state.update { it.copy(junctionWarningsEnabled = enabled) }
     }
 
@@ -397,6 +405,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         reason: app.openhikes.core.model.TrailWalkEndReason
     ): Result<app.openhikes.core.model.HikeWalk?> = Result.success(null)
     override suspend fun deleteHike(hikeId: HikeId): Result<Unit> = error("Unused")
+    override suspend fun saveSharedHike(
+        hike: app.openhikes.core.model.SharedHike,
+        hikeId: HikeId,
+        dateEpochMillis: Long
+    ): Result<Hike?> = error("Unused")
     override suspend fun saveDrawnTrail(
         title: String,
         distanceMeters: Double,

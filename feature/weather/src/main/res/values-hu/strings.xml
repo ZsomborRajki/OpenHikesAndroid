@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Időjárási figyelmeztetések</string>
     <string name="weather_warning_issued_by">Kiadta: %1$s</string>
     <string name="weather_warning_open_hint">Megnyitja a teljes figyelmeztetést innen: %1$s</string>
+    <string name="weather_warning_severity_extreme">Rendkívüli veszély</string>
+    <string name="weather_warning_severity_severe">Súlyos veszély</string>
+    <string name="weather_warning_severity_moderate">Mérsékelt veszély</string>
+    <string name="weather_warning_severity_minor">Csekély veszély</string>
     <string name="weather_section_hourly">Következő órák</string>
     <string name="weather_hour_now">Most</string>
     <string name="weather_precip_chance_spoken">%1$s, csapadék esélye: %2$s</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Figyelmeztetések</string>
     <string name="weather_warnings_none">Nincs</string>
     <string name="weather_warnings_not_reported">Itt nincs jelentve</string>
-    <string name="weather_warnings_unavailable_note">Az Open-Meteo nem tartalmazza a meteorológiai szolgálatok figyelmeztetéseit erre a területre.</string>
+    <string name="weather_warnings_not_checked">Nem sikerült ellenőrizni</string>
+    <string name="weather_warnings_unavailable_note">Erre a területre az OpenHikes nem kap figyelmeztetéseket meteorológiai szolgálattól.</string>
     <string name="weather_updated_label">Frissítve</string>
     <string name="weather_age_label">Kor</string>
     <string name="weather_stale_note">Az OpenHikes nem tudta frissíteni ezt az értéket, ezért halványítva jelenik meg a térképen.</string>
