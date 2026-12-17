@@ -1,7 +1,5 @@
 package app.openhikes.feature.community
 
-import android.content.Context
-import android.content.Intent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -52,12 +50,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
+import app.openhikes.core.data.PhotoShareRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
@@ -77,7 +75,6 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
-import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -137,7 +134,8 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     @Assisted("startPhotoId") startPhotoId: String,
     private val sessionStore: CommunitySessionStore,
     private val mapClaimCoordinator: MapClaimCoordinator,
-    private val trailPhotosOverlayState: TrailPhotosOverlayState
+    private val trailPhotosOverlayState: TrailPhotosOverlayState,
+    photoShareRepository: PhotoShareRepository
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -155,6 +153,10 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
     private val revealState = MutableStateFlow(RevealChromeState())
 
     private var mirroredPins: List<MapPhotoPinItem> = emptyList()
+    private val sharer = CommunityPhotoSharer(viewModelScope, sessionStore, photoShareRepository)
+
+    /** The visible photo's Share, kept apart from the gallery's state so paging never restarts it. */
+    val shareState: StateFlow<CommunityPhotoShareState> = sharer.state
 
     /** Photo the map was asked to show before its pin landed; the hiker's own pin choice drops it. */
     private var pendingFocusPhotoId: String? = null
@@ -288,12 +290,11 @@ class CommunityPhotoViewerViewModel @AssistedInject constructor(
         revealState.update { it.copy(expandToken = 0L) }
     }
 
-    fun ensurePhotoDownloaded(photo: CommonsTrailPhoto, onReady: (CommonsTrailPhoto) -> Unit) {
-        viewModelScope.launch {
-            val resolved = sessionStore.ensureUsableAreaPhoto(photo) ?: photo
-            onReady(resolved)
-        }
-    }
+    fun onShare(photo: CommonsTrailPhoto) = sharer.share(photo)
+
+    fun onShareSheetResult(opened: Boolean) = sharer.onShareSheetResult(opened)
+
+    fun onDismissShareFailure() = sharer.dismissFailure()
 
     override fun onCleared() {
         trailPhotosOverlayState.clearClaim(routeKey)
@@ -408,9 +409,14 @@ fun CommunityPhotoViewerRoute(
         ) { factory -> factory.create(ownerKey, startPhotoId) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
+    val shareState by viewModel.shareState.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
 
+    CommunityPhotoShareEffects(
+        state = shareState,
+        onShareSheetResult = viewModel::onShareSheetResult,
+        onDismissFailure = viewModel::onDismissShareFailure
+    )
     LaunchedEffect(uiState.pendingRevealMapToken) {
         if (uiState.pendingRevealMapToken > 0L) {
             onRevealMap()
@@ -430,11 +436,7 @@ fun CommunityPhotoViewerRoute(
         onStepPrevious = viewModel::onStepPrevious,
         onStepNext = viewModel::onStepNext,
         onShowOnMap = viewModel::onShowOnMap,
-        onShare = { photo ->
-            viewModel.ensurePhotoDownloaded(photo) { resolved ->
-                shareCommonsPhoto(context, resolved)
-            }
-        },
+        onShare = viewModel::onShare,
         onTapSurface = viewModel::onTapSurface,
         onBack = onBack,
         onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } },
@@ -893,33 +895,4 @@ internal fun CommonsLicenseDialog(credit: CommonsPhotoCredit, onOpenUrl: (String
             }
         }
     )
-}
-
-internal fun shareCommonsPhoto(context: Context, photo: CommonsTrailPhoto) {
-    runCatching {
-        val file = photo.localFilePath?.let(::File)?.takeIf(File::isFile)
-        val intent = if (file != null) {
-            val authority = "${context.packageName}.fileprovider"
-            val uri = FileProvider.getUriForFile(context, authority, file)
-            val mime = when (file.extension.lowercase()) {
-                "png" -> "image/png"
-                "webp" -> "image/webp"
-                else -> "image/jpeg"
-            }
-            Intent(Intent.ACTION_SEND).apply {
-                type = mime
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_TEXT, photo.credit.license.sourceUrl)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-        } else {
-            Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_TEXT, photo.credit.license.sourceUrl)
-            }
-        }
-        val chooser = Intent.createChooser(intent, context.getString(R.string.community_photo_share))
-        chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(chooser)
-    }
 }

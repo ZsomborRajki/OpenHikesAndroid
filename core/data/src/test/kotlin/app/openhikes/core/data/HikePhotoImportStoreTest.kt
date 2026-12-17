@@ -222,6 +222,9 @@ class HikePhotoImportStoreTest {
 
         assertThat(preparedA.file.absolutePath).isNotEqualTo(preparedB.file.absolutePath)
         assertThat(preparedA.displayName).isEqualTo("Thumsee Loop-1.jpeg")
+        assertThat(preparedA.file.name).isEqualTo(preparedA.displayName)
+        assertThat(preparedA.mimeType).isEqualTo("image/jpeg")
+        assertThat(preparedA.file.canWrite()).isFalse()
         assertThat(preparedB.displayName).isEqualTo("Thumsee Loop-1.jpeg")
         assertThat(preparedA.file.readBytes()).isEqualTo(snapshotA)
         assertThat(preparedB.file.readBytes()).isNotEqualTo(snapshotA)
@@ -345,7 +348,7 @@ class HikePhotoImportStoreTest {
 
         assertThat(shared.isFailure).isTrue()
         val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
-        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+        assertThat(File(cacheDir, ShareFileStore.HIKES_DIR).walk().filter { it.isFile }.toList())
             .isEmpty()
     }
 
@@ -356,11 +359,46 @@ class HikePhotoImportStoreTest {
         val repo = createRepository(dispatcher, clock = clock)
         val hikeId = importFixtureHike(repo)
         val shared = repo.prepareShareFile(hikeId, HikeExportFormat.GPX).getOrThrow()
-        clock.advanceBy(java.time.Duration.ofMillis(HikeShareFileStore.RETENTION_MILLIS))
+        clock.advanceBy(java.time.Duration.ofMillis(ShareFileStore.RETENTION_MILLIS))
 
         repo.reclaimOrphanedPhotos().getOrThrow()
 
         assertThat(shared.file.exists()).isFalse()
+    }
+
+    @Test
+    fun storageUpkeepRetiresSharedPhotoCopiesAndLeftoversButNeverTheOriginals() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val clock = TestClock(1_780_000_000_000L)
+        val repo = createRepository(dispatcher, clock = clock)
+        val hikeId = importFixtureHike(repo)
+        val photo = repo.addCameraPhoto(
+            hikeId = hikeId,
+            rawBytes = SeededPhotoGenerator.generateJpeg(5),
+            capturedAtEpochMillis = 1_780_000_100_000L,
+            coordinate = GeoCoordinate(47.7185, 12.8318)
+        ).getOrThrow()
+        val sharedPhotos = File(ApplicationProvider.getApplicationContext<Context>().cacheDir, "shared_photos")
+        // What earlier versions left straight in the folder: a gallery copy and a walk card.
+        val leftovers = listOf("share-${UUID.randomUUID()}.jpeg", "walk-share-${UUID.randomUUID()}.jpeg")
+            .map { name -> File(sharedPhotos.apply { mkdirs() }, name).apply { writeBytes(byteArrayOf(1, 2, 3)) } }
+        val sharedPhoto = repo.prepareSharePhotoFile("Thumsee Loop", 1, photo).getOrThrow()
+        val sharedGpx = repo.prepareShareFile(hikeId, HikeExportFormat.GPX).getOrThrow()
+
+        clock.advanceBy(java.time.Duration.ofMinutes(30))
+        repo.reclaimOrphanedPhotos().getOrThrow()
+        assertThat(sharedPhoto.file.isFile).isTrue()
+        assertThat(sharedGpx.file.isFile).isTrue()
+
+        clock.advanceBy(java.time.Duration.ofDays(30))
+        repo.reclaimOrphanedPhotos().getOrThrow()
+
+        assertThat(sharedPhoto.file.exists()).isFalse()
+        assertThat(sharedGpx.file.exists()).isFalse()
+        leftovers.forEach { leftover -> assertThat(leftover.exists()).isFalse() }
+        assertThat(sharedPhotos.walk().filter { it.isFile }.toList()).isEmpty()
+        assertThat(repo.hasPhotoFile(photo)).isTrue()
+        assertThat(repo.readPhotoBytes(photo)).isNotEmpty()
     }
 
     @Test
@@ -460,7 +498,7 @@ class HikePhotoImportStoreTest {
         assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(uri)
         assertThat(fileIo.deletedUris).contains(uri)
         val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
-        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+        assertThat(File(cacheDir, ShareFileStore.HIKES_DIR).walk().filter { it.isFile }.toList())
             .isEmpty()
 
         val preserved = repo.observeHike(saved.id).first()!!
@@ -490,13 +528,13 @@ class HikePhotoImportStoreTest {
 
         RandomAccessFile(photoFile, "rw").use { it.setLength(HikeArchiveLimits.STANDARD_MAX_PHOTO_BYTES + 1L) }
         val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
-        File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).deleteRecursively()
+        File(cacheDir, ShareFileStore.HIKES_DIR).deleteRecursively()
         val overUri = "content://exports/over-64m.zip"
 
         assertRejectsTooLarge(repo, hikeId, overUri, includeInMemory = true)
         assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(overUri)
         assertThat(fileIo.deletedUris).contains(overUri)
-        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+        assertThat(File(cacheDir, ShareFileStore.HIKES_DIR).walk().filter { it.isFile }.toList())
             .isEmpty()
         assertThat(repo.hasPhotoFile(photo)).isTrue()
     }
@@ -528,13 +566,13 @@ class HikePhotoImportStoreTest {
         assertThat(repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE).isSuccess).isTrue()
 
         val cacheDir = ApplicationProvider.getApplicationContext<Context>().cacheDir
-        File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).deleteRecursively()
+        File(cacheDir, ShareFileStore.HIKES_DIR).deleteRecursively()
         repo.singleHikeArchiveLimits = HikeArchiveLimits(maxTotalBytes = exactTotal - 1L)
         val creditsOverflowUri = "content://exports/over-credits.zip"
         assertRejectsTooLarge(repo, hikeId, creditsOverflowUri, includeInMemory = false)
         assertThat(fileIo.writtenArchiveByUri).doesNotContainKey(creditsOverflowUri)
         assertThat(fileIo.deletedUris).contains(creditsOverflowUri)
-        assertThat(File(cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+        assertThat(File(cacheDir, ShareFileStore.HIKES_DIR).walk().filter { it.isFile }.toList())
             .isEmpty()
     }
 
@@ -597,7 +635,7 @@ class HikePhotoImportStoreTest {
 
             val shareResult = repo.prepareShareFile(hikeId, HikeExportFormat.PHOTO_ARCHIVE)
             assertThat(shareResult.exceptionOrNull()).isInstanceOf(HikeArchiveTooLargeException::class.java)
-            assertThat(File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR).walk().filter { it.isFile }.toList())
+            assertThat(File(context.cacheDir, ShareFileStore.HIKES_DIR).walk().filter { it.isFile }.toList())
                 .isEmpty()
         } finally {
             exportDir.deleteRecursively()

@@ -1,6 +1,5 @@
 package app.openhikes.core.data
 
-import android.content.Context
 import android.database.SQLException
 import android.database.sqlite.SQLiteConstraintException
 import app.openhikes.core.common.OpenHikesClock
@@ -29,7 +28,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
-import java.time.ZoneOffset
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -43,7 +41,6 @@ import kotlinx.coroutines.withContext
  */
 @Suppress("LongParameterList", "TooManyFunctions")
 internal class HikePhotoImportStore(
-    private val context: Context,
     private val hikeDao: HikeDao,
     private val trailPointDao: TrailPointDao,
     private val hikeWalkDao: HikeWalkDao,
@@ -56,13 +53,10 @@ internal class HikePhotoImportStore(
     private val shouldFailFirstSave: () -> Boolean,
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
+    private val shareCache: ShareCache,
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
 ) {
-    private val shareFiles = HikeShareFileStore(
-        shareRoot = { File(context.cacheDir, HikeShareFileStore.SHARE_CACHE_DIR) },
-        clock = clock,
-        ioDispatcher = ioDispatcher
-    )
+    private val shareFiles = shareCache.hikes
 
     suspend fun addCameraPhoto(
         hikeId: HikeId,
@@ -241,7 +235,7 @@ internal class HikePhotoImportStore(
         HikeExportFormat.PHOTO_ARCHIVE -> withContext(ioDispatcher) {
             runPhotoCatching {
                 val bundle = prepareArchiveExport(hike, requirePhotos = true)
-                shareFiles.write(bundle.prepared.fileName, format.mimeType, bundle::writeTo)
+                shareFiles.write(bundle.prepared.fileName, format.mimeType, writeContent = bundle::writeTo)
             }
         }
     }
@@ -284,6 +278,10 @@ internal class HikePhotoImportStore(
         return filesById
     }
 
+    /**
+     * Copies [photo]'s original into the share cache as `<hike title>-<position>.<extension>`,
+     * stamping a Commons photo's credit into the copy's metadata and never into the original.
+     */
     suspend fun prepareSharePhotoFile(
         hikeTitle: String,
         positionOneBased: Int,
@@ -292,22 +290,16 @@ internal class HikePhotoImportStore(
         runPhotoCatching {
             val sourceBytes = photoStore.readOriginalBytes(photo)
                 ?: return@runPhotoCatching Result.failure(IOException("Photo file is not on this device"))
-            val shareDir = File(context.cacheDir, SHARE_CACHE_DIR).apply { mkdirs() }
-            val safeTitle = sanitizeFileStem(hikeTitle)
-            val displayName = "$safeTitle-$positionOneBased.${photo.pathExtension}"
-            val target = File(shareDir, "share-${UUID.randomUUID()}.${photo.pathExtension}")
-            target.writeBytes(sourceBytes)
-            val credited = if (photo.license != null) {
-                PhotoMetadataCodec.stampCreditMetadata(target, photo)
-            } else {
-                true
-            }
-            if (!credited) {
-                target.delete()
-                Result.failure(IOException("Unable to write photo attribution credit"))
-            } else {
-                Result.success(PreparedSharePhoto(file = target, displayName = displayName))
-            }
+            val displayName = "${ShareFileNames.stem(hikeTitle)}-$positionOneBased.${photo.pathExtension}"
+            shareCache.photos.write(
+                fileName = displayName,
+                mimeType = ImageDataFormat.mimeType(photo.pathExtension),
+                finish = { target ->
+                    if (photo.license != null && !PhotoMetadataCodec.stampCreditMetadata(target, photo)) {
+                        throw IOException("Unable to write photo attribution credit")
+                    }
+                }
+            ) { output -> output.write(sourceBytes) }.map(PreparedShareFile::toSharePhoto)
         }
     }
 
@@ -323,7 +315,7 @@ internal class HikePhotoImportStore(
                 claimedThumbnailNames = claimedThumbnails,
                 nowEpochMillis = clock.now().toEpochMilli()
             )
-            shareFiles.sweepExpired()
+            shareCache.sweepExpired()
             cameraCaptureTempStore.sweepAbandoned()
             Result.success(reclaimed)
         }
@@ -607,19 +599,6 @@ internal class HikePhotoImportStore(
         }
     }
 
-    private fun sanitizeFileStem(title: String): String {
-        val gpxName = GpxExporter.fileName(
-            hike = Hike(
-                id = HikeId("share"),
-                title = title.ifBlank { "Hike" },
-                distanceMeters = 0.0,
-                dateEpochMillis = 0L
-            ),
-            zoneId = ZoneOffset.UTC
-        )
-        return gpxName.substringBeforeLast("-1970-01-01.gpx").ifBlank { "Hike" }
-    }
-
     private suspend fun <T> runPhotoCatching(block: suspend () -> Result<T>): Result<T> = try {
         block()
     } catch (cancelled: CancellationException) {
@@ -633,7 +612,6 @@ internal class HikePhotoImportStore(
     }
 
     private companion object {
-        const val SHARE_CACHE_DIR = "shared_photos"
         const val MAX_SEEDED_PHOTOS = 24
         const val SEED_PHOTO_STEP_MILLIS = 60_000L
     }

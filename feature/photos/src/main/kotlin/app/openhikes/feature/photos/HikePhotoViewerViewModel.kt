@@ -134,6 +134,9 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
             HikePhotoViewerAction.ConsumeExpandFullHeight ->
                 stateFlow.update { it.copy(pendingExpandFullHeightToken = 0L) }
             HikePhotoViewerAction.ConsumeShareFile -> stateFlow.update { it.copy(pendingSharePhoto = null) }
+            HikePhotoViewerAction.ShareSheetFailed -> stateFlow.update {
+                it.copy(pendingSharePhoto = null, errorMessage = PhotoViewerError.SHARE_FAILED)
+            }
             is HikePhotoViewerAction.RetryDownload -> retryDownload(action.photoId)
             else -> Unit
         }

@@ -1280,7 +1280,8 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         return Result.success(
             app.openhikes.core.data.PreparedSharePhoto(
                 file = temp,
-                displayName = "$stem-$positionOneBased.${photo.pathExtension}"
+                displayName = "$stem-$positionOneBased.${photo.pathExtension}",
+                mimeType = "image/${photo.pathExtension}"
             )
         )
     }

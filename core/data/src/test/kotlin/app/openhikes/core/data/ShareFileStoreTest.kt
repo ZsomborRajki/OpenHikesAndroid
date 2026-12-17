@@ -14,7 +14,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-class HikeShareFileStoreTest {
+class ShareFileStoreTest {
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -116,9 +116,9 @@ class HikeShareFileStoreTest {
     }
 
     private val shareRoot: File
-        get() = File(temporaryFolder.root, HikeShareFileStore.SHARE_CACHE_DIR)
+        get() = File(temporaryFolder.root, ShareFileStore.HIKES_DIR)
 
-    private fun TestScope.store() = HikeShareFileStore(
+    private fun TestScope.store() = ShareFileStore(
         shareRoot = { shareRoot },
         clock = clock,
         ioDispatcher = StandardTestDispatcher(testScheduler)
