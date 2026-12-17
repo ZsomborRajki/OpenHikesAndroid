@@ -7,6 +7,8 @@ import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.HikeArchiveLimits
 import app.openhikes.core.common.photos.HikePhotoArchiveBuilder
 import app.openhikes.core.common.photos.ImageDataFormat
+import app.openhikes.core.common.photos.PhotoCreditNotice
+import app.openhikes.core.common.photos.PhotoCreditWording
 import app.openhikes.core.common.photos.PreparedHikeArchive
 import app.openhikes.core.database.RouteBlobCodec
 import app.openhikes.core.database.dao.HikeDao
@@ -54,6 +56,7 @@ internal class HikePhotoImportStore(
     private val ioDispatcher: CoroutineDispatcher,
     private val defaultDispatcher: CoroutineDispatcher,
     private val shareCache: ShareCache,
+    private val creditWording: PhotoCreditWording,
     private val archiveLimits: () -> HikeArchiveLimits = { HikeArchiveLimits() }
 ) {
     private val shareFiles = shareCache.hikes
@@ -279,8 +282,10 @@ internal class HikePhotoImportStore(
     }
 
     /**
-     * Copies [photo]'s original into the share cache as `<hike title>-<position>.<extension>`,
-     * stamping a Commons photo's credit into the copy's metadata and never into the original.
+     * Copies [photo]'s original into the share cache as `<hike title>-<position>.<extension>`.
+     * A Wikimedia Commons copy gets its credit ([PhotoCreditNotice]) stamped into the copy's
+     * metadata, never into the original, and handed back as [PreparedSharePhoto.creditText] for
+     * the share's message; the hiker's own photo goes byte for byte, with no Commons text.
      */
     suspend fun prepareSharePhotoFile(
         hikeTitle: String,
@@ -291,15 +296,17 @@ internal class HikePhotoImportStore(
             val sourceBytes = photoStore.readOriginalBytes(photo)
                 ?: return@runPhotoCatching Result.failure(IOException("Photo file is not on this device"))
             val displayName = "${ShareFileNames.stem(hikeTitle)}-$positionOneBased.${photo.pathExtension}"
+            val credit = PhotoCreditNotice.of(photo, creditWording)
             shareCache.photos.write(
                 fileName = displayName,
                 mimeType = ImageDataFormat.mimeType(photo.pathExtension),
                 finish = { target ->
-                    if (photo.license != null && !PhotoMetadataCodec.stampCreditMetadata(target, photo)) {
+                    if (credit != null && !PhotoMetadataCodec.stampCreditMetadata(target, credit)) {
                         throw IOException("Unable to write photo attribution credit")
                     }
                 }
-            ) { output -> output.write(sourceBytes) }.map(PreparedShareFile::toSharePhoto)
+            ) { output -> output.write(sourceBytes) }
+                .map { prepared -> prepared.toSharePhoto().copy(creditText = credit?.text) }
         }
     }
 

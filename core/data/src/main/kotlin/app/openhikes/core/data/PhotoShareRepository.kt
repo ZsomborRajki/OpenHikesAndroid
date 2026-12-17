@@ -3,6 +3,8 @@ package app.openhikes.core.data
 import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.gpx.GpxExporter
 import app.openhikes.core.common.photos.ImageDataFormat
+import app.openhikes.core.common.photos.PhotoCreditNotice
+import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -29,9 +31,17 @@ interface PhotoShareRepository {
      * [FileNotFoundException] when the picture is not on the device, and with another
      * [IOException] when the copy can't be written, such as on a full disk.
      *
-     * The whole photo is taken, credit included, so the share can carry its Commons credit.
+     * The copy goes as Commons served it; its credit comes back as
+     * [PreparedSharePhoto.creditText], for the share's message.
      */
     suspend fun prepareCommonsPhoto(photo: CommonsTrailPhoto): Result<PreparedSharePhoto>
+
+    /**
+     * The Commons credit for [credit] in the app's language (`PhotoCreditNotice.text`), the
+     * message a Community photo goes out with, with its picture or alone when only the link can
+     * go; `null` when the credit holds nothing usable.
+     */
+    fun creditText(credit: CommonsPhotoCredit): String?
 
     /** Writes a picture OpenHikes drew, such as a walk's share card, as [fileName] of [mimeType]. */
     suspend fun prepareImage(fileName: String, mimeType: String, bytes: ByteArray): Result<PreparedSharePhoto>
@@ -40,6 +50,7 @@ interface PhotoShareRepository {
 @Singleton
 internal class DefaultPhotoShareRepository @Inject constructor(
     private val shareCache: ShareCache,
+    private val creditWording: ResourcePhotoCreditWording,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : PhotoShareRepository {
     override suspend fun prepareCommonsPhoto(photo: CommonsTrailPhoto): Result<PreparedSharePhoto> =
@@ -56,8 +67,10 @@ internal class DefaultPhotoShareRepository @Inject constructor(
             val fileName = "${ShareFileNames.commonsStem(photo)}.$extension"
             shareCache.photos
                 .write(fileName, ImageDataFormat.mimeType(extension)) { output -> output.write(bytes) }
-                .map(PreparedShareFile::toSharePhoto)
+                .map { prepared -> prepared.toSharePhoto().copy(creditText = creditText(photo.credit)) }
         }
+
+    override fun creditText(credit: CommonsPhotoCredit): String? = PhotoCreditNotice.of(credit, creditWording)?.text
 
     override suspend fun prepareImage(
         fileName: String,

@@ -44,9 +44,16 @@ interface OfflineCountryRepository {
 
     suspend fun deleteCountry(countryId: String)
 
-    suspend fun setIncludesDetail(enabled: Boolean)
+    /**
+     * Stores *Extra Detail* and, only once it is stored, makes the download sizes and the files of
+     * the next download follow it. Returns `false`, changing nothing, when the setting could not be
+     * stored. Waits for a running change to the downloads, and a download started meanwhile waits
+     * for it, so no download is planned with a value that is about to change.
+     */
+    suspend fun setIncludesDetail(enabled: Boolean): Boolean
 
-    suspend fun setIncludesElevation(enabled: Boolean)
+    /** Stores *Elevation Data* the way [setIncludesDetail] stores *Extra Detail*. */
+    suspend fun setIncludesElevation(enabled: Boolean): Boolean
 
     /**
      * Starts downloading the optional files currently offered by [OfflineCountriesState.addition]

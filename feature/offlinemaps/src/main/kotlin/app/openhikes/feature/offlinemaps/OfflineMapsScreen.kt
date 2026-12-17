@@ -17,6 +17,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -77,7 +79,9 @@ fun OfflineMapsRoute(
         onExtend = viewModel::onExtend,
         onTrim = viewModel::onTrim,
         onRefresh = viewModel::onRefresh,
-        modifier = modifier
+        modifier = modifier,
+        onRetryFailedOptions = viewModel::onRetryFailedOptions,
+        onDismissFailedOptions = viewModel::onDismissFailedOptions
     )
 }
 
@@ -105,9 +109,15 @@ fun OfflineMapsScreen(
     onTrim: (String) -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    onSearchFocusChanged: (Boolean) -> Unit = {}
+    onSearchFocusChanged: (Boolean) -> Unit = {},
+    onRetryFailedOptions: () -> Unit = {},
+    onDismissFailedOptions: () -> Unit = {}
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    // A notice that comes or goes while a finger is on the screen would push the list under it,
+    // so it waits for the finger to lift.
+    val fingersDown = remember { mutableStateOf(false) }
+    val failedOptions = heldWhileTouched(uiState.failedOptions, fingersDown)
+    Column(modifier = modifier.fillMaxSize().watchFingers(fingersDown)) {
         OfflineMapsTopBar(onBack = onBack)
 
         if (uiState.showsSearchAndSortBar) {
@@ -122,6 +132,16 @@ fun OfflineMapsScreen(
                 modifier = Modifier.padding(horizontal = HorizontalPadding, vertical = 4.dp)
             )
             Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        // Above the list rather than in it, so the hiker sees it however little of the list shows.
+        if (failedOptions.isNotEmpty()) {
+            OfflineMapsActionFailureBanner(
+                message = optionSaveFailureMessage(failedOptions),
+                onRetry = onRetryFailedOptions,
+                onDismiss = onDismissFailedOptions,
+                modifier = Modifier.padding(start = HorizontalPadding, end = HorizontalPadding, bottom = ItemSpacing)
+            )
         }
 
         OfflineMapsBody(
