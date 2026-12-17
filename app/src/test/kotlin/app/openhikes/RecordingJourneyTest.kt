@@ -95,7 +95,7 @@ class RecordingJourneyTest {
 
             emitTwoWalkedFixes()
             composeRule.waitUntilAtLeastOneExists(hasText("Recording"), timeoutMillis = WAIT_TIMEOUT_MILLIS)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
                 (renderer.lastLiveRecordingOverlay.value?.walkedSegments?.firstOrNull()?.size ?: 0) >= 2
             }
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_DISCARD_BUTTON).assertDoesNotExist()
@@ -111,7 +111,10 @@ class RecordingJourneyTest {
             clock.advanceBy(Duration.ofSeconds(10))
             emitFix(offsetSeconds = 0L, lat = 47.72040)
 
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.stats.value.segments.size == 2 }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.stats.value.segments.size ==
+                    2
+            }
         }
     }
 
@@ -162,7 +165,7 @@ class RecordingJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG))
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_KEEP_BUTTON).performClick()
-            composeRule.waitUntil { recordingController.state.value.phase == RecordingPhase.RECORDING }
+            composeRule.waitUntilMainLooperShows { recordingController.state.value.phase == RecordingPhase.RECORDING }
 
             composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_STOP_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_STOP_DIALOG))
@@ -282,7 +285,7 @@ class RecordingJourneyTest {
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORD_BUTTON), WAIT_TIMEOUT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.RECORD_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-        composeRule.waitUntil { recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX }
+        composeRule.waitUntilMainLooperShows { recordingController.state.value.phase == RecordingPhase.WAITING_FOR_FIX }
     }
 
     private fun emitTwoWalkedFixes() {
