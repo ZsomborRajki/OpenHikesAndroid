@@ -1,6 +1,7 @@
 package app.openhikes.core.ui.format
 
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.WalkTimeLeft
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -166,7 +167,9 @@ object HikeMetricsFormatter {
     fun formatPercent(fraction: Double, locale: Locale = Locale.getDefault()): String =
         "${NumberFormat.getIntegerInstance(locale).format(wholePercent(fraction))}%"
 
-    fun formatTimeLeft(seconds: Double): String = "${formatDuration(seconds)} left"
+    /** A walk's time left, in [WalkTimeLeft.minutesLeft]'s whole minutes, as the map's capsule reads it. */
+    fun formatTimeLeft(seconds: Double): String =
+        "${formatDuration(WalkTimeLeft.minutesLeft(seconds) * SECONDS_PER_MINUTE.toDouble())} left"
 
     fun formatDateTime(
         epochMillis: Long,
