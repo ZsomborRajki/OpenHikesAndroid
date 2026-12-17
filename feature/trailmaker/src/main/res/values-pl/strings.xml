@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">Mapa pokazuje zbyt duży obszar, aby go przeszukać. Przybliż ją, a potem stuknij „Szukaj tutaj”.</string>
 
     <string name="trail_photos_chip">Zdjęcia</string>
+    <string name="trail_photos_offline">Offline – nie udało się połączyć z Wikimedia Commons</string>
+    <string name="trail_photos_rate_limited">Serwis Wikimedia Commons jest teraz przeciążony</string>
+    <string name="trail_photos_unavailable">Nie można teraz połączyć się z Wikimedia Commons</string>
     <string name="trail_photo_title">Zdjęcie</string>
     <string name="trail_photo_taken_on">Zrobione %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

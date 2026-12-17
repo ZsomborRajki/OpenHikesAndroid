@@ -35,6 +35,7 @@ import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.UserSettings
 import app.openhikes.core.model.WikidataPlace
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -83,7 +84,8 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val photoCaptureController: PhotoCaptureController,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+    private val photoPinWords: PhotoPinWords
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -344,9 +346,12 @@ class HikePlaceDetailViewModel @AssistedInject constructor(
                             MapPhotoPinItem(
                                 pin = pin,
                                 tintHex = tint,
-                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin),
-                                subtitle = PhotoPresentationFormatter.pinSubtitle(pin),
-                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin)
+                                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
+                                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(
+                                    pin,
+                                    photoPinWords
+                                )
                             )
                         }
                         trailPhotosOverlayState.setClaim(

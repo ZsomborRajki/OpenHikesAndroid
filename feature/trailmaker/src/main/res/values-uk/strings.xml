@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">На карті надто велика область для пошуку. Наблизьте карту, а потім торкніть «Шукати тут».</string>
 
     <string name="trail_photos_chip">Фото</string>
+    <string name="trail_photos_offline">Немає мережі — не вдалося зв’язатися з Wikimedia Commons</string>
+    <string name="trail_photos_rate_limited">Сервіс Wikimedia Commons зараз перевантажений</string>
+    <string name="trail_photos_unavailable">Зараз не вдається зв’язатися з Wikimedia Commons</string>
     <string name="trail_photo_title">Фото</string>
     <string name="trail_photo_taken_on">Знято %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

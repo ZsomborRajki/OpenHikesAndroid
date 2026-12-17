@@ -49,7 +49,6 @@
     <string name="recording_failure_precise_required">Za bilježenje točnih staza potreban je pristup preciznoj lokaciji.</string>
     <string name="recording_failure_too_short">Snimite barem dvije GPS točke prije spremanja ture.</string>
     <string name="recording_failure_storage_unavailable">Pohrana trenutačno nije dostupna na ovom uređaju.</string>
-    <string name="recording_failure_storage_generic">Pohrana dnevnika nije uspjela: %1$s</string>
     <string name="recording_failure_save_generic">Ovu turu još nije moguće spremiti. Vaša je staza sigurna u lokalnom dnevniku – pokušajte ponovno kad budete spremni.</string>
     <string name="recording_places_section_title">Mjesta</string>
     <string name="recording_photos_section_title">Fotografije</string>
@@ -57,4 +56,5 @@
     <string name="recording_followed_trail">Praćeno: %1$s</string>
     <string name="recording_current_trail_spoken_named">Na stazi %1$s</string>
     <string name="recording_failure_discard">Odbacivanje snimke nije dovršeno. Pokušajte ponovno da je uklonite s ovog uređaja.</string>
+    <string name="recording_failure_storage">Snimka se nije mogla sigurno zapisati.</string>
 </resources>

@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">Ο χάρτης δείχνει πολύ μεγάλη περιοχή για αναζήτηση. Κάντε μεγέθυνση και πατήστε «Αναζήτηση σε αυτήν την περιοχή».</string>
 
     <string name="trail_photos_chip">Φωτογραφίες</string>
+    <string name="trail_photos_offline">Εκτός σύνδεσης – αδυναμία σύνδεσης με το Wikimedia Commons</string>
+    <string name="trail_photos_rate_limited">Το Wikimedia Commons είναι φορτωμένο αυτήν τη στιγμή</string>
+    <string name="trail_photos_unavailable">Δεν ήταν δυνατή η σύνδεση με το Wikimedia Commons αυτήν τη στιγμή</string>
     <string name="trail_photo_title">Φωτογραφία</string>
     <string name="trail_photo_taken_on">Λήψη %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

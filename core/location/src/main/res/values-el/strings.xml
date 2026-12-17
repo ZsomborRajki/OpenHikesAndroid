@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Βραδινή πεζοπορία – %1$s</string>
     <string name="recording_title_other">Πεζοπορία – %1$s</string>
     <string name="recording_title_loop">Κυκλική διαδρομή %1$s</string>
+    <string name="recording_notification_untitled">Πεζοπορία</string>
 </resources>

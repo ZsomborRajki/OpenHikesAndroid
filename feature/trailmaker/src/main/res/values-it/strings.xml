@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">La mappa mostra una zona troppo ampia per la ricerca. Ingrandisci, poi tocca «Cerca in questa zona».</string>
 
     <string name="trail_photos_chip">Foto</string>
+    <string name="trail_photos_offline">Offline – impossibile raggiungere Wikimedia Commons</string>
+    <string name="trail_photos_rate_limited">Wikimedia Commons è occupato in questo momento</string>
+    <string name="trail_photos_unavailable">Impossibile raggiungere Wikimedia Commons in questo momento</string>
     <string name="trail_photo_title">Foto</string>
     <string name="trail_photo_taken_on">Scattata il %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

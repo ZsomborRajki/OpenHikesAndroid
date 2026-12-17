@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Večernja tura – %1$s</string>
     <string name="recording_title_other">Tura – %1$s</string>
     <string name="recording_title_loop">Kružna tura %1$s</string>
+    <string name="recording_notification_untitled">Tura</string>
 </resources>

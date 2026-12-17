@@ -528,7 +528,7 @@ private fun failureMessage(failure: RecordingFailure): String = when (failure) {
     RecordingFailure.PreciseLocationRequired -> stringResource(R.string.recording_failure_precise_required)
     RecordingFailure.TooShort -> stringResource(R.string.recording_failure_too_short)
     RecordingFailure.StorageUnavailable -> stringResource(R.string.recording_failure_storage_unavailable)
-    is RecordingFailure.Storage -> stringResource(R.string.recording_failure_storage_generic, failure.detail)
+    is RecordingFailure.Storage -> stringResource(R.string.recording_failure_storage)
     is RecordingFailure.Save -> stringResource(R.string.recording_failure_save_generic)
     is RecordingFailure.Discard -> stringResource(R.string.recording_failure_discard)
 }

@@ -72,6 +72,7 @@ import app.openhikes.core.model.CommonsPhotoCredit
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.navigation.CommonsPhotoDetailRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import dagger.assisted.Assisted
@@ -354,7 +355,7 @@ private fun CommonsPhotoDetailBody(
         )
         CommonsPhotoLocationCard(
             placeName = placeName,
-            coordinateLabel = CommunityFormatters.formatCoordinates(photo.coordinate)
+            coordinateLabel = coordinateText(photo.coordinate)
         )
         Spacer(modifier = Modifier.height(16.dp))
     }

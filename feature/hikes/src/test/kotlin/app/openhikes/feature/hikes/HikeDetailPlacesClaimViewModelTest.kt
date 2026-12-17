@@ -21,6 +21,7 @@ import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -111,6 +112,7 @@ class HikeDetailPlacesClaimViewModelTest {
         coordinator: MapClaimCoordinator = MapClaimCoordinator()
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
+        photoPinWords = EnglishPhotoPinWords,
         hikeRepository = FakeHikeRepository(listOf(hike)),
         userSettingsRepository = settings,
         offlineCountryRepository = FakeOfflineCountryRepository(),

@@ -99,7 +99,7 @@ class RecordingForegroundService : Service() {
                 LiveUpdatePayload(
                     kind = LiveUpdateKind.FOLLOWING,
                     sessionId = "walk-${hikeId.orEmpty()}",
-                    title = walkSession.walkedHikeTitle.ifBlank { DEFAULT_WALK_TITLE },
+                    title = walkSession.walkedHikeTitle,
                     runState = if (walkSession.phase == TrailWalkPhase.PAUSED) {
                         LiveUpdateRunState.PAUSED
                     } else {
@@ -181,7 +181,6 @@ class RecordingForegroundService : Service() {
     }
 
     companion object {
-        private const val DEFAULT_WALK_TITLE = "Hike"
         private const val PERCENT_SCALE = 100.0
         const val ACTION_START = "app.openhikes.location.action.START_RECORDING"
         const val ACTION_PAUSE = "app.openhikes.location.action.PAUSE_RECORDING"

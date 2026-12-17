@@ -42,6 +42,7 @@ import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.TestFixtures
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -694,6 +695,7 @@ class HikeDetailViewModelTest {
         commonsPhotoSearch: FakeHikeCommonsPhotoSearch = FakeHikeCommonsPhotoSearch(isAvailable = false)
     ): HikeDetailViewModel = HikeDetailViewModel(
         rawHikeId = hike.id.value,
+        photoPinWords = EnglishPhotoPinWords,
         hikeRepository = repo,
         userSettingsRepository = userSettingsRepository,
         offlineCountryRepository = offlineCountryRepository,

@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">Mapa ukazuje příliš velkou oblast na hledání. Přibližte ji a klepněte na Hledat v této oblasti.</string>
 
     <string name="trail_photos_chip">Fotky</string>
+    <string name="trail_photos_offline">Offline – služba Wikimedia Commons není dostupná</string>
+    <string name="trail_photos_rate_limited">Služba Wikimedia Commons je teď přetížená</string>
+    <string name="trail_photos_unavailable">Služba Wikimedia Commons teď není dostupná</string>
     <string name="trail_photo_title">Fotka</string>
     <string name="trail_photo_taken_on">Pořízeno %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

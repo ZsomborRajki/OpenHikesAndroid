@@ -195,4 +195,31 @@
         <item quantity="few">%1$s toč.</item>
         <item quantity="other">%1$s toč.</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s B</string>
+    <string name="storage_size_kilobytes">%1$s KB</string>
+    <string name="storage_size_megabytes">%1$s MB</string>
+    <string name="storage_size_gigabytes">%1$s GB</string>
+    <string name="photo_pin_taken">Fotografija snimljena %1$s</string>
+    <string name="photo_pin_open_taken">Otvori fotografiju snimljenu %1$s</string>
+    <string name="photo_pin_place_only">%1$s, bez fotografije u datoteci</string>
+    <string name="photo_strip_tile_pinned">Fotografija %1$d od %2$d, pričvršćeno na stazu</string>
+    <string name="photo_strip_tile_not_pinned">Fotografija %1$d od %2$d, nije pričvršćeno na stazu</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">%1$d fotografija snimljena ovdje, prva %2$s</item>
+        <item quantity="few">%1$d fotografije snimljene ovdje, prva %2$s</item>
+        <item quantity="other">%1$d fotografija snimljenih ovdje, prva %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Prva od %1$d fotografije snimljene ovdje</item>
+        <item quantity="few">Prva od %1$d fotografije snimljene ovdje</item>
+        <item quantity="other">Prva od %1$d fotografija snimljenih ovdje</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Otvori fotografiju snimljenu %1$s, prvu od %2$d snimljene ovdje</item>
+        <item quantity="few">Otvori fotografiju snimljenu %1$s, prvu od %2$d snimljene ovdje</item>
+        <item quantity="other">Otvori fotografiju snimljenu %1$s, prvu od %2$d snimljenih ovdje</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Pokrov zemljišta ©</string>
+    <string name="map_credit_hiking_routes_prefix">Planinarske rute ©</string>
 </resources>

@@ -51,7 +51,6 @@
     <string name="recording_failure_precise_required">Pro přesné trasy je potřeba přístup k přesné poloze.</string>
     <string name="recording_failure_too_short">Před uložením túry zaznamenejte alespoň dva body GPS.</string>
     <string name="recording_failure_storage_unavailable">Úložiště teď v tomto zařízení není k dispozici.</string>
-    <string name="recording_failure_storage_generic">Uložení deníku se nezdařilo: %1$s</string>
     <string name="recording_failure_save_generic">Tuto túru se zatím nepodařilo uložit. Vaše trasa je v bezpečí v místním deníku – zkuste to znovu, až budete připraveni.</string>
     <string name="recording_places_section_title">Místa</string>
     <string name="recording_photos_section_title">Fotky</string>
@@ -59,4 +58,5 @@
     <string name="recording_followed_trail">Sledovaná trasa: %1$s</string>
     <string name="recording_current_trail_spoken_named">Na trase „%1$s“</string>
     <string name="recording_failure_discard">Záznam se nepodařilo zahodit. Zkuste to znovu a odstraňte ho z tohoto zařízení.</string>
+    <string name="recording_failure_storage">Záznam se nepodařilo bezpečně zapsat.</string>
 </resources>

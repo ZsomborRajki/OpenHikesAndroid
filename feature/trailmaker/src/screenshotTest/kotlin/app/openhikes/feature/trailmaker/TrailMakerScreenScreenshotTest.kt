@@ -406,7 +406,6 @@ private fun photoCardState(): TrailPlaceCardState = TrailPlaceCardState(
     nameForStop = "",
     distanceAlongRouteMeters = null,
     coordinate = GeoCoordinate(47.7175, 12.828),
-    coordinatesText = "47.71750, 12.82800",
     address = "Thumseestraße, Bad Reichenhall",
     preferredLegEnds = null,
     photo = TrailPlaceCardPhoto(

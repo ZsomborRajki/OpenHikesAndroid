@@ -243,6 +243,27 @@
         <item quantity="many">%1$d de photos d’autres personnes n’ont pas été importées, car leurs auteurs et licences étaient illisibles.</item>
         <item quantity="other">%1$d photos d’autres personnes n’ont pas été importées, car leurs auteurs et licences étaient illisibles.</item>
     </plurals>
+    <string name="hikes_import_landed">Randonnée « %1$s » importée.</string>
+    <string name="hikes_import_landed_open">Ouvrir</string>
+    <string name="hikes_importing_file_of">Importation du fichier %1$d sur %2$d…</string>
+    <string name="hikes_import_stop">Arrêter</string>
+    <string name="hikes_import_batch_none">Aucune randonnée n’a été importée.</string>
+    <plurals name="hikes_import_batch_failed">
+        <item quantity="one">Impossible d’importer %1$d fichier.</item>
+        <item quantity="many">Impossible d’importer %1$d de fichiers.</item>
+        <item quantity="other">Impossible d’importer %1$d fichiers.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_stopped">
+        <item quantity="one">%1$d fichier de plus n’a pas été importé, car l’importation a été arrêtée.</item>
+        <item quantity="many">%1$d de fichiers de plus n’ont pas été importés, car l’importation a été arrêtée.</item>
+        <item quantity="other">%1$d fichiers de plus n’ont pas été importés, car l’importation a été arrêtée.</item>
+    </plurals>
+    <plurals name="hikes_import_batch_past_limit">
+        <item quantity="one">%1$d fichier de plus n’a pas été importé, car seuls %2$d fichiers peuvent être importés à la fois.</item>
+        <item quantity="many">%1$d de fichiers de plus n’ont pas été importés, car seuls %2$d fichiers peuvent être importés à la fois.</item>
+        <item quantity="other">%1$d fichiers de plus n’ont pas été importés, car seuls %2$d fichiers peuvent être importés à la fois.</item>
+    </plurals>
+    <string name="hikes_import_batch_unnamed_file">Fichier %1$d</string>
     <string name="hikes_share_failed_error">Impossible de préparer cette randonnée pour le partage. Veuillez réessayer.</string>
     <string name="hikes_archive_too_large_error">Cette randonnée est trop volumineuse pour être exportée avec ses photos dans une seule archive. Exportez plutôt le fichier GPX ou partagez les photos séparément.</string>
     <string name="hike_detail_share">Partager</string>

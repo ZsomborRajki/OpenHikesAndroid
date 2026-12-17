@@ -14,6 +14,7 @@ import app.openhikes.core.common.photos.ImageDataFormat
 import app.openhikes.core.common.photos.PhotoCreditNotice
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.PreparedShareFile
+import app.openhikes.core.data.mayCommitGpxImport
 import app.openhikes.core.model.CommonsTrailPhoto
 import app.openhikes.core.model.CommunityImportOutcome
 import app.openhikes.core.model.CommunityListing
@@ -68,6 +69,7 @@ import app.openhikes.core.model.TrailWalkEndReason
 import app.openhikes.core.model.TrailWalkRecord
 import app.openhikes.core.model.climb
 import app.openhikes.core.testing.CommunityTestFixtures
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestPhotoCreditWording
 import java.io.File
 import java.io.IOException
@@ -113,6 +115,10 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     var drawnTrailCommonsPhotos: List<CommonsTrailPhoto> = emptyList()
         private set
 
+    /** Whether every one of [drawnTrailCommonsPhotos] still had its staged file when the save was asked. */
+    var drawnTrailCommonsPhotoFilesPresent: Boolean = false
+        private set
+
     /** Fails the next [saveSharedHike] with this, once. */
     var nextSharedHikeSaveFailure: Throwable? = null
     var nextWalkPersistFailure: Throwable? = null
@@ -133,6 +139,20 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     /** Holds Follow writes until completed, like a slow disk. */
     var autoFollowGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     var saveOrderGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds every GPX file read through a URI until completed, like a slow document provider. */
+    var importGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds the write of an import's hikes, once begun, until completed: a write a Stop lands during. */
+    var commitHold: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Holds the GPX file at one URI until its gate is completed, like one slow cloud file. */
+    val importGatesByUri = HashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
+
+    /** Every URI a GPX import started to read, in order. */
+    val importedUris: List<String>
+        get() = importedUriLog.toList()
+    private val importedUriLog = mutableListOf<String>()
 
     /** Holds every route edit write (apply, revert, checks looked) until completed, like a slow disk. */
     var routeEditGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
@@ -248,12 +268,24 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         } else {
             when (val parse = GpxParser.parseContents(bytes)) {
                 is GpxParseResult.Failure -> parse
-                is GpxParseResult.Success -> GpxTrackPicker.pick(parse.value, fileName, chooser)
+                is GpxParseResult.Success -> GpxTrackPicker.pick(parse.value, fileName, chooser, EnglishHikeTitleWords)
             }
         }
         return when (picked) {
             is GpxParseResult.Failure -> GpxImportResult.Failure(picked.reason)
-            is GpxParseResult.Success -> picked.value.result(saveTracks(picked.value.tracks))
+            is GpxParseResult.Success -> {
+                val pick = picked.value
+                pick.result(if (pick.tracks.isEmpty()) emptyList() else commitTracks(pick.tracks))
+            }
+        }
+    }
+
+    /** Writes like the real store: only past an open [GpxImportCommitGate], then non-cancellable. */
+    private suspend fun commitTracks(tracks: List<PickedGpxTrack>): List<HikeSummary> {
+        if (!mayCommitGpxImport()) throw kotlinx.coroutines.CancellationException("The import was stopped")
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            commitHold?.await()
+            saveTracks(tracks)
         }
     }
 
@@ -275,7 +307,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         tintIndex: Int
     ): Hike {
         val id = HikeId(UUID.randomUUID().toString())
-        val title = importedTitle.ifBlank { "Imported Hike" }
+        val title = importedTitle.ifBlank { EnglishHikeTitleWords.importedHike() }
         val stats = HikeRouteStatistics.from(track.distanceMeters, track.route)
         val hike = Hike(
             id = id,
@@ -327,10 +359,15 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     }
 
     override suspend fun importGpxUri(uriString: String, chooser: GpxTrackChooser): GpxImportResult {
+        importedUriLog += uriString
+        importGate?.await()
+        importGatesByUri[uriString]?.await()
         val (fileName, bytes) = uriPayloads[uriString]
             ?: return GpxImportResult.Failure(GpxImportFailure.UNREADABLE)
         return importGpxBytes(bytes, fileName, chooser)
     }
+
+    override suspend fun documentDisplayName(uriString: String): String? = uriPayloads[uriString]?.first
 
     override suspend fun importIncomingGpxUri(
         uriString: String,
@@ -947,6 +984,9 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         commonsPhotos: List<CommonsTrailPhoto>
     ): Result<Hike> {
         drawnTrailCommonsPhotos = commonsPhotos
+        drawnTrailCommonsPhotoFilesPresent = commonsPhotos.all { photo ->
+            photo.localFilePath?.let { java.io.File(it).isFile } == true
+        }
         val failure = nextDrawnTrailSaveFailure?.also { nextDrawnTrailSaveFailure = null }
         return when {
             failure != null -> Result.failure(failure)
@@ -1010,7 +1050,7 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
         }
         val hike = Hike(
             id = id,
-            title = HikeTitle.drawn(title, madeOnEpochMillis),
+            title = HikeTitle.drawn(title, madeOnEpochMillis, EnglishHikeTitleWords),
             distanceMeters = distanceMeters,
             durationSeconds = null,
             dateEpochMillis = madeOnEpochMillis,

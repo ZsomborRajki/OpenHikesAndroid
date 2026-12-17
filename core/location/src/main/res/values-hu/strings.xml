@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Esti túra – %1$s</string>
     <string name="recording_title_other">Túra – %1$s</string>
     <string name="recording_title_loop">%1$s körtúra</string>
+    <string name="recording_notification_untitled">Túra</string>
 </resources>

@@ -3,6 +3,7 @@ package app.openhikes.core.common.backup
 import app.openhikes.core.model.LibraryBackupFailure
 import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteEdit
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -72,9 +73,11 @@ class LibraryArchiveWriterTest {
         val stagedAtRecord = readArchive(atRecord.bytes, exactRecordLimits) as LibraryArchiveReadResult.Staged
         assertThat(stagedAtRecord.hikes).hasSize(2)
         val decodedEdited = stagedAtRecord.hikes[0].recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!
-        assertThat(LibraryArchiveSanitizer.sanitize(decodedEdited, exactRecordLimits)).isEqualTo(largeEdited)
+        assertThat(LibraryArchiveSanitizer.sanitize(decodedEdited, exactRecordLimits, EnglishHikeTitleWords))
+            .isEqualTo(largeEdited)
         val decodedSmall = stagedAtRecord.hikes[1].recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!
-        assertThat(LibraryArchiveSanitizer.sanitize(decodedSmall, exactRecordLimits)).isEqualTo(small)
+        assertThat(LibraryArchiveSanitizer.sanitize(decodedSmall, exactRecordLimits, EnglishHikeTitleWords))
+            .isEqualTo(small)
 
         val overRecordLimits = LibraryArchiveLimits(maxHikeRecordBytes = largeRecordBytes - 1)
         for (order in listOf(listOf(largeEdited, small), listOf(small, largeEdited))) {
@@ -120,7 +123,7 @@ class LibraryArchiveWriterTest {
         assertThat(staged.hikes).hasSize(2)
         for (hike in staged.hikes) {
             val decoded = hike.recordFile!!.inputStream().use(LibraryArchiveCodec::decodeHike)!!
-            assertThat(LibraryArchiveSanitizer.sanitize(decoded, exactLimits)).isNotNull()
+            assertThat(LibraryArchiveSanitizer.sanitize(decoded, exactLimits, EnglishHikeTitleWords)).isNotNull()
         }
 
         val failingLimits = listOf(

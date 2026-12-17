@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">Harta arată o zonă prea mare pentru căutare. Măriți harta, apoi apăsați pe „Căutați în această zonă”.</string>
 
     <string name="trail_photos_chip">Poze</string>
+    <string name="trail_photos_offline">Offline – Wikimedia Commons nu a putut fi accesat</string>
+    <string name="trail_photos_rate_limited">Wikimedia Commons este ocupat acum</string>
+    <string name="trail_photos_unavailable">Wikimedia Commons nu poate fi accesat acum</string>
     <string name="trail_photo_title">Poză</string>
     <string name="trail_photo_taken_on">Făcută %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

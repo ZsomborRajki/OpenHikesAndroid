@@ -43,7 +43,7 @@ class RecordingNotificationBuilder @Inject constructor(@ApplicationContext priva
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(OpenHikesIcons.Hiking)
-            .setContentTitle(payload.title)
+            .setContentTitle(payload.title.ifBlank { context.getString(R.string.recording_notification_untitled) })
             .setContentText(metricsLine)
             .setSubText(statusLabel)
             .setOngoing(true)

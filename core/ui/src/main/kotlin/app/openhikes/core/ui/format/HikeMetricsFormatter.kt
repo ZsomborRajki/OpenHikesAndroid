@@ -179,9 +179,12 @@ object HikeMetricsFormatter {
     fun formatPercent(fraction: Double, locale: Locale = Locale.getDefault()): String =
         LocaleUnits.of(locale).percent.format(wholePercent(fraction).toLong()).toString()
 
-    /** A walk's time left, in [WalkTimeLeft.minutesLeft]'s whole minutes, as the map's capsule reads it. */
-    fun formatTimeLeft(seconds: Double): String =
-        "${formatDuration(WalkTimeLeft.minutesLeft(seconds) * SECONDS_PER_MINUTE.toDouble())} left"
+    /**
+     * A walk's time left on the compact clock, in [WalkTimeLeft.minutesLeft]'s whole minutes, as the
+     * map's capsule reads it: `3h 38m`. The words around it are the caller's string resource.
+     */
+    fun formatWalkTimeLeft(seconds: Double, locale: Locale = Locale.getDefault()): String =
+        formatDuration(WalkTimeLeft.minutesLeft(seconds) * SECONDS_PER_MINUTE.toDouble(), locale)
 
     fun formatDateTime(
         epochMillis: Long,

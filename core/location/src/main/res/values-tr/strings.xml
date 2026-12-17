@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Akşam Yürüyüşü – %1$s</string>
     <string name="recording_title_other">Yürüyüş – %1$s</string>
     <string name="recording_title_loop">%1$s Döngüsü</string>
+    <string name="recording_notification_untitled">Yürüyüş</string>
 </resources>

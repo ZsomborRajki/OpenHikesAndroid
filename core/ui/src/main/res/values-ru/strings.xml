@@ -196,4 +196,34 @@
         <item quantity="many">%1$s точек</item>
         <item quantity="other">%1$s точки</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s Б</string>
+    <string name="storage_size_kilobytes">%1$s КБ</string>
+    <string name="storage_size_megabytes">%1$s МБ</string>
+    <string name="storage_size_gigabytes">%1$s ГБ</string>
+    <string name="photo_pin_taken">Фото снято %1$s</string>
+    <string name="photo_pin_open_taken">Открыть фото, снятое %1$s</string>
+    <string name="photo_pin_place_only">%1$s, фото в файле нет</string>
+    <string name="photo_strip_tile_pinned">Фото %1$d из %2$d, привязано к тропе</string>
+    <string name="photo_strip_tile_not_pinned">Фото %1$d из %2$d, не привязано к тропе</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">%1$d фото снято здесь, первое — %2$s</item>
+        <item quantity="few">%1$d фото снято здесь, первое — %2$s</item>
+        <item quantity="many">%1$d фото снято здесь, первое — %2$s</item>
+        <item quantity="other">%1$d фото снято здесь, первое — %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Первое из %1$d фото, снятых здесь</item>
+        <item quantity="few">Первое из %1$d фото, снятых здесь</item>
+        <item quantity="many">Первое из %1$d фото, снятых здесь</item>
+        <item quantity="other">Первое из %1$d фото, снятых здесь</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Открыть фото, снятое %1$s, первое из %2$d в этом месте</item>
+        <item quantity="few">Открыть фото, снятое %1$s, первое из %2$d в этом месте</item>
+        <item quantity="many">Открыть фото, снятое %1$s, первое из %2$d в этом месте</item>
+        <item quantity="other">Открыть фото, снятое %1$s, первое из %2$d в этом месте</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Земной покров ©</string>
+    <string name="map_credit_hiking_routes_prefix">Пешие маршруты ©</string>
 </resources>

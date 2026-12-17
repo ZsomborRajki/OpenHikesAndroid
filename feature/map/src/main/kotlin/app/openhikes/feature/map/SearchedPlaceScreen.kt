@@ -19,7 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -30,7 +29,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
-import app.openhikes.core.ui.format.CoordinateFormatter
+import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.navigation.SearchedPlaceRoute
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
@@ -115,7 +114,7 @@ fun SearchedPlaceScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = CoordinateFormatter.toDisplayText(coordinate, LocalConfiguration.current.locales[0]),
+                text = coordinateText(coordinate),
                 style = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.testTag(OpenHikesTestTags.SEARCHED_PLACE_COORDINATES)
             )

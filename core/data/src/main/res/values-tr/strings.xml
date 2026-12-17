@@ -7,4 +7,9 @@
     <string name="photo_share_credit_by">Fotoğraf: %1$s</string>
     <string name="photo_share_credit_by_license">Fotoğraf: %1$s · %2$s</string>
     <string name="photo_share_credit_license_only">Fotoğraf · %1$s</string>
+    <string name="hike_title_drawn_trail">Parkur, %1$s</string>
+    <string name="hike_title_track">İz %1$d</string>
+    <string name="hike_title_file_track">%1$s, İz %2$d</string>
+    <string name="hike_title_imported">İçe aktarılan yürüyüş</string>
+    <string name="hike_title_restored">Geri yüklenen yürüyüş</string>
 </resources>

@@ -2,6 +2,7 @@ package app.openhikes.core.common.backup
 
 import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.HikeTitle
+import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoMatchEvidence
@@ -26,7 +27,6 @@ object LibraryArchiveSanitizer {
     private val SAFE_ID = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$")
     private val HEX_COLOR = Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$")
     private val PHOTO_EXTENSIONS = setOf("jpeg", "jpg", "png", "webp", "heic", "gif")
-    private const val DEFAULT_TITLE = "Restored Hike"
     private const val MAX_BREAKDOWN_ENTRIES = 64
     private const val MAX_BREAKDOWN_KEY_CHARACTERS = 64
     private const val MAX_SYMBOL_CHARACTERS = 64
@@ -44,14 +44,15 @@ object LibraryArchiveSanitizer {
     /**
      * [hike] with every field brought within bounds, or `null` when the record cannot be restored:
      * its id is unsafe, or it carries more route points, places, walks, or photos than [limits] allow.
-     * Route points and places off the globe are dropped, as GPX import drops them.
+     * Route points and places off the globe are dropped, as GPX import drops them. A record without
+     * a title takes [words]' restored-hike title, in the language of the restore.
      */
-    fun sanitize(hike: ArchivedHike, limits: LibraryArchiveLimits): ArchivedHike? {
+    fun sanitize(hike: ArchivedHike, limits: LibraryArchiveLimits, words: HikeTitleWords): ArchivedHike? {
         if (!isSafeId(hike.id) || !withinItemLimits(hike, limits)) return null
         val places = hike.places.mapNotNull(::sanitizePlace)
         val placeIds = places.mapTo(HashSet()) { it.id }
         return hike.copy(
-            title = HikeTitle.bounded(hike.title) ?: DEFAULT_TITLE,
+            title = HikeTitle.bounded(hike.title) ?: words.restoredHike(),
             customName = HikeTitle.bounded(hike.customName),
             distanceMeters = nonNegative(hike.distanceMeters) ?: 0.0,
             durationSeconds = nonNegative(hike.durationSeconds),

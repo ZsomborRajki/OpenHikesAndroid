@@ -7,6 +7,33 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 /**
+ * The words of the titles the app gives a hike nobody named, in the hiker's language at the
+ * moment it is named. A title is written once and kept: one named in German stays German after a
+ * change of language, and nothing compares a stored title with these words. The app's are string
+ * resources (`:core:data`), which keeps this module free of Android; tests use the English ones in
+ * `:core:testing`.
+ */
+interface HikeTitleWords {
+    /** “Trail, {date and time}”: a drawn trail saved without a name. */
+    fun drawnTrail(madeOn: String): String
+
+    /** “Track {number}”: an unnamed track of a file holding several, by its place in the file. */
+    fun track(number: Int): String
+
+    /**
+     * “{file name}, Track {number}”: the same track when the file has a name. Its own phrase, not
+     * the file name before [track], because several languages write the word in lower case there.
+     */
+    fun fileTrack(stem: String, number: Int): String
+
+    /** “Imported Hike”: a track with neither a name nor a file name to take one from. */
+    fun importedHike(): String
+
+    /** “Restored Hike”: a hike from a backup whose record carries no title. */
+    fun restoredHike(): String
+}
+
+/**
  * Single source of truth for hike title length and GPX track/filename fallback rules.
  *
  * Caps titles at 128 extended grapheme clusters and 512 UTF-8 bytes without splitting
@@ -28,16 +55,16 @@ object HikeTitle {
      * it is cut to what the title's bounds leave once the number is in, so a long file name never
      * truncates the numbers away and leaves every track with the same title.
      */
-    fun imported(trackName: String?, fileName: String?, trackNumber: Int): String {
+    fun imported(trackName: String?, fileName: String?, trackNumber: Int, words: HikeTitleWords): String {
         bounded(trackName)?.let { return it }
-        val number = "Track $trackNumber"
-        val suffix = "$TRACK_NUMBER_SEPARATOR$number"
+        // The words around the stem, measured with an empty one: what is left of the bounds is the stem's.
+        val frame = words.fileTrack("", trackNumber)
         val stem = BoundedText.bounded(
             extractFileStem(fileName),
-            maxCharacters = MAXIMUM_CHARACTERS - suffix.length,
-            maxUtf8Bytes = MAXIMUM_UTF8_BYTES - suffix.toByteArray(Charsets.UTF_8).size
+            maxCharacters = MAXIMUM_CHARACTERS - frame.length,
+            maxUtf8Bytes = MAXIMUM_UTF8_BYTES - frame.toByteArray(Charsets.UTF_8).size
         )
-        return if (stem != null) "$stem$suffix" else number
+        return if (stem != null) words.fileTrack(stem, trackNumber) else words.track(trackNumber)
     }
 
     /**
@@ -47,6 +74,7 @@ object HikeTitle {
     fun drawn(
         name: String?,
         madeOnEpochMillis: Long,
+        words: HikeTitleWords,
         zoneId: ZoneId = ZoneId.systemDefault(),
         locale: Locale = Locale.getDefault()
     ): String {
@@ -56,10 +84,8 @@ object HikeTitle {
             .withLocale(locale)
             .withZone(zoneId)
             .format(Instant.ofEpochMilli(madeOnEpochMillis))
-        return bounded("Trail, $stamp").orEmpty().ifBlank { "Trail" }
+        return bounded(words.drawnTrail(stamp)).orEmpty()
     }
-
-    private const val TRACK_NUMBER_SEPARATOR = ", "
 
     private fun extractFileStem(fileName: String?): String? {
         val lastSegment = fileName

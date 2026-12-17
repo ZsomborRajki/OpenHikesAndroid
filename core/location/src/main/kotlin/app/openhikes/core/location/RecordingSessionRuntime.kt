@@ -233,7 +233,7 @@ internal class RecordingSessionRuntime(
             RecordingPhase.RECOVERING,
             RecordingPhase.FAILED -> return
         }
-        val title = currentState.draftTitle ?: "Hike"
+        val title = currentState.draftTitle.orEmpty()
         notificationController.onRecordingUpdate(
             LiveUpdatePayload(
                 kind = LiveUpdateKind.RECORDING,

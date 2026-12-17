@@ -73,4 +73,5 @@
     <string name="photo_discovery_evidence_walk">ubicada según lo que habías avanzado en la excursión</string>
     <string name="photo_discovery_cell_description">Foto tomada a las %1$s, %2$s</string>
     <string name="photo_discovery_limited_results_body">OpenHikes solo puede ver las fotos que has compartido con la app. Comparte más para buscar otras de esta excursión.</string>
+    <string name="photos_viewer_photograph_description">Fotografía</string>
 </resources>

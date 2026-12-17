@@ -7,4 +7,9 @@
     <string name="photo_share_credit_by">Автор фото: %1$s</string>
     <string name="photo_share_credit_by_license">Автор фото: %1$s · %2$s</string>
     <string name="photo_share_credit_license_only">Фото · %1$s</string>
+    <string name="hike_title_drawn_trail">Стежка, %1$s</string>
+    <string name="hike_title_track">Трек %1$d</string>
+    <string name="hike_title_file_track">%1$s, трек %2$d</string>
+    <string name="hike_title_imported">Імпортований похід</string>
+    <string name="hike_title_restored">Відновлений похід</string>
 </resources>

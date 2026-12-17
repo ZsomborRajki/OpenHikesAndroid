@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">La carte affiche une zone trop étendue pour la recherche. Zoomez, puis touchez « Rechercher dans cette zone ».</string>
 
     <string name="trail_photos_chip">Photos</string>
+    <string name="trail_photos_offline">Hors ligne – Wikimedia Commons injoignable</string>
+    <string name="trail_photos_rate_limited">Wikimedia Commons est saturé pour le moment</string>
+    <string name="trail_photos_unavailable">Wikimedia Commons est injoignable pour le moment</string>
     <string name="trail_photo_title">Photo</string>
     <string name="trail_photo_taken_on">Prise le %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">De kaart toont een te groot gebied om te zoeken. Zoom in en tik dan op ‘Zoek in dit gebied’.</string>
 
     <string name="trail_photos_chip">Foto’s</string>
+    <string name="trail_photos_offline">Offline – kon Wikimedia Commons niet bereiken</string>
+    <string name="trail_photos_rate_limited">Wikimedia Commons is nu druk</string>
+    <string name="trail_photos_unavailable">Wikimedia Commons is nu niet bereikbaar</string>
     <string name="trail_photo_title">Foto</string>
     <string name="trail_photo_taken_on">Gemaakt %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

@@ -54,6 +54,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
+import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SheetCornerRadius = 24.dp
@@ -398,10 +399,12 @@ internal fun TrailPlaceCardContent(
     // A placed stop's card says it as its row and its pin do; a dropped pin is no stop yet, and a
     // found place is named as its row in the sheet names it.
     val photo = card.photo
+    val droppedPinTitle = stringResource(R.string.trail_place_dropped_pin)
+    val coordinatesText = coordinateText(card.coordinate)
     val title = when {
         photo != null -> trailPhotoTitle()
         card.isFoundPlace -> foundPlaceTitle(card.title, card.placeSymbol)
-        card.isDroppedPin || role == null -> card.title
+        card.isDroppedPin || role == null -> card.title.ifBlank { droppedPinTitle }
         else -> stopLine.heading(card.nameForStop, card.heightMeters, role)
     }
     val subtitle = when {
@@ -412,10 +415,7 @@ internal fun TrailPlaceCardContent(
     }
     val barePlacementHint = card.placementHint?.let { placeCardPlacementHintText(it) }
     val headerPlacementHint = card.placementHint?.let { placeCardHeaderPlacementText(it, card.offersClosingLoop) }
-    val lat = card.coordinate.latitude
-    val lon = card.coordinate.longitude
-    val osmLink = "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=15/$lat/$lon"
-    val shareText = listOfNotNull(title, card.address, card.coordinatesText, osmLink).joinToString("\n")
+    val shareText = listOfNotNull(title, card.address, coordinatesText, osmLink(card.coordinate)).joinToString("\n")
 
     Surface(
         shape = RoundedCornerShape(SheetCornerRadius),
@@ -645,7 +645,7 @@ private fun TrailPlaceCardDetails(card: TrailPlaceCardState) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = card.coordinatesText,
+            text = coordinateText(card.coordinate),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_COORDINATES)
         )

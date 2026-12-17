@@ -12,6 +12,7 @@ import app.openhikes.core.model.RouteBoundary
 import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.SharedHike
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.SharedHikeFixtures
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -112,6 +113,7 @@ class SharedHikePersistenceTest {
     private fun TestScope.createStore(): GpxImportStore {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         return GpxImportStore(
+            titleWords = EnglishHikeTitleWords,
             database = portableDb,
             hikeDao = portableDb.hikeDao(),
             trailPointDao = portableDb.trailPointDao(),

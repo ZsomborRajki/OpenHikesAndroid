@@ -17,11 +17,14 @@ import dagger.hilt.components.SingletonComponent
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -39,18 +42,34 @@ interface TrailDraftPhotoStaging {
     fun discard(directory: File, pending: Job?)
 }
 
+/**
+ * The directories this process made and has not discarded yet are remembered, so making one also
+ * deletes any other a killed process left behind: nothing about them is kept with the drawing, so
+ * nothing could ever show them again.
+ */
+@Singleton
 internal class CommunityTrailDraftPhotoStaging @Inject constructor(
     private val stagingManager: CommunityStagingManager,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher
 ) : TrailDraftPhotoStaging {
-    override suspend fun createDirectory(): File =
-        withContext(ioDispatcher) { stagingManager.createVisitDirectory(DIRECTORY_PREFIX) }
+    private val lock = Mutex()
+    private val live = HashSet<File>()
+
+    override suspend fun createDirectory(): File = withContext(ioDispatcher) {
+        lock.withLock {
+            stagingManager.deleteVisitDirectories(DIRECTORY_PREFIX, keep = live)
+            stagingManager.createVisitDirectory(DIRECTORY_PREFIX).also { live += it }
+        }
+    }
 
     override fun discard(directory: File, pending: Job?) {
         applicationScope.launch {
             pending?.cancelAndJoin()
-            stagingManager.deleteDirectory(directory)
+            lock.withLock {
+                stagingManager.deleteDirectory(directory)
+                live -= directory
+            }
         }
     }
 

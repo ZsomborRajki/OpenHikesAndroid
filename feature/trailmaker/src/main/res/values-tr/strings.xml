@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">Harita, aramak için çok geniş bir alan gösteriyor. Yakınlaştırın, sonra Bu Bölgede Ara’ya dokunun.</string>
 
     <string name="trail_photos_chip">Fotoğraflar</string>
+    <string name="trail_photos_offline">Çevrimdışı – Wikimedia Commons’a ulaşılamadı</string>
+    <string name="trail_photos_rate_limited">Wikimedia Commons şu anda yoğun</string>
+    <string name="trail_photos_unavailable">Şu anda Wikimedia Commons’a ulaşılamıyor</string>
     <string name="trail_photo_title">Fotoğraf</string>
     <string name="trail_photo_taken_on">Çekilme: %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

@@ -26,6 +26,7 @@ import app.openhikes.core.model.OrderedHikePhotos
 import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.ui.components.PhotoPresentationFormatter
+import app.openhikes.core.ui.format.PhotoPinWords
 import app.openhikes.core.ui.navigation.HikePhotoViewerRoute
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
@@ -56,7 +57,8 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
     private val routeHighlightState: RouteHighlightState,
     private val trailPhotosOverlayState: TrailPhotosOverlayState,
     private val commonsPhotoRefetch: CommonsPhotoRefetchRepository,
-    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher,
+    private val photoPinWords: PhotoPinWords
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -579,9 +581,9 @@ class HikePhotoViewerViewModel @AssistedInject constructor(
             MapPhotoPinItem(
                 pin = pin,
                 tintHex = lastTintHex,
-                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin),
-                subtitle = PhotoPresentationFormatter.pinSubtitle(pin),
-                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin)
+                spokenLabel = PhotoPresentationFormatter.pinSpokenLabel(pin, photoPinWords),
+                subtitle = PhotoPresentationFormatter.pinSubtitle(pin, photoPinWords),
+                previewAccessibilityLabel = PhotoPresentationFormatter.pinPreviewLabel(pin, photoPinWords)
             )
         }
         val selectedPinId = selectedPhotoId?.let { id -> pins.firstOrNull { item -> item.contains(id) }?.id }

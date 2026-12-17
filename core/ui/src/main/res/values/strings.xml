@@ -206,4 +206,28 @@
         <item quantity="one">%1$s pt</item>
         <item quantity="other">%1$s pts</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s B</string>
+    <string name="storage_size_kilobytes">%1$s KB</string>
+    <string name="storage_size_megabytes">%1$s MB</string>
+    <string name="storage_size_gigabytes">%1$s GB</string>
+    <string name="photo_pin_taken">Photo taken %1$s</string>
+    <string name="photo_pin_open_taken">Open photo taken %1$s</string>
+    <string name="photo_pin_place_only">%1$s, no photo in the file</string>
+    <string name="photo_strip_tile_pinned">Photo %1$d of %2$d, pinned to the trail</string>
+    <string name="photo_strip_tile_not_pinned">Photo %1$d of %2$d, not pinned to the trail</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">%1$d photo taken here, on %2$s</item>
+        <item quantity="other">%1$d photos taken here, first on %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">First of %1$d photo taken here</item>
+        <item quantity="other">First of %1$d photos taken here</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Open photo taken %1$s, first of %2$d taken here</item>
+        <item quantity="other">Open photo taken %1$s, first of %2$d taken here</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Land cover ©</string>
+    <string name="map_credit_hiking_routes_prefix">Hiking routes ©</string>
 </resources>

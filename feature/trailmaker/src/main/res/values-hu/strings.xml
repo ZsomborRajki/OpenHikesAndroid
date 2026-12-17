@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">A térkép túl nagy területet mutat a kereséshez. Nagyítson rá, majd koppintson a Keresés ezen a területen gombra.</string>
 
     <string name="trail_photos_chip">Fotók</string>
+    <string name="trail_photos_offline">Offline – a Wikimedia Commons nem érhető el</string>
+    <string name="trail_photos_rate_limited">A Wikimedia Commons most túlterhelt</string>
+    <string name="trail_photos_unavailable">A Wikimedia Commons most nem érhető el</string>
     <string name="trail_photo_title">Fotó</string>
     <string name="trail_photo_taken_on">Készült: %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

@@ -194,4 +194,28 @@
         <item quantity="one">%1$s nk</item>
         <item quantity="other">%1$s nk</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s B</string>
+    <string name="storage_size_kilobytes">%1$s KB</string>
+    <string name="storage_size_megabytes">%1$s MB</string>
+    <string name="storage_size_gigabytes">%1$s GB</string>
+    <string name="photo_pin_taken">Fotoğraf, çekim: %1$s</string>
+    <string name="photo_pin_open_taken">Fotoğrafı aç, çekim: %1$s</string>
+    <string name="photo_pin_place_only">%1$s, dosyada fotoğraf yok</string>
+    <string name="photo_strip_tile_pinned">Fotoğraf %1$d / %2$d, parkura sabitlenmiş</string>
+    <string name="photo_strip_tile_not_pinned">Fotoğraf %1$d / %2$d, parkura sabitlenmemiş</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">Burada %1$d fotoğraf çekildi, ilki %2$s tarihinde</item>
+        <item quantity="other">Burada %1$d fotoğraf çekildi, ilki %2$s tarihinde</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Burada çekilen %1$d fotoğrafın ilki</item>
+        <item quantity="other">Burada çekilen %1$d fotoğrafın ilki</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Fotoğrafı aç, çekim: %1$s, burada çekilen %2$d fotoğrafın ilki</item>
+        <item quantity="other">Fotoğrafı aç, çekim: %1$s, burada çekilen %2$d fotoğrafın ilki</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Arazi örtüsü ©</string>
+    <string name="map_credit_hiking_routes_prefix">Yürüyüş rotaları ©</string>
 </resources>

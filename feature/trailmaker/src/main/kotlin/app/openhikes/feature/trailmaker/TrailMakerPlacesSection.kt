@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
+import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.TrailPlaceKindChips
@@ -184,6 +185,9 @@ private fun placeSearchNoticeText(notice: TrailPlaceSearchNotice): String = when
     TrailPlaceSearchNotice.OFFLINE -> stringResource(R.string.trail_notice_offline)
     TrailPlaceSearchNotice.RATE_LIMITED -> stringResource(R.string.trail_notice_rate_limited)
     TrailPlaceSearchNotice.UNAVAILABLE -> stringResource(R.string.trail_notice_unavailable)
+    TrailPlaceSearchNotice.PHOTOS_OFFLINE -> stringResource(R.string.trail_photos_offline)
+    TrailPlaceSearchNotice.PHOTOS_RATE_LIMITED -> stringResource(R.string.trail_photos_rate_limited)
+    TrailPlaceSearchNotice.PHOTOS_UNAVAILABLE -> stringResource(R.string.trail_photos_unavailable)
 }
 
 @Composable
@@ -269,4 +273,11 @@ internal fun TrailPlaceCardIcon(card: TrailPlaceCardState) {
             else -> MaterialTheme.colorScheme.primary
         }
     )
+}
+
+/** The spot on openstreetmap.org, for a card's share. */
+internal fun osmLink(coordinate: GeoCoordinate): String {
+    val lat = coordinate.latitude
+    val lon = coordinate.longitude
+    return "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=15/$lat/$lon"
 }

@@ -48,7 +48,16 @@ enum class TrailPlaceSearchNotice {
     EVERYTHING_HELD,
     OFFLINE,
     RATE_LIMITED,
-    UNAVAILABLE
+    UNAVAILABLE,
+
+    /**
+     * The photo search with the *Photos* chip could not be asked: offline or under Data Saver,
+     * Wikimedia Commons asked us to wait, or it could not be reached. Named for Commons, not
+     * OpenStreetMap, which may have answered the same tap.
+     */
+    PHOTOS_OFFLINE,
+    PHOTOS_RATE_LIMITED,
+    PHOTOS_UNAVAILABLE
 }
 
 /**

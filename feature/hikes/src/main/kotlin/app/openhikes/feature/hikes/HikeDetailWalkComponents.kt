@@ -294,7 +294,9 @@ private fun TrailProgressLeaf(
     val percentText = HikeMetricsFormatter.formatPercent(progress.coveredFraction)
     val remainingDistance = HikeMetricsFormatter.formatDistance(progress.metersLeft, distanceUnit)
     val remainingText = stringResource(R.string.walk_progress_remaining, remainingDistance)
-    val timeLeftText = progress.secondsLeft?.let { HikeMetricsFormatter.formatTimeLeft(it) }
+    val timeLeftText = progress.secondsLeft?.let {
+        stringResource(R.string.walk_progress_remaining, HikeMetricsFormatter.formatWalkTimeLeft(it))
+    }
     val detailLine = if (timeLeftText != null) "$remainingText · $timeLeftText" else remainingText
 
     Column(

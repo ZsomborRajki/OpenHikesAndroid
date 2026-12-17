@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">Karta prikazuje preširoko područje za pretraživanje. Povećajte prikaz, a zatim dodirnite “Pretraži ovo područje”.</string>
 
     <string name="trail_photos_chip">Fotografije</string>
+    <string name="trail_photos_offline">Izvan mreže – usluga Wikimedia Commons nije dostupna</string>
+    <string name="trail_photos_rate_limited">Usluga Wikimedia Commons trenutačno je zauzeta</string>
+    <string name="trail_photos_unavailable">Usluga Wikimedia Commons trenutačno nije dostupna</string>
     <string name="trail_photo_title">Fotografija</string>
     <string name="trail_photo_taken_on">Snimljeno %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

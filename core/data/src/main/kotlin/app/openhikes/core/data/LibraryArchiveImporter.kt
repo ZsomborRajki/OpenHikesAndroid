@@ -1,6 +1,7 @@
 package app.openhikes.core.data
 
 import androidx.room.withTransaction
+import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.common.backup.ArchivedChildKind
 import app.openhikes.core.common.backup.ArchivedHike
 import app.openhikes.core.common.backup.ArchivedPhoto
@@ -58,10 +59,14 @@ internal class LibraryArchiveImporter(
 
     private class PhotoWriteSummary(val missingPhotoCount: Int, val invalidPhotoCount: Int)
 
-    /** Must be called on an I/O thread. Throws [IOException] or a database error if a hike can't be saved. */
+    /**
+     * Must be called on an I/O thread. Throws [IOException] or a database error if a hike can't be
+     * saved. A record without a title is named with [titleWords], in the language of the restore.
+     */
     suspend fun restore(
         staged: List<StagedArchiveHike>,
         limits: LibraryArchiveLimits,
+        titleWords: HikeTitleWords,
         onProgress: (completed: Int, total: Int) -> Unit
     ): LibraryBackupOutcome.Restored {
         val records = staged.filter { it.recordFile != null }
@@ -73,7 +78,7 @@ internal class LibraryArchiveImporter(
         onProgress(0, records.size)
         for ((index, hike) in records.withIndex()) {
             currentCoroutineContext().ensureActive()
-            when (val outcome = restoreHike(hike, limits)) {
+            when (val outcome = restoreHike(hike, limits, titleWords)) {
                 is HikeOutcome.Restored -> {
                     restoredHikeCount += 1
                     missingPhotoCount += outcome.missingPhotoCount
@@ -93,9 +98,15 @@ internal class LibraryArchiveImporter(
         )
     }
 
-    private suspend fun restoreHike(staged: StagedArchiveHike, limits: LibraryArchiveLimits): HikeOutcome {
+    private suspend fun restoreHike(
+        staged: StagedArchiveHike,
+        limits: LibraryArchiveLimits,
+        titleWords: HikeTitleWords
+    ): HikeOutcome {
         val record = staged.recordFile?.inputStream()?.buffered()?.use(LibraryArchiveCodec::decodeHike)
-        val sanitized = record?.let { withContext(defaultDispatcher) { LibraryArchiveSanitizer.sanitize(it, limits) } }
+        val sanitized = record?.let {
+            withContext(defaultDispatcher) { LibraryArchiveSanitizer.sanitize(it, limits, titleWords) }
+        }
         return when {
             sanitized == null -> HikeOutcome.Unreadable
             hikeDao.getHikeById(sanitized.id) != null -> HikeOutcome.AlreadyPresent

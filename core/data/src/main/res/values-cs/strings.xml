@@ -7,4 +7,9 @@
     <string name="photo_share_credit_by">Autor fotky: %1$s</string>
     <string name="photo_share_credit_by_license">Autor fotky: %1$s · %2$s</string>
     <string name="photo_share_credit_license_only">Fotka · %1$s</string>
+    <string name="hike_title_drawn_trail">Trasa, %1$s</string>
+    <string name="hike_title_track">Stopa %1$d</string>
+    <string name="hike_title_file_track">%1$s, stopa %2$d</string>
+    <string name="hike_title_imported">Importovaná túra</string>
+    <string name="hike_title_restored">Obnovená túra</string>
 </resources>

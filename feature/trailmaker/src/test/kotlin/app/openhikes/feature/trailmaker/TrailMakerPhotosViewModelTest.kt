@@ -15,6 +15,7 @@ import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.StoredTrailDraft
+import app.openhikes.core.model.TrailDraftRefusal
 import app.openhikes.core.model.TrailWaypoint
 import app.openhikes.core.testing.FakeCommonsPhotoSource
 import app.openhikes.core.testing.FakeRouteElevationSource
@@ -34,6 +35,7 @@ import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import app.openhikes.core.ui.navigation.TrailMakerRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -190,14 +192,15 @@ class TrailMakerPhotosViewModelTest {
     }
 
     @Test
-    fun offlineSaysOffline() = runTest(testDispatcher) {
+    fun photosThatCouldNotBeAskedSayCommonsWasOfflineNotOpenStreetMap() = runTest(testDispatcher) {
         photos.areaOutage = PlaceSearchOutage.OFFLINE
         val viewModel = openMaker()
 
         tapSearchThisArea()
         advanceUntilIdle()
 
-        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.OFFLINE)
+        // OpenStreetMap answered this tap; only Commons was out of reach.
+        assertThat(viewModel.uiState.value.places.notice).isEqualTo(TrailPlaceSearchNotice.PHOTOS_OFFLINE)
         assertThat(photoPins).isEmpty()
     }
 
@@ -286,6 +289,27 @@ class TrailMakerPhotosViewModelTest {
         assertThat(kept.single().credit).isEqualTo(lakeshore.credit)
         assertThat(kept.single().distanceAlongRouteMeters).isNotNull()
         assertThat(kept.single().localFilePath).isEqualTo(staged)
+        // The files were there while the save copied them, and go once it has.
+        assertThat(hikeRepository.drawnTrailCommonsPhotoFilesPresent).isTrue()
+        assertThat(File(staged).exists()).isFalse()
+    }
+
+    @Test
+    fun aSaveThatFailsKeepsThePhotosAndTheirFilesForTheNextTry() = runTest(testDispatcher) {
+        val viewModel = openMaker()
+        tapSearchThisArea()
+        advanceUntilIdle()
+        val staged = requireNotNull(photoPinFile(lakeshore.pageId))
+        hikeRepository.nextDrawnTrailSaveFailure = IOException("disk full")
+
+        viewModel.onAction(TrailMakerAction.OpenSaveDialog)
+        viewModel.onConfirmSave { }
+        advanceUntilIdle()
+
+        assertThat(viewModel.uiState.value.refusal).isEqualTo(TrailDraftRefusal.NOT_SAVED)
+        assertThat(File(staged).isFile).isTrue()
+        assertThat(photoPins).isNotEmpty()
+        assertThat(staging.discarded).isEmpty()
     }
 
     @Test

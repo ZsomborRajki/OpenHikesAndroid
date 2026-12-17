@@ -94,6 +94,9 @@
     <string name="trail_places_zoom_in">O mapa mostra uma zona demasiado ampla para pesquisar. Amplie e toque em Pesquisar nesta zona.</string>
 
     <string name="trail_photos_chip">Fotografias</string>
+    <string name="trail_photos_offline">Offline — não foi possível aceder ao Wikimedia Commons</string>
+    <string name="trail_photos_rate_limited">O Wikimedia Commons está sobrecarregado neste momento</string>
+    <string name="trail_photos_unavailable">Não foi possível aceder ao Wikimedia Commons neste momento</string>
     <string name="trail_photo_title">Fotografia</string>
     <string name="trail_photo_taken_on">Tirada a %1$s · Wikimedia Commons</string>
     <string name="trail_photo_source">Wikimedia Commons</string>

@@ -47,7 +47,6 @@
     <string name="recording_failure_precise_required">Toegang tot je exacte locatie is nodig om nauwkeurige paden vast te leggen.</string>
     <string name="recording_failure_too_short">Neem minstens twee GPS-punten op voordat je een wandeling bewaart.</string>
     <string name="recording_failure_storage_unavailable">Opslag is nu niet beschikbaar op dit apparaat.</string>
-    <string name="recording_failure_storage_generic">Opslaan van logboek mislukt: %1$s</string>
     <string name="recording_failure_save_generic">Kon deze wandeling nog niet bewaren. Je pad is veilig in het lokale logboek – probeer het opnieuw wanneer je wilt.</string>
     <string name="recording_places_section_title">Plaatsen</string>
     <string name="recording_photos_section_title">Foto’s</string>
@@ -55,4 +54,5 @@
     <string name="recording_followed_trail">Gevolgd: %1$s</string>
     <string name="recording_current_trail_spoken_named">Op %1$s</string>
     <string name="recording_failure_discard">Kan deze opname niet volledig weggooien. Probeer het opnieuw om haar van dit apparaat te verwijderen.</string>
+    <string name="recording_failure_storage">De opname kon niet veilig worden weggeschreven.</string>
 </resources>

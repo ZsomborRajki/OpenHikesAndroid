@@ -36,6 +36,9 @@ interface TrailStopWords {
     /** How far along the route a stop is: *2.4 km along the route*. */
     fun alongRoute(distance: String): String
 
+    /** What TalkBack reads for another way between two stops: *Alternative route, 1 hour 5 minutes*. */
+    fun alternativeRoute(spokenTime: String): String
+
     /** A kind of place a search finds, *Viewpoint*, or *Place* for one of no known kind. */
     fun placeKind(symbol: TrailPlaceSymbol?): String
 
@@ -56,6 +59,9 @@ internal class ResourceTrailStopWords(private val resources: Resources) : TrailS
     override fun pointAt(elevation: String): String = resources.getString(R.string.trail_stop_point_at, elevation)
 
     override fun alongRoute(distance: String): String = resources.getString(R.string.trail_stop_along_route, distance)
+
+    override fun alternativeRoute(spokenTime: String): String =
+        resources.getString(R.string.trail_alternative_spoken, spokenTime)
 
     override fun placeKind(symbol: TrailPlaceSymbol?): String =
         resources.getString(symbol?.labelRes() ?: CoreUiR.string.place_unnamed_fallback)
@@ -84,6 +90,9 @@ internal class ApplicationTrailStopWords @Inject constructor(@ApplicationContext
     override fun pointAt(elevation: String): String = ResourceTrailStopWords(context.resources).pointAt(elevation)
 
     override fun alongRoute(distance: String): String = ResourceTrailStopWords(context.resources).alongRoute(distance)
+
+    override fun alternativeRoute(spokenTime: String): String =
+        ResourceTrailStopWords(context.resources).alternativeRoute(spokenTime)
 
     override fun placeKind(symbol: TrailPlaceSymbol?): String =
         ResourceTrailStopWords(context.resources).placeKind(symbol)
@@ -121,6 +130,9 @@ internal fun rememberTrailStopLine(distanceUnit: DistanceUnit): TrailStopLine {
  * height underneath. The role is then said under any heading that is not the role itself.
  */
 class TrailStopLine(private val words: TrailStopWords, private val distanceUnit: DistanceUnit) {
+    /** What TalkBack reads for another way between two stops, taking [spokenTime] for the trip. */
+    fun alternativeRoute(spokenTime: String): String = words.alternativeRoute(spokenTime)
+
     fun heading(name: String, heightMeters: Double?, role: TrailStopRole): String = when {
         name.isNotBlank() -> name
         headingHeight(name, heightMeters, role) != null ->
