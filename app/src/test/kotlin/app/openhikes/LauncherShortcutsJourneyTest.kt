@@ -124,7 +124,9 @@ class LauncherShortcutsJourneyTest {
 
         ActivityScenario.launch<MainActivity>(mainIntent.withTestLaunchConfig()).use {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.RECORDING_SCREEN), WAIT_TIMEOUT_MILLIS)
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { recordingController.state.value.isCapturingFixes }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                recordingController.state.value.isCapturingFixes
+            }
         }
     }
 
@@ -149,7 +151,9 @@ class LauncherShortcutsJourneyTest {
             composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Loop", substring = true), WAIT_TIMEOUT_MILLIS)
             val seededId = runBlocking { hikeRepository.hikes.first { it.isNotEmpty() }.first().id }
             runBlocking { trailWalkController.startByHand(seededId) }
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { trailWalkController.sessionState.value.isWalkActive }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                trailWalkController.sessionState.value.isWalkActive
+            }
 
             launchTrampolineFromLauncher(RECORD_HIKE)
 
@@ -193,7 +197,12 @@ class LauncherShortcutsJourneyTest {
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN), WAIT_TIMEOUT_MILLIS)
 
             // Opening the hike published its launcher shortcut.
-            composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) { shortcutManager.dynamicShortcuts.any { it.id == shortcutId } }
+            composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
+                shortcutManager.dynamicShortcuts.any {
+                    it.id ==
+                        shortcutId
+                }
+            }
             val shortcut = shortcutManager.dynamicShortcuts.single { it.id == shortcutId }
             assertThat(shortcut.shortLabel.toString()).startsWith("Thumsee Loop")
             val intent = checkNotNull(shortcut.intent)

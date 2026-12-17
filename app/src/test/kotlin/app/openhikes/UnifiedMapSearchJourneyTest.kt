@@ -105,7 +105,7 @@ class UnifiedMapSearchJourneyTest {
             composeRule.onNodeWithText("Königssee").assertIsDisplayed()
             composeRule.onNodeWithTag(OpenHikesTestTags.mapPlaceSuggestion(0)).performClick()
 
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.handledCommands.value.drop(commandsBeforePlace).any { cmd ->
                     cmd is MapCameraCommand.MoveTo && cmd.center.latitude in 47.54..47.56
                 }
@@ -146,7 +146,7 @@ class UnifiedMapSearchJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performTextReplacement("Budapest")
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH).performImeAction()
 
-            composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows {
                 renderer.handledCommands.value.drop(beforeCount).any { it is MapCameraCommand.FitBounds }
             }
             val fit = renderer.handledCommands.value.drop(beforeCount)

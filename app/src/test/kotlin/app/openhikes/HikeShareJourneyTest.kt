@@ -41,7 +41,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * *Share* on a hike hands its GPX file, or its archive with photographs, to Android's share sheet
@@ -198,8 +197,7 @@ class HikeShareJourneyTest {
 
     private fun awaitStartedActivity(scenario: ActivityScenario<MainActivity>): Intent {
         var started: Intent? = null
-        composeRule.waitUntil(WAIT_TIMEOUT_MILLIS) {
-            ShadowLooper.idleMainLooper()
+        composeRule.waitUntilMainLooperShows(WAIT_TIMEOUT_MILLIS) {
             scenario.onActivity { started = shadowOf(it).peekNextStartedActivity() }
             started != null
         }

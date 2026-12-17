@@ -159,17 +159,23 @@ class DroppedPinJourneyTest {
             positionFeed.emit(HikerPosition(coordinate = HIKER, accuracyMeters = 8.0))
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.MAP_HIKER_POSITION), WAIT_MILLIS)
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MY_LOCATION_BUTTON).performClick()
-            composeRule.waitUntil(WAIT_MILLIS) {
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
                 renderer.lastHikerTrackingMode.value == HikerTrackingMode.FOLLOW &&
                     renderer.lastCameraState.value.center == HIKER
             }
 
             composeRule.runOnIdle { renderer.simulateMapLongPress(PRESSED) }
             composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.SEARCHED_PLACE_SCREEN), WAIT_MILLIS)
-            composeRule.waitUntil(WAIT_MILLIS) { renderer.lastHikerTrackingMode.value == HikerTrackingMode.FREE }
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
+                renderer.lastHikerTrackingMode.value ==
+                    HikerTrackingMode.FREE
+            }
 
             positionFeed.emit(HikerPosition(coordinate = HIKER_LATER, accuracyMeters = 8.0))
-            composeRule.waitUntil(WAIT_MILLIS) { renderer.lastHikerPosition.value?.coordinate == HIKER_LATER }
+            composeRule.waitUntilMainLooperShows(WAIT_MILLIS) {
+                renderer.lastHikerPosition.value?.coordinate ==
+                    HIKER_LATER
+            }
             composeRule.waitForIdle()
 
             assertThat(renderer.lastCameraState.value.center).isEqualTo(HIKER)
