@@ -1,5 +1,6 @@
 package app.openhikes.core.common
 
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
 import java.time.ZoneOffset
 import java.util.Locale
@@ -11,6 +12,7 @@ class HikeTitleDrawnTest {
         val title = HikeTitle.drawn(
             name = "  Saturday Ridge  ",
             madeOnEpochMillis = 1_760_000_000_000L,
+            words = EnglishHikeTitleWords,
             zoneId = ZoneOffset.UTC,
             locale = Locale.US
         )
@@ -22,6 +24,7 @@ class HikeTitleDrawnTest {
         val title = HikeTitle.drawn(
             name = "   ",
             madeOnEpochMillis = 1_760_000_000_000L,
+            words = EnglishHikeTitleWords,
             zoneId = ZoneOffset.UTC,
             locale = Locale.US
         )
@@ -35,6 +38,7 @@ class HikeTitleDrawnTest {
         val title = HikeTitle.drawn(
             name = longEmoji,
             madeOnEpochMillis = 1_760_000_000_000L,
+            words = EnglishHikeTitleWords,
             zoneId = ZoneOffset.UTC,
             locale = Locale.US
         )

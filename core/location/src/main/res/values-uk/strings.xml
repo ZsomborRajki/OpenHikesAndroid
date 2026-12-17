@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Вечірній похід – %1$s</string>
     <string name="recording_title_other">Похід – %1$s</string>
     <string name="recording_title_loop">%1$s (кільце)</string>
+    <string name="recording_notification_untitled">Похід</string>
 </resources>

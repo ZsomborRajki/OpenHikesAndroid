@@ -260,7 +260,6 @@ class TrailMakerScreenTest {
                             nameForStop = "",
                             distanceAlongRouteMeters = null,
                             coordinate = GeoCoordinate(47.721, 12.825),
-                            coordinatesText = "47.72100° N, 12.82500° E",
                             address = "Thumsee, Bavaria",
                             preferredLegEnds = null
                         )
@@ -302,7 +301,6 @@ class TrailMakerScreenTest {
                             nameForStop = "",
                             distanceAlongRouteMeters = null,
                             coordinate = GeoCoordinate(47.721, 12.825),
-                            coordinatesText = "47.72100° N, 12.82500° E",
                             address = null,
                             preferredLegEnds = null
                         )

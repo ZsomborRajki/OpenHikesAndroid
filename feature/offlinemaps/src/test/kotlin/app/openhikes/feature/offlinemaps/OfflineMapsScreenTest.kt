@@ -35,7 +35,6 @@ import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineFileRole
 import app.openhikes.core.model.OfflineListPhase
 import app.openhikes.core.testing.TestFixtures
-import app.openhikes.core.ui.format.StorageSizeFormatter
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.util.Locale
@@ -186,7 +185,7 @@ class OfflineMapsScreenTest {
             minimumZoom = 15,
             maximumZoom = 15
         )
-        val size = StorageSizeFormatter.formatBytes(2_000_000L)
+        val size = "2.0 MB"
         val resolved = mutableMapOf<String, String>()
 
         composeRule.setContent {

@@ -1,15 +1,33 @@
 package app.openhikes.core.common.backup
 
+import app.openhikes.core.common.HikeTitleWords
 import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteTint
 import app.openhikes.core.model.TrailPlaceOsm
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 
 class LibraryArchiveSanitizerTest {
     private val limits = LibraryArchiveLimits()
+
+    private fun sanitize(hike: ArchivedHike, limits: LibraryArchiveLimits): ArchivedHike? =
+        LibraryArchiveSanitizer.sanitize(hike, limits, EnglishHikeTitleWords)
+
+    @Test
+    fun aRecordWithoutATitleTakesTheRestoredHikeTitleItIsGiven() {
+        val words = object : HikeTitleWords by EnglishHikeTitleWords {
+            override fun restoredHike(): String = "Wiederhergestellte Wanderung"
+        }
+
+        val untitled = LibraryArchiveSanitizer.sanitize(baseHike().copy(title = "  "), limits, words)!!
+        val titled = LibraryArchiveSanitizer.sanitize(baseHike().copy(title = "Thumsee"), limits, words)!!
+
+        assertThat(untitled.title).isEqualTo("Wiederhergestellte Wanderung")
+        assertThat(titled.title).isEqualTo("Thumsee")
+    }
 
     @Test
     fun boundsTextDropsOffGlobePointsAndFallsBackOnBadStyle() {
@@ -31,7 +49,7 @@ class LibraryArchiveSanitizerTest {
             )
         )
 
-        val sanitized = LibraryArchiveSanitizer.sanitize(hike, limits)!!
+        val sanitized = sanitize(hike, limits)!!
 
         assertThat(sanitized.title.codePointCount(0, sanitized.title.length)).isAtMost(512)
         assertThat(sanitized.title.toByteArray().size).isAtMost(512)
@@ -65,12 +83,12 @@ class LibraryArchiveSanitizerTest {
             )
         val photo = ArchivedPhoto(id = "f", capturedAtEpochMillis = 0L)
 
-        assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(id = "../evil"), limits)).isNull()
-        assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(id = ".."), limits)).isNull()
-        assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(rawRoute = List(3) { point }), small)).isNull()
-        assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(places = List(2) { place }), small)).isNull()
-        assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(walks = List(2) { walk }), small)).isNull()
-        assertThat(LibraryArchiveSanitizer.sanitize(baseHike().copy(photos = List(2) { photo }), small)).isNull()
+        assertThat(sanitize(baseHike().copy(id = "../evil"), limits)).isNull()
+        assertThat(sanitize(baseHike().copy(id = ".."), limits)).isNull()
+        assertThat(sanitize(baseHike().copy(rawRoute = List(3) { point }), small)).isNull()
+        assertThat(sanitize(baseHike().copy(places = List(2) { place }), small)).isNull()
+        assertThat(sanitize(baseHike().copy(walks = List(2) { walk }), small)).isNull()
+        assertThat(sanitize(baseHike().copy(photos = List(2) { photo }), small)).isNull()
         val pending = ArchivedPendingCommunityPhoto(
             commonsId = "M1",
             pageId = 1,
@@ -81,9 +99,9 @@ class LibraryArchiveSanitizerTest {
             creditJson = "{}"
         )
         assertThat(
-            LibraryArchiveSanitizer.sanitize(baseHike().copy(pendingCommunityPhotos = List(2) { pending }), small)
+            sanitize(baseHike().copy(pendingCommunityPhotos = List(2) { pending }), small)
         ).isNull()
-        assertThat(LibraryArchiveSanitizer.sanitize(baseHike(), small)).isNotNull()
+        assertThat(sanitize(baseHike(), small)).isNotNull()
     }
 
     @Test
@@ -121,7 +139,7 @@ class LibraryArchiveSanitizerTest {
             )
         )
 
-        val sanitized = LibraryArchiveSanitizer.sanitize(hike, limits)!!
+        val sanitized = sanitize(hike, limits)!!
 
         assertThat(sanitized.places.map { it.id }).containsExactly("hut")
         assertThat(sanitized.places.single().osm).isNull()
@@ -150,7 +168,7 @@ class LibraryArchiveSanitizerTest {
             endReason = "eaten-by-bear"
         )
 
-        val sanitized = LibraryArchiveSanitizer.sanitize(baseHike().copy(walks = listOf(walk)), limits)!!.walks.single()
+        val sanitized = sanitize(baseHike().copy(walks = listOf(walk)), limits)!!.walks.single()
 
         assertThat(sanitized.distanceMeters).isEqualTo(0.0)
         assertThat(sanitized.durationSeconds).isEqualTo(5.0)

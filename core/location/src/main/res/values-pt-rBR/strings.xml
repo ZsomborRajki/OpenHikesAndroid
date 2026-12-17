@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Trilha ao Entardecer – %1$s</string>
     <string name="recording_title_other">Trilha – %1$s</string>
     <string name="recording_title_loop">Circuito %1$s</string>
+    <string name="recording_notification_untitled">Trilha</string>
 </resources>

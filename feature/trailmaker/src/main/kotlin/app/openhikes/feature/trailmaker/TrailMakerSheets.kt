@@ -57,6 +57,7 @@ import app.openhikes.core.model.TrailStopRecent
 import app.openhikes.core.model.TrailStopSearchResult
 import app.openhikes.core.ui.components.iconRes
 import app.openhikes.core.ui.components.tintColor
+import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val SheetCornerRadius = 24.dp
@@ -399,9 +400,11 @@ internal fun TrailPlaceCardDialog(
     val role = card.role
     // A placed stop's card says it as its row and its pin do; a dropped pin is no stop yet, and a
     // found place is named as its row in the sheet names it.
+    val droppedPinTitle = stringResource(R.string.trail_place_dropped_pin)
+    val coordinatesText = coordinateText(card.coordinate)
     val title = when {
         card.isFoundPlace -> foundPlaceTitle(card.title, card.placeSymbol)
-        card.isDroppedPin || role == null -> card.title
+        card.isDroppedPin || role == null -> card.title.ifBlank { droppedPinTitle }
         else -> stopLine.heading(card.nameForStop, card.heightMeters, role)
     }
     val subtitle = when {
@@ -414,7 +417,7 @@ internal fun TrailPlaceCardDialog(
     val lat = card.coordinate.latitude
     val lon = card.coordinate.longitude
     val osmLink = "https://www.openstreetmap.org/?mlat=$lat&mlon=$lon#map=15/$lat/$lon"
-    val shareText = listOfNotNull(title, card.address, card.coordinatesText, osmLink).joinToString("\n")
+    val shareText = listOfNotNull(title, card.address, coordinatesText, osmLink).joinToString("\n")
 
     Dialog(onDismissRequest = { onAction(TrailMakerAction.ClosePlaceCard) }) {
         Surface(
@@ -648,7 +651,7 @@ private fun TrailPlaceCardDetails(card: TrailPlaceCardState) {
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            text = card.coordinatesText,
+            text = coordinateText(card.coordinate),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_COORDINATES)
         )

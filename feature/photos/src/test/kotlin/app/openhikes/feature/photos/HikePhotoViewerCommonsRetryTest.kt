@@ -12,6 +12,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import com.google.common.truth.Truth.assertThat
@@ -142,6 +143,7 @@ class HikePhotoViewerCommonsRetryTest {
 
     private fun createViewModel() = HikePhotoViewerViewModel(
         rawHikeId = hikeId.value,
+        photoPinWords = EnglishPhotoPinWords,
         startPhotoId = copy.id,
         hikeRepository = hikeRepository,
         mapClaimCoordinator = MapClaimCoordinator(),

@@ -33,7 +33,6 @@ import app.openhikes.core.ui.R
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import java.net.URLEncoder
 import java.util.Locale
-import kotlin.math.abs
 
 private val BadgeDefaultSize = 44.dp
 private val BadgeIconSize = 22.dp
@@ -112,22 +111,9 @@ fun TrailPoint.rememberDisplayName(): String {
 }
 
 /**
- * Formats coordinates consistently across place detail, add-place, and share flows.
+ * Links to a place for the share flows; its text is [app.openhikes.core.ui.format.CoordinateFormatter]'s.
  */
 object TrailPlaceCoordinates {
-    fun format(coordinate: GeoCoordinate): String {
-        val latDir = if (coordinate.latitude >= 0.0) "N" else "S"
-        val lonDir = if (coordinate.longitude >= 0.0) "E" else "W"
-        return String.format(
-            Locale.US,
-            "%.5f° %s, %.5f° %s",
-            abs(coordinate.latitude),
-            latDir,
-            abs(coordinate.longitude),
-            lonDir
-        )
-    }
-
     fun geoUri(coordinate: GeoCoordinate, title: String): String {
         val lat = String.format(Locale.US, "%.6f", coordinate.latitude)
         val lon = String.format(Locale.US, "%.6f", coordinate.longitude)

@@ -47,7 +47,6 @@
     <string name="recording_failure_precise_required">Für genaue Wege ist der Zugriff auf den genauen Standort nötig.</string>
     <string name="recording_failure_too_short">Zeichne mindestens zwei GPS-Punkte auf, bevor du eine Wanderung speicherst.</string>
     <string name="recording_failure_storage_unavailable">Der Speicher ist auf diesem Gerät gerade nicht verfügbar.</string>
-    <string name="recording_failure_storage_generic">Journal konnte nicht gespeichert werden: %1$s</string>
     <string name="recording_failure_save_generic">Diese Wanderung konnte noch nicht gespeichert werden. Dein Weg ist im lokalen Journal sicher – versuche es erneut, wenn du so weit bist.</string>
     <string name="recording_places_section_title">Orte</string>
     <string name="recording_photos_section_title">Fotos</string>
@@ -55,4 +54,5 @@
     <string name="recording_followed_trail">Gefolgt: %1$s</string>
     <string name="recording_current_trail_spoken_named">Auf %1$s</string>
     <string name="recording_failure_discard">Die Aufzeichnung konnte nicht vollständig verworfen werden. Versuche es erneut, um sie von diesem Gerät zu entfernen.</string>
+    <string name="recording_failure_storage">Die Aufzeichnung konnte nicht sicher geschrieben werden.</string>
 </resources>

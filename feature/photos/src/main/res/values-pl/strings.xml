@@ -74,4 +74,5 @@
     <string name="photo_discovery_evidence_walk">umieszczone według postępu wędrówki</string>
     <string name="photo_discovery_cell_description">Zdjęcie zrobione o %1$s, %2$s</string>
     <string name="photo_discovery_limited_results_body">OpenHikes widzi tylko udostępnione mu zdjęcia. Udostępnij więcej, aby poszukać innych z tej wędrówki.</string>
+    <string name="photos_viewer_photograph_description">Fotografia</string>
 </resources>

@@ -1,7 +1,18 @@
 package app.openhikes.core.model
 
 /**
+ * What a credit's prefix says when the words are the app's own description of a layer rather than
+ * a provider's wording: those are drawn in the hiker's language (`:core:ui`), while `Maps ©` and
+ * `Data ©`, worded as Thunderforest's terms word them, and every name stay as they are.
+ */
+enum class MapCreditTopic {
+    LAND_COVER,
+    HIKING_ROUTES
+}
+
+/**
  * A single party credited on a map surface along with the license/project URL required by terms.
+ * [prefix] is the English wording; a credit with a [topic] is drawn with that topic's words instead.
  *
  * [printedText] is the credit a picture of the map carries when it leaves the app with no link
  * beside it, such as a walk's share card: the address or wording the party's terms ask for there.
@@ -11,6 +22,7 @@ data class MapAttributionCredit(
     val prefix: String,
     val url: String,
     val compactTitle: String = title,
+    val topic: MapCreditTopic? = null,
     val printedText: String = "$prefix $title"
 ) {
     val plainText: String
@@ -79,6 +91,7 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             prefix = "Land cover ©",
             url = "https://esa-worldcover.org",
             compactTitle = "ESA WorldCover",
+            topic = MapCreditTopic.LAND_COVER,
             // The wording ESA WorldCover's CC BY 4.0 terms ask for.
             printedText = "© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) " +
                 "processed by ESA WorldCover consortium"
@@ -95,7 +108,8 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             title = "Waymarked Trails",
             prefix = "Hiking routes ©",
             url = "https://hiking.waymarkedtrails.org",
-            compactTitle = "Waymarked Trails"
+            compactTitle = "Waymarked Trails",
+            topic = MapCreditTopic.HIKING_ROUTES
         )
 
         internal val stadiaMaps = MapAttributionCredit(

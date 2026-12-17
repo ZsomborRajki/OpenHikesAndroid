@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.PhotoMapPin
+import app.openhikes.core.ui.format.PhotoPinWords
+import app.openhikes.core.ui.format.rememberFormatterWords
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.time.Instant
 import java.time.ZoneId
@@ -71,31 +73,27 @@ object PhotoPresentationFormatter {
         return Instant.ofEpochMilli(epochMillis).atZone(zoneId).format(formatter)
     }
 
-    fun pinSpokenLabel(pin: PhotoMapPin): String {
+    fun pinSpokenLabel(pin: PhotoMapPin, words: PhotoPinWords): String {
         val timestamp = formatTimestamp(pin.photo.capturedAtEpochMillis)
-        return if (pin.count > 1) {
-            "${pin.count} photos taken here, first on $timestamp"
-        } else {
-            "Photo taken $timestamp"
-        }
+        return if (pin.count > 1) words.photosTakenHere(pin.count, timestamp) else words.photoTaken(timestamp)
     }
 
-    fun pinSubtitle(pin: PhotoMapPin): String? = if (pin.count > 1) "First of ${pin.count} photos taken here" else null
+    fun pinSubtitle(pin: PhotoMapPin, words: PhotoPinWords): String? =
+        if (pin.count > 1) words.firstOfPhotosTakenHere(pin.count) else null
 
-    fun pinPreviewLabel(pin: PhotoMapPin): String {
+    fun pinPreviewLabel(pin: PhotoMapPin, words: PhotoPinWords): String {
         val timestamp = formatTimestamp(pin.photo.capturedAtEpochMillis)
         val base = if (pin.count > 1) {
-            "Open photo taken $timestamp, first of ${pin.count} taken here"
+            words.openFirstOfPhotosTaken(pin.count, timestamp)
         } else {
-            "Open photo taken $timestamp"
+            words.openPhotoTaken(timestamp)
         }
-        return if (pin.photo.recordsPlaceOnly) "$base, no photo in the file" else base
+        return if (pin.photo.recordsPlaceOnly) words.placeOnly(base) else base
     }
 
-    fun stripTileDescription(indexZeroBased: Int, totalCount: Int, photo: HikePhoto): String {
-        val placement = if (photo.isAnchored) "pinned to the trail" else "not pinned to the trail"
-        val base = "Photo ${indexZeroBased + 1} of $totalCount, $placement"
-        return if (photo.recordsPlaceOnly) "$base, no photo in the file" else base
+    fun stripTileDescription(indexZeroBased: Int, totalCount: Int, photo: HikePhoto, words: PhotoPinWords): String {
+        val base = words.stripTile(number = indexZeroBased + 1, total = totalCount, isPinned = photo.isAnchored)
+        return if (photo.recordsPlaceOnly) words.placeOnly(base) else base
     }
 }
 
@@ -112,6 +110,7 @@ fun HikePhotoStrip(
     stripTestTag: String = OpenHikesTestTags.HIKE_PHOTO_STRIP,
     contentPadding: PaddingValues = PaddingValues(0.dp)
 ) {
+    val words = rememberFormatterWords()
     LazyRow(
         horizontalArrangement = Arrangement.spacedBy(HikePhotoTileSpacing),
         contentPadding = contentPadding,
@@ -121,7 +120,7 @@ fun HikePhotoStrip(
             HikePhotoThumbnailTile(
                 photo = photo,
                 loadThumbnailBytes = loadThumbnailBytes,
-                description = PhotoPresentationFormatter.stripTileDescription(index, photos.size, photo),
+                description = PhotoPresentationFormatter.stripTileDescription(index, photos.size, photo, words),
                 onClick = { onPhotoClick(photo) }
             )
         }

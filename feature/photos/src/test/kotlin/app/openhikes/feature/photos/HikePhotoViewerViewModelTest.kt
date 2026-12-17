@@ -14,6 +14,7 @@ import app.openhikes.core.model.HikePhotoLicense
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import com.google.common.truth.Truth.assertThat
@@ -140,6 +141,7 @@ class HikePhotoViewerViewModelTest {
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -162,6 +164,7 @@ class HikePhotoViewerViewModelTest {
         }
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
@@ -217,6 +220,7 @@ class HikePhotoViewerViewModelTest {
         val repo = FakeHikeRepository(listOf(sampleHike(hikeId, listOf(placeOnly, missingLocal, missingLicensed))))
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "place-only",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
@@ -455,14 +459,14 @@ class HikePhotoViewerViewModelTest {
             coordinate = GeoCoordinate(47.7200, 12.8320)
         )
         val repo = TestPhotoHikeRepository(sampleHike(hikeId, listOf(p1, p2)))
-        val gate = CompletableDeferred<Unit>()
-        repo.removeGate = gate
+        val gate = CompletableDeferred<Unit>().also { repo.removeGate = it }
         repo.delegate.nextPhotoRemoveFailure = IOException("Disk busy")
         val coordinator = MapClaimCoordinator()
         val highlight = RouteHighlightState()
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -575,6 +579,7 @@ class HikePhotoViewerViewModelTest {
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p2",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -628,6 +633,7 @@ class HikePhotoViewerViewModelTest {
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
@@ -671,6 +677,7 @@ class HikePhotoViewerViewModelTest {
         }
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
@@ -694,6 +701,7 @@ class HikePhotoViewerViewModelTest {
     private fun createViewModel(hikeId: HikeId, startPhotoId: String, repo: HikeRepository): HikePhotoViewerViewModel =
         HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = startPhotoId,
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),

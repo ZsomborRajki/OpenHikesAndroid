@@ -15,5 +15,7 @@ internal object EnglishTrailStopWords : TrailStopWords {
 
     override fun alongRoute(distance: String): String = "$distance along the route"
 
+    override fun alternativeRoute(spokenTime: String): String = "Alternative route, $spokenTime"
+
     override fun placeKind(symbol: TrailPlaceSymbol?): String = symbol?.rawValue ?: "Place"
 }

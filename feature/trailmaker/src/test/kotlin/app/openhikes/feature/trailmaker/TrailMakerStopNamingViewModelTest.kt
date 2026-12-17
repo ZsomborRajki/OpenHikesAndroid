@@ -283,6 +283,8 @@ class TrailMakerStopNamingViewModelTest {
 
         override fun alongRoute(distance: String): String = EnglishTrailStopWords.alongRoute(distance)
 
+        override fun alternativeRoute(spokenTime: String): String = EnglishTrailStopWords.alternativeRoute(spokenTime)
+
         override fun placeKind(symbol: TrailPlaceSymbol?): String = EnglishTrailStopWords.placeKind(symbol)
     }
 

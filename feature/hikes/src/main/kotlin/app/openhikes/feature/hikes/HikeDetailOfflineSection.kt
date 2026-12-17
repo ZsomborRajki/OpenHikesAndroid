@@ -40,7 +40,7 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
 import app.openhikes.core.model.OfflineRouteSaving
-import app.openhikes.core.ui.format.StorageSizeFormatter
+import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 
@@ -296,7 +296,7 @@ private fun MissingCountriesDialogActions(
     coverage.missing.forEach { country ->
         val byteCount = coverage.missingByteCounts[country.id]
             ?: country.byteCount(withDetail = coverage.includesDetail, withElevation = coverage.includesElevation)
-        val sizeText = StorageSizeFormatter.formatBytes(byteCount)
+        val sizeText = storageSizeText(byteCount)
         FilledTonalButton(
             onClick = {
                 onDownloadCountry(country.id)

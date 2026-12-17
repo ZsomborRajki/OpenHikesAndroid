@@ -123,6 +123,7 @@ internal class OfflineFirstHikeRepository @Inject constructor(
         defaultDispatcher = defaultDispatcher
     )
     private val gpxImportStore = GpxImportStore(
+        titleWords = AndroidHikeTitleWords(context),
         database = database,
         hikeDao = hikeDao,
         trailPointDao = trailPointDao,

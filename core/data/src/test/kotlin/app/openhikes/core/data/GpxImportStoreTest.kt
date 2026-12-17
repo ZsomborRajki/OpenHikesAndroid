@@ -8,6 +8,7 @@ import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChoiceQuestion
 import app.openhikes.core.model.GpxTrackChooser
 import app.openhikes.core.testing.CrowdedTrailFixture
+import app.openhikes.core.testing.EnglishHikeTitleWords
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -156,6 +157,7 @@ class GpxImportStoreTest {
     private fun TestScope.createStore(): GpxImportStore {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         return GpxImportStore(
+            titleWords = EnglishHikeTitleWords,
             database = portableDb,
             hikeDao = portableDb.hikeDao(),
             trailPointDao = portableDb.trailPointDao(),

@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Drumeție de seară – %1$s</string>
     <string name="recording_title_other">Drumeție – %1$s</string>
     <string name="recording_title_loop">Circuitul %1$s</string>
+    <string name="recording_notification_untitled">Drumeție</string>
 </resources>

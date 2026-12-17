@@ -79,6 +79,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
 ) : LibraryBackupRepository {
     private val stagingRoot = File(context.cacheDir, STAGING_DIR_NAME)
+    private val titleWords = AndroidHikeTitleWords(context)
     private val busy = AtomicBoolean(false)
 
     /** Archive bounds enforced by both backup and restore; tests lower them to exercise limits. */
@@ -202,7 +203,7 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     }
 
     private suspend fun mergeStaged(staged: LibraryArchiveReadResult.Staged, limits: LibraryArchiveLimits) = try {
-        importer.restore(staged.hikes, limits) { completed, total ->
+        importer.restore(staged.hikes, limits, titleWords) { completed, total ->
             report(LibraryBackupOperation.RESTORE, completed, total)
         }
     } catch (_: IOException) {

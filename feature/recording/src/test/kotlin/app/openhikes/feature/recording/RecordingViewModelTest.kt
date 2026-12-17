@@ -25,6 +25,7 @@ import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeFirstRunTipsRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeRecordingController
@@ -56,6 +57,7 @@ class RecordingViewModelTest {
         val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart(carrying = seed) }
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = entryCoordinator,
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -105,6 +107,7 @@ class RecordingViewModelTest {
         val entryCoordinator = RecordingEntryCoordinator().apply { requestAutoStart(carrying = seed) }
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = entryCoordinator,
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -137,6 +140,7 @@ class RecordingViewModelTest {
         val coordinator = MapClaimCoordinator()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = entryCoordinator,
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -176,6 +180,7 @@ class RecordingViewModelTest {
         val controller = FakeRecordingController()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -214,6 +219,7 @@ class RecordingViewModelTest {
         val controller = FakeRecordingController()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -281,6 +287,7 @@ class RecordingViewModelTest {
         entryCoordinator.requestStopQuestion()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = entryCoordinator,
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -310,6 +317,7 @@ class RecordingViewModelTest {
         val entryCoordinator = RecordingEntryCoordinator()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = entryCoordinator,
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -369,8 +377,9 @@ class RecordingViewModelTest {
         val controller = FakeRecordingController(externalScope = backgroundScope).apply {
             stopGate = gate
         }
-        val firstVm = RecordingViewModel(
+        fun newViewModel() = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -382,6 +391,7 @@ class RecordingViewModelTest {
             addPlaceRequestRelay = AddPlaceRequestRelay(),
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
         )
+        val firstVm = newViewModel()
         val firstStore = ViewModelStore().apply { put("first", firstVm) }
         firstVm.onAction(RecordingAction.Start)
         advanceUntilIdle()
@@ -403,19 +413,7 @@ class RecordingViewModelTest {
         // Pressing Back clears the first ViewModel while finalization is suspended on applicationScope.
         firstStore.clear()
 
-        val secondVm = RecordingViewModel(
-            recordingController = controller,
-            recordingEntryCoordinator = RecordingEntryCoordinator(),
-            hikeRepository = FakeHikeRepository(),
-            userSettingsRepository = FakeUserSettingsRepository(),
-            firstRunTipsRepository = FakeFirstRunTipsRepository(),
-            mapClaimCoordinator = MapClaimCoordinator(),
-            trailPlacesOverlayState = TrailPlacesOverlayState(),
-            trailPhotosOverlayState = TrailPhotosOverlayState(),
-            photoCaptureController = PhotoCaptureController(),
-            addPlaceRequestRelay = AddPlaceRequestRelay(),
-            launchConfigHolder = LaunchConfigHolder(LaunchConfig(isUiTesting = true, enableSimulatedLocation = true))
-        )
+        val secondVm = newViewModel()
         val secondStore = ViewModelStore().apply { put("second", secondVm) }
         secondVm.uiState.test {
             assertThat(expectMostRecentItem().session.phase).isEqualTo(RecordingPhase.SAVING)
@@ -434,6 +432,7 @@ class RecordingViewModelTest {
         val controller = FakeRecordingController()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -488,6 +487,7 @@ class RecordingViewModelTest {
         val controller = FakeRecordingController()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -544,6 +544,7 @@ class RecordingViewModelTest {
         val controller = FakeRecordingController()
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),
@@ -601,6 +602,7 @@ class RecordingViewModelTest {
         val tipsRepo = FakeFirstRunTipsRepository(initialEnabled = true)
         val viewModel = RecordingViewModel(
             recordingController = controller,
+            photoPinWords = EnglishPhotoPinWords,
             recordingEntryCoordinator = RecordingEntryCoordinator(),
             hikeRepository = FakeHikeRepository(),
             userSettingsRepository = FakeUserSettingsRepository(),

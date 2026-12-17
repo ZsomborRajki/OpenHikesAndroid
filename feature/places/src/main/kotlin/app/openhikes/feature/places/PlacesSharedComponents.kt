@@ -53,8 +53,9 @@ import app.openhikes.core.model.TrailPlaceFact
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.WikidataPhoto
 import app.openhikes.core.model.WikidataPlace
+import app.openhikes.core.ui.R as CoreUiR
 import app.openhikes.core.ui.components.TrailPlaceBadge
-import app.openhikes.core.ui.components.TrailPlaceCoordinates
+import app.openhikes.core.ui.format.coordinateText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -170,7 +171,7 @@ private fun PlaceLocationCard(coordinate: GeoCoordinate, openStreetMapUrl: Strin
             )
             SelectionContainer {
                 Text(
-                    text = TrailPlaceCoordinates.format(coordinate),
+                    text = coordinateText(coordinate),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.testTag(OpenHikesTestTags.TRAIL_PLACE_COORDINATES)
@@ -326,12 +327,20 @@ private fun WikidataCreditDialog(photo: WikidataPhoto, onOpenUrl: (String) -> Un
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 photo.credit.author?.let { author ->
                     Text(
-                        text = "${stringResource(R.string.places_wikidata_credit_author)}: $author",
+                        text = stringResource(
+                            CoreUiR.string.label_value,
+                            stringResource(R.string.places_wikidata_credit_author),
+                            author
+                        ),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
                 Text(
-                    text = "${stringResource(R.string.places_wikidata_credit_license)}: ${photo.credit.license.name}",
+                    text = stringResource(
+                        CoreUiR.string.label_value,
+                        stringResource(R.string.places_wikidata_credit_license),
+                        photo.credit.license.name
+                    ),
                     style = MaterialTheme.typography.bodyMedium
                 )
                 photo.credit.license.url?.let { licenseUrl ->

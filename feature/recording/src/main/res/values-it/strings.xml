@@ -49,7 +49,6 @@
     <string name="recording_failure_precise_required">Per tracciare sentieri precisi serve l’accesso alla posizione esatta.</string>
     <string name="recording_failure_too_short">Registra almeno due punti GPS prima di salvare un’escursione.</string>
     <string name="recording_failure_storage_unavailable">Lo spazio di archiviazione non è disponibile su questo dispositivo in questo momento.</string>
-    <string name="recording_failure_storage_generic">Salvataggio del diario non riuscito: %1$s</string>
     <string name="recording_failure_save_generic">Impossibile salvare ancora questa escursione. Il sentiero è al sicuro nel diario locale – riprova quando vuoi.</string>
     <string name="recording_places_section_title">Luoghi</string>
     <string name="recording_photos_section_title">Foto</string>
@@ -57,4 +56,5 @@
     <string name="recording_followed_trail">Sentiero seguito: %1$s</string>
     <string name="recording_current_trail_spoken_named">Su %1$s</string>
     <string name="recording_failure_discard">Impossibile completare l’eliminazione della registrazione. Riprova per rimuoverla dal dispositivo.</string>
+    <string name="recording_failure_storage">Impossibile scrivere la registrazione in modo sicuro.</string>
 </resources>

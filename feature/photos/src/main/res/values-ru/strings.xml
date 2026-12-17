@@ -74,4 +74,5 @@
     <string name="photo_discovery_evidence_walk">размещено по тому, сколько вы успели пройти</string>
     <string name="photo_discovery_cell_description">Фото снято в %1$s, %2$s</string>
     <string name="photo_discovery_limited_results_body">OpenHikes видит только те фото, к которым вы дали доступ. Откройте доступ к другим, чтобы найти снимки этого похода.</string>
+    <string name="photos_viewer_photograph_description">Фотография</string>
 </resources>

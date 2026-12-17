@@ -19,6 +19,7 @@ import app.openhikes.core.testing.FakeRouteElevationSource
 import app.openhikes.core.testing.FakeTrailGraphProvider
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeCommonsPhotoSearch
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeOfflineCountryRepository
@@ -120,6 +121,7 @@ class HikeDetailWalkStartViewModelTest {
     private fun createViewModel(hike: Hike, walkController: FakeTrailWalkController): HikeDetailViewModel =
         HikeDetailViewModel(
             rawHikeId = hike.id.value,
+            photoPinWords = EnglishPhotoPinWords,
             hikeRepository = FakeHikeRepository(listOf(hike)),
             userSettingsRepository = FakeUserSettingsRepository(),
             offlineCountryRepository = FakeOfflineCountryRepository(),

@@ -195,4 +195,31 @@
         <item quantity="few">%1$s pct.</item>
         <item quantity="other">%1$s pct.</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s B</string>
+    <string name="storage_size_kilobytes">%1$s KB</string>
+    <string name="storage_size_megabytes">%1$s MB</string>
+    <string name="storage_size_gigabytes">%1$s GB</string>
+    <string name="photo_pin_taken">Poză din %1$s</string>
+    <string name="photo_pin_open_taken">Deschideți poza din %1$s</string>
+    <string name="photo_pin_place_only">%1$s, fără poză în fișier</string>
+    <string name="photo_strip_tile_pinned">Poza %1$d din %2$d, fixată pe traseu</string>
+    <string name="photo_strip_tile_not_pinned">Poza %1$d din %2$d, nefixată pe traseu</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">Poze făcute aici: %1$d, prima pe %2$s</item>
+        <item quantity="few">Poze făcute aici: %1$d, prima pe %2$s</item>
+        <item quantity="other">Poze făcute aici: %1$d, prima pe %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">Prima poză din cele %1$d făcute aici</item>
+        <item quantity="few">Prima poză din cele %1$d făcute aici</item>
+        <item quantity="other">Prima poză din cele %1$d făcute aici</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Deschideți poza din %1$s, prima dintre cele %2$d făcute aici</item>
+        <item quantity="few">Deschideți poza din %1$s, prima dintre cele %2$d făcute aici</item>
+        <item quantity="other">Deschideți poza din %1$s, prima dintre cele %2$d făcute aici</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Acoperirea terenului ©</string>
+    <string name="map_credit_hiking_routes_prefix">Trasee turistice ©</string>
 </resources>

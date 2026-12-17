@@ -18,6 +18,7 @@ import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -121,6 +122,7 @@ class HikePhotoViewerScreenTest {
     private fun createViewModel(hikeId: HikeId, startPhotoId: String, repo: HikeRepository): HikePhotoViewerViewModel =
         HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
+            photoPinWords = EnglishPhotoPinWords,
             startPhotoId = startPhotoId,
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),

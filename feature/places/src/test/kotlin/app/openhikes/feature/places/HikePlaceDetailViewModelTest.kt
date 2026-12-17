@@ -18,6 +18,7 @@ import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.testing.FakeTrailPointSource
 import app.openhikes.core.testing.FakeWikidataPlaceSource
 import app.openhikes.core.testing.MainDispatcherRule
+import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
@@ -144,6 +145,7 @@ class HikePlaceDetailViewModelTest {
         overlayState: TrailPlacesOverlayState = TrailPlacesOverlayState()
     ): HikePlaceDetailViewModel = HikePlaceDetailViewModel(
         rawHikeId = hikeId.value,
+        photoPinWords = EnglishPhotoPinWords,
         placeId = placeId,
         hikeRepository = FakeHikeRepository(listOf(sampleHike(hikeId, places))),
         userSettingsRepository = FakeUserSettingsRepository(),

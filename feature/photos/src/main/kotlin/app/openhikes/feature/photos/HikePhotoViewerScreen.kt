@@ -382,6 +382,7 @@ private fun PhotoViewerPage(
     onRetryDownload: () -> Unit
 ) {
     var retryCount by remember(photo.id) { mutableIntStateOf(0) }
+    val photographDescription = stringResource(R.string.photos_viewer_photograph_description)
     val pageState by produceState<PhotoPageState>(
         initialValue = PhotoPageState.Loading,
         photo.id,
@@ -416,7 +417,7 @@ private fun PhotoViewerPage(
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .fillMaxSize()
-                    .semantics { contentDescription = "Photograph" }
+                    .semantics { contentDescription = photographDescription }
             )
             is PhotoPageState.Unavailable -> PhotoUnavailableView(
                 reason = current.reason,

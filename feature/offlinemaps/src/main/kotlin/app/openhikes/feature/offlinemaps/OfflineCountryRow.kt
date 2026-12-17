@@ -41,7 +41,7 @@ import app.openhikes.core.model.OfflineCountryExtra
 import app.openhikes.core.model.OfflineCountryOffer
 import app.openhikes.core.model.OfflineDownloadFailure
 import app.openhikes.core.model.OfflineDownloadPhase
-import app.openhikes.core.ui.format.StorageSizeFormatter
+import app.openhikes.core.ui.format.storageSizeText
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import kotlin.math.roundToInt
 
@@ -197,7 +197,7 @@ private fun CountryRowOfferButton(title: String, iconRes: Int, tint: Color, test
 
 @Composable
 internal fun additionOfferTitle(offer: OfflineCountryOffer): String {
-    val sizeText = StorageSizeFormatter.formatBytes(offer.byteCount)
+    val sizeText = storageSizeText(offer.byteCount)
     val hasDetail = OfflineCountryExtra.DETAIL in offer.extras
     val hasElevation = OfflineCountryExtra.ELEVATION in offer.extras
     return when {
@@ -209,7 +209,7 @@ internal fun additionOfferTitle(offer: OfflineCountryOffer): String {
 
 @Composable
 internal fun removalOfferTitle(offer: OfflineCountryOffer): String {
-    val sizeText = StorageSizeFormatter.formatBytes(offer.byteCount)
+    val sizeText = storageSizeText(offer.byteCount)
     val hasDetail = OfflineCountryExtra.DETAIL in offer.extras
     val hasElevation = OfflineCountryExtra.ELEVATION in offer.extras
     return when {
@@ -278,8 +278,8 @@ private fun resolveRowStatus(
             OfflineDownloadPhase.DOWNLOADING -> CountryRowStatus(
                 text = stringResource(
                     R.string.offline_maps_status_downloading,
-                    StorageSizeFormatter.formatBytes(download.writtenBytes),
-                    StorageSizeFormatter.formatBytes(download.totalBytes)
+                    storageSizeText(download.writtenBytes),
+                    storageSizeText(download.totalBytes)
                 ),
                 isError = false
             )
@@ -295,7 +295,7 @@ private fun resolveRowStatus(
         installedRecord != null && hasUpdate -> CountryRowStatus(
             text = stringResource(
                 R.string.offline_maps_status_update_available,
-                StorageSizeFormatter.formatBytes(entry.byteCount)
+                storageSizeText(entry.byteCount)
             ),
             isError = false
         )
@@ -310,12 +310,12 @@ private fun resolveRowStatus(
                 } else {
                     R.string.offline_maps_status_downloaded_without_elevation
                 },
-                StorageSizeFormatter.formatBytes(installedRecord.byteCount)
+                storageSizeText(installedRecord.byteCount)
             ),
             isError = false
         )
 
-        else -> CountryRowStatus(StorageSizeFormatter.formatBytes(entry.byteCount), isError = false)
+        else -> CountryRowStatus(storageSizeText(entry.byteCount), isError = false)
     }
 }
 

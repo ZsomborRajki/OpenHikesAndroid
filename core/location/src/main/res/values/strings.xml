@@ -63,4 +63,5 @@
     <string name="recording_title_place_day" translatable="false">%1$s – %2$s</string>
     <!-- The town the walk started in, the trail it followed, then the day. -->
     <string name="recording_title_town_trail_day" translatable="false">%1$s – %2$s – %3$s</string>
+    <string name="recording_notification_untitled">Hike</string>
 </resources>

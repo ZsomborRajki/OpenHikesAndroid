@@ -7,7 +7,6 @@ import app.openhikes.core.model.CuratedTrailFacts
 import app.openhikes.core.model.CuratedTrailNotice
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.DistanceUnit
-import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.TrailShape
 import app.openhikes.core.model.TrailWaymark
 import app.openhikes.core.model.WaymarkColor
@@ -104,7 +103,4 @@ object CommunityFormatters {
         val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale)
         return Instant.ofEpochMilli(epochMillis).atZone(zoneId).toLocalDate().format(formatter)
     }
-
-    fun formatCoordinates(coordinate: GeoCoordinate): String =
-        String.format(Locale.US, "%.5f, %.5f", coordinate.latitude, coordinate.longitude)
 }

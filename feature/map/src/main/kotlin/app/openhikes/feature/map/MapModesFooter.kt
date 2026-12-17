@@ -37,6 +37,9 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MapAttribution
+import app.openhikes.core.ui.format.creditsText
+import app.openhikes.core.ui.format.prefixText
+import app.openhikes.core.ui.format.rememberFormatterWords
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 
 private val HorizontalMargin = 16.dp
@@ -69,6 +72,7 @@ internal fun MapModesOfflineMapsRow(
         installedByteCount = installedByteCount,
         emptySummary = emptySummary,
         installedTemplate = { joined, size -> String.format(locale, installedFormat, joined, size) },
+        sizeWords = rememberFormatterWords(),
         locale = locale
     )
 
@@ -234,10 +238,12 @@ internal fun TileAttributionFooter(
 ) {
     val linkColor = MaterialTheme.colorScheme.primary
     val openCreditFormat = stringResource(R.string.map_modes_open_credit_action)
+    val prefixes = attribution.credits.map { it.prefixText() }
+    val spokenCredits = attribution.creditsText()
     val annotated = buildAnnotatedString {
         attribution.credits.forEachIndexed { index, credit ->
             if (index > 0) append(", ")
-            append(credit.prefix)
+            append(prefixes[index])
             append(' ')
             val link = LinkAnnotation.Url(
                 url = credit.url,
@@ -268,7 +274,7 @@ internal fun TileAttributionFooter(
             .fillMaxWidth()
             .defaultMinSize(minHeight = TouchTargetMinSize)
             .semantics(mergeDescendants = true) {
-                contentDescription = attribution.plainText
+                contentDescription = spokenCredits
                 customActions = accessibilityActions
             }
             .testTag(OpenHikesTestTags.TILE_ATTRIBUTION)

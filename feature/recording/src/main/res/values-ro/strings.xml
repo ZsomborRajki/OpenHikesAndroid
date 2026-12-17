@@ -49,7 +49,6 @@
     <string name="recording_failure_precise_required">Pentru trasee exacte este necesar accesul la localizarea exactă.</string>
     <string name="recording_failure_too_short">Înregistrați cel puțin două puncte GPS înainte de a salva o drumeție.</string>
     <string name="recording_failure_storage_unavailable">Spațiul de stocare nu este disponibil pe acest dispozitiv acum.</string>
-    <string name="recording_failure_storage_generic">Stocarea jurnalului a eșuat: %1$s</string>
     <string name="recording_failure_save_generic">Această drumeție nu a putut fi salvată încă. Traseul dvs. este în siguranță în jurnalul local – reîncercați când sunteți gata.</string>
     <string name="recording_places_section_title">Locuri</string>
     <string name="recording_photos_section_title">Poze</string>
@@ -57,4 +56,5 @@
     <string name="recording_followed_trail">Traseu urmat: %1$s</string>
     <string name="recording_current_trail_spoken_named">Pe %1$s</string>
     <string name="recording_failure_discard">Înregistrarea nu a putut fi eliminată complet. Încearcă din nou ca s-o ștergi de pe dispozitiv.</string>
+    <string name="recording_failure_storage">Nu s-a putut scrie înregistrarea în siguranță.</string>
 </resources>

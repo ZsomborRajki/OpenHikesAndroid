@@ -47,7 +47,6 @@
     <string name="recording_failure_precise_required">Για ακριβή μονοπάτια απαιτείται πρόσβαση στην ακριβή τοποθεσία.</string>
     <string name="recording_failure_too_short">Καταγράψτε τουλάχιστον δύο σημεία GPS πριν αποθηκεύσετε μια πεζοπορία.</string>
     <string name="recording_failure_storage_unavailable">Ο αποθηκευτικός χώρος δεν είναι διαθέσιμος σε αυτήν τη συσκευή αυτήν τη στιγμή.</string>
-    <string name="recording_failure_storage_generic">Η αποθήκευση του ημερολογίου απέτυχε: %1$s</string>
     <string name="recording_failure_save_generic">Αδυναμία αποθήκευσης αυτής της πεζοπορίας ακόμη. Το μονοπάτι σας είναι ασφαλές στο τοπικό ημερολόγιο – δοκιμάστε ξανά όταν είστε έτοιμοι.</string>
     <string name="recording_places_section_title">Μέρη</string>
     <string name="recording_photos_section_title">Φωτογραφίες</string>
@@ -55,4 +54,5 @@
     <string name="recording_followed_trail">Ακολουθήθηκε: %1$s</string>
     <string name="recording_current_trail_spoken_named">Στο μονοπάτι «%1$s»</string>
     <string name="recording_failure_discard">Δεν ολοκληρώθηκε η απόρριψη της καταγραφής. Δοκιμάστε ξανά για να την αφαιρέσετε από τη συσκευή.</string>
+    <string name="recording_failure_storage">Δεν ήταν δυνατή η ασφαλής εγγραφή της καταγραφής.</string>
 </resources>

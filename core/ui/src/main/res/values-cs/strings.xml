@@ -196,4 +196,34 @@
         <item quantity="many">%1$s b.</item>
         <item quantity="other">%1$s b.</item>
     </plurals>
+    <string name="storage_size_bytes">%1$s B</string>
+    <string name="storage_size_kilobytes">%1$s KB</string>
+    <string name="storage_size_megabytes">%1$s MB</string>
+    <string name="storage_size_gigabytes">%1$s GB</string>
+    <string name="photo_pin_taken">Fotka pořízená %1$s</string>
+    <string name="photo_pin_open_taken">Otevřít fotku pořízenou %1$s</string>
+    <string name="photo_pin_place_only">%1$s, v souboru není fotka</string>
+    <string name="photo_strip_tile_pinned">Fotka %1$d z %2$d, připnuto k trase</string>
+    <string name="photo_strip_tile_not_pinned">Fotka %1$d z %2$d, nepřipnuto k trase</string>
+    <string name="label_value">%1$s: %2$s</string>
+    <plurals name="photo_pin_taken_here">
+        <item quantity="one">Fotky pořízené zde: %1$d, první %2$s</item>
+        <item quantity="few">Fotky pořízené zde: %1$d, první %2$s</item>
+        <item quantity="many">Fotky pořízené zde: %1$d, první %2$s</item>
+        <item quantity="other">Fotky pořízené zde: %1$d, první %2$s</item>
+    </plurals>
+    <plurals name="photo_pin_first_of_taken_here">
+        <item quantity="one">První z %1$d fotek pořízených zde</item>
+        <item quantity="few">První z %1$d fotek pořízených zde</item>
+        <item quantity="many">První z %1$d fotek pořízených zde</item>
+        <item quantity="other">První z %1$d fotek pořízených zde</item>
+    </plurals>
+    <plurals name="photo_pin_open_first_of_taken_here">
+        <item quantity="one">Otevřít fotku pořízenou %1$s, první z %2$d pořízených zde</item>
+        <item quantity="few">Otevřít fotku pořízenou %1$s, první z %2$d pořízených zde</item>
+        <item quantity="many">Otevřít fotku pořízenou %1$s, první z %2$d pořízených zde</item>
+        <item quantity="other">Otevřít fotku pořízenou %1$s, první z %2$d pořízených zde</item>
+    </plurals>
+    <string name="map_credit_land_cover_prefix">Krajinný pokryv ©</string>
+    <string name="map_credit_hiking_routes_prefix">Turistické trasy ©</string>
 </resources>

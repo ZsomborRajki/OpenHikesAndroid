@@ -7,4 +7,9 @@
     <string name="photo_share_credit_by">Photo par %1$s</string>
     <string name="photo_share_credit_by_license">Photo par %1$s · %2$s</string>
     <string name="photo_share_credit_license_only">Photo · %1$s</string>
+    <string name="hike_title_drawn_trail">Sentier, %1$s</string>
+    <string name="hike_title_track">Trace %1$d</string>
+    <string name="hike_title_file_track">%1$s, trace %2$d</string>
+    <string name="hike_title_imported">Randonnée importée</string>
+    <string name="hike_title_restored">Randonnée restaurée</string>
 </resources>

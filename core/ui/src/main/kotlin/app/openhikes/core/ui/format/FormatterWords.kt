@@ -9,15 +9,59 @@ import app.openhikes.core.model.TrailWidgetMetricKind
 import app.openhikes.core.model.WeatherUvCategory
 import app.openhikes.core.ui.R
 
+/** The sixteen compass points in the reader's language, for wind and for coordinates. */
+interface CompassWords {
+    /** One of the sixteen compass points, north first and clockwise: `0` is `N`, `15` is `NNW`. */
+    fun compassPoint(index: Int): String
+}
+
+/**
+ * The units [StorageSizeFormatter] writes a size in: `B`, `KB`, `MB`, `GB` in English, `Mo` in
+ * French, `МБ` in Russian. Each takes the figure already in the reader's digits.
+ */
+interface StorageSizeWords {
+    fun bytes(figure: String): String
+
+    fun kilobytes(figure: String): String
+
+    fun megabytes(figure: String): String
+
+    fun gigabytes(figure: String): String
+}
+
+/**
+ * What TalkBack reads for a photo pin on the map and for a photo in a strip, as whole sentences
+ * so each language orders the date and the count its own way.
+ */
+interface PhotoPinWords {
+    /** “Photo taken {date}”. */
+    fun photoTaken(timestamp: String): String
+
+    /** “{count} photos taken here, first on {date}”, in the plural [count] takes. */
+    fun photosTakenHere(count: Int, timestamp: String): String
+
+    /** “First of {count} photos taken here”. */
+    fun firstOfPhotosTakenHere(count: Int): String
+
+    /** “Open photo taken {date}”. */
+    fun openPhotoTaken(timestamp: String): String
+
+    /** “Open photo taken {date}, first of {count} taken here”. */
+    fun openFirstOfPhotosTaken(count: Int, timestamp: String): String
+
+    /** “{label}, no photo in the file”: a photo that keeps only its place. */
+    fun placeOnly(label: String): String
+
+    /** “Photo {n} of {total}, pinned to the trail” or “…, not pinned to the trail”. */
+    fun stripTile(number: Int, total: Int, isPinned: Boolean): String
+}
+
 /**
  * The words [WeatherReadingFormatter] puts around its figures. ICU has no compass points, UV
  * categories or wind sentences, so they come from string resources, through this seam so the
  * formatter stays testable without Android.
  */
-interface WeatherWords {
-    /** One of the sixteen compass points, north first and clockwise: `0` is `N`, `15` is `NNW`. */
-    fun compassPoint(index: Int): String
-
+interface WeatherWords : CompassWords {
     fun uvCategory(category: WeatherUvCategory): String
 
     /** “{index} {category}”: `3 Moderate`. */
@@ -60,13 +104,16 @@ interface TrailWidgetWords {
 }
 
 /**
- * [WeatherWords] and [TrailWidgetWords] read from this module's string resources, in the language
+ * The words of this file's interfaces read from this module's string resources, in the language
  * [context] is in at the moment a phrase is made. Built cheaply and read only when a phrase is: the
- * widget renders it, or a card composes.
+ * widget renders it, a card composes, or a screen's photo pins change.
  */
+@Suppress("TooManyFunctions") // One resource reader for every formatter seam the app hands out.
 class ResourceFormatterWords(private val context: Context) :
     WeatherWords,
-    TrailWidgetWords {
+    TrailWidgetWords,
+    StorageSizeWords,
+    PhotoPinWords {
     override fun compassPoint(index: Int): String = context.getString(COMPASS_POINTS[index])
 
     override fun uvCategory(category: WeatherUvCategory): String = context.getString(
@@ -119,6 +166,35 @@ class ResourceFormatterWords(private val context: Context) :
 
     override fun pointCount(count: Int, formattedCount: String): String =
         context.resources.getQuantityString(R.plurals.trail_widget_point_count, count, formattedCount)
+
+    override fun bytes(figure: String): String = context.getString(R.string.storage_size_bytes, figure)
+
+    override fun kilobytes(figure: String): String = context.getString(R.string.storage_size_kilobytes, figure)
+
+    override fun megabytes(figure: String): String = context.getString(R.string.storage_size_megabytes, figure)
+
+    override fun gigabytes(figure: String): String = context.getString(R.string.storage_size_gigabytes, figure)
+
+    override fun photoTaken(timestamp: String): String = context.getString(R.string.photo_pin_taken, timestamp)
+
+    override fun photosTakenHere(count: Int, timestamp: String): String =
+        context.resources.getQuantityString(R.plurals.photo_pin_taken_here, count, count, timestamp)
+
+    override fun firstOfPhotosTakenHere(count: Int): String =
+        context.resources.getQuantityString(R.plurals.photo_pin_first_of_taken_here, count, count)
+
+    override fun openPhotoTaken(timestamp: String): String = context.getString(R.string.photo_pin_open_taken, timestamp)
+
+    override fun openFirstOfPhotosTaken(count: Int, timestamp: String): String =
+        context.resources.getQuantityString(R.plurals.photo_pin_open_first_of_taken_here, count, timestamp, count)
+
+    override fun placeOnly(label: String): String = context.getString(R.string.photo_pin_place_only, label)
+
+    override fun stripTile(number: Int, total: Int, isPinned: Boolean): String = context.getString(
+        if (isPinned) R.string.photo_strip_tile_pinned else R.string.photo_strip_tile_not_pinned,
+        number,
+        total
+    )
 
     private companion object {
         val COMPASS_POINTS = intArrayOf(

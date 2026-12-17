@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Excursión vespertina – %1$s</string>
     <string name="recording_title_other">Excursión – %1$s</string>
     <string name="recording_title_loop">%1$s (circular)</string>
+    <string name="recording_notification_untitled">Excursión</string>
 </resources>

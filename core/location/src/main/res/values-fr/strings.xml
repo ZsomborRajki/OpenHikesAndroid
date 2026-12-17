@@ -53,4 +53,5 @@
     <string name="recording_title_evening">Randonnée du soir – %1$s</string>
     <string name="recording_title_other">Randonnée – %1$s</string>
     <string name="recording_title_loop">%1$s en boucle</string>
+    <string name="recording_notification_untitled">Randonnée</string>
 </resources>
