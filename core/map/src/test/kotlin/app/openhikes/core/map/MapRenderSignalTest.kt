@@ -10,7 +10,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.maplibre.compose.map.MapEvent
 
-class MapRenderWatchTest {
+class MapRenderSignalTest {
     @Test
     fun aRasterStyleCountsAsDrawnOnlyAfterASettleWithNoFailedSource() = runTest {
         val seen = mutableListOf<MapRenderSignal>()
