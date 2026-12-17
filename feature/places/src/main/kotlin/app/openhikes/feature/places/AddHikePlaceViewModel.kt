@@ -7,6 +7,7 @@ import app.openhikes.core.common.BoundedText
 import app.openhikes.core.common.TextBound
 import app.openhikes.core.data.CameraCaptureTempStore
 import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.data.PhotoFileIo
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.map.MapCameraCommand
 import app.openhikes.core.map.MapCameraTracker
@@ -76,7 +77,8 @@ class AddHikePlaceViewModel @AssistedInject constructor(
     private val mapClaimCoordinator: MapClaimCoordinator,
     private val mapCameraTracker: MapCameraTracker,
     private val trailPlacesOverlayState: TrailPlacesOverlayState,
-    private val photoCaptureController: PhotoCaptureController
+    private val photoCaptureController: PhotoCaptureController,
+    private val photoFileIo: PhotoFileIo
 ) : ViewModel() {
     @AssistedFactory
     interface Factory {
@@ -172,16 +174,59 @@ class AddHikePlaceViewModel @AssistedInject constructor(
         photoCaptureController.showAlert(PhotoCaptureAlert.CAMERA_SAVE_FAILED)
     }
 
-    fun onStageLibraryPhotos(bytesList: List<ByteArray>) {
-        val additions = bytesList.map { bytes ->
-            StagedPlacePhoto(
-                id = UUID.randomUUID().toString(),
-                bytes = bytes,
-                capturedAtEpochMillis = null,
-                fromCamera = false
+    /**
+     * Reads the picked [uriStrings] one at a time through the bounded picker reader, which keeps
+     * each picture's library identity, staging each as it arrives so the form stays usable. A pick
+     * that cannot be read or is too large is left out and reported once the rest are staged; a
+     * picture already staged under the same identity, picked twice or picked again, is staged once.
+     */
+    fun onStageLibraryPhotos(uriStrings: List<String>) {
+        if (uriStrings.isEmpty()) {
+            onSetStagingPhoto(false)
+            return
+        }
+        uiStateFlow.update { it.copy(isStagingPhoto = true) }
+        viewModelScope.launch {
+            var unreadable = 0
+            try {
+                for (uriString in uriStrings) {
+                    val payload = photoFileIo.readPickedUri(uriString)?.takeIf { it.bytes.isNotEmpty() }
+                    if (payload == null) {
+                        unreadable++
+                    } else {
+                        uiStateFlow.update { current ->
+                            current.withStagedPick(payload.bytes, payload.assetLocalIdentifier)
+                        }
+                    }
+                }
+            } finally {
+                uiStateFlow.update { it.copy(isStagingPhoto = false) }
+            }
+            if (unreadable > 0) {
+                photoCaptureController.showAlert(PhotoCaptureAlert.LIBRARY_IMPORT_FAILED)
+            }
+        }
+    }
+
+    private fun AddHikePlaceUiState.withStagedPick(
+        bytes: ByteArray,
+        assetLocalIdentifier: String?
+    ): AddHikePlaceUiState {
+        val alreadyStaged = assetLocalIdentifier != null &&
+            stagedPhotos.any { it.assetLocalIdentifier == assetLocalIdentifier }
+        return if (alreadyStaged) {
+            this
+        } else {
+            copy(
+                stagedPhotos = stagedPhotos + StagedPlacePhoto(
+                    id = UUID.randomUUID().toString(),
+                    bytes = bytes,
+                    capturedAtEpochMillis = null,
+                    fromCamera = false,
+                    assetLocalIdentifier = assetLocalIdentifier
+                )
             )
         }
-        uiStateFlow.update { it.copy(stagedPhotos = it.stagedPhotos + additions, isStagingPhoto = false) }
     }
 
     fun onRemoveStagedPhoto(stagedId: String) {
@@ -323,7 +368,7 @@ class AddHikePlaceViewModel @AssistedInject constructor(
                 hikeRepository.addPickedPhoto(
                     hikeId = hikeId,
                     bytes = item.bytes,
-                    assetLocalIdentifier = null,
+                    assetLocalIdentifier = item.assetLocalIdentifier,
                     fallbackCoordinate = place.coordinate,
                     placeId = place.id
                 )

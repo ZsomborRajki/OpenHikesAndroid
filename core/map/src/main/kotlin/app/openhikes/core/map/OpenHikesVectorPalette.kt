@@ -48,7 +48,13 @@ internal data class OpenHikesVectorPalette(
     val poiBench: Color,
     val poiShelter: Color,
     val poiViewpoint: Color,
-    val poiParking: Color
+    val poiParking: Color,
+    val labelPlace: Color,
+    val labelMinorPlace: Color,
+    val labelWater: Color,
+    val labelLandmark: Color,
+    val labelHut: Color,
+    val labelHalo: Color
 )
 
 /**
@@ -91,7 +97,13 @@ internal val OpenHikesCartoLightPalette = OpenHikesVectorPalette(
     poiBench = Color(0xFF734A08),
     poiShelter = Color(0xFF8C4A27),
     poiViewpoint = Color(0xFF0C8416),
-    poiParking = Color(0xFF0092DA)
+    poiParking = Color(0xFF0092DA),
+    labelPlace = Color(0xFF222222),
+    labelMinorPlace = Color(0xFF4F4F4F),
+    labelWater = Color(0xFF2F6699),
+    labelLandmark = Color(0xFF6E441E),
+    labelHut = Color(0xFF0057C2),
+    labelHalo = Color(0xF2FFFFFF)
 )
 
 /**
@@ -153,7 +165,13 @@ internal val OpenHikesDarkPalette = OpenHikesVectorPalette(
     poiBench = Color(0xFFD4A76A),
     poiShelter = Color(0xFFE0A46E),
     poiViewpoint = Color(0xFF57C063),
-    poiParking = Color(0xFF4DB5F0)
+    poiParking = Color(0xFF4DB5F0),
+    labelPlace = Color(0xFFEDEBE7),
+    labelMinorPlace = Color(0xFFC2BFB9),
+    labelWater = Color(0xFF8CC4F2),
+    labelLandmark = Color(0xFFE3BE96),
+    labelHut = Color(0xFF94BCFF),
+    labelHalo = Color(0xF00F1113)
 )
 
 internal fun openHikesVectorPaletteFor(paletteId: OpenHikesVectorPaletteId): OpenHikesVectorPalette = when (paletteId) {

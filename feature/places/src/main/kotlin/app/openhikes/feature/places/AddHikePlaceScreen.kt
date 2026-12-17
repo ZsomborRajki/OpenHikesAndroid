@@ -21,9 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -44,9 +42,6 @@ import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.components.labelRes
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val MAX_STAGED_LIBRARY_PICK = 10
 private const val PLACE_CAMERA_FILE_PREFIX = "place"
@@ -121,7 +116,7 @@ private fun rememberPlacePhotoStagingLaunchers(
     onSetBusy: (Boolean) -> Unit,
     onStageCameraPhoto: (ByteArray, Long?) -> Unit,
     onCameraCaptureFailed: () -> Unit,
-    onStageLibraryPhotos: (List<ByteArray>) -> Unit
+    onStageLibraryPhotos: (List<String>) -> Unit
 ): PlacePhotoStagingLaunchers {
     val onTakePhoto = rememberPlaceCameraStagingAction(
         onSetBusy = onSetBusy,
@@ -167,31 +162,15 @@ internal fun rememberPlaceCameraStagingAction(
     }
 }
 
-@Suppress("InjectDispatcher")
 @Composable
 private fun rememberPlaceLibraryStagingAction(
     onSetBusy: (Boolean) -> Unit,
-    onStageLibraryPhotos: (List<ByteArray>) -> Unit
+    onStageLibraryPhotos: (List<String>) -> Unit
 ): () -> Unit {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val libraryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(MAX_STAGED_LIBRARY_PICK)
     ) { uris ->
-        if (uris.isEmpty()) {
-            onSetBusy(false)
-        } else {
-            scope.launch {
-                val loaded = withContext(Dispatchers.IO) {
-                    uris.mapNotNull { uri ->
-                        runCatching {
-                            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        }.getOrNull()?.takeIf { it.isNotEmpty() }
-                    }
-                }
-                onStageLibraryPhotos(loaded)
-            }
-        }
+        onStageLibraryPhotos(uris.map { it.toString() })
     }
 
     return {

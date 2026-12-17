@@ -92,7 +92,7 @@ internal fun resolveMapStylePlan(
     val outlineBackdrop = countryOutlineBackdropFor(style)
     return when (style.kind) {
         MapStyleKind.OPENHIKES_VECTOR -> MapStylePlan(
-            baseStyle = BaseStyle.Empty,
+            baseStyle = OpenHikesGlyphs.baseStyle,
             showsHikingRoutes = showsHikingRoutes,
             usesOpenHikesVector = true,
             openHikesVectorPalette = style.vectorPalette ?: OpenHikesVectorPaletteId.CARTO_LIGHT,
@@ -114,7 +114,9 @@ internal fun resolveMapStylePlan(
         MapStyleKind.RASTER_TILES -> {
             val rasterUrl = if (remoteAllowed) style.resolvedUrl(mapProviderKeys) else null
             MapStylePlan(
-                baseStyle = BaseStyle.Empty,
+                // The same base as the OpenHikes maps, so switching between them keeps the style
+                // and only swaps layers, as it did before the OpenHikes maps named glyphs.
+                baseStyle = OpenHikesGlyphs.baseStyle,
                 remoteStyleId = style.id.takeIf { rasterUrl != null },
                 baseRasterTileUrl = rasterUrl,
                 baseRasterMaxZoom = style.maximumZoom,
@@ -136,6 +138,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
     private val extrasTileProvider: OpenHikesExtrasTileProvider,
     private val contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     private val waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
+    private val labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
     private val offlineTileArchives: OfflineTileArchiveSource,
     private val vectorTileArchivesManager: VectorTileArchivesManager,
     private val mapProviderKeys: MapProviderKeys,
@@ -200,6 +203,7 @@ internal class MapLibreTrailMapRenderer @Inject constructor(
             extrasProvider = extrasTileProvider,
             contourTileProviderFactory = contourTileProviderFactory,
             waterTileProviderFactory = waterTileProviderFactory,
+            labelTileProviderFactory = labelTileProviderFactory,
             hikingRoutesTileProvider = hikingRoutesTileProvider,
             sourceSpec = sourceSpec,
             highlightState = highlightState,
@@ -386,6 +390,7 @@ private fun rememberTrailMapState(
     extrasProvider: OpenHikesExtrasTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
     waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
+    labelTileProviderFactory: OpenHikesLabelTileProviderFactory,
     hikingRoutesTileProvider: HikingRoutesTileProvider,
     sourceSpec: OpenHikesVectorSourceSpec,
     highlightState: StateFlow<MapRouteHighlight?>,
@@ -409,6 +414,7 @@ private fun rememberTrailMapState(
             extrasProvider = extrasProvider,
             contourTileProviderFactory = contourTileProviderFactory,
             waterTileProviderFactory = waterTileProviderFactory,
+            labelTileProviderFactory = labelTileProviderFactory,
             sourceSpec = sourceSpec,
             hikingRoutes = hikingRoutesTileProvider.takeIf { stylePlan.showsHikingRoutes }
         )

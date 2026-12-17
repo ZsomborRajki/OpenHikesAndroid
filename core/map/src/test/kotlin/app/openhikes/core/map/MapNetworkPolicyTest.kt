@@ -78,7 +78,7 @@ class MapNetworkPolicyTest {
             loadedRemoteStyleIds = emptySet()
         )
         assertThat(openHikesOffline.usesOpenHikesVector).isTrue()
-        assertThat(openHikesOffline.baseStyle).isEqualTo(BaseStyle.Empty)
+        assertThat(openHikesOffline.baseStyle).isEqualTo(OpenHikesGlyphs.baseStyle)
         assertThat(openHikesOffline.showsHikingRoutes).isTrue()
 
         val openHikesOnline = resolveMapStylePlan(

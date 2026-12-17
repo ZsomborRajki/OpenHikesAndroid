@@ -53,13 +53,16 @@ private const val STAGED_TILE_MAX_EDGE_PX = 400
 /**
  * In-memory photograph staged while composing a new place on [AddHikePlaceScreen].
  * Discarded cleanly if the hiker taps Cancel; filed under the newly created place on Add.
+ * A library pick keeps the [assetLocalIdentifier] its picker proved, so a picture the hike already
+ * holds is refiled under the place at Add rather than copied.
  */
 @Immutable
 data class StagedPlacePhoto(
     val id: String,
     val bytes: ByteArray,
     val capturedAtEpochMillis: Long?,
-    val fromCamera: Boolean
+    val fromCamera: Boolean,
+    val assetLocalIdentifier: String? = null
 ) {
     override fun equals(other: Any?): Boolean =
         this === other || (other is StagedPlacePhoto && id == other.id && bytes.contentEquals(other.bytes))
