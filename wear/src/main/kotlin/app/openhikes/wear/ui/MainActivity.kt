@@ -131,12 +131,20 @@ private fun WatchApp(openRequest: String?, onOpenHandled: () -> Unit, viewModel:
             }
         }
     }
-    // The watch's swipe from the left edge goes back one screen, with the screen below drawn
-    // underneath as it is dragged; on the home screen it is the system's, and leaves the app.
+    ScreenStack(stack = stack, onPop = pop, screen = screen)
+}
+
+/**
+ * The top screen of [stack]. The watch's swipe from the left edge goes back one screen, with the
+ * screen below drawn underneath as it is dragged; on the home screen it is the system's, and
+ * leaves the app.
+ */
+@Composable
+private fun ScreenStack(stack: List<String>, onPop: () -> Unit, screen: @Composable (String) -> Unit) {
     val top = stack.last()
     val below = stack.getOrNull(stack.lastIndex - 1)
     SwipeToDismissBox(
-        onDismissed = pop,
+        onDismissed = onPop,
         backgroundKey = below ?: NO_SCREEN,
         contentKey = top,
         userSwipeEnabled = below != null
