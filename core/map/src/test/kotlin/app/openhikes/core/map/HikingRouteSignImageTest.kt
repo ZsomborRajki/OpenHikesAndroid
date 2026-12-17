@@ -26,7 +26,7 @@ class HikingRouteSignImageTest {
     @Test
     fun twoTagsThatDrawTheSameWaymarkAskForOneImage() {
         assertThat(HikingRouteSignImage.id(symbolSign(RouteNetwork.LOCAL, "red:white:red_bar")))
-            .isEqualTo(HikingRouteSignImage.id(symbolSign(RouteNetwork.LOCAL, "blue:white:red_bar:red_hiker")))
+            .isEqualTo(HikingRouteSignImage.id(symbolSign(RouteNetwork.LOCAL, "blue:white:red_bar:")))
     }
 
     @Test

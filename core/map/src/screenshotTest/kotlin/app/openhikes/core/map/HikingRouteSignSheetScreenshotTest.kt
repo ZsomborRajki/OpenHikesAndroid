@@ -64,7 +64,7 @@ private val typicalSigns: List<WaymarkSign> = listOf(
     "lwn" to "yellow:yellow_round:green_triangle_line",
     "lwn" to "red:white:red_dot",
     "rwn" to "green:green_frame",
-    "lwn" to "blue:white:blue_diamond",
+    "lwn" to "red:yellow:blue_red_diamond",
     "lwn" to "black:yellow:black_triangle",
     "rwn" to "red:white:red_stripe",
     "lwn" to "white:white_circle",

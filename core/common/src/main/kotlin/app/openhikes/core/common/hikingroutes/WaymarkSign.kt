@@ -49,12 +49,15 @@ data class WaymarkSign(val network: RouteNetwork, val content: Content) {
         /**
          * The sign a route's tags make: its waymark when its `osmc:symbol` names one the layer
          * draws, and otherwise its number; or `null` for a route with neither, no name, or a
-         * number too long to draw whole.
+         * number too long to draw whole or piled with combining marks.
          */
         fun from(tags: Map<String, String>): WaymarkSign? {
             val network = maxOf(RouteNetwork.fromTag(tags[NETWORK_TAG]), RouteNetwork.LOCAL)
             val content = OsmcSymbol.parse(tags[OSMC_SYMBOL_TAG])?.let(Content::Symbol)
-                ?: reference(tags)?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS }?.let(Content::Reference)
+                ?: reference(tags)
+                    ?.takeIf { characterCount(it) <= MAXIMUM_SIGN_CHARACTERS }
+                    ?.takeUnless { OsmcSymbol.hasStackedMarks(it, MAXIMUM_SIGN_CHARACTERS) }
+                    ?.let(Content::Reference)
             return content?.let { WaymarkSign(network = network, content = it) }
         }
 

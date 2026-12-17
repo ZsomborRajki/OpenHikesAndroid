@@ -102,6 +102,15 @@ class HikingRouteSignRendererTest {
     }
 
     @Test
+    fun aTwoColouredDiamondIsItsColourOnTheLeftAndRedOnTheRight() {
+        val bitmap = renderer.render(symbol(RouteNetwork.LOCAL, "red:yellow:blue_red_diamond"))
+        // The diamond's middle row, a quarter of the sign in from either side.
+        assertThat(bitmap.getPixel(at(5f), at(8f))).isEqualTo(Color.rgb(0x08, 0x33, 0xFF))
+        assertThat(bitmap.getPixel(at(11f), at(8f))).isEqualTo(Color.rgb(0xE0, 0x26, 0x0D))
+        assertThat(bitmap.getPixel(at(2.6f), at(2.6f))).isEqualTo(Color.rgb(0xE8, 0xE0, 0x29))
+    }
+
+    @Test
     fun theRimIsPaleOutsideTheFrame() {
         val bitmap = renderer.render(symbol(RouteNetwork.LOCAL, "black:black"))
         val rim = bitmap.getPixel(bitmap.width / 2, 1)

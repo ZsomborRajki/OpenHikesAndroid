@@ -12,7 +12,7 @@ import org.junit.Test
  * `osmc:symbol` read the way the OpenStreetMap wiki writes it: a way colour read past, a background,
  * up to two foregrounds, and a text with its colour told apart from them by their places, and left
  * out when it is too long for a sign (ported from the iOS app's `OSMCSymbolTests`); and the tiles'
- * broken and hostile tags never more than a plain sign.
+ * broken and hostile tags, and marks the layer cannot draw, never more than a plain sign.
  */
 class OsmcSymbolTest {
     @Test
@@ -66,9 +66,33 @@ class OsmcSymbolTest {
     }
 
     @Test
-    fun aShapeTheLayerCannotDrawIsLeftOutAndTheRestIsKept() {
-        val symbol = OsmcSymbol.parse("red:white:red_hiker:red_dot")!!
-        assertThat(symbol.foregrounds).containsExactly(Foreground(Paint.RED, Shape.DOT))
+    fun aTagWithAMarkTheLayerCannotDrawIsNoSymbolRatherThanAnotherRoutesSign() {
+        // Real tags: a red dot alone, a plain blue or white sign, would be another route's waymark.
+        for (tag in listOf(
+            "red:white:red_hiker:red_dot",
+            "blue:blue:shell_modern",
+            "red:white:red_bowl",
+            "red:white:black_diamond_line:red_hexagon",
+            "red:white:pink_bar:red_dot:E4:pink",
+            "red:white:K:green"
+        )) {
+            assertThat(OsmcSymbol.parse(tag)).isNull()
+        }
+    }
+
+    @Test
+    fun theBlackForestsTwoColouredDiamondsAreADiamondWithARedRightHalf() {
+        // Waymarked Trails reads `<colour>_red_diamond` as a diamond in the colour, its right half red.
+        val cases = mapOf(
+            "red:yellow:white_red_diamond" to Paint.WHITE,
+            "red:yellow:blue_red_diamond" to Paint.BLUE,
+            "red:white:black_red_diamond" to Paint.BLACK
+        )
+        for ((tag, paint) in cases) {
+            val symbol = OsmcSymbol.parse(tag)!!
+            assertThat(symbol.foregrounds).containsExactly(Foreground(paint, Shape.RED_DIAMOND))
+            assertThat(OsmcSymbol.parse(symbol.canonicalTag)).isEqualTo(symbol)
+        }
     }
 
     @Test
@@ -122,16 +146,30 @@ class OsmcSymbolTest {
     }
 
     @Test
+    fun aTextPiledWithCombiningMarksIsLeftOutAndAnAccentIsKept() {
+        val zalgo = "E" + "\u0301".repeat(12)
+        val symbol = OsmcSymbol.parse("red:white:red_bar:$zalgo:black")!!
+        assertThat(symbol.text).isNull()
+        assertThat(symbol.foregrounds).containsExactly(Foreground(Paint.RED, Shape.BAR))
+        assertThat(OsmcSymbol.parse("red:white:red_bar:Ö\u0301:black")?.text).isEqualTo("Ö\u0301")
+        assertThat(OsmcSymbol.parse("red:white:red_bar:कि:black")?.text).isEqualTo("कि")
+    }
+
+    @Test
     fun aTagTooLongToBeAWaymarkIsNone() {
         assertThat(OsmcSymbol.parse("red:white:red_bar:" + "x".repeat(OsmcSymbol.MAXIMUM_TAG_LENGTH))).isNull()
         assertThat(OsmcSymbol.parse("red:" + ":".repeat(10_000))).isNull()
     }
 
     @Test
-    fun anUnknownTextColourIsBlackAndAnUnknownWaymarkPartIsLeftOut() {
-        val symbol = OsmcSymbol.parse("red:white:pink_bar:red_dot:E4:pink")!!
-        assertThat(symbol.foregrounds).containsExactly(Foreground(Paint.RED, Shape.DOT))
+    fun anUnknownTextColourIsBlackAndAnUnknownWaymarkColourIsNoSymbol() {
+        val symbol = OsmcSymbol.parse("red:white:red_bar:red_dot:E4:pink")!!
+        assertThat(symbol.foregrounds).containsExactly(
+            Foreground(Paint.RED, Shape.BAR),
+            Foreground(Paint.RED, Shape.DOT)
+        ).inOrder()
         assertThat(symbol.textPaint).isEqualTo(Paint.BLACK)
+        assertThat(OsmcSymbol.parse("red:white:pink_bar")).isNull()
         assertThat(OsmcSymbol.parse("RED:WHITE:RED_BAR")).isNull()
         assertThat(OsmcSymbol.parse(" red : white : red_bar ")?.foregrounds)
             .containsExactly(Foreground(Paint.RED, Shape.BAR))
@@ -153,6 +191,6 @@ class OsmcSymbolTest {
             assertThat(OsmcSymbol.parse(symbol.canonicalTag)).isEqualTo(symbol)
         }
         assertThat(OsmcSymbol.parse("red:white:red_bar")!!.canonicalTag)
-            .isEqualTo(OsmcSymbol.parse("blue:white:red_bar:red_hiker")!!.canonicalTag)
+            .isEqualTo(OsmcSymbol.parse("blue : white:red_bar:")!!.canonicalTag)
     }
 }

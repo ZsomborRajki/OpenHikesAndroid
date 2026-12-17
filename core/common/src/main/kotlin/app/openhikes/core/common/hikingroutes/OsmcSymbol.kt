@@ -13,9 +13,14 @@ import java.util.Locale
  * is a colour, or a colour and a ground (`white_circle`, `blue_frame`, `yellow_round`); a foreground
  * is a colour and a shape (`red_bar`, `blue_dot`, `black_triangle_line`).
  *
- * **Only what the layer can draw is kept.** A shape it does not know (the wiki lists hikers, shells,
- * wolf hooks and more) is dropped rather than guessed at, and a tag that names no background at all
- * is no symbol, so the route keeps its plain numbered sign.
+ * **Only a waymark the layer can draw whole is one.** A tag with a mark it does not know (the wiki
+ * lists hikers, shells, wolf hooks and more), or that names no background at all, is no symbol, so
+ * the route keeps its plain numbered sign: a sign with one of its marks left out is another route's
+ * sign, and a hiker could follow the wrong one. iOS draws what is left instead.
+ *
+ * **Waymarked Trails' two-coloured diamond** `<colour>_red_diamond` ([Shape.RED_DIAMOND]), the
+ * Black Forest's white-and-red and blue-and-red diamonds, is a diamond in the colour with its right
+ * half red, as Waymarked Trails paints it.
  *
  * **The fields are told apart by their places**, as Waymarked Trails reads them: with one field after
  * the foreground it is a second foreground when it names one and a text in black when it does not;
@@ -84,6 +89,9 @@ data class OsmcSymbol(
         LOWER("lower"),
         POINTER("pointer"),
         RECTANGLE("rectangle"),
+
+        /** A diamond in the foreground's colour with its right half red, as Waymarked Trails reads it. */
+        RED_DIAMOND("red_diamond"),
         RECTANGLE_LINE("rectangle_line"),
         RIGHT("right"),
         SLASH("slash"),
@@ -140,7 +148,10 @@ data class OsmcSymbol(
         /** The first field past the way colour, the background and a foreground. */
         private const val FIRST_EXTRA_FIELD = 3
 
-        /** The symbol [tag] describes, or `null` when it names no background the layer can draw. */
+        /**
+         * The symbol [tag] describes, or `null` when it names no background the layer can draw, or a
+         * mark it cannot.
+         */
         fun parse(tag: String?): OsmcSymbol? {
             val fields = tag?.takeIf { it.length <= MAXIMUM_TAG_LENGTH }?.split(SEPARATOR)?.map { it.trim() }
             val background = fields?.getOrNull(1)?.let(::background) ?: return null
@@ -150,7 +161,7 @@ data class OsmcSymbol(
             var paint: String? = null
             when (rest.size) {
                 0 -> Unit
-                1 -> if (foreground(rest[0]) == null) words = rest[0] else marks.add(rest[0])
+                1 -> if (namesAMark(rest[0])) marks.add(rest[0]) else words = rest[0]
                 2 -> {
                     words = rest[0]
                     paint = rest[1]
@@ -161,18 +172,34 @@ data class OsmcSymbol(
                     paint = rest[2]
                 }
             }
+            // A mark the layer cannot draw would leave another route's sign: see the class header.
             val text = words?.takeIf(::isDrawableText)
             return OsmcSymbol(
                 background = background,
                 foregrounds = marks.mapNotNull(::foreground),
                 text = text,
                 textPaint = text?.let { paint?.let(Paint::fromTag) } ?: Paint.BLACK
-            )
+            ).takeUnless { marks.any { mark -> mark.isNotEmpty() && foreground(mark) == null } }
         }
+
+        /** Whether [field] is a colour and a shape, `red_dot` or `red_hexagon`, drawn or not, rather than a text. */
+        private fun namesAMark(field: String): Boolean =
+            foreground(field) != null || field.substringBefore(PART_SEPARATOR, "").let(Paint::fromTag) != null
 
         private fun isDrawableText(words: String): Boolean = words.isNotEmpty() &&
             characterCount(words) <= MAXIMUM_TEXT_LENGTH &&
-            words.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }
+            words.none { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() } &&
+            !hasStackedMarks(words, MAXIMUM_TEXT_LENGTH)
+
+        /**
+         * Whether [text] carries more than [limit] combining marks: one each is what an accented
+         * letter or a vowel sign needs, and a pile of them on one letter (Zalgo) is drawn far above
+         * and below a sixteen-pixel sign, over its frame and the map around it.
+         */
+        internal fun hasStackedMarks(text: String, limit: Int): Boolean = text.count {
+            val type = Character.getType(it)
+            type == Character.NON_SPACING_MARK.toInt() || type == Character.ENCLOSING_MARK.toInt()
+        } > limit
 
         /** Extended grapheme clusters, as a hiker counts the characters of a number. */
         private fun characterCount(text: String): Int {

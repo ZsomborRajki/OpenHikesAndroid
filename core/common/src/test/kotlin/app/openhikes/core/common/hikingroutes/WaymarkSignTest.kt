@@ -83,7 +83,19 @@ class WaymarkSignTest {
     @Test
     fun twoRoutesWhoseWaymarksDrawTheSameShareOneSign() {
         val plain = WaymarkSign.from(mapOf("osmc:symbol" to "red:white:red_bar"))
-        val withAHiker = WaymarkSign.from(mapOf("osmc:symbol" to "blue:white:red_bar:red_hiker"))
-        assertThat(withAHiker).isEqualTo(plain)
+        val otherWayColour = WaymarkSign.from(mapOf("osmc:symbol" to "blue:white:red_bar:"))
+        assertThat(otherWayColour).isEqualTo(plain)
+    }
+
+    @Test
+    fun aNumberPiledWithCombiningMarksIsNoSign() {
+        assertThat(WaymarkSign.from(mapOf("ref" to "4" + "\u0336".repeat(20)))).isNull()
+        assertThat(WaymarkSign.from(mapOf("ref" to "Ö1"))?.text).isEqualTo("Ö1")
+    }
+
+    @Test
+    fun aWaymarkWithAMarkTheLayerCannotDrawLeavesTheRouteItsNumber() {
+        assertThat(WaymarkSign.from(mapOf("osmc:symbol" to "red:white:red_hiker:red_dot", "ref" to "443"))?.content)
+            .isEqualTo(WaymarkSign.Content.Reference("443"))
     }
 }

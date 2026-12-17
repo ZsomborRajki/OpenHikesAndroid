@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import androidx.core.graphics.withClip
+import app.openhikes.core.common.hikingroutes.OsmcSymbol
 import app.openhikes.core.common.hikingroutes.OsmcSymbol.Shape
 
 /**
@@ -52,6 +53,11 @@ internal object WaymarkShapePainter {
             Shape.CIRCLE -> canvas.drawOval(box.insetBy(side / QUARTER), paint.stroked(side / EIGHTH))
             Shape.DIAMOND, Shape.DIAMOND_LINE, Shape.DIAMOND_LEFT, Shape.DIAMOND_RIGHT ->
                 drawDiamond(canvas, shape, box, paint)
+            Shape.RED_DIAMOND -> {
+                drawDiamond(canvas, Shape.DIAMOND, box, paint)
+                paint.color = HikingRouteSignRenderer.paintColor(OsmcSymbol.Paint.RED)
+                drawDiamond(canvas, Shape.DIAMOND_RIGHT, box, paint)
+            }
             Shape.RECTANGLE -> canvas.drawRect(box.insetBy(side / QUARTER), paint)
             Shape.RECTANGLE_LINE -> canvas.drawRect(box.insetBy(side / QUARTER), paint.stroked(side / EIGHTH))
             Shape.TRIANGLE, Shape.TRIANGLE_LINE, Shape.TRIANGLE_TURNED, Shape.POINTER, Shape.CORNER ->

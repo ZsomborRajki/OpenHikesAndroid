@@ -3,6 +3,7 @@ package app.openhikes.core.common.hikingroutes
 import app.openhikes.core.model.HikingRoutesStyle
 import app.openhikes.core.model.Mercator
 import app.openhikes.core.model.WaymarkRule
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
@@ -41,13 +42,15 @@ class PlacedWaymarks internal constructor(
 /**
  * A square's signs at each zoom it has been drawn at, placed once by the first tile that asks
  * while any other waits for the same answer (`DrawnRouteSquare+Waymarks.swift` on iOS).
+ *
+ * Each zoom waits only for its own placing: zoomed in quickly, a tile of the new zoom is never held
+ * up behind the placing of a zoom the camera has just left.
  */
 internal class WaymarkPlacements {
-    private val placed = HashMap<Int, PlacedWaymarks>()
+    private val placed = ConcurrentHashMap<Int, Lazy<PlacedWaymarks>>()
 
-    fun at(zoom: Int, place: () -> PlacedWaymarks): PlacedWaymarks = synchronized(placed) {
-        placed.getOrPut(zoom, place)
-    }
+    fun at(zoom: Int, place: () -> PlacedWaymarks): PlacedWaymarks =
+        placed.computeIfAbsent(zoom) { lazy(LazyThreadSafetyMode.SYNCHRONIZED, place) }.value
 }
 
 /**
@@ -83,14 +86,13 @@ internal class WaymarkPlacer(private val square: DrawnRouteSquare, zoom: Int, me
     fun place(): PlacedWaymarks {
         if (square.signs.isEmpty()) return PlacedWaymarks.EMPTY
         val shown = square.lines.map { line -> line.signs.filter { square.signs[it].network >= rule.minimumNetwork } }
-        val tracks = square.lines.map(::Track)
-        val longestFirst = square.lines.indices
-            .filter { shown[it].isNotEmpty() }
-            .sortedWith(compareByDescending<Int> { tracks[it].length }.thenBy { it })
+        // Only a line with a sign to show is measured: zoomed out, most lines show none.
+        val tracks = square.lines.indices.filter { shown[it].isNotEmpty() }.associateWith { Track(square.lines[it]) }
+        val longestFirst = tracks.keys.sortedWith(compareByDescending<Int> { tracks.getValue(it).length }.thenBy { it })
         val most = longestFirst.maxOfOrNull { shown[it].size } ?: 0
         for (rank in 0 until most) {
             for (index in longestFirst) {
-                if (shown[index].size > rank) place(shown[index][rank], tracks[index])
+                if (shown[index].size > rank) place(shown[index][rank], tracks.getValue(index))
             }
         }
         return PlacedWaymarks(xs.toDoubleArray(), ys.toDoubleArray(), placedSigns.toIntArray())
@@ -118,15 +120,17 @@ internal class WaymarkPlacer(private val square: DrawnRouteSquare, zoom: Int, me
     private fun take(sign: Int, x: Double, y: Double): Boolean {
         val box = Box(x, y, widths[sign] / 2, WaymarkSign.SIDE / 2, sign)
         val reach = max(rule.margin, rule.repeatDistance)
-        for (cell in cellsTouching(box, reach)) {
-            for (index in cells[cell].orEmpty()) {
+        val crowded = anyCell(box, reach) { cell ->
+            cells[cell]?.any { index ->
                 val other = boxes[index]
-                if (other.within(box, rule.margin) || (other.sign == sign && other.within(box, rule.repeatDistance))) {
-                    return false
-                }
-            }
+                other.within(box, rule.margin) || (other.sign == sign && other.within(box, rule.repeatDistance))
+            } == true
         }
-        for (cell in cellsTouching(box, 0.0)) cells.getOrPut(cell) { ArrayList(2) }.add(boxes.size)
+        if (crowded) return false
+        anyCell(box, 0.0) { cell ->
+            cells.getOrPut(cell) { ArrayList(2) }.add(boxes.size)
+            false
+        }
         boxes.add(box)
         xs.add(x / scale)
         ys.add(y / scale)
@@ -134,16 +138,21 @@ internal class WaymarkPlacer(private val square: DrawnRouteSquare, zoom: Int, me
         return true
     }
 
-    private fun cellsTouching(box: Box, around: Double): List<Long> {
+    /**
+     * Whether [test] holds for any cell [box], grown by [around], touches; every cell is tried until
+     * one does. Walked in place rather than listed: a square tries every sign at up to fifty places.
+     */
+    private inline fun anyCell(box: Box, around: Double, test: (Long) -> Boolean): Boolean {
         val firstColumn = floor((box.x - box.halfWidth - around) / CELL_SIDE).toLong()
         val lastColumn = floor((box.x + box.halfWidth + around) / CELL_SIDE).toLong()
         val firstRow = floor((box.y - box.halfHeight - around) / CELL_SIDE).toLong()
         val lastRow = floor((box.y + box.halfHeight + around) / CELL_SIDE).toLong()
-        val touched = ArrayList<Long>(((lastColumn - firstColumn + 1) * (lastRow - firstRow + 1)).toInt())
         for (column in firstColumn..lastColumn) {
-            for (row in firstRow..lastRow) touched.add((column shl CELL_KEY_SHIFT) xor (row and CELL_ROW_MASK))
+            for (row in firstRow..lastRow) {
+                if (test((column shl CELL_KEY_SHIFT) xor (row and CELL_ROW_MASK))) return true
+            }
         }
-        return touched
+        return false
     }
 
     /** A placed sign's box, in tile pixels. */
