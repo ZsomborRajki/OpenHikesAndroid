@@ -15,6 +15,7 @@ import app.openhikes.core.model.RecordingPhase
 import app.openhikes.core.model.RecordingPreparation
 import app.openhikes.core.model.RecordingRecoveryState
 import app.openhikes.core.model.RecordingRecoverySummary
+import app.openhikes.core.model.RecordingSeed
 import app.openhikes.core.model.RecordingStatsSnapshot
 import app.openhikes.core.model.RecordingStopStep
 import app.openhikes.core.model.RecordingTraceSnapshot
@@ -92,6 +93,12 @@ class FakeRecordingController(
     var lastOfferedTitle: String? = null
         private set
 
+    /** The seed each start (or permission answer that let one through) was asked to begin with. */
+    val startSeeds: MutableList<RecordingSeed?> = mutableListOf()
+
+    override var unclaimedSeed: RecordingSeed? = null
+        private set
+
     private var sessionCounter = 1
 
     override fun elapsedSeconds(): Double = simulatedElapsedSeconds
@@ -109,10 +116,19 @@ class FakeRecordingController(
         }
     }
 
-    override suspend fun start() {
+    override fun letGoOfUnclaimedWalk() {
+        unclaimedSeed = null
+    }
+
+    override suspend fun start() = start(carrying = null)
+
+    override suspend fun start(carrying: RecordingSeed?) {
         startCount += 1
+        startSeeds += carrying
+        unclaimedSeed = null
         completedSaveFlow.value = null
         if (!grantedFinePermission) {
+            unclaimedSeed = carrying
             stateFlow.value = stateFlow.value.copy(
                 phase = RecordingPhase.FAILED,
                 failure = RecordingFailure.LocationDenied
@@ -129,11 +145,14 @@ class FakeRecordingController(
         traceFlow.value = traceFlow.value.copy(hikeId = HikeId(sessionId))
     }
 
-    override suspend fun onPermissionResult(grantedFine: Boolean) {
+    override suspend fun onPermissionResult(grantedFine: Boolean) = onPermissionResult(grantedFine, carrying = null)
+
+    override suspend fun onPermissionResult(grantedFine: Boolean, carrying: RecordingSeed?) {
         grantedFinePermission = grantedFine
         if (grantedFine) {
-            start()
+            start(carrying)
         } else {
+            unclaimedSeed = carrying
             stateFlow.value = stateFlow.value.copy(
                 phase = RecordingPhase.FAILED,
                 failure = RecordingFailure.LocationDenied

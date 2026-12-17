@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">A könyvtárát most nem sikerült beolvasni.</string>
     <string name="library_totals_retry">Újrapróbálkozás</string>
     <string name="library_totals_chart_description">Havi túratávolság, %1$s és %2$s összevetése</string>
+    <string name="library_totals_month_not_yet">Még nem</string>
+    <string name="library_totals_show_year">Teljes év mutatása</string>
+    <string name="library_totals_next_month">Következő hónap</string>
+    <string name="library_totals_previous_month">Előző hónap</string>
     <string name="hikes_library_title">Saját túrák</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d mentett túra</item>

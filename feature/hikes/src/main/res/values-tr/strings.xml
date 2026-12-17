@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Arşiviniz şu anda okunamadı.</string>
     <string name="library_totals_retry">Yeniden Dene</string>
     <string name="library_totals_chart_description">%1$s ile %2$s karşılaştırmalı aylık yürüyüş mesafesi</string>
+    <string name="library_totals_month_not_yet">Henüz yok</string>
+    <string name="library_totals_show_year">Tüm Yılı Göster</string>
+    <string name="library_totals_next_month">Sonraki Ay</string>
+    <string name="library_totals_previous_month">Önceki Ay</string>
     <string name="hikes_library_title">Yürüyüşlerim</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d kayıtlı yürüyüş</item>

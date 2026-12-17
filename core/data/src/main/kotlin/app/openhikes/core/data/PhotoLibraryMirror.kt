@@ -1,10 +1,12 @@
 package app.openhikes.core.data
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.os.Environment
 import android.provider.MediaStore
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.photos.PhotoAssetIdentity
 import app.openhikes.core.model.GeoCoordinate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
@@ -17,7 +19,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Opt-in writer mirroring newly captured OpenHikes camera photos to the device's system Photos
- * gallery (`Pictures/OpenHikes`) with stamped EXIF timestamp and trail GPS coordinates.
+ * gallery (`Pictures/OpenHikes`) with stamped EXIF timestamp and trail GPS coordinates. The
+ * returned identity is the new `MediaStore` row's [PhotoAssetIdentity], the same one a later pick
+ * or *Find Photos* match of that picture resolves to.
  */
 interface PhotoLibraryMirror {
     suspend fun saveCameraPhoto(
@@ -78,7 +82,8 @@ internal class MediaStorePhotoLibraryMirror @Inject constructor(
                 put(MediaStore.Images.Media.IS_PENDING, 0)
             }
             resolver.update(insertedUri, publishValues, null, null)
-            insertedUri.lastPathSegment ?: insertedUri.toString()
+            PhotoAssetIdentity.mediaStoreImage(ContentUris.parseId(insertedUri))
+                ?: throw IOException("MediaStore returned no row ID")
         }.onFailure {
             runCatching { resolver.delete(insertedUri, null, null) }
         }

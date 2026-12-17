@@ -76,6 +76,11 @@ class LibraryTotalsInstrumentedTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_MONTH_CHART).assertIsDisplayed()
             composeRule.onRoot().tryPerformAccessibilityChecks()
 
+            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_PLOT).performClick()
+            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_SHOW_YEAR).assertIsDisplayed()
+            composeRule.onRoot().tryPerformAccessibilityChecks()
+            composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_MONTH_CHART_SHOW_YEAR).performClick()
+
             totalsList.performScrollToKey("records")
             composeRule.onNodeWithTag(OpenHikesTestTags.LIBRARY_RECORD_LONGEST).assertIsDisplayed().performClick()
             composeRule.awaitExactlyOne(hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN))

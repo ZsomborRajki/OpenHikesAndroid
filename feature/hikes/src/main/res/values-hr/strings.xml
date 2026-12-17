@@ -36,6 +36,10 @@
     <string name="library_totals_error_body">Vaša se medijateka trenutačno nije mogla pročitati.</string>
     <string name="library_totals_retry">Pokušaj ponovno</string>
     <string name="library_totals_chart_description">Mjesečna udaljenost tura, usporedba %1$s i %2$s</string>
+    <string name="library_totals_month_not_yet">Još ne</string>
+    <string name="library_totals_show_year">Prikaži cijelu godinu</string>
+    <string name="library_totals_next_month">Sljedeći mjesec</string>
+    <string name="library_totals_previous_month">Prethodni mjesec</string>
     <string name="hikes_library_title">Moje ture</string>
     <plurals name="hikes_library_count">
         <item quantity="one">%1$d spremljena tura</item>
