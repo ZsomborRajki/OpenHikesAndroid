@@ -252,4 +252,29 @@
     <string name="hike_detail_send_to_watch_unreachable">Je horloge is niet bereikbaar. Open OpenHikes erop en probeer het opnieuw.</string>
     <string name="hike_detail_send_to_watch_too_long">Deze route is te lang voor je horloge.</string>
     <string name="hike_detail_send_to_watch_no_trail">Deze wandeling heeft geen route om te volgen.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Gedeelde wandeling</string>
+    <string name="shared_hike_loading">Gedeelde wandeling openen…</string>
+    <string name="shared_hike_offline_title">Geen verbinding</string>
+    <string name="shared_hike_offline_body">Voor het openen van een gedeelde wandeling is een verbinding nodig. Controleer je verbinding en probeer het opnieuw.</string>
+    <string name="shared_hike_data_saver_title">Databesparing staat aan</string>
+    <string name="shared_hike_data_saver_body">Databesparing staat aan, dus deze wandeling is niet gedownload. Zet Databesparing uit om hem te openen.</string>
+    <string name="shared_hike_not_found_title">Link niet gevonden</string>
+    <string name="shared_hike_not_found_body">Geen enkele wandeling heeft deze link. Misschien wordt hij niet meer gedeeld.</string>
+    <string name="shared_hike_newer_title">Werk OpenHikes bij</string>
+    <string name="shared_hike_newer_body">Deze wandeling is gedeeld vanuit een nieuwere versie van OpenHikes. Werk de app bij om hem te openen.</string>
+    <string name="shared_hike_unreadable_title">Kan deze wandeling niet lezen</string>
+    <string name="shared_hike_unreadable_body">Het antwoord voor deze link is geen wandeling die OpenHikes kan lezen.</string>
+    <string name="shared_hike_unavailable_title">Kan deze wandeling niet openen</string>
+    <string name="shared_hike_unavailable_body">openhikes.app gaf geen antwoord. Probeer het zo opnieuw.</string>
+    <string name="shared_hike_try_again">Probeer opnieuw</string>
+    <string name="shared_hike_add">Voeg toe aan mijn wandelingen</string>
+    <string name="shared_hike_open_saved">Open in ‘Mijn wandelingen’</string>
+    <string name="shared_hike_add_failed">Kan deze wandeling niet toevoegen. Controleer of er opslagruimte vrij is op het apparaat en probeer het opnieuw.</string>
+    <string name="shared_hike_shared_by">Gedeeld door %1$s</string>
+    <string name="shared_hike_not_saved">Er wordt niets op deze telefoon bewaard totdat je hem toevoegt.</string>
+    <string name="shared_hike_already_saved">Je hebt deze wandeling al toegevoegd.</string>
+    <string name="shared_hike_notes_heading">Notities</string>
+    <string name="shared_hike_adding">Toevoegen aan mijn wandelingen…</string>
 </resources>

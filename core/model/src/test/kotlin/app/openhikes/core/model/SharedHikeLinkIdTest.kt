@@ -45,11 +45,28 @@ class SharedHikeLinkIdTest {
             "https://openhikes.app",
             "https://openhikes.app/privacy",
             "https://openhikes.app/%41b3dEf6hIj9lMn2pQr5tUv",
+            "https://openhikes.app/Ab3dEf6hIj%2F9lMn2pQr5tUv",
+            "https://openhikes.app/%2F$id",
+            "https://openhikes.app/$id%2F",
+            "https://openhikes.app/$id%2Fedit",
+            "https://openhikes.app:443/$id",
+            "https://:@openhikes.app/$id",
+            "https://openhikes.app\\@evil.example/$id",
+            "https://evil.example\\@openhikes.app/$id",
             "https://openhikes.app/$id x",
             "not a link",
             null
         ).forEach { link ->
             assertThat(SharedHikeLinkId.fromLink(link)).isNull()
         }
+    }
+
+    @Test
+    fun aVeryLongAddressIsNotReadAtAll() {
+        val padded = "https://openhikes.app/$id?q=" + "a".repeat(SharedHikeLinkId.MAX_LINK_LENGTH)
+        assertThat(SharedHikeLinkId.fromLink(padded)).isNull()
+        val longest = "https://openhikes.app/$id?q="
+        val fits = longest + "a".repeat(SharedHikeLinkId.MAX_LINK_LENGTH - longest.length)
+        assertThat(SharedHikeLinkId.fromLink(fits)?.value).isEqualTo(id)
     }
 }

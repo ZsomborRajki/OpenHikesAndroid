@@ -252,4 +252,29 @@
     <string name="hike_detail_send_to_watch_unreachable">Saatinize ulaşılamadı. Saatinizde OpenHikes’ı açıp tekrar deneyin.</string>
     <string name="hike_detail_send_to_watch_too_long">Bu rota saatiniz için çok uzun.</string>
     <string name="hike_detail_send_to_watch_no_trail">Bu yürüyüşte takip edilecek bir rota yok.</string>
+
+    <!-- A hike opened from an openhikes.app link -->
+    <string name="shared_hike_heading">Paylaşılan Yürüyüş</string>
+    <string name="shared_hike_loading">Paylaşılan yürüyüş açılıyor…</string>
+    <string name="shared_hike_offline_title">Bağlantı Yok</string>
+    <string name="shared_hike_offline_body">Paylaşılan bir yürüyüşü açmak için bağlantı gerekir. Bağlantınızı denetleyip yeniden deneyin.</string>
+    <string name="shared_hike_data_saver_title">Veri Tasarrufu Açık</string>
+    <string name="shared_hike_data_saver_body">Veri Tasarrufu açık olduğundan bu yürüyüş indirilmedi. Açmak için Veri Tasarrufu’nu kapatın.</string>
+    <string name="shared_hike_not_found_title">Bağlantı Bulunamadı</string>
+    <string name="shared_hike_not_found_body">Bu bağlantıya ait bir yürüyüş yok. Paylaşan kişi paylaşmayı durdurmuş olabilir.</string>
+    <string name="shared_hike_newer_title">OpenHikes’ı Güncelleyin</string>
+    <string name="shared_hike_newer_body">Bu yürüyüş OpenHikes’ın daha yeni bir sürümünden paylaşıldı. Açmak için uygulamayı güncelleyin.</string>
+    <string name="shared_hike_unreadable_title">Bu Yürüyüş Okunamadı</string>
+    <string name="shared_hike_unreadable_body">Bu bağlantının yanıtı, OpenHikes’ın okuyabileceği bir yürüyüş değil.</string>
+    <string name="shared_hike_unavailable_title">Bu Yürüyüş Açılamadı</string>
+    <string name="shared_hike_unavailable_body">openhikes.app yanıt vermedi. Birazdan yeniden deneyin.</string>
+    <string name="shared_hike_try_again">Yeniden Dene</string>
+    <string name="shared_hike_add">Yürüyüşlerime Ekle</string>
+    <string name="shared_hike_open_saved">Yürüyüşlerim’de Aç</string>
+    <string name="shared_hike_add_failed">Bu yürüyüş eklenemedi. Cihazda yeterli depolama alanı olduğunu denetleyip yeniden deneyin.</string>
+    <string name="shared_hike_shared_by">Paylaşan: %1$s</string>
+    <string name="shared_hike_not_saved">Siz ekleyene kadar bu telefona hiçbir şey kaydedilmez.</string>
+    <string name="shared_hike_already_saved">Bu yürüyüşü daha önce eklediniz.</string>
+    <string name="shared_hike_notes_heading">Notlar</string>
+    <string name="shared_hike_adding">Yürüyüşlerime ekleniyor…</string>
 </resources>
