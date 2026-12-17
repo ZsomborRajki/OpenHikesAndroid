@@ -22,6 +22,10 @@
     <string name="weather_section_warnings">Предупреждения о погоде</string>
     <string name="weather_warning_issued_by">Источник: %1$s</string>
     <string name="weather_warning_open_hint">Открывает полное предупреждение от %1$s</string>
+    <string name="weather_warning_severity_extreme">Чрезвычайная опасность</string>
+    <string name="weather_warning_severity_severe">Серьёзная опасность</string>
+    <string name="weather_warning_severity_moderate">Умеренная опасность</string>
+    <string name="weather_warning_severity_minor">Незначительная опасность</string>
     <string name="weather_section_hourly">Ближайшие часы</string>
     <string name="weather_hour_now">Сейчас</string>
     <string name="weather_precip_chance_spoken">%1$s, вероятность осадков %2$s</string>
@@ -50,7 +54,8 @@
     <string name="weather_warnings_row_label">Предупреждения</string>
     <string name="weather_warnings_none">Нет</string>
     <string name="weather_warnings_not_reported">Для этого места нет данных</string>
-    <string name="weather_warnings_unavailable_note">Open-Meteo не включает предупреждения метеослужб для этой области.</string>
+    <string name="weather_warnings_not_checked">Не удалось проверить</string>
+    <string name="weather_warnings_unavailable_note">У OpenHikes нет источника предупреждений метеослужб для этой области.</string>
     <string name="weather_updated_label">Обновлено</string>
     <string name="weather_age_label">Давность данных</string>
     <string name="weather_stale_note">Не удалось обновить это показание, поэтому на карте оно приглушено.</string>

@@ -488,6 +488,7 @@ object OpenHikesTestTags {
     const val WEATHER_DETAIL_LIGHT_UNTIL = "weather-detail-light-until"
     const val WEATHER_DETAIL_ALERTS_CLEAR = "weather-detail-alerts-clear"
     const val WEATHER_DETAIL_ALERTS_UNAVAILABLE = "weather-detail-alerts-unavailable"
+    const val WEATHER_DETAIL_ALERTS_NOT_CHECKED = "weather-detail-alerts-not-checked"
     const val WEATHER_DETAIL_UPDATED = "weather-detail-updated"
     const val WEATHER_DETAIL_AGE = "weather-detail-age"
     const val WEATHER_ATTRIBUTION = "weather-attribution"
