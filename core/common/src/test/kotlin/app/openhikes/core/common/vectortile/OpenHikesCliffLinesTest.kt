@@ -94,12 +94,12 @@ class OpenHikesCliffLinesTest {
         val extras = tile(
             "cliffs" to listOf(
                 line(acrossTiles, kind("cliff")),
-                line(acrossTiles.reversed(), kind("cliff")),
+                line(acrossTiles.reversed(), kind("cliff"))
             )
         )
         val parent = TileAddress(z = 14, x = 10, y = 10)
 
-        for (target in listOf(TileAddress(z = 15, x = 20, y = 20), TileAddress(z = 15, x = 21, y = 20)), {
+        for (target in listOf(TileAddress(z = 15, x = 20, y = 20), TileAddress(z = 15, x = 21, y = 20))) {
             val drawn = cliffs(OpenHikesPathTileComposer.composeFromExtras(extras, parent, target))
             val (east, west) = drawn.map { it.points().single() }
             assertThat(east.first().x).isLessThan(east.last().x)
