@@ -15,10 +15,13 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CommunityOrigin
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.MapPlaceSuggestion
 import app.openhikes.core.model.MapSearchFailure
 import app.openhikes.core.model.MapSearchFailureReason
+import app.openhikes.core.model.RouteCoordinate
+import app.openhikes.core.ui.components.HikeLineLookup
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import org.junit.Rule
@@ -148,6 +151,51 @@ class MapSearchResultsPaneTest {
     }
 
     @Test
+    fun communityRowsLeadWithTheirOwnLineAndATrailFoundByNameOnlyKeepsItsSymbol() {
+        val route = listOf(
+            RouteCoordinate(47.7215, 12.8250),
+            RouteCoordinate(47.7160, 12.8330),
+            RouteCoordinate(47.7090, 12.8360)
+        )
+        val matched = CommunityListing(
+            id = "osm:r/1",
+            origin = CommunityOrigin.CURATED,
+            title = "Lattenberg Rundweg",
+            distanceMeters = 8_600.0,
+            trailhead = route.first().coordinate,
+            route = route
+        )
+        val nameOnly = matched.copy(id = "osm:r/2", title = "Thumsee Uferweg", route = emptyList())
+        val nearby = matched.copy(id = "osm:r/3", title = "Nesselgraben")
+        val sketch = requireNotNull(HikeLineSketch.fitRoute(route))
+        val lines = HikeLineLookup<String> { id -> sketch.takeIf { id != nameOnly.id } }
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapSearchResultsPane(
+                    uiState = MapSearchUiState(
+                        query = "Rundweg",
+                        matchingCommunityListings = listOf(matched, nameOnly),
+                        isBrowsingCommunity = true,
+                        nearbyCommunityListings = listOf(nearby)
+                    ),
+                    onSelectHike = {},
+                    onSelectCommunityListing = {},
+                    onSelectPlace = {},
+                    onSubmitQuery = {},
+                    communityLines = lines
+                )
+            }
+        }
+
+        lineAt(matched.id).assertExists()
+        lineAt(nameOnly.id).assertDoesNotExist()
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityHikeRow(nameOnly.id)).assertExists()
+        composeRule.onNode(hasScrollToKeyAction()).performScrollToKey("community-nearby-${nearby.id}")
+        lineAt(nearby.id).assertExists()
+    }
+
+    @Test
     fun failureDialogRendersSpecificCopyAndDismisses() {
         var failure by mutableStateOf<MapSearchFailure?>(MapSearchFailure(MapSearchFailureReason.OFFLINE))
         composeRule.setContent {
@@ -175,4 +223,7 @@ class MapSearchResultsPaneTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_SEARCH_ERROR_DISMISS).performClick()
         assertThat(failure).isNull()
     }
+
+    private fun lineAt(listingId: String) =
+        composeRule.onNodeWithTag(OpenHikesTestTags.communityRowLine(listingId), useUnmergedTree = true)
 }

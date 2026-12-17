@@ -1,5 +1,6 @@
 package app.openhikes.core.location
 
+import app.openhikes.core.model.ActivityHapticCue
 import app.openhikes.core.model.AskedWalkKey
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -90,7 +91,12 @@ data class TrailWalkSessionState(
     val permissionIssue: TrailWalkPermissionIssue? = null,
     val junctionSpeechStatus: JunctionSpeechStatus = JunctionSpeechStatus.IDLE,
     /** How much of the walked line junction warnings were read for, so a missing graph is never silent. */
-    val junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
+    val junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN,
+    /**
+     * The last walk change the engine confirmed for the phone to feel: a start, pause or resume
+     * that took effect, an End's outcome, a walk that reached its end, or a refused change.
+     */
+    val hapticCue: ActivityHapticCue? = null
 ) {
     val isWalkActive: Boolean
         get() = walkedHikeId != null && phase != null

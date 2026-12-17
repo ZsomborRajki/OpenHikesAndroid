@@ -7,6 +7,7 @@ import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.model.GpxImportResult
 import app.openhikes.core.model.GpxTrackChoiceQuestion
 import app.openhikes.core.model.GpxTrackChooser
+import app.openhikes.core.testing.CrowdedTrailFixture
 import app.openhikes.core.testing.TestClock
 import app.openhikes.core.testing.TestFixtures
 import com.google.common.truth.Truth.assertThat
@@ -126,6 +127,32 @@ class GpxImportStoreTest {
         assertThat(result.offeredTrackCount).isEqualTo(1)
     }
 
+    @Test
+    fun aOneTrackFileKeepsTheCappedPlacesAndPhotoMarkersAndCountsEachLeftOutOnce() = runTest {
+        val store = createStore()
+
+        val atTheCaps = store.importFile(
+            CrowdedTrailFixture.gpxBytes(placeCount = 200, photoMarkerCount = 200),
+            CROWDED_FILE,
+            GpxTrackChooser.EveryTrack
+        ) as GpxImportResult.Success
+        val overBoth = store.importFile(
+            CrowdedTrailFixture.gpxBytes(placeCount = 201, photoMarkerCount = 201),
+            CROWDED_FILE,
+            GpxTrackChooser.EveryTrack
+        ) as GpxImportResult.Success
+
+        assertThat(atTheCaps.placesPastLimit to atTheCaps.photoMarkersPastLimit).isEqualTo(0 to 0)
+        assertThat(overBoth.placesPastLimit to overBoth.photoMarkersPastLimit).isEqualTo(1 to 1)
+        assertThat(overBoth.waypointsOffTrack).isEqualTo(0)
+        assertThat(overBoth.photosLeftOut).isEqualTo(0)
+        // The route and the first places and photo markers are kept; the cap is policy, not a fault.
+        val kept = overBoth.importedHikes.single().id.value
+        assertThat(portableDb.trailPointDao().getByHikeId(kept)).hasSize(200)
+        assertThat(portableDb.hikePhotoDao().getByHikeId(kept)).hasSize(200)
+        assertThat(portableDb.trailPointDao().getByHikeId(kept).last().name).isEqualTo("Place 200")
+    }
+
     private fun TestScope.createStore(): GpxImportStore {
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
         return GpxImportStore(
@@ -147,6 +174,7 @@ class GpxImportStoreTest {
 
     private companion object {
         const val THREE_DAYS_FILE = "thumsee-three-days.gpx"
+        const val CROWDED_FILE = "crowded.gpx"
         const val DAY_TWO_TITLE = "thumsee-three-days, Track 2"
     }
 }

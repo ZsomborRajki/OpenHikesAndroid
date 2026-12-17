@@ -12,6 +12,7 @@ import app.openhikes.core.model.CommunityListing
 import app.openhikes.core.model.CuratedTrailOutage
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.HikeLineSketch
 import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -122,6 +123,13 @@ class CommunityBrowseViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
         initialValue = CommunityBrowseUiState()
     )
+
+    /**
+     * The line each listing's row leads with, keyed by listing id, fitted where the listings are
+     * held ([CommunitySessionStore.rowLines]). Kept apart from [uiState] so a line landing
+     * redraws only its own row's tile.
+     */
+    val rowLines: StateFlow<Map<String, HikeLineSketch>> = sessionStore.rowLines
 
     init {
         viewModelScope.launch {

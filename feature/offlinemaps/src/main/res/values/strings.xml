@@ -32,6 +32,10 @@
     <string name="offline_maps_refreshing">Refreshing…</string>
     <string name="offline_maps_refreshing_description">Refreshing countries</string>
     <string name="offline_maps_try_again">Try Again</string>
+    <string name="offline_maps_dismiss">Dismiss</string>
+    <string name="offline_maps_option_save_failed">Couldn’t save “%1$s”. Check available storage and try again.</string>
+    <string name="offline_maps_options_save_failed">Couldn’t save your changes. Please try again.</string>
+    <string name="offline_maps_use_openhikes_map_failed">Couldn’t switch to the OpenHikes map. Check available storage and try again.</string>
     <string name="offline_maps_search_empty_title">No Results for “%1$s”</string>
     <string name="offline_maps_search_empty_body">Try searching by country or region name.</string>
     <string name="offline_maps_status_waiting_wifi">Waiting for Wi-Fi</string>

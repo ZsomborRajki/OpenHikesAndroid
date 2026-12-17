@@ -3,6 +3,7 @@ package app.openhikes.core.location
 import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.RecordingStopName
 import app.openhikes.core.common.RecordingTitle
+import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
@@ -39,6 +40,8 @@ internal class RecordingLifecycleSupport(
     private val runtime: RecordingSessionRuntime,
     private val autoPauseSupport: RecordingAutoPauseSupport,
     private val liveTrailMatcher: RecordingLiveTrailMatcher,
+    private val startTownNamer: RecordingStartTownNamer,
+    private val titleWords: RecordingTitleWords,
     private val clock: OpenHikesClock,
     private val hikeRepository: HikeRepository,
     private val locationFeed: LocationFeed,
@@ -410,15 +413,16 @@ internal class RecordingLifecycleSupport(
         }
         val prepared = prepResult.prepared
         runtime.dominantTrailName = prepared.matchedTrailName ?: runtime.dominantTrailName
-        val defaultFallback = RecordingTitle.defaultTitle(startedAt)
-        val offered = runtime.lastOfferedTitle?.takeIf(String::isNotBlank)
-        val title = when {
-            offered != null && offered != defaultFallback -> offered
-            else -> liveTrailMatcher.suggestedTitleForSave(prepared)
-                ?: offered
-                ?: session.metadata.title
-                ?: defaultFallback
-        }
+        // The name the stop sheet showed is the name saved, even when the start's town or a trail
+        // the save matched would say more by now. Only a Stop that showed no name, from the Quick
+        // Settings tile or the watch, takes whatever has arrived.
+        val title = runtime.lastOfferedTitle?.takeIf(String::isNotBlank)
+            ?: liveTrailMatcher.suggestedTitleForSave(
+                prepared,
+                town = startTownNamer.town(session.metadata.sessionId)
+            )
+            ?: session.metadata.title
+            ?: RecordingTitle.defaultTitle(startedAt, titleWords)
         val pending = PendingPreparedSave(
             session = session,
             prepared = prepared,
@@ -436,7 +440,7 @@ internal class RecordingLifecycleSupport(
         // A recording that takes over from a walk is that hike's, from when it began: its date,
         // default name and clock count from there.
         val startedAtMillis = seed?.startedAtEpochMillis ?: activatedAtMillis
-        val draftTitle = RecordingTitle.defaultTitle(startedAtMillis)
+        val draftTitle = RecordingTitle.defaultTitle(startedAtMillis, titleWords)
         // The carried points go into the journal in the same call that opens it, so a crash a moment
         // later recovers a recording that has them: there is no second write to lose.
         journal.start(
@@ -532,8 +536,11 @@ internal class RecordingLifecycleSupport(
         runtime.accumulator = RecordingDistanceAccumulator()
         runtime.tracePoints.clear()
         synchronized(runtime.recentAcceptedPoints) { runtime.recentAcceptedPoints.clear() }
+        // A start carrying a walk's ground is drawing from its first second, so it is published as
+        // recording at once: passing through waiting for a fix would read as a first fix it never had.
+        val carriesPoints = seed?.points?.isNotEmpty() == true
         runtime.stateFlow.value = RecordingSessionState(
-            phase = RecordingPhase.WAITING_FOR_FIX,
+            phase = if (carriesPoints) RecordingPhase.RECORDING else RecordingPhase.WAITING_FOR_FIX,
             sessionId = sessionId,
             sessionStartedAtEpochMillis = startedAtMillis,
             draftTitle = draftTitle
@@ -559,11 +566,15 @@ internal class RecordingLifecycleSupport(
     private fun adoptCarriedSeed(seed: RecordingSeed) {
         val points = seed.points
         if (points.isEmpty()) return
-        // Recording before the rebuild publishes, so the first notification, widget and watch
-        // update already say so rather than *Finding GPS* for a session that has its line.
-        runtime.stateFlow.value = runtime.stateFlow.value.copy(phase = RecordingPhase.RECORDING)
+        // The session was published as recording already (see the start), so the first
+        // notification, widget and watch update say so rather than *Finding GPS* for a session that
+        // has its line.
         liveTrailMatcher.rebuildFromNormalized(points)
         runtime.rebuildLiveState(points)
+        // The town is the one the hike started in, not the one where recording took it on.
+        runtime.stateFlow.value.sessionId?.let { sessionId ->
+            startTownNamer.nameStart(sessionId, points.first().coordinate)
+        }
         runtime.lastAcceptedPoint = null
         runtime.pendingResumeFlag = true
         runtime.elevationFilter.restart(
@@ -616,6 +627,8 @@ internal class RecordingLifecycleSupport(
         runtime.latestHorizontalAccuracyMeters = point.horizontalAccuracyMeters
         runtime.tracePoints.add(point.toRouteCoordinate())
         val currentState = runtime.stateFlow.value
+        // Asks once per recording; a walk that carried points in has asked about its first already.
+        currentState.sessionId?.let { sessionId -> startTownNamer.nameStart(sessionId, point.coordinate) }
         if (currentState.phase != RecordingPhase.RECORDING) {
             runtime.stateFlow.value = currentState.copy(phase = RecordingPhase.RECORDING)
         }

@@ -10,6 +10,7 @@ import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.data.StopPlaceSearchSource
 import app.openhikes.core.data.TrailDraftRepository
 import app.openhikes.core.data.TrailDraftWriteCoordinator
+import app.openhikes.core.data.TrailGraphCoverage
 import app.openhikes.core.data.TrailStopGround
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.location.LocationFeed
@@ -66,6 +67,7 @@ class TrailMakerViewModel @Inject constructor(
     private val firstRunTipsRepository: FirstRunTipsRepository,
     private val trailLegRouter: TrailLegRouter,
     trailGraphProvider: TrailGraphProvider,
+    trailGraphCoverage: TrailGraphCoverage,
     private val routeElevationSource: RouteElevationSource,
     private val stopPlaceSearchSource: StopPlaceSearchSource,
     trailStopGround: TrailStopGround,
@@ -89,6 +91,12 @@ class TrailMakerViewModel @Inject constructor(
     private var currentMakerTip: FirstRunTip? = firstRunTipsRepository.state.value.currentMakerTip
     private var recentStops: List<TrailStopRecent> = emptyList()
     private var droppedPin: TrailDraftDroppedPin? = null
+
+    /**
+     * A pin dropped on the map while the stored drawing is still being read. The map takes the
+     * press as soon as Trail Maker opens; the pin's card opens once the drawing is back.
+     */
+    private var pinDroppedWhileRestoring: TrailDraftDroppedPin? = null
     private var selection: TrailDraftSelection? = null
     private var placeCardAddress: String? = null
     private var placeCardAddressJob: Job? = null
@@ -115,6 +123,12 @@ class TrailMakerViewModel @Inject constructor(
     private var myLocationJob: Job? = null
     private var hasFramedDrawing: Boolean = false
     private var shownLanguageTags: String? = null
+
+    /**
+     * Whether a leg drawn without a path follows one now that an offline area holds it, which the
+     * route card says, once, until the hiker next changes the drawing.
+     */
+    private var followsPathsFromOfflineMaps: Boolean = false
     private val stopNamer = TrailStopNamer(
         scope = viewModelScope,
         geocoder = stopPlaceSearchSource,
@@ -126,11 +140,20 @@ class TrailMakerViewModel @Inject constructor(
             describeStop { engine.measure(question.waypointId, question.coordinate, height) }
         }
     )
+    private val coverageRefresher = TrailDraftCoverageRefresher(
+        scope = viewModelScope,
+        engine = engine,
+        trailLegRouter = trailLegRouter,
+        coverage = trailGraphCoverage,
+        canRefresh = { canMutateDraft },
+        onRefreshed = ::onLegRefreshed
+    )
     private val backgroundQueues = TrailDraftBackgroundQueues(
         scope = viewModelScope,
         engine = engine,
         trailLegRouter = trailLegRouter,
         stopNamer = stopNamer,
+        coverageRefresher = coverageRefresher,
         onRoutingUpdate = ::publishAll
     )
 
@@ -166,6 +189,10 @@ class TrailMakerViewModel @Inject constructor(
 
     private val mapInteractionHandler = object : TrailDraftMapInteractionHandler {
         override fun onDropPin(coordinate: GeoCoordinate, legEnds: TrailLegEnds?) {
+            if (isRestoring && !isSaving && !isClosing) {
+                pinDroppedWhileRestoring = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
+                return
+            }
             if (!canMutateDraft) return
             droppedPin = TrailDraftDroppedPin(coordinate = coordinate, legEnds = legEnds)
             selectPlace(TrailDraftSelection.DroppedPin)
@@ -234,9 +261,16 @@ class TrailMakerViewModel @Inject constructor(
             )
         )
         trailDraftOverlayState.bindHandler(mapInteractionHandler)
+        // The map lays its long-press surface over a drawing it has, so an empty one is shown while
+        // the stored drawing is read: a pin dropped meanwhile is held and opens once it is back.
+        publishOverlay()
         publishUiState()
         observeSettingsAndRecents()
         restoreInitialDraft()
+        viewModelScope.launch {
+            // Keeps watching while the screen is in the background, so the line is current on return.
+            trailGraphCoverage.revisions.collect { coverageRefresher.refresh(coverageChanged = true) }
+        }
     }
 
     override fun onCleared() {
@@ -380,8 +414,11 @@ class TrailMakerViewModel @Inject constructor(
             isSaving = false
             // Checked again as the drawing is now, not as it was when Save was tapped.
             if (!engine.canBeSaved) {
+                coverageRefresher.refresh(coverageChanged = false)
                 publishUiState()
             } else if ((degradedLegEnds() - degradedBefore).isNotEmpty()) {
+                // An area that finished downloading while the save waited is looked at now.
+                coverageRefresher.refresh(coverageChanged = false)
                 publishAll()
             } else {
                 saveDrawing(madeOn, onSaved)
@@ -506,7 +543,14 @@ class TrailMakerViewModel @Inject constructor(
                 frameCoordinates(engine.coordinates)
             }
             isRestoring = false
-            publishAll()
+            val heldPin = pinDroppedWhileRestoring
+            pinDroppedWhileRestoring = null
+            if (heldPin != null && canMutateDraft) {
+                droppedPin = heldPin
+                selectPlace(TrailDraftSelection.DroppedPin)
+            } else {
+                publishAll()
+            }
             resolveLegs(retryingRefusals = false)
             enqueueUnnamedStops()
         }
@@ -879,12 +923,14 @@ class TrailMakerViewModel @Inject constructor(
         selection = null
         placeCardAddress = null
         stopSearchState = null
+        followsPathsFromOfflineMaps = false
         engine.clear()
         trailDraftOverlayState.clearOverlay()
         publishUiState()
     }
 
     private fun commitLineAndRoute() {
+        followsPathsFromOfflineMaps = false
         persistDraft()
         resolveLegs(retryingRefusals = false)
         publishAll()
@@ -921,6 +967,17 @@ class TrailMakerViewModel @Inject constructor(
             persistDraft()
             publishAll()
         }
+    }
+
+    /**
+     * A leg asked again after an offline area finished downloading has a new line. Distance, time,
+     * climb and shading follow it through [publishAll], and the stops at its ends look again for
+     * the path they are on. The camera stays where the hiker left it.
+     */
+    private fun onLegRefreshed(ends: TrailLegEnds, followsPath: Boolean) {
+        if (followsPath) followsPathsFromOfflineMaps = true
+        stopNamer.lookAgainForTrails(engine.waypoints, ends)
+        publishAll()
     }
 
     private fun frameCoordinates(coordinates: List<GeoCoordinate>) {
@@ -982,7 +1039,8 @@ class TrailMakerViewModel @Inject constructor(
                 droppedPin = droppedPin,
                 selection = selection,
                 placeCardAddress = placeCardAddress,
-                currentMakerTip = currentMakerTip
+                currentMakerTip = currentMakerTip,
+                followsPathsFromOfflineMaps = followsPathsFromOfflineMaps
             )
         )
     }

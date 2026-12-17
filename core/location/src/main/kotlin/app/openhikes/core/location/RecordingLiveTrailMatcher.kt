@@ -1,6 +1,7 @@
 package app.openhikes.core.location
 
 import app.openhikes.core.common.RecordingTitle
+import app.openhikes.core.common.RecordingTitleWords
 import app.openhikes.core.model.GapDistanceEvidence
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.PreparedRecording
@@ -40,7 +41,8 @@ internal class RecordingLiveTrailMatcher(
     private val trailGraphProvider: TrailGraphProvider,
     private val distanceEvidenceSource: RecordingDistanceEvidenceSource,
     private val scope: CoroutineScope,
-    private val defaultDispatcher: CoroutineDispatcher
+    private val defaultDispatcher: CoroutineDispatcher,
+    private val titleWords: RecordingTitleWords
 ) {
     private val liveMatchWindow = ArrayList<RecordingPoint>()
     private val committedCoordinates = ArrayList<RouteCoordinate>()
@@ -130,39 +132,52 @@ internal class RecordingLiveTrailMatcher(
         }
     }
 
-    data class TitleSnapshot(
+    /**
+     * What the name offered at Stop is made of, copied under the engine lock so the shape can be
+     * read outside it. [town] is whatever the start's town lookup had answered by then; a walk is
+     * never kept waiting for it.
+     */
+    class TitleSnapshot(
         val startedAtEpochMillis: Long,
+        val town: String?,
         val dominantTrailName: String?,
-        val route: List<RouteCoordinate>
+        val route: List<RouteCoordinate>,
+        private val words: RecordingTitleWords
     ) {
         fun buildTitle(): String {
-            val shape = RouteShape.of(route)
+            // Only a walk a trail names is said to be a loop, so only then is the line read.
+            val shape = if (dominantTrailName == null) null else RouteShape.of(route)
             return RecordingTitle.title(
-                city = null,
+                city = town,
                 trail = dominantTrailName,
                 shape = shape,
-                startedAtEpochMillis = startedAtEpochMillis
-            ) ?: RecordingTitle.defaultTitle(startedAtEpochMillis)
+                startedAtEpochMillis = startedAtEpochMillis,
+                words = words
+            ) ?: RecordingTitle.defaultTitle(startedAtEpochMillis, words)
         }
     }
 
     fun captureTitleSnapshot(
         startedAtEpochMillis: Long,
+        town: String?,
         distanceMeters: Double,
         route: List<RouteCoordinate>
     ): TitleSnapshot = TitleSnapshot(
         startedAtEpochMillis = startedAtEpochMillis,
+        town = town,
         dominantTrailName = trailNames.dominantName(totalMeters = distanceMeters),
-        route = route.toList()
+        route = route.toList(),
+        words = titleWords
     )
 
-    fun suggestedTitleForSave(prepared: PreparedRecording): String? {
+    fun suggestedTitleForSave(prepared: PreparedRecording, town: String?): String? {
         val dominant = trailNames.dominantName(totalMeters = prepared.distanceMeters) ?: prepared.matchedTrailName
         return RecordingTitle.title(
-            city = null,
+            city = town,
             trail = dominant,
             shape = prepared.shape,
-            startedAtEpochMillis = prepared.startedAtEpochMillis
+            startedAtEpochMillis = prepared.startedAtEpochMillis,
+            words = titleWords
         )
     }
 

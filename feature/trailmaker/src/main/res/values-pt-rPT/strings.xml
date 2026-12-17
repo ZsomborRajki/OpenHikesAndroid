@@ -30,6 +30,7 @@
     <string name="trail_maker_on_map_title">No mapa</string>
     <string name="trail_notice_routing">A procurar um caminho…</string>
     <string name="trail_notice_no_path">Nenhum caminho mapeado aqui</string>
+    <string name="trail_notice_offline_paths">Agora segue caminhos dos mapas offline</string>
     <string name="trail_notice_too_far">Demasiado afastados para seguir um caminho</string>
     <string name="trail_notice_mode_unsupported">Não há percursos para este meio de transporte, pelo que as paragens são ligadas por linhas retas</string>
     <string name="trail_notice_off_network">Verifique o acesso entre as paragens e o percurso</string>

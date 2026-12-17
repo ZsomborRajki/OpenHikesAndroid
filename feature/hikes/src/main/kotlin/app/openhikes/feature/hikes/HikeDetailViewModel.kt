@@ -3,6 +3,8 @@ package app.openhikes.feature.hikes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.openhikes.core.common.ApplicationScope
+import app.openhikes.core.common.ControlSaveOutcome
+import app.openhikes.core.common.ControlSaves
 import app.openhikes.core.common.DefaultDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
 import app.openhikes.core.common.photos.HikeArchiveTooLargeException
@@ -182,7 +184,7 @@ class HikeDetailViewModel @AssistedInject constructor(
 
     private val commonsPhotoQuestion = HikeCommonsPhotoQuestion(hikeId, hikeCommonsPhotoSearch, viewModelScope)
 
-    private val controlSaves = HikeControlSaves(
+    private val controlSaves = ControlSaves<HikeControl>(
         scope = applicationScope,
         writers = mapOf(
             HikeControl.FOLLOW_TRAIL to ::saveAutoFollow,
@@ -437,6 +439,17 @@ class HikeDetailViewModel @AssistedInject constructor(
         initialValue = HikeDetailUiState(hikeId = hikeId)
     )
 
+    // Declared ahead of init, which hands it to the map before the hike's places have been read.
+    private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
+        override fun onTapPlacePin(placeId: String) {
+            pendingOpenPlaceIdState.value = placeId
+        }
+
+        override fun onLongPressMap(coordinate: GeoCoordinate) {
+            pendingAddPlaceCoordinateState.value = coordinate
+        }
+    }
+
     init {
         mapClaimCoordinator.registerClaim(
             MapClaim(
@@ -445,6 +458,9 @@ class HikeDetailViewModel @AssistedInject constructor(
                 selectedHikeId = hikeId
             )
         )
+        // The map takes a long press as soon as the screen is there; the pins follow once the
+        // hike's places and the place-pin setting have been read.
+        publishPlacesClaim(pins = emptyList())
         photoCaptureController.registerSubject(
             PhotoCaptureSubject(
                 routeKey = routeKey,
@@ -514,19 +530,21 @@ class HikeDetailViewModel @AssistedInject constructor(
                     emptyList()
                 }
                 pins
-            }.collect { pins ->
-                trailPlacesOverlayState.setClaim(
-                    TrailPlacesClaim(
-                        routeKey = routeKey,
-                        overlay = MapTrailPlacesOverlay(
-                            pins = pins,
-                            allowLongPressDrop = true
-                        ),
-                        handler = placesInteractionHandler
-                    )
-                )
-            }
+            }.collect(::publishPlacesClaim)
         }
+    }
+
+    private fun publishPlacesClaim(pins: List<MapPlacePin>) {
+        trailPlacesOverlayState.setClaim(
+            TrailPlacesClaim(
+                routeKey = routeKey,
+                overlay = MapTrailPlacesOverlay(
+                    pins = pins,
+                    allowLongPressDrop = true
+                ),
+                handler = placesInteractionHandler
+            )
+        )
     }
 
     override fun onCleared() {
@@ -874,16 +892,6 @@ class HikeDetailViewModel @AssistedInject constructor(
         )
     }
 
-    private val placesInteractionHandler = object : TrailPlacesMapInteractionHandler {
-        override fun onTapPlacePin(placeId: String) {
-            pendingOpenPlaceIdState.value = placeId
-        }
-
-        override fun onLongPressMap(coordinate: GeoCoordinate) {
-            pendingAddPlaceCoordinateState.value = coordinate
-        }
-    }
-
     fun onSetShowPlacePins(enabled: Boolean) {
         controlSaves.save(HikeControl.PLACE_PINS, enabled)
     }
@@ -1016,7 +1024,7 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     /** The walk engine hears about Follow only once the hike has stored it. */
-    private suspend fun saveAutoFollow(enabled: Boolean): HikeControlSaveOutcome {
+    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome {
         val saved = try {
             hikeRepository.setAutoFollowEnabled(hikeId, enabled).isSuccess
         } catch (cancelled: CancellationException) {
@@ -1027,10 +1035,10 @@ class HikeDetailViewModel @AssistedInject constructor(
         return when {
             saved -> {
                 trailWalkController.onAutoFollowChanged(hikeId, enabled)
-                HikeControlSaveOutcome.SAVED
+                ControlSaveOutcome.SAVED
             }
-            isHikeGone() -> HikeControlSaveOutcome.HIKE_GONE
-            else -> HikeControlSaveOutcome.FAILED
+            isHikeGone() -> ControlSaveOutcome.ABANDONED
+            else -> ControlSaveOutcome.FAILED
         }
     }
 
@@ -1066,20 +1074,20 @@ class HikeDetailViewModel @AssistedInject constructor(
         false
     }
 
-    private suspend fun saveJunctionWarnings(enabled: Boolean): HikeControlSaveOutcome =
+    private suspend fun saveJunctionWarnings(enabled: Boolean): ControlSaveOutcome =
         if (trailWalkController.setJunctionWarningsEnabled(enabled)) {
-            HikeControlSaveOutcome.SAVED
+            ControlSaveOutcome.SAVED
         } else {
-            HikeControlSaveOutcome.FAILED
+            ControlSaveOutcome.FAILED
         }
 
-    private suspend fun savePlacePins(enabled: Boolean): HikeControlSaveOutcome = try {
+    private suspend fun savePlacePins(enabled: Boolean): ControlSaveOutcome = try {
         userSettingsRepository.setShowsPlacePins(enabled)
-        HikeControlSaveOutcome.SAVED
+        ControlSaveOutcome.SAVED
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        HikeControlSaveOutcome.FAILED
+        ControlSaveOutcome.FAILED
     }
 
     fun onScrubDistance(distanceMeters: Double) {

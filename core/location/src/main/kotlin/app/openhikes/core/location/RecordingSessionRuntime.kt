@@ -92,7 +92,7 @@ internal class RecordingSessionRuntime(
     private val notificationController: LiveUpdateNotificationController,
     private val serviceBridge: RecordingServiceBridge
 ) {
-    val stateFlow = MutableStateFlow(RecordingSessionState())
+    val stateFlow = RecordingStateFlow()
     val statsFlow = MutableStateFlow(RecordingStatsSnapshot())
     val traceFlow = MutableStateFlow(RecordingTraceSnapshot())
     val completedSaveFlow = MutableStateFlow<CompletedRecordingSave?>(null)

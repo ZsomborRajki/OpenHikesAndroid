@@ -47,4 +47,10 @@
     <string name="junction_cue_turn_sharp_right_at_junction_in">Do skrzyżowania %1$s: skręć ostro w prawo</string>
     <string name="junction_cue_go_straight_at_junction">Na skrzyżowaniu idź prosto</string>
     <string name="junction_cue_go_straight_at_junction_in">Do skrzyżowania %1$s: idź prosto</string>
+
+    <string name="recording_title_morning">Poranna wędrówka – %1$s</string>
+    <string name="recording_title_afternoon">Popołudniowa wędrówka – %1$s</string>
+    <string name="recording_title_evening">Wieczorna wędrówka – %1$s</string>
+    <string name="recording_title_other">Wędrówka – %1$s</string>
+    <string name="recording_title_loop">%1$s (pętla)</string>
 </resources>

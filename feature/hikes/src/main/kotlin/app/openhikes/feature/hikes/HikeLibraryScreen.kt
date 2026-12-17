@@ -49,7 +49,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -165,7 +167,7 @@ fun HikeLibraryScreen(
     onEnterReorderMode: () -> Unit = {},
     onExitReorderMode: () -> Unit = {},
     onMoveHike: (Int, Int) -> Unit = { _, _ -> },
-    lines: HikeLineLookup = HikeLineLookup.None
+    lines: HikeLineLookup<HikeId> = HikeLineLookup.None
 ) {
     val filteredHikes = remember(uiState.hikes, searchQuery) {
         filterHikes(uiState.hikes, searchQuery)
@@ -300,7 +302,7 @@ private fun HikeLibraryBody(
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
     onMoveHike: (Int, Int) -> Unit,
-    lines: HikeLineLookup,
+    lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
     when {
@@ -342,7 +344,7 @@ private fun HikeLibraryRowsList(
     onRequestDelete: (HikeSummary) -> Unit,
     onEnterReorderMode: () -> Unit,
     onMoveHike: (Int, Int) -> Unit,
-    lines: HikeLineLookup,
+    lines: HikeLineLookup<HikeId>,
     modifier: Modifier = Modifier
 ) {
     val firstHikeId = filteredHikes.firstOrNull()?.id
@@ -683,7 +685,10 @@ internal fun LibraryBanner(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = contentColor,
-                modifier = Modifier.weight(1f)
+                // Arrives after an import or a failed action, wherever focus is: TalkBack reads it out.
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
             )
             TextButton(
                 onClick = onDismiss,

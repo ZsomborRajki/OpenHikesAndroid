@@ -76,6 +76,28 @@ class LibraryLineOutlineTest {
     }
 
     @Test
+    fun skipsPointsOffTheGlobeInsteadOfFailingOnThem() {
+        // A route from elsewhere with broken points, in more pieces than the budget keeps.
+        val route = listOf(
+            RouteCoordinate(latitude = 47.0, longitude = 12.0),
+            RouteCoordinate(latitude = Double.NaN, longitude = 12.0),
+            RouteCoordinate(latitude = 47.001, longitude = 12.0),
+            RouteCoordinate(latitude = 47.002, longitude = 12.0, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(latitude = 200.0, longitude = 12.0),
+            RouteCoordinate(latitude = 47.003, longitude = Double.POSITIVE_INFINITY),
+            RouteCoordinate(latitude = 47.004, longitude = 12.0, boundary = RouteBoundary.PAUSED),
+            RouteCoordinate(latitude = 47.01, longitude = 12.0)
+        )
+
+        val runs = LibraryLineOutline.runs(route, pauseBudget = 1)
+
+        assertThat(runs).containsExactly(
+            listOf(GeoCoordinate(47.0, 12.0), GeoCoordinate(47.001, 12.0)),
+            listOf(GeoCoordinate(47.004, 12.0), GeoCoordinate(47.01, 12.0))
+        ).inOrder()
+    }
+
+    @Test
     fun hitTestMatchesAntimeridianCrossingSegmentAtZoom16() {
         val seamLine = LibraryLine(
             hikeId = HikeId("seam"),
