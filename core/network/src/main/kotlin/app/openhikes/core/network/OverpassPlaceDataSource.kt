@@ -6,22 +6,24 @@ import app.openhikes.core.common.places.OverpassRemarkException
 import app.openhikes.core.common.places.TrailPointDecoding
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.NearestTrailPoints
 import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.RetryAfterParser
-import app.openhikes.core.model.RouteGeometry
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailPlaceOsm
 import app.openhikes.core.model.TrailPlaceSymbol
 import app.openhikes.core.model.TrailPoint
 import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.TrailPointSearchResult
+import app.openhikes.core.model.isShownAmong
 import java.io.File
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -36,7 +38,11 @@ import okhttp3.Request
 interface OverpassPlaceDataSource {
     suspend fun queryPlaces(boxes: List<PlaceSearchBox>, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult
 
-    suspend fun readCachedPlaces(area: PlaceSearchArea, limit: Int): List<TrailPoint>
+    /**
+     * Places an earlier answer left on disk within [area], of [symbols] (and any drawn as no known
+     * symbol), nearest its center and at most [limit]; filtered before the limit is spent.
+     */
+    suspend fun readCachedPlaces(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>, limit: Int): List<TrailPoint>
 }
 
 @Singleton
@@ -67,27 +73,33 @@ internal class HttpOverpassPlaceDataSource @Inject constructor(
         }
     }
 
-    override suspend fun readCachedPlaces(area: PlaceSearchArea, limit: Int): List<TrailPoint> =
-        withContext(ioDispatcher) {
-            if (limit <= 0 || !cacheDir.isDirectory) return@withContext emptyList()
-            val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(CACHE_EXT) }
-                ?: return@withContext emptyList()
-            val now = clock.nowEpochMillis()
-            val matched = ArrayList<Pair<TrailPoint, Double>>()
-            for (file in files) {
-                val age = now - file.lastModified()
-                val cached = if (age in 0L..CACHE_LIFETIME_MILLIS) {
-                    runCatching { json.decodeFromString<CachedPlaceRecord>(file.readText()) }.getOrNull()
-                } else {
-                    null
-                }
-                val place = cached?.toTrailPoint()
-                if (place != null && area.contains(place.coordinate)) {
-                    matched.add(place to RouteGeometry.distanceMeters(area.center, place.coordinate))
-                }
+    override suspend fun readCachedPlaces(
+        area: PlaceSearchArea,
+        symbols: Set<TrailPlaceSymbol>,
+        limit: Int
+    ): List<TrailPoint> = withContext(ioDispatcher) {
+        if (limit <= 0 || symbols.isEmpty() || !cacheDir.isDirectory) return@withContext emptyList()
+        val files = cacheDir.listFiles { f -> f.isFile && f.name.endsWith(CACHE_EXT) }
+            ?: return@withContext emptyList()
+        // Listing order is the file system's; sorting by name keeps ties at one distance stable.
+        files.sortBy { it.name }
+        val now = clock.nowEpochMillis()
+        val nearest = NearestTrailPoints(area.center, limit)
+        for (file in files) {
+            ensureActive()
+            val age = now - file.lastModified()
+            val cached = if (age in 0L..CACHE_LIFETIME_MILLIS) {
+                runCatching { json.decodeFromString<CachedPlaceRecord>(file.readText()) }.getOrNull()
+            } else {
+                null
             }
-            matched.sortedBy { it.second }.take(limit).map { it.first }
+            val place = cached?.toTrailPoint()
+            if (place != null && place.isShownAmong(symbols) && area.contains(place.coordinate)) {
+                nearest.offer(place)
+            }
         }
+        nearest.nearestFirst()
+    }
 
     private fun executeQuery(query: String, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult = try {
         val body = FormBody.Builder().add("data", query).build()

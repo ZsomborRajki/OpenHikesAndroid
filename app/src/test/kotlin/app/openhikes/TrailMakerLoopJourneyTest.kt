@@ -85,7 +85,7 @@ class TrailMakerLoopJourneyTest {
                 composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETURN).assertDoesNotExist()
 
                 // The way back is one more leg, routed over the trail graph like the others.
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                     val legs = renderer.lastTrailDraftOverlay.value?.legs.orEmpty()
                     legs.size == 3 && legs.all { it.snap == TrailLegSnap.Snapped }
                 }
@@ -104,7 +104,7 @@ class TrailMakerLoopJourneyTest {
                     expectedPreview = listOf(beyond, laterStop, trailhead)
                 )
                 composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.trailDraftPoint(4)))
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                     val legs = renderer.lastTrailDraftOverlay.value?.legs.orEmpty()
                     legs.size == 4 && legs.all { it.snap == TrailLegSnap.Snapped }
                 }
@@ -119,10 +119,10 @@ class TrailMakerLoopJourneyTest {
                 composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
                 composeRule.waitUntilExactlyOneExists(
                     hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                    timeoutMillis = 5_000L
+                    timeoutMillis = JOURNEY_WAIT_MILLIS
                 )
-                composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Round"), timeoutMillis = 5_000L)
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
+                composeRule.waitUntilAtLeastOneExists(hasText("Thumsee Round"), timeoutMillis = JOURNEY_WAIT_MILLIS)
+                composeRule.waitUntil(timeoutMillis = JOURNEY_WAIT_MILLIS) {
                     renderer.lastOverlayState.value?.routes?.any { it.isSelected } == true
                 }
                 val saved = renderer.lastOverlayState.value?.routes?.single { it.isSelected }?.walkedSegments
@@ -230,12 +230,12 @@ class TrailMakerLoopJourneyTest {
     private fun openTrailMaker() {
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
         composeRule.waitUntilExactlyOneExists(
             hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN),
-            timeoutMillis = 5_000L
+            timeoutMillis = JOURNEY_WAIT_MILLIS
         )
     }
 
@@ -247,9 +247,9 @@ class TrailMakerLoopJourneyTest {
         composeRule.runOnIdle {
             renderer.simulateTrailDraftLongPress(coordinate, legEnds = legEnds)
         }
-        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP))
+        composeRule.waitUntilExactlyOneExists(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP), JOURNEY_WAIT_MILLIS)
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_PLACE_ADD_STOP).performClick()
-        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET))
+        composeRule.waitUntilDoesNotExist(hasTestTag(OpenHikesTestTags.TRAIL_PLACE_SHEET), JOURNEY_WAIT_MILLIS)
     }
 
     private fun baseIntent(trailGraph: String? = null): Intent {

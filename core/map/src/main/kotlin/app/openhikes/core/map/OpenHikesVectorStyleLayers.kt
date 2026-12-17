@@ -15,6 +15,7 @@ import app.openhikes.core.model.MapReliefStyle
 import app.openhikes.core.model.OpenHikesVectorPaletteId
 import app.openhikes.core.model.ReliefHeights
 import kotlin.time.Duration.Companion.milliseconds
+import org.maplibre.compose.expressions.dsl.asBoolean
 import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
 import org.maplibre.compose.expressions.dsl.feature
@@ -33,6 +34,7 @@ import org.maplibre.compose.layers.SymbolLayer
 import org.maplibre.compose.map.LocalMapState
 import org.maplibre.compose.sources.CustomGeometrySource
 import org.maplibre.compose.sources.CustomGeometrySourceOptions
+import org.maplibre.compose.sources.CustomVectorTileSource
 import org.maplibre.compose.sources.CustomVectorTileSourceOptions
 import org.maplibre.compose.sources.VectorSource
 import org.maplibre.compose.sources.VectorTileProvider
@@ -49,6 +51,8 @@ private const val RELIEF_MAX_ZOOM = 15
 private const val CONTOUR_BUFFER = 64
 private const val CONTOUR_TOLERANCE = 0.25f
 private const val BUILDINGS_MIN_ZOOM = 13f
+private const val BRIDGE_AREAS_MIN_ZOOM = 12f
+private const val PATH_BRIDGE_MIN_ZOOM = 14f
 private const val PATHS_MIN_ZOOM = 11f
 private const val NATURAL_LINES_MIN_ZOOM = 12f
 private const val PRIMARY_POIS_MIN_ZOOM = 14f
@@ -59,6 +63,7 @@ private const val LANDUSE_OPACITY = 0.60f
 private const val BUILDINGS_OPACITY = 0.78f
 private const val ROAD_CASING_WIDTH_DP = 2.4f
 private const val ROAD_WIDTH_DP = 1.5f
+private const val PATH_BRIDGE_CASING_WIDTH_DP = 2.8f
 private const val PATH_WIDTH_DP = 1.2f
 private const val BOUNDARY_WIDTH_DP = 1.1f
 private const val NATURAL_LINE_WIDTH_DP = 1.0f
@@ -140,6 +145,7 @@ private object OpenHikesGroundKinds {
     val FARMLAND_KINDS: List<String> = listOf("farmland", "crop", "orchard", "vineyard")
     val PARK_KINDS: List<String> = listOf("park", "nature_reserve", "national_park", "garden", "recreation_ground")
     val RESIDENTIAL_KINDS: List<String> = listOf("residential", "urban_area", "commercial", "industrial", "retail")
+    val NON_GROUND_LANDUSE_KINDS: List<String> = listOf("bridge", "pier", "dam")
 }
 
 private object OpenHikesWayKinds {
@@ -167,6 +173,7 @@ internal fun OpenHikesVectorBaseLayers(
     basemapProvider: VectorTileProvider,
     extrasProvider: VectorTileProvider,
     contourTileProviderFactory: OpenHikesReliefContourTileProviderFactory,
+    waterTileProviderFactory: OpenHikesWaterTileProviderFactory,
     sourceSpec: OpenHikesVectorSourceSpec,
     hikingRoutes: HikingRoutesTileProvider? = null
 ) {
@@ -192,6 +199,12 @@ internal fun OpenHikesVectorBaseLayers(
             },
             provider = extrasProvider
         )
+        val waterBinding = rememberOpenHikesWaterSource(
+            basemapProvider = basemapProvider,
+            extrasProvider = extrasProvider,
+            sourceSpec = sourceSpec,
+            waterTileProviderFactory = waterTileProviderFactory
+        )
         OpenHikesGroundLayers(
             basemapSource = basemapSource,
             extrasSource = extrasSource,
@@ -206,7 +219,13 @@ internal fun OpenHikesVectorBaseLayers(
                 contourTileProviderFactory = contourTileProviderFactory
             )
         }
-        OpenHikesWaterAndRoadLayers(source = basemapSource, palette = palette)
+        OpenHikesWaterAndRoadLayers(
+            basemapSource = basemapSource,
+            waterSource = waterBinding.first,
+            waterProvider = waterBinding.second,
+            maxZoom = sourceSpec.basemapMaxZoom,
+            palette = palette
+        )
         OpenHikesExtrasWayLayers(source = extrasSource, palette = palette)
         // The hiking routes go over the paths and under the points of interest, so a hut or a
         // spring is never hidden by a route's sign.
@@ -214,6 +233,38 @@ internal fun OpenHikesVectorBaseLayers(
         OpenHikesPoiLayers(source = basemapSource, idPrefix = "openhikes-basemap-pois", palette = palette)
         OpenHikesPoiLayers(source = extrasSource, idPrefix = "openhikes-extras-pois", palette = palette)
     }
+}
+
+@Composable
+private fun rememberOpenHikesWaterSource(
+    basemapProvider: VectorTileProvider,
+    extrasProvider: VectorTileProvider,
+    sourceSpec: OpenHikesVectorSourceSpec,
+    waterTileProviderFactory: OpenHikesWaterTileProviderFactory
+): Pair<CustomVectorTileSource, OpenHikesWaterTileProvider> {
+    val waterExtrasMinZoom = maxOf(OPENHIKES_EXTRAS_MIN_ZOOM, OpenHikesWaterRenderPlan.RIVER_MIN_ZOOM)
+    val waterProvider = remember(
+        basemapProvider,
+        extrasProvider,
+        waterExtrasMinZoom,
+        sourceSpec,
+        waterTileProviderFactory
+    ) {
+        waterTileProviderFactory.create(
+            basemapProvider = basemapProvider,
+            extrasProvider = extrasProvider,
+            extrasMinZoom = waterExtrasMinZoom,
+            extrasMaxZoom = sourceSpec.extrasMaxZoom
+        )
+    }
+    val waterSource = rememberCustomVectorTileSource(
+        options = CustomVectorTileSourceOptions {
+            minZoom = OPENHIKES_MIN_ZOOM
+            maxZoom = sourceSpec.basemapMaxZoom
+        },
+        provider = waterProvider
+    )
+    return waterSource to waterProvider
 }
 
 @Composable
@@ -249,6 +300,11 @@ private fun OpenHikesGroundLayers(
         id = "openhikes-landuse",
         source = basemapSource,
         sourceLayer = "landuse",
+        filter = switch(
+            input = feature["kind"],
+            case(label = OpenHikesGroundKinds.NON_GROUND_LANDUSE_KINDS, output = const(false)),
+            fallback = const(true)
+        ),
         color = switch(
             input = feature["kind"],
             case(label = OpenHikesGroundKinds.PARK_KINDS, output = const(palette.parks)),
@@ -452,21 +508,45 @@ private fun OpenHikesReliefContourLabelsLayer(
 
 @Composable
 @MaplibreComposable
-private fun OpenHikesWaterAndRoadLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
+private fun OpenHikesWaterAndRoadLayers(
+    basemapSource: VectorSource,
+    waterSource: CustomVectorTileSource,
+    waterProvider: OpenHikesWaterTileProvider,
+    maxZoom: Int,
+    palette: OpenHikesVectorPalette
+) {
+    OpenHikesWaterLayers(
+        waterSource = waterSource,
+        waterProvider = waterProvider,
+        maxZoom = maxZoom,
+        palette = palette
+    )
     FillLayer(
-        id = "openhikes-water",
-        source = source,
-        sourceLayer = "water",
-        color = const(palette.water)
+        id = "openhikes-bridge-areas",
+        source = basemapSource,
+        sourceLayer = "landuse",
+        minZoom = BRIDGE_AREAS_MIN_ZOOM,
+        filter = switch(
+            input = feature["kind"],
+            case(label = "bridge", output = const(true)),
+            fallback = const(false)
+        ),
+        color = const(palette.bridgeArea)
     )
     FillLayer(
         id = "openhikes-buildings",
-        source = source,
+        source = basemapSource,
         sourceLayer = "buildings",
         minZoom = BUILDINGS_MIN_ZOOM,
         color = const(palette.buildings),
         opacity = const(BUILDINGS_OPACITY)
     )
+    OpenHikesBasemapRoadLayers(source = basemapSource, palette = palette)
+}
+
+@Composable
+@MaplibreComposable
+private fun OpenHikesBasemapRoadLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
     LineLayer(
         id = "openhikes-roads-casing",
         source = source,
@@ -505,6 +585,17 @@ private fun OpenHikesWaterAndRoadLayers(source: VectorSource, palette: OpenHikes
 @Composable
 @MaplibreComposable
 private fun OpenHikesExtrasWayLayers(source: VectorSource, palette: OpenHikesVectorPalette) {
+    LineLayer(
+        id = "openhikes-extras-path-bridges",
+        source = source,
+        sourceLayer = "paths",
+        minZoom = PATH_BRIDGE_MIN_ZOOM,
+        filter = feature["is_bridge"].asBoolean(const(false)),
+        color = const(palette.bridgeArea),
+        width = const(PATH_BRIDGE_CASING_WIDTH_DP.dp),
+        cap = const(LineCap.Butt),
+        join = const(LineJoin.Round)
+    )
     LineLayer(
         id = "openhikes-extras-paths",
         source = source,

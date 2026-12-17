@@ -89,12 +89,12 @@ class OfflineAreaNoSignalJourneyTest {
             val renderer = trailMapRenderer as FakeTrailMapRenderer
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.onNodeWithTag(OpenHikesTestTags.MAP_TRAIL_MAKER_BUTTON).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
 
             // Two stops at either end of the shore path: the leg follows the downloaded trail graph.
@@ -103,7 +103,7 @@ class OfflineAreaNoSignalJourneyTest {
             // Wait on semantics, which idles the main looper the answer resumes on off the disk read.
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.TRAIL_DRAFT_ROUTE_TIME),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             val leg = requireNotNull(renderer.lastTrailDraftOverlay.value?.legs?.single())
             assertThat(leg.snap).isEqualTo(TrailLegSnap.Snapped)
@@ -117,20 +117,20 @@ class OfflineAreaNoSignalJourneyTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_NAME_SAVE).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
-            composeRule.waitUntilAtLeastOneExists(hasText("Shore Walk"), timeoutMillis = 5_000L)
+            composeRule.waitUntilAtLeastOneExists(hasText("Shore Walk"), timeoutMillis = JOURNEY_WAIT_MILLIS)
 
             // Places Around Trail is answered by the area's places file, with Overpass refused too.
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_DETAIL_SCREEN).performScrollToKey("places")
             composeRule.onNodeWithTag(OpenHikesTestTags.HIKE_PLACE_SEARCH).performClick()
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PLACES_AROUND_SCREEN),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilExactlyOneExists(
                 hasTestTag(OpenHikesTestTags.PLACES_AROUND_ON_TRAIL),
-                timeoutMillis = 5_000L
+                timeoutMillis = JOURNEY_WAIT_MILLIS
             )
             composeRule.waitUntilAtLeastOneExists(hasText("Lakeshore Hut"))
             assertThat(renderer.lastTrailPlacesOverlay.value?.candidates?.map { it.title })

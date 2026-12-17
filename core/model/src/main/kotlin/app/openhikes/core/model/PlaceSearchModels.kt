@@ -103,7 +103,14 @@ interface TrailPointSource {
 
     suspend fun places(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>): TrailPointSearchResult
 
-    suspend fun cachedPlaces(area: PlaceSearchArea, limit: Int): List<TrailPoint> = emptyList()
+    /**
+     * What a refused search stands in with: the places this device holds within [area], of the
+     * kinds in [symbols] (and any drawn as no known symbol), nearest its center, at most [limit].
+     * Filtered before [limit] is spent, so a dense car park never crowds out a summit asked for;
+     * see [CachedPlaceStandIn]. Never reaches the network.
+     */
+    suspend fun cachedPlaces(area: PlaceSearchArea, symbols: Set<TrailPlaceSymbol>, limit: Int): List<TrailPoint> =
+        emptyList()
 }
 
 /**
@@ -400,11 +407,11 @@ object TrailPlaceCorridorSearch {
                 is TrailPointSearchResult.Places -> found.addAll(result.places)
                 is TrailPointSearchResult.Failed -> {
                     if (firstOutage == null) firstOutage = result.outage
-                    found.addAll(source.cachedPlaces(area, TrailPointQuery.MAXIMUM_STORED_RESULTS))
+                    found.addAll(source.cachedPlaces(area, symbols, TrailPointQuery.MAXIMUM_STORED_RESULTS))
                 }
             }
         }
-        val wanted = found.filter { place -> place.symbolKind?.let { it in symbols } ?: true }
+        val wanted = found.filter { place -> place.isShownAmong(symbols) }
         return Outcome(
             rows = kept(wanted, route, excluding, reaching),
             outage = firstOutage

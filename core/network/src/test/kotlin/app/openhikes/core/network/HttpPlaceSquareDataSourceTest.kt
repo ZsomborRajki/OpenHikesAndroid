@@ -1,6 +1,8 @@
 package app.openhikes.core.network
 
 import app.openhikes.core.common.places.PlaceSquareFile
+import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.PlaceSearchArea
 import app.openhikes.core.model.PlaceSearchBox
 import app.openhikes.core.model.PlaceSearchOutage
 import app.openhikes.core.model.PlaceSquare
@@ -10,6 +12,7 @@ import app.openhikes.core.model.TileNetworkDecision
 import app.openhikes.core.model.TileNetworkPolicyEvaluator
 import app.openhikes.core.model.TileNetworkPurpose
 import app.openhikes.core.model.TrailPlaceSymbol
+import app.openhikes.core.model.TrailPointQuery
 import app.openhikes.core.model.VectorTileArchiveManifest
 import app.openhikes.core.testing.TestClock
 import com.google.common.truth.Truth.assertThat
@@ -59,7 +62,7 @@ class HttpPlaceSquareDataSourceTest {
         val harness = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
         val first = harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
         val second = harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
-        val cached = harness.dataSource.cachedPlacesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+        val cached = harness.dataSource.cachedPlacesNear(THUMSEE_AREA, TrailPlaceSymbol.entries.toSet(), limit = 10)
 
         assertThat(first).isInstanceOf(PlaceSquaresAnswer.Places::class.java)
         val places = (first as PlaceSquaresAnswer.Places).places
@@ -93,7 +96,7 @@ class HttpPlaceSquareDataSourceTest {
         )
 
         val answer = harness.dataSource.placesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
-        val cached = harness.dataSource.cachedPlacesInBoxes(listOf(box), TrailPlaceSymbol.entries.toSet())
+        val cached = harness.dataSource.cachedPlacesNear(THUMSEE_AREA, TrailPlaceSymbol.entries.toSet(), limit = 10)
 
         assertThat((answer as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Thumsee Kopf")
         assertThat(cached.map { it.name }).containsExactly("Thumsee Kopf")
@@ -163,6 +166,92 @@ class HttpPlaceSquareDataSourceTest {
         harness.scope.cancel()
     }
 
+    @Test
+    fun aDenseDownloadedSquareAnswersEveryPathWithTheKindsShownBeforeTheLimit() = runTest {
+        val square = PlaceSquareGrid.squaresCovering(TrailPointQuery.searchBoxes(VALLEY).single()).single()
+        val harness = createDataSource(
+            allowsNetwork = false,
+            downloaded = mapOf(square to denseValleyBytes()),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+        val summits = setOf(TrailPlaceSymbol.SUMMIT)
+
+        val live = harness.dataSource.placesInBoxes(TrailPointQuery.searchBoxes(VALLEY), summits)
+        val standIn = harness.dataSource.cachedPlacesNear(VALLEY, summits, TrailPointQuery.MAXIMUM_STORED_RESULTS)
+        val everyKind = harness.dataSource.cachedPlacesNear(
+            VALLEY,
+            TrailPlaceSymbol.entries.toSet(),
+            TrailPointQuery.MAXIMUM_STORED_RESULTS
+        )
+
+        assertThat((live as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Watzmann")
+        assertThat(standIn).isEqualTo(live.places)
+        assertThat(everyKind).hasSize(TrailPointQuery.MAXIMUM_STORED_RESULTS)
+        assertThat(everyKind.map { it.symbolKind }.toSet()).containsExactly(TrailPlaceSymbol.PARKING)
+        assertThat(server.requestCount).isEqualTo(0)
+        harness.scope.cancel()
+    }
+
+    @Test
+    fun aDenseKeptSquareStandsInWithTheKindsShownOnceTheNetworkIsGone() = runTest {
+        server.enqueue(MockResponse.Builder().code(200).body(Buffer().write(denseValleyBytes())).build())
+        val online = createDataSource(allowsNetwork = true, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val boxes = TrailPointQuery.searchBoxes(VALLEY)
+        val live = online.dataSource.placesInBoxes(boxes, setOf(TrailPlaceSymbol.SUMMIT))
+        online.scope.cancel()
+
+        val offline = createDataSource(allowsNetwork = false, ioDispatcher = UnconfinedTestDispatcher(testScheduler))
+        val refused = offline.dataSource.placesInBoxes(boxes, setOf(TrailPlaceSymbol.VIEWPOINT))
+        val standIn = offline.dataSource.cachedPlacesNear(
+            VALLEY,
+            setOf(TrailPlaceSymbol.SUMMIT),
+            TrailPointQuery.MAXIMUM_STORED_RESULTS
+        )
+
+        assertThat((live as PlaceSquaresAnswer.Places).places.map { it.name }).containsExactly("Watzmann")
+        // The kept square still answers a live search; the stand-in reads the same square.
+        assertThat(refused).isEqualTo(PlaceSquaresAnswer.Places(emptyList()))
+        assertThat(standIn).isEqualTo(live.places)
+        assertThat(server.requestCount).isEqualTo(1)
+        offline.scope.cancel()
+    }
+
+    @Test
+    fun theStandInReadsNothingForNoKindsOrNoRoom() = runTest {
+        val square = PlaceSquareGrid.squaresCovering(TrailPointQuery.searchBoxes(VALLEY).single()).single()
+        val harness = createDataSource(
+            allowsNetwork = false,
+            downloaded = mapOf(square to denseValleyBytes()),
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        assertThat(harness.dataSource.cachedPlacesNear(VALLEY, emptySet(), limit = 10)).isEmpty()
+        assertThat(harness.dataSource.cachedPlacesNear(VALLEY, TrailPlaceSymbol.entries.toSet(), limit = 0)).isEmpty()
+        harness.scope.cancel()
+    }
+
+    /** More car parks round the valley's middle than a stand-in reads, and one summit 2.45 km out. */
+    private fun denseValleyBytes(): ByteArray {
+        val parking = List(TrailPointQuery.MAXIMUM_STORED_RESULTS + 50) { index ->
+            PlaceSquareFile.Place(
+                element = PlaceSquareFile.Element.NODE,
+                id = 1_000L + index,
+                point = PlaceSquareFile.Point(
+                    latitude = 47_620_000 + (index % 10) * 400,
+                    longitude = 12_500_000 - (index / 10) * 400
+                ),
+                tags = mapOf("amenity" to "parking")
+            )
+        }
+        val summit = PlaceSquareFile.Place(
+            element = PlaceSquareFile.Element.NODE,
+            id = 1L,
+            point = PlaceSquareFile.Point(latitude = 47_642_000, longitude = 12_500_000),
+            tags = mapOf("natural" to "peak", "name" to "Watzmann")
+        )
+        return PlaceSquareFile(places = parking + summit).encode()
+    }
+
     private fun sampleSquareBytes(): ByteArray = PlaceSquareFile(
         places = listOf(
             PlaceSquareFile.Place(
@@ -178,6 +267,13 @@ class HttpPlaceSquareDataSourceTest {
             )
         )
     ).encode()
+
+    private companion object {
+        val THUMSEE_AREA = PlaceSearchArea(center = GeoCoordinate(47.72, 12.84), radiusMeters = 3_000.0)
+
+        /** A 4 km circle well inside the 1° square at 47° N, 12° E. */
+        val VALLEY = PlaceSearchArea(center = GeoCoordinate(47.62, 12.5), radiusMeters = 4_000.0)
+    }
 
     private data class Harness(
         val dataSource: HttpPlaceSquareDataSource,
