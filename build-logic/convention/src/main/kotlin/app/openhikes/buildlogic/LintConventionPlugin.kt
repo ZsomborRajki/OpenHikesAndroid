@@ -68,8 +68,15 @@ class LintConventionPlugin : Plugin<Project> {
                     )
                 }
 
+                // A test-only module builds just the release-like variant it drives, no debug one.
+                pluginManager.withPlugin("com.android.test") {
+                    detektAll.configure {
+                        dependsOn(tasks.matching { task -> task.name == "detektBenchmarkRelease" })
+                    }
+                }
+
                 tasks.withType<Detekt>().configureEach {
-                    if (name == "detektDebug" || name == "detektDebugUnitTest" || name == "detektDebugAndroidTest") {
+                    if (name in TYPE_RESOLVED_DETEKT_TASKS) {
                         val suffix = name.removePrefix("detekt")
                         val kotlinCompile = tasks.withType<KotlinJvmCompile>().matching {
                             it.name == "compile${suffix}Kotlin"
@@ -82,7 +89,7 @@ class LintConventionPlugin : Plugin<Project> {
                             kotlinCompile.map { it.libraries },
                             javaCompile.map { it.destinationDirectory },
                         )
-                        if (suffix != "Debug") {
+                        if (suffix == "DebugUnitTest" || suffix == "DebugAndroidTest") {
                             val debugKotlinCompile = tasks.withType<KotlinJvmCompile>().matching {
                                 it.name == "compileDebugKotlin"
                             }
@@ -115,5 +122,14 @@ class LintConventionPlugin : Plugin<Project> {
                 }
             }
         }
+    }
+
+    private companion object {
+        val TYPE_RESOLVED_DETEKT_TASKS = setOf(
+            "detektDebug",
+            "detektDebugUnitTest",
+            "detektDebugAndroidTest",
+            "detektBenchmarkRelease",
+        )
     }
 }
