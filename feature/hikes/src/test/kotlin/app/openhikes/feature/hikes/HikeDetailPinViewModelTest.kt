@@ -96,6 +96,44 @@ class HikeDetailPinViewModelTest {
         }
     }
 
+    @Test
+    fun followMarkerKeepsMovingThePinUnderAScreenThatPlacedNoPinOfItsOwn() = runTest {
+        val hike = sampleDetailHike()
+        val coordinator = MapClaimCoordinator()
+        val highlightState = RouteHighlightState()
+        val walkController = FakeTrailWalkController()
+        val viewModel = createViewModel(hike, walkController, coordinator, highlightState)
+
+        viewModel.uiState.test {
+            awaitItem()
+            advanceUntilIdle()
+            val profile = checkNotNull(expectMostRecentItem().profile)
+            walkController.setProgress(followMarkerAt(hike, profile.totalDistanceMeters * 0.2))
+            advanceUntilIdle()
+            assertThat(highlightState.highlight.value?.coordinate)
+                .isEqualTo(profile.coordinateAt(profile.totalDistanceMeters * 0.2))
+
+            // Record (or Edit Route, or a place) pushed over the hike's screen takes the map but
+            // places no pin, so the walk's pin goes on following the hiker.
+            val pushedRoute = "recording"
+            coordinator.syncBackStack(listOf(HikeDetailRoute(hike.id), pushedRoute))
+            coordinator.registerClaim(MapClaim(routeKey = pushedRoute, depth = 1))
+            advanceUntilIdle()
+            walkController.setProgress(followMarkerAt(hike, profile.totalDistanceMeters * 0.6))
+            advanceUntilIdle()
+            assertThat(highlightState.highlight.value?.coordinate)
+                .isEqualTo(profile.coordinateAt(profile.totalDistanceMeters * 0.6))
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun followMarkerAt(hike: Hike, distanceMeters: Double) = TrailWalkProgressState(
+        hikeId = hike.id,
+        followMarkerHikeId = hike.id,
+        followMarkerDistanceMeters = distanceMeters
+    )
+
     private fun createViewModel(
         hike: Hike,
         walkController: FakeTrailWalkController,

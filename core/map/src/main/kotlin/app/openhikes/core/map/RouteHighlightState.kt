@@ -40,6 +40,19 @@ class RouteHighlightState @Inject constructor() {
         revision
     }
 
+    /**
+     * Moves the pin to [highlight] only if it is still the one asked for at [placedAt].
+     *
+     * @return The revision naming this asking, or `null` if another screen has moved or cleared the
+     *   pin since and it was left alone.
+     */
+    fun moveIfPlacedAt(placedAt: Long?, highlight: MapRouteHighlight): Long? = synchronized(lock) {
+        if (placedAt == null || placedAt != revision) return@synchronized null
+        revision += 1
+        highlightState.value = highlight
+        revision
+    }
+
     /** A hold on the pin for one screen — see [RouteHighlightPin]. */
     fun pin(): RouteHighlightPin = RouteHighlightPin(this)
 
@@ -67,15 +80,25 @@ class RouteHighlightState @Inject constructor() {
 }
 
 /**
- * One screen's hold on the shared [RouteHighlightState] pin: [move] places it, and [clear] takes off
- * only the pin this hold placed last, leaving one another screen has placed since. Used from the
- * main thread only, as a ViewModel's map work is.
+ * One screen's hold on the shared [RouteHighlightState] pin: [move] places it, [follow] moves it
+ * only while it is still the one this hold placed, and [clear] takes off only the pin this hold
+ * placed last, leaving one another screen has placed since. Used from the main thread only, as a
+ * ViewModel's map work is.
  */
 class RouteHighlightPin internal constructor(private val state: RouteHighlightState) {
     private var placedAt: Long? = null
 
     fun move(highlight: MapRouteHighlight) {
         placedAt = state.move(highlight)
+    }
+
+    /**
+     * Moves the pin this hold placed last to [highlight], and leaves the pin alone if another screen
+     * has moved or cleared it since. A screen covered by one that placed no pin of its own keeps
+     * its pin moving this way, without taking over a pin the screen above has placed.
+     */
+    fun follow(highlight: MapRouteHighlight) {
+        state.moveIfPlacedAt(placedAt = placedAt, highlight = highlight)?.let { placedAt = it }
     }
 
     fun clear() {

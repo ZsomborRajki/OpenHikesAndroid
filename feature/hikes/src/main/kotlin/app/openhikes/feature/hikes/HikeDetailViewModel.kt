@@ -193,6 +193,9 @@ class HikeDetailViewModel @AssistedInject constructor(
      */
     private var showsPin = false
 
+    /** This screen's hold on the map's pin, so a covered screen never moves a pin placed above it. */
+    private val pin = routeHighlightState.pin()
+
     val scrubDistanceMeters: StateFlow<Double> = scrubDistanceState.asStateFlow()
     val walkProgress: StateFlow<TrailWalkProgressState> = trailWalkController.progressState
 
@@ -1109,14 +1112,18 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     /**
-     * Moves the graph's tracker to [distanceMeters], and the map's pin under it while this screen
-     * owns the map. A screen pushed over this one has the map and may have its own pin on it.
+     * Moves the graph's tracker to [distanceMeters], and the map's pin under it. While a screen is
+     * pushed over this one the pin moves only if it is still the one this screen placed: the screen
+     * above may have placed its own (a walk's summary, a photo shown on the map), and a screen
+     * that placed none (Record, Edit Route, a place) keeps the follow marker's pin moving.
      */
     fun onScrubDistance(distanceMeters: Double) {
         val profile = latestProfile ?: return
         scrubDistanceState.value = distanceMeters.coerceIn(0.0, profile.totalDistanceMeters)
         showsPin = true
-        if (mapClaimCoordinator.activeClaim.value?.routeKey == routeKey) placePin()
+        val ownsMap = mapClaimCoordinator.activeClaim.value?.routeKey == routeKey
+        val highlight = pinUnderTracker() ?: return
+        if (ownsMap) pin.move(highlight) else pin.follow(highlight)
     }
 
     /**
@@ -1133,16 +1140,19 @@ class HikeDetailViewModel @AssistedInject constructor(
     }
 
     private fun placePin() {
-        val profile = latestProfile?.takeIf { showsPin } ?: return
+        pinUnderTracker()?.let(pin::move)
+    }
+
+    private fun pinUnderTracker(): MapRouteHighlight? {
+        val profile = latestProfile?.takeIf { showsPin } ?: return null
         val distance = scrubDistanceState.value.coerceIn(0.0, profile.totalDistanceMeters)
-        val coordinate = profile.coordinateAt(distance) ?: return
-        routeHighlightState.move(
+        return profile.coordinateAt(distance)?.let { coordinate ->
             MapRouteHighlight(
                 hikeId = hikeId,
                 coordinate = coordinate,
                 tintHex = latestTintHex.ifBlank { RouteTint.DEFAULT_HEX }
             )
-        )
+        }
     }
 
     fun onZoomToRoute() {

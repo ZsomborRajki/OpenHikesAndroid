@@ -57,6 +57,33 @@ class RouteHighlightStateTest {
     }
 
     @Test
+    fun pinFollowMovesOnlyThePinItPlacedLast() {
+        val state = RouteHighlightState()
+        val walkPin = MapRouteHighlight(HikeId("h1"), GeoCoordinate(47.71, 12.83), "#1B7F3B")
+        val walkPinFurther = walkPin.copy(coordinate = GeoCoordinate(47.715, 12.835))
+        val photoPin = walkPin.copy(coordinate = GeoCoordinate(47.72, 12.84))
+        val hike = state.pin()
+        val viewer = state.pin()
+
+        // Nothing placed yet: following places nothing.
+        hike.follow(walkPin)
+        assertThat(state.highlight.value).isNull()
+
+        hike.move(walkPin)
+        hike.follow(walkPinFurther)
+        assertThat(state.highlight.value).isEqualTo(walkPinFurther)
+
+        viewer.move(photoPin)
+        hike.follow(walkPin)
+        assertThat(state.highlight.value).isEqualTo(photoPin)
+
+        // The viewer took its pin off: the hike's hold no longer owns what is (not) on the map.
+        viewer.clear()
+        hike.follow(walkPin)
+        assertThat(state.highlight.value).isNull()
+    }
+
+    @Test
     fun clearPlacedAtTakesOffOnlyThePinStillPlacedThere() {
         val state = RouteHighlightState()
         val summaryPin = MapRouteHighlight(HikeId("h1"), GeoCoordinate(47.71, 12.83), "#1B7F3B")
