@@ -7,8 +7,8 @@ import org.junit.Test
 
 /**
  * The debug build's launch-only Pro grant can never reach a release build: the release build
- * compiles `src/main` and `src/release` (and the release-like benchmark build the same), so
- * neither may name the grant, and the release billing module binds Google Play alone. Unit tests
+ * compiles `src/main` and `src/release` (and a release-like build type its own set), so no source
+ * set but the debug build's and the tests' may name the grant, and the release billing module binds Google Play alone. Unit tests
  * run against the debug build only, so this reads the release sources themselves.
  */
 class ReleaseProGrantContractTest {
@@ -24,8 +24,12 @@ class ReleaseProGrantContractTest {
 
     @Test
     fun nothingTheReleaseBuildCompilesNamesTheGrant() {
-        val releaseSources = listOf("src/main", "src/release").flatMap { dir ->
-            File(app, dir).walkTopDown().filter { it.isFile && it.extension in setOf("kt", "xml") }.toList()
+        // Every source set but the debug build's and the tests': main, release, and any later
+        // release-like set (a benchmark or staging build type) without needing this list updated.
+        val sourceSets = File(app, "src").listFiles().orEmpty().filter { it.isDirectory && !it.isDebugOrTestOnly() }
+        assertThat(sourceSets.map { it.name }).containsAtLeast("main", "release")
+        val releaseSources = sourceSets.flatMap { dir ->
+            dir.walkTopDown().filter { it.isFile && it.extension in setOf("kt", "java", "xml") }.toList()
         }
         assertThat(releaseSources).isNotEmpty()
         for (file in releaseSources) {
@@ -47,6 +51,10 @@ class ReleaseProGrantContractTest {
     private companion object {
         val GRANT_NAMES =
             listOf("LaunchGrantedSubscriptionStore", "grantsPro", "ui_test_grants_pro", "EXTRA_GRANTS_PRO")
+
+        /** The debug build's own sources and the test suites, which no release-like build compiles. */
+        fun File.isDebugOrTestOnly(): Boolean =
+            name == "debug" || name == "test" || name == "androidTest" || name.startsWith("screenshotTest")
 
         fun repositoryRoot(): File =
             generateSequence(File(checkNotNull(System.getProperty("user.dir"))).absoluteFile) { it.parentFile }
