@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,9 +35,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.openhikes.core.designsystem.icon.OpenHikesIcons
@@ -58,9 +63,33 @@ private val TouchTargetMinSize = 48.dp
 private val SelectedBorderWidth = 1.5.dp
 private const val SELECTED_CONTAINER_ALPHA = 0.14f
 
+/** Lines an outing's figures may take beside its ring, where one line cuts the time off. */
+private const val OUTING_SUBTITLE_MAX_LINES = 2
+
+/**
+ * One time a hike was hiked, which a [HikeRow] shows in place of the hike's own length and date.
+ *
+ * The library's History lists a trail once for every walk along it, so such a row is named by the
+ * outing ([key], unique in the list, where a hike's id is not) and says the outing's own figures:
+ * [subtitle] as drawn, on up to two lines, and [spokenSubtitle] for TalkBack. A walk along a saved
+ * trail ends with the ring of how much of the trail it covered ([coveredFraction], with
+ * [coveredLabel] in its middle); a recording or a timed file has none.
+ */
+@Immutable
+data class HikeRowOuting(
+    val key: String,
+    val subtitle: String,
+    val spokenSubtitle: String,
+    val coveredFraction: Double? = null,
+    val coveredLabel: String? = null
+)
+
 /**
  * Reusable hike list item led by the hike's own line ([HikeLineTile], read from [lines] by a leaf
  * of its own), with merged metadata semantics and optional reorder controls.
+ *
+ * Given an [outing], the row is that one time the hike was hiked instead ([HikeRowOuting]): its
+ * figures and ring, under tags named by the outing, in a list such as the library's History.
  *
  * A tap opens the hike, and the row holds nothing else beside that tap target. What else it offers
  * sits behind a long press, which plays the long-press haptic `combinedClickable` gives and opens a
@@ -87,7 +116,8 @@ fun HikeRow(
     onMoveUp: () -> Unit = {},
     onMoveDown: () -> Unit = {},
     onRequestReorder: (() -> Unit)? = null,
-    lines: HikeLineLookup<HikeId> = HikeLineLookup.None
+    lines: HikeLineLookup<HikeId> = HikeLineLookup.None,
+    outing: HikeRowOuting? = null
 ) {
     val routeTint = parseHexColorOrDefault(hike.tintHex, MaterialTheme.colorScheme.primary).toOpaque()
     val containerColor = if (isSelected) {
@@ -95,7 +125,7 @@ fun HikeRow(
     } else {
         MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val subtitle = remember(hike.distanceMeters, hike.dateEpochMillis, distanceUnit) {
+    val subtitle = outing?.subtitle ?: remember(hike.distanceMeters, hike.dateEpochMillis, distanceUnit) {
         HikeMetricsFormatter.formatHikeSubtitle(hike.distanceMeters, hike.dateEpochMillis, distanceUnit)
     }
     val onReorderOffer = onRequestReorder?.takeUnless { isPinned }
@@ -131,7 +161,8 @@ fun HikeRow(
                 onDelete = onDeleteClick,
                 onMoveUp = onMoveUp,
                 onMoveDown = onMoveDown,
-                lines = lines
+                lines = lines,
+                outing = outing
             )
             // Gone outright in reorder mode, rather than fading out with Delete still in it.
             if (hasMenu && !isReordering) {
@@ -211,7 +242,8 @@ private fun HikeRowContent(
     onDelete: (() -> Unit)?,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
-    lines: HikeLineLookup<HikeId>
+    lines: HikeLineLookup<HikeId>,
+    outing: HikeRowOuting?
 ) {
     val showsMoveButtons = isReordering && !isPinned
     Row(
@@ -235,6 +267,7 @@ private fun HikeRowContent(
             onMoveUp = onMoveUp,
             onMoveDown = onMoveDown,
             lines = lines,
+            outing = outing,
             modifier = Modifier.weight(1f)
         )
         if (showsMoveButtons) {
@@ -271,19 +304,18 @@ private fun HikeRowSummaryButton(
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     lines: HikeLineLookup<HikeId>,
+    outing: HikeRowOuting?,
     modifier: Modifier = Modifier
 ) {
     val moveUpLabel = stringResource(R.string.hike_row_move_up_description, hike.displayTitle)
     val moveDownLabel = stringResource(R.string.hike_row_move_down_description, hike.displayTitle)
     val deleteLabel = stringResource(R.string.hike_row_delete_description, hike.displayTitle)
+    val rowTestTag = outing?.let { OpenHikesTestTags.libraryHistoryRow(it.key) }
+        ?: OpenHikesTestTags.hikeRow(hike.id.value)
     val interactionModifier = if (isReordering) {
         Modifier
     } else {
-        Modifier.combinedClickable(
-            role = Role.Button,
-            onClick = onClick,
-            onLongClick = onLongClick
-        )
+        Modifier.combinedClickable(role = Role.Button, onClick = onClick, onLongClick = onLongClick)
     }
     Row(
         modifier = modifier
@@ -317,18 +349,53 @@ private fun HikeRowSummaryButton(
                 top = RowPaddingVertical,
                 bottom = RowPaddingVertical
             )
-            .testTag(OpenHikesTestTags.hikeRow(hike.id.value)),
+            .testTag(rowTestTag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(RowItemGap)
     ) {
-        HikeRowMark(hikeId = hike.id, routeTint = routeTint, isRecording = isRecording, lines = lines)
-        HikeRowMetadata(
-            title = hike.displayTitle,
+        HikeRowSummary(
+            hike = hike,
             subtitle = subtitle,
-            isRecording = isRecording,
+            routeTint = routeTint,
             walkPhase = walkPhase,
-            modifier = Modifier.weight(1f)
+            isRecording = isRecording,
+            lines = lines,
+            outing = outing
         )
+    }
+}
+
+/** What the row says: the hike's line, its title and figures, and an outing's ring. */
+@Suppress("LongParameterList")
+@Composable
+private fun RowScope.HikeRowSummary(
+    hike: HikeSummary,
+    subtitle: String,
+    routeTint: Color,
+    walkPhase: TrailWalkPhase?,
+    isRecording: Boolean,
+    lines: HikeLineLookup<HikeId>,
+    outing: HikeRowOuting?
+) {
+    HikeRowMark(
+        hikeId = hike.id,
+        routeTint = routeTint,
+        isRecording = isRecording,
+        lines = lines,
+        lineTestTag = outing?.let { OpenHikesTestTags.libraryHistoryRowLine(it.key) }
+            ?: OpenHikesTestTags.hikeRowLine(hike.id.value)
+    )
+    HikeRowMetadata(
+        title = hike.displayTitle,
+        subtitle = subtitle,
+        spokenSubtitle = outing?.spokenSubtitle,
+        subtitleMaxLines = if (outing != null) OUTING_SUBTITLE_MAX_LINES else 1,
+        isRecording = isRecording,
+        walkPhase = walkPhase,
+        modifier = Modifier.weight(1f)
+    )
+    outing?.coveredFraction?.let { fraction ->
+        TrailCoverageRing(fraction = fraction, tint = routeTint, label = outing.coveredLabel)
     }
 }
 
@@ -338,20 +405,29 @@ private fun HikeRowSummaryButton(
  * line. A recording has no line until it stops, so its tile shows that it is recording.
  */
 @Composable
-private fun HikeRowMark(hikeId: HikeId, routeTint: Color, isRecording: Boolean, lines: HikeLineLookup<HikeId>) {
+private fun HikeRowMark(
+    hikeId: HikeId,
+    routeTint: Color,
+    isRecording: Boolean,
+    lines: HikeLineLookup<HikeId>,
+    lineTestTag: String
+) {
     val sketch by remember(hikeId, lines) { derivedStateOf { lines.lineOf(hikeId) } }
     HikeLineTile(
         sketch = sketch,
         tint = routeTint,
         standInIcon = if (isRecording) OpenHikesIcons.Record else OpenHikesIcons.Hiking,
-        lineTestTag = OpenHikesTestTags.hikeRowLine(hikeId.value)
+        lineTestTag = lineTestTag
     )
 }
 
+@Suppress("LongParameterList")
 @Composable
 private fun HikeRowMetadata(
     title: String,
     subtitle: String,
+    spokenSubtitle: String?,
+    subtitleMaxLines: Int,
     isRecording: Boolean,
     walkPhase: TrailWalkPhase?,
     modifier: Modifier = Modifier
@@ -382,8 +458,14 @@ private fun HikeRowMetadata(
             text = subtitle,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            maxLines = subtitleMaxLines,
+            overflow = TextOverflow.Ellipsis,
+            // The figures in words for TalkBack, read after the title as the drawn line would be.
+            modifier = if (spokenSubtitle != null) {
+                Modifier.clearAndSetSemantics { text = AnnotatedString(spokenSubtitle) }
+            } else {
+                Modifier
+            }
         )
     }
 }

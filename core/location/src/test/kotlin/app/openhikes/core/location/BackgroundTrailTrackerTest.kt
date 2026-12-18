@@ -173,6 +173,11 @@ class BackgroundTrailTrackerTest {
         assertThat(tracker.arming.value.armed).isNull()
         assertThat(store.stored).isNull()
         assertThat(watch.isWatching).isFalse()
+
+        // Ended like any walk, it is kept as one: History reads it from the library's walks.
+        walkAlong(700.0, 800.0)
+        controller.endWalk(null)
+        assertThat(hikeRepository.savedWalks().map { it.hikeId }).containsExactly(hike.id)
     }
 
     @Test
@@ -190,6 +195,8 @@ class BackgroundTrailTrackerTest {
         assertThat(serviceBridge.stopServiceCount).isEqualTo(1)
         assertThat(locationFeed.activeProfile.value).isNull()
         assertThat(hikeRepository.getOpenWalksInProgress().getOrThrow()).isEmpty()
+        // Detected and never followed: nothing for History to show.
+        assertThat(hikeRepository.savedWalks()).isEmpty()
         assertThat(tracker.arming.value.armed?.hikeId).isEqualTo(hike.id)
     }
 

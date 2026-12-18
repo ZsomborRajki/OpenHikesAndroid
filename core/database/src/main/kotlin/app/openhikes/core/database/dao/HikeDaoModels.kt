@@ -6,6 +6,19 @@ import androidx.room.Relation
 import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeRouteChunkEntity
 
+/**
+ * What a finished hike's outing is read from besides its route and walks, and the names Totals'
+ * records carry: none of the columns a cosmetic write (color, auto-follow, breakdowns) touches.
+ */
+data class LibraryHikeKeyRow(
+    val id: String,
+    val title: String,
+    @ColumnInfo(name = "custom_name") val customName: String?,
+    @ColumnInfo(name = "date_epoch_millis") val dateEpochMillis: Long,
+    @ColumnInfo(name = "distance_meters") val distanceMeters: Double,
+    @ColumnInfo(name = "imported_from_listing_id") val importedFromListingId: String?
+)
+
 data class HikeWalkCountRow(
     @ColumnInfo(name = "hike_id") val hikeId: String,
     @ColumnInfo(name = "walk_count") val walkCount: Int

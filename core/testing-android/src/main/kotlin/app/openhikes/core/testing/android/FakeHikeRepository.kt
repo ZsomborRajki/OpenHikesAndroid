@@ -40,6 +40,7 @@ import app.openhikes.core.model.HikeTrailBreakdowns
 import app.openhikes.core.model.HikeWalk
 import app.openhikes.core.model.LibraryFootprint
 import app.openhikes.core.model.LibraryHikeFacts
+import app.openhikes.core.model.LibraryHistory
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.LibraryPhotoMatch
@@ -80,6 +81,7 @@ import kotlin.math.min
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
@@ -234,6 +236,18 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override val totalsInvalidation: Flow<Long> = combine(hikesState, walksState) { _, _ ->
         totalsRevisionCounter.incrementAndGet()
     }
+
+    /** As the store's: a hike's name, color or flags change no outing, so they emit nothing. */
+    override val libraryOutingsInvalidation: Flow<Long> = combine(
+        hikesState.map { hikes -> hikes.filterNot { it.isRecording }.map(::outingKey) }.distinctUntilChanged(),
+        walksState
+    ) { _, _ ->
+        totalsRevisionCounter.incrementAndGet()
+    }
+
+    /** What a finished hike's outing is read from, as the store reads it. */
+    private fun outingKey(hike: Hike): List<Any?> =
+        listOf(hike.id, hike.dateEpochMillis, hike.distanceMeters, hike.importedFromListingId, hike.route)
 
     fun registerUriPayload(uriString: String, bytes: ByteArray, fileName: String? = null) {
         uriPayloads[uriString] = fileName to bytes
@@ -1559,30 +1573,51 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
     override suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals> {
         val failure = nextTotalsFailure?.also { nextTotalsFailure = null }
         if (failure != null) return Result.failure(failure)
+        val (hikeFacts, walkFacts) = libraryFacts()
+        return Result.success(
+            LibraryTotals.compute(
+                hikes = hikeFacts,
+                walks = walkFacts,
+                asOfEpochMillis = asOfEpochMillis,
+                zoneId = zoneId
+            )
+        )
+    }
+
+    /** Fails the next [computeLibraryHistory] once with this error, as a library that cannot be read. */
+    var nextHistoryFailure: Throwable? = null
+
+    /** How many times [computeLibraryHistory] has read the library. */
+    var historyReadCount: Int = 0
+        private set
+
+    override suspend fun computeLibraryHistory(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryHistory> {
+        historyReadCount += 1
+        val failure = nextHistoryFailure?.also { nextHistoryFailure = null }
+        if (failure != null) return Result.failure(failure)
+        val (hikeFacts, walkFacts) = libraryFacts()
+        return Result.success(
+            LibraryHistory.of(hikes = hikeFacts, walks = walkFacts, asOfEpochMillis = asOfEpochMillis, zoneId = zoneId)
+        )
+    }
+
+    /** The facts Totals and the History are read from, swept as the store sweeps them. */
+    private fun libraryFacts(): Pair<List<LibraryHikeFacts>, List<LibraryWalkFacts>> {
         val finished = hikesState.value.filterNot { it.isRecording }
         val revisions = finished.associate { it.id to TrailWalkRecord.routeRevision(it.route) }
         val routesById = finished.associate { it.id to it.route }
+        val recordedWalks = walksState.value
+            .filter { it.endReason == TrailWalkEndReason.RECORDED }
+            .associateBy { it.hikeId }
         val hikeFacts = finished.map { hike ->
-            val stats = HikeRouteStatistics.from(hike.distanceMeters, hike.route)
-            val clockStart = stats.startEpochMillis
-                .takeIf { stats.durationSeconds != null && stats.endEpochMillis != null }
-            val clockEnd = if (clockStart != null) {
-                max(clockStart, stats.endEpochMillis ?: clockStart)
-            } else {
-                null
-            }
-            LibraryHikeFacts(
+            LibraryHikeFacts.of(
                 hikeId = hike.id,
                 title = hike.displayTitle,
                 dateEpochMillis = hike.dateEpochMillis,
                 distanceMeters = hike.distanceMeters,
-                climbMeters = stats.elevationGainMeters,
-                highestMeters = stats.maxElevationMeters,
-                movingSeconds = stats.movingDurationSeconds ?: stats.durationSeconds,
-                clockStartEpochMillis = clockStart,
-                clockEndEpochMillis = clockEnd,
                 isFromCommunity = hike.importedFromListingId != null,
-                footprint = if (clockStart != null) LibraryFootprint.clockedPartOf(hike.route) else null
+                route = hike.route,
+                recordedWalk = recordedWalks[hike.id]
             )
         }
         val walkFacts = walksState.value.map { walk ->
@@ -1604,17 +1639,12 @@ class FakeHikeRepository(initialHikes: List<Hike> = emptyList()) : HikeRepositor
                 climbMeters = climb,
                 isRecordingsOwn = isRecordingsOwn,
                 trailHasChanged = trailHasChanged,
-                footprint = footprint
+                footprint = footprint,
+                walkId = walk.id,
+                coveredFraction = walk.coveredFraction
             )
         }
-        return Result.success(
-            LibraryTotals.compute(
-                hikes = hikeFacts,
-                walks = walkFacts,
-                asOfEpochMillis = asOfEpochMillis,
-                zoneId = zoneId
-            )
-        )
+        return hikeFacts to walkFacts
     }
 
     var nextCommunityImportFailure: Throwable? = null

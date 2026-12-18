@@ -845,6 +845,9 @@ class DefaultTrailWalkControllerTest {
         override val totalsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
             kotlinx.coroutines.flow.MutableStateFlow(0L)
 
+        override val libraryOutingsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
+            kotlinx.coroutines.flow.MutableStateFlow(0L)
+
         override fun observeHike(hikeId: HikeId): kotlinx.coroutines.flow.Flow<Hike?> =
             hikesFlow.map { hikes -> hikes.firstOrNull { it.id == hikeId } }
 
@@ -1000,6 +1003,11 @@ class DefaultTrailWalkControllerTest {
             asOfEpochMillis: Long,
             zoneId: java.time.ZoneId
         ): Result<app.openhikes.core.model.LibraryTotals> = error("Unused")
+
+        override suspend fun computeLibraryHistory(
+            asOfEpochMillis: Long,
+            zoneId: java.time.ZoneId
+        ): Result<app.openhikes.core.model.LibraryHistory> = error("Unused")
         override suspend fun addCameraPhoto(
             hikeId: HikeId,
             rawBytes: ByteArray,

@@ -57,6 +57,7 @@ OpenHikesAndroid/
     ├── hikes/                   # Hike library (list, sort, search, GPX import),
     │                            #   hike detail (stats, rename/delete, walk
     │                            #   controls, export), route style, library totals
+    │                            #   & History
     ├── map/                     # Map Modes sheet (styles, hiking-routes toggle),
     │                            #   map search results pane, searched-place sheet
     ├── offlinemaps/             # Country/region catalog, Extra Detail & Elevation
