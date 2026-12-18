@@ -26,6 +26,7 @@
     <string name="settings_section_about">Hakkında</string>
     <string name="settings_privacy_policy">Gizlilik Politikası</string>
     <string name="settings_terms">Hüküm ve Koşullar</string>
+    <string name="settings_support">Destek</string>
     <string name="settings_elevation_data">Yükseklik Verileri</string>
     <string name="settings_weather_data">Hava Durumu Verileri</string>
     <string name="settings_github">GitHub’daki proje</string>

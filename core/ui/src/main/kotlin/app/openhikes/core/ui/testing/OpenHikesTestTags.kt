@@ -1,8 +1,9 @@
 package app.openhikes.core.ui.testing
 
 /**
- * Shared kebab-case semantic `testTag` identifiers aligned with OpenHikes UI tests. One flat
- * registry on purpose, so a tag is found in one place however many screens there are.
+ * Shared kebab-case semantic `testTag` identifiers aligned with OpenHikes UI tests.
+ *
+ * A flat list of constants, one per tagged leaf: it grows with every screen, not with any logic.
  */
 @Suppress("TooManyFunctions", "LargeClass")
 object OpenHikesTestTags {
@@ -68,6 +69,7 @@ object OpenHikesTestTags {
     const val COMMONS_PHOTOS_TOGGLE = "commons-photos-toggle"
     const val PRIVACY_POLICY_LINK = "privacy-policy-link"
     const val TERMS_LINK = "terms-link"
+    const val SUPPORT_LINK = "support-link"
     const val ELEVATION_CREDIT_LINK = "elevation-credit-link"
     const val WEATHER_CREDIT_LINK = "weather-credit-link"
     const val PROJECT_GITHUB_LINK = "project-github-link"

@@ -26,6 +26,7 @@
     <string name="settings_section_about">Сведения</string>
     <string name="settings_privacy_policy">Политика конфиденциальности</string>
     <string name="settings_terms">Положения и условия</string>
+    <string name="settings_support">Поддержка</string>
     <string name="settings_elevation_data">Данные о высоте</string>
     <string name="settings_weather_data">Данные о погоде</string>
     <string name="settings_github">Проект на GitHub</string>

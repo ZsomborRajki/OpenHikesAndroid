@@ -26,6 +26,7 @@
     <string name="settings_section_about">Informace</string>
     <string name="settings_privacy_policy">Zásady ochrany osobních údajů</string>
     <string name="settings_terms">Smluvní podmínky</string>
+    <string name="settings_support">Podpora</string>
     <string name="settings_elevation_data">Výšková data</string>
     <string name="settings_weather_data">Data o počasí</string>
     <string name="settings_github">Projekt na GitHubu</string>

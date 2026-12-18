@@ -154,7 +154,8 @@ bound alone in `HealthConnectModule` so test graphs swap in
   retry or an edit replaces the session instead of adding a second one.
 - Owed writes and removals are retried from `MainActivity.onStart`; a refusal
   owes nothing more. The rationale `activity-alias` Health Connect requires
-  opens the privacy policy, which lists exactly what a session carries.
+  opens the privacy policy (see *Privacy policy, terms & support page*), which
+  lists exactly what a session carries.
 
 ---
 
@@ -205,6 +206,18 @@ decision diverges them:
   file beside the archives (never a Room query on map render threads). An
   unreadable index sweeps nothing; filenames from the network are validated
   against a strict safe-filename allowlist before touching the filesystem.
+- **Privacy policy, terms & support page:** published at `openhikes.app` from
+  the OpenHikesWeb repository, one page per document for both apps:
+  `https://openhikes.app/privacy/`, `/terms/` and `/support/` in English, and
+  `/<lang>/privacy/` and so on in each other language the site publishes
+  (`LegalLinks`, `:core:model`). Settings’ *About* rows and the Health Connect
+  rationale open the page in the language the app’s strings are shown in,
+  which `legalPages()` (`:core:ui`) reads from the `app_language_tag` string
+  each translation sets to its `locales_config.xml` tag, so Android’s own
+  resource resolution (per-app language, regions, Portugal or Brazil) decides
+  it. `docs/privacy-policy.md` and `docs/terms.md` are the Android record (see
+  *Documentation ownership* in `AGENTS.md`); OpenHikesWeb checks its
+  translations against the English headings and dates.
 
 ---
 

@@ -50,13 +50,16 @@ import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeRouteStatistics
+import app.openhikes.core.model.MapChrome
 import app.openhikes.core.ui.components.RoutePatternSwatch
 import app.openhikes.core.ui.components.SheetContextActions
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
+import app.openhikes.core.ui.components.routeSwatchGround
 import app.openhikes.core.ui.format.HikeMetricsFormatter
 import app.openhikes.core.ui.format.uppercaseForLabel
 import app.openhikes.core.ui.testing.OpenHikesTestTags
+import app.openhikes.core.ui.theme.isDrawnDark
 import app.openhikes.core.ui.theme.parseHexColorOrDefault
 import app.openhikes.core.ui.theme.toOpaque
 
@@ -70,6 +73,9 @@ private val CardSpacing = 12.dp
 private val RowHorizontalPadding = 16.dp
 private val RowVerticalPadding = 12.dp
 private const val ACCESSIBILITY_FONT_SCALE_THRESHOLD = 1.5f
+private val RouteSwatchWidth = 44.dp
+private val RouteSwatchHeight = 24.dp
+private val RouteSwatchGroundShape = RoundedCornerShape(6.dp)
 
 /**
  * Pinned header of the hike sheet: title, the trail-following toggle, and Close, with the hike's
@@ -434,8 +440,13 @@ internal fun HikeAboutCard(hike: Hike) {
     }
 }
 
+/**
+ * The Route Style row, with the hike's line as the map draws it: in a border nobody picked drawn
+ * the map's way, on the map's own land, so a white border for a dark map reads on a light sheet.
+ */
 @Composable
-internal fun HikeOnMapCard(hike: Hike, onOpenRouteStyle: () -> Unit) {
+internal fun HikeOnMapCard(hike: Hike, mapChrome: MapChrome, onOpenRouteStyle: () -> Unit) {
+    val mapIsDark = mapChrome.isDrawnDark()
     HikeSectionCard(title = stringResource(R.string.hike_detail_section_on_map)) {
         Row(
             modifier = Modifier
@@ -462,7 +473,11 @@ internal fun HikeOnMapCard(hike: Hike, onOpenRouteStyle: () -> Unit) {
             RoutePatternSwatch(
                 pattern = hike.linePattern,
                 tintHex = hike.tintHex,
-                borderHex = hike.routeBorderHex
+                borderHex = hike.routeBorderHex,
+                mapIsDark = mapIsDark,
+                modifier = Modifier
+                    .routeSwatchGround(mapIsDark, RouteSwatchGroundShape)
+                    .size(RouteSwatchWidth, RouteSwatchHeight)
             )
             Icon(
                 painter = painterResource(OpenHikesIcons.ChevronRight),
