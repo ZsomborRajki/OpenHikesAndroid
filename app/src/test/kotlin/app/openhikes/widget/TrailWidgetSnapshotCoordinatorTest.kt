@@ -111,8 +111,12 @@ class TrailWidgetSnapshotCoordinatorTest {
             tintHex = "#34C759FF",
             route = listOf(RouteCoordinate(47.630, 12.860), RouteCoordinate(47.634, 12.864))
         )
-        snapshotStore.savePinnedTrail(SharedTrailSnapshot.fromHike(pinned, updatedAtEpochMillis = clock.nowEpochMillis()))
-        snapshotStore.saveSelectedTrail(SharedTrailSnapshot.fromHike(selected, updatedAtEpochMillis = clock.nowEpochMillis()))
+        snapshotStore.savePinnedTrail(
+            SharedTrailSnapshot.fromHike(pinned, updatedAtEpochMillis = clock.nowEpochMillis())
+        )
+        snapshotStore.saveSelectedTrail(
+            SharedTrailSnapshot.fromHike(selected, updatedAtEpochMillis = clock.nowEpochMillis())
+        )
         val thisLaunchOnly = sampleHike(
             id = "saved-this-launch",
             title = "Gone At The End Of The Launch",

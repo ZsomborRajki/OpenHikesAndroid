@@ -58,21 +58,22 @@ class WatchTrailLinkTest {
         route = route
     )
 
-    private fun TestScope.started(libraryStorage: LibraryStorage = LibraryStorage.Durable): WatchTrailLink = WatchTrailLink(
-        link = link,
-        hikeRepository = hikes,
-        junctionProvider = junctions,
-        userSettingsRepository = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL)),
-        clock = object : OpenHikesClock {
-            override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime)
-        },
-        defaultDispatcher = StandardTestDispatcher(testScheduler),
-        applicationScope = backgroundScope,
-        libraryStorage = libraryStorage
-    ).also {
-        it.start()
-        runCurrent()
-    }
+    private fun TestScope.started(libraryStorage: LibraryStorage = LibraryStorage.Durable): WatchTrailLink =
+        WatchTrailLink(
+            link = link,
+            hikeRepository = hikes,
+            junctionProvider = junctions,
+            userSettingsRepository = FakeUserSettingsRepository(UserSettings(distanceUnit = DistanceUnit.IMPERIAL)),
+            clock = object : OpenHikesClock {
+                override fun now(): Instant = Instant.ofEpochMilli(BASE_EPOCH_MILLIS + testScheduler.currentTime)
+            },
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            applicationScope = backgroundScope,
+            libraryStorage = libraryStorage
+        ).also {
+            it.start()
+            runCurrent()
+        }
 
     private fun sentTrails() = link.sentTo(WatchLinkPaths.TRAIL).map {
         checkNotNull(WatchLinkCodec.decodeTrail(it.payload))

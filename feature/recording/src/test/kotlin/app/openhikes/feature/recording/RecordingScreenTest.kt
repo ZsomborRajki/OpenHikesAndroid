@@ -188,6 +188,33 @@ class RecordingScreenTest {
         composeRule.onNodeWithText("Journal flush failed", substring = true).assertDoesNotExist()
     }
 
+    /** Trying again cannot open a library this launch could not, so only Dismiss is offered. */
+    @Test
+    fun aLibraryThatCouldNotBeOpenedSaysWhyAndOffersNoTryAgain() {
+        val actions = mutableListOf<RecordingAction>()
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                RecordingScreen(
+                    uiState = RecordingUiState(
+                        session = RecordingSessionState(
+                            phase = RecordingPhase.FAILED,
+                            failure = RecordingFailure.LibraryUnavailable
+                        )
+                    ),
+                    statsFlow = MutableStateFlow(RecordingStatsSnapshot()),
+                    elapsedSecondsProvider = { 0.0 },
+                    onBack = {},
+                    onAction = actions::add
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("couldn’t open its saved hikes", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag(OpenHikesTestTags.RECORDING_TRY_AGAIN_BUTTON).assertDoesNotExist()
+        composeRule.onNodeWithText("Dismiss").performClick()
+        assertThat(actions).containsExactly(RecordingAction.DismissFailure)
+    }
+
     @Test
     fun stopDialogTypingAndRetryBannerEmitExpectedActions() {
         val statsFlow = MutableStateFlow(RecordingStatsSnapshot(distanceMeters = 400.0, pointCount = 4))

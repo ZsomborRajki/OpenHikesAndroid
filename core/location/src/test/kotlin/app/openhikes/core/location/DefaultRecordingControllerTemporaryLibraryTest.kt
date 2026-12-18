@@ -101,7 +101,12 @@ class DefaultRecordingControllerTemporaryLibraryTest {
         }
     }
 
-    private suspend fun writeJournal(directory: File, dispatcher: CoroutineDispatcher, title: String, stopped: Boolean) {
+    private suspend fun writeJournal(
+        directory: File,
+        dispatcher: CoroutineDispatcher,
+        title: String,
+        stopped: Boolean
+    ) {
         val clock = TestClock()
         val journal = TrackJournal(directory, clock, dispatcher)
         val t0 = clock.now().toEpochMilli()

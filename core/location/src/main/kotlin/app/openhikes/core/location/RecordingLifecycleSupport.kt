@@ -61,10 +61,14 @@ internal class RecordingLifecycleSupport(
         if (!runtime.startRequested || current.sessionId != null || runtime.activeActivationId != null) return
         // Before the journal is touched: a new session would replace the journal of one a durable
         // launch has yet to recover, and its own save would go where it cannot last.
-        if (!libraryStorage.isDurable()) {
+        if (libraryStorage.isDurable()) {
+            activateSession()
+        } else {
             runtime.fail(RecordingFailure.LibraryUnavailable, endLocationUpdates = false)
-            return
         }
+    }
+
+    private suspend fun activateSession() {
         val activationId = UUID.randomUUID().toString()
         runtime.activeActivationId = activationId
         try {
