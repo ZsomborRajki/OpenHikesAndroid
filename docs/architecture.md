@@ -507,9 +507,14 @@ own crash-safe journal and hands it to the phone's library.
   a restart on either side resumes where it stopped. The phone (`:app`, woken
   by a manifest listener for `walk/offer` and `walk/chunk` only) stages chunks
   in `noBackupFilesDir/watch-walks`, checks the digest, and saves the walk with
-  `HikeRepository.saveWatchWalk`, keyed by the watch's walk id, in one
-  transaction that does nothing if the hike exists; a ledger of stored ids
-  answers a resend `stored` even after the hike was deleted. Only `stored`
+  `HikeRepository.saveWatchWalk`, as a hike whose id is the walk's id and
+  digest (`WatchWalkReceiver.hikeIdOf`), in one transaction that does nothing
+  if the hike exists. A ledger of stored versions (id and digest, synced before
+  the answer) answers a resend `stored` even after the hike was deleted; the
+  same id with other bytes is another version and becomes a hike of its own,
+  never `stored` for the first. An intent written before the save, settled by
+  whether the hike exists at the next offer or launch, makes every crash point
+  end in one hike and a remembered version. Only `stored`
   lets the watch delete its copy; `unavailable` (the library is not durable or
   the save failed) keeps it for the next round (60 s, doubling to 30 min, and
   whenever the phone comes back in reach or asks); `rejected` (a walk the

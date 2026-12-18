@@ -98,13 +98,33 @@ class WatchWalkInboxTest {
     }
 
     @Test
-    fun aStoredWalkIsRememberedForGood() {
-        assertThat(inbox.hasStored("walk-1")).isFalse()
+    fun aStoredVersionIsRememberedForGoodAndOnlyThatVersion() {
+        val other = "b".repeat(64)
+        assertThat(inbox.hasStored("walk-1", offer.digest)).isFalse()
 
-        assertThat(inbox.markStored("walk-1")).isTrue()
-        assertThat(inbox.markStored("walk-1")).isTrue()
+        assertThat(inbox.markStored("walk-1", offer.digest)).isTrue()
+        assertThat(inbox.markStored("walk-1", offer.digest)).isTrue()
 
-        assertThat(WatchWalkInbox(folder.root) { now }.hasStored("walk-1")).isTrue()
-        assertThat(inbox.hasStored("walk-2")).isFalse()
+        assertThat(WatchWalkInbox(folder.root) { now }.hasStored("walk-1", offer.digest)).isTrue()
+        assertThat(inbox.hasStored("walk-1", other)).isFalse()
+        assertThat(inbox.hasStored("walk-2", offer.digest)).isFalse()
+    }
+
+    @Test
+    fun aBegunSaveIsRememberedUntilItIsNotedOrForgotten() {
+        assertThat(inbox.beginStoring("walk-1", offer.digest, "hike-1")).isTrue()
+        assertThat(inbox.beginStoring("walk-2", offer.digest, "hike-2")).isTrue()
+
+        assertThat(WatchWalkInbox(folder.root) { now }.pendingStores()).containsExactly(
+            WatchWalkInbox.PendingStore("walk-1", offer.digest, "hike-1"),
+            WatchWalkInbox.PendingStore("walk-2", offer.digest, "hike-2")
+        )
+
+        inbox.markStored("walk-1", offer.digest)
+        inbox.forgetStoring("walk-2", offer.digest)
+
+        assertThat(inbox.pendingStores()).isEmpty()
+        assertThat(inbox.hasStored("walk-1", offer.digest)).isTrue()
+        assertThat(inbox.hasStored("walk-2", offer.digest)).isFalse()
     }
 }

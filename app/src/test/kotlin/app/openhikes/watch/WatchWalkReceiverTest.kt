@@ -6,7 +6,10 @@ import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WatchWalkCodec
 import app.openhikes.core.common.watch.WatchWalkTransferCodec
 import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.data.HikeRepository
+import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
+import app.openhikes.core.model.PreparedRecording
 import app.openhikes.core.model.RecordingPoint
 import app.openhikes.core.model.RecordingPointFlags
 import app.openhikes.core.model.WatchWalk
@@ -74,9 +77,12 @@ class WatchWalkReceiverTest {
         flags = flags
     )
 
-    private fun TestScope.receiver(libraryStorage: LibraryStorage = LibraryStorage.Durable) = WatchWalkReceiver(
+    private fun TestScope.receiver(
+        libraryStorage: LibraryStorage = LibraryStorage.Durable,
+        repository: HikeRepository = hikes
+    ) = WatchWalkReceiver(
         link = link,
-        hikeRepository = hikes,
+        hikeRepository = repository,
         libraryStorage = libraryStorage,
         inbox = WatchWalkInbox(folder.root) { startMillis },
         titleWords = EnglishHikeTitleWords,
@@ -121,7 +127,12 @@ class WatchWalkReceiverTest {
         return answer
     }
 
-    private suspend fun storedHikeCount(): Int = hikes.observeHike(HikeId(walk.id)).first()?.let { 1 } ?: 0
+    /** How many hikes in the library came from versions of [walk]. */
+    private suspend fun storedHikeCount(of: WatchWalk = walk): Int =
+        hikes.hikes.first().count { it.id.value.startsWith("${of.id}-") }
+
+    private suspend fun hikeOf(transfer: Transfer) =
+        hikes.observeHike(WatchWalkReceiver.hikeIdOf(transfer.offer)).first()
 
     @Test
     fun aWalkFromTheWatchArrivesAsAnOrdinaryHikeWithItsPauseBreak() = runTest {
@@ -130,7 +141,7 @@ class WatchWalkReceiverTest {
         val answer = receiver().sendWhole(transfer)
 
         assertThat(answer).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
-        val hike = hikes.observeHike(HikeId(walk.id)).first()!!
+        val hike = hikeOf(transfer)!!
         assertThat(hike.title).startsWith("Watch Hike, ")
         assertThat(hike.dateEpochMillis).isEqualTo(startMillis)
         assertThat(hike.route.count { it.isPauseBoundary }).isEqualTo(1)
@@ -139,9 +150,10 @@ class WatchWalkReceiverTest {
 
     @Test
     fun aWalkAlongATrailIsNamedAfterIt() = runTest {
-        receiver().sendWhole(transferOf(walk.copy(trailName = "Ridge Loop")))
+        val transfer = transferOf(walk.copy(trailName = "Ridge Loop"))
+        receiver().sendWhole(transfer)
 
-        assertThat(hikes.observeHike(HikeId(walk.id)).first()!!.title).isEqualTo("Ridge Loop")
+        assertThat(hikeOf(transfer)!!.title).isEqualTo("Ridge Loop")
     }
 
     @Test
@@ -153,10 +165,10 @@ class WatchWalkReceiverTest {
 
         assertThat(receiver.offer(transfer)).isEqualTo(WatchWalkAnswer.Next(long.id, transfer.offer.digest, 0))
         assertThat(receiver.send(transfer.chunk(0))).isEqualTo(WatchWalkAnswer.Next(long.id, transfer.offer.digest, 1))
-        assertThat(hikes.observeHike(HikeId(long.id)).first()).isNull()
+        assertThat(hikeOf(transfer)).isNull()
 
         assertThat(receiver.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(long.id, transfer.offer.digest))
-        assertThat(hikes.observeHike(HikeId(long.id)).first()).isNotNull()
+        assertThat(hikeOf(transfer)).isNotNull()
     }
 
     @Test
@@ -240,7 +252,7 @@ class WatchWalkReceiverTest {
         val transfer = transferOf(walk)
         val receiver = receiver()
         receiver.sendWhole(transfer)
-        hikes.deleteHike(HikeId(walk.id))
+        hikes.deleteHike(WatchWalkReceiver.hikeIdOf(transfer.offer))
 
         val again = receiver().sendWhole(transfer)
 
@@ -338,6 +350,159 @@ class WatchWalkReceiverTest {
 
         assertThat(link.sentTo(WatchLinkPaths.WALK_REQUEST)).isEmpty()
     }
+
+    @Test
+    fun aLongerVersionOfAStoredWalkIsAHikeOfItsOwnAndOnlyItsOwnVersionIsAnsweredStored() = runTest {
+        val short = transferOf(walk.copy(points = walk.points.take(20), endedAtEpochMillis = startMillis + 200_000L))
+        val long = transferOf(walk)
+        val receiver = receiver()
+
+        assertThat(receiver.sendWhole(short)).isEqualTo(WatchWalkAnswer.Stored(walk.id, short.offer.digest))
+        // The watch carried the walk on after the first version crossed: the same id, other bytes.
+        assertThat(receiver.offer(long)).isEqualTo(WatchWalkAnswer.Next(walk.id, long.offer.digest, 0))
+        assertThat(receiver.sendWhole(long)).isEqualTo(WatchWalkAnswer.Stored(walk.id, long.offer.digest))
+
+        assertThat(storedHikeCount()).isEqualTo(2)
+        assertThat(hikeOf(short)!!.route.size).isLessThan(hikeOf(long)!!.route.size)
+        assertThat(receiver.sendWhole(short)).isEqualTo(WatchWalkAnswer.Stored(walk.id, short.offer.digest))
+        assertThat(receiver.sendWhole(long)).isEqualTo(WatchWalkAnswer.Stored(walk.id, long.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(2)
+    }
+
+    @Test
+    fun aShorterVersionArrivingAfterTheLongerOneIsKeptTooAndNothingIsLost() = runTest {
+        val short = transferOf(walk.copy(points = walk.points.take(20), endedAtEpochMillis = startMillis + 200_000L))
+        val long = transferOf(walk)
+        val receiver = receiver()
+
+        assertThat(receiver.sendWhole(long)).isEqualTo(WatchWalkAnswer.Stored(walk.id, long.offer.digest))
+        assertThat(receiver.sendWhole(short)).isEqualTo(WatchWalkAnswer.Stored(walk.id, short.offer.digest))
+
+        assertThat(storedHikeCount()).isEqualTo(2)
+        assertThat(hikeOf(short)!!.route.size).isLessThan(hikeOf(long)!!.route.size)
+    }
+
+    @Test
+    fun aWalkWithAPointThePhoneCannotReadIsStoredWithoutThatPoint() = runTest {
+        val unreadable = walk.copy(
+            points = walk.points.mapIndexed { index, point ->
+                if (index ==
+                    5
+                ) {
+                    point.copy(courseDegrees = 360.0)
+                } else {
+                    point
+                }
+            }
+        )
+        val transfer = transferOf(unreadable)
+        val clean = transferOf(walk)
+        val receiver = receiver()
+
+        assertThat(receiver.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        receiver.sendWhole(clean)
+        assertThat(hikeOf(transfer)!!.route.size).isEqualTo(hikeOf(clean)!!.route.size - 1)
+    }
+
+    @Test
+    fun aProcessThatDiesBeforeTheHikeIsWrittenLeavesTheWalkToBeStoredWhenItIsNextSent() = runTest {
+        val transfer = transferOf(walk)
+        // The intent was written; the process died before the transaction.
+        WatchWalkInbox(folder.root) { startMillis }
+            .beginStoring(walk.id, transfer.offer.digest, WatchWalkReceiver.hikeIdOf(transfer.offer).value)
+
+        val restarted = receiver()
+        restarted.start()
+        runCurrent()
+
+        assertThat(restarted.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(1)
+        assertThat(WatchWalkInbox(folder.root) { startMillis }.pendingStores()).isEmpty()
+    }
+
+    @Test
+    fun aProcessThatDiesAfterTheHikeIsWrittenStillRemembersItAndADeletedHikeStaysDeleted() = runTest {
+        val transfer = transferOf(walk)
+        val crashing = CrashingAfterSave(hikes)
+        // The hike was written; the process died before the note.
+        runCatching { receiver(repository = crashing).sendWhole(transfer) }
+        assertThat(storedHikeCount()).isEqualTo(1)
+        assertThat(WatchWalkInbox(folder.root) { startMillis }.hasStored(walk.id, transfer.offer.digest)).isFalse()
+
+        val restarted = receiver()
+        restarted.start()
+        runCurrent()
+        hikes.deleteHike(WatchWalkReceiver.hikeIdOf(transfer.offer))
+
+        assertThat(restarted.sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun aRepeatThatFindsTheHikeBeforeTheLaunchSettledItIsStillOneHike() = runTest {
+        val transfer = transferOf(walk)
+        runCatching { receiver(repository = CrashingAfterSave(hikes)).sendWhole(transfer) }
+
+        assertThat(receiver().sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+        assertThat(WatchWalkInbox(folder.root) { startMillis }.hasStored(walk.id, transfer.offer.digest)).isTrue()
+    }
+
+    @Test
+    fun aNoteThatCannotBeWrittenIsNeverAnsweredStored() = runTest {
+        val transfer = transferOf(walk)
+        // Something in the way of the ledger: a file where its directory goes.
+        folder.root.resolve("stored").writeText("in the way")
+
+        assertThat(
+            receiver().sendWhole(transfer)
+        ).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(1)
+
+        folder.root.resolve("stored").delete()
+        assertThat(receiver().sendWhole(transfer)).isEqualTo(WatchWalkAnswer.Stored(walk.id, transfer.offer.digest))
+        assertThat(hikes.watchWalkSaveCount).isEqualTo(1)
+    }
+
+    @Test
+    fun anIntentThatCannotBeWrittenStoresNothing() = runTest {
+        val transfer = transferOf(walk)
+        folder.root.resolve("storing").writeText("in the way")
+
+        assertThat(
+            receiver().sendWhole(transfer)
+        ).isEqualTo(WatchWalkAnswer.Unavailable(walk.id, transfer.offer.digest))
+        assertThat(storedHikeCount()).isEqualTo(0)
+    }
+
+    @Test
+    fun aLaunchThatCannotStoreLeavesBegunSavesAlone() = runTest {
+        val transfer = transferOf(walk)
+        val inbox = WatchWalkInbox(folder.root) { startMillis }
+        inbox.beginStoring(walk.id, transfer.offer.digest, WatchWalkReceiver.hikeIdOf(transfer.offer).value)
+
+        receiver(libraryStorage = { LibraryStorageState.TEMPORARY }).start()
+        runCurrent()
+
+        assertThat(inbox.pendingStores()).hasSize(1)
+    }
+
+    /** A process that dies just after the hike's transaction commits. */
+    private class CrashingAfterSave(private val inner: FakeHikeRepository) : HikeRepository by inner {
+        override suspend fun saveWatchWalk(
+            hikeId: HikeId,
+            title: String,
+            startedAtEpochMillis: Long,
+            endedAtEpochMillis: Long,
+            prepared: PreparedRecording
+        ): Result<Hike?> {
+            inner.saveWatchWalk(hikeId, title, startedAtEpochMillis, endedAtEpochMillis, prepared)
+            throw ProcessDied()
+        }
+    }
+
+    private class ProcessDied : RuntimeException("The process died")
 
     /** A walk of thousands of points whose figures do not repeat, so it is several chunks even gzipped. */
     private fun longWalk(): WatchWalk {

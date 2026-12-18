@@ -9,6 +9,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.channels.FileChannel
+import java.nio.file.StandardOpenOption
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,9 +27,14 @@ import javax.inject.Singleton
  *   resumes at the next. A chunk torn by a process that died writing it is cut off when the walk is
  *   next offered; a part-received walk the watch stops offering is let go after
  *   [STALE_STAGING_DAYS].
- * - A stored walk's id is kept for good, an empty file each: a walk the watch sends again after its
- *   answer was lost is answered *stored* without a second hike, even once the hiker has deleted
- *   the first, as the iPhone keeps a deleted watch walk's tombstone.
+ * - A stored walk is noted for good by its id and digest, an empty file each, synced before the
+ *   watch is told: the same walk sent again after its answer was lost is answered *stored* without
+ *   a second hike, even once the hiker has deleted the first, as the iPhone keeps a deleted watch
+ *   walk's tombstone. A walk is only ever *stored* in the version the phone has: the same id with
+ *   other bytes is another version, kept as a hike of its own ([WatchWalkReceiver]).
+ * - Before a walk's hike is written, an intent names it and its hike's id ([beginStoring]), and it
+ *   goes once the note above is written ([markStored]). One left behind is a save that a dying
+ *   process cut short somewhere, and [WatchWalkReceiver] settles it by whether the hike is there.
  *
  * Not thread-safe: [WatchWalkReceiver] calls it under its lock.
  */
@@ -39,16 +46,76 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
 
     private val staging = File(directory, "staging")
     private val stored = File(directory, "stored")
+    private val storing = File(directory, "storing")
 
-    fun hasStored(walkId: String): Boolean = File(stored, walkId).isFile
+    /** A save of the version [digest] of [walkId] as the hike [hikeId], begun and not yet noted. */
+    data class PendingStore(val walkId: String, val digest: String, val hikeId: String)
 
-    /** Notes that [walkId] is in the library; `false` when the note could not be written. */
-    fun markStored(walkId: String): Boolean = try {
-        stored.mkdirs()
-        val marker = File(stored, walkId)
-        marker.createNewFile() || marker.isFile
+    /** Whether the version of [walkId] whose bytes hash to [digest] is in the library, or was. */
+    fun hasStored(walkId: String, digest: String): Boolean = File(File(stored, walkId), digest).isFile
+
+    /**
+     * Notes that the version of [walkId] with [digest] is in the library, synced to the disk, and
+     * lets its intent go; `false` when the note could not be written, and then nothing changed.
+     */
+    fun markStored(walkId: String, digest: String): Boolean = try {
+        val directory = File(stored, walkId)
+        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("No ledger directory")
+        writeSynced(File(directory, digest), ByteArray(0))
+        syncDirectory(directory)
+        syncDirectory(stored)
+        File(storing, intentName(walkId, digest)).delete()
+        true
     } catch (_: IOException) {
         false
+    }
+
+    /**
+     * Notes, synced to the disk, that the version of [walkId] with [digest] is about to be written
+     * as the hike [hikeId]; `false` when the note could not be written, and then nothing may be.
+     */
+    fun beginStoring(walkId: String, digest: String, hikeId: String): Boolean = try {
+        if (!storing.isDirectory && !storing.mkdirs()) throw IOException("No intent directory")
+        writeSynced(File(storing, intentName(walkId, digest)), hikeId.encodeToByteArray())
+        syncDirectory(storing)
+        true
+    } catch (_: IOException) {
+        false
+    }
+
+    /** Every save begun and not yet noted as stored: a process that died partway, or a failed note. */
+    fun pendingStores(): List<PendingStore> = storing.listFiles().orEmpty().mapNotNull { file ->
+        val walkId = file.name.substringBeforeLast(INTENT_SEPARATOR, missingDelimiterValue = "")
+        val digest = file.name.substringAfterLast(INTENT_SEPARATOR, missingDelimiterValue = "")
+        val hikeId = runCatching { file.readText() }.getOrNull()
+        if (walkId.isNotEmpty() && digest.isNotEmpty() && !hikeId.isNullOrBlank()) {
+            PendingStore(walkId, digest, hikeId)
+        } else {
+            null
+        }
+    }
+
+    /** Lets go of an intent whose hike was never written. */
+    fun forgetStoring(walkId: String, digest: String) {
+        File(storing, intentName(walkId, digest)).delete()
+    }
+
+    private fun intentName(walkId: String, digest: String) = "$walkId$INTENT_SEPARATOR$digest"
+
+    private fun writeSynced(file: File, bytes: ByteArray) {
+        FileOutputStream(file).use { out ->
+            out.write(bytes)
+            out.fd.sync()
+        }
+    }
+
+    /** Makes a new name in [directory] durable, as far as the platform allows. */
+    private fun syncDirectory(directory: File) {
+        try {
+            FileChannel.open(directory.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        } catch (_: IOException) {
+            // Not every file system lets a directory be synced.
+        }
     }
 
     /**
@@ -119,5 +186,8 @@ class WatchWalkInbox(directory: File, private val nowEpochMillis: () -> Long) {
     private companion object {
         const val DIRECTORY = "watch-walks"
         const val STALE_STAGING_DAYS = 30L
+
+        /** Between a walk's id (letters, digits, hyphens) and its digest in an intent's name. */
+        const val INTENT_SEPARATOR = "_"
     }
 }
