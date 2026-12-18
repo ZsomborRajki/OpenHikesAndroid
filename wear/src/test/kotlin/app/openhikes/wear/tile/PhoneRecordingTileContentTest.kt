@@ -40,8 +40,8 @@ class PhoneRecordingTileContentTest {
         val content = PhoneRecordingTileContent.from(resources, held(WatchPhoneRecordingState.RECORDING), 60_000L)
 
         assertThat(content.title).isEqualTo("Recording")
-        assertThat(content.headline).isEqualTo("1 h 06 min")
-        assertThat(content.detail).isEqualTo("5.4 km · Rinnkendlsteig")
+        assertThat(content.headline).isEqualTo("1\u00A0h 06\u00A0min")
+        assertThat(content.detail).isEqualTo("5.4\u00A0km · Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.PAUSE)
         assertThat(content.primaryLabel).isEqualTo("Pause")
         assertThat(content.primaryDescription).isEqualTo("Pause recording on your phone")
@@ -57,8 +57,8 @@ class PhoneRecordingTileContentTest {
         )
 
         assertThat(content.title).isEqualTo("Paused")
-        assertThat(content.headline).isEqualTo("1 h 05 min")
-        assertThat(content.detail).isEqualTo("5.4 km · Last on Rinnkendlsteig")
+        assertThat(content.headline).isEqualTo("1\u00A0h 05\u00A0min")
+        assertThat(content.detail).isEqualTo("5.4\u00A0km · Last on Rinnkendlsteig")
         assertThat(content.primaryAction).isEqualTo(WatchRecordingAction.RESUME)
         assertThat(content.isClockRunning).isFalse()
     }

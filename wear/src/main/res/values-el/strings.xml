@@ -38,12 +38,12 @@
     <string name="ongoing_channel_description">Δείχνει την πεζοπορία που καταγράφει το τηλέφωνο ενώ είστε εκτός εφαρμογής.</string>
     <string name="ongoing_recording_title">Καταγραφή στο τηλέφωνο</string>
     <string name="ongoing_paused_title">Σε παύση στο τηλέφωνο</string>
-    <string name="distance_meters">%1$s μ</string>
-    <string name="distance_kilometers">%1$s χλμ</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d λεπ.</string>
-    <string name="elapsed_hours_minutes">%1$d ώ %2$02d λεπ.</string>
+    <string name="distance_meters">%1$s\u00A0μ</string>
+    <string name="distance_kilometers">%1$s\u00A0χλμ</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0λεπ.</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0ώ %2$02d\u00A0λεπ.</string>
 
     <string name="trails_header">Διαδρομές από το τηλέφωνό σας</string>
     <string name="trails_empty">Στείλτε μια διαδρομή από την οθόνη μιας πεζοπορίας στο OpenHikes στο τηλέφωνό σας για να την ακολουθήσετε εδώ.</string>

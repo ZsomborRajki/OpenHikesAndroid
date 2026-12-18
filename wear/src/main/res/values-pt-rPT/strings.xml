@@ -38,12 +38,12 @@
     <string name="ongoing_channel_description">Mostra a caminhada que o telemóvel está a gravar enquanto está fora da app.</string>
     <string name="ongoing_recording_title">A gravar no telemóvel</string>
     <string name="ongoing_paused_title">Em pausa no telemóvel</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d min</string>
-    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0min</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0h %2$02d\u00A0min</string>
 
     <string name="trails_header">Percursos do seu telemóvel</string>
     <string name="trails_empty">Envie um percurso a partir do ecrã de uma caminhada no OpenHikes no seu telemóvel para o seguir aqui.</string>

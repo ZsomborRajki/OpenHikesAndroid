@@ -43,10 +43,10 @@ object WatchScreenshotFixtures {
     val ridgeTrail: WatchTrail =
         trail(hikeId = "kienberg-ridge", title = "Kienbergklamm and Ristfeuchthorn ridge", lengthMeters = 11_400.0)
 
-    /** Following the loop a quarter of the way round, with a fork to keep left at 140 m ahead. */
-    fun followingLoop(cue: ShownJunctionCue? = null): TrailFollowState = TrailFollowState(
-        hikeId = loopTrail.hikeId,
-        title = loopTrail.title,
+    /** Following [trail] a quarter of the way along, with a fork to keep left at 140 m ahead. */
+    fun following(trail: WatchTrail = loopTrail, cue: ShownJunctionCue? = null): TrailFollowState = TrailFollowState(
+        hikeId = trail.hikeId,
+        title = trail.title,
         distanceUnit = DistanceUnit.METRIC,
         reading = WatchFollowReading(
             isOnTrail = true,

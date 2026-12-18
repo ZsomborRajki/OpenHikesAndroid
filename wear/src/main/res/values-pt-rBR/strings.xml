@@ -38,12 +38,12 @@
     <string name="ongoing_channel_description">Mostra a trilha que o celular está gravando enquanto você está fora do app.</string>
     <string name="ongoing_recording_title">Gravando no celular</string>
     <string name="ongoing_paused_title">Pausada no celular</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d min</string>
-    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0min</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0h %2$02d\u00A0min</string>
 
     <string name="trails_header">Trilhas do seu telefone</string>
     <string name="trails_empty">Envie uma trilha da tela de uma caminhada no OpenHikes no seu telefone para segui-la aqui.</string>

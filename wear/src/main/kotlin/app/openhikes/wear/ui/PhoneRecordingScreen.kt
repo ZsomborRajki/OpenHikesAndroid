@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -103,23 +104,36 @@ private fun ScalingLazyListScope.activeItems(
     onStop: () -> Unit
 ) {
     val recording = display.recording
+    // What a glance at the wrist looks for comes first and stays in view without a scroll on a
+    // small round watch at the largest font: the state in a short line, the clock and the distance
+    // together, then Pause or Resume and Stop. The trail and the pause note follow below the fold.
     item {
-        ListHeader {
-            Text(stringResource(if (display.isPaused) R.string.phone_paused_title else R.string.phone_recording_title))
-        }
-    }
-    item { PhoneRecordingClock(held = display.held, nowMonotonicMillis = nowMonotonicMillis) }
-    // Pause or Resume right under the clock: on a small round watch, below the figures it sits
-    // under the bottom of the screen until the hiker scrolls.
-    item { RecordingControls(display = display, onPress = onPress, onStop = onStop) }
-    item {
-        val resources = LocalResources.current
         Text(
-            text = WatchFigureFormatter.distance(resources, recording.distanceMeters, recording.distanceUnit),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.testTag(WatchTestTags.DISTANCE)
+            text = stringResource(
+                if (display.isPaused) R.string.phone_paused_title else R.string.phone_recording_title
+            ),
+            style = MaterialTheme.typography.titleSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .watchListTextPadding()
+                .semantics { heading() }
         )
     }
+    item {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            PhoneRecordingClock(held = display.held, nowMonotonicMillis = nowMonotonicMillis)
+            Text(
+                text = WatchFigureFormatter.distance(
+                    LocalResources.current,
+                    recording.distanceMeters,
+                    recording.distanceUnit
+                ),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.testTag(WatchTestTags.DISTANCE)
+            )
+        }
+    }
+    item { RecordingControls(display = display, onPress = onPress, onStop = onStop) }
     if (recording.trailName != null) {
         item {
             Text(
@@ -189,7 +203,7 @@ private fun PhoneRecordingClock(
     val reading = WatchFigureFormatter.clock(elapsedSeconds, LocalResources.current.figureLocale)
     Text(
         text = reading,
-        style = MaterialTheme.typography.numeralMedium,
+        style = MaterialTheme.typography.numeralSmall,
         modifier = modifier
             .testTag(WatchTestTags.CLOCK)
             .semantics { contentDescription = "$label $reading" }

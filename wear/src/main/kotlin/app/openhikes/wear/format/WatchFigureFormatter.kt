@@ -1,5 +1,6 @@
 package app.openhikes.wear.format
 
+import android.content.res.Configuration
 import android.content.res.Resources
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.JunctionCue
@@ -12,9 +13,20 @@ import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.max
 
-/** The locale these resources draw their words in, which the figures among them must follow. */
+/**
+ * The locale these resources draw their words in, which the figures among them must follow: the
+ * app's own language when the hiker chose one for it, as the system puts it first in every
+ * configuration of the app, the activity's and the tile service's alike.
+ */
 val Resources.figureLocale: Locale
-    get() = configuration.locales[0]
+    get() = configuration.figureLocale
+
+/**
+ * The first of the configuration's locales, or the process's default when the list is empty (a
+ * bare `Configuration()` has none), which is where the resources then take their words from.
+ */
+val Configuration.figureLocale: Locale
+    get() = if (locales.isEmpty) Locale.getDefault() else locales[0]
 
 /**
  * Locale-aware words and figures for the watch, in the unit the hiker chose on the phone. Follows

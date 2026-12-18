@@ -38,12 +38,12 @@
     <string name="ongoing_channel_description">Показує похід, який записує телефон, поки ви поза застосунком.</string>
     <string name="ongoing_recording_title">Запис на телефоні</string>
     <string name="ongoing_paused_title">Призупинено на телефоні</string>
-    <string name="distance_meters">%1$s м</string>
-    <string name="distance_kilometers">%1$s км</string>
-    <string name="distance_feet">%1$s фт</string>
-    <string name="distance_miles">%1$s мі</string>
-    <string name="elapsed_minutes">%1$d хв</string>
-    <string name="elapsed_hours_minutes">%1$d год %2$02d хв</string>
+    <string name="distance_meters">%1$s\u00A0м</string>
+    <string name="distance_kilometers">%1$s\u00A0км</string>
+    <string name="distance_feet">%1$s\u00A0фт</string>
+    <string name="distance_miles">%1$s\u00A0мі</string>
+    <string name="elapsed_minutes">%1$d\u00A0хв</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0год %2$02d\u00A0хв</string>
 
     <string name="trails_header">Маршрути з телефона</string>
     <string name="trails_empty">Надішліть маршрут з екрана походу в OpenHikes на телефоні, щоб іти ним тут.</string>

@@ -38,12 +38,12 @@
     <string name="ongoing_channel_description">Prikazuje turu koju telefon snima dok niste u aplikaciji.</string>
     <string name="ongoing_recording_title">Snimanje na telefonu</string>
     <string name="ongoing_paused_title">Pauzirano na telefonu</string>
-    <string name="distance_meters">%1$s m</string>
-    <string name="distance_kilometers">%1$s km</string>
-    <string name="distance_feet">%1$s ft</string>
-    <string name="distance_miles">%1$s mi</string>
-    <string name="elapsed_minutes">%1$d min</string>
-    <string name="elapsed_hours_minutes">%1$d h %2$02d min</string>
+    <string name="distance_meters">%1$s\u00A0m</string>
+    <string name="distance_kilometers">%1$s\u00A0km</string>
+    <string name="distance_feet">%1$s\u00A0ft</string>
+    <string name="distance_miles">%1$s\u00A0mi</string>
+    <string name="elapsed_minutes">%1$d\u00A0min</string>
+    <string name="elapsed_hours_minutes">%1$d\u00A0h %2$02d\u00A0min</string>
 
     <string name="trails_header">Rute s telefona</string>
     <string name="trails_empty">Pošaljite rutu sa zaslona izleta u OpenHikesu na telefonu kako biste je pratili ovdje.</string>

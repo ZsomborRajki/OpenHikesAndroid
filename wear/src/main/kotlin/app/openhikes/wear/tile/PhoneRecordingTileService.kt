@@ -30,7 +30,8 @@ import kotlin.time.Duration.Companion.minutes
 class PhoneRecordingTileService :
     Material3TileService(
         // Every argument is passed, null being the service's own scope: a call that leaves one to
-        // its default goes through a constructor Hilt's generated base class does not have.
+        // its default goes through a constructor Hilt's generated base class does not have, and the
+        // system fails to create the tile (NoSuchMethodError; PhoneRecordingTileServiceTest).
         allowDynamicTheme = true,
         defaultColorScheme = PineTileColorScheme,
         serviceScope = null

@@ -18,7 +18,7 @@ fun WatchHomeFollowingPreview() {
         WatchHomeScreen(
             phone = WatchPhoneRecordingDisplay.NotRecording,
             trails = listOf(WatchScreenshotFixtures.loopTrail, WatchScreenshotFixtures.ridgeTrail),
-            following = WatchScreenshotFixtures.followingLoop(),
+            following = WatchScreenshotFixtures.following(),
             onOpenPhone = {},
             onOpenFollow = {},
             onOpenTrail = {}
@@ -46,8 +46,10 @@ fun TrailDetailPreview() {
 @WatchScreenPreviews
 @Composable
 fun TrailFollowJunctionAheadPreview() {
+    // The long name, so the heading's full wrap is pinned.
+    val state = WatchScreenshotFixtures.following(WatchScreenshotFixtures.ridgeTrail)
     WatchScreenshotHost {
-        TrailFollowScreen(state = WatchScreenshotFixtures.followingLoop(), onStop = {}, onDismissCue = {})
+        TrailFollowScreen(state = state, onStop = {}, onDismissCue = {})
     }
 }
 
@@ -57,6 +59,6 @@ fun TrailFollowJunctionAheadPreview() {
 fun TrailFollowJunctionCuePreview() {
     val cue = ShownJunctionCue(id = 1, cue = JunctionCue(junctionIndex = 0, JunctionManeuver.KEEP_LEFT, 140.0))
     WatchScreenshotHost {
-        TrailFollowScreen(state = WatchScreenshotFixtures.followingLoop(cue), onStop = {}, onDismissCue = {})
+        TrailFollowScreen(state = WatchScreenshotFixtures.following(cue = cue), onStop = {}, onDismissCue = {})
     }
 }

@@ -95,6 +95,9 @@ Its screens and its tile have goldens in the same screenshot suite
   golden that differs by less than the 0.1% limit). Open every golden it
   writes: the point is to see clipped text, content under the bezel, and
   buttons cut by the curve.
+- **In CI:** the step that checks tests ran counts the watch's screenshot
+  results on their own, so the suite cannot stop running unnoticed behind the
+  phone's goldens.
 
 ---
 

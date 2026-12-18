@@ -70,10 +70,11 @@ class WatchFiguresLocaleTest {
 
         showFollowing()
 
-        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6 km left"))
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("3.6\u00A0km left"))
         composeRule.onNodeWithText("25% of the trail walked").assertExists()
         scrollTo(WatchTestTags.NEXT_JUNCTION)
-        composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION).assert(hasTextEqualTo("Keep left at the fork in 1.4 km"))
+        composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION)
+            .assert(hasTextEqualTo("Keep left at the fork in 1.4\u00A0km"))
     }
 
     @Test
@@ -84,11 +85,11 @@ class WatchFiguresLocaleTest {
         showFollowing()
 
         val quarter = NumberFormat.getPercentInstance(Locale.FRENCH).format(0.25)
-        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("Encore 3,6 km"))
+        composeRule.onNodeWithTag(WatchTestTags.FOLLOW_LEFT).assert(hasTextEqualTo("Encore 3,6\u00A0km"))
         composeRule.onNodeWithText("$quarter de l’itinéraire parcouru").assertExists()
         scrollTo(WatchTestTags.NEXT_JUNCTION)
         composeRule.onNodeWithTag(WatchTestTags.NEXT_JUNCTION)
-            .assert(hasTextEqualTo("Dans 1,4 km, restez à gauche à la bifurcation"))
+            .assert(hasTextEqualTo("Dans 1,4\u00A0km, restez à gauche à la bifurcation"))
     }
 
     private fun scrollTo(tag: String) {

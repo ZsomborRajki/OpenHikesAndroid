@@ -202,19 +202,7 @@ fun TrailDetailScreen(
             autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
-            item {
-                // The whole name, however many lines it takes (the header's own limit is three):
-                // the list scrolls, and two trails can share a long start. A word too long for a
-                // line is hyphenated rather than broken at its last letter that fits.
-                ListHeader(modifier = Modifier.semantics { heading() }) {
-                    Text(
-                        text = trail.title,
-                        textAlign = TextAlign.Center,
-                        maxLines = Int.MAX_VALUE,
-                        style = LocalTextStyle.current.copy(hyphens = Hyphens.Auto)
-                    )
-                }
-            }
+            item { TrailTitleHeader(trail.title) }
             item { Text(WatchFigureFormatter.distance(resources, trail.lengthMeters, trail.distanceUnit)) }
             if (needsPermission) {
                 item {
@@ -305,11 +293,7 @@ fun TrailFollowScreen(
             autoCentering = null,
             modifier = Modifier.fillMaxWidth()
         ) {
-            item {
-                ListHeader(modifier = Modifier.semantics { heading() }) {
-                    Text(state.title, textAlign = TextAlign.Center, maxLines = 2)
-                }
-            }
+            item { TrailTitleHeader(state.title) }
             state.cue?.let { shown -> item(key = "cue-${shown.id}") { JunctionCueCard(shown, state, onDismissCue) } }
             followFigures(state)
             item {
@@ -400,3 +384,21 @@ private fun JunctionCueCard(shown: ShownJunctionCue, state: TrailFollowState, on
 }
 
 private const val CUE_SHOWN_MILLIS = 8_000L
+
+/**
+ * A kept trail's name as a screen's heading, whole however many lines it takes (the header's own
+ * limit is three): the list scrolls, and two trails can share a long start. A word too long for a
+ * line is hyphenated, by the rules of the language the watch is in, rather than broken at its last
+ * letter that fits.
+ */
+@Composable
+private fun TrailTitleHeader(title: String) {
+    ListHeader(modifier = Modifier.semantics { heading() }) {
+        Text(
+            text = title,
+            textAlign = TextAlign.Center,
+            maxLines = Int.MAX_VALUE,
+            style = LocalTextStyle.current.copy(hyphens = Hyphens.Auto)
+        )
+    }
+}
