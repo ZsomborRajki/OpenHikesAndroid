@@ -7,7 +7,11 @@ import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.MapAttribution
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleCatalog
+import app.openhikes.core.model.ProEntitlement
 import com.android.tools.screenshot.PreviewTest
+
+// These show Map Modes as a subscriber sees it; MapModesProScreenshotTest shows the locks.
+private val SUBSCRIBER = ProEntitlement.ENTITLED
 
 @PreviewTest
 @Preview(name = "Map Modes Light Installed", showBackground = true, widthDp = 411, heightDp = 760)
@@ -16,6 +20,7 @@ fun MapModesLightInstalledPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
+            styles = defaultStyleCards(entitlement = SUBSCRIBER),
             installedCountryNames = listOf("Austria", "Germany"),
             installedByteCount = 2_410_000_000L
         )
@@ -29,7 +34,7 @@ fun MapModesDarkCleanMapPreview() {
     MapModesPreviewHost(
         darkTheme = true,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap),
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap, entitlement = SUBSCRIBER),
             selectedStyle = MapStyleCatalog.openFreeMap,
             showsHikingRoutes = false,
             attribution = MapAttribution.forMapModes(
@@ -48,7 +53,7 @@ fun MapModesDownloadedMapInsteadPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap),
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openFreeMap, entitlement = SUBSCRIBER),
             selectedStyle = MapStyleCatalog.openFreeMap,
             installedCountryNames = listOf("Germany"),
             installedByteCount = 1_830_000_000L,
@@ -68,7 +73,7 @@ fun MapModesDownloadedMapInsteadPreview() {
 fun MapModesSidePanelPreview() {
     MapModesPreviewHost(
         darkTheme = false,
-        uiState = MapModesUiState()
+        uiState = MapModesUiState(styles = defaultStyleCards(entitlement = SUBSCRIBER))
     )
 }
 
@@ -79,7 +84,7 @@ fun MapModesTerrainSelectedPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
-            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openHikesTerrain),
+            styles = defaultStyleCards(selectedStyle = MapStyleCatalog.openHikesTerrain, entitlement = SUBSCRIBER),
             selectedStyle = MapStyleCatalog.openHikesTerrain,
             showsHikingRoutes = true,
             installedCountryNames = listOf("Austria"),
@@ -106,6 +111,7 @@ fun MapModesLargeFontPreview() {
     MapModesPreviewHost(
         darkTheme = false,
         uiState = MapModesUiState(
+            styles = defaultStyleCards(entitlement = SUBSCRIBER),
             installedCountryNames = listOf("Austria"),
             installedByteCount = 1_470_000_000L
         )

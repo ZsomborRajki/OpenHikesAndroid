@@ -3,8 +3,10 @@ package app.openhikes.feature.map
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,8 +22,11 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +42,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -44,7 +50,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.openhikes.core.designsystem.icon.OpenHikesIcons
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.MapStyleTapAction
 import app.openhikes.core.ui.components.SheetHeader
 import app.openhikes.core.ui.components.SheetHeaderNavigation
 import app.openhikes.core.ui.format.mapStyleDisplayName
@@ -61,6 +69,9 @@ private val CardSpacing = 10.dp
 private val HikingRoutesCardSpacing = 24.dp
 private val LabelTopSpacing = 6.dp
 private val SectionInnerSpacing = 10.dp
+private val LockBadgeInset = 6.dp
+private val LockBadgePadding = 4.dp
+private val LockIconSize = 14.dp
 private const val HAIRLINE_ALPHA = 0.14f
 private const val DISABLED_CARD_ALPHA = 0.55f
 private const val MAX_FONT_SCALE_FOR_THUMBNAIL = 1.45f
@@ -86,6 +97,7 @@ internal fun MapStylePickerSection(
     selectedIndex: Int,
     previews: Map<String, ImageBitmap>,
     onSelectStyle: (String) -> Unit,
+    onUnlockStyle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -112,7 +124,8 @@ internal fun MapStylePickerSection(
                 MapStyleCard(
                     card = card,
                     preview = previews[card.style.id],
-                    onSelect = { onSelectStyle(card.style.id) }
+                    onSelect = { onSelectStyle(card.style.id) },
+                    onUnlock = onUnlockStyle
                 )
             }
         }
@@ -130,48 +143,57 @@ internal fun MapStylePickerSection(
     }
 }
 
+/**
+ * One style in the row. A style this build has no key for is disabled and says so; a Pro style is
+ * locked (a lock on its thumbnail, and a tap opens the paywall) for anyone Google Play said "no"
+ * to, and disabled while Play has not answered. A locked style the hiker chose keeps its ring and
+ * stays selected, so the card of the free map drawn in its place never claims to be their choice.
+ */
 @Composable
 private fun MapStyleCard(
     card: MapStyleCardUiModel,
     preview: ImageBitmap?,
     onSelect: () -> Unit,
+    onUnlock: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val side = scaledThumbnailSide()
     val cardWidth = thumbnailFrameOuterWidth(side)
     val styleName = mapStyleDisplayName(card.style.id)
     val needsKeyLabel = stringResource(R.string.map_modes_needs_api_key)
+    val lockedLabel = stringResource(R.string.map_modes_pro_locked)
+    val checkingLabel = stringResource(R.string.map_modes_pro_checking)
+    val isLocked = card.isUsable && card.tapAction == MapStyleTapAction.UNLOCK
+    val isEnabled = card.isUsable && card.tapAction != MapStyleTapAction.WAIT
+    val tapModifier = if (isLocked) {
+        Modifier.clickable(role = Role.Button, onClick = onUnlock)
+    } else {
+        Modifier.selectable(
+            selected = card.isSelected,
+            enabled = isEnabled,
+            role = Role.RadioButton,
+            onClick = onSelect
+        )
+    }
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .width(cardWidth)
-            .alpha(if (card.isUsable) 1f else DISABLED_CARD_ALPHA)
-            .selectable(
-                selected = card.isSelected,
-                enabled = card.isUsable,
-                role = Role.RadioButton,
-                onClick = onSelect
-            )
+            .alpha(if (isEnabled) 1f else DISABLED_CARD_ALPHA)
+            .then(tapModifier)
             .semantics(mergeDescendants = true) {
-                if (!card.isUsable) {
-                    stateDescription = needsKeyLabel
+                // A locked card is a button to the paywall, but the hiker's own choice still says so.
+                if (isLocked && card.isSelected) selected = true
+                when {
+                    !card.isUsable -> stateDescription = needsKeyLabel
+                    isLocked -> stateDescription = lockedLabel
+                    !isEnabled -> stateDescription = checkingLabel
                 }
             }
             .testTag(OpenHikesTestTags.mapStyleCard(card.style.id))
     ) {
-        MapModeThumbnailFrame(isSelected = card.isSelected, side = side) {
-            if (preview != null) {
-                Image(
-                    bitmap = preview,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                MapStyleSwatch(styleId = card.style.id)
-            }
-        }
+        MapStyleCardThumbnail(card = card, preview = preview, isLocked = isLocked, side = side)
         Spacer(modifier = Modifier.height(LabelTopSpacing))
         Text(
             text = styleName,
@@ -192,6 +214,24 @@ private fun MapStyleCard(
                 overflow = TextOverflow.Ellipsis
             )
         }
+    }
+}
+
+/** The style's preview, or its swatch until one loads, with a lock while Pro is needed for it. */
+@Composable
+private fun MapStyleCardThumbnail(card: MapStyleCardUiModel, preview: ImageBitmap?, isLocked: Boolean, side: Dp) {
+    MapModeThumbnailFrame(isSelected = card.isSelected, side = side) {
+        if (preview != null) {
+            Image(
+                bitmap = preview,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            MapStyleSwatch(styleId = card.style.id)
+        }
+        if (isLocked) ProLockBadge(modifier = Modifier.align(Alignment.TopEnd))
     }
 }
 
@@ -326,7 +366,7 @@ private fun MapModeThumbnailFrame(
     isSelected: Boolean,
     side: Dp,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    content: @Composable BoxScope.() -> Unit
 ) {
     val ringInset = RingStrokeWidth + RingGap
     val outerShape = RoundedCornerShape(ThumbnailCornerRadius + ringInset)
@@ -359,6 +399,25 @@ private fun MapModeThumbnailFrame(
     }
 }
 
+/** The small lock on a Pro style's thumbnail; the card's own semantics say what it means. */
+@Composable
+private fun ProLockBadge(modifier: Modifier = Modifier) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        shape = CircleShape,
+        modifier = modifier.padding(LockBadgeInset)
+    ) {
+        Icon(
+            painter = painterResource(OpenHikesIcons.Lock),
+            contentDescription = null,
+            modifier = Modifier
+                .padding(LockBadgePadding)
+                .size(LockIconSize)
+        )
+    }
+}
+
 @Composable
 @ReadOnlyComposable
 private fun scaledThumbnailSide(): Dp {
@@ -370,7 +429,7 @@ private fun thumbnailFrameOuterWidth(side: Dp): Dp = side + (RingStrokeWidth + R
 
 @Composable
 @ReadOnlyComposable
-private fun mapStyleSummaryText(styleId: String): String = when (styleId) {
+internal fun mapStyleSummaryText(styleId: String): String = when (styleId) {
     MapStyleId.OPENHIKES -> stringResource(R.string.map_modes_style_openhikes_summary)
     MapStyleId.OPENHIKES_DARK -> stringResource(R.string.map_modes_style_openhikes_dark_summary)
     MapStyleId.OPENHIKES_TERRAIN -> stringResource(R.string.map_modes_style_openhikes_terrain_summary)

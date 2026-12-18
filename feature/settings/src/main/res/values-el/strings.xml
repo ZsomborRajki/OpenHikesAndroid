@@ -122,4 +122,8 @@
         <item quantity="one">Δεν αποθηκεύτηκε %1$d ρύθμιση. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</item>
         <item quantity="other">Δεν αποθηκεύτηκαν %1$d ρυθμίσεις. Ελέγξτε τον διαθέσιμο χώρο και δοκιμάστε ξανά.</item>
     </plurals>
+    <string name="settings_section_subscription">Συνδρομή</string>
+    <string name="settings_pro_subscribed">Ενεργή συνδρομή</string>
+    <string name="settings_pro_paywall_hint">Ανοίγει την οθόνη συνδρομής, όπου μπορεί να γίνει και επαναφορά αγορών.</string>
+    <string name="settings_pro_manage_hint">Ανοίγει τις ρυθμίσεις συνδρομής του Google Play.</string>
 </resources>

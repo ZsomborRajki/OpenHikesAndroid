@@ -80,6 +80,7 @@ fun SettingsRoute(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenOfflineMaps: () -> Unit = {},
+    onOpenPaywall: () -> Unit = {},
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -133,6 +134,7 @@ fun SettingsRoute(
         onClearMapCache = viewModel::onClearMapCache,
         modifier = modifier,
         onSavesHikesToHealthConnectChange = viewModel::onSavesHikesToHealthConnectChange,
+        onOpenPro = { openPro(uiState.isProSubscribed, viewModel.manageSubscriptionUrl, uriHandler, onOpenPaywall) },
         onMotionSensorsClick = rememberMotionSensorsClick(uiState, viewModel)
     )
 }
@@ -171,6 +173,7 @@ fun SettingsScreen(
     onSavesHikesToHealthConnectChange: (Boolean) -> Unit = {},
     onClearMapCache: () -> Unit = {},
     onCommonsPhotosChange: (Boolean) -> Unit = {},
+    onOpenPro: () -> Unit = {},
     onMotionSensorsClick: () -> Unit = {}
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -200,6 +203,7 @@ fun SettingsScreen(
             onRestoreLibrary = onRestoreLibrary,
             onDismissLibraryBackupOutcome = onDismissLibraryBackupOutcome,
             onClearMapCache = onClearMapCache,
+            onOpenPro = onOpenPro,
             onMotionSensorsClick = onMotionSensorsClick,
             modifier = Modifier.weight(1f)
         )
@@ -225,6 +229,7 @@ private fun SettingsPreferenceList(
     onRestoreLibrary: () -> Unit,
     onDismissLibraryBackupOutcome: () -> Unit,
     onClearMapCache: () -> Unit,
+    onOpenPro: () -> Unit,
     onMotionSensorsClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -287,6 +292,9 @@ private fun SettingsPreferenceList(
                 onRestoreLibrary = onRestoreLibrary,
                 onDismissOutcome = onDismissLibraryBackupOutcome
             )
+        }
+        item(key = "pro") {
+            SettingsProSection(isSubscribed = uiState.isProSubscribed, onOpenPro = onOpenPro)
         }
         item(key = "about") {
             SettingsAboutSection(

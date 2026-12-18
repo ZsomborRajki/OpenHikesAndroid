@@ -503,22 +503,25 @@ private fun FactRow(label: String, value: String, waymarkColor: WaymarkColor? = 
     }
 }
 
-@Suppress("InjectDispatcher")
 @Composable
 internal fun rememberDecodedFileBitmap(filePath: String?, maxEdgePx: Int): ImageBitmap? {
     val bitmap by produceState<ImageBitmap?>(initialValue = null, key1 = filePath, key2 = maxEdgePx) {
-        value = if (filePath.isNullOrBlank()) {
-            null
-        } else {
-            withContext(Dispatchers.IO) {
-                val bytes = runCatching { File(filePath).takeIf(File::isFile)?.readBytes() }.getOrNull()
-                if (bytes != null && bytes.isNotEmpty()) {
-                    PhotoBitmapDecoder.decodeUpright(bytes, maxEdgePx)
-                } else {
-                    null
-                }
-            }
-        }
+        value = decodeFileBitmap(filePath, maxEdgePx)
     }
     return bitmap
+}
+
+/** Reads and decodes the picture at [filePath] off the main thread; null when there is none to show. */
+@Suppress("InjectDispatcher")
+internal suspend fun decodeFileBitmap(filePath: String?, maxEdgePx: Int): ImageBitmap? = if (filePath.isNullOrBlank()) {
+    null
+} else {
+    withContext(Dispatchers.IO) {
+        val bytes = runCatching { File(filePath).takeIf(File::isFile)?.readBytes() }.getOrNull()
+        if (bytes != null && bytes.isNotEmpty()) {
+            PhotoBitmapDecoder.decodeUpright(bytes, maxEdgePx)
+        } else {
+            null
+        }
+    }
 }

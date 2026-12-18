@@ -10,6 +10,7 @@ import app.openhikes.core.model.HikeSummary
 import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapStyleId
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.RouteBorder
 import app.openhikes.core.model.RouteColoring
 import app.openhikes.core.model.RouteCoordinate
@@ -17,6 +18,7 @@ import app.openhikes.core.model.RouteLinePattern
 import app.openhikes.core.model.RouteStyleUpdate
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.testing.android.FakeProEntitlementRepository
 import app.openhikes.core.testing.android.FakeUserSettingsRepository
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
@@ -43,7 +45,8 @@ class RouteStyleViewModelTest {
             hikeRepository = repo,
             userSettingsRepository = FakeUserSettingsRepository(),
             mapClaimCoordinator = coordinator,
-            mapProviderKeys = MapProviderKeys.Empty
+            mapProviderKeys = MapProviderKeys.Empty,
+            proEntitlementRepository = FakeProEntitlementRepository()
         )
         val store = ViewModelStore().apply { put("style", viewModel) }
 
@@ -88,8 +91,7 @@ class RouteStyleViewModelTest {
     @Test
     fun retainsNewerQueuedEditWhenInFlightWriteFails() = runTest {
         val repo = ControllableStyleRepository(sampleHike())
-        val viewModel =
-            RouteStyleViewModel("h1", repo, FakeUserSettingsRepository(), MapClaimCoordinator(), MapProviderKeys.Empty)
+        val viewModel = routeStyleViewModel(repo, FakeUserSettingsRepository())
 
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -129,8 +131,7 @@ class RouteStyleViewModelTest {
     @Test
     fun preservesLastSavedStyleBeforeDbObservationCatchesUpAndRevertsOnlyFailedEdit() = runTest {
         val repo = ControllableStyleRepository(sampleHike())
-        val viewModel =
-            RouteStyleViewModel("h1", repo, FakeUserSettingsRepository(), MapClaimCoordinator(), MapProviderKeys.Empty)
+        val viewModel = routeStyleViewModel(repo, FakeUserSettingsRepository())
 
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -174,7 +175,7 @@ class RouteStyleViewModelTest {
     fun updatesSharedRouteColoringSettingAndPersistsAcrossReopen() = runTest {
         val repo = FakeHikeRepository(listOf(sampleHike()))
         val settingsRepo = FakeUserSettingsRepository()
-        val first = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator(), MapProviderKeys.Empty)
+        val first = routeStyleViewModel(repo, settingsRepo)
 
         first.uiState.test {
             advanceUntilIdle()
@@ -190,7 +191,7 @@ class RouteStyleViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        val second = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator(), MapProviderKeys.Empty)
+        val second = routeStyleViewModel(repo, settingsRepo)
         second.uiState.test {
             advanceUntilIdle()
             assertThat(expectMostRecentItem().routeColoring).isEqualTo(RouteColoring.OFF)
@@ -202,7 +203,13 @@ class RouteStyleViewModelTest {
     fun givesAPickedBorderBackToTheMapAndFollowsTheMapDrawn() = runTest {
         val repo = FakeHikeRepository(listOf(sampleHike().copy(routeBorderHex = RouteBorder.BLACK_HEX)))
         val settingsRepo = FakeUserSettingsRepository()
-        val viewModel = RouteStyleViewModel("h1", repo, settingsRepo, MapClaimCoordinator(), MapProviderKeys.Empty)
+        // OpenHikes Terrain Dark is a Pro map: this hiker subscribes.
+        val viewModel =
+            routeStyleViewModel(
+                repo,
+                settingsRepo,
+                FakeProEntitlementRepository(FakeProEntitlementRepository.subscribed())
+            )
 
         viewModel.uiState.test {
             advanceUntilIdle()
@@ -221,6 +228,32 @@ class RouteStyleViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
     }
+
+    @Test
+    fun aLapsedProMapIsTheFreeMapUnderTheLineUntilProReturns() = runTest {
+        val repo = FakeHikeRepository(listOf(sampleHike()))
+        val settingsRepo = FakeUserSettingsRepository()
+        settingsRepo.setMapStyleId(MapStyleId.OPENHIKES_TERRAIN_DARK)
+        val pro = FakeProEntitlementRepository(FakeProEntitlementRepository.notSubscribed())
+        val viewModel = routeStyleViewModel(repo, settingsRepo, pro)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().mapChrome).isEqualTo(MapChrome.LIGHT)
+
+            pro.setEntitlement(ProEntitlement.ENTITLED)
+            advanceUntilIdle()
+            assertThat(expectMostRecentItem().mapChrome).isEqualTo(MapChrome.DARK)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    private fun routeStyleViewModel(
+        repo: HikeRepository,
+        settings: FakeUserSettingsRepository,
+        pro: FakeProEntitlementRepository = FakeProEntitlementRepository()
+    ): RouteStyleViewModel =
+        RouteStyleViewModel("h1", repo, settings, MapClaimCoordinator(), MapProviderKeys.Empty, pro)
 
     private fun sampleHike(): Hike = Hike(
         id = HikeId("h1"),

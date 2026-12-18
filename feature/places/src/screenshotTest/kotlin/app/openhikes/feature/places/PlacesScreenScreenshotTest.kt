@@ -239,10 +239,69 @@ fun AddHikePlaceLightPreview() {
 @Preview(name = "Places Around Trail Light", showBackground = true, widthDp = 411, heightDp = 760)
 @Composable
 fun PlacesAroundLightPreview() {
-    OpenHikesTheme(darkTheme = false, dynamicColor = false) {
+    PlacesAroundPreview(darkTheme = false, uiState = samplePlacesAroundState())
+}
+
+/**
+ * Long German compound names at 200%: the distance moves under each name, so names break between
+ * words and show whole.
+ */
+@PreviewTest
+@Preview(
+    name = "Places Around Trail Large Font 200%",
+    showBackground = true,
+    widthDp = 411,
+    heightDp = 891,
+    fontScale = 2.0f
+)
+@Composable
+fun PlacesAroundLargeFontPreview() {
+    PlacesAroundPreview(darkTheme = true, uiState = longNamePlacesAroundState())
+}
+
+private fun longNamePlacesAroundState(): PlacesAroundUiState = PlacesAroundUiState(
+    phase = PlacesAroundPhase.FOUND,
+    reach = TrailPlaceReach.NEARBY,
+    listing = TrailPlaceAroundListing(
+        onTrail = listOf(
+            TrailPlaceAroundEntry(
+                row = TrailPlaceRow(
+                    place = TrailPoint(
+                        id = "preview-long-parking",
+                        hikeId = HikeId("preview-hike"),
+                        coordinate = GeoCoordinate(47.7192, 12.8338),
+                        name = "Wanderparkplatz Thumsee am Fuß des Ristfeuchthorns",
+                        symbol = TrailPlaceSymbol.PARKING.rawValue
+                    ),
+                    anchor = TrailPlaceAnchor(distanceAlongRouteMeters = 120.0, offRouteMeters = 0.0)
+                ),
+                isAdded = false
+            )
+        ),
+        nearby = listOf(
+            TrailPlaceAroundEntry(
+                row = TrailPlaceRow(
+                    place = TrailPoint(
+                        id = "preview-long-view",
+                        hikeId = HikeId("preview-hike"),
+                        coordinate = GeoCoordinate(47.7231, 12.8275),
+                        name = "Aussichtspunkt über dem Thumsee und dem Saalachtal",
+                        symbol = TrailPlaceSymbol.VIEWPOINT.rawValue
+                    ),
+                    anchor = TrailPlaceAnchor(distanceAlongRouteMeters = 2_450.0, offRouteMeters = 180.0)
+                ),
+                isAdded = true
+            )
+        )
+    )
+)
+
+@Composable
+private fun PlacesAroundPreview(darkTheme: Boolean, uiState: PlacesAroundUiState) {
+    OpenHikesTheme(darkTheme = darkTheme, dynamicColor = false) {
         Surface {
             PlacesAroundScreen(
-                uiState = samplePlacesAroundState(),
+                uiState = uiState,
                 onBack = {},
                 onSelectReach = {},
                 onToggleSymbol = { _, _ -> },

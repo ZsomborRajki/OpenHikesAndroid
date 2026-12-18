@@ -146,4 +146,8 @@
         <item quantity="many">Не удалось сохранить %1$d параметров. Проверьте свободное место и попробуйте снова.</item>
         <item quantity="other">Не удалось сохранить %1$d параметра. Проверьте свободное место и попробуйте снова.</item>
     </plurals>
+    <string name="settings_section_subscription">Подписка</string>
+    <string name="settings_pro_subscribed">Подписка активна</string>
+    <string name="settings_pro_paywall_hint">Открывает экран подписки, где также можно восстановить покупки.</string>
+    <string name="settings_pro_manage_hint">Открывает настройки подписок в Google Play.</string>
 </resources>

@@ -10,12 +10,14 @@ import app.openhikes.core.data.LibraryBackupRepository
 import app.openhikes.core.data.MapCacheRepository
 import app.openhikes.core.data.MapCacheUsage
 import app.openhikes.core.data.OfflineCountryRepository
+import app.openhikes.core.data.ProEntitlementRepository
 import app.openhikes.core.data.UserSettingsRepository
 import app.openhikes.core.model.AppBuildInfo
 import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.HealthConnectAvailability
 import app.openhikes.core.model.HealthConnectDataType
 import app.openhikes.core.model.MotionSensorsDisclosure
+import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.model.UserSettings
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.IOException
@@ -39,7 +41,7 @@ import kotlinx.coroutines.sync.withLock
  * and measures and clears the map cache via [MapCacheRepository].
  */
 @HiltViewModel
-@Suppress("TooManyFunctions")
+@Suppress("LongParameterList", "TooManyFunctions")
 class SettingsViewModel @Inject constructor(
     private val userSettingsRepository: UserSettingsRepository,
     offlineCountryRepository: OfflineCountryRepository,
@@ -48,7 +50,8 @@ class SettingsViewModel @Inject constructor(
     private val mapCacheRepository: MapCacheRepository,
     appBuildInfo: AppBuildInfo,
     private val healthConnectGateway: HealthConnectGateway,
-    private val motionSensorAccess: MotionSensorAccess
+    private val motionSensorAccess: MotionSensorAccess,
+    proEntitlementRepository: ProEntitlementRepository
 ) : ViewModel() {
     private val errorIdGenerator = AtomicLong(0L)
     private val writeTokenGenerator = AtomicLong(0L)
@@ -83,13 +86,20 @@ class SettingsViewModel @Inject constructor(
 
     private val measuredStorage = combine(photoStorageBytesState, mapCacheState, ::MeasuredStorage)
 
+    /** Google Play's page for the OpenHikes Pro subscription, opened from the row for a subscriber. */
+    val manageSubscriptionUrl: String = proEntitlementRepository.manageSubscriptionUrl
+
+    private val isProSubscribed = proEntitlementRepository.status
+        .map { it.entitlement == ProEntitlement.ENTITLED }
+        .distinctUntilChanged()
+
     private val healthAndMotion = combine(
         healthConnectState,
         healthConnectPromptState,
         motionSensorAccess.isGranted.map { granted -> MotionSensorsSetting(motionSensorAccess.isSupported, granted) }
     ) { healthConnect, prompt, motionSensors -> HealthAndMotion(healthConnect, prompt, motionSensors) }
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    private val settingsContent = combine(
         userSettingsRepository.userSettings.catch { exception ->
             if (exception is IOException) {
                 emit(UserSettings())
@@ -124,6 +134,10 @@ class SettingsViewModel @Inject constructor(
             healthConnectPrompt = healthAndMotion.healthConnectPrompt,
             motionSensors = healthAndMotion.motionSensors
         )
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(settingsContent, isProSubscribed) { content, subscribed ->
+        content.copy(isProSubscribed = subscribed)
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),

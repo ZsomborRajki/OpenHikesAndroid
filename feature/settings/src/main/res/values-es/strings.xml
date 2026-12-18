@@ -134,4 +134,8 @@
         <item quantity="many">No se pudieron guardar %1$d de ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
         <item quantity="other">No se pudieron guardar %1$d ajustes. Comprueba el almacenamiento disponible y vuelve a intentarlo.</item>
     </plurals>
+    <string name="settings_section_subscription">Suscripción</string>
+    <string name="settings_pro_subscribed">Suscripción activa</string>
+    <string name="settings_pro_paywall_hint">Abre la pantalla de suscripción, donde también se pueden restaurar las compras.</string>
+    <string name="settings_pro_manage_hint">Abre los ajustes de suscripción de Google Play.</string>
 </resources>
