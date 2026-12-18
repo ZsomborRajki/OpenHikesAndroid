@@ -16,8 +16,6 @@
         <item quantity="other">%1$d Prozent geschafft, noch %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">%1$s des Weges nicht gegangen</string>
-    <string name="walk_summary_section_stats">Details der Wanderung</string>
-    <string name="walk_summary_stat_active_time">Aktive Zeit</string>
     <string name="walk_summary_stat_furthest_point">Weitester Punkt</string>
     <string name="walk_summary_stat_trail_distance">Distanz des Weges</string>
     <string name="walk_summary_stat_trail_ascent">Aufstieg des Weges</string>
@@ -26,6 +24,10 @@
     <string name="walk_summary_show_on_map">Auf Karte zeigen</string>
     <string name="walk_summary_share_description">Bild der Wanderung teilen</string>
     <string name="walk_summary_trail_changed">Dieser Weg hat sich seit der Wanderung geändert, daher können die zurückgelegten Abschnitte nicht mehr entlang des Weges gezeichnet werden.</string>
+    <string name="walk_summary_section_details">Details</string>
+    <string name="walk_summary_section_photos">Fotos</string>
+    <string name="walk_summary_find_photos">Fotos dieser Wanderung finden</string>
+    <string name="walk_summary_commons_attribution">Fotos aus Wikimedia Commons, jedes unter seiner eigenen Lizenz. Öffne eines, um zu sehen, wer es aufgenommen hat.</string>
     <string name="walk_share_close_description">Schließen</string>
     <string name="walk_share_choose_from_library">Aus Mediathek wählen</string>
     <string name="walk_share_photo_tile_description">Foto %1$d</string>

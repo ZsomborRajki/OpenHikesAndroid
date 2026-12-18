@@ -16,8 +16,6 @@
         <item quantity="other">Ολοκληρώθηκε κατά %1$d τοις εκατό, απομένουν %2$s</item>
     </plurals>
     <string name="walk_summary_uncovered">%1$s του μονοπατιού δεν διανύθηκαν</string>
-    <string name="walk_summary_section_stats">Λεπτομέρειες πεζοπορίας</string>
-    <string name="walk_summary_stat_active_time">Ενεργός χρόνος</string>
     <string name="walk_summary_stat_furthest_point">Πιο απομακρυσμένο σημείο</string>
     <string name="walk_summary_stat_trail_distance">Απόσταση μονοπατιού</string>
     <string name="walk_summary_stat_trail_ascent">Ανάβαση μονοπατιού</string>
@@ -26,6 +24,10 @@
     <string name="walk_summary_show_on_map">Εμφάνιση στον χάρτη</string>
     <string name="walk_summary_share_description">Κοινή χρήση κάρτας πεζοπορίας</string>
     <string name="walk_summary_trail_changed">Αυτό το μονοπάτι έχει αλλάξει από την πεζοπορία, οπότε τα τμήματα που κάλυψε δεν μπορούν πλέον να σχεδιαστούν πάνω του.</string>
+    <string name="walk_summary_section_details">Λεπτομέρειες</string>
+    <string name="walk_summary_section_photos">Φωτογραφίες</string>
+    <string name="walk_summary_find_photos">Εύρεση φωτογραφιών αυτής της πεζοπορίας</string>
+    <string name="walk_summary_commons_attribution">Φωτογραφίες από το Wikimedia Commons, καθεμία με τη δική της άδεια. Ανοίξτε μία για να δείτε ποιος την τράβηξε.</string>
     <string name="walk_share_close_description">Κλείσιμο</string>
     <string name="walk_share_choose_from_library">Επιλογή από Βιβλιοθήκη</string>
     <string name="walk_share_photo_tile_description">Φωτογραφία %1$d</string>
