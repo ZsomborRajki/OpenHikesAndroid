@@ -84,6 +84,8 @@
     <string name="activity_capsule_walk_paused">Túra pozastavena</string>
     <string name="trail_widget_name">Trasa</string>
     <string name="trail_widget_description">Ukazuje vybranou trasu nebo túru, která se právě zaznamenává.</string>
+    <string name="trail_stats_widget_name">Statistiky trasy</string>
+    <string name="trail_stats_widget_description">Ukazuje údaje vybrané trasy nebo túry, která se právě zaznamenává, vedle mapy.</string>
     <string name="trail_widget_empty_prompt">Vyberte trasu v OpenHikes</string>
     <string name="trail_widget_pinned_missing">Trasa není k dispozici – klepnutím otevřete OpenHikes</string>
     <string name="trail_widget_config_title">Widget trasy</string>

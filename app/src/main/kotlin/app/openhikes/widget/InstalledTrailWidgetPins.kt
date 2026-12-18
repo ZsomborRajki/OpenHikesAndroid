@@ -10,7 +10,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 
 /**
- * The hikes pinned by Trail widgets still placed on a home screen.
+ * The hikes pinned by Trail and Trail Stats widgets still placed on a home screen.
  *
  * Pinned snapshot files are not a substitute: they stay behind when a widget is reconfigured to
  * another hike or removed, and observing their hikes would keep reloading routes no widget shows.
@@ -20,13 +20,13 @@ fun interface InstalledTrailWidgetPins {
 }
 
 /**
- * Reads each placed Trail widget's pin from its Glance state.
+ * Reads each placed Trail and Trail Stats widget's pin from its Glance state.
  */
 internal class GlanceInstalledTrailWidgetPins @Inject constructor(@ApplicationContext private val context: Context) :
     InstalledTrailWidgetPins {
     override suspend fun pinnedHikeIds(): Set<HikeId> = try {
-        GlanceAppWidgetManager(context)
-            .getGlanceIds(TrailGlanceWidget::class.java)
+        val manager = GlanceAppWidgetManager(context)
+        (manager.getGlanceIds(TrailGlanceWidget::class.java) + manager.getGlanceIds(TrailStatsGlanceWidget::class.java))
             .mapNotNullTo(HashSet()) { glanceId ->
                 getAppWidgetState(
                     context,

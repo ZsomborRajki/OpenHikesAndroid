@@ -177,6 +177,40 @@ class TrailWidgetPolicyTest {
     }
 
     @Test
+    fun aWalkUnderWayIsRedrawnWhenItsArrivalPassesAndAgainWhenItStopsReadingAsLive() {
+        val walking = trail().copy(
+            walk = SharedTrailSnapshot.Walk(
+                state = SharedTrailSnapshot.Walk.State.ACTIVE,
+                coveredFraction = 0.5,
+                furthestDistanceMeters = 2_100.0,
+                activeSeconds = 1_200.0,
+                startedAtEpochMillis = now - 1_200_000L,
+                secondsLeft = 600.0
+            )
+        )
+        val arrival = now + 600_000L
+        val goesQuiet = now + TrailWidgetPolicy.WALK_LIVE_FOR_MILLIS
+
+        assertThat(walking.arrivalEpochMillis).isEqualTo(arrival)
+        assertThat(walking.walkLiveUntilEpochMillis).isEqualTo(goesQuiet)
+        assertThat(TrailWidgetEntry(now, walking, null, null).nextRefreshAtEpochMillis()).isEqualTo(arrival)
+        // Drawn again at the arrival, it next changes as it stops reading as live.
+        assertThat(TrailWidgetEntry(arrival, walking, null, null).nextRefreshAtEpochMillis()).isEqualTo(goesQuiet)
+        assertThat(TrailWidgetEntry(goesQuiet, walking, null, null).nextRefreshAtEpochMillis())
+            .isEqualTo(goesQuiet + TrailWidgetPolicy.SAFETY_NET_REFRESH_MILLIS)
+        assertThat(walking.isWalkLiveAt(goesQuiet - 1L)).isTrue()
+        assertThat(walking.isWalkLiveAt(goesQuiet)).isFalse()
+
+        // A paused or finished walk, and a trail nobody is on, has nothing that runs on.
+        val paused = walking.copy(walk = walking.walk?.copy(state = SharedTrailSnapshot.Walk.State.PAUSED))
+        assertThat(paused.walkLiveUntilEpochMillis).isNull()
+        assertThat(paused.isWalkLiveAt(now + 24L * 60L * 60L * 1_000L)).isTrue()
+        assertThat(trail().walkLiveUntilEpochMillis).isNull()
+        assertThat(TrailWidgetEntry(now, paused, null, null).nextRefreshAtEpochMillis())
+            .isEqualTo(now + TrailWidgetPolicy.SAFETY_NET_REFRESH_MILLIS)
+    }
+
+    @Test
     fun deepLinkRoundTripsReadOnlyNavigationAndRejectsCommandOrUnknownUrls() {
         val hikeId = HikeId("hike-42")
         assertThat(TrailWidgetDeepLink.parse(TrailWidgetDeepLink.hikeUri(hikeId)))

@@ -147,6 +147,38 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Test
+    fun aMatchedWalkSaysWhatItStillHasToClimbAndAWalkWithNoHeightsCannot() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(controller.progressState.value.ascentLeftMeters).isNull()
+
+        emitCoordinate(TestFixtures.TRAIL_POINTS[0], stepMillis = 2_000L)
+
+        val ascentLeft = checkNotNull(controller.progressState.value.ascentLeftMeters)
+        assertThat(ascentLeft).isAtLeast(0.0)
+        assertThat(ascentLeft).isAtMost(checkNotNull(profile.elevation.gainMeters))
+    }
+
+    @Test
+    fun aWalkOnARouteWithNoHeightsLeavesTheClimbAheadUnknown() = runTest {
+        val flat = hike.copy(
+            id = HikeId("thumsee-no-heights"),
+            route = hike.route.map { it.copy(elevationMeters = null) }
+        )
+        val flatProfile = RouteProfile.from(flat.route)
+        hikeRepository = WalkTestHikeRepository(listOf(flat))
+        val controller = createController()
+        controller.attachForegroundHike(flat, flatProfile)
+        assertThat(controller.startByHand(flat.id)).isTrue()
+
+        emitCoordinate(TestFixtures.TRAIL_POINTS[0], stepMillis = 2_000L)
+
+        assertThat(controller.progressState.value.metersLeft).isNotNull()
+        assertThat(controller.progressState.value.ascentLeftMeters).isNull()
+    }
+
+    @Test
     fun endUnderMinimumDiscardsAndFollowRearmAllowsFreshAutoStart() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)
