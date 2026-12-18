@@ -375,7 +375,8 @@ contracts across every slice:
   from the entries already there. Copy with no words to translate (`%1$s · %2$s`,
   provider names) is `translatable="false"`. `TranslationCatalogTest` (`:app`)
   fails on a missing translation, a dropped or retyped placeholder, a missing
-  plural category, or a straight quote; screenshot goldens stay English.
+  plural category, or a straight quote; screenshot goldens stay English, except
+  the Wear OS matrix, which also records its longest-worded translation (French).
 
 ---
 

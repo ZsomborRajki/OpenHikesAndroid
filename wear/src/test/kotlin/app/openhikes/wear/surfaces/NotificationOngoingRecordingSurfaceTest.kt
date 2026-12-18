@@ -47,7 +47,7 @@ class NotificationOngoingRecordingSurfaceTest {
         assertThat(notification.flags and Notification.FLAG_LOCAL_ONLY).isNotEqualTo(0)
         assertThat(notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             .isEqualTo("Recording on your phone")
-        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()).isEqualTo("1.3 km")
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()).isEqualTo("1.3\u00A0km")
         assertThat(notification.category).isEqualTo(Notification.CATEGORY_WORKOUT)
 
         surface.show(active(WatchPhoneRecordingState.PAUSED))

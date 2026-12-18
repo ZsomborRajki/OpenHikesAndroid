@@ -20,17 +20,17 @@ fun OpenHikesWatchTheme(useDynamicColor: Boolean = true, content: @Composable ()
 }
 
 private val PineWatchColorScheme = ColorScheme(
-    primary = Color(0xFF8BD5A5),
-    primaryDim = Color(0xFF71B98B),
-    primaryContainer = Color(0xFF00522C),
-    onPrimary = Color(0xFF00391D),
-    onPrimaryContainer = Color(0xFFA7F2C0),
-    secondary = Color(0xFFB2CCB8),
-    secondaryContainer = Color(0xFF344C3C),
-    onSecondary = Color(0xFF1D3527),
-    onSecondaryContainer = Color(0xFFCDE9D4),
-    tertiary = Color(0xFFFFB690),
-    tertiaryContainer = Color(0xFF783100),
-    onTertiary = Color(0xFF552100),
-    onTertiaryContainer = Color(0xFFFFDBCA)
+    primary = Color(PineWatchPalette.PRIMARY),
+    primaryDim = Color(PineWatchPalette.PRIMARY_DIM),
+    primaryContainer = Color(PineWatchPalette.PRIMARY_CONTAINER),
+    onPrimary = Color(PineWatchPalette.ON_PRIMARY),
+    onPrimaryContainer = Color(PineWatchPalette.ON_PRIMARY_CONTAINER),
+    secondary = Color(PineWatchPalette.SECONDARY),
+    secondaryContainer = Color(PineWatchPalette.SECONDARY_CONTAINER),
+    onSecondary = Color(PineWatchPalette.ON_SECONDARY),
+    onSecondaryContainer = Color(PineWatchPalette.ON_SECONDARY_CONTAINER),
+    tertiary = Color(PineWatchPalette.TERTIARY),
+    tertiaryContainer = Color(PineWatchPalette.TERTIARY_CONTAINER),
+    onTertiary = Color(PineWatchPalette.ON_TERTIARY),
+    onTertiaryContainer = Color(PineWatchPalette.ON_TERTIARY_CONTAINER)
 )

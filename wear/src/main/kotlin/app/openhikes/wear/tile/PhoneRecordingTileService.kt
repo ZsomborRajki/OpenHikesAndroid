@@ -23,10 +23,19 @@ import kotlin.time.Duration.Companion.minutes
  * A tap on the button arrives as the next tile request; [TileClickTokens] turns it into one press.
  * Every request also asks the phone for its reading when the last ask is a minute old, which opens
  * the phone's watching lease for a glance at the tile. While the clock runs, the tile asks to be
- * redrawn each minute, which is all its minute-precision clock needs.
+ * redrawn each minute, which is all its minute-precision clock needs. It takes the watch's dynamic
+ * colors, or the app's pine palette ([PineTileColorScheme]) on a watch without them.
  */
 @AndroidEntryPoint
-class PhoneRecordingTileService : Material3TileService() {
+class PhoneRecordingTileService :
+    Material3TileService(
+        // Every argument is passed, null being the service's own scope: a call that leaves one to
+        // its default goes through a constructor Hilt's generated base class does not have, and the
+        // system fails to create the tile (NoSuchMethodError; PhoneRecordingTileServiceTest).
+        allowDynamicTheme = true,
+        defaultColorScheme = PineTileColorScheme,
+        serviceScope = null
+    ) {
     @Inject
     lateinit var repository: PhoneRecordingRepository
 
