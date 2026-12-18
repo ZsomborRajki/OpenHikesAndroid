@@ -71,7 +71,11 @@ internal class LibraryHistoryText(val locale: Locale) {
      * covered, which the row draws as a ring TalkBack does not read. [hiked] puts the percent into
      * the language's own words for it: "46% hiked".
      */
-    fun spokenSubtitle(figures: LibraryHistoryRowFigures, unit: DistanceUnit, hiked: (percent: String) -> String): String {
+    fun spokenSubtitle(
+        figures: LibraryHistoryRowFigures,
+        unit: DistanceUnit,
+        hiked: (percent: String) -> String
+    ): String {
         val parts = buildList {
             add(spokenDayFormat.format(noonOf(figures.day)))
             add(HikeMetricsFormatter.formatSpokenDistance(figures.distanceMeters, unit, locale))
