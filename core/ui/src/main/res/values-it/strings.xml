@@ -201,6 +201,24 @@
         <item quantity="many">%1$s pt</item>
         <item quantity="other">%1$s pt</item>
     </plurals>
+    <string name="trail_widget_metric_ascent_left">Dislivello restante</string>
+    <string name="trail_widget_metric_descent">Dislivello −</string>
+    <string name="trail_widget_metric_elapsed">Trascorso</string>
+    <string name="trail_widget_metric_high_point">Punto più alto</string>
+    <string name="trail_widget_metric_low_point">Punto più basso</string>
+    <string name="trail_widget_metric_points">Punti GPS</string>
+    <string name="trail_stats_left">Mancano %1$s</string>
+    <string name="trail_stats_arrival">arrivo ca. %1$s</string>
+    <string name="trail_stats_ascent_left">Mancano %1$s di salita</string>
+    <string name="trail_stats_climbed">%1$s di salita</string>
+    <string name="trail_stats_heights">Min %1$s · max %2$s</string>
+    <string name="trail_stats_heights_now">%1$s ora · max %2$s</string>
+    <string name="trail_stats_length">%1$s di lunghezza</string>
+    <string name="trail_stats_finished">Terminata</string>
+    <string name="trail_stats_paused">In pausa</string>
+    <string name="trail_stats_percent_hiked">%1$s per cento percorso</string>
+    <string name="trail_stats_percent_complete">%1$s per cento completato</string>
+    <string name="trail_stats_started">Inizio: %1$s</string>
     <string name="storage_size_bytes">%1$s B</string>
     <string name="storage_size_kilobytes">%1$s KB</string>
     <string name="storage_size_megabytes">%1$s MB</string>

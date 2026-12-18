@@ -361,6 +361,8 @@ internal class LocalFakeHikeRepository : HikeRepository {
     override val libraryLines: Flow<List<app.openhikes.core.model.LibraryLine>> = MutableStateFlow(emptyList())
     override val totalsInvalidation: Flow<Long> = MutableStateFlow(0L)
 
+    override val libraryOutingsInvalidation: Flow<Long> = MutableStateFlow(0L)
+
     fun setLocalStateForTest(localState: HikeLocalState) {
         localStateMap.update { it + (localState.hikeId to localState) }
     }
@@ -517,6 +519,11 @@ internal class LocalFakeHikeRepository : HikeRepository {
         asOfEpochMillis: Long,
         zoneId: java.time.ZoneId
     ): Result<app.openhikes.core.model.LibraryTotals> = error("Unused")
+
+    override suspend fun computeLibraryHistory(
+        asOfEpochMillis: Long,
+        zoneId: java.time.ZoneId
+    ): Result<app.openhikes.core.model.LibraryHistory> = error("Unused")
     override suspend fun seedFixtureIfConfigured(): HikeId? = null
 
     fun getHike(hikeId: HikeId): Hike? = hikesState.value.firstOrNull { it.id == hikeId }
@@ -618,7 +625,10 @@ internal class LocalFakeRecordingController @Inject constructor() : RecordingCon
         letGoOfUnclaimedWalkCount += 1
     }
 
-    override fun elapsedSeconds(): Double = 0.0
+    /** What [elapsedSeconds] reports: the session clock a test sets. */
+    var elapsed: Double = 0.0
+
+    override fun elapsedSeconds(): Double = elapsed
     override fun photoCoordinateAt(shutterEpochMillis: Long?): app.openhikes.core.model.GeoCoordinate? = null
     override fun consumeCompletedSave(hikeId: HikeId) = Unit
     override suspend fun start() {

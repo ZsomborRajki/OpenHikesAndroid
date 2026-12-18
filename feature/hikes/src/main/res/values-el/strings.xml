@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Τέλος</string>
     <string name="hikes_reorder_hint">Χρησιμοποιήστε τα βέλη για να ταξινομήσετε τη βιβλιοθήκη σας.</string>
     <string name="hikes_totals_button">Σύνολα</string>
+    <string name="hikes_history_button">Ιστορικό</string>
+    <string name="hikes_history_empty_title">Δεν υπάρχουν ακόμη πεζοπορίες</string>
+    <string name="hikes_history_error_title">Αδυναμία φόρτωσης του ιστορικού σας</string>
+    <string name="hikes_history_row_hiked">Διανύθηκε %1$s</string>
     <string name="library_totals_title">Σύνολα</string>
     <string name="library_totals_all_time">Συνολικά</string>
     <string name="library_totals_records">Ρεκόρ</string>

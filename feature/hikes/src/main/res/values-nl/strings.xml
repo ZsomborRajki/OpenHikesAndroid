@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Gereed</string>
     <string name="hikes_reorder_hint">Gebruik de pijlen om je bibliotheek te ordenen.</string>
     <string name="hikes_totals_button">Totalen</string>
+    <string name="hikes_history_button">Geschiedenis</string>
+    <string name="hikes_history_empty_title">Nog geen wandelingen</string>
+    <string name="hikes_history_error_title">Kon je geschiedenis niet laden</string>
+    <string name="hikes_history_row_hiked">%1$s gewandeld</string>
     <string name="library_totals_title">Totalen</string>
     <string name="library_totals_all_time">Altijd</string>
     <string name="library_totals_records">Records</string>

@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">OK</string>
     <string name="hikes_reorder_hint">Utilisez les flèches pour organiser votre bibliothèque.</string>
     <string name="hikes_totals_button">Totaux</string>
+    <string name="hikes_history_button">Historique</string>
+    <string name="hikes_history_empty_title">Aucune randonnée pour l’instant</string>
+    <string name="hikes_history_error_title">Impossible de charger votre historique</string>
+    <string name="hikes_history_row_hiked">Parcouru à %1$s</string>
     <string name="library_totals_title">Totaux</string>
     <string name="library_totals_all_time">Depuis toujours</string>
     <string name="library_totals_records">Records</string>

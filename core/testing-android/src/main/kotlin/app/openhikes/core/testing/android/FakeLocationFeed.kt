@@ -5,26 +5,53 @@ import app.openhikes.core.location.LocationPermissionStatus
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.LocationFix
 import app.openhikes.core.model.RecordingEnergyProfile
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onSubscription
 
 /**
  * Deterministic [LocationFeed] fake for unit, journey, and UI tests.
+ *
+ * It also tells when every fix emitted has been handled ([hasHandledEveryFix]), so a test that moves
+ * a shared clock between fixes can wait for each one first, the way a phone's fixes come seconds
+ * apart and are each handled long before the next: moved on while a fix still waits in the queue,
+ * the clock makes the fix look older than it is to whatever judges its age when it handles it.
  */
 @Singleton
 class FakeLocationFeed @Inject constructor() : LocationFeed {
     private val permissionFlow = MutableStateFlow(LocationPermissionStatus.GRANTED_FINE)
-    private val fixesFlow = MutableSharedFlow<LocationFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
+    private val fixesFlow = MutableSharedFlow<NumberedFix>(extraBufferCapacity = FIX_BUFFER_CAPACITY)
     private val activeProfileFlow = MutableStateFlow<RecordingEnergyProfile?>(null)
+    private val emittedFixCount = AtomicLong(0L)
+    private val listeners = ConcurrentHashMap.newKeySet<FixListener>()
 
     override val permissionStatus: StateFlow<LocationPermissionStatus> = permissionFlow.asStateFlow()
-    override val fixes: Flow<LocationFix> = fixesFlow.asSharedFlow()
+
+    /** Each collector hears every fix emitted while it collects; one fix is handled before the next. */
+    override val fixes: Flow<LocationFix> = flow {
+        val listener = FixListener()
+        try {
+            fixesFlow
+                .onSubscription {
+                    listener.handledThrough = emittedFixCount.get()
+                    listeners += listener
+                }
+                .collect { numbered ->
+                    emit(numbered.fix)
+                    listener.handledThrough = numbered.number
+                }
+        } finally {
+            listeners -= listener
+        }
+    }
     override val activeProfile: StateFlow<RecordingEnergyProfile?> = activeProfileFlow.asStateFlow()
 
     var startCount: Int = 0
@@ -65,10 +92,20 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     }
 
     suspend fun emitFix(fix: LocationFix) {
-        fixesFlow.emit(fix)
+        fixesFlow.emit(NumberedFix(emittedFixCount.incrementAndGet(), fix))
     }
 
-    fun tryEmitFix(fix: LocationFix): Boolean = fixesFlow.tryEmit(fix)
+    /** Emits [fix] unless the buffer is full; a fix it could not take is not waited for. */
+    fun tryEmitFix(fix: LocationFix): Boolean = synchronized(emittedFixCount) {
+        val number = emittedFixCount.get() + 1
+        fixesFlow.tryEmit(NumberedFix(number, fix)).also { emitted -> if (emitted) emittedFixCount.set(number) }
+    }
+
+    /** Whether everything collecting [fixes] has finished handling every fix emitted while it did. */
+    fun hasHandledEveryFix(): Boolean {
+        val emitted = emittedFixCount.get()
+        return listeners.all { it.handledThrough >= emitted }
+    }
 
     override fun refreshPermissionStatus() = Unit
 
@@ -85,6 +122,13 @@ class FakeLocationFeed @Inject constructor() : LocationFeed {
     override fun stopUpdates() {
         stopCount += 1
         activeProfileFlow.value = null
+    }
+
+    private class NumberedFix(val number: Long, val fix: LocationFix)
+
+    private class FixListener {
+        @Volatile
+        var handledThrough: Long = 0L
     }
 
     companion object {

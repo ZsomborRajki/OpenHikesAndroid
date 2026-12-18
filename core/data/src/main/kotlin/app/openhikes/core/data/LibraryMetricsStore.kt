@@ -9,13 +9,12 @@ import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
 import app.openhikes.core.database.dao.HikeMapRouteChunkRow
 import app.openhikes.core.database.dao.HikeWalkDao
-import app.openhikes.core.database.entity.HikeEntity
 import app.openhikes.core.database.entity.HikeWalkEntity
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.HikeId
-import app.openhikes.core.model.HikeRouteStatistics
 import app.openhikes.core.model.LibraryFootprint
 import app.openhikes.core.model.LibraryHikeFacts
+import app.openhikes.core.model.LibraryHistory
 import app.openhikes.core.model.LibraryLine
 import app.openhikes.core.model.LibraryLineOutline
 import app.openhikes.core.model.LibraryTotals
@@ -30,14 +29,14 @@ import app.openhikes.core.model.climb
 import java.io.IOException
 import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.max
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 
 /**
- * Off-main coordinator for custom hike ordering, Hilliest elevation validation,
- * [LibraryTotals] aggregation, thinned [LibraryLine] outlines, and debug library fixtures.
+ * Off-main coordinator for custom hike ordering, Hilliest elevation validation, [LibraryTotals]
+ * aggregation and the [LibraryHistory] that lists what it counts, thinned [LibraryLine] outlines,
+ * and debug library fixtures.
  */
 @Suppress("LongParameterList")
 internal class LibraryMetricsStore(
@@ -124,6 +123,24 @@ internal class LibraryMetricsStore(
      * for trails that have followed walks, and computes [LibraryTotals].
      */
     suspend fun computeLibraryTotals(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryTotals> =
+        sweepLibrary { hikes, walks ->
+            LibraryTotals.compute(hikes = hikes, walks = walks, asOfEpochMillis = asOfEpochMillis, zoneId = zoneId)
+        }
+
+    /**
+     * The library's [LibraryHistory], from the same sweep [computeLibraryTotals] reads, so the
+     * History lists exactly the activities Totals counts.
+     */
+    suspend fun computeLibraryHistory(asOfEpochMillis: Long, zoneId: ZoneId): Result<LibraryHistory> =
+        sweepLibrary { hikes, walks ->
+            LibraryHistory.of(hikes = hikes, walks = walks, asOfEpochMillis = asOfEpochMillis, zoneId = zoneId)
+        }
+
+    /**
+     * Reads every finished hike and walk off the main thread, holding full decoded routes only for
+     * trails that have followed walks, and hands their facts to [gather] on the default dispatcher.
+     */
+    private suspend fun <T> sweepLibrary(gather: (List<LibraryHikeFacts>, List<LibraryWalkFacts>) -> T): Result<T> =
         withContext(ioDispatcher) {
             runStorageCatching {
                 val hikes = hikeDao.getAllFinishedHikes()
@@ -132,6 +149,13 @@ internal class LibraryMetricsStore(
                 val followedIds = walks
                     .filter { it.endReasonId != TrailWalkEndReason.RECORDED.storedId }
                     .mapTo(HashSet()) { it.hikeId }
+                // The walk each recording wrote of itself, whose clock a line that lost its stamps keeps.
+                val recordedWalks = HashMap<String, HikeWalkEntity>()
+                for (walk in walks) {
+                    if (walk.endReasonId == TrailWalkEndReason.RECORDED.storedId) {
+                        recordedWalks.putIfAbsent(walk.hikeId, walk)
+                    }
+                }
 
                 val revisions = HashMap<String, String>()
                 val followedRoutes = HashMap<String, List<RouteCoordinate>>()
@@ -149,19 +173,21 @@ internal class LibraryMetricsStore(
                                 followedRoutes[entity.id] = route
                             }
                         }
-                        buildHikeFacts(entity, route)
+                        LibraryHikeFacts.of(
+                            hikeId = HikeId(entity.id),
+                            title = entity.customName?.takeIf { it.isNotEmpty() } ?: entity.title,
+                            dateEpochMillis = entity.dateEpochMillis,
+                            distanceMeters = entity.distanceMeters,
+                            isFromCommunity = entity.importedFromListingId != null,
+                            route = route,
+                            recordedWalk = recordedWalks[entity.id]?.toDomain()
+                        )
                     }
                     hikeFacts.add(fact)
                 }
 
                 withContext(defaultDispatcher) {
-                    val walkFacts = buildWalkFacts(walks, revisions, followedRoutes)
-                    LibraryTotals.compute(
-                        hikes = hikeFacts,
-                        walks = walkFacts,
-                        asOfEpochMillis = asOfEpochMillis,
-                        zoneId = zoneId
-                    )
+                    gather(hikeFacts, buildWalkFacts(walks, revisions, followedRoutes))
                 }
             }
         }
@@ -259,30 +285,6 @@ internal class LibraryMetricsStore(
         return FALLBACK_SEED_ROUTE
     }
 
-    private fun buildHikeFacts(entity: HikeEntity, route: List<RouteCoordinate>): LibraryHikeFacts {
-        val stats = HikeRouteStatistics.from(entity.distanceMeters, route)
-        val hasClock = stats.durationSeconds != null && stats.startEpochMillis != null && stats.endEpochMillis != null
-        val clockStart = if (hasClock) stats.startEpochMillis else null
-        val clockEnd = if (hasClock && clockStart != null) {
-            max(clockStart, stats.endEpochMillis ?: clockStart)
-        } else {
-            null
-        }
-        return LibraryHikeFacts(
-            hikeId = HikeId(entity.id),
-            title = entity.customName?.takeIf { it.isNotEmpty() } ?: entity.title,
-            dateEpochMillis = entity.dateEpochMillis,
-            distanceMeters = entity.distanceMeters,
-            climbMeters = stats.elevationGainMeters,
-            highestMeters = stats.maxElevationMeters,
-            movingSeconds = stats.movingDurationSeconds ?: stats.durationSeconds,
-            clockStartEpochMillis = clockStart,
-            clockEndEpochMillis = clockEnd,
-            isFromCommunity = entity.importedFromListingId != null,
-            footprint = if (hasClock) LibraryFootprint.clockedPartOf(route) else null
-        )
-    }
-
     private fun buildWalkFacts(
         walks: List<HikeWalkEntity>,
         revisions: Map<String, String>,
@@ -318,7 +320,9 @@ internal class LibraryMetricsStore(
                 climbMeters = climbMeters,
                 isRecordingsOwn = isRecordingsOwn,
                 trailHasChanged = trailHasChanged,
-                footprint = footprint
+                footprint = footprint,
+                walkId = domain.id,
+                coveredFraction = domain.coveredFraction
             )
         }
     }

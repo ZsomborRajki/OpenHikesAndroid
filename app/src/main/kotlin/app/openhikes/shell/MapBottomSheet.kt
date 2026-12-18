@@ -86,6 +86,8 @@ private const val DRAG_POSITIONAL_THRESHOLD = 0.4f
  * up on a list raises the sheet to full height first and only then scrolls the list, and swiping
  * down on a list already at its top lowers the sheet. See [SheetNestedScrollConnection].
  *
+ * [content] is given the sheet's top edge as it moves, to be read while measuring or drawing only.
+ *
  * [isHidden] slides the sheet below the window, keeping its detent and content, while the hiker
  * looks at the bare map. The top edge it reports for docking map chrome then rests on the
  * navigation bar, so the map credits sit at the window's bottom instead of on the vanished sheet.
@@ -99,7 +101,7 @@ fun MapBottomSheet(
     modifier: Modifier = Modifier,
     expandedTop: Dp = SheetTopSafeMargin,
     isHidden: Boolean = false,
-    content: @Composable () -> Unit
+    content: @Composable (sheetTopPx: () -> Float) -> Unit
 ) {
     val density = LocalDensity.current
     val bottomPadding = WindowInsets.navigationBars.union(WindowInsets.ime).asPaddingValues().calculateBottomPadding()
@@ -151,7 +153,7 @@ fun MapBottomSheet(
             offsetProvider = currentTopPx,
             onDetentChange = onDetentChange,
             isHidden = isHidden,
-            content = content
+            content = remember(content, currentTopPx) { { content(currentTopPx) } }
         )
     }
 }

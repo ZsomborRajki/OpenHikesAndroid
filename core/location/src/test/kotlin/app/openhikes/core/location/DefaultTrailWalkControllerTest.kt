@@ -137,13 +137,45 @@ class DefaultTrailWalkControllerTest {
         assertThat(initialMarker).isNotNull()
 
         // Turn Follow This Trail OFF: chart marker must stay parked while coverage & metersLeft still advance.
-        controller.onAutoFollowChanged(hike.id, false)
+        controller.setAutoFollowEnabled(hike.id, false)
         val beforeLeft = controller.progressState.value.metersLeft
         emitCoordinate(TestFixtures.TRAIL_POINTS[3], stepMillis = 2_000L)
 
         assertThat(controller.progressState.value.metersLeft).isLessThan(beforeLeft)
         assertThat(controller.progressState.value.followMarkerDistanceMeters).isEqualTo(initialMarker)
         assertThat(controller.progressState.value.timeLeftMark).isNotNull()
+    }
+
+    @Test
+    fun aMatchedWalkSaysWhatItStillHasToClimbAndAWalkWithNoHeightsCannot() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(controller.startByHand(hike.id)).isTrue()
+        assertThat(controller.progressState.value.ascentLeftMeters).isNull()
+
+        emitCoordinate(TestFixtures.TRAIL_POINTS[0], stepMillis = 2_000L)
+
+        val ascentLeft = checkNotNull(controller.progressState.value.ascentLeftMeters)
+        assertThat(ascentLeft).isAtLeast(0.0)
+        assertThat(ascentLeft).isAtMost(checkNotNull(profile.elevation.gainMeters))
+    }
+
+    @Test
+    fun aWalkOnARouteWithNoHeightsLeavesTheClimbAheadUnknown() = runTest {
+        val flat = hike.copy(
+            id = HikeId("thumsee-no-heights"),
+            route = hike.route.map { it.copy(elevationMeters = null) }
+        )
+        val flatProfile = RouteProfile.from(flat.route)
+        hikeRepository = WalkTestHikeRepository(listOf(flat))
+        val controller = createController()
+        controller.attachForegroundHike(flat, flatProfile)
+        assertThat(controller.startByHand(flat.id)).isTrue()
+
+        emitCoordinate(TestFixtures.TRAIL_POINTS[0], stepMillis = 2_000L)
+
+        assertThat(controller.progressState.value.metersLeft).isNotNull()
+        assertThat(controller.progressState.value.ascentLeftMeters).isNull()
     }
 
     @Test
@@ -163,7 +195,7 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.sessionState.value.isWalkActive).isFalse()
 
         // Turning auto-follow ON rearms auto-start.
-        controller.onAutoFollowChanged(hike.id, true)
+        controller.setAutoFollowEnabled(hike.id, true)
         for (coord in TestFixtures.TRAIL_POINTS.take(4)) {
             emitCoordinate(coord, stepMillis = 2_000L)
         }
@@ -409,7 +441,7 @@ class DefaultTrailWalkControllerTest {
         assertThat(controller.pause()).isTrue()
         assertThat(controller.resume()).isTrue()
         assertThat(controller.endWalk()).isEqualTo(TrailWalkEnd.Discarded)
-        controller.onAutoFollowChanged(hike.id, true)
+        controller.setAutoFollowEnabled(hike.id, true)
 
         // Automatic start must also publish FOLLOWING before ensureStarted().
         for (coord in TestFixtures.TRAIL_POINTS.take(4)) {
@@ -636,28 +668,6 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Test
-    fun twoQuickFollowChangesApplyTheNewestEvenWhenTheirCoroutinesRunOutOfOrder() = runTest {
-        val dispatcher = HeldDispatcher()
-        val controller = createController(dispatcher)
-        controller.attachForegroundHike(hike, profile)
-        dispatcher.runInOrder()
-        assertThat(locationFeed.activeProfile.value).isNotNull()
-
-        // Off, then straight back on: the application scope is multi-threaded, so the second
-        // change's coroutine can reach the engine's lock before the first one's.
-        controller.onAutoFollowChanged(hike.id, false)
-        controller.onAutoFollowChanged(hike.id, true)
-        dispatcher.runNewestFirst()
-
-        assertThat(locationFeed.activeProfile.value).isNotNull()
-        for (coord in TestFixtures.TRAIL_POINTS.take(4)) {
-            emitCoordinate(coord, stepMillis = 2_000L)
-            dispatcher.runInOrder()
-        }
-        assertThat(controller.sessionState.value.phase).isEqualTo(TrailWalkPhase.FOLLOWING)
-    }
-
-    @Test
     fun hikeScreenClosedRightAfterItOpenedStaysClosedEvenWhenTheirCoroutinesRunOutOfOrder() = runTest {
         val dispatcher = HeldDispatcher()
         val controller = createController(dispatcher)
@@ -740,7 +750,7 @@ class DefaultTrailWalkControllerTest {
     }
 
     /** Holds every dispatched coroutine until the test runs them, in order or newest first. */
-    private class HeldDispatcher : CoroutineDispatcher() {
+    internal class HeldDispatcher : CoroutineDispatcher() {
         private val held = ArrayDeque<Runnable>()
 
         override fun dispatch(context: CoroutineContext, block: Runnable) {
@@ -800,6 +810,10 @@ class DefaultTrailWalkControllerTest {
         var nextPersistFailure: Throwable? = null
         var nextClearFailure: Throwable? = null
         var nextFinishFailure: Throwable? = null
+        var nextAutoFollowFailure: Throwable? = null
+
+        /** Each Follow write is stored at once, and the next of these holds its reply, as a busy database would. */
+        val autoFollowReplies = ArrayDeque<kotlinx.coroutines.CompletableDeferred<Unit>>()
 
         fun seedOpenWalk(record: TrailWalkRecord) {
             openWalks[HikeId(record.hikeId)] = record
@@ -814,6 +828,9 @@ class DefaultTrailWalkControllerTest {
         override val libraryLines: kotlinx.coroutines.flow.Flow<List<app.openhikes.core.model.LibraryLine>> =
             kotlinx.coroutines.flow.MutableStateFlow(emptyList())
         override val totalsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
+            kotlinx.coroutines.flow.MutableStateFlow(0L)
+
+        override val libraryOutingsInvalidation: kotlinx.coroutines.flow.Flow<Long> =
             kotlinx.coroutines.flow.MutableStateFlow(0L)
 
         override fun observeHike(hikeId: HikeId) = kotlinx.coroutines.flow.flowOf(
@@ -857,7 +874,15 @@ class DefaultTrailWalkControllerTest {
             hikeId: HikeId,
             samples: app.openhikes.core.model.RouteHeightSamples
         ): Result<Boolean> = Result.success(false)
-        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> = Result.success(Unit)
+        override suspend fun setAutoFollowEnabled(hikeId: HikeId, enabled: Boolean): Result<Unit> {
+            val failure = nextAutoFollowFailure?.also { nextAutoFollowFailure = null }
+                ?: NoSuchElementException(hikeId.value).takeIf { hikesFlow.value.none { hike -> hike.id == hikeId } }
+            if (failure != null) return Result.failure(failure)
+            hikesFlow.value = hikesFlow.value.map { if (it.id == hikeId) it.copy(autoFollowEnabled = enabled) else it }
+            autoFollowReplies.removeFirstOrNull()?.await()
+            return Result.success(Unit)
+        }
+
         override suspend fun saveWalkInProgress(hikeId: HikeId, record: TrailWalkRecord?): Result<Unit> {
             val failure = nextPersistFailure?.also { nextPersistFailure = null }
                 ?: nextClearFailure?.takeIf { record == null }?.also { nextClearFailure = null }
@@ -959,6 +984,11 @@ class DefaultTrailWalkControllerTest {
             asOfEpochMillis: Long,
             zoneId: java.time.ZoneId
         ): Result<app.openhikes.core.model.LibraryTotals> = error("Unused")
+
+        override suspend fun computeLibraryHistory(
+            asOfEpochMillis: Long,
+            zoneId: java.time.ZoneId
+        ): Result<app.openhikes.core.model.LibraryHistory> = error("Unused")
         override suspend fun addCameraPhoto(
             hikeId: HikeId,
             rawBytes: ByteArray,

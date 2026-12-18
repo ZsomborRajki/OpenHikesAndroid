@@ -249,7 +249,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         isRenamingState,
         titleDraftState,
         showDeleteDialogState,
-        combine(actionErrorState, controlSaves.failedControls, controlSaves.requestedValues, ::Triple),
+        combine(actionErrorState, controlSaves.failedControls, controlSaves.shownValues, ::Triple),
         combine(
             pendingExportState,
             pendingArchiveFileNameState,
@@ -272,14 +272,14 @@ class HikeDetailViewModel @AssistedInject constructor(
                 isSearchingCommonsPhotos = searchingCommons
             )
         }
-    ) { isRenaming, draft, showDelete, (error, failedControls, requestedControls), exportTransient ->
+    ) { isRenaming, draft, showDelete, (error, failedControls, shownControls), exportTransient ->
         TransientDetailState(
             isRenaming = isRenaming,
             titleDraft = draft,
             showDeleteDialog = showDelete,
             actionError = error,
             failedControlSaves = failedControls,
-            requestedControlValues = requestedControls,
+            shownControlValues = shownControls,
             pendingExport = exportTransient.pendingExport,
             pendingArchiveFileName = exportTransient.pendingArchiveFileName,
             exportSuccess = exportTransient.exportSuccess,
@@ -439,7 +439,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             showDeleteDialog = transient.showDeleteDialog,
             actionError = transient.actionError,
             failedControlSaves = transient.failedControlSaves,
-            requestedControlValues = transient.requestedControlValues,
+            shownControlValues = transient.shownControlValues,
             pendingExport = transient.pendingExport,
             pendingArchiveFileName = transient.pendingArchiveFileName,
             exportSuccess = transient.exportSuccess,
@@ -452,7 +452,7 @@ class HikeDetailViewModel @AssistedInject constructor(
             isRetryingCommunityPhotos = bundle.placesBundle.photosSummary.isRetryingCommunityPhotos,
             pendingOpenPhotoId = bundle.placesBundle.pendingOpenPhotoId,
             placeRows = bundle.placesBundle.rows,
-            showsPlacePins = transient.requestedControlValues[HikeControl.PLACE_PINS] ?: settings.showsPlacePins,
+            showsPlacePins = transient.shownControlValues[HikeControl.PLACE_PINS] ?: settings.showsPlacePins,
             canSearchPlaces = trailPointSource.isAvailable && (hike?.route?.size ?: 0) > 1,
             pendingOpenPlaceId = bundle.placesBundle.pendingOpenPlaceId,
             pendingAddPlaceCoordinate = bundle.placesBundle.pendingAddPlaceCoordinate,
@@ -980,7 +980,7 @@ class HikeDetailViewModel @AssistedInject constructor(
                 HikeControl.JUNCTION_WARNINGS,
                 !controlSaves.shownValue(
                     HikeControl.JUNCTION_WARNINGS,
-                    trailWalkController.sessionState.value.isJunctionWarningsEnabled
+                    unreported = trailWalkController.sessionState.value.isJunctionWarningsEnabled
                 )
             )
             HikeWalkAction.RetryJunctionSpeech -> trailWalkController.retryJunctionSpeech()
@@ -1058,26 +1058,20 @@ class HikeDetailViewModel @AssistedInject constructor(
         }
     }
 
-    /** The walk engine hears about Follow only once the hike has stored it. */
-    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome {
-        val saved = try {
-            hikeRepository.setAutoFollowEnabled(hikeId, enabled).isSuccess
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            false
-        }
-        return when {
-            saved -> {
-                trailWalkController.onAutoFollowChanged(hikeId, enabled)
-                ControlSaveOutcome.SAVED
-            }
-            isHikeGone() -> ControlSaveOutcome.ABANDONED
-            else -> ControlSaveOutcome.FAILED
-        }
+    /**
+     * The walk engine stores Follow and applies it once stored, one change at a time for every
+     * screen, so a screen closed while saving can never leave the walk on another value than the store.
+     */
+    private suspend fun saveAutoFollow(enabled: Boolean): ControlSaveOutcome = when {
+        trailWalkController.setAutoFollowEnabled(hikeId, enabled) -> ControlSaveOutcome.SAVED
+        isHikeGone() -> ControlSaveOutcome.ABANDONED
+        else -> ControlSaveOutcome.FAILED
     }
 
-    /** Lets a saved switch stop showing the value asked for once the store says the same. */
+    /**
+     * Tells [controlSaves] what is stored: each switch shows it from there, and a saved switch stops
+     * showing the value asked for once the store says the same.
+     */
     private fun observeStoredControlValues() {
         viewModelScope.launch {
             hikeRepository.observeHike(hikeId)
@@ -1308,7 +1302,7 @@ class HikeDetailViewModel @AssistedInject constructor(
         val showDeleteDialog: Boolean,
         val actionError: HikeDetailError?,
         val failedControlSaves: Set<HikeControl>,
-        val requestedControlValues: Map<HikeControl, Boolean>,
+        val shownControlValues: Map<HikeControl, Boolean>,
         val pendingExport: ExportedGpx?,
         val pendingArchiveFileName: String?,
         val exportSuccess: Boolean,

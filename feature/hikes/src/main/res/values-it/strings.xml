@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Fine</string>
     <string name="hikes_reorder_hint">Usa le frecce per ordinare la tua libreria.</string>
     <string name="hikes_totals_button">Totali</string>
+    <string name="hikes_history_button">Cronologia</string>
+    <string name="hikes_history_empty_title">Ancora nessuna escursione</string>
+    <string name="hikes_history_error_title">Impossibile caricare la cronologia</string>
+    <string name="hikes_history_row_hiked">%1$s percorso</string>
     <string name="library_totals_title">Totali</string>
     <string name="library_totals_all_time">Da sempre</string>
     <string name="library_totals_records">Record</string>

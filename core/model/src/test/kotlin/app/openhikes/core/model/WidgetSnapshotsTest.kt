@@ -138,5 +138,56 @@ class WidgetSnapshotsTest {
         assertThat(base.hasSameTrailContent(base.copy(elevationHighMeters = 950.0))).isFalse()
         assertThat(base.hasSameTrailContent(base.copy(elevationGainMeters = 450.0))).isFalse()
         assertThat(base.hasSameTrailContent(base.copy(elevationLossMeters = 390.0))).isFalse()
+        assertThat(base.hasSameTrailContent(base.copy(elevationProfileMeters = listOf(600.0, 900.0)))).isFalse()
+        assertThat(
+            base.copy(elevationProfileMeters = listOf(600.0, 900.0, 600.0)).hasSameTrailContent(
+                base.copy(
+                    elevationProfileMeters = listOf(600.0, 900.0, 600.0),
+                    elevationProfilePauseIndices = listOf(1)
+                )
+            )
+        ).isFalse()
+        assertThat(
+            base.hasSameTrailContent(sameTrailDifferentRuntime.copy(walk = walk.copy(ascentLeftMeters = 120.0)))
+        ).isTrue()
+    }
+
+    @Test
+    fun aRecordingsClockIsTheElapsedTimeItCarriesAndRunsOnFromIt() {
+        val written = 1_750_000_000_000L
+        val recording = SharedRecordingSnapshot(
+            sessionId = "session",
+            startedAtEpochMillis = written - 2_100_000L,
+            distanceMeters = 3_420.0,
+            pointCount = 185,
+            polyline = emptyList(),
+            elapsedSeconds = 2_040.0,
+            updatedAtEpochMillis = written
+        )
+
+        assertThat(recording.recordedSeconds).isEqualTo(2_040.0)
+        assertThat(recording.clockStartEpochMillis).isEqualTo(written - 2_040_000L)
+        assertThat(recording.clockSecondsAt(written + 600_000L)).isEqualTo(2_640.0)
+        // A redraw dated before the write never takes the clock back.
+        assertThat(recording.clockSecondsAt(written - 60_000L)).isEqualTo(2_040.0)
+    }
+
+    @Test
+    fun aRecordingFromAWriterWithNoClockCountsFromItsStart() {
+        val written = 1_750_000_000_000L
+        val recording = SharedRecordingSnapshot(
+            sessionId = "session",
+            startedAtEpochMillis = written - 2_100_000L,
+            distanceMeters = 0.0,
+            pointCount = 0,
+            polyline = emptyList(),
+            elapsedSeconds = Double.NaN,
+            updatedAtEpochMillis = written
+        )
+
+        assertThat(recording.recordedSeconds).isEqualTo(2_100.0)
+        assertThat(recording.copy(elapsedSeconds = null).clockStartEpochMillis).isEqualTo(written - 2_100_000L)
+        assertThat(recording.copy(startedAtEpochMillis = written + 5_000L, elapsedSeconds = null).recordedSeconds)
+            .isEqualTo(0.0)
     }
 }

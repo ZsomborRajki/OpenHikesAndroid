@@ -14,15 +14,16 @@ hike library private on your device.
 - **GPS recording & trail following:** Foreground-service recording with
   auto-pause, barometric elevation filtering, live trail matching, trail
   following with pace-calibrated ETA and hike reminders, Android 16+ Live
-  Updates (standard ongoing notifications on Android 15), a home screen Trail
-  widget, and a Quick Settings tile.
+  Updates (standard ongoing notifications on Android 15), home screen Trail
+  and Trail Stats widgets, and a Quick Settings tile.
 - **Launcher shortcuts & Assistant links:** Long-press the app icon to record
   a hike, make a trail, or reopen one of your two most recently opened hikes.
   Asking the Assistant to start, pause, resume, or stop a hike opens the
   recording screen, which asks before it starts or stops anything.
 - **Personal hike library & GPX:** Local hike library with GPX 1.1 import and
   export, interactive elevation profiles, surface and difficulty analysis,
-  route coloring, sorting, and library totals.
+  route coloring, sorting, library totals, and a History of every hike and
+  walk you made, month by month.
 - **Sharing & library backup:** Share a hike’s GPX file, or its archive with
   photos, through the Android share sheet or Save to Files, and open a hike
   someone shared as an `openhikes.app` link. Back Up Library and Restore
@@ -151,7 +152,7 @@ the link works.
 
 | Path | Role |
 |---|---|
-| `app/` | Application composition root (`MainActivity`, adaptive map shell, home screen widget, Quick Settings tile). |
+| `app/` | Application composition root (`MainActivity`, adaptive map shell, home screen widgets, Quick Settings tile). |
 | `wear/` | Wear OS companion composition root (watch app, tile, ongoing activity). |
 | `core/` | Shared pure-JVM domain/codecs (`:core:model`, `:core:common`), storage/network/data, location, MapLibre seam, Wearable Data Layer link (`:core:wearable`), design system, UI components, and test fakes. |
 | `feature/` | Independent vertical feature slices (maps, hikes, recording, walks, trail maker, route editing, offline maps, places, photos, community, weather, settings). |

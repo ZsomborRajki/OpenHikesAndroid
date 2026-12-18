@@ -84,6 +84,8 @@
     <string name="activity_capsule_walk_paused">Randonnée en pause</string>
     <string name="trail_widget_name">Sentier</string>
     <string name="trail_widget_description">Affiche votre sentier sélectionné ou une randonnée en cours d’enregistrement.</string>
+    <string name="trail_stats_widget_name">Statistiques du sentier</string>
+    <string name="trail_stats_widget_description">Affiche les chiffres de votre sentier sélectionné, ou d’une randonnée en cours d’enregistrement, à côté de sa carte.</string>
     <string name="trail_widget_empty_prompt">Choisissez un sentier dans OpenHikes</string>
     <string name="trail_widget_pinned_missing">Sentier indisponible – touchez pour ouvrir OpenHikes</string>
     <string name="trail_widget_config_title">Widget Sentier</string>

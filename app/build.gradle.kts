@@ -229,6 +229,7 @@ dependencies {
     testImplementation(projects.core.testingAndroid)
     testImplementation(libs.androidx.glance.testing)
     testImplementation(libs.androidx.glance.appwidget.testing)
+    testImplementation(libs.androidx.work.testing)
     testImplementation(libs.robolectric)
     androidTestImplementation(projects.core.testingAndroid)
 }
