@@ -153,4 +153,67 @@ class PhoneRecordingTileContentTest {
         assertThat(content.title).isEqualTo("On phone")
         assertThat(content.watchWalkId).isNull()
     }
+
+    @Test
+    fun aWalkInterruptedWhenTheAppDiedShowsAndOpensTheAppOnIt() {
+        val interrupted = WatchRecordingState.Interrupted(
+            distanceMeters = 2_414.0,
+            distanceUnit = DistanceUnit.METRIC,
+            stoppedAtEpochMillis = WatchRecordingFixtures.START_MILLIS
+        )
+
+        val content = PhoneRecordingTileContent.from(
+            resources = resources,
+            watch = interrupted,
+            state = WatchPhoneLinkState(),
+            nowMonotonicMillis = 0L,
+            nowEpochMillis = 0L
+        )
+
+        assertThat(content.title).isEqualTo("OpenHikes")
+        assertThat(content.headline).isEqualTo("Hike interrupted")
+        assertThat(content.detail).isEqualTo("2.4\u00A0km")
+        assertThat(content.primaryAction).isNull()
+        assertThat(content.primaryLabel).isEqualTo("Open")
+        assertThat(content.opensWatchWalk).isTrue()
+        assertThat(content.isClockRunning).isFalse()
+    }
+
+    @Test
+    fun aWalkThatWaitsOnTheHikerShowsWhateverKeptItWaiting() {
+        val unsaved = PhoneRecordingTileContent.from(
+            resources,
+            WatchRecordingState.Unsaved(1_000.0, DistanceUnit.METRIC),
+            WatchPhoneLinkState(),
+            nowMonotonicMillis = 0L,
+            nowEpochMillis = 0L
+        )
+        val unreadable = PhoneRecordingTileContent.from(
+            resources,
+            WatchRecordingState.Unreadable(),
+            WatchPhoneLinkState(),
+            nowMonotonicMillis = 0L,
+            nowEpochMillis = 0L
+        )
+
+        assertThat(unsaved.headline).isEqualTo("Hike not saved")
+        assertThat(unsaved.opensWatchWalk).isTrue()
+        assertThat(unreadable.headline).isEqualTo("Hike interrupted")
+        assertThat(unreadable.detail).isNull()
+        assertThat(unreadable.opensWatchWalk).isTrue()
+    }
+
+    @Test
+    fun aPhoneRecordingOutranksAnInterruptedWatchWalk() {
+        val content = PhoneRecordingTileContent.from(
+            resources = resources,
+            watch = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L),
+            state = held(WatchPhoneRecordingState.RECORDING),
+            nowMonotonicMillis = 60_000L,
+            nowEpochMillis = 0L
+        )
+
+        assertThat(content.title).isEqualTo("On phone")
+        assertThat(content.opensWatchWalk).isFalse()
+    }
 }

@@ -4,6 +4,7 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.watch.WatchLinkCodec
 import app.openhikes.core.common.watch.WatchLinkPaths
 import app.openhikes.core.common.watch.WearableMessage
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneRecording
 import app.openhikes.core.model.WatchPhoneRecordingDisplay
 import app.openhikes.core.model.WatchPhoneRecordingState
@@ -101,5 +102,26 @@ class WatchSurfacesSyncTest {
         runCurrent()
         assertThat(ongoing.shown).hasSize(2)
         assertThat(tileRefreshes).isEqualTo(refreshesWithThePhone + 2)
+    }
+
+    @Test
+    fun aWalkFoundInterruptedRedrawsTheTile() = runTest {
+        val clock = object : OpenHikesClock {
+            override fun now(): Instant = Instant.ofEpochMilli(testScheduler.currentTime)
+        }
+        val repository = PhoneRecordingRepository(FakeWearableMessageLink(), clock, backgroundScope)
+        val watch = MutableStateFlow<WatchRecordingState>(WatchRecordingState.Loading)
+        var tileRefreshes = 0
+        WatchSurfacesSync(repository, watch, RecordingOngoingSurface(), { tileRefreshes += 1 }, backgroundScope).start()
+        runCurrent()
+
+        // The process the app died in left a journal; this one reads it.
+        watch.value = WatchRecordingState.Interrupted(1_000.0, DistanceUnit.METRIC, 0L)
+        runCurrent()
+        assertThat(tileRefreshes).isEqualTo(1)
+
+        watch.value = WatchRecordingState.Idle()
+        runCurrent()
+        assertThat(tileRefreshes).isEqualTo(2)
     }
 }

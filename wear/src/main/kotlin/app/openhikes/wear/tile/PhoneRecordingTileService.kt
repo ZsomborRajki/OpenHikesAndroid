@@ -22,7 +22,8 @@ import kotlin.time.Duration.Companion.minutes
 
 /**
  * The tile beside the watch face: the hike this watch records, or else the one the phone records,
- * with Pause or Resume ([PhoneRecordingTileContent] says which).
+ * with Pause or Resume, or a walk of the watch's that waits on the hiker ([PhoneRecordingTileContent]
+ * says which).
  *
  * A tap on the button arrives as the next tile request; [TileClickTokens] turns it into one press,
  * on the walk it was drawn for: a press drawn for the watch's walk acts on that walk only.
@@ -65,6 +66,9 @@ class PhoneRecordingTileService :
             clickTokens.isUnmatchedPress(clicked) -> repository.staleTap()
         }
         repository.requestReadingIfQuiet()
+        // In a process just started for the tile, the journal the last one left is read first, so
+        // a walk interrupted when the app died shows here rather than nothing.
+        recorder.load().join()
         val content = PhoneRecordingTileContent.from(
             resources = resources,
             watch = recorder.state.value,
@@ -79,13 +83,7 @@ class PhoneRecordingTileService :
         val layout = phoneRecordingTileLayout(
             content = content,
             openApp = openApp(
-                if (content.watchWalkId !=
-                    null
-                ) {
-                    MainActivity.EXTRA_OPEN_RECORD
-                } else {
-                    MainActivity.EXTRA_OPEN_PHONE
-                }
+                if (content.opensWatchWalk) MainActivity.EXTRA_OPEN_RECORD else MainActivity.EXTRA_OPEN_PHONE
             ),
             primary = primary
         )

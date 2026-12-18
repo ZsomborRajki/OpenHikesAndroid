@@ -537,7 +537,12 @@ own crash-safe journal and hands it to the phone's library.
   distance, and trail, and offers Pause or Resume through one-use clickable ids
   (`TileClickTokens`); Stop asks for confirmation in the app. Its title says
   which device records, and the watch's own walk, when there is one, is the one
-  it shows.
+  it shows. With neither recording, a walk of the watch's that waits on the
+  hiker (interrupted when the app died, unreadable, or not saved) shows there,
+  and the tile opens the app on it, one tap from Continue and Save; a tile
+  request in a fresh process reads the journal first. No ongoing activity is
+  posted for it: nothing records, and nothing runs to post one until the
+  process is started again.
 
 ---
 

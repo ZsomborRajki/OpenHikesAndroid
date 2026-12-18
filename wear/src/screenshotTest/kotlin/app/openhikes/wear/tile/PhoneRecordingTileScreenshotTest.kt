@@ -6,6 +6,7 @@ import androidx.wear.protolayout.material3.materialScope
 import androidx.wear.protolayout.modifiers.clickable
 import androidx.wear.tiles.tile
 import androidx.wear.tiles.tooling.preview.TilePreviewData
+import app.openhikes.core.model.DistanceUnit
 import app.openhikes.core.model.WatchPhoneLinkState
 import app.openhikes.core.model.WatchPhoneRecordingState
 import app.openhikes.wear.WatchScreenshotFixtures
@@ -42,6 +43,23 @@ fun watchRecordingTileRecordingPreview(context: Context): TilePreviewData =
 @WatchTilePreviews
 fun watchRecordingTilePausedPreview(context: Context): TilePreviewData =
     watchRecordingTilePreview(context, WatchScreenshotFixtures.watchWalk(isPaused = true))
+
+@PreviewTest
+@WatchTilePreviews
+fun watchInterruptedTilePreview(context: Context): TilePreviewData = TilePreviewData { request ->
+    val content = PhoneRecordingTileContent.waitingOnHiker(
+        resources = context.resources,
+        watch = WatchRecordingState.Interrupted(
+            distanceMeters = 5_230.0,
+            distanceUnit = DistanceUnit.METRIC,
+            stoppedAtEpochMillis = WatchScreenshotFixtures.NOW_EPOCH_MILLIS
+        )
+    )
+    val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
+        phoneRecordingTileLayout(content = content, openApp = clickable(id = "open"), primary = null)
+    }
+    tile(timeline = Timeline.fromLayoutElement(layout))
+}
 
 /**
  * The tile as [PhoneRecordingTileService] builds it for [state], in the service's Material 3 scope:

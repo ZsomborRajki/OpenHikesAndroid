@@ -12,9 +12,11 @@ import app.openhikes.wear.record.WatchRecordingState
  * The words on the tile, decided apart from how ProtoLayout draws them.
  *
  * The tile shows the hike this watch records, if it records one: the watch is the only place to
- * stop it, so it outranks the phone's there. Otherwise it shows the phone's. It offers Pause or
- * Resume and nothing more. Stop asks a question the hiker answers in the app, so the tile's other
- * way in is to open it.
+ * stop it, so it outranks the phone's there. Otherwise it shows the phone's while that records, and
+ * else a walk of the watch's that waits on the hiker ([needsHiker]: interrupted when the app died,
+ * not readable, or not saved), whose button opens the app on it, one tap from Continue and Save.
+ * It offers Pause or Resume and nothing more. Stop asks a question the hiker answers in the app,
+ * so the tile's other way in is to open it.
  *
  * The [title] is one line, so it holds a few words that fit a small watch in every language: which
  * device records and whether it is paused, or the app's name above a sentence that says why there
@@ -28,7 +30,8 @@ data class PhoneRecordingTileContent(
     val primaryLabel: String,
     val primaryDescription: String,
     val isClockRunning: Boolean,
-    val watchWalkId: String? = null
+    val watchWalkId: String? = null,
+    val opensWatchWalk: Boolean = watchWalkId != null
 ) {
     companion object {
         /** The watch's own walk when it records one, else the phone's hike. */
@@ -38,10 +41,42 @@ data class PhoneRecordingTileContent(
             state: WatchPhoneLinkState,
             nowMonotonicMillis: Long,
             nowEpochMillis: Long
-        ): PhoneRecordingTileContent = if (watch is WatchRecordingState.Active) {
-            fromWatch(resources, watch, nowEpochMillis)
-        } else {
-            from(resources, state, nowMonotonicMillis)
+        ): PhoneRecordingTileContent = when {
+            watch is WatchRecordingState.Active -> fromWatch(resources, watch, nowEpochMillis)
+            // A phone recording outranks a walk of the watch's that waits.
+            state.display is WatchPhoneRecordingDisplay.Active -> from(resources, state, nowMonotonicMillis)
+            watch.needsHiker -> waitingOnHiker(resources, watch)
+            else -> from(resources, state, nowMonotonicMillis)
+        }
+
+        /** Whether [this] is a walk of the watch's that waits for the hiker to carry it on or end it. */
+        val WatchRecordingState.needsHiker: Boolean
+            get() = this is WatchRecordingState.Interrupted ||
+                this is WatchRecordingState.Unreadable ||
+                this is WatchRecordingState.Unsaved
+
+        /** A walk of the watch's [watch] that waits on the hiker, opening the app on it. */
+        fun waitingOnHiker(resources: Resources, watch: WatchRecordingState): PhoneRecordingTileContent {
+            val openLabel = resources.getString(R.string.tile_open)
+            val (headline, distance) = when (watch) {
+                is WatchRecordingState.Interrupted ->
+                    R.string.record_interrupted_title to
+                        WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
+                is WatchRecordingState.Unsaved ->
+                    R.string.record_unsaved_title to
+                        WatchFigureFormatter.distance(resources, watch.distanceMeters, watch.distanceUnit)
+                else -> R.string.record_interrupted_title to null
+            }
+            return PhoneRecordingTileContent(
+                title = resources.getString(R.string.app_name),
+                headline = resources.getString(headline),
+                detail = distance,
+                primaryAction = null,
+                primaryLabel = openLabel,
+                primaryDescription = openLabel,
+                isClockRunning = false,
+                opensWatchWalk = true
+            )
         }
 
         fun fromWatch(
