@@ -14,6 +14,8 @@
     <string name="elevation_chart_step_backward">Parkurda bir adım geri</string>
     <string name="elevation_chart_no_data">Yükseklik verisi yok</string>
     <string name="elevation_chart_state_description">%2$s noktasında %1$s, parkurun %%%3$d kadarı</string>
+    <string name="elevation_chart_hiked">Yüründü</string>
+    <string name="elevation_chart_not_hiked">Yürünmedi</string>
     <string name="elevation_placeholder_reading">Yükseklik okunuyor…</string>
     <string name="elevation_placeholder_empty">Bu yürüyüş için yükseklik verisi yok</string>
     <string name="hike_segments_section_title">Bölümler</string>

@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.GeoCoordinate
+import app.openhikes.core.model.TrailLegGap
 import app.openhikes.core.model.TrailLegOutage
 import app.openhikes.core.model.TrailLegSnap
 import app.openhikes.core.model.TrailStopPlacementHint
@@ -119,7 +121,7 @@ class TrailMakerScreenTest {
         }
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsEnabled()
-        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("cycling")).performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("walking")).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(1)).assertIsDisplayed()
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointDelete(2)).performClick()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).performClick()
@@ -127,7 +129,7 @@ class TrailMakerScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SNAP).performClick()
 
         assertThat(actions).containsAtLeast(
-            TrailMakerAction.SelectTravelMode(TrailTravelMode.CYCLING),
+            TrailMakerAction.SelectTravelMode(TrailTravelMode.WALKING),
             TrailMakerAction.DeleteStop("w2"),
             TrailMakerAction.RetryRefusedLegs,
             TrailMakerAction.ToggleSnapToPaths(false)
@@ -192,6 +194,54 @@ class TrailMakerScreenTest {
             .assertTextEquals("Now follows paths from offline maps")
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
     }
+
+    @Test
+    fun noMappedPathAnOutageAndAnUncheckedConnectorEachSayWhatTheyAre() {
+        var state by mutableStateOf(sampleFilledUiState())
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                TrailMakerScreen(
+                    uiState = state,
+                    onBack = {},
+                    onCloseRequested = {},
+                    onDiscardTrail = {},
+                    onKeepForLater = {},
+                    onConfirmSave = {},
+                    onRetryClose = {},
+                    onSharePlace = { _, _ -> },
+                    onAction = {}
+                )
+            }
+        }
+        val leg = composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPoint(2))
+
+        // Each notice sits under the stops, off a test screen's height, so it is read where it is.
+        // An outage is worth asking again, so it comes with Try Again.
+        composeRule.onNodeWithText("Offline — couldn’t reach OpenStreetMap").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).assertExists()
+        assertThat(leg.spokenState()).endsWith(", Offline — couldn’t reach OpenStreetMap")
+
+        // The map holds no path: a settled answer, so nothing to try again.
+        state = state.withArrivingLeg(TrailLegSnap.Unmapped(TrailLegGap.NO_PATH_BETWEEN))
+        composeRule.onNodeWithText("No mapped path here").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).assertDoesNotExist()
+        assertThat(leg.spokenState()).endsWith(", No mapped path here")
+
+        // A connector to a path no one checked is never shown as routed: it asks for a look.
+        state = state.withArrivingLeg(TrailLegSnap.Unmapped(TrailLegGap.ENDPOINT_OFF_NETWORK))
+        composeRule.onNodeWithText("Check access between the stops and the route").assertExists()
+        composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).assertDoesNotExist()
+        assertThat(leg.spokenState()).endsWith(", Check access between the stops and the route")
+    }
+
+    private fun SemanticsNodeInteraction.spokenState(): String =
+        fetchSemanticsNode().config.getOrElseNullable(SemanticsProperties.StateDescription) { null }.orEmpty()
+
+    private fun TrailMakerUiState.withArrivingLeg(snap: TrailLegSnap): TrailMakerUiState = copy(
+        rows = rows.map { if (it.position == 1) it.copy(arrivingSnap = snap) else it },
+        hasRetryableLegs = snap.isRetryable,
+        worstLegSnap = snap
+    )
 
     private fun sampleFilledUiState(): TrailMakerUiState = TrailMakerUiState(
         travelMode = TrailTravelMode.HIKING,
@@ -363,7 +413,7 @@ class TrailMakerScreenTest {
 
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_SAVE).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_CLOSE).assertIsNotEnabled()
-        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("cycling")).assertIsNotEnabled()
+        composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftMode("walking")).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.trailDraftPointDelete(2)).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_DRAFT_RETRY).assertIsNotEnabled()
         composeRule.onNodeWithTag(OpenHikesTestTags.TRAIL_MAKER_SCREEN).performScrollToKey("follow_paths")

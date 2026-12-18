@@ -66,7 +66,6 @@ class HikeDetailMapChromeViewModelTest {
         HikeDetailViewModel(
             rawHikeId = hike.id.value,
             photoPinWords = EnglishPhotoPinWords,
-            appReviewPrompt = FakeAppReviewPrompt(),
             hikeRepository = FakeHikeRepository(listOf(hike)),
             userSettingsRepository = settings,
             offlineCountryRepository = FakeOfflineCountryRepository(),
@@ -86,7 +85,8 @@ class HikeDetailMapChromeViewModelTest {
             launchConfigHolder = LaunchConfigHolder(LaunchConfig(enableSimulatedLocation = true)),
             defaultDispatcher = mainDispatcherRule.testDispatcher,
             applicationScope = TestScope(mainDispatcherRule.testDispatcher),
-            watchTrailSender = FakeWatchTrailSender()
+            watchTrailSender = FakeWatchTrailSender(),
+            appReviewPrompt = FakeAppReviewPrompt()
         )
 
     private fun sampleDetailHike(): Hike = Hike(
