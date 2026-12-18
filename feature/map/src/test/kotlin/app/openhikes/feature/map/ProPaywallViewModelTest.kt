@@ -41,7 +41,8 @@ class ProPaywallViewModelTest {
             MapStyleId.OPENHIKES_TERRAIN_DARK,
             MapStyleId.STADIA_OUTDOORS,
             MapStyleId.STAMEN_TERRAIN,
-            MapStyleId.THUNDERFOREST_OUTDOORS
+            MapStyleId.THUNDERFOREST_OUTDOORS,
+            MapStyleId.STADIA_SATELLITE
         ).inOrder()
         assertThat(viewModel.uiState.value.showsKeepsOpenStreetMapFree).isTrue()
     }

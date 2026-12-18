@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Топографическая туристическая карта с горизонталями и тропами.</string>
     <string name="map_modes_style_stamen_terrain_summary">Отмывка рельефа в естественных цветах.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Топографическая карта с четкой детализацией троп вблизи.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Спутниковые снимки с названиями дорог и мест. Нужно подключение к сети, сохранить для использования офлайн нельзя.</string>
     <string name="map_modes_needs_api_key">Нужен ключ API</string>
     <string name="map_modes_clean_map">Чистая карта</string>
     <string name="map_modes_hiking_routes">Пешие маршруты</string>

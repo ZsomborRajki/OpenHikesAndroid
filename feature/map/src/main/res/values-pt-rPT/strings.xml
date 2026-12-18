@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Mapa topográfico de caminhada com curvas de nível e trilhos.</string>
     <string name="map_modes_style_stamen_terrain_summary">Relevo sombreado em cores naturais.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Mapa topográfico com pormenores nítidos dos trilhos de perto.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Imagens de satélite com nomes de estradas e locais. Requer ligação e não pode ser guardado para uso offline.</string>
     <string name="map_modes_needs_api_key">Requer chave de API</string>
     <string name="map_modes_clean_map">Mapa limpo</string>
     <string name="map_modes_hiking_routes">Percursos pedestres</string>

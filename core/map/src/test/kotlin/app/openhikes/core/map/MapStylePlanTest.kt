@@ -1,5 +1,6 @@
 package app.openhikes.core.map
 
+import androidx.compose.ui.graphics.Color
 import app.openhikes.core.model.MapChrome
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.model.MapReliefStyle
@@ -200,10 +201,66 @@ class MapStylePlanTest {
         }
     }
 
+    @Test
+    fun stadiaSatelliteDrawsItsImageryTilesOnADarkBackdrop() {
+        val plan = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_SATELLITE, showsHikingRoutes = true),
+            allowRemoteRequests = true,
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.ENTITLED,
+            mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key")
+        )
+        assertThat(plan.usesOpenHikesVector).isFalse()
+        assertThat(plan.baseRasterTileUrl)
+            .isEqualTo("https://tiles.stadiamaps.com/tiles/alidade_satellite/{z}/{x}/{y}.jpg?api_key=demo-key")
+        assertThat(plan.baseRasterMaxZoom).isEqualTo(20)
+        assertThat(plan.remoteStyleId).isEqualTo(MapStyleId.STADIA_SATELLITE)
+        assertThat(plan.showsHikingRoutes).isTrue()
+        // Imagery is dark whatever the phone's theme: lines take the white outline of a dark map.
+        assertThat(plan.backdrop.chrome).isEqualTo(MapChrome.DARK)
+        assertThat(plan.backdrop.ground).isEqualTo(SatelliteImageryGround)
+        for (phoneIsDark in listOf(false, true)) {
+            val outline = MapLineOutline.over(plan.backdrop.chrome.resolveDarkTheme(systemDarkTheme = phoneIsDark))
+            assertThat(outline.color).isEqualTo(Color.White)
+        }
+
+        val offline = resolveMapStylePlan(
+            overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_SATELLITE, showsHikingRoutes = true),
+            allowRemoteRequests = false,
+            loadedRemoteStyleIds = emptySet(),
+            entitlement = ProEntitlement.ENTITLED,
+            mapProviderKeys = MapProviderKeys(stadiaApiKey = "demo-key")
+        )
+        assertThat(offline.baseRasterTileUrl).isNull()
+        assertThat(offline.remoteStyleId).isNull()
+    }
+
+    @Test
+    fun aLockedSatelliteStyleDrawsTheLightMapAndOutlinesForIt() {
+        // Pro without the key, and the key without Pro.
+        val locks = listOf(
+            MapProviderKeys.Empty to ProEntitlement.ENTITLED,
+            MapProviderKeys(stadiaApiKey = "stadia-secret") to ProEntitlement.NOT_ENTITLED
+        )
+        for ((keys, entitlement) in locks) {
+            val plan = resolveMapStylePlan(
+                overlayState = MapOverlayState(mapStyleId = MapStyleId.STADIA_SATELLITE, showsHikingRoutes = true),
+                allowRemoteRequests = true,
+                loadedRemoteStyleIds = emptySet(),
+                entitlement = entitlement,
+                mapProviderKeys = keys
+            )
+            assertThat(plan.baseRasterTileUrl).isNull()
+            assertThat(plan.openHikesVectorPalette).isEqualTo(OpenHikesVectorPaletteId.CARTO_LIGHT)
+            assertThat(plan.backdrop).isEqualTo(mapBackdropFor(MapStyleCatalog.default))
+        }
+    }
+
     private val keyedProStyleIds = listOf(
         MapStyleId.STADIA_OUTDOORS,
         MapStyleId.STAMEN_TERRAIN,
-        MapStyleId.THUNDERFOREST_OUTDOORS
+        MapStyleId.THUNDERFOREST_OUTDOORS,
+        MapStyleId.STADIA_SATELLITE
     )
 
     private fun MapStylePlan.urls(): List<String> = listOfNotNull(

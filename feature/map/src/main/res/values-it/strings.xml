@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Mappa escursionistica topografica con curve di livello e sentieri.</string>
     <string name="map_modes_style_stamen_terrain_summary">Rilievo ombreggiato in colori naturali.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Mappa topografica con dettagli dei sentieri nitidi da vicino.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Immagini satellitari con nomi di strade e luoghi. Richiede una connessione e non può essere salvata per l’uso offline.</string>
     <string name="map_modes_needs_api_key">Richiede una chiave API</string>
     <string name="map_modes_clean_map">Mappa pulita</string>
     <string name="map_modes_hiking_routes">Percorsi escursionistici</string>

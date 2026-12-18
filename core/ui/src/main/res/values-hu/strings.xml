@@ -38,6 +38,7 @@
     <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
     <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
     <string name="map_style_thunderforest_outdoors_name">Thunderforest Outdoors</string>
+    <string name="map_style_stadia_satellite_name">Stadia Műhold</string>
     <string name="map_style_other_name">egy másik térkép</string>
     <string name="place_kind_none">Nincs</string>
     <string name="place_unnamed_fallback">Hely</string>

@@ -1,6 +1,9 @@
 package app.openhikes.feature.map
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -13,6 +16,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +25,7 @@ import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.unit.Density
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.MapProviderKeys
+import app.openhikes.core.model.MapStyleCatalog
 import app.openhikes.core.model.MapStyleId
 import app.openhikes.core.model.ProEntitlement
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -255,6 +260,67 @@ class MapModesScreenTest {
             .assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Checking your subscription."))
         composeRule.onNodeWithTag(OpenHikesTestTags.MAP_MODES_PRO_NOTE).assertDoesNotExist()
+    }
+
+    @Test
+    fun theSatelliteCardNeedsTheStadiaKeyAndProBeforeItCanBeChosen() {
+        val selected = mutableListOf<String>()
+        var paywallOpens = 0
+        val stadiaKey = MapProviderKeys(stadiaApiKey = "s-key")
+        val noKey = defaultStyleCards(keys = MapProviderKeys.Empty, entitlement = ProEntitlement.ENTITLED)
+        var state by mutableStateOf(MapModesUiState(styles = noKey))
+
+        composeRule.setContent {
+            OpenHikesTheme(dynamicColor = false) {
+                MapModesScreen(
+                    uiState = state,
+                    onClose = {},
+                    onSelectStyle = { selected.add(it) },
+                    onSetShowsHikingRoutes = {},
+                    onOpenOfflineMaps = {},
+                    onOpenUrl = {},
+                    onOpenPaywall = { paywallOpens += 1 }
+                )
+            }
+        }
+        val satelliteCard = composeRule.onNodeWithTag(OpenHikesTestTags.mapStyleCard(MapStyleId.STADIA_SATELLITE))
+
+        // A build without the Stadia key cannot draw it, Pro or not.
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.STADIA_SATELLITE)
+        satelliteCard
+            .assert(hasText("Stadia Satellite"))
+            .assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Needs API key"))
+
+        // With the key, it is a Pro map: a tap opens the paywall and chooses nothing.
+        state = MapModesUiState(
+            styles = defaultStyleCards(keys = stadiaKey, entitlement = ProEntitlement.NOT_ENTITLED),
+            hasLockedStyles = true
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.STADIA_SATELLITE)
+        satelliteCard
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, LOCKED_DESCRIPTION))
+            .performClick()
+        assertThat(paywallOpens).isEqualTo(1)
+        assertThat(selected).isEmpty()
+
+        // With Pro, the hiker chooses it, and the summary says imagery cannot be kept offline.
+        state = MapModesUiState(styles = defaultStyleCards(keys = stadiaKey, entitlement = ProEntitlement.ENTITLED))
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.STADIA_SATELLITE)
+        satelliteCard.assertIsNotSelected().performClick()
+        assertThat(selected).containsExactly(MapStyleId.STADIA_SATELLITE)
+
+        val chosen = MapStyleCatalog.stadiaSatellite
+        state = MapModesUiState(
+            styles = defaultStyleCards(selectedStyle = chosen, keys = stadiaKey, entitlement = ProEntitlement.ENTITLED),
+            selectedStyle = chosen
+        )
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_ROW).performScrollToKey(MapStyleId.STADIA_SATELLITE)
+        satelliteCard.assertIsSelected()
+        composeRule.onNodeWithTag(OpenHikesTestTags.MAP_STYLE_SUMMARY).assertTextEquals(
+            "Satellite imagery with road and place names. Needs a connection, and can’t be saved for offline use."
+        )
+        assertThat(paywallOpens).isEqualTo(1)
     }
 
     @Test

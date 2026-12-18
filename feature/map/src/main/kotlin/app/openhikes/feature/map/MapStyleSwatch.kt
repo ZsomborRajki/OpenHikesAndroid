@@ -124,6 +124,22 @@ private val ThunderforestOutdoorsSwatch = SwatchPalette(
     trail = Color(0xFFC94435)
 )
 
+/**
+ * Imagery rather than cartography: dark forest on a green-brown meadow, a sunlit and a shaded rock
+ * slope, a dark lake, the pale road and path seen from above, and no contour lines.
+ */
+private val StadiaSatelliteSwatch = SwatchPalette(
+    ground = Color(0xFF4F5B33),
+    forest = Color(0xFF1E2B1E),
+    water = Color(0xFF1B2A35),
+    contour = null,
+    reliefLight = Color(0x598C8579),
+    reliefShadow = Color(0x66101410),
+    road = Color(0xFFD9D4C7),
+    roadCasing = Color(0xFF3A3A30),
+    trail = Color(0xFFE6DCC3)
+)
+
 private const val CONTOUR_STROKE_FRACTION = 0.015f
 private const val INDEX_CONTOUR_STROKE_FRACTION = 0.024f
 private const val ROAD_CASING_FRACTION = 0.068f
@@ -233,6 +249,7 @@ private fun swatchPaletteFor(styleId: String): SwatchPalette = when (styleId) {
     MapStyleId.STADIA_OUTDOORS -> StadiaOutdoorsSwatch
     MapStyleId.STAMEN_TERRAIN -> StamenTerrainSwatch
     MapStyleId.THUNDERFOREST_OUTDOORS -> ThunderforestOutdoorsSwatch
+    MapStyleId.STADIA_SATELLITE -> StadiaSatelliteSwatch
     else -> OpenHikesLightSwatch
 }
 

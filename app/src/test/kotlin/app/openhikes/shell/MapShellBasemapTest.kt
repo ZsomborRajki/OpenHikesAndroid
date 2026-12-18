@@ -413,7 +413,8 @@ class MapShellBasemapTest {
         val KEYED_PRO_STYLES = listOf(
             MapStyleId.STADIA_OUTDOORS,
             MapStyleId.STAMEN_TERRAIN,
-            MapStyleId.THUNDERFOREST_OUTDOORS
+            MapStyleId.THUNDERFOREST_OUTDOORS,
+            MapStyleId.STADIA_SATELLITE
         )
     }
 }

@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Τοπογραφικός χάρτης πεζοπορίας με ισοϋψείς καμπύλες και μονοπάτια.</string>
     <string name="map_modes_style_stamen_terrain_summary">Σκιασμένο ανάγλυφο σε φυσικά χρώματα.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Τοπογραφικός χάρτης με ευκρινείς λεπτομέρειες μονοπατιών από κοντά.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Δορυφορικές εικόνες με ονόματα δρόμων και τοποθεσιών. Χρειάζεται σύνδεση και δεν μπορεί να αποθηκευτεί για χρήση εκτός σύνδεσης.</string>
     <string name="map_modes_needs_api_key">Χρειάζεται κλειδί API</string>
     <string name="map_modes_clean_map">Απλός χάρτης</string>
     <string name="map_modes_hiking_routes">Πεζοπορικές διαδρομές</string>

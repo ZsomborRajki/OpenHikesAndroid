@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Eş yükselti eğrileri ve parkurlar içeren topografik yürüyüş haritası.</string>
     <string name="map_modes_style_stamen_terrain_summary">Doğal renklerde gölgelendirilmiş arazi.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Yakından keskin parkur ayrıntıları sunan topografik harita.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Yol ve yer adlarıyla uydu görüntüleri. Bağlantı gerektirir ve çevrimdışı kullanım için kaydedilemez.</string>
     <string name="map_modes_needs_api_key">API anahtarı gerekli</string>
     <string name="map_modes_clean_map">Sade Harita</string>
     <string name="map_modes_hiking_routes">Yürüyüş Rotaları</string>

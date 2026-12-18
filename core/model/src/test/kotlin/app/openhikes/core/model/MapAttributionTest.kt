@@ -116,4 +116,48 @@ class MapAttributionTest {
         ).inOrder()
         assertThat(attribution.credits.map { it.url }).containsNoDuplicates()
     }
+
+    @Test
+    fun stadiaSatelliteCreditsTheImageryInStadiasWordsAheadOfTheStylesOwnCredits() {
+        val attribution = MapAttribution.forStyle(MapStyleId.STADIA_SATELLITE, showsHikingRoutes = false)
+
+        // The imagery credit Stadia's attribution page asks for, word for word.
+        assertThat(attribution.credits.first().plainText)
+            .isEqualTo("© CNES, Distribution Airbus DS, © Airbus DS, © PlanetObserver (Contains Copernicus Data)")
+        assertThat(attribution.credits.first().printedText)
+            .isEqualTo("© CNES, Distribution Airbus DS, © Airbus DS, © PlanetObserver (Contains Copernicus Data)")
+        assertThat(attribution.credits.first().url).isEqualTo("https://stadiamaps.com/attribution/#satellite-imagery")
+        assertThat(attribution.credits.map { it.plainText }).containsExactly(
+            "© CNES, Distribution Airbus DS, © Airbus DS, © PlanetObserver (Contains Copernicus Data)",
+            "© Stadia Maps",
+            "© OpenMapTiles",
+            "Data © OpenStreetMap contributors"
+        ).inOrder()
+        assertThat(attribution.compactText)
+            .isEqualTo("© CNES, Airbus DS, PlanetObserver, Stadia Maps, OpenMapTiles, OpenStreetMap")
+        assertThat(attribution.credits.map { it.url }).containsNoDuplicates()
+
+        val withRoutes = MapAttribution.forStyle(MapStyleId.STADIA_SATELLITE, showsHikingRoutes = true)
+        assertThat(withRoutes.credits.dropLast(1)).isEqualTo(attribution.credits)
+        assertThat(withRoutes.credits.last().compactTitle).isEqualTo("Waymarked Trails")
+    }
+
+    @Test
+    fun mapModesCreditsThePicturedSatelliteCardOnce() {
+        val keys = MapProviderKeys(stadiaApiKey = "stadia")
+        val attribution = MapAttribution.forMapModes(
+            selected = MapStyleCatalog.stadiaSatellite,
+            showsHikingRoutes = true,
+            picturedStyles = MapStyleCatalog.usableStyles(keys)
+        )
+
+        assertThat(attribution.credits.map { it.compactTitle }).containsAtLeast(
+            "CNES, Airbus DS, PlanetObserver",
+            "Stadia Maps",
+            "OpenMapTiles",
+            "OpenStreetMap",
+            "Waymarked Trails"
+        ).inOrder()
+        assertThat(attribution.credits.map { it.url }).containsNoDuplicates()
+    }
 }

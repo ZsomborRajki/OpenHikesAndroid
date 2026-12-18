@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Carte de randonnée topographique avec courbes de niveau et sentiers.</string>
     <string name="map_modes_style_stamen_terrain_summary">Relief ombré aux couleurs naturelles.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Carte topographique aux détails de sentier nets de près.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Imagerie satellite avec noms de routes et de lieux. Nécessite une connexion et ne peut pas être enregistrée pour une utilisation hors ligne.</string>
     <string name="map_modes_needs_api_key">Clé API requise</string>
     <string name="map_modes_clean_map">Carte épurée</string>
     <string name="map_modes_hiking_routes">Itinéraires de randonnée</string>

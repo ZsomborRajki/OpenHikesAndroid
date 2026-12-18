@@ -38,6 +38,7 @@
     <string name="map_style_stadia_outdoors_name">Stadia Outdoors</string>
     <string name="map_style_stamen_terrain_name">Stamen Terrain</string>
     <string name="map_style_thunderforest_outdoors_name">Thunderforest Outdoors</string>
+    <string name="map_style_stadia_satellite_name">Satélite da Stadia</string>
     <string name="map_style_other_name">outro mapa</string>
     <string name="place_kind_none">Nenhum</string>
     <string name="place_unnamed_fallback">Lugar</string>

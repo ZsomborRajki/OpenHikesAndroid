@@ -50,6 +50,17 @@ class MapStatusBarAppearanceTest {
                 isSystemDark = true
             )
         ).isFalse()
+        // Satellite imagery is dark whatever the phone's theme.
+        assertThat(
+            resolveStatusBarUsesLightIcons(
+                mapStyleId = MapStyleId.STADIA_SATELLITE,
+                shellLayout = ShellLayout.BOTTOM_SHEET,
+                sheetDetent = SheetDetent.PEEK,
+                fillsEntireWindow = false,
+                isPhotoViewerCoveringMap = false,
+                isSystemDark = false
+            )
+        ).isTrue()
     }
 
     @Test

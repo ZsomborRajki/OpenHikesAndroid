@@ -61,6 +61,7 @@ class ProPaywallScreenTest {
         scrollTo(OpenHikesTestTags.PRO_PAYWALL_PRICE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_PRICE).assertTextEquals("$4.99 a month")
         composeRule.onNodeWithText("Renews automatically", substring = true).assertIsDisplayed()
+        scrollTo(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_SUBSCRIBE)
             .assertIsEnabled()
             .assertTextEquals("Subscribe")
@@ -74,6 +75,28 @@ class ProPaywallScreenTest {
         composeRule.onNodeWithTag(OpenHikesTestTags.PRO_PAYWALL_PRIVACY).performClick()
         val english = LegalLinks.PageLanguage.ENGLISH
         assertThat(opened).containsExactly(manageUrl, english.termsUrl, english.privacyPolicyUrl).inOrder()
+    }
+
+    @Test
+    fun theSatelliteRowNamesTheMapAndSaysItCannotBeKeptOffline() {
+        setPaywall(
+            state = ProPaywallUiState(
+                proStyles = MapStyleCatalog.proStyles(keys),
+                status = FakeProEntitlementRepository.notSubscribed()
+            )
+        )
+
+        val satelliteRow = OpenHikesTestTags.proPaywallFeature(MapStyleCatalog.stadiaSatellite.id)
+        scrollTo(satelliteRow)
+        composeRule.onNodeWithTag(satelliteRow)
+            .assertIsDisplayed()
+            .assertTextEquals(
+                "Stadia Satellite",
+                "Satellite imagery with road and place names. Needs a connection, and can’t be saved for offline use."
+            )
+        // A build without the Stadia key sells no Stadia map.
+        assertThat(MapStyleCatalog.proStyles(MapProviderKeys(thunderforestApiKey = "t-key")))
+            .doesNotContain(MapStyleCatalog.stadiaSatellite)
     }
 
     @Test

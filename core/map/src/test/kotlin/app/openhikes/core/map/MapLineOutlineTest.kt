@@ -231,6 +231,11 @@ class MapLineOutlineTest {
     )
 
     private companion object {
-        val DARK_STYLE_IDS = setOf(MapStyleCatalog.openHikesDark.id, MapStyleCatalog.openHikesTerrainDark.id)
+        val DARK_STYLE_IDS = setOf(
+            MapStyleCatalog.openHikesDark.id,
+            MapStyleCatalog.openHikesTerrainDark.id,
+            // Satellite imagery is dark at every hour.
+            MapStyleCatalog.stadiaSatellite.id
+        )
     }
 }

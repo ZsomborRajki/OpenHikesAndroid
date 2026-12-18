@@ -196,8 +196,8 @@ bound alone in `HealthConnectModule` so test graphs swap in
 One monthly subscription (`ProSubscription.PRODUCT_ID`,
 `app.openhikes.pro.maps.monthly`, base plan `monthly`, `P1M`) unlocks the styles
 `MapStyleCatalog` marks `requiresPro`: OpenHikes Dark, OpenHikes Terrain Dark,
-Stadia Outdoors, Stamen Terrain, and Thunderforest Outdoors. The layers, from
-Play to pixels:
+Stadia Outdoors, Stamen Terrain, Thunderforest Outdoors, and Stadia Satellite.
+The layers, from Play to pixels:
 
 - **Seam (`:core:common`):** `SubscriptionStore` asks what the account owns,
   what the product's offers are, launches a purchase, acknowledges one, and
@@ -281,9 +281,12 @@ Play to pixels:
   Pro row always shows: it opens the paywall, or Google Play's subscription page
   (`ProSubscription.manageUrl`) for a subscriber.
 
-Adding a Pro style (such as a Stadia satellite style) is a catalog entry with
-`requiresPro = true` and its key slot, its `MapStyleId`, name and summary
-strings, attribution, and swatch; the gate, paywall, and Map Modes follow.
+Adding a Pro style is a catalog entry with `requiresPro = true` and its key
+slot, its `MapStyleId`, name and summary strings, attribution, and swatch; the
+gate, paywall, and Map Modes follow. Stadia Satellite was added that way, plus
+`drawsImagery = true`: its chrome is dark whatever the phone's theme, so lines
+take the white outline and the status bar light icons, and `MapBackdrop` reads
+it as an imagery ground (forest, meadow, rock, water) rather than a palette.
 
 ---
 
@@ -395,7 +398,12 @@ decision diverges them:
   `:core:testing-android` binds a lightweight semantic fake exposing
   `testTag("trail-map")` and observable camera/overlay state.
 - **Provider & network policy:** Respect tile provider terms (never
-  bulk-download OSMF raster tiles; OpenHikes map downloads by country). Split
+  bulk-download OSMF raster tiles; OpenHikes map downloads by country). A
+  style that `drawsImagery` (Stadia Satellite) is shown and never kept: Stadia's
+  Satellite Imagery Addendum allows imagery for display only and forbids bulk
+  downloading it, so its tiles reach the device only through the caches every
+  online style shares (MapLibre's ambient cache and the map-style preview
+  cache) and are never downloaded ahead or kept for offline use. Split
   network requests into:
   - **Interactive** (user viewing the map) — allowed on cellular, blocked when
     offline or under Data Saver.

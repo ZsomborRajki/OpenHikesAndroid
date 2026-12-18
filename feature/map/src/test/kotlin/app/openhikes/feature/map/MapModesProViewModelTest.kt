@@ -190,7 +190,8 @@ class MapModesProViewModelTest {
                 MapStyleId.OSM_RASTER,
                 MapStyleId.STADIA_OUTDOORS,
                 MapStyleId.STAMEN_TERRAIN,
-                MapStyleId.THUNDERFOREST_OUTDOORS
+                MapStyleId.THUNDERFOREST_OUTDOORS,
+                MapStyleId.STADIA_SATELLITE
             )
             cancelAndIgnoreRemainingEvents()
         }

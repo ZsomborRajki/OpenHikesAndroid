@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Topografska planinarska karta sa slojnicama i stazama.</string>
     <string name="map_modes_style_stamen_terrain_summary">Osjenčani teren u prirodnim bojama.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Topografska karta s oštrim pojedinostima staza izbliza.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Satelitske snimke s nazivima cesta i mjesta. Treba vezu i ne može se spremiti za izvanmrežnu uporabu.</string>
     <string name="map_modes_needs_api_key">Treba API ključ</string>
     <string name="map_modes_clean_map">Čista karta</string>
     <string name="map_modes_hiking_routes">Planinarske rute</string>

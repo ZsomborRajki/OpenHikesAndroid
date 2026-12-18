@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Hartă topografică de drumeție cu curbe de nivel și trasee.</string>
     <string name="map_modes_style_stamen_terrain_summary">Relief umbrit în culori naturale.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Hartă topografică cu detalii clare ale traseelor de aproape.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Imagini din satelit cu nume de drumuri și locuri. Necesită o conexiune și nu pot fi salvate pentru utilizare offline.</string>
     <string name="map_modes_needs_api_key">Necesită cheie API</string>
     <string name="map_modes_clean_map">Hartă simplă</string>
     <string name="map_modes_hiking_routes">Trasee turistice</string>

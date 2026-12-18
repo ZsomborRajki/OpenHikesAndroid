@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Topográfiai túratérkép szintvonalakkal és útvonalakkal.</string>
     <string name="map_modes_style_stamen_terrain_summary">Árnyékolt domborzat természetes színekben.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Topográfiai térkép éles, közeli útvonalrészletekkel.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Műholdképek út- és helynevekkel. Internetkapcsolat kell hozzá, és nem menthető offline használatra.</string>
     <string name="map_modes_needs_api_key">API-kulcs szükséges</string>
     <string name="map_modes_clean_map">Letisztult térkép</string>
     <string name="map_modes_hiking_routes">Turistautak</string>

@@ -133,6 +133,19 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             compactTitle = "Thunderforest"
         )
 
+        /**
+         * The owners of Stadia Maps' satellite imagery, in the words Stadia's attribution page asks
+         * every map drawing that imagery to add to its own credits ("No hyperlink is required"). The
+         * link is the section of that page naming each owner's product: Pléiades (CNES), SPOT 6 and
+         * 7 and Pléiades Neo (Airbus DS), and PlanetSAT (PlanetObserver).
+         */
+        internal val stadiaSatelliteImagery = MapAttributionCredit(
+            title = "CNES, Distribution Airbus DS, © Airbus DS, © PlanetObserver (Contains Copernicus Data)",
+            prefix = "©",
+            url = "https://stadiamaps.com/attribution/#satellite-imagery",
+            compactTitle = "CNES, Airbus DS, PlanetObserver"
+        )
+
         fun forOpenFreeMap(showsHikingRoutes: Boolean): MapAttribution = withOptionalHikingRoutes(
             base = listOf(openFreeMap, openMapTiles, openStreetMap),
             showsHikingRoutes = showsHikingRoutes
@@ -168,6 +181,16 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             showsHikingRoutes = showsHikingRoutes
         )
 
+        /**
+         * Stadia's satellite style: the imagery's owners first, then the style's own credits (its
+         * names and outlines are Stadia's OpenMapTiles data from OpenStreetMap), in the order
+         * Stadia's documentation for the style writes them.
+         */
+        fun forStadiaSatellite(showsHikingRoutes: Boolean): MapAttribution = withOptionalHikingRoutes(
+            base = listOf(stadiaSatelliteImagery, stadiaMaps, openMapTiles, openStreetMap),
+            showsHikingRoutes = showsHikingRoutes
+        )
+
         fun forStyle(mapStyleId: String, showsHikingRoutes: Boolean): MapAttribution = when (mapStyleId) {
             MapStyleId.OPENHIKES_TERRAIN,
             MapStyleId.OPENHIKES_TERRAIN_DARK -> forOpenHikesTerrain(showsHikingRoutes)
@@ -176,6 +199,7 @@ data class MapAttribution(val credits: List<MapAttributionCredit>) {
             MapStyleId.STADIA_OUTDOORS -> forStadiaOutdoors(showsHikingRoutes)
             MapStyleId.STAMEN_TERRAIN -> forStamenTerrain(showsHikingRoutes)
             MapStyleId.THUNDERFOREST_OUTDOORS -> forThunderforestOutdoors(showsHikingRoutes)
+            MapStyleId.STADIA_SATELLITE -> forStadiaSatellite(showsHikingRoutes)
             else -> forOpenHikes(showsHikingRoutes)
         }
 

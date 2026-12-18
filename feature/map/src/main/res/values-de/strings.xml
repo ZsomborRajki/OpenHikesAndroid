@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Topografische Wanderkarte mit Höhenlinien und Wegen.</string>
     <string name="map_modes_style_stamen_terrain_summary">Schattiertes Gelände in natürlichen Farben.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Topografische Karte mit scharfen Wegdetails aus der Nähe.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Satellitenbilder mit Straßen- und Ortsnamen. Braucht eine Verbindung und kann nicht für die Offlinenutzung gespeichert werden.</string>
     <string name="map_modes_needs_api_key">API-Schlüssel nötig</string>
     <string name="map_modes_clean_map">Schlichte Karte</string>
     <string name="map_modes_hiking_routes">Wanderrouten</string>

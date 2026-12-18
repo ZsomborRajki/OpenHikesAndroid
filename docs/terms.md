@@ -39,6 +39,13 @@ Map views use third-party map data and public map services subject to their resp
 - **Thunderforest** (<https://www.thunderforest.com>)
 - **OpenStreetMap contributors** (ODbL — <https://www.openstreetmap.org/copyright>)
 
+**Stadia Satellite** style (online only, with OpenHikes Pro; its imagery is shown on screen only, and is never downloaded for offline use):
+
+- **Satellite imagery:** © CNES, Distribution Airbus DS, © Airbus DS, © PlanetObserver (Contains Copernicus Data) (<https://stadiamaps.com/attribution/#satellite-imagery>)
+- **Stadia Maps** (<https://stadiamaps.com/>)
+- **OpenMapTiles** (<https://www.openmaptiles.org/>)
+- **OpenStreetMap contributors** (ODbL — <https://www.openstreetmap.org/copyright>)
+
 **Hiking Routes** (drawn by the app over any style):
 
 - **OpenStreetMap contributors** (ODbL — <https://www.openstreetmap.org/copyright>) — the marked hiking routes, served as map squares by the OpenHikes tile server.
@@ -48,7 +55,7 @@ Offline maps and route data displayed by the app must be used in compliance with
 
 ## 3. Subscriptions
 
-OpenHikes is free to use. An optional auto-renewing monthly subscription, **OpenHikes Pro**, unlocks the OpenHikes Dark, OpenHikes Terrain Dark, Stadia Outdoors, Stamen Terrain, and Thunderforest Outdoors map styles. Everything else stays free, including recording, following trails, offline country downloads, community trails, and every other map style. Where a free trial is offered, it applies once per Google Account, as Google Play decides.
+OpenHikes is free to use. An optional auto-renewing monthly subscription, **OpenHikes Pro**, unlocks the OpenHikes Dark, OpenHikes Terrain Dark, Stadia Outdoors, Stamen Terrain, Thunderforest Outdoors, and Stadia Satellite map styles. Everything else stays free, including recording, following trails, offline country downloads, community trails, and every other map style. Where a free trial is offered, it applies once per Google Account, as Google Play decides.
 
 Payment is charged to the payment method on your Google Account when you confirm the purchase or, with a free trial, when the trial ends. The subscription renews automatically every month until you cancel it. You can manage or cancel it at any time in Google Play, from **Manage in Google Play** on the OpenHikes Pro screen, the OpenHikes Pro row in Settings, or the Google Play Store’s **Payments & subscriptions**; OpenHikes Pro stays unlocked until the end of the period you have paid for. Deleting the app does not cancel the subscription. Prices are set by country and shown in the app, as Google Play quotes them, before you buy.
 

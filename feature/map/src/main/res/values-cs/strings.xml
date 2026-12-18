@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Topografická turistická mapa s vrstevnicemi a trasami.</string>
     <string name="map_modes_style_stamen_terrain_summary">Stínovaný terén v přirozených barvách.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Topografická mapa s ostrými detaily tras zblízka.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Satelitní snímky s názvy silnic a míst. Vyžadují připojení a nelze je uložit pro použití offline.</string>
     <string name="map_modes_needs_api_key">Vyžaduje klíč API</string>
     <string name="map_modes_clean_map">Čistá mapa</string>
     <string name="map_modes_hiking_routes">Turistické trasy</string>

@@ -439,5 +439,6 @@ internal fun mapStyleSummaryText(styleId: String): String = when (styleId) {
     MapStyleId.STADIA_OUTDOORS -> stringResource(R.string.map_modes_style_stadia_outdoors_summary)
     MapStyleId.STAMEN_TERRAIN -> stringResource(R.string.map_modes_style_stamen_terrain_summary)
     MapStyleId.THUNDERFOREST_OUTDOORS -> stringResource(R.string.map_modes_style_thunderforest_outdoors_summary)
+    MapStyleId.STADIA_SATELLITE -> stringResource(R.string.map_modes_style_stadia_satellite_summary)
     else -> stringResource(R.string.map_modes_style_openhikes_summary)
 }

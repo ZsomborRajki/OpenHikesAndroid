@@ -13,4 +13,5 @@ object MapStyleId {
     const val STADIA_OUTDOORS = "stadia_outdoors"
     const val STAMEN_TERRAIN = "stadia_stamen_terrain"
     const val THUNDERFOREST_OUTDOORS = "thunderforest_outdoors"
+    const val STADIA_SATELLITE = "stadia_alidade_satellite"
 }

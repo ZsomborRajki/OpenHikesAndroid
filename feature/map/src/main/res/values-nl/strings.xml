@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Topografische wandelkaart met hoogtelijnen en paden.</string>
     <string name="map_modes_style_stamen_terrain_summary">Gearceerd terrein in natuurlijke kleuren.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Topografische kaart met scherpe details van paden van dichtbij.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Satellietbeelden met namen van wegen en plaatsen. Vereist een verbinding en kan niet offline worden bewaard.</string>
     <string name="map_modes_needs_api_key">API-sleutel nodig</string>
     <string name="map_modes_clean_map">Sobere kaart</string>
     <string name="map_modes_hiking_routes">Wandelroutes</string>

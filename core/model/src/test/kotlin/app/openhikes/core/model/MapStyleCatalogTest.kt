@@ -56,7 +56,8 @@ class MapStyleCatalogTest {
             MapStyleId.OSM_RASTER,
             MapStyleId.STADIA_OUTDOORS,
             MapStyleId.STAMEN_TERRAIN,
-            MapStyleId.THUNDERFOREST_OUTDOORS
+            MapStyleId.THUNDERFOREST_OUTDOORS,
+            MapStyleId.STADIA_SATELLITE
         ).inOrder()
 
         for (style in MapStyleCatalog.all) {
@@ -117,7 +118,8 @@ class MapStyleCatalogTest {
             MapStyleCatalog.openHikesTerrainDark,
             MapStyleCatalog.stadiaOutdoors,
             MapStyleCatalog.stamenTerrain,
-            MapStyleCatalog.thunderforestOutdoors
+            MapStyleCatalog.thunderforestOutdoors,
+            MapStyleCatalog.stadiaSatellite
         ).inOrder()
         assertThat(MapStyleCatalog.default.requiresPro).isFalse()
     }
@@ -147,12 +149,70 @@ class MapStyleCatalogTest {
             MapStyleCatalog.openHikesDark,
             MapStyleCatalog.openHikesTerrainDark,
             MapStyleCatalog.stadiaOutdoors,
-            MapStyleCatalog.stamenTerrain
+            MapStyleCatalog.stamenTerrain,
+            MapStyleCatalog.stadiaSatellite
         ).inOrder()
         val allKeys = MapProviderKeys(stadiaApiKey = "stadia", thunderforestApiKey = "tf")
         // Everything the gate locks and the build can draw is listed, and nothing else.
         assertThat(MapStyleCatalog.proStyles(allKeys)).containsExactlyElementsIn(
             MapStyleCatalog.all.filter { !ProEntitlement.NOT_ENTITLED.allows(it) }
         )
+    }
+
+    @Test
+    fun stadiaSatelliteIsAProImageryStyleOnTheStadiaKey() {
+        val satellite = MapStyleCatalog.stadiaSatellite
+        val keys = MapProviderKeys(stadiaApiKey = " stadia-secret ")
+
+        assertThat(satellite.id).isEqualTo(MapStyleId.STADIA_SATELLITE)
+        assertThat(satellite.kind).isEqualTo(MapStyleKind.RASTER_TILES)
+        assertThat(satellite.apiKeySlot).isEqualTo(MapApiKeySlot.STADIA)
+        assertThat(satellite.requiresPro).isTrue()
+        assertThat(satellite.drawsImagery).isTrue()
+        // Stadia serves the style's raster tiles up to zoom 20, as JPEG.
+        assertThat(satellite.maximumZoom).isEqualTo(20)
+        assertThat(satellite.resolvedUrl(keys))
+            .isEqualTo("https://tiles.stadiamaps.com/tiles/alidade_satellite/{z}/{x}/{y}.jpg?api_key=stadia-secret")
+        // Imagery is dark at every hour, whatever the phone's theme.
+        assertThat(satellite.chrome).isEqualTo(MapChrome.DARK)
+        assertThat(satellite.vectorPalette).isNull()
+        assertThat(satellite.reliefStyle).isNull()
+        assertThat(satellite.attribution).isEqualTo(MapAttribution.forStadiaSatellite(showsHikingRoutes = false))
+    }
+
+    @Test
+    fun stadiaSatelliteDrawsOnlyWithItsKeyAndPro() {
+        val id = MapStyleId.STADIA_SATELLITE
+        val keys = MapProviderKeys(stadiaApiKey = "stadia")
+
+        // A build without the key neither draws nor shows nor sells it.
+        assertThat(MapStyleCatalog.stadiaSatellite.resolvedUrl(MapProviderKeys.Empty)).isNull()
+        assertThat(MapStyleCatalog.renderable(id, MapProviderKeys.Empty, ProEntitlement.ENTITLED))
+            .isEqualTo(MapStyleCatalog.openHikes)
+        assertThat(MapStyleCatalog.usableStyles(MapProviderKeys.Empty)).doesNotContain(MapStyleCatalog.stadiaSatellite)
+        assertThat(MapStyleCatalog.proStyles(MapProviderKeys.Empty)).doesNotContain(MapStyleCatalog.stadiaSatellite)
+        // The Thunderforest key alone is not its key.
+        assertThat(MapStyleCatalog.stadiaSatellite.isUsable(MapProviderKeys(thunderforestApiKey = "tf"))).isFalse()
+
+        assertThat(MapStyleCatalog.renderable(id, keys, ProEntitlement.NOT_ENTITLED))
+            .isEqualTo(MapStyleCatalog.openHikes)
+        assertThat(MapStyleCatalog.renderable(id, keys, ProEntitlement.ENTITLED))
+            .isEqualTo(MapStyleCatalog.stadiaSatellite)
+        assertThat(MapStyleCatalog.renderable(id, keys, ProEntitlement.UNKNOWN))
+            .isEqualTo(MapStyleCatalog.stadiaSatellite)
+    }
+
+    @Test
+    fun imageryIsNeverBulkDownloadedNorKeptForOfflineUse() {
+        // Stadia's Satellite Imagery Addendum forbids bulk downloading imagery, with none of the
+        // offline allowance its terms give a mobile app for its maps: unlike Stadia's other styles,
+        // the satellite style is never downloaded ahead or kept on the device.
+        val imagery = MapStyleCatalog.all.filter { it.drawsImagery }
+        assertThat(imagery).containsExactly(MapStyleCatalog.stadiaSatellite)
+        for (style in imagery) {
+            assertThat(style.supportsBulkDownload).isFalse()
+            assertThat(style.supportsOfflineCountries).isFalse()
+            assertThat(style.chrome).isEqualTo(MapChrome.DARK)
+        }
     }
 }

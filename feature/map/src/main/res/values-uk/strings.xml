@@ -10,6 +10,7 @@
     <string name="map_modes_style_stadia_outdoors_summary">Топографічна туристична карта з горизонталями та стежками.</string>
     <string name="map_modes_style_stamen_terrain_summary">Тіньовий рельєф у природних кольорах.</string>
     <string name="map_modes_style_thunderforest_outdoors_summary">Топографічна карта з чіткою деталізацією стежок зблизька.</string>
+    <string name="map_modes_style_stadia_satellite_summary">Супутникові знімки з назвами доріг і місць. Потрібне зʼєднання з мережею; зберегти для використання офлайн не можна.</string>
     <string name="map_modes_needs_api_key">Потрібен ключ API</string>
     <string name="map_modes_clean_map">Чиста карта</string>
     <string name="map_modes_hiking_routes">Піші маршрути</string>

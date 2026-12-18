@@ -100,6 +100,13 @@ enum class MapReliefStyle {
  * Provider terms such as [supportsBulkDownload] and [attribution] live directly on catalog entries
  * so downstream code projects licensing invariants rather than duplicating them. [requiresPro]
  * marks the styles OpenHikes Pro unlocks: what [ProEntitlement] gates, and what the paywall lists.
+ *
+ * [drawsImagery] marks a style drawn from satellite or aerial imagery. Imagery is licensed for
+ * display alone, so such a style is never bulk-downloaded and never kept on the device beyond the
+ * caches every online style shares (MapLibre's ambient cache, the map-style preview cache), whatever
+ * its provider allows for its maps; and it draws a dark, varied page that no palette describes, so
+ * what is drawn over it reads against imagery rather than a map's paper (`MapBackdrop` in
+ * `:core:map`).
  */
 data class MapStyle(
     val id: String,
@@ -113,7 +120,8 @@ data class MapStyle(
     val chrome: MapChrome = MapChrome.LIGHT,
     val vectorPalette: OpenHikesVectorPaletteId? = null,
     val reliefStyle: MapReliefStyle? = null,
-    val requiresPro: Boolean = false
+    val requiresPro: Boolean = false,
+    val drawsImagery: Boolean = false
 ) {
     val requiresApiKey: Boolean
         get() = apiKeySlot != null
@@ -144,7 +152,8 @@ data class MapStyle(
  * Mirrors iOS OpenHikes's `TileProvider` catalog while adapting native map styles to MapLibre
  * Compose on Android: free OpenHikes vector (offline-capable default), free OpenFreeMap vector,
  * classic OpenStreetMap raster, plus the OpenHikes Pro styles: OpenHikes Dark, OpenHikes Terrain
- * Dark, and the commercial outdoor providers, which also need their key in the build.
+ * Dark, the commercial outdoor providers, and Stadia's satellite imagery; the commercial styles
+ * also need their key in the build.
  *
  * Adding a Pro style is one entry here with `requiresPro = true` (and its key slot, if it has one),
  * its [MapStyleId], a name and a Map Modes summary, its attribution, and a swatch: the gate, the
@@ -165,6 +174,8 @@ object MapStyleCatalog {
         "https://tiles.stadiamaps.com/tiles/stamen_terrain/{z}/{x}/{y}.png?api_key={key}"
     const val THUNDERFOREST_OUTDOORS_URL_TEMPLATE =
         "https://tile.thunderforest.com/outdoors/{z}/{x}/{y}.png?apikey={key}"
+    const val STADIA_SATELLITE_URL_TEMPLATE =
+        "https://tiles.stadiamaps.com/tiles/alidade_satellite/{z}/{x}/{y}.jpg?api_key={key}"
 
     val openHikes = MapStyle(
         id = MapStyleId.OPENHIKES,
@@ -282,6 +293,47 @@ object MapStyleCatalog {
         requiresPro = true
     )
 
+    /**
+     * Stadia Maps' Alidade Satellite: satellite and aerial imagery with Stadia's road and place
+     * names and outlines drawn into the tiles, what a hiker reads forest edges, clearings and scree
+     * on. A paid provider's, so a Pro style on the Stadia key.
+     *
+     * The facts below are Stadia's, as its pages read in December 2026:
+     * - **Tiles.** The style's raster XYZ JPEG tiles, "up to zoom 20"
+     *   (docs.stadiamaps.com/map-styles/alidade-satellite). Those 256-pixel tiles are asked for, as
+     *   for Stadia's other two styles here: Stadia also serves `@2x` tiles of 512 pixels, which the
+     *   app asks of no Stadia style.
+     * - **Plan.** Stadia serves the style on its Standard and Professional plans only, not on Free
+     *   or Starter (the same page), and bills a satellite imagery tile 4 credits where its other
+     *   styles' tiles cost 1 (stadiamaps.com/pricing).
+     * - **Never kept.** Stadia's Terms of Service (effective November 9, 2026) let a mobile app
+     *   cache up to 100MB of a style's data for offline use (section 8), but their Satellite
+     *   Imagery Addendum (section 30.1) forbids, for "any basemaps which incorporate Imagery",
+     *   using it "for any purpose other than visualization" and to "bulk download Imagery", with no
+     *   such exception, and the style's page says "Bulk downloading is strictly prohibited." So
+     *   [drawsImagery]: its tiles reach the device only through the caches every online style
+     *   shares, and are never bulk-downloaded or kept for offline use, as [stadiaOutdoors]'s may be.
+     * - **Credits.** The imagery's owners besides Stadia's own (`MapAttribution.forStadiaSatellite`).
+     *
+     * [MapChrome.DARK] because imagery draws a dark page at every hour, as OpenHikes Dark does: the
+     * status bar, line outlines and floating controls take the dark map's side, not the phone's.
+     * The iOS app's Apple Satellite follows the phone instead, as Apple Maps' does; here a light
+     * phone would put dark status-bar icons and black line outlines on dark forest.
+     */
+    val stadiaSatellite = MapStyle(
+        id = MapStyleId.STADIA_SATELLITE,
+        kind = MapStyleKind.RASTER_TILES,
+        urlTemplate = STADIA_SATELLITE_URL_TEMPLATE,
+        maximumZoom = STADIA_MAX_ZOOM,
+        attribution = MapAttribution.forStadiaSatellite(showsHikingRoutes = false),
+        supportsOfflineCountries = false,
+        supportsBulkDownload = false,
+        apiKeySlot = MapApiKeySlot.STADIA,
+        chrome = MapChrome.DARK,
+        requiresPro = true,
+        drawsImagery = true
+    )
+
     val all: List<MapStyle> = listOf(
         openHikes,
         openHikesDark,
@@ -291,7 +343,8 @@ object MapStyleCatalog {
         openStreetMapRaster,
         stadiaOutdoors,
         stamenTerrain,
-        thunderforestOutdoors
+        thunderforestOutdoors,
+        stadiaSatellite
     )
 
     val default: MapStyle = openHikes
