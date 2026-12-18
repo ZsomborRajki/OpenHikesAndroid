@@ -296,8 +296,10 @@ contracts across every slice:
   system surface, a backup, Health Connect, or another device against the
   library deletes, overwrites, or reports as gone what the empty stand-in lacks.
   Each such consumer asks `LibraryStorage.isDurable()` first; a new one joins
-  the list in `LibraryStorage`’s KDoc. Recording is off on such a launch, and
-  the journal of a recording under way waits for a launch that can save it.
+  the list in `LibraryStorage`’s KDoc. Nor is anything added to the stand-in
+  that would look saved and be gone at the next launch: imports, saves and
+  recording are refused, and the journal of a recording under way waits for a
+  launch that can save it.
 - **Recording outranks trail following** on notifications, Live Updates,
   widgets, and launcher shortcuts.
 - **Health Connect is opt-in and write-only:** nothing is written until the

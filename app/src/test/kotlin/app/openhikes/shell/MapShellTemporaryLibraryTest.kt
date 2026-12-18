@@ -15,6 +15,7 @@ import app.openhikes.core.map.TrailDraftOverlayState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.map.TrailPlacesOverlayState
 import app.openhikes.core.map.WalkOverlayState
+import app.openhikes.core.model.FirstRunTip
 import app.openhikes.core.model.MapProviderKeys
 import app.openhikes.core.testing.FakeAppReviewPrompt
 import app.openhikes.core.testing.FakeTrailGraphProvider
@@ -41,7 +42,8 @@ import org.robolectric.annotation.Config
 
 /**
  * A launch whose library could not be opened says so once it is known, and leaves the photos on
- * disk alone: the temporary library has none, which a sweep would read as every photo orphaned.
+ * disk alone: the temporary library has none, which a sweep would read as every photo orphaned. Nor
+ * does its emptiness make the hiker a new one, which first-run tips would keep for later launches.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -77,11 +79,39 @@ class MapShellTemporaryLibraryTest {
         assertThat(hikes.reclaimOrphanedPhotosCalls).isEqualTo(1)
     }
 
-    private fun shellViewModel(hikes: FakeHikeRepository, libraryStorage: LibraryStorage) = MapShellViewModel(
+    @Test
+    fun aTemporaryLibraryNeverMakesTheHikerANewOne() = runTest {
+        val tips = FakeFirstRunTipsRepository(initialEnabled = true)
+        shellViewModel(FakeHikeRepository(), firstRunTips = tips) { LibraryStorageState.TEMPORARY }
+
+        advanceUntilIdle()
+        tips.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
+
+        // The stand-in's empty library says nothing about the hikes kept on disk: a tap on Record
+        // would otherwise keep the hiker as a new one, and the creation tips, at every later launch.
+        assertThat(tips.state.value.audience.isNewHiker).isFalse()
+    }
+
+    @Test
+    fun recordingFromAnEmptyLibraryOnDiskMakesTheHikerANewOne() = runTest {
+        val tips = FakeFirstRunTipsRepository(initialEnabled = true)
+        shellViewModel(FakeHikeRepository(), firstRunTips = tips) { LibraryStorageState.DURABLE }
+
+        advanceUntilIdle()
+        tips.onCreationPillUsed(FirstRunTip.RECORD_HIKE)
+
+        assertThat(tips.state.value.audience.isNewHiker).isTrue()
+    }
+
+    private fun shellViewModel(
+        hikes: FakeHikeRepository,
+        firstRunTips: FakeFirstRunTipsRepository = FakeFirstRunTipsRepository(),
+        libraryStorage: LibraryStorage
+    ) = MapShellViewModel(
         userSettingsRepository = FakeUserSettingsRepository(),
         hikeRepository = hikes,
         offlineCountryRepository = FakeOfflineCountryRepository(),
-        firstRunTipsRepository = FakeFirstRunTipsRepository(),
+        firstRunTipsRepository = firstRunTips,
         mapClaimCoordinator = MapClaimCoordinator(),
         recordingController = FakeRecordingController(),
         trailWalkController = FakeTrailWalkController(),

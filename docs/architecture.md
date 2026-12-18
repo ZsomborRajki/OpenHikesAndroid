@@ -120,7 +120,8 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   stand-ins. Neither of the framework helper's two ways of deleting a file is
   open to it: `allowDataLossOnRecovery = false` stops the retry-then-delete,
   and `KeepingCallback` answers SQLite's corruption report by closing the file
-  rather than deleting it, so that launch turns temporary as well.
+  rather than deleting it, so a report while opening turns the launch temporary
+  as well.
   `LibraryStorage` (`:core:common`) answers `TEMPORARY` for such a launch, and
   the map shell shows *Saved Hikes Unavailable*. The empty stand-in is no
   evidence any hike is gone, so every consumer that reconciles against the
@@ -132,8 +133,14 @@ Rules for `res/xml/data_extraction_rules.xml` and on-disk storage:
   nor written to, the Trail widget's selected and pinned snapshots and the
   launcher's recent-hike shortcuts are left as they are, a paired watch is
   offered no trail and its trail check goes unanswered, and *Back Up Library*
-  and *Restore Library* say the saved hikes can't be opened. The full list
-  lives in `LibraryStorage`'s KDoc.
+  and *Restore Library* say the saved hikes can't be opened, and the first-run
+  tips do not take the hiker for a new one. Nor is a hike added to the
+  stand-in, where it would look saved and be gone at the next launch: GPX and
+  hike-archive imports, shared links, community trails and Trail Maker saves
+  are refused, each saying so. SQLite's corruption report later in a launch
+  that opened the files on disk closes the file and fails that launch's
+  database work like any other error; nothing deletes it. The full list lives
+  in `LibraryStorage`'s KDoc.
 - **Hiker-driven library backup:** With Auto Backup and D2D off, the only way a
   library leaves the phone whole is *Settings → Back Up Library*, which writes
   one zip to a document the hiker picks (`CreateDocument`); *Restore Library*

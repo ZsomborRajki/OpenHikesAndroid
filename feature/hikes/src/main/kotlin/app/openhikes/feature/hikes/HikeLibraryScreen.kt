@@ -788,4 +788,5 @@ internal fun importErrorText(failure: GpxImportFailure): String = when (failure)
     GpxImportFailure.TOO_LARGE -> stringResource(R.string.hikes_import_error_too_large)
     GpxImportFailure.TOO_SHORT -> stringResource(R.string.hikes_import_error_too_short)
     GpxImportFailure.UNREADABLE -> stringResource(R.string.hikes_import_error_unreadable)
+    GpxImportFailure.LIBRARY_UNAVAILABLE -> stringResource(R.string.hikes_import_error_library_unavailable)
 }

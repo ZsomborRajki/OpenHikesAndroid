@@ -62,6 +62,7 @@
     <string name="hikes_import_error_too_large">Ez a GPX-fájl túl nagy az importáláshoz.</string>
     <string name="hikes_import_error_too_short">Ehhez a túrához legalább két pont kell egy útvonal kialakításához.</string>
     <string name="hikes_import_error_unreadable">Nem sikerült beolvasni ezt a fájlt. Ellenőrizze, hogy érvényes .gpx fájl-e.</string>
+    <string name="hikes_import_error_library_unavailable">Az OpenHikes nem tudta megnyitni a mentett túráit, ezért az importálás egyelőre ki van kapcsolva. Semmi sem lett importálva.</string>
     <string name="hikes_error_dismiss">Bezárás</string>
     <string name="hikes_delete_dialog_title">Törli a túrát?</string>
     <string name="hikes_delete_dialog_body">Eltávolítja a(z) „%1$s” túrát a könyvtárából? Ezzel a mentett útvonala és helyei is törlődnek erről a készülékről.</string>

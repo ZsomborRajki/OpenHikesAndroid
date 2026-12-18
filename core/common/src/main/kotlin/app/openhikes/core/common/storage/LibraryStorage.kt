@@ -25,10 +25,27 @@ package app.openhikes.core.common.storage
  * - a paired watch, which is offered no trail and whose trail check goes unanswered rather than
  *   being told every trail it keeps is gone;
  * - library backup and restore: a backup of the stand-in could replace a real one, and a restore
- *   keeps the archive's photo IDs, which are the kept library's own photo files.
+ *   keeps the archive's photo IDs, which are the kept library's own photo files;
+ * - the first-run tips, which would otherwise read the empty stand-in as a new hiker's library, and
+ *   a tap on Record or Make a Trail would keep the hiker as a new one for every later launch.
  *
- * Anything new that reconciles disk, a system surface, or another device against the library joins
- * this list and asks the same question.
+ * ## Nothing is added that would look saved
+ *
+ * The other way round, a hike added on a temporary launch would be shown as saved and be gone at
+ * the next one. The hike repository the app binds refuses every way a hike comes in (a GPX file or
+ * hike archive, a shared link, a community trail, Trail Maker) and says so, the recording engine
+ * refuses to record, and a restore refuses as above. Settings, offline maps, and other state kept
+ * outside the library's databases are real and stay.
+ *
+ * ## Adding a consumer
+ *
+ * Anything that deletes, clears, unpins, replaces, or tells another process or device to forget
+ * something because the library lacks a hike, or that adds to the library, asks [isDurable] first
+ * and on a temporary launch does nothing (or refuses and says why), joins this list, and has a test
+ * on a temporary launch that fails without the check. Typical cases: forgetting an armed or
+ * followed trail whose hike is missing, pruning a widget's snapshots, releasing offline map tiles
+ * kept for a hike, and answering a watch about trails it keeps. A test of such a consumer passes a
+ * [LibraryStorage] answering [LibraryStorageState.TEMPORARY].
  */
 fun interface LibraryStorage {
     /**
@@ -60,3 +77,10 @@ enum class LibraryStorageState {
      */
     TEMPORARY
 }
+
+/**
+ * Why a hike was not added on a temporary launch: it would have gone into the stand-in and been gone
+ * at the next launch, after the hiker had been shown it as saved.
+ */
+class LibraryUnavailableException :
+    IllegalStateException("The hike library could not be opened this launch; nothing was added to it.")

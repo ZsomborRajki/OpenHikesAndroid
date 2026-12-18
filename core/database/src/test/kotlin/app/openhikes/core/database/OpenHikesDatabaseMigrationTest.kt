@@ -28,6 +28,8 @@ import org.robolectric.RobolectricTestRunner
 class OpenHikesDatabaseMigrationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private val everyColumn = FrozenSchemaRows(OpenHikesDatabase::class.java)
+
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
@@ -103,6 +105,42 @@ class OpenHikesDatabaseMigrationTest {
             assertThat(cursor.getInt(0)).isEqualTo(1)
         }
         migrated.close()
+    }
+
+    /** Every column of every table, not only the ones a hike's rows above happen to fill. */
+    @Test
+    fun everyColumnWrittenAtTheFrozenVersionKeepsItsValueAfterMigrating() {
+        val name = "portable-every-column.db"
+        helper.createDatabase(name, OpenHikesMigrations.PORTABLE_FROZEN_VERSION).apply {
+            everyColumn.writeEveryTable(this, OpenHikesMigrations.PORTABLE_FROZEN_VERSION)
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.portable.toTypedArray()
+        )
+
+        everyColumn.assertCarried(migrated, OpenHikesMigrations.PORTABLE_FROZEN_VERSION, currentVersion())
+        migrated.close()
+    }
+
+    /** The check above fails for a migration that rebuilds a table and loses one column's values. */
+    @Test
+    fun aMigrationThatLosesAColumnsValuesFailsTheEveryColumnCheck() {
+        val name = "portable-lost-column.db"
+        val frozen = OpenHikesMigrations.PORTABLE_FROZEN_VERSION
+        val database = helper.createDatabase(name, frozen)
+        everyColumn.writeEveryTable(database, frozen)
+        database.execSQL("UPDATE hike_walks SET end_reason_id = 'recorded'")
+
+        val failure = runCatching { everyColumn.assertCarried(database, frozen, frozen) }.exceptionOrNull()
+
+        database.close()
+        assertThat(failure).isInstanceOf(AssertionError::class.java)
+        assertThat(failure).hasMessageThat().contains("hike_walks.end_reason_id")
     }
 
     private fun exportedIdentity(version: Int): String = InstrumentationRegistry.getInstrumentation().context.assets

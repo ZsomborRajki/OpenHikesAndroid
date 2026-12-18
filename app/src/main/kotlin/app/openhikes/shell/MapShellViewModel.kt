@@ -507,12 +507,14 @@ class MapShellViewModel internal constructor(
         launchCamera.rememberViewpoints(cameraStateFlow)
         viewModelScope.launch {
             hikeRepository.seedFixtureIfConfigured()
-            launch { observeFirstRunTipsLibrary() }
             // A temporary library is empty without failing, so a sweep would read every photo on
-            // disk as orphaned and delete the photos of hikes that are only out of reach this launch.
+            // disk as orphaned and delete the photos of hikes that are only out of reach this launch,
+            // and the first-run tips would take the hiker for a new one, which a tap on Record or
+            // Make a Trail would keep for every launch after.
             if (libraryStorage.open() == LibraryStorageState.TEMPORARY) {
                 temporaryLibraryNotice.value = true
             } else {
+                launch { observeFirstRunTipsLibrary() }
                 hikeRepository.reclaimOrphanedPhotos()
             }
             if (!launchConfigHolder.current.value.disableAutomaticRecovery) {

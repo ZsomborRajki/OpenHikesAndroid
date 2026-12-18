@@ -1,5 +1,6 @@
 package app.openhikes.core.database
 
+import android.database.sqlite.SQLiteDatabaseCorruptException
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -88,9 +89,11 @@ internal class KeepingOpenHelperFactory(
  * The default [SupportSQLiteOpenHelper.Callback.onCorruption] closes the database and deletes it
  * with every file attached to it, and the framework then opens a new, empty one in its place: the
  * hiker's whole library, gone without a word, on a launch that reads as durable. Here the database
- * is closed, so nothing reads or writes the damaged file again this launch, and the report is kept
- * for [KeepingOpenHelper.openOnDisk], which then never counts the file as open. The file stays
- * exactly as SQLite found it.
+ * is closed and the report kept. During the open, [KeepingOpenHelper.openOnDisk] then never counts
+ * the file as open, and the launch turns temporary. Later in a launch that opened the file on disk,
+ * [KeepingOpenHelper] refuses to open it again, so the rest of the launch fails at the library like
+ * any other database error rather than writing on into a damaged file. The file stays exactly as
+ * SQLite found it.
  */
 internal class KeepingCallback(private val room: SupportSQLiteOpenHelper.Callback) :
     SupportSQLiteOpenHelper.Callback(room.version) {
@@ -138,10 +141,10 @@ internal class KeepingOpenHelper(
         get() = onDisk.databaseName
 
     override val writableDatabase: SupportSQLiteDatabase
-        get() = settled().writableDatabase
+        get() = usable().writableDatabase
 
     override val readableDatabase: SupportSQLiteDatabase
-        get() = settled().readableDatabase
+        get() = usable().readableDatabase
 
     /** Room asks before anything opens; an in-memory stand-in has no log to write ahead to. */
     override fun setWriteAheadLoggingEnabled(enabled: Boolean) {
@@ -176,6 +179,16 @@ internal class KeepingOpenHelper(
     fun settleTemporary() {
         onDisk.close()
         settled = makeTemporary()
+    }
+
+    /**
+     * The settled helper, except a file SQLite reported corrupt after it opened: the framework helper
+     * would open it again at the next use, and the launch would go on writing into a damaged file.
+     */
+    private fun usable(): SupportSQLiteOpenHelper = settled().also { helper ->
+        if (helper === onDisk && callback.reportedCorruption) {
+            throw SQLiteDatabaseCorruptException("The library file was reported corrupt and is kept closed")
+        }
     }
 
     private fun settled(): SupportSQLiteOpenHelper = settled ?: run {

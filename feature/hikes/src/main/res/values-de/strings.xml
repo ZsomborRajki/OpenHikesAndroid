@@ -62,6 +62,7 @@
     <string name="hikes_import_error_too_large">Diese GPX-Datei ist zu groß zum Importieren.</string>
     <string name="hikes_import_error_too_short">Diese Wanderung braucht mindestens zwei Punkte für eine Route.</string>
     <string name="hikes_import_error_unreadable">Diese Datei konnte nicht gelesen werden. Prüfe, ob es eine gültige GPX-Datei ist.</string>
+    <string name="hikes_import_error_library_unavailable">OpenHikes konnte seine gespeicherten Wanderungen nicht öffnen, daher ist das Importieren vorerst aus. Es wurde nichts importiert.</string>
     <string name="hikes_error_dismiss">Schließen</string>
     <string name="hikes_delete_dialog_title">Wanderung löschen?</string>
     <string name="hikes_delete_dialog_body">„%1$s“ aus deiner Bibliothek entfernen? Dadurch werden die gespeicherte Route und die Orte von diesem Gerät entfernt.</string>

@@ -25,6 +25,8 @@ import org.robolectric.RobolectricTestRunner
 class OpenHikesLocalDatabaseMigrationTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
+    private val everyColumn = FrozenSchemaRows(OpenHikesLocalDatabase::class.java)
+
     @get:Rule
     val helper = MigrationTestHelper(
         InstrumentationRegistry.getInstrumentation(),
@@ -94,6 +96,26 @@ class OpenHikesLocalDatabaseMigrationTest {
             assertThat(cursor.moveToFirst()).isTrue()
             assertThat(cursor.getDouble(0)).isEqualTo(FrozenLibraryRows.CLIMB_METERS)
         }
+        migrated.close()
+    }
+
+    /** Every column of every table, not only the ones a hike's rows above happen to fill. */
+    @Test
+    fun everyColumnWrittenAtTheFrozenVersionKeepsItsValueAfterMigrating() {
+        val name = "local-every-column.db"
+        helper.createDatabase(name, OpenHikesMigrations.LOCAL_FROZEN_VERSION).apply {
+            everyColumn.writeEveryTable(this, OpenHikesMigrations.LOCAL_FROZEN_VERSION)
+            close()
+        }
+
+        val migrated = helper.runMigrationsAndValidate(
+            name,
+            currentVersion(),
+            true,
+            *OpenHikesMigrations.local.toTypedArray()
+        )
+
+        everyColumn.assertCarried(migrated, OpenHikesMigrations.LOCAL_FROZEN_VERSION, currentVersion())
         migrated.close()
     }
 
