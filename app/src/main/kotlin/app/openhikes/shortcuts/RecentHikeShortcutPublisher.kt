@@ -10,6 +10,8 @@ import app.openhikes.MainActivity
 import app.openhikes.R
 import app.openhikes.core.common.ApplicationScope
 import app.openhikes.core.common.IoDispatcher
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.MapClaimCoordinator
 import app.openhikes.core.model.HikeId
@@ -44,6 +46,10 @@ import kotlinx.coroutines.withContext
  *
  * Shortcuts stay on the device. Only `androidx.core` publishes them; the Google Shortcuts
  * Integration library, which would push them to Google, is deliberately not used.
+ *
+ * On a launch whose library could not be opened ([LibraryStorage]) the shortcuts are left as they
+ * are: reconciled with the empty stand-in, every one would be removed and every pin disabled as
+ * deleted, never to be enabled again, and a hike opened from it would push real ones off the list.
  */
 @Singleton
 class RecentHikeShortcutPublisher @Inject constructor(
@@ -51,7 +57,8 @@ class RecentHikeShortcutPublisher @Inject constructor(
     private val hikeRepository: HikeRepository,
     private val mapClaimCoordinator: MapClaimCoordinator,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @ApplicationScope private val applicationScope: CoroutineScope
+    @ApplicationScope private val applicationScope: CoroutineScope,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) {
     private val started = AtomicBoolean(false)
     private val publishLock = Mutex()
@@ -59,18 +66,21 @@ class RecentHikeShortcutPublisher @Inject constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         applicationScope.launch {
-            mapClaimCoordinator.activeClaim
-                .map { it?.selectedHikeId }
-                .filterNotNull()
-                .distinctUntilChanged()
-                .collect(::onHikeOpened)
-        }
-        applicationScope.launch {
-            hikeRepository.hikes
-                .distinctUntilChangedBy { library ->
-                    library.map { LibraryEntry(it.id, it.displayTitle, it.isRecording) }
-                }
-                .collect(::reconcile)
+            if (!libraryStorage.isDurable()) return@launch
+            launch {
+                mapClaimCoordinator.activeClaim
+                    .map { it?.selectedHikeId }
+                    .filterNotNull()
+                    .distinctUntilChanged()
+                    .collect(::onHikeOpened)
+            }
+            launch {
+                hikeRepository.hikes
+                    .distinctUntilChangedBy { library ->
+                        library.map { LibraryEntry(it.id, it.displayTitle, it.isRecording) }
+                    }
+                    .collect(::reconcile)
+            }
         }
     }
 

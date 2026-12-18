@@ -10,6 +10,8 @@ import app.openhikes.core.common.OpenHikesClock
 import app.openhikes.core.common.backup.LibraryArchiveLimits
 import app.openhikes.core.common.backup.LibraryArchiveReadResult
 import app.openhikes.core.common.backup.LibraryArchiveReader
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.common.storage.isDurable
 import app.openhikes.core.database.OpenHikesDatabase
 import app.openhikes.core.database.dao.HikeDao
 import app.openhikes.core.database.dao.HikeLocalStateDao
@@ -76,7 +78,8 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
     private val clock: OpenHikesClock,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher
+    @DefaultDispatcher defaultDispatcher: CoroutineDispatcher,
+    private val libraryStorage: LibraryStorage = LibraryStorage.Durable
 ) : LibraryBackupRepository {
     private val stagingRoot = File(context.cacheDir, STAGING_DIR_NAME)
     private val titleWords = AndroidHikeTitleWords(context)
@@ -114,11 +117,28 @@ internal class DefaultLibraryBackupRepository @Inject constructor(
         return "OpenHikes Library $date.zip"
     }
 
-    override fun startBackup(uriString: String): Boolean =
-        launchExclusive(LibraryBackupOperation.BACK_UP) { backUp(uriString) }
+    /**
+     * Backup and restore run only on a library this launch opened on disk. On temporary storage
+     * neither touches the library or the document beyond the empty file the save dialog made: a
+     * backup of the stand-in written over a backup the hiker picked to replace would lose the real
+     * one, and a restore keeps the archive's photo IDs, which name the very files the kept
+     * library's photos are in, for a failed or deleted hike to take with it.
+     */
+    override fun startBackup(uriString: String): Boolean = launchExclusive(LibraryBackupOperation.BACK_UP) {
+        if (libraryStorage.isDurable()) {
+            backUp(uriString)
+        } else {
+            withContext(NonCancellable) { fileIo.deleteIfEmpty(uriString) }
+            libraryUnavailable(LibraryBackupOperation.BACK_UP)
+        }
+    }
 
-    override fun startRestore(uriString: String): Boolean =
-        launchExclusive(LibraryBackupOperation.RESTORE) { restore(uriString) }
+    override fun startRestore(uriString: String): Boolean = launchExclusive(LibraryBackupOperation.RESTORE) {
+        if (libraryStorage.isDurable()) restore(uriString) else libraryUnavailable(LibraryBackupOperation.RESTORE)
+    }
+
+    private fun libraryUnavailable(operation: LibraryBackupOperation) =
+        LibraryBackupOutcome.Failed(operation, LibraryBackupFailure.LIBRARY_UNAVAILABLE)
 
     override fun dismissOutcome() {
         mutableState.update { current ->

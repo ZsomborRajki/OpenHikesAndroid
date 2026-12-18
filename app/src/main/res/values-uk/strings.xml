@@ -39,6 +39,9 @@
     <string name="photo_alert_library_failed_title">Не вдалося додати фото</string>
     <string name="photo_alert_library_failed_message">Одне або кілька вибраних фото не вдалося додати до цього походу.</string>
     <string name="photo_alert_dismiss">OK</string>
+    <string name="library_storage_temporary_title">Збережені походи недоступні</string>
+    <string name="library_storage_temporary_body">Не вдалося відкрити збережені походи. Під час цього запуску OpenHikes використовує тимчасове сховище, тому зміни не збережуться після перезапуску. Наявні дані не змінено.</string>
+    <string name="library_storage_temporary_dismiss">OK</string>
     <string name="map_search_area_label">Шукати тут</string>
     <string name="map_search_area_searching">Пошук…</string>
     <string name="walk_started_pill_label">Розпочато проходження стежки «%1$s»</string>

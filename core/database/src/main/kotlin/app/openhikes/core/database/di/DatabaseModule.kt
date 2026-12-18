@@ -1,9 +1,12 @@
 package app.openhikes.core.database.di
 
 import android.content.Context
-import androidx.room.Room
+import app.openhikes.core.common.IoDispatcher
 import app.openhikes.core.common.LaunchConfigHolder
+import app.openhikes.core.common.storage.LibraryStorage
+import app.openhikes.core.database.MigrationPolicy
 import app.openhikes.core.database.OpenHikesDatabase
+import app.openhikes.core.database.OpenHikesDatabases
 import app.openhikes.core.database.OpenHikesLocalDatabase
 import app.openhikes.core.database.dao.HealthConnectExportDao
 import app.openhikes.core.database.dao.HikeDao
@@ -18,50 +21,42 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import java.io.File
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 
 /**
- * Hilt bindings for the portable and device-local Room databases.
+ * Hilt bindings for the portable and device-local Room databases, which are built and opened
+ * together, and for the [LibraryStorage] that says whether they opened on disk.
  */
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
-    private const val PORTABLE_DB_NAME = "openhikes_portable.db"
-    private const val LOCAL_DB_NAME = "openhikes_local.db"
-
     @Provides
     @Singleton
-    fun provideOpenHikesDatabase(
+    fun provideOpenHikesDatabases(
         @ApplicationContext context: Context,
-        launchConfigHolder: LaunchConfigHolder
-    ): OpenHikesDatabase {
-        val useInMemory = launchConfigHolder.current.value.useInMemoryDatabase
-        val builder = if (useInMemory) {
-            Room.inMemoryDatabaseBuilder(context, OpenHikesDatabase::class.java)
-        } else {
-            Room.databaseBuilder(context, OpenHikesDatabase::class.java, PORTABLE_DB_NAME)
-        }
-        return builder.fallbackToDestructiveMigration(dropAllTables = true).build()
+        launchConfigHolder: LaunchConfigHolder,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher
+    ): OpenHikesDatabases = if (launchConfigHolder.current.value.useInMemoryDatabase) {
+        OpenHikesDatabases.inMemory(context)
+    } else {
+        OpenHikesDatabases.onDisk(context, MigrationPolicy.forThisBuild, ioDispatcher)
     }
 
     @Provides
-    @Singleton
-    fun provideOpenHikesLocalDatabase(
-        @ApplicationContext context: Context,
-        launchConfigHolder: LaunchConfigHolder
-    ): OpenHikesLocalDatabase {
-        val useInMemory = launchConfigHolder.current.value.useInMemoryDatabase
-        val builder = if (useInMemory) {
-            Room.inMemoryDatabaseBuilder(context, OpenHikesLocalDatabase::class.java)
-        } else {
-            val localFile = File(context.noBackupFilesDir, LOCAL_DB_NAME)
-            localFile.parentFile?.mkdirs()
-            Room.databaseBuilder(context, OpenHikesLocalDatabase::class.java, localFile.absolutePath)
-        }
-        return builder.fallbackToDestructiveMigration(dropAllTables = true).build()
-    }
+    fun provideOpenHikesDatabase(databases: OpenHikesDatabases): OpenHikesDatabase = databases.portable
 
+    @Provides
+    fun provideOpenHikesLocalDatabase(databases: OpenHikesDatabases): OpenHikesLocalDatabase = databases.local
+
+    @Provides
+    fun provideLibraryStorage(databases: OpenHikesDatabases): LibraryStorage = databases.storage
+}
+
+/** Hilt bindings for the DAOs of the two library databases. */
+@Module
+@InstallIn(SingletonComponent::class)
+object DaoModule {
     @Provides
     fun provideHikeDao(database: OpenHikesDatabase): HikeDao = database.hikeDao()
 

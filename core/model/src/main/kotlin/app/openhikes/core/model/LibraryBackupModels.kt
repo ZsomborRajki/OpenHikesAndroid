@@ -28,7 +28,14 @@ enum class LibraryBackupFailure {
     WRITE_FAILED,
 
     /** Restored hikes could not be saved on this phone; hikes saved before the failure stay. */
-    SAVE_FAILED
+    SAVE_FAILED,
+
+    /**
+     * The library could not be opened this launch and runs on temporary storage, so nothing was
+     * read or written: a backup of the stand-in could replace a real one, and a restore would
+     * write photos at the paths of the kept library's own.
+     */
+    LIBRARY_UNAVAILABLE
 }
 
 /**
