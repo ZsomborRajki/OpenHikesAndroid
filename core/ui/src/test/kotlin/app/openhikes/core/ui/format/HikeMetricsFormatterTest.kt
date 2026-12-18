@@ -94,6 +94,20 @@ class HikeMetricsFormatterTest {
     }
 
     @Test
+    fun timeSpentIsInWholeMinutesRoundedDownSoAClockThatStandsStillNeverReadsAhead() {
+        assertThat(HikeMetricsFormatter.formatElapsed(0.0, Locale.US)).isEqualTo("0m")
+        assertThat(HikeMetricsFormatter.formatElapsed(59.9, Locale.US)).isEqualTo("0m")
+        assertThat(HikeMetricsFormatter.formatElapsed(2_399.0, Locale.US)).isEqualTo("39m")
+        assertThat(HikeMetricsFormatter.formatElapsed(3_600.0, Locale.US)).isEqualTo("1h")
+        assertThat(HikeMetricsFormatter.formatElapsed(3_959.0, Locale.US)).isEqualTo("1h 5m")
+        assertThat(HikeMetricsFormatter.formatElapsed(-5.0, Locale.US)).isEqualTo("0m")
+        assertThat(HikeMetricsFormatter.formatElapsed(Double.NaN, Locale.US)).isEqualTo("0m")
+        assertThat(HikeMetricsFormatter.formatSpokenElapsed(3_959.0, Locale.US)).isEqualTo("1 hour 5 minutes")
+        assertThat(HikeMetricsFormatter.formatElapsed(3_959.0, Locale.forLanguageTag("ru")))
+            .isEqualTo("1\u00A0ч 5\u00A0мин")
+    }
+
+    @Test
     fun theChartsUnitLabelIsTheSymbolBesideAFigure() {
         assertThat(HikeMetricsFormatter.majorDistanceUnitLabel(DistanceUnit.METRIC, Locale.US)).isEqualTo("km")
         assertThat(HikeMetricsFormatter.majorDistanceUnitLabel(DistanceUnit.IMPERIAL, Locale.US)).isEqualTo("mi")

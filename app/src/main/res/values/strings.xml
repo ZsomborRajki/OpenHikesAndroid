@@ -97,6 +97,8 @@
     <string name="activity_capsule_spoken_figures_pair" translatable="false">%1$s, %2$s</string>
     <string name="trail_widget_name">Trail</string>
     <string name="trail_widget_description">Shows your selected trail or a hike currently being recorded.</string>
+    <string name="trail_stats_widget_name">Trail Stats</string>
+    <string name="trail_stats_widget_description">Shows the figures of your selected trail, or of a hike being recorded, beside its map.</string>
     <string name="trail_widget_empty_prompt">Select a trail in OpenHikes</string>
     <string name="trail_widget_pinned_missing">Trail unavailable — tap to open OpenHikes</string>
     <string name="trail_widget_config_title">Trail Widget</string>

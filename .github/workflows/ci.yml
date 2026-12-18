@@ -96,6 +96,11 @@ jobs:
                   "Screenshot tests",
                   "**/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/TEST-*.xml",
               ),
+              # Counted apart, so the watch's goldens cannot stop running behind the phone's.
+              (
+                  "Watch screenshot tests",
+                  "wear/build/intermediates/debug/testDebugScreenshotTestDefaultTestSuite/results/TEST-*.xml",
+              ),
           ]
 
           failed = False

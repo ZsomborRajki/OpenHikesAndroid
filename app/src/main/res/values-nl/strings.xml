@@ -84,6 +84,8 @@
     <string name="activity_capsule_walk_paused">Wandeling gepauzeerd</string>
     <string name="trail_widget_name">Pad</string>
     <string name="trail_widget_description">Toont je geselecteerde pad of een wandeling die nu wordt opgenomen.</string>
+    <string name="trail_stats_widget_name">Padstatistieken</string>
+    <string name="trail_stats_widget_description">Toont de cijfers van je geselecteerde pad, of van een wandeling die nu wordt opgenomen, naast de kaart.</string>
     <string name="trail_widget_empty_prompt">Kies een pad in OpenHikes</string>
     <string name="trail_widget_pinned_missing">Pad niet beschikbaar – tik om OpenHikes te openen</string>
     <string name="trail_widget_config_title">Padwidget</string>

@@ -1,7 +1,9 @@
 package app.openhikes.widget
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import androidx.glance.GlanceId
+import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
@@ -14,7 +16,8 @@ import javax.inject.Singleton
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * Production [TrailWidgetPins] keeping each widget’s pin in its Jetpack Glance state.
+ * Production [TrailWidgetPins] keeping each widget’s pin in its Jetpack Glance state, for the
+ * Trail and the Trail Stats widgets alike.
  *
  * Glance reports trouble in several ways: a widget ID the launcher no longer knows, a Glance
  * DataStore that can’t be written, or a redraw that can’t be scheduled. Each one becomes a failed
@@ -39,7 +42,20 @@ internal class GlanceTrailWidgetPins @Inject constructor(@ApplicationContext pri
     }
 
     override suspend fun redraw(appWidgetId: Int): Result<Unit> = catchingGlanceFailures {
-        TrailGlanceWidget().update(context, glanceIdOf(appWidgetId))
+        widgetFor(appWidgetId).update(context, glanceIdOf(appWidgetId))
+    }
+
+    /**
+     * The widget placed as [appWidgetId]: the setup screen pins both kinds, and each must be
+     * redrawn by its own widget, or one would be drawn with the other's layout.
+     */
+    internal fun widgetFor(appWidgetId: Int): GlanceAppWidget {
+        val provider = AppWidgetManager.getInstance(context).getAppWidgetInfo(appWidgetId)?.provider
+        return if (provider?.className == TrailStatsWidgetReceiver::class.java.name) {
+            TrailStatsGlanceWidget()
+        } else {
+            TrailGlanceWidget()
+        }
     }
 
     private fun glanceIdOf(appWidgetId: Int): GlanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)

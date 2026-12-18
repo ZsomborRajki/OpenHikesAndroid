@@ -357,7 +357,7 @@ private fun PreviewHeaderRow(metrics: List<FormattedTrailWidgetMetric>, leading:
 }
 
 @Composable
-private fun PreviewEmptyContent(isPinnedMissing: Boolean) {
+internal fun PreviewEmptyContent(isPinnedMissing: Boolean) {
     val message = if (isPinnedMissing) {
         stringResource(R.string.trail_widget_pinned_missing)
     } else {

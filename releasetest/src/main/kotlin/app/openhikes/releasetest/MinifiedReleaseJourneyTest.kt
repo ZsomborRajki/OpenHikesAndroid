@@ -67,7 +67,7 @@ class MinifiedReleaseJourneyTest {
         app.awaitMap()
         app.awaitHikeInMyHikes(HIKE_TITLE)
 
-        HostedAppWidget.place(instrumentation, APP_PACKAGE).use { widget ->
+        HostedAppWidget.place(instrumentation, APP_PACKAGE, TRAIL_WIDGET_RECEIVER).use { widget ->
             widget.startSetup(instrumentation.targetContext)
             app.pinWidgetTo(HIKE_TITLE)
             app.await("the widget to show $HIKE_TITLE") {
@@ -82,5 +82,8 @@ class MinifiedReleaseJourneyTest {
         const val APP_PACKAGE = "app.openhikes"
         const val HIKE_TITLE = "Minified build walk"
         const val RECORDED_POINTS = 3
+
+        // The trail widget, which follows a picked hike; the app has other widgets beside it.
+        const val TRAIL_WIDGET_RECEIVER = "app.openhikes.widget.TrailGlanceWidgetReceiver"
     }
 }

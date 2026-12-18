@@ -2,6 +2,7 @@ plugins {
     id("openhikes.android.wear.application")
     id("openhikes.hilt")
     id("openhikes.lint")
+    id("openhikes.android.screenshot")
 }
 
 android {
@@ -22,6 +23,18 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        }
+    }
+
+    // The tile is ProtoLayout, not Compose: the screenshot engine renders its tile previews through
+    // the tiles tooling, which only the screenshot suite needs.
+    @Suppress("UnstableApiUsage")
+    testOptions {
+        screenshotTests.named("screenshotTest") {
+            dependencies {
+                implementation.add(libs.androidx.wear.tiles.tooling.preview)
+                implementation.add(libs.androidx.wear.tiles.tooling)
+            }
         }
     }
 }

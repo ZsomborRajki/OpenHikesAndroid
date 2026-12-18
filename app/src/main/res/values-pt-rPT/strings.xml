@@ -84,6 +84,8 @@
     <string name="activity_capsule_walk_paused">Caminhada em pausa</string>
     <string name="trail_widget_name">Trilho</string>
     <string name="trail_widget_description">Mostra o trilho selecionado ou uma caminhada a ser gravada neste momento.</string>
+    <string name="trail_stats_widget_name">Estatísticas do trilho</string>
+    <string name="trail_stats_widget_description">Mostra os dados do trilho selecionado, ou de uma caminhada a ser gravada neste momento, ao lado do mapa.</string>
     <string name="trail_widget_empty_prompt">Escolha um trilho no OpenHikes</string>
     <string name="trail_widget_pinned_missing">Trilho indisponível — toque para abrir o OpenHikes</string>
     <string name="trail_widget_config_title">Widget de trilho</string>

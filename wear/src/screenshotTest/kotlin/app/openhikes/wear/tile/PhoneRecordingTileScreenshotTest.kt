@@ -1,0 +1,53 @@
+package app.openhikes.wear.tile
+
+import android.content.Context
+import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.material3.materialScope
+import androidx.wear.protolayout.modifiers.clickable
+import androidx.wear.tiles.tile
+import androidx.wear.tiles.tooling.preview.TilePreviewData
+import app.openhikes.core.model.WatchPhoneLinkState
+import app.openhikes.core.model.WatchPhoneRecordingState
+import app.openhikes.wear.WatchScreenshotFixtures
+import app.openhikes.wear.WatchTilePreviews
+import com.android.tools.screenshot.PreviewTest
+
+/*
+ * The tile is ProtoLayout, so these are tile previews, not composables: the screenshot engine
+ * renders each through the tiles tooling's renderer, as Android Studio's tile preview does.
+ */
+
+@PreviewTest
+@WatchTilePreviews
+fun phoneRecordingTileRecordingPreview(context: Context): TilePreviewData =
+    phoneRecordingTilePreview(context, WatchScreenshotFixtures.phoneHike(WatchPhoneRecordingState.RECORDING))
+
+@PreviewTest
+@WatchTilePreviews
+fun phoneRecordingTilePausedPreview(context: Context): TilePreviewData =
+    phoneRecordingTilePreview(context, WatchScreenshotFixtures.phoneHike(WatchPhoneRecordingState.PAUSED))
+
+@PreviewTest
+@WatchTilePreviews
+fun phoneRecordingTileOutOfReachPreview(context: Context): TilePreviewData =
+    phoneRecordingTilePreview(context, WatchScreenshotFixtures.phoneOutOfReach)
+
+/**
+ * The tile as [PhoneRecordingTileService] builds it for [state], in the service's Material 3 scope:
+ * dynamic colors allowed, which a preview has none of, so it shows the pine palette.
+ */
+private fun phoneRecordingTilePreview(context: Context, state: WatchPhoneLinkState) = TilePreviewData { request ->
+    val content = PhoneRecordingTileContent.from(
+        resources = context.resources,
+        state = state,
+        nowMonotonicMillis = WatchScreenshotFixtures.NOW_MONOTONIC_MILLIS
+    )
+    val layout = materialScope(context, request.deviceConfiguration, defaultColorScheme = PineTileColorScheme) {
+        phoneRecordingTileLayout(
+            content = content,
+            openApp = clickable(id = "open"),
+            primary = content.primaryAction?.let { clickable(id = "primary") }
+        )
+    }
+    tile(timeline = Timeline.fromLayoutElement(layout))
+}

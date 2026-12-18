@@ -66,11 +66,18 @@ class HostedAppWidget private constructor(
         // Any number no other host on the device uses.
         private const val HOST_ID = 0x0E1
 
-        /** Binds a new widget of [packageName]'s only provider to a host in this process. */
-        fun place(instrumentation: Instrumentation, packageName: String): HostedAppWidget {
+        /**
+         * Binds a new widget of [packageName]'s provider [receiverClass] to a host in this process. A
+         * manifest component keeps its class name through R8, so the name finds it in the minified
+         * build too.
+         */
+        fun place(instrumentation: Instrumentation, packageName: String, receiverClass: String): HostedAppWidget {
             val context = instrumentation.targetContext
             val manager = AppWidgetManager.getInstance(context)
-            val provider = manager.getInstalledProvidersForPackage(packageName, null).single()
+            val providers = manager.getInstalledProvidersForPackage(packageName, null)
+            val provider = checkNotNull(providers.singleOrNull { it.provider.className == receiverClass }) {
+                "$packageName has no widget provider $receiverClass; it has ${providers.map { it.provider.className }}"
+            }
             lateinit var hosted: HostedAppWidget
             instrumentation.runOnMainSync {
                 val host = AppWidgetHost(context, HOST_ID)
