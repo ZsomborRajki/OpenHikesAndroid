@@ -56,4 +56,21 @@ class OpenHikesNavigatorTest {
         navigator.popToRoot()
         assertThat(backStack.toList()).containsExactly(MapHomeRoute)
     }
+
+    @Test
+    fun closeOntoMapClosesTheFullWindowScreenOnceAndRevealsTheMapEachTime() {
+        val viewer = CommunityPhotoViewerRoute(ownerKey = "listing-1", startPhotoId = "p1")
+        val backStack = NavBackStack<NavKey>(MapHomeRoute, CommunityTrailPreviewRoute("listing-1"), viewer)
+        var reveals = 0
+        val navigator = OpenHikesNavigator(backStack, onRevealMap = { reveals += 1 })
+
+        navigator.closeOntoMap(viewer)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, CommunityTrailPreviewRoute("listing-1")).inOrder()
+        assertThat(reveals).isEqualTo(1)
+
+        // Closed already, by a back gesture meanwhile: the screen beneath stays.
+        navigator.closeOntoMap(viewer)
+        assertThat(backStack.toList()).containsExactly(MapHomeRoute, CommunityTrailPreviewRoute("listing-1")).inOrder()
+        assertThat(reveals).isEqualTo(2)
+    }
 }

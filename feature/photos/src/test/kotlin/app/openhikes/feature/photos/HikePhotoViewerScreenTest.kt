@@ -1,9 +1,13 @@
 package app.openhikes.feature.photos
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -12,11 +16,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
+import app.openhikes.core.model.HikePhotoLicense
+import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
@@ -24,6 +29,7 @@ import app.openhikes.core.testing.android.FakeHikeRepository
 import app.openhikes.core.ui.testing.OpenHikesTestTags
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
+import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -104,6 +110,55 @@ class HikePhotoViewerScreenTest {
         composeRule.onNodeWithText("1 of 1").assertIsDisplayed()
     }
 
+    @Test
+    fun theCreditBarLinksACommonsCopyToItsPageAndLicenseAndDatesTheHikersOwn() {
+        val hikeId = HikeId("h1")
+        val own = HikePhoto(id = "own", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
+        val commons = HikePhoto(
+            id = "commons",
+            hikeId = hikeId,
+            capturedAtEpochMillis = 2_000L,
+            importedAuthorName = "Clara Berg",
+            license = HikePhotoLicense(
+                name = "CC BY-SA 4.0",
+                url = "https://creativecommons.org/licenses/by-sa/4.0/",
+                sourceUrl = "https://commons.wikimedia.org/wiki/File:Thumsee.jpg"
+            )
+        )
+        var uiState by mutableStateOf(
+            HikePhotoViewerUiState(hikeTitle = "Thumsee Loop", photos = listOf(own, commons), currentPhotoId = "own")
+        )
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            OpenHikesTheme(darkTheme = true, dynamicColor = false) {
+                HikePhotoViewerScreen(
+                    uiState = uiState,
+                    loadPageContent = { PhotoPageContent.Unavailable(PhotoUnavailableReason.NOT_ON_THIS_DEVICE) },
+                    onAction = {},
+                    onBack = {},
+                    onOpenUrl = { opened += it },
+                    zoneId = ZoneId.of("UTC")
+                )
+            }
+        }
+
+        // The hiker's own photo goes by when it was taken, under the hike's title, and links nowhere.
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_CREDIT)
+            .assert(hasText("Thumsee Loop", substring = true))
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_LICENSE_CREDIT).assertDoesNotExist()
+
+        uiState = uiState.copy(currentPhotoId = "commons")
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_CREDIT)
+            .assert(hasText("From Wikimedia Commons", substring = true))
+            .assert(hasText("Photo by Clara Berg", substring = true))
+            .performClick()
+        composeRule.onNodeWithTag(OpenHikesTestTags.PHOTO_LICENSE_CREDIT).performClick()
+        assertThat(opened).containsExactly(
+            "https://commons.wikimedia.org/wiki/File:Thumsee.jpg",
+            "https://creativecommons.org/licenses/by-sa/4.0/"
+        ).inOrder()
+    }
+
     private fun setViewerContent(viewModel: HikePhotoViewerViewModel) {
         composeRule.setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -126,7 +181,6 @@ class HikePhotoViewerScreenTest {
             startPhotoId = startPhotoId,
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = UnconfinedTestDispatcher()

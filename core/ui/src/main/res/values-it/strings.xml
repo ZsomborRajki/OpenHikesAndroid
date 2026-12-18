@@ -222,4 +222,14 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Copertura del suolo ©</string>
     <string name="map_credit_hiking_routes_prefix">Percorsi escursionistici ©</string>
+    <string name="photo_viewer_zoom_in">Ingrandisci</string>
+    <string name="photo_viewer_zoom_out">Riduci</string>
+    <string name="photo_viewer_next">Foto successiva</string>
+    <string name="photo_viewer_previous">Foto precedente</string>
+    <string name="photo_viewer_hide_controls">Nascondi i controlli</string>
+    <string name="photo_viewer_show_controls">Mostra i controlli</string>
+    <string name="photo_caption_from_commons">Da Wikimedia Commons</string>
+    <string name="photo_caption_by">Foto: %1$s</string>
+    <string name="photo_caption_by_license">Foto: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Foto · %1$s</string>
 </resources>

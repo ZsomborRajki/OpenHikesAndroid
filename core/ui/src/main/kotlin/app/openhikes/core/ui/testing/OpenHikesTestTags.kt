@@ -416,8 +416,6 @@ object OpenHikesTestTags {
     const val PHOTO_DELETE_BUTTON = "photo-delete-button"
     const val PHOTO_DELETE_DIALOG = "photo-delete-dialog"
     const val PHOTO_DELETE_CONFIRM = "photo-delete-confirm"
-    const val PREVIOUS_PHOTO_BUTTON = "previous-photo-button"
-    const val NEXT_PHOTO_BUTTON = "next-photo-button"
     const val PHOTO_CREDIT = "photo-credit"
     const val PHOTO_LICENSE_CREDIT = "photo-license-credit"
     const val PHOTO_PLACE_ONLY = "photo-place-only"

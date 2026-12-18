@@ -87,6 +87,20 @@ class MapClaimCoordinator @Inject constructor() {
     }
 
     /**
+     * The claim of the screen [routeKey] was opened over: the deepest claim shallower than its own,
+     * or `null` when [routeKey] holds no claim or nothing beneath it does.
+     *
+     * A screen drawn over the whole window, such as a full-screen photo, closes onto this one, so
+     * it is where whatever it asks the map to show has to stay open.
+     */
+    fun claimBeneath(routeKey: Any): MapClaim? = synchronized(lock) {
+        val depth = claimsByRoute[routeKey]?.depth ?: return null
+        claimsByRoute.values
+            .filter { it.routeKey != routeKey && it.depth < depth }
+            .maxByOrNull { it.depth }
+    }
+
+    /**
      * Enqueues a one-shot [command] only when [routeKey] is the current deepest map owner
      * (or equals [ROOT_CAMERA_KEY]).
      */

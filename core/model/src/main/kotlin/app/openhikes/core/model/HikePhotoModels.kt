@@ -131,27 +131,6 @@ enum class PhotoUnavailableReason {
 }
 
 /**
- * Adaptive layout placement for the gallery attribution pill based on viewport aspect ratio.
- */
-enum class PhotoCreditPlacement {
-    BESIDE,
-    UNDERNEATH;
-
-    companion object {
-        private const val WIDE_ASPECT_NUMERATOR = 3f
-        private const val WIDE_ASPECT_DENOMINATOR = 2f
-
-        fun resolve(viewportWidth: Float, viewportHeight: Float): PhotoCreditPlacement = if (viewportHeight > 0f &&
-            viewportWidth * WIDE_ASPECT_DENOMINATOR > viewportHeight * WIDE_ASPECT_NUMERATOR
-        ) {
-            BESIDE
-        } else {
-            UNDERNEATH
-        }
-    }
-}
-
-/**
  * Single map marker grouping one or more hike photos sharing an exact coordinate in gallery order.
  *
  * [photo] is always the first photo in gallery order at [coordinate]; [photoIds] holds all grouped

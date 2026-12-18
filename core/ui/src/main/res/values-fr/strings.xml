@@ -222,4 +222,14 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Occupation du sol ©</string>
     <string name="map_credit_hiking_routes_prefix">Itinéraires de randonnée ©</string>
+    <string name="photo_viewer_zoom_in">Zoom avant</string>
+    <string name="photo_viewer_zoom_out">Zoom arrière</string>
+    <string name="photo_viewer_next">Photo suivante</string>
+    <string name="photo_viewer_previous">Photo précédente</string>
+    <string name="photo_viewer_hide_controls">Masquer les commandes</string>
+    <string name="photo_viewer_show_controls">Afficher les commandes</string>
+    <string name="photo_caption_from_commons">Source : Wikimedia Commons</string>
+    <string name="photo_caption_by">Photo par %1$s</string>
+    <string name="photo_caption_by_license">Photo par %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Photo · %1$s</string>
 </resources>

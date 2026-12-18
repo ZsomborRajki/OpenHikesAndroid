@@ -222,4 +222,14 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Pokrov zemljišta ©</string>
     <string name="map_credit_hiking_routes_prefix">Planinarske rute ©</string>
+    <string name="photo_viewer_zoom_in">Povećaj</string>
+    <string name="photo_viewer_zoom_out">Smanji</string>
+    <string name="photo_viewer_next">Sljedeća fotografija</string>
+    <string name="photo_viewer_previous">Prethodna fotografija</string>
+    <string name="photo_viewer_hide_controls">Sakrij kontrole</string>
+    <string name="photo_viewer_show_controls">Prikaži kontrole</string>
+    <string name="photo_caption_from_commons">S Wikimedia Commonsa</string>
+    <string name="photo_caption_by">Foto: %1$s</string>
+    <string name="photo_caption_by_license">Foto: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotografija · %1$s</string>
 </resources>

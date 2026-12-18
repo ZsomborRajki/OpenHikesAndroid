@@ -65,4 +65,21 @@ class MapClaimCoordinatorTest {
         coordinator.consumeCameraCommand(rootId)
         assertThat(coordinator.pendingCameraCommand.value).isNull()
     }
+
+    @Test
+    fun claimBeneathIsTheNearestShallowerClaimAndNullWithoutOne() {
+        val coordinator = MapClaimCoordinator()
+        coordinator.registerClaim(MapClaim(routeKey = "home", depth = 0))
+        coordinator.registerClaim(MapClaim(routeKey = "hike", depth = 1))
+        coordinator.registerClaim(MapClaim(routeKey = "photo", depth = 3))
+
+        // A route between them that claims nothing is skipped.
+        assertThat(coordinator.claimBeneath("photo")?.routeKey).isEqualTo("hike")
+        assertThat(coordinator.claimBeneath("hike")?.routeKey).isEqualTo("home")
+        assertThat(coordinator.claimBeneath("home")).isNull()
+        assertThat(coordinator.claimBeneath("unclaimed")).isNull()
+
+        coordinator.syncBackStack(listOf("home", "photo"))
+        assertThat(coordinator.claimBeneath("photo")?.routeKey).isEqualTo("home")
+    }
 }
