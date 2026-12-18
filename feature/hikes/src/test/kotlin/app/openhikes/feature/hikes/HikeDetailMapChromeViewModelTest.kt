@@ -66,7 +66,6 @@ class HikeDetailMapChromeViewModelTest {
         HikeDetailViewModel(
             rawHikeId = hike.id.value,
             photoPinWords = EnglishPhotoPinWords,
-            appReviewPrompt = FakeAppReviewPrompt(),
             hikeRepository = FakeHikeRepository(listOf(hike)),
             userSettingsRepository = settings,
             offlineCountryRepository = FakeOfflineCountryRepository(),
