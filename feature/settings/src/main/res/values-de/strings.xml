@@ -7,6 +7,11 @@
     <string name="settings_section_recording">Aufzeichnung und Weg</string>
     <string name="settings_auto_pause_title">Automatisch anhalten</string>
     <string name="settings_auto_pause_summary">Pausiert eine Aufzeichnung, wenn du fünf Minuten stehen bleibst, und setzt sie fort, wenn du weitergehst.</string>
+    <string name="settings_motion_sensors_title">Bewegungssensoren</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes liest beim Aufzeichnen mit eingeschaltetem automatischem Anhalten deinen Schrittzähler, damit es eine Rast vom Gehen unterscheiden kann, auch wenn GPS das nicht kann.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Erlaube OpenHikes, beim Aufzeichnen mit eingeschaltetem automatischem Anhalten deinen Schrittzähler zu lesen, damit es eine Rast vom Gehen unterscheiden kann, auch wenn GPS das nicht kann.</string>
+    <string name="settings_motion_sensors_allow">Zulassen</string>
+    <string name="settings_motion_sensors_open_system_settings">Wird in den Systemeinstellungen geöffnet</string>
     <string name="settings_hike_reminders_title">Erinnerungen beim Wandern</string>
     <string name="settings_hike_reminders_summary">Benachrichtigt dich, wenn du bei einer pausierten Wanderung losgehst, beim Aufzeichnen 15 Minuten oder mit „Automatisch anhalten“ 30 Minuten stehen bleibst, den Weg verlässt, dem du folgst, oder erst nach Einbruch der Dunkelheit ankommen könntest.</string>
     <string name="settings_live_updates_title">Live-Updates</string>

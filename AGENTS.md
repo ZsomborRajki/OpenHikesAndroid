@@ -298,6 +298,11 @@ contracts across every slice:
 - **Hike truth vs. device-local state:** Separate portable hike data (`Hike`,
   `HikeWalk`, `TrailPoint`) from `HikeLocalState` (walk progress, draft
   ownership, offline claims, local paths).
+- **History lists what Totals counts:** My Hikes' *History* is exactly the
+  outings `LibraryTotals` counts, from the same `LibraryMetricsStore` sweep: a
+  recording or timed GPX file once, each walk along a saved trail once, never
+  a recording's own walk. A recording whose line lost its times keeps the clock
+  of the walk it wrote of itself. The switch starts off at every launch.
 - **Bounded titles (grapheme-cluster safe):** Cap hike titles at **128 extended
   grapheme clusters** and **512 UTF-8 bytes**, truncating only on whole extended
   grapheme cluster boundaries (never UTF-16 `String.take(128)`, which cuts 4-byte

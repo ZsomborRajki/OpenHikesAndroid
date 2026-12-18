@@ -30,4 +30,5 @@ message UserPreferences {
     bool saves_hikes_to_health_connect = 18;
     optional bool commons_photos_enabled = 19;
     bool trail_photos_hidden = 20;
+    bool motion_access_asked = 21;
 }

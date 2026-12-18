@@ -78,6 +78,11 @@ fun RecordingRoute(
         onConsumeOpenPhoto = viewModel::consumePendingOpenPhoto,
         onOpenPhoto = onOpenPhoto
     )
+    RecordingMotionAccessEffect(
+        requestMotionAccess = uiState.requestMotionAccess,
+        onPromptShown = { viewModel.onAction(RecordingAction.MotionAccessPromptShown) },
+        onAnswered = { viewModel.onAction(RecordingAction.MotionAccessAnswered) }
+    )
     RecordingScreen(
         uiState = uiState,
         statsFlow = viewModel.stats,
@@ -180,6 +185,30 @@ private fun RecordingLocationPermissionEffect(
             }
             permissionLauncher.launch(permissions.toTypedArray())
         }
+    }
+}
+
+/**
+ * Puts up Android's physical activity prompt once the hiker has read the in-app explanation and
+ * chosen Continue: never by itself, and never alongside the location prompt. Declined, recording
+ * goes on exactly as before, on GPS alone; Settings can ask again.
+ */
+@Composable
+private fun RecordingMotionAccessEffect(
+    requestMotionAccess: Boolean,
+    onPromptShown: () -> Unit,
+    onAnswered: () -> Unit
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { onAnswered() }
+
+    LaunchedEffect(requestMotionAccess) {
+        if (!requestMotionAccess) return@LaunchedEffect
+        lifecycleOwner.withStateAtLeast(Lifecycle.State.RESUMED) {}
+        onPromptShown()
+        permissionLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
     }
 }
 

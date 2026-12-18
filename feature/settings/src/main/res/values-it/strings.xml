@@ -7,6 +7,11 @@
     <string name="settings_section_recording">Registrazione e sentiero</string>
     <string name="settings_auto_pause_title">Pausa automatica</string>
     <string name="settings_auto_pause_summary">Mette in pausa una registrazione quando ti fermi per cinque minuti e la riprende quando riparti.</string>
+    <string name="settings_motion_sensors_title">Sensori di movimento</string>
+    <string name="settings_motion_sensors_summary_allowed">OpenHikes legge il contapassi mentre registri con la pausa automatica attiva, così può distinguere una sosta da una camminata anche quando il GPS non ci riesce.</string>
+    <string name="settings_motion_sensors_summary_not_allowed">Consenti a OpenHikes di leggere il contapassi mentre registri con la pausa automatica attiva, così può distinguere una sosta da una camminata anche quando il GPS non ci riesce.</string>
+    <string name="settings_motion_sensors_allow">Consenti</string>
+    <string name="settings_motion_sensors_open_system_settings">Si apre nelle impostazioni di sistema</string>
     <string name="settings_hike_reminders_title">Promemoria per le escursioni</string>
     <string name="settings_hike_reminders_summary">Ti avvisa quando riparti mentre un’escursione è in pausa, quando ti fermi per 15 minuti durante una registrazione o per 30 in pausa automatica, quando lasci il sentiero che stai seguendo o quando potresti arrivare con il buio.</string>
     <string name="settings_live_updates_title">Aggiornamenti in tempo reale</string>

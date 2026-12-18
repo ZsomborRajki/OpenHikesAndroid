@@ -54,6 +54,14 @@ data class HealthConnectPrompt(val id: Long, val kind: Kind) {
 }
 
 /**
+ * Whether Auto-Pause may read the phone's step counter, checked when Settings opens and each time
+ * it comes back to the front, since the hiker can change it in system settings at any time.
+ * [isSupported] is false on a phone without a step counter, where Settings shows no row for it.
+ */
+@Immutable
+data class MotionSensorsSetting(val isSupported: Boolean = false, val isGranted: Boolean = false)
+
+/**
  * Immutable UI state rendered by [SettingsScreen].
  */
 @Immutable
@@ -71,7 +79,8 @@ data class SettingsUiState(
     val libraryBackup: LibraryBackupState = LibraryBackupState.Idle,
     val hasHikes: Boolean = false,
     val healthConnect: HealthConnectSetting = HealthConnectSetting(),
-    val healthConnectPrompt: HealthConnectPrompt? = null
+    val healthConnectPrompt: HealthConnectPrompt? = null,
+    val motionSensors: MotionSensorsSetting = MotionSensorsSetting()
 ) {
     /**
      * The switch reads as on only while hikes would actually be saved: the hiker turned it on and

@@ -27,7 +27,17 @@ enum class RecordingMotionState {
     UNKNOWN,
     STATIONARY,
     PEDESTRIAN,
-    NON_PEDESTRIAN
+
+    /** In or on something: a car, a bus, a bicycle. */
+    NON_PEDESTRIAN,
+
+    /**
+     * Moving, in a way the sensors cannot name: not a walking cadence, and not known to be a ride
+     * (a wheelchair, a pushchair, a phone on a handlebar or in a pack, a scramble). It ends
+     * stillness as firmly as a walk does, but says nothing about speed, so a ride is still told by
+     * the speed GPS measures.
+     */
+    MOVING
 }
 
 /**

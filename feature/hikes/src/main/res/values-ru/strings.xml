@@ -17,6 +17,10 @@
     <string name="hikes_reorder_done">Готово</string>
     <string name="hikes_reorder_hint">Упорядочите библиотеку с помощью стрелок.</string>
     <string name="hikes_totals_button">Итоги</string>
+    <string name="hikes_history_button">История</string>
+    <string name="hikes_history_empty_title">Пока нет походов</string>
+    <string name="hikes_history_error_title">Не удалось загрузить вашу историю</string>
+    <string name="hikes_history_row_hiked">Пройдено %1$s</string>
     <string name="library_totals_title">Итоги</string>
     <string name="library_totals_all_time">За все время</string>
     <string name="library_totals_records">Рекорды</string>
