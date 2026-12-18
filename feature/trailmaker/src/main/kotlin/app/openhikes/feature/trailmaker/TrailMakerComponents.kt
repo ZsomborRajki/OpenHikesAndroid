@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -86,9 +87,12 @@ internal fun TrailTravelModeBar(
     modifier: Modifier = Modifier
 ) {
     val modes = TrailTravelMode.offered
+    // A word that wraps at a large text size makes its segment taller; the row takes the tallest
+    // segment's height and every segment fills it, so the row keeps one outline.
     SingleChoiceSegmentedButtonRow(
         modifier = modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .testTag(OpenHikesTestTags.TRAIL_DRAFT_MODE)
     ) {
         modes.forEachIndexed { index, mode ->
@@ -101,6 +105,7 @@ internal fun TrailTravelModeBar(
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = modes.size),
                 icon = {},
                 modifier = Modifier
+                    .fillMaxHeight()
                     .defaultMinSize(minHeight = TouchTarget)
                     .semantics { contentDescription = label }
                     .testTag(OpenHikesTestTags.trailDraftMode(mode.id))

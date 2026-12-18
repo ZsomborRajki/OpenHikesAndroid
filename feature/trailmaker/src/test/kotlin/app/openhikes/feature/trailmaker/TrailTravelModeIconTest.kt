@@ -13,7 +13,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The selector draws each mode by its symbol alone, so no two offered modes may look the same.
+ * The selector draws each mode by its symbol beside its word, and a symbol that two modes share
+ * says nothing, so no two offered modes may look the same.
  * Compares the pixels each symbol draws, not its resource: two resources with one drawing in them
  * are exactly how Hiking and Walking once looked alike.
  */

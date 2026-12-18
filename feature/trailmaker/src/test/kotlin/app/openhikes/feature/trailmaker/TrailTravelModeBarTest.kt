@@ -2,9 +2,11 @@ package app.openhikes.feature.trailmaker
 
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -14,10 +16,12 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import app.openhikes.core.designsystem.theme.OpenHikesTheme
 import app.openhikes.core.model.TrailTravelMode
 import app.openhikes.core.ui.testing.OpenHikesTestTags
@@ -26,6 +30,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Trail Maker's travel mode selector offers Hiking and Walking alone, and TalkBack hears it as one
@@ -40,7 +46,7 @@ class TrailTravelModeBarTest {
     private var selected by mutableStateOf(TrailTravelMode.HIKING)
     private val picked = mutableListOf<TrailTravelMode>()
 
-    private fun show() {
+    private fun show(modifier: Modifier = Modifier) {
         composeRule.setContent {
             hostView = LocalView.current
             OpenHikesTheme(dynamicColor = false) {
@@ -50,7 +56,8 @@ class TrailTravelModeBarTest {
                     onSelectMode = { mode ->
                         picked += mode
                         selected = mode
-                    }
+                    },
+                    modifier = modifier
                 )
             }
         }
@@ -74,11 +81,33 @@ class TrailTravelModeBarTest {
         segment(TrailTravelMode.CYCLING).assertDoesNotExist()
         segment(TrailTravelMode.DRIVING).assertDoesNotExist()
 
+        // The visible word is silent, so TalkBack hears each mode once, by its description.
+        segment(TrailTravelMode.HIKING).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+        segment(TrailTravelMode.WALKING).assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Text))
+
         segment(TrailTravelMode.WALKING).performClick()
 
         assertThat(picked).containsExactly(TrailTravelMode.WALKING)
         segment(TrailTravelMode.WALKING).assertIsSelected()
         segment(TrailTravelMode.HIKING).assertIsNotSelected()
+    }
+
+    /**
+     * Italian's "Escursionismo" wraps onto two lines at 200% text on a narrow phone while "A piedi"
+     * keeps one; both segments still share one height, so the row keeps one outline.
+     */
+    @Test
+    @Config(qualifiers = "it-w360dp", fontScale = 2.0f)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // Real text measurement, so the word truly wraps.
+    fun aWrappedWordKeepsBothSegmentsOneHeight() {
+        show(Modifier.width(328.dp))
+
+        val hiking = segment(TrailTravelMode.HIKING).getBoundsInRoot()
+        val walking = segment(TrailTravelMode.WALKING).getBoundsInRoot()
+
+        assertThat(hiking.height).isGreaterThan(48.dp)
+        assertThat(walking.height).isEqualTo(hiking.height)
+        assertThat(walking.top).isEqualTo(hiking.top)
     }
 
     @Test
