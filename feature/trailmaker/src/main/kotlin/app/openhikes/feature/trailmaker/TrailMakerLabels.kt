@@ -30,8 +30,13 @@ internal fun travelModeLabel(mode: TrailTravelMode): String = when (mode) {
     TrailTravelMode.DRIVING -> stringResource(R.string.trail_mode_driving)
 }
 
+/**
+ * The symbol a travel mode is drawn by. No two offered modes may share a drawing
+ * (`TrailTravelModeIconTest`): Hiking draws the hiker with a pole, not the shared
+ * [OpenHikesIcons.Hiking], which is still the same walking figure as Walking's.
+ */
 internal fun travelModeIcon(mode: TrailTravelMode): Int = when (mode) {
-    TrailTravelMode.HIKING -> OpenHikesIcons.Hiking
+    TrailTravelMode.HIKING -> OpenHikesIcons.HikerWithPole
     TrailTravelMode.WALKING -> OpenHikesIcons.DirectionsWalk
     TrailTravelMode.CYCLING -> OpenHikesIcons.DirectionsBike
     TrailTravelMode.DRIVING -> OpenHikesIcons.DirectionsCar

@@ -69,11 +69,14 @@ private val DashOffDp = 4.dp
 private val RowVerticalPadding = 8.dp
 private val FooterTopPadding = 8.dp
 private val NoticeSpacing = 6.dp
+private val ModeLabelSpacing = 8.dp
 
 /**
  * The travel modes Trail Maker offers ([TrailTravelMode.offered]), one segment each, drawn by its
- * symbol and spoken by its word. A selectable group, so TalkBack places each segment in the row
- * ("1 of 2") as it reads it.
+ * symbol with its word beside it and spoken by that word. Two small walking figures, one with a
+ * pole, do not say at a glance which keeps to the trail and which to streets, so the word shows
+ * too (iOS shows the symbol alone, in a row of four). A selectable group, so TalkBack places each
+ * segment in the row ("1 of 2") as it reads it.
  */
 @Composable
 internal fun TrailTravelModeBar(
@@ -102,10 +105,22 @@ internal fun TrailTravelModeBar(
                     .semantics { contentDescription = label }
                     .testTag(OpenHikesTestTags.trailDraftMode(mode.id))
             ) {
-                Icon(
-                    painter = painterResource(iconRes),
-                    contentDescription = null
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(ModeLabelSpacing)
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null
+                    )
+                    // The segment already says its word to TalkBack, so the visible copy stays silent.
+                    Text(
+                        text = label,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clearAndSetSemantics {}
+                    )
+                }
             }
         }
     }
