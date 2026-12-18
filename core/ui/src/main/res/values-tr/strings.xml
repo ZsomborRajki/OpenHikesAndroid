@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">%1$s öğesini sil</string>
     <string name="sheet_header_close">Kapat</string>
     <string name="sheet_header_back">Geri</string>
+    <string name="sheet_header_title_show_whole">Tüm Başlığı Göster</string>
     <string name="sheet_action_take_photo">Fotoğraf Çek</string>
     <string name="sheet_action_add_photos">Fotoğraf Ekle</string>
     <string name="sheet_action_add_place">Yer Ekle</string>
@@ -223,4 +224,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Arazi örtüsü ©</string>
     <string name="map_credit_hiking_routes_prefix">Yürüyüş rotaları ©</string>
+    <string name="photo_viewer_zoom_in">Yakınlaştır</string>
+    <string name="photo_viewer_zoom_out">Uzaklaştır</string>
+    <string name="photo_viewer_next">Sonraki fotoğraf</string>
+    <string name="photo_viewer_previous">Önceki fotoğraf</string>
+    <string name="photo_viewer_hide_controls">Denetimleri gizle</string>
+    <string name="photo_viewer_show_controls">Denetimleri göster</string>
+    <string name="photo_caption_from_commons">Wikimedia Commons’tan</string>
+    <string name="photo_caption_by">Fotoğraf: %1$s</string>
+    <string name="photo_caption_by_license">Fotoğraf: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Fotoğraf · %1$s</string>
+    <string name="photo_viewer_position">Fotoğraf %1$d / %2$d</string>
+    <string name="photo_viewer_position_credit">Fotoğraf %1$d / %2$d, %3$s</string>
 </resources>

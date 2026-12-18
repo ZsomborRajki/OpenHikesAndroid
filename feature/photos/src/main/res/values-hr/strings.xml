@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Natrag</string>
     <string name="photos_viewer_fallback_title">Fotografija</string>
     <string name="photos_viewer_position_title">%1$d od %2$d</string>
     <string name="photos_action_show_on_map">Prikaži gdje je snimljena ova fotografija</string>
     <string name="photos_action_share">Dijeli fotografiju</string>
     <string name="photos_action_delete">Obriši fotografiju</string>
-    <string name="photos_action_previous">Prethodna fotografija</string>
-    <string name="photos_action_next">Sljedeća fotografija</string>
     <string name="photos_action_try_again">Pokušaj ponovno</string>
     <string name="photos_action_remove">Ukloni fotografiju</string>
     <string name="photos_action_close">Zatvori</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Obrisati ovu fotografiju?</string>
     <string name="photos_delete_dialog_message">Fotografija se uklanja iz ove ture. Svaka kopija spremljena u aplikaciji OpenHikes na ovom uređaju trajno se briše.</string>
     <string name="photos_delete_dialog_confirm">Obriši fotografiju</string>
-    <string name="photos_credit_by">Foto: %1$s</string>
-    <string name="photos_credit_by_license">Foto: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Fotografija · %1$s</string>
-    <string name="photos_license_dialog_title">Autorstvo fotografije</string>
-    <string name="photos_license_view_commons">Prikaži na Wikimedia Commonsu</string>
-    <string name="photos_license_about">O licenci %1$s</string>
     <string name="photos_unavailable_place_only_title">Nema fotografije u datoteci</string>
     <string name="photos_unavailable_place_only_body">Ovo potječe iz GPX datoteke, koja bilježi gdje je fotografija snimljena, ali ne i samu fotografiju. Njezino mjesto je na karti.</string>
     <string name="photos_unavailable_not_on_device_title">Nije na ovom uređaju</string>

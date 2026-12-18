@@ -1,13 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="photos_nav_back">Назад</string>
     <string name="photos_viewer_fallback_title">Фото</string>
     <string name="photos_viewer_position_title">%1$d из %2$d</string>
     <string name="photos_action_show_on_map">Показать, где снято это фото</string>
     <string name="photos_action_share">Поделиться фото</string>
     <string name="photos_action_delete">Удалить фото</string>
-    <string name="photos_action_previous">Предыдущее фото</string>
-    <string name="photos_action_next">Следующее фото</string>
     <string name="photos_action_try_again">Повторить</string>
     <string name="photos_action_remove">Убрать фото</string>
     <string name="photos_action_close">Закрыть</string>
@@ -15,12 +12,6 @@
     <string name="photos_delete_dialog_title">Удалить это фото?</string>
     <string name="photos_delete_dialog_message">Фото будет удалено из этого похода. Копия, хранящаяся в OpenHikes на этом устройстве, будет удалена безвозвратно.</string>
     <string name="photos_delete_dialog_confirm">Удалить фото</string>
-    <string name="photos_credit_by">Автор фото: %1$s</string>
-    <string name="photos_credit_by_license">Автор фото: %1$s · %2$s</string>
-    <string name="photos_credit_license_only">Фото · %1$s</string>
-    <string name="photos_license_dialog_title">Авторство фото</string>
-    <string name="photos_license_view_commons">Посмотреть на Wikimedia Commons</string>
-    <string name="photos_license_about">О лицензии %1$s</string>
     <string name="photos_unavailable_place_only_title">В файле нет фото</string>
     <string name="photos_unavailable_place_only_body">Это взято из файла GPX, в котором записано, где сделано фото, но нет самого фото. Его место показано на карте.</string>
     <string name="photos_unavailable_not_on_device_title">Нет на этом устройстве</string>

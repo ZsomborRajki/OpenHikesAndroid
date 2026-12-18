@@ -1,7 +1,6 @@
 package app.openhikes.feature.photos
 
 import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.RouteHighlightState
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.CommonsPhotoRefetchOutcome
 import app.openhikes.core.model.CommonsRefetchHold
@@ -147,7 +146,6 @@ class HikePhotoViewerCommonsRetryTest {
         startPhotoId = copy.id,
         hikeRepository = hikeRepository,
         mapClaimCoordinator = MapClaimCoordinator(),
-        routeHighlightState = RouteHighlightState(),
         trailPhotosOverlayState = TrailPhotosOverlayState(),
         commonsPhotoRefetch = refetch,
         defaultDispatcher = mainDispatcherRule.testDispatcher

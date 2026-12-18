@@ -5,6 +5,7 @@
     <string name="hike_row_delete_description">Удалить %1$s</string>
     <string name="sheet_header_close">Закрыть</string>
     <string name="sheet_header_back">Назад</string>
+    <string name="sheet_header_title_show_whole">Показать всё название</string>
     <string name="sheet_action_take_photo">Снять фото</string>
     <string name="sheet_action_add_photos">Добавить фото</string>
     <string name="sheet_action_add_place">Добавить место</string>
@@ -231,4 +232,16 @@
     </plurals>
     <string name="map_credit_land_cover_prefix">Земной покров ©</string>
     <string name="map_credit_hiking_routes_prefix">Пешие маршруты ©</string>
+    <string name="photo_viewer_zoom_in">Увеличить</string>
+    <string name="photo_viewer_zoom_out">Уменьшить</string>
+    <string name="photo_viewer_next">Следующее фото</string>
+    <string name="photo_viewer_previous">Предыдущее фото</string>
+    <string name="photo_viewer_hide_controls">Скрыть элементы управления</string>
+    <string name="photo_viewer_show_controls">Показать элементы управления</string>
+    <string name="photo_caption_from_commons">Из Wikimedia Commons</string>
+    <string name="photo_caption_by">Автор фото: %1$s</string>
+    <string name="photo_caption_by_license">Автор фото: %1$s · %2$s</string>
+    <string name="photo_caption_license_only">Фото · %1$s</string>
+    <string name="photo_viewer_position">Фото %1$d из %2$d</string>
+    <string name="photo_viewer_position_credit">Фото %1$d из %2$d, %3$s</string>
 </resources>

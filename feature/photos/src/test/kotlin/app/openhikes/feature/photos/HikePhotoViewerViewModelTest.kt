@@ -3,20 +3,26 @@ package app.openhikes.feature.photos
 import androidx.lifecycle.ViewModelStore
 import app.openhikes.core.data.HikeRepository
 import app.openhikes.core.map.MapCameraCommand
+import app.openhikes.core.map.MapClaim
 import app.openhikes.core.map.MapClaimCoordinator
-import app.openhikes.core.map.RouteHighlightState
+import app.openhikes.core.map.MapPhotoPinItem
+import app.openhikes.core.map.MapTrailPhotosOverlay
+import app.openhikes.core.map.TrailPhotosClaim
 import app.openhikes.core.map.TrailPhotosOverlayState
 import app.openhikes.core.model.GeoCoordinate
 import app.openhikes.core.model.Hike
 import app.openhikes.core.model.HikeId
 import app.openhikes.core.model.HikePhoto
 import app.openhikes.core.model.HikePhotoLicense
+import app.openhikes.core.model.PhotoMapPin
 import app.openhikes.core.model.PhotoUnavailableReason
 import app.openhikes.core.model.RouteCoordinate
 import app.openhikes.core.testing.MainDispatcherRule
 import app.openhikes.core.testing.android.EnglishPhotoPinWords
 import app.openhikes.core.testing.android.FakeCommonsPhotoRefetchRepository
 import app.openhikes.core.testing.android.FakeHikeRepository
+import app.openhikes.core.ui.navigation.HikeDetailRoute
+import app.openhikes.core.ui.navigation.HikePlaceDetailRoute
 import com.google.common.truth.Truth.assertThat
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -46,67 +52,95 @@ class HikePhotoViewerViewModelTest {
         assertThat(initial.photos.map { it.id }).containsExactly("p1", "p2", "p3").inOrder()
         assertThat(initial.currentPhotoId).isEqualTo("p1")
         assertThat(initial.canShareCurrent).isTrue()
-        assertThat(initial.canStepPrevious).isFalse()
-        assertThat(initial.canStepNext).isTrue()
 
-        harness.viewModel.onAction(HikePhotoViewerAction.StepNext)
-        harness.viewModel.onAction(HikePhotoViewerAction.StepNext)
+        harness.viewModel.onAction(HikePhotoViewerAction.SelectPhoto("p3"))
         advanceUntilIdle()
         assertThat(harness.viewModel.uiState.value.currentPhotoId).isEqualTo("p3")
         assertThat(harness.viewModel.uiState.value.canShareCurrent).isFalse()
-        assertThat(harness.viewModel.uiState.value.canStepNext).isFalse()
+        // An ID that is not one of the hike's photos changes nothing.
+        harness.viewModel.onAction(HikePhotoViewerAction.SelectPhoto("elsewhere"))
+        assertThat(harness.viewModel.uiState.value.currentPhotoId).isEqualTo("p3")
     }
 
     @Test
-    fun pagesWithMapFollowReExpandsOnTapOrCalloutAndCleansUpOnClear() = runTest {
+    fun showOnMapFramesThePhotoAndOpensItsPinOnTheScreenBeneath() = runTest {
         val harness = createViewerHarness()
         val store = ViewModelStore().apply { put("viewer", harness.viewModel) }
         advanceUntilIdle()
+        val hikeDetail = HikeDetailRoute(HikeId("h1"))
+        harness.coordinator.registerClaim(MapClaim(routeKey = hikeDetail, depth = 1))
+        harness.overlayState.setClaim(
+            TrailPhotosClaim(
+                routeKey = hikeDetail,
+                overlay = MapTrailPhotosOverlay(pins = pinItems(listOf(harness.p1, harness.p2))),
+                handler = null
+            )
+        )
 
-        // Show on map selects pin, emits FitBounds, sets route highlight, and requests reveal token.
+        harness.viewModel.onAction(HikePhotoViewerAction.SelectPhoto("p2"))
         harness.viewModel.onAction(HikePhotoViewerAction.ShowOnMap)
         advanceUntilIdle()
-        assertThat(harness.viewModel.uiState.value.isMapRevealed).isTrue()
-        assertThat(harness.viewModel.uiState.value.pendingRevealMapToken).isGreaterThan(0L)
-        assertThat(harness.coordinator.pendingCameraCommand.value).isInstanceOf(MapCameraCommand.FitBounds::class.java)
-        assertThat(harness.highlight.highlight.value?.coordinate).isEqualTo(harness.p1.coordinate)
-        assertThat(harness.overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p1")
 
-        // Stepping to p2 while revealed moves camera & highlight; unanchored p3 clears them.
-        harness.viewModel.onAction(HikePhotoViewerAction.StepNext)
-        advanceUntilIdle()
-        val moveCmd = harness.coordinator.pendingCameraCommand.value as? MapCameraCommand.MoveTo
-        assertThat(moveCmd?.center).isEqualTo(harness.p2.coordinate)
-        assertThat(harness.overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p2")
+        // The viewer covers the map, so it draws no pins; the hike beneath opens the photo's pin.
+        assertThat(harness.overlayState.claims.value.keys).containsExactly(hikeDetail)
+        assertThat(harness.overlayState.claims.value.getValue(hikeDetail).overlay.selectedPinId).isEqualTo("p2")
+        val fit = harness.coordinator.pendingCameraCommand.value as? MapCameraCommand.FitBounds
+        assertThat(fit?.bounds).isEqualTo(TrailPhotosOverlayState.photoSpotBounds(harness.p2.coordinate!!))
+        assertThat(harness.viewModel.uiState.value.closesOntoMap).isTrue()
 
-        harness.viewModel.onAction(HikePhotoViewerAction.StepNext)
-        advanceUntilIdle()
-        assertThat(harness.highlight.highlight.value).isNull()
-        assertThat(harness.overlayState.claims.value.values.single().overlay.selectedPinId).isNull()
+        harness.viewModel.onAction(HikePhotoViewerAction.ConsumeCloseOntoMap)
+        assertThat(harness.viewModel.uiState.value.closesOntoMap).isFalse()
 
-        // Tapping photo surface or map callout re-expands full height.
-        harness.viewModel.onAction(HikePhotoViewerAction.TapPhotoSurface)
-        advanceUntilIdle()
-        assertThat(harness.viewModel.uiState.value.isMapRevealed).isFalse()
-        val prevExpandToken = harness.viewModel.uiState.value.pendingExpandFullHeightToken
-        assertThat(prevExpandToken).isGreaterThan(0L)
-
-        harness.overlayState.claims.value.values.single().handler?.onTapPhotoCallout("p1")
-        advanceUntilIdle()
-        assertThat(harness.viewModel.uiState.value.currentPhotoId).isEqualTo("p1")
-        assertThat(harness.viewModel.uiState.value.pendingExpandFullHeightToken).isGreaterThan(prevExpandToken)
-
+        // Closing releases the viewer's claim; the framing stays queued for the hike beneath.
         store.clear()
-        assertThat(harness.overlayState.claims.value).isEmpty()
-        assertThat(harness.highlight.highlight.value).isNull()
-        assertThat(harness.coordinator.activeClaim.value).isNull()
+        assertThat(harness.coordinator.activeClaim.value?.routeKey).isEqualTo(hikeDetail)
+        assertThat(harness.coordinator.pendingCameraCommand.value).isEqualTo(fit)
+    }
+
+    @Test
+    fun showOnMapLendsAPinToAScreenBeneathThatLeavesThePhotoOut() = runTest {
+        val harness = createViewerHarness()
+        advanceUntilIdle()
+        val place = HikePlaceDetailRoute(hikeId = HikeId("h1"), placeId = "summit")
+        harness.coordinator.registerClaim(MapClaim(routeKey = place, depth = 2))
+        harness.overlayState.setClaim(
+            TrailPhotosClaim(
+                routeKey = place,
+                overlay = MapTrailPhotosOverlay(pins = pinItems(listOf(harness.p2))),
+                handler = null
+            )
+        )
+
+        harness.viewModel.onAction(HikePhotoViewerAction.ShowOnMap)
+        advanceUntilIdle()
+
+        val overlay = harness.overlayState.claims.value.getValue(place).overlay
+        assertThat(overlay.pins.map { it.id }).containsExactly("p2", "p1").inOrder()
+        assertThat(overlay.selectedPinId).isEqualTo("p1")
+        assertThat(harness.viewModel.uiState.value.closesOntoMap).isTrue()
+    }
+
+    @Test
+    fun showOnMapDoesNothingForAPhotoWithoutAPlace() = runTest {
+        val harness = createViewerHarness()
+        advanceUntilIdle()
+
+        harness.viewModel.onAction(HikePhotoViewerAction.SelectPhoto("p3"))
+        harness.viewModel.onAction(HikePhotoViewerAction.ShowOnMap)
+        advanceUntilIdle()
+
+        assertThat(harness.coordinator.pendingCameraCommand.value).isNull()
+        assertThat(harness.viewModel.uiState.value.closesOntoMap).isFalse()
+    }
+
+    private fun pinItems(photos: List<HikePhoto>): List<MapPhotoPinItem> = PhotoMapPin.pinsFor(photos).map { pin ->
+        MapPhotoPinItem(pin = pin, tintHex = "#2E7D32", spokenLabel = pin.photo.id)
     }
 
     private class ViewerHarness(
         val p1: HikePhoto,
         val p2: HikePhoto,
         val coordinator: MapClaimCoordinator,
-        val highlight: RouteHighlightState,
         val overlayState: TrailPhotosOverlayState,
         val viewModel: HikePhotoViewerViewModel,
         val repo: FakeHikeRepository
@@ -137,7 +171,6 @@ class HikePhotoViewerViewModelTest {
             putPhotoBytesForTest("p2", SAMPLE_JPEG_BYTES)
         }
         val coordinator = MapClaimCoordinator()
-        val highlight = RouteHighlightState()
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
@@ -145,12 +178,11 @@ class HikePhotoViewerViewModelTest {
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
-            routeHighlightState = highlight,
             trailPhotosOverlayState = overlayState,
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
-        return ViewerHarness(p1, p2, coordinator, highlight, overlayState, viewModel, repo)
+        return ViewerHarness(p1, p2, coordinator, overlayState, viewModel, repo)
     }
 
     @Test
@@ -168,7 +200,6 @@ class HikePhotoViewerViewModelTest {
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
@@ -224,7 +255,6 @@ class HikePhotoViewerViewModelTest {
             startPhotoId = "place-only",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
@@ -462,7 +492,6 @@ class HikePhotoViewerViewModelTest {
         val gate = CompletableDeferred<Unit>().also { repo.removeGate = it }
         repo.delegate.nextPhotoRemoveFailure = IOException("Disk busy")
         val coordinator = MapClaimCoordinator()
-        val highlight = RouteHighlightState()
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
@@ -470,16 +499,11 @@ class HikePhotoViewerViewModelTest {
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
-            routeHighlightState = highlight,
             trailPhotosOverlayState = overlayState,
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         advanceUntilIdle()
-
-        viewModel.onAction(HikePhotoViewerAction.ShowOnMap)
-        advanceUntilIdle()
-        coordinator.consumeCameraCommand(requireNotNull(coordinator.pendingCameraCommand.value).id)
 
         viewModel.onAction(HikePhotoViewerAction.RequestDelete)
         viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
@@ -494,11 +518,8 @@ class HikePhotoViewerViewModelTest {
         assertThat(viewModel.uiState.value.errorMessage).isEqualTo(PhotoViewerError.DELETE_FAILED)
         assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p1")
         assertThat(viewModel.uiState.value.photos.map { it.id }).containsExactly("p1", "p2").inOrder()
-        assertThat(highlight.highlight.value?.coordinate).isEqualTo(p1.coordinate)
-        assertThat(overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p1")
-        assertThat(coordinator.pendingCameraCommand.value).isNull()
 
-        // Retry succeeds and advances both gallery and map to p2.
+        // Retry succeeds and advances the gallery to p2, without drawing on the map it covers.
         repo.removeGate = null
         viewModel.onAction(HikePhotoViewerAction.DismissError)
         viewModel.onAction(HikePhotoViewerAction.RequestDelete)
@@ -508,118 +529,55 @@ class HikePhotoViewerViewModelTest {
         assertThat(viewModel.uiState.value.errorMessage).isNull()
         assertThat(viewModel.uiState.value.photos.map { it.id }).containsExactly("p2")
         assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p2")
-        assertThat(highlight.highlight.value?.coordinate).isEqualTo(p2.coordinate)
-        assertThat(overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p2")
-        val moveCmd = coordinator.pendingCameraCommand.value as? MapCameraCommand.MoveTo
-        assertThat(moveCmd?.center).isEqualTo(p2.coordinate)
+        assertThat(overlayState.claims.value).isEmpty()
+        assertThat(coordinator.pendingCameraCommand.value).isNull()
     }
 
     @Test
-    fun deletingLocatedThenLocatedThenUnlocatedWithMapVisibleSyncsAndClearsHighlightAndPin() = runTest {
+    fun deletingEveryPhotoClosesTheViewerAndReleasesItsClaim() = runTest {
         val harness = createViewerHarness()
         advanceUntilIdle()
+        assertThat(harness.coordinator.activeClaim.value?.selectedHikeId).isEqualTo(HikeId("h1"))
 
-        // 1. Show located p1 on map.
-        harness.viewModel.onAction(HikePhotoViewerAction.ShowOnMap)
-        advanceUntilIdle()
-        assertThat(harness.highlight.highlight.value?.coordinate).isEqualTo(harness.p1.coordinate)
-        assertThat(harness.overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p1")
-        val fitCmd = harness.coordinator.pendingCameraCommand.value as? MapCameraCommand.FitBounds
-        assertThat(fitCmd).isNotNull()
-        harness.coordinator.consumeCameraCommand(requireNotNull(fitCmd).id)
-
-        // 2. Delete p1 -> advances to located p2; pin, highlight, and map camera move to p2.
-        harness.viewModel.onAction(HikePhotoViewerAction.RequestDelete)
-        harness.viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
-        advanceUntilIdle()
-
-        assertThat(harness.viewModel.uiState.value.photos.map { it.id }).containsExactly("p2", "p3").inOrder()
-        assertThat(harness.viewModel.uiState.value.currentPhotoId).isEqualTo("p2")
-        assertThat(harness.highlight.highlight.value?.coordinate).isEqualTo(harness.p2.coordinate)
-        assertThat(harness.overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p2")
-        val moveCmd = harness.coordinator.pendingCameraCommand.value as? MapCameraCommand.MoveTo
-        assertThat(moveCmd?.center).isEqualTo(harness.p2.coordinate)
-        harness.coordinator.consumeCameraCommand(requireNotNull(moveCmd).id)
-
-        // 3. Delete p2 -> advances to unlocated p3; clears pin and highlight without moving camera.
-        harness.viewModel.onAction(HikePhotoViewerAction.RequestDelete)
-        harness.viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
-        advanceUntilIdle()
-
-        assertThat(harness.viewModel.uiState.value.photos.map { it.id }).containsExactly("p3")
-        assertThat(harness.viewModel.uiState.value.currentPhotoId).isEqualTo("p3")
-        assertThat(harness.highlight.highlight.value).isNull()
-        assertThat(harness.overlayState.claims.value.values.single().overlay.pins).isEmpty()
-        assertThat(harness.overlayState.claims.value.values.single().overlay.selectedPinId).isNull()
-        assertThat(harness.coordinator.pendingCameraCommand.value).isNull()
-
-        // 4. Delete unlocated p3 -> closes gallery and clears overlay/highlight/claim.
-        harness.viewModel.onAction(HikePhotoViewerAction.RequestDelete)
-        harness.viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
-        advanceUntilIdle()
+        repeat(3) {
+            harness.viewModel.onAction(HikePhotoViewerAction.RequestDelete)
+            harness.viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
+            advanceUntilIdle()
+        }
 
         assertThat(harness.viewModel.uiState.value.photos).isEmpty()
         assertThat(harness.viewModel.uiState.value.shouldClose).isTrue()
-        assertThat(harness.highlight.highlight.value).isNull()
         assertThat(harness.overlayState.claims.value).isEmpty()
         assertThat(harness.coordinator.activeClaim.value).isNull()
+        assertThat(harness.coordinator.pendingCameraCommand.value).isNull()
     }
 
     @Test
-    fun deletingSharedCoordinateAndTrailingPhotoMovesMapHighlightAndPinToNeighbor() = runTest {
+    fun deletingTheLastPhotoInOrderMovesBackToItsNeighbor() = runTest {
         val hikeId = HikeId("h1")
-        val sharedSpot = GeoCoordinate(47.7190, 12.8310)
-        val otherSpot = GeoCoordinate(47.7210, 12.8330)
-        val p1 = HikePhoto(id = "p1", hikeId = hikeId, capturedAtEpochMillis = 1_000L, coordinate = otherSpot)
-        val p2 = HikePhoto(id = "p2", hikeId = hikeId, capturedAtEpochMillis = 2_000L, coordinate = sharedSpot)
-        val p3 = HikePhoto(id = "p3", hikeId = hikeId, capturedAtEpochMillis = 3_000L, coordinate = sharedSpot)
+        val p1 = HikePhoto(id = "p1", hikeId = hikeId, capturedAtEpochMillis = 1_000L)
+        val p2 = HikePhoto(id = "p2", hikeId = hikeId, capturedAtEpochMillis = 2_000L)
+        val p3 = HikePhoto(id = "p3", hikeId = hikeId, capturedAtEpochMillis = 3_000L)
         val repo = TestPhotoHikeRepository(sampleHike(hikeId, listOf(p1, p2, p3)))
-        val coordinator = MapClaimCoordinator()
-        val highlight = RouteHighlightState()
-        val overlayState = TrailPhotosOverlayState()
-        val viewModel = HikePhotoViewerViewModel(
-            rawHikeId = hikeId.value,
-            photoPinWords = EnglishPhotoPinWords,
-            startPhotoId = "p2",
-            hikeRepository = repo,
-            mapClaimCoordinator = coordinator,
-            routeHighlightState = highlight,
-            trailPhotosOverlayState = overlayState,
-            commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
-            defaultDispatcher = mainDispatcherRule.testDispatcher
-        )
+        val viewModel = createViewModel(hikeId, "p2", repo)
         advanceUntilIdle()
 
-        viewModel.onAction(HikePhotoViewerAction.ShowOnMap)
-        advanceUntilIdle()
-        coordinator.consumeCameraCommand(requireNotNull(coordinator.pendingCameraCommand.value).id)
-
-        // Delete p2 sharing sharedSpot with p3 -> pin id updates from p2 to p3 at same coordinate.
+        // Deleting p2 moves on to the photo after it.
         viewModel.onAction(HikePhotoViewerAction.RequestDelete)
         viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
         advanceUntilIdle()
-
         assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p3")
-        assertThat(overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p3")
-        assertThat(highlight.highlight.value?.coordinate).isEqualTo(sharedSpot)
-        val sharedMove = coordinator.pendingCameraCommand.value as? MapCameraCommand.MoveTo
-        assertThat(sharedMove?.center).isEqualTo(sharedSpot)
-        coordinator.consumeCameraCommand(requireNotNull(sharedMove).id)
 
-        // Delete trailing p3 -> moves back to p1 (neighbor) and updates highlight, pin, and camera.
+        // Deleting the trailing p3 goes back to the one before it.
         viewModel.onAction(HikePhotoViewerAction.RequestDelete)
         viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
         advanceUntilIdle()
-
         assertThat(viewModel.uiState.value.currentPhotoId).isEqualTo("p1")
-        assertThat(overlayState.claims.value.values.single().overlay.selectedPinId).isEqualTo("p1")
-        assertThat(highlight.highlight.value?.coordinate).isEqualTo(otherSpot)
-        val neighborMove = coordinator.pendingCameraCommand.value as? MapCameraCommand.MoveTo
-        assertThat(neighborMove?.center).isEqualTo(otherSpot)
+        assertThat(viewModel.uiState.value.photos.map { it.id }).containsExactly("p1")
     }
 
     @Test
-    fun repositoryDeletingHikeDuringConfirmationClosesViewerAndClearsMapState() = runTest {
+    fun repositoryDeletingHikeDuringConfirmationClosesViewerAndReleasesItsClaim() = runTest {
         val hikeId = HikeId("h1")
         val p1 = HikePhoto(
             id = "p1",
@@ -629,7 +587,6 @@ class HikePhotoViewerViewModelTest {
         )
         val repo = TestPhotoHikeRepository(sampleHike(hikeId, listOf(p1)))
         val coordinator = MapClaimCoordinator()
-        val highlight = RouteHighlightState()
         val overlayState = TrailPhotosOverlayState()
         val viewModel = HikePhotoViewerViewModel(
             rawHikeId = hikeId.value,
@@ -637,14 +594,12 @@ class HikePhotoViewerViewModelTest {
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = coordinator,
-            routeHighlightState = highlight,
             trailPhotosOverlayState = overlayState,
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
         )
         advanceUntilIdle()
 
-        viewModel.onAction(HikePhotoViewerAction.ShowOnMap)
         viewModel.onAction(HikePhotoViewerAction.RequestDelete)
         advanceUntilIdle()
         assertThat(viewModel.uiState.value.showDeleteDialog).isTrue()
@@ -654,8 +609,6 @@ class HikePhotoViewerViewModelTest {
 
         assertThat(viewModel.uiState.value.shouldClose).isTrue()
         assertThat(viewModel.uiState.value.showDeleteDialog).isFalse()
-        assertThat(highlight.highlight.value).isNull()
-        assertThat(overlayState.claims.value).isEmpty()
         assertThat(coordinator.activeClaim.value).isNull()
 
         viewModel.onAction(HikePhotoViewerAction.ConfirmDelete)
@@ -681,7 +634,6 @@ class HikePhotoViewerViewModelTest {
             startPhotoId = "p1",
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = StandardTestDispatcher(testScheduler)
@@ -705,7 +657,6 @@ class HikePhotoViewerViewModelTest {
             startPhotoId = startPhotoId,
             hikeRepository = repo,
             mapClaimCoordinator = MapClaimCoordinator(),
-            routeHighlightState = RouteHighlightState(),
             trailPhotosOverlayState = TrailPhotosOverlayState(),
             commonsPhotoRefetch = FakeCommonsPhotoRefetchRepository(),
             defaultDispatcher = mainDispatcherRule.testDispatcher
