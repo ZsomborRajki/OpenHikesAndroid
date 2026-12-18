@@ -46,6 +46,21 @@ class RouteStyleTest {
     }
 
     @Test
+    fun aSixDigitBorderIsOpaqueWhateverItsLastDigits() {
+        // A library backup may carry #RRGGBB; only an #RRGGBBAA with a zero alpha is faded out.
+        assertThat(RouteBorder.isVisible("#000000")).isTrue()
+        assertThat(RouteBorder.isVisible("#FFFF00")).isTrue()
+        assertThat(RouteBorder.isVisible(" #ffff00 ")).isTrue()
+        assertThat(RouteBorder.isVisible("#FFFF0000")).isFalse()
+        assertThat(RouteBorder.isVisible("#ffff0000")).isFalse()
+        assertThat(RouteBorder.isVisible("#FFFF00FF")).isTrue()
+
+        assertThat(RouteBorder.matchingSwatch("#000000")).isEqualTo(RouteBorder.BLACK_HEX)
+        assertThat(RouteBorder.matchingSwatch("#FFFF00")).isNull()
+        assertThat(RouteBorder.resolvedBorderHex("#000000", mapIsDark = true)).isEqualTo("#000000")
+    }
+
+    @Test
     fun aBorderStoredAnotherWayIsTheSwatchItLooksLikeOnTheMap() {
         for (swatch in RouteBorder.borderSwatches) {
             assertThat(RouteBorder.matchingSwatch(swatch)).isEqualTo(swatch)

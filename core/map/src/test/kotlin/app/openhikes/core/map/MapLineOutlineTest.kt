@@ -83,6 +83,12 @@ class MapLineOutlineTest {
         val pickedCharcoal = hikeRoute(borderHex = RouteBorder.CHARCOAL_HEX, pattern = RouteLinePattern.DIRECTIONAL)
         assertThat(buildWalkedRouteRenderPlan(pickedCharcoal, darkMap).borderColor).isEqualTo(Color(0xFF2B302C))
 
+        // A backup may carry a picked border as #RRGGBB, which is opaque whatever its last digits.
+        val restoredBlack = hikeRoute(borderHex = "#000000", pattern = RouteLinePattern.SOLID)
+        assertThat(buildWalkedRouteRenderPlan(restoredBlack, darkMap).borderColor).isEqualTo(Color.Black)
+        val restoredYellow = hikeRoute(borderHex = "#FFFF00", pattern = RouteLinePattern.SOLID)
+        assertThat(buildWalkedRouteRenderPlan(restoredYellow, lightMap).borderColor).isEqualTo(Color(0xFFFFFF00))
+
         val takenOff = hikeRoute(borderHex = RouteBorder.TRANSPARENT_HEX, pattern = RouteLinePattern.SOLID)
         for (outline in listOf(lightMap, darkMap)) {
             val plan = buildWalkedRouteRenderPlan(takenOff, outline)

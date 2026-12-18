@@ -138,6 +138,7 @@ object RouteBorder {
     private const val MINIMUM_WIDTH = 1.0
     private const val ALPHA_ZERO_SUFFIX = "00"
     private const val OPAQUE_ALPHA_SUFFIX = "FF"
+    private const val RGBA_DIGITS = 8
     private const val RGB_HEX_LENGTH = 7
 
     val borderSwatches: List<String> = listOf(
@@ -150,10 +151,15 @@ object RouteBorder {
 
     fun width(lineWidthDp: Double): Double = max(lineWidthDp / WIDTH_DIVISOR, MINIMUM_WIDTH)
 
+    /**
+     * Whether [borderHex] draws an outline: every border but one faded out, which only an
+     * `#RRGGBBAA` hex with a zero alpha is. A six-digit `#RRGGBB`, as a library backup may carry,
+     * is opaque whatever its last digits, so `#000000` and `#FFFF00` are a black and a yellow border.
+     */
     fun isVisible(borderHex: String): Boolean {
-        val normalized = borderHex.trim()
-        if (normalized.isEmpty()) return true
-        return !normalized.endsWith(ALPHA_ZERO_SUFFIX, ignoreCase = true)
+        val digits = borderHex.trim().removePrefix("#")
+        val isFadedOut = digits.length == RGBA_DIGITS && digits.endsWith(ALPHA_ZERO_SUFFIX, ignoreCase = true)
+        return !isFadedOut
     }
 
     /**

@@ -174,6 +174,15 @@ class RouteStyleScreenTest {
             composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(swatch)).assertIsNotSelected()
         }
         assertThat(uiState.borderHex).isEqualTo("#3366CCFF")
+
+        // Six digits are opaque whatever they end in: a restored black is the black swatch, not
+        // No border, and a restored yellow is a custom border.
+        uiState = uiState.copy(borderHex = "#000000")
+        caption.assertTextEquals("Black border")
+        composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(RouteBorder.BLACK_HEX)).assertIsSelected()
+        uiState = uiState.copy(borderHex = "#FFFF00")
+        caption.assertTextEquals("Custom border")
+        composeRule.onNodeWithTag(OpenHikesTestTags.routeBorderSwatch(RouteBorder.TRANSPARENT_HEX)).assertIsNotSelected()
     }
 
     @Test
