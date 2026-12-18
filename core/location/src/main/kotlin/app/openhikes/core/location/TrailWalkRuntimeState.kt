@@ -74,6 +74,13 @@ internal class TrailWalkRuntimeState(
      * the hiker did not open the app for.
      */
     var junctionsOnPhoneOnly: Boolean = false
+
+    /**
+     * Whether OpenHikes is on screen. An open trail screen watches GPS for its walk to start only
+     * then: with *Allow all the time* granted for Background Trail Tracking, a screen left open
+     * behind Home would otherwise keep GPS on for as long as the process lives.
+     */
+    var isAppInForeground: Boolean = true
     val endedHikeIds: MutableSet<HikeId> = HashSet()
     var junctionAnnouncer: JunctionAnnouncer? = null
     var junctionCoverage: TrailJunctionCoverage = TrailJunctionCoverage.UNKNOWN
@@ -251,7 +258,7 @@ internal class TrailWalkRuntimeState(
         if (locationFeed.permissionStatus.value != LocationPermissionStatus.GRANTED_FINE) return null
         val wantsPrecise = activeRecord?.phase == TrailWalkPhase.FOLLOWING ||
             arrivalConfirmation != null ||
-            foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true
+            (isAppInForeground && foregroundHike?.let { !it.isRecording && it.autoFollowEnabled } == true)
         val wantsPausedWatch = activeRecord?.phase == TrailWalkPhase.PAUSED &&
             hikeReminderController.isWatchingPausedWalk
         return when {

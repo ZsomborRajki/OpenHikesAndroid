@@ -629,9 +629,20 @@ internal class DefaultTrailWalkController @Inject constructor(
                 }
                 // The hiker opened the app: a walk an arrival started may now read its junctions in full.
                 runtime.junctionsOnPhoneOnly = false
+                runtime.isAppInForeground = true
                 junctionSupport.onForegroundedLocked()
                 runtime.syncLocationFeed()
                 publishFlowsLocked(now)
+            }
+        }
+    }
+
+    override fun onAppBackgrounded() {
+        applicationScope.launch {
+            mutex.withLock {
+                runtime.isAppInForeground = false
+                runtime.syncLocationFeed()
+                publishFlowsLocked(clock.now().toEpochMilli())
             }
         }
     }

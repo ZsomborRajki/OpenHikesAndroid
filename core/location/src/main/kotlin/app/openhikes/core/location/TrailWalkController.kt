@@ -264,6 +264,12 @@ interface TrailWalkController {
     fun retryJunctionSpeech() = Unit
 
     fun onAppForegrounded()
+
+    /**
+     * OpenHikes left the screen: an open trail screen stops watching GPS for its walk to start.
+     * A walk under way, or an arrival being confirmed, keeps its location in the service.
+     */
+    fun onAppBackgrounded() = Unit
 }
 
 private val NO_OPENED_TRAIL: StateFlow<OpenedTrail?> = MutableStateFlow(null)

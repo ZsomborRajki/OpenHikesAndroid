@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        if (!isChangingConfigurations) trailWalkController.onAppBackgrounded()
         lifecycleScope.launch {
             recordingController.flushJournal()
         }

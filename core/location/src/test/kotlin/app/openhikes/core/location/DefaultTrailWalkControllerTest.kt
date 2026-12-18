@@ -461,6 +461,20 @@ class DefaultTrailWalkControllerTest {
     }
 
     @Test
+    fun anOpenTrailScreenLeftBehindHomeStopsWatchingGpsUntilTheAppComesBack() = runTest {
+        val controller = createController()
+        controller.attachForegroundHike(hike, profile)
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+
+        // With location allowed all the time, a screen left open would otherwise keep GPS on.
+        controller.onAppBackgrounded()
+        assertThat(locationFeed.activeProfile.value).isNull()
+
+        controller.onAppForegrounded()
+        assertThat(locationFeed.activeProfile.value).isNotNull()
+    }
+
+    @Test
     fun ignoresStaleAndLowConfidenceFixesForAutoStartAndGuidance() = runTest {
         val controller = createController()
         controller.attachForegroundHike(hike, profile)
